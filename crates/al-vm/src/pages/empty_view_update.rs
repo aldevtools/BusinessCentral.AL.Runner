@@ -197,13 +197,19 @@ impl Session {
         Ok(pair && a.group == 2 && b.group == 2 && r.marks.is_empty() && !r.marked_only)
     }
 
-    /// The code the source table of page 67996 can run in the corpus run of SelectionFilterNoRow.al:372, every fact
-    /// required: table "ALT Universal" (_fixtures/tables/ALTUniversal.al:1) declares no trigger and no procedure; its one
-    /// table extension (_fixtures/tables/ALTUniversalValidated.TableExt.al:5) declares one routine, the OnValidate of a field
-    /// it adds; its one event subscriber (_fixtures/events/ALTManualTableEventSubscriber.al:28) is of OnAfterInsertEvent, in
-    /// a codeunit with EventSubscriberInstance = Manual that has no bound instance.
+    /// The code the source table of page 67996 can run in the corpus run of SelectionFilterNoRow.al:372
+    /// (`universal_fixture_code`).
     fn refresh_sheet_table_code(&mut self, st: &St) -> bool {
         let table = self.page_rec(st).borrow().table as usize;
+        self.universal_fixture_code(table)
+    }
+
+    /// Whether `table` can run only the code the corpus fixture table "ALT Universal" runs in a corpus run, every fact
+    /// required: the table (_fixtures/tables/ALTUniversal.al:1) declares no trigger and no procedure; its one table extension
+    /// (_fixtures/tables/ALTUniversalValidated.TableExt.al:5) declares one routine, the OnValidate of a field it adds; its one
+    /// event subscriber (_fixtures/events/ALTManualTableEventSubscriber.al:28) is of OnAfterInsertEvent, in a codeunit with
+    /// EventSubscriberInstance = Manual that has no bound instance.
+    pub(super) fn universal_fixture_code(&mut self, table: usize) -> bool {
         let engine = self.engine();
         let program = &engine.program;
         let own = own_table_code(&program.objects[table]) == (Vec::new(), false);

@@ -693,7 +693,8 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // TestPageSameValueSetValue_Tests.al SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().in_action;
+        let set_value_held =
+            std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().running_action.is_some();
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);

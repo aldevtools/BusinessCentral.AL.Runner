@@ -69,7 +69,7 @@ impl Session {
         }
         let asked_by_host = {
             let h = host.borrow();
-            h.open && (h.control_onvalidate.is_some() || h.in_action)
+            h.open && (h.control_onvalidate.is_some() || h.running_action.is_some())
         };
         if !asked_by_host {
             return Ok(());

@@ -810,7 +810,7 @@ impl Session {
         );
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
-        let was_in_action = std::mem::replace(&mut st.borrow_mut().in_action, true);
+        let was_running = st.borrow_mut().running_action.replace(idx);
         let r = self.action_invoke_body(st, idx);
         st.borrow_mut().view_before_action = outer_view;
         let r = match r {
@@ -823,7 +823,7 @@ impl Session {
         let r = self.journal_part_after_action_refresh(st, r);
         let held = {
             let mut s = st.borrow_mut();
-            s.in_action = was_in_action;
+            s.running_action = was_running;
             s.editable_set_later = None;
             s.marking_action = false;
             s.unmarking_action = false;

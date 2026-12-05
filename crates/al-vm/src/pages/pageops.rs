@@ -984,7 +984,7 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().in_action {
+                        } else if st.borrow().running_action.is_some() {
                             st.borrow_mut().editable_set_later = Some(on);
                         }
                         Ok(Value::Null)

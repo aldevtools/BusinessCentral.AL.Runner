@@ -1,8 +1,8 @@
 //! A part without a source table whose procedure, called from its host, runs `CurrPage.Update` (al-runner issue 10340,
-//! `pages::part_kept_view` → `pages::no_source_events::no_source_part_own_update`). The runner panicked reading the part's
-//! Rec, and the panic stopped every later test in its codeunit. The shapes the corpus probe measures run under assumption
-//! `sourceless-part-own-update`; a shape it does not measure is refused, and the tests after it still run. The objects are
-//! the neighbor app's (tests/neighbors/10340-sourceless-part-kept-view).
+//! `pages::part_kept_view` → `pages::no_source_part_pins`). The runner panicked reading the part's Rec, and the panic stopped
+//! every later test in its codeunit. The neighbor app (tests/neighbors/10340-sourceless-part-kept-view) holds the reporter's
+//! repro under other names: it runs under assumption `sourceless-part-own-update`, line for line. One change to its pages,
+//! or a route the reporter did not measure, is refused, and the tests after a refused one still run.
 
 use al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate as A;
 use al_testrun::Outcome;
@@ -10,42 +10,21 @@ use al_testrun::Outcome;
 const PAGES: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Pages.al");
 const TESTS: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Tests.al");
 
-/// The one test of `codeunit`, with its outcome and marks.
-fn only_test(codeunit: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
-    only_test_with("", codeunit)
-}
+/// The codeunit of the neighbor app that runs the reporter's test.
+const REPORTER: &str = "NSP Action Update";
 
-/// The one test of `codeunit` in the neighbor app with `extra` objects, with its outcome and marks.
-fn only_test_with(extra: &str, codeunit: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
-    let mut outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{extra}"), codeunit);
+/// The one test of `codeunit` in `pages` with the neighbor tests and `extra`, with its outcome and marks.
+fn only_test_in(pages: &str, extra: &str, codeunit: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let mut outcomes = al_testkit::outcomes_and_marks_in(&format!("{pages}{TESTS}{extra}"), codeunit);
     assert_eq!(outcomes.len(), 1, "{codeunit}: {outcomes:?}");
     let (_, outcome, marks) = outcomes.remove(0);
     (outcome, marks)
 }
 
-/// The reporter's shape, the part's Update(true), a host control's OnValidate, a Card host with OnAfterGetCurrRecord that
-/// moves after the Update, and a host a Page variable's Run() opened, trapped.
-#[test]
-fn measured_shapes_show_the_text_under_the_assumption() {
-    for codeunit in [
-        "NSP Action Update",
-        "NSP Action Update Saved",
-        "NSP Validate Update",
-        "NSP Move After Update",
-        "NSP Trapped Variable Run",
-    ] {
-        let (outcome, marks) = only_test(codeunit);
-        assert!(matches!(outcome, Outcome::Pass), "{codeunit}: {outcome:?}");
-        assert_eq!(marks, vec![A], "{codeunit}");
-    }
-}
-
-/// The one test of `codeunit` in the neighbor app with `extra` objects is refused by the gate of al-runner issue 10340,
-/// and no test is marked with the assumption.
-fn assert_refused(extra: &str, codeunit: &str) {
-    let mut outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{extra}"), codeunit);
-    assert_eq!(outcomes.len(), 1, "{codeunit}: {outcomes:?}");
-    let (_, outcome, marks) = outcomes.remove(0);
+/// The one test of `codeunit` in `pages` with the neighbor tests and `extra` is refused by the gate of al-runner issue
+/// 10340, and it is not marked with the assumption.
+fn assert_refused_in(pages: &str, extra: &str, codeunit: &str) {
+    let (outcome, marks) = only_test_in(pages, extra, codeunit);
     assert!(
         matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
         "{codeunit}: {outcome:?}"
@@ -53,345 +32,196 @@ fn assert_refused(extra: &str, codeunit: &str) {
     assert!(!marks.contains(&A), "{codeunit}: {marks:?}");
 }
 
-/// A List host over a table with `trigger`, the sourceless FactBox and the action that calls its Update(false).
-fn host_with(id: u32, name: &str, trigger: &str) -> String {
-    format!(
-        r#"
-page {id} "{name}"
-{{
-    PageType = List;
-    SourceTable = "NSP Row";
-    UsageCategory = None;
-
-    layout
-    {{
-        area(Content)
-        {{
-            repeater(Rows)
-            {{
-                field("No."; Rec."No.") {{ ApplicationArea = All; }}
-            }}
-        }}
-        area(FactBoxes)
-        {{
-            part(MessagePart; "NSP Message Part") {{ ApplicationArea = All; }}
-        }}
-    }}
-
-    actions
-    {{
-        area(Processing)
-        {{
-            action(ShowMessage)
-            {{
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    CurrPage.MessagePart.Page.SetMessage(Rec.Message);
-                end;
-            }}
-        }}
-    }}
-{trigger}
-}}
-"#
-    )
+/// The neighbor pages with `from` replaced by `to` once.
+fn changed(from: &str, to: &str) -> String {
+    assert!(PAGES.contains(from), "{from}");
+    PAGES.replacen(from, to, 1)
 }
 
-/// The neighbor's sourceless part as page `id` `name` of `page_type`, with `trigger` declared after its procedures.
-fn message_part(id: u32, name: &str, page_type: &str, trigger: &str) -> String {
-    PAGES[PAGES.find("page 79901").unwrap()..PAGES.find("page 79902").unwrap()]
-        .replace("page 79901 \"NSP Message Part\"", &format!("page {id} \"{name}\""))
-        .replace("PageType = CardPart;", &format!("PageType = {page_type};"))
-        .replace(
-            "    var\n        MessageText: Text;",
-            &format!("{trigger}\n    var\n        MessageText: Text;"),
-        )
+/// The reporter's test on the neighbor pages with `from` replaced by `to` is refused.
+fn assert_change_refused(from: &str, to: &str) {
+    assert_refused_in(&changed(from, to), "", REPORTER);
 }
 
-/// A host over no table of `page_type` with the sourceless FactBox and an action that calls its Update(false), and the test
-/// codeunit `test_id` `test` whose one test opens it with `open` and invokes the action (a page over no table has no row
-/// to move to).
-fn no_source_host(id: u32, name: &str, page_type: &str, test_id: u32, test: &str, open: &str) -> String {
-    format!(
-        r#"
-page {id} "{name}"
-{{
-    PageType = {page_type};
-    UsageCategory = None;
-
-    layout
-    {{
-        area(Content)
-        {{
-            group(General)
-            {{
-                field(HostNote; HostNote) {{ ApplicationArea = All; }}
-            }}
-        }}
-        area(FactBoxes)
-        {{
-            part(MessagePart; "NSP Message Part") {{ ApplicationArea = All; }}
-        }}
-    }}
-
-    actions
-    {{
-        area(Processing)
-        {{
-            action(ShowMessage)
-            {{
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    CurrPage.MessagePart.Page.SetMessage('Hello from the host');
-                end;
-            }}
-        }}
-    }}
-
-    var
-        HostNote: Text;
-}}
-
-codeunit {test_id} "{test}"
-{{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure NoSrcHost_Action_UpdateFalse()
-    var
-        Host: TestPage "{name}";
-    begin
-        Host.{open}();
-        Host.ShowMessage.Invoke();
-    end;
-}}
-"#
-    )
-}
-
-/// A test codeunit whose one test opens `host` with OpenView, moves to the first row and invokes ShowMessage.
-fn open_view_test(id: u32, name: &str, host: &str) -> String {
-    opened_test(id, name, host, "OpenView")
-}
-
-/// A test codeunit whose one test opens `host` with `open`, moves to the first row and invokes ShowMessage.
-fn opened_test(id: u32, name: &str, host: &str, open: &str) -> String {
-    format!(
-        r#"
-codeunit {id} "{name}"
-{{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure Host_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        Host: TestPage "{host}";
-    begin
-        Check.SeedRows();
-        Host.{open}();
-        Host.First();
-        Host.ShowMessage.Invoke();
-    end;
-}}
-"#
-    )
-}
-
-/// A host that serves its rows from its own OnFindRecord: no fixture of the probe declares it.
+/// The reporter's repro, under other names: the part shows the row's text, as the reporter saw on BC.
 #[test]
-fn a_host_with_on_find_record_is_refused() {
-    let trigger = "
-    trigger OnFindRecord(Which: Text): Boolean
-    begin
-        exit(Rec.Find(Which));
-    end;";
-    let extra =
-        host_with(79930, "NSP Find Host", trigger) + &open_view_test(79931, "NSP Find Refused", "NSP Find Host");
-    assert_refused(&extra, "NSP Find Refused");
-}
-
-/// A host with OnNextRecord, the other trigger by which a page serves its rows from its own code.
-#[test]
-fn a_host_with_on_next_record_is_refused() {
-    let trigger = "
-    trigger OnNextRecord(Steps: Integer): Integer
-    begin
-        exit(Rec.Next(Steps));
-    end;";
-    let extra =
-        host_with(79932, "NSP Next Host", trigger) + &open_view_test(79933, "NSP Next Refused", "NSP Next Host");
-    assert_refused(&extra, "NSP Next Refused");
-}
-
-/// The sourceless part that runs the Update has a part of its own.
-#[test]
-fn a_part_with_parts_is_refused() {
-    const EXTRA: &str = r#"
-page 79937 "NSP Parent Part"
-{
-    PageType = CardPart;
-    Editable = false;
-
-    layout
-    {
-        area(Content)
-        {
-            field(MessageText; MessageText) { ApplicationArea = All; }
-            part(Child; "NSP Message Part") { ApplicationArea = All; }
-        }
-    }
-
-    procedure SetMessage(NewMessage: Text)
-    begin
-        MessageText := NewMessage;
-        CurrPage.Update(false);
-    end;
-
-    var
-        MessageText: Text;
-}
-"#;
-    let host = host_with(79938, "NSP Parent Host", "").replace("\"NSP Message Part\"", "\"NSP Parent Part\"");
-    let extra = EXTRA.to_string() + &host + &open_view_test(79939, "NSP Parent Refused", "NSP Parent Host");
-    assert_refused(&extra, "NSP Parent Refused");
-}
-
-/// A part of a page type the probe does not measure: a List over no table.
-#[test]
-fn a_part_of_an_unmeasured_page_type_is_refused() {
-    let part = message_part(79940, "NSP List Message Part", "List", "");
-    let host = host_with(79941, "NSP List Part Host", "").replace("\"NSP Message Part\"", "\"NSP List Message Part\"");
-    let extra = part + &host + &open_view_test(79942, "NSP List Part Refused", "NSP List Part Host");
-    assert_refused(&extra, "NSP List Part Refused");
-}
-
-/// A host of a page type the probe does not measure over no table: a ListPlus.
-#[test]
-fn a_host_of_an_unmeasured_page_type_is_refused() {
-    let extra = no_source_host(
-        79943,
-        "NSP NoSrc ListPlus Host",
-        "ListPlus",
-        79944,
-        "NSP ListPlus Refused",
-        "OpenView",
-    );
-    assert_refused(&extra, "NSP ListPlus Refused");
-}
-
-/// A host of a page type the probe does not measure over a table: a NavigatePage.
-#[test]
-fn a_host_over_a_table_of_an_unmeasured_page_type_is_refused() {
-    let host = PAGES[PAGES.find("page 79904").unwrap()..]
-        .replace("page 79904 \"NSP Row Card\"", "page 79960 \"NSP Row Navigate\"")
-        .replace("PageType = Card;", "PageType = NavigatePage;");
-    const TEST: &str = r#"
-codeunit 79961 "NSP Navigate Refused"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure NavigateHost_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        Host: TestPage "NSP Row Navigate";
-    begin
-        Check.SeedRows();
-        Host.OpenView();
-        Host.ShowMessage.Invoke();
-    end;
-}
-"#;
-    assert_refused(&(host + TEST), "NSP Navigate Refused");
-}
-
-/// A route other than OpenView on a host over no table: OpenEdit on a Card over no table.
-#[test]
-fn a_route_other_than_open_view_on_a_host_over_no_table_is_refused() {
-    let extra = no_source_host(
-        79962,
-        "NSP NoSrc Card Host",
-        "Card",
-        79963,
-        "NSP NoSrc OpenEdit Refused",
-        "OpenEdit",
-    );
-    assert_refused(&extra, "NSP NoSrc OpenEdit Refused");
-}
-
-/// A part with PageType = Card: the probe observes it but asserts nothing yet.
-#[test]
-fn a_card_type_part_is_refused() {
-    let part = message_part(79951, "NSP Card Message Part", "Card", "");
-    let host = host_with(79952, "NSP Card Part Host", "").replace("\"NSP Message Part\"", "\"NSP Card Message Part\"");
-    let extra = part + &host + &open_view_test(79953, "NSP Card Part Refused", "NSP Card Part Host");
-    assert_refused(&extra, "NSP Card Part Refused");
-}
-
-/// The ListPart `name` (page `id`) with `trigger`, on a List host over a table (page `id + 1`, `name` + " Host").
-fn list_part_on_list_host(id: u32, name: &str, trigger: &str) -> String {
-    let host = host_with(id + 1, &format!("{name} Host"), "").replace("\"NSP Message Part\"", &format!("\"{name}\""));
-    message_part(id, name, "ListPart", trigger) + &host
-}
-
-/// A ListPart is measured once: its field outside a repeater, no trigger, on a List over a table after OpenView.
-#[test]
-fn a_list_part_in_its_measured_shape_shows_the_text_under_the_assumption() {
-    const TEST: &str = r#"
-codeunit 79950 "NSP ListPart Served"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure ListPartHost_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        Host: TestPage "NSP Msg ListPart Host";
-    begin
-        Check.SeedRows();
-        Host.OpenView();
-        Host.First();
-        Host.ShowMessage.Invoke();
-        Check.Expect(Host.MessagePart.MessageText.Value(), 'Hello from R1');
-    end;
-}
-"#;
-    let extra = list_part_on_list_host(79948, "NSP Msg ListPart", "") + TEST;
-    let (outcome, marks) = only_test_with(&extra, "NSP ListPart Served");
+fn the_reporters_repro_shows_the_text_under_the_assumption() {
+    let (outcome, marks) = only_test_in(PAGES, "", REPORTER);
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
     assert_eq!(marks, vec![A]);
 }
 
-/// A ListPart outside its measured shape: with a trigger, or on a route other than OpenView.
+/// The reporter's part with one more statement in the procedure that runs the Update.
 #[test]
-fn a_list_part_outside_its_measured_shape_is_refused() {
-    let trigger = "
-    trigger OnAfterGetCurrRecord()
-    begin
-        MessageText := MessageText;
-    end;
-";
-    let extra = list_part_on_list_host(79954, "NSP Trig ListPart", trigger)
-        + &open_view_test(79956, "NSP Trig ListPart Refused", "NSP Trig ListPart Host");
-    assert_refused(&extra, "NSP Trig ListPart Refused");
-    let extra = list_part_on_list_host(79957, "NSP Edit ListPart", "")
-        + &opened_test(79959, "NSP Edit ListPart Refused", "NSP Edit ListPart Host", "OpenEdit");
-    assert_refused(&extra, "NSP Edit ListPart Refused");
+fn a_statement_more_in_the_parts_procedure_is_refused() {
+    assert_change_refused(
+        "        MessageText := NewMessage;\n",
+        "        MessageText := NewMessage;\n        MessageText := MessageText;\n",
+    );
 }
 
-/// A sourceless part inside a part asks to keep no view (`keep_part_view` stops at a part of a part), so it never reaches
-/// the gate: it is neither refused by it nor marked with the assumption.
+/// The reporter's part asking for Update(true).
+#[test]
+fn the_parts_update_true_is_refused() {
+    assert_change_refused(
+        "        MessageText := NewMessage;\n        CurrPage.Update(false);",
+        "        MessageText := NewMessage;\n        CurrPage.Update(true);",
+    );
+}
+
+/// The reporter's part of PageType Card: no cell measures one.
+#[test]
+fn a_card_type_part_is_refused() {
+    assert_change_refused(
+        "page 79901 \"NSP Message Part\"\n{\n    PageType = CardPart;",
+        "page 79901 \"NSP Message Part\"\n{\n    PageType = Card;",
+    );
+}
+
+/// The reporter's part with a part of its own.
+#[test]
+fn a_part_with_parts_is_refused() {
+    assert_change_refused(
+        "                Caption = 'Message Text';\n            }\n",
+        "                Caption = 'Message Text';\n            }\n            part(Child; \"NSP Quiet Part\") { ApplicationArea = All; }\n",
+    );
+}
+
+/// The reporter's host with one more control.
+#[test]
+fn a_control_more_on_the_host_is_refused() {
+    assert_change_refused(
+        "                field(Message; Rec.Message) { ApplicationArea = All; }\n            }\n        }\n        area(FactBoxes)",
+        "                field(Message; Rec.Message) { ApplicationArea = All; }\n                field(Other; Rec.\"No.\") { ApplicationArea = All; }\n            }\n        }\n        area(FactBoxes)",
+    );
+}
+
+/// The reporter's host of a page type no cell over the reporter's table measures.
+#[test]
+fn a_host_of_an_unmeasured_page_type_is_refused() {
+    assert_change_refused(
+        "    PageType = List;\n    SourceTable = \"NSP Row\";",
+        "    PageType = ListPlus;\n    SourceTable = \"NSP Row\";",
+    );
+}
+
+/// The reporter's host serving its rows from its own OnFindRecord.
+#[test]
+fn a_host_with_on_find_record_is_refused() {
+    assert_change_refused(
+        "}\n\npage 79903",
+        "\n    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n}\n\npage 79903",
+    );
+}
+
+/// The reporter's host serving its rows from its own OnNextRecord.
+#[test]
+fn a_host_with_on_next_record_is_refused() {
+    assert_change_refused(
+        "}\n\npage 79903",
+        "\n    trigger OnNextRecord(Steps: Integer): Integer\n    begin\n        exit(Rec.Next(Steps));\n    end;\n}\n\npage 79903",
+    );
+}
+
+/// The reporter's table with one more field.
+#[test]
+fn a_field_more_in_the_table_is_refused() {
+    assert_change_refused(
+        "        field(2; Message; Text[100]) { }\n",
+        "        field(2; Message; Text[100]) { }\n        field(3; Extra; Integer) { }\n",
+    );
+}
+
+/// A subscriber to the OnAfterGetCurrRecordEvent of the reporter's part.
+#[test]
+fn a_subscriber_to_the_parts_event_is_refused() {
+    const SUBSCRIBER: &str = r#"
+codeunit 79920 "NSP Part Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NSP Message Part", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnPartAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    assert_refused_in(PAGES, SUBSCRIBER, REPORTER);
+}
+
+/// A page extension that adds an OnAfterGetCurrRecord to the reporter's host, and one that adds it to the part: the probe's
+/// page-extension cells (cells 19 and 27) are not compared line for line, so both are refused.
+#[test]
+fn a_page_extension_on_the_host_or_the_part_is_refused() {
+    const HOST_EXTENSION: &str = r#"
+pageextension 79921 "NSP Row List Ext" extends "NSP Row List"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    const PART_EXTENSION: &str = r#"
+pageextension 79922 "NSP Message Part Ext" extends "NSP Message Part"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER);
+    assert_refused_in(PAGES, PART_EXTENSION, REPORTER);
+}
+
+/// The reporter's pages on routes the reporter did not measure: OpenEdit, and Page.Run trapped by the test.
+#[test]
+fn a_route_the_reporter_did_not_measure_is_refused() {
+    assert_refused_in(PAGES, "", "NSP OpenEdit Refused");
+    assert_refused_in(PAGES, "", "NSP Trapped Run Refused");
+}
+
+/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler.
+#[test]
+fn a_host_in_lookup_mode_is_refused() {
+    const LOOKUP: &str = r#"
+codeunit 79921 "NSP Lookup Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('RowListHandler')]
+    procedure LookupListHost_Action_UpdateFalse()
+    var
+        Check: Codeunit "NSP Check";
+        RowListPage: Page "NSP Row List";
+    begin
+        Check.SeedRows();
+        RowListPage.LookupMode(true);
+        RowListPage.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure RowListHandler(var RowList: TestPage "NSP Row List")
+    begin
+        RowList.First();
+        RowList.ShowMessage.Invoke();
+    end;
+}
+"#;
+    assert_refused_in(PAGES, LOOKUP, "NSP Lookup Refused");
+}
+
+/// The reporter's part on a Card host with OnAfterGetCurrRecord and a part over a table: pages no cell measures.
+#[test]
+fn pages_no_cell_measures_are_refused() {
+    assert_refused_in(PAGES, "", "NSP Card Host Refused");
+}
+
+/// The reporter's part inside a part of the host asks to keep no view (`keep_part_view` stops at a part of a part), so it
+/// never reaches the gate: it is neither refused by it nor marked with the assumption.
 #[test]
 fn a_part_of_a_part_stays_off_the_gate() {
-    const EXTRA: &str = r#"
-page 79964 "NSP Outer Part"
+    const OUTER: &str = r#"
+page 79922 "NSP Outer Part"
 {
     PageType = CardPart;
     Editable = false;
@@ -410,9 +240,11 @@ page 79964 "NSP Outer Part"
     end;
 }
 "#;
-    let host = host_with(79965, "NSP Outer Host", "").replace("\"NSP Message Part\"", "\"NSP Outer Part\"");
-    let extra = EXTRA.to_string() + &host + &open_view_test(79966, "NSP Outer Test", "NSP Outer Host");
-    let (outcome, marks) = only_test_with(&extra, "NSP Outer Test");
+    let pages = changed(
+        "            part(MessagePart; \"NSP Message Part\")\n            {",
+        "            part(MessagePart; \"NSP Outer Part\")\n            {",
+    );
+    let (outcome, marks) = only_test_in(&pages, OUTER, REPORTER);
     assert!(
         !matches!(&outcome, Outcome::NotRun(why) if why.contains("10340") || why.contains("panic")),
         "{outcome:?}"
@@ -420,90 +252,7 @@ page 79964 "NSP Outer Part"
     assert!(!marks.contains(&A), "{marks:?}");
 }
 
-/// OpenEdit is measured on the List over a table only, not on the Card host.
-#[test]
-fn a_measured_route_on_a_host_it_is_not_measured_on_is_refused() {
-    const EXTRA: &str = r#"
-codeunit 79945 "NSP Card OpenEdit Refused"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure CardHostOpenEdit_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        RowCard: TestPage "NSP Row Card";
-    begin
-        Check.SeedRows();
-        RowCard.OpenEdit();
-        RowCard.First();
-        RowCard.ShowMessage.Invoke();
-    end;
-}
-"#;
-    assert_refused(EXTRA, "NSP Card OpenEdit Refused");
-}
-
-/// A route the probe does not measure: a Page variable's RunModal in lookup mode, answered by a ModalPageHandler.
-#[test]
-fn a_host_on_an_unmeasured_route_is_refused() {
-    const EXTRA: &str = r#"
-codeunit 79946 "NSP Lookup Refused"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    [HandlerFunctions('RowListHandler')]
-    procedure LookupModalHost_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        RowListPage: Page "NSP Row List";
-    begin
-        Check.SeedRows();
-        RowListPage.LookupMode(true);
-        RowListPage.RunModal();
-    end;
-
-    [ModalPageHandler]
-    procedure RowListHandler(var RowList: TestPage "NSP Row List")
-    begin
-        RowList.First();
-        RowList.ShowMessage.Invoke();
-    end;
-}
-"#;
-    assert_refused(EXTRA, "NSP Lookup Refused");
-}
-
-/// The Card host's mode was switched by its Edit action after OpenView: the host is no longer as it opened.
-#[test]
-fn a_host_whose_mode_switched_since_the_open_is_refused() {
-    const EXTRA: &str = r#"
-codeunit 79947 "NSP Switched Refused"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure SwitchedCardHost_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        RowCard: TestPage "NSP Row Card";
-    begin
-        Check.SeedRows();
-        RowCard.OpenView();
-        RowCard.First();
-        RowCard.Edit().Invoke();
-        RowCard.ShowMessage.Invoke();
-    end;
-}
-"#;
-    assert_refused(EXTRA, "NSP Switched Refused");
-}
-
-/// A refused Update stops only its own test: the next test of the codeunit runs.
+/// A refused Update stops only its own test: the next test of the codeunit runs, served.
 #[test]
 fn a_refused_update_leaves_the_later_tests_of_its_codeunit_to_run() {
     const LATER: &str = r#"
@@ -516,12 +265,12 @@ codeunit 79916 "NSP Refused Then Later"
     procedure A_Refused()
     var
         Check: Codeunit "NSP Check";
-        RowCard: TestPage "NSP Row Card";
+        RowList: TestPage "NSP Row List";
     begin
         Check.SeedRows();
-        RowCard.OpenEdit();
-        RowCard.First();
-        RowCard.ShowMessage.Invoke();
+        RowList.OpenEdit();
+        RowList.First();
+        RowList.ShowMessage.Invoke();
     end;
 
     [Test]
@@ -541,12 +290,17 @@ codeunit 79916 "NSP Refused Then Later"
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{LATER}"), "NSP Refused Then Later");
     let names: Vec<&str> = outcomes.iter().map(|(n, _, _)| n.as_str()).collect();
     assert_eq!(names, ["A_Refused", "B_Later"]);
-    assert!(matches!(outcomes[0].1, Outcome::NotRun(_)), "{:?}", outcomes[0].1);
+    assert!(
+        matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
+        "{:?}",
+        outcomes[0].1
+    );
     assert!(matches!(outcomes[1].1, Outcome::Pass), "{:?}", outcomes[1].1);
     assert!(outcomes[1].2.contains(&A), "{:?}", outcomes[1].2);
 }
 
-/// The controls never reach the gate: no Update in the part, and a part with a source table that keeps its view.
+/// The controls never reach the gate: a part over no table whose procedure runs no Update, and a part over a table that
+/// keeps its view.
 #[test]
 fn the_controls_pass_unmarked() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NSP Controls");

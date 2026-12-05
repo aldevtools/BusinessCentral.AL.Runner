@@ -948,8 +948,8 @@ pub struct PageState {
     /// (pages/bare-page-methods/TcBarePageObjects.al:309-310, TcBarePageMethodsTests.al:359). A later action reads
     /// the page's own value again (pages/run-modal/P82CurrPage.al:196-219 Editable_ReadInTrigger).
     pub editable_set_later: Option<bool>,
-    /// An action's OnAction (`TestAction.Invoke`) is running.
-    pub in_action: bool,
+    /// The action control whose OnAction (`TestAction.Invoke`) is running, as invoked (an actionref is not resolved).
+    pub running_action: Option<usize>,
     /// Controls given a value by `SetValue` since the page opened (a Decimal FlowFilter control at zero shows '' only
     /// while it is unset).
     pub set_controls: Vec<usize>,
