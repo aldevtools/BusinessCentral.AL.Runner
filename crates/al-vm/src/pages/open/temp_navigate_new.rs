@@ -1,13 +1,12 @@
 //! TestPage.OpenNew() of a page whose OnOpenPage inserted rows into Rec (al-runner issue 7811): a NavigatePage (or a
 //! temporary StandardDialog) shows the row Rec stands on as OpenEdit would, and a SetValue edits it instead of inserting a
-//! new one. A Card, Document, List or ListPlus starts a new row: the Close error of its insert on the inserted row gets code
-//! TestWrapped, and a Card's insert at SetValue raises a TestValidation error. Two shapes run it: Microsoft's SMTP Account
-//! Wizard (`open_new_wizard_shape`) and a page of the kind the probe measured (`open_new_measured_page`: the page type,
-//! properties, controls and actions, which page and table triggers exist and what each does to Rec, the source table). Runs
-//! under assumption `open-new-temp-navigate-page-edits-inserted-row` until the corpus bump pins
-//! OpenNewTempOnOpenPageRow.al (corpus 4623dffc) and the files of corpus PR 1970. Entry points: `open_new_on_onopenpage_row` (by `load_first_row`),
-//! `measured_open_new_new_row` (by `after_failed_close_save`, which owns the Close's error code) and
-//! `set_value_insert_hits_onopenpage_row` (by the SetValue of `controls.rs`).
+//! new one. A Card starts a new row: its insert on the inserted row at SetValue raises a TestValidation error. Two shapes
+//! run it: Microsoft's SMTP Account Wizard (`open_new_wizard_shape`) and a page of the kind the probe measured
+//! (`open_new_measured_page`: the page type, properties, controls and actions, which page and table triggers exist and
+//! what each does to Rec, the source table). Runs under assumption `open-new-temp-navigate-page-edits-inserted-row` until
+//! the corpus bump pins OpenNewTempOnOpenPageRow.al (corpus 4623dffc) and the files of corpus PR 1970. Entry points:
+//! `open_new_on_onopenpage_row` (by `load_first_row`) and `set_value_insert_hits_onopenpage_row` (by the SetValue of
+//! `controls.rs`).
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -149,17 +148,11 @@ impl Session {
 }
 
 impl Session {
-    /// Whether page `st`, opened by the test's OpenNew on a new row although OnOpenPage inserted a row, is of a type and
-    /// kind the probe measured that way, over a temporary source: `page_types` among Card (OpenNewTempOnOpenPageRow.al:407
-    /// CardTemp_OpenNew_SetValue_Close, :446 at corpus 4623dffc; OpenNewRowDbSource.al CardTempCode_*, corpus PR 1970),
-    /// Document, List and ListPlus (OpenNewRowPageFacts.al DocumentTemp_, ListTemp_, ListPlusTemp_OpenNew_SetValue_Close),
-    /// of the measured kind (`open_new_measured_page`), opened in mode New, top-level, without part, not modal, not in
-    /// lookup mode and not run by a handler.
-    pub(in crate::pages) fn measured_open_new_new_row(
-        &mut self,
-        st: &St,
-        page_types: &[al_ir::PageType],
-    ) -> Result<bool, Signal> {
+    /// Whether page `st`, opened by the test's OpenNew on a new row although OnOpenPage inserted a row, is a Card the probe
+    /// measured that way, over a temporary source (OpenNewRowDbSource.al CardTempCode_*, corpus PR 1970), of the measured
+    /// kind (`open_new_measured_page`), opened in mode New, top-level, without part, not modal, not in lookup mode and not
+    /// run by a handler.
+    fn measured_open_new_card_new_row(&mut self, st: &St) -> Result<bool, Signal> {
         let opened = {
             let s = st.borrow();
             s.opened_by_test
@@ -174,13 +167,13 @@ impl Session {
             .page_type
             .clone();
         Ok(opened
-            && page_type.is_some_and(|t| page_types.contains(&t))
+            && page_type == Some(al_ir::PageType::Card)
             && self.ui_state.page_handler_depth == 0
             && self.page_rec(st).borrow().temporary
             && self.open_new_measured_page(st)?)
     }
 
-    /// SetValue on a non-key control of such a Card (`measured_open_new_new_row`) inserts its new row on the row OnOpenPage
+    /// SetValue on a non-key control of such a Card (`measured_open_new_card_new_row`) inserts its new row on the row OnOpenPage
     /// inserted and the insert fails with `e` (code DB:RecordExists): SetValue raises `Validation error for Field: ,
     /// Message = '<the error>'` (TestValidation), the field keeps the value set, and Close then succeeds with no trigger
     /// and no save (OpenNewRowDbSource.al, corpus PR 1970: CardTempCode_TypeInsertedKey and the Logged copy, the key typed
@@ -193,7 +186,7 @@ impl Session {
         st: &St,
         e: &al_builtins::native::AlError,
     ) -> Result<Option<Signal>, Signal> {
-        if e.code != "DB:RecordExists" || !self.measured_open_new_new_row(st, &[al_ir::PageType::Card])? {
+        if e.code != "DB:RecordExists" || !self.measured_open_new_card_new_row(st)? {
             return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow);

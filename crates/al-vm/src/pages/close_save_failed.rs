@@ -14,7 +14,6 @@
 
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp};
-use std::ops::ControlFlow;
 
 impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
@@ -28,56 +27,29 @@ impl Session {
         r
     }
 
-    /// After the close of `page_close`, the code of a failed save's error. `Break`: the result of the Close; `Continue`: the
-    /// result goes on through `page_close`.
-    /// - code Dialog on a Card the test opened in another mode than New: the error becomes TestWrapped, and the page enters
-    ///   the state of this module (Y67CloseSaveError.al:239-428);
-    /// - code DB:RecordExists on a Card, Document, List or ListPlus the test opened with OpenNew whose OnOpenPage inserted
-    ///   the row the new row hits (`measured_open_new_new_row`): the error keeps its text and gets the code TestWrapped,
-    ///   under assumption `open-new-temp-navigate-page-edits-inserted-row` (OpenNewTempOnOpenPageRow.al:407 and :446 at
-    ///   corpus 4623dffc; OpenNewRowPageFacts.al DocumentTemp_, ListTemp_ and ListPlusTemp_OpenNew_SetValue_Close, corpus
-    ///   PR 1970).
+    /// After the close of `page_close`: the error of a failed save of a Card the test opened becomes TestWrapped, and the page
+    /// enters the state of this module. `None` leaves the outcome to `page_close`.
     pub(super) fn after_failed_close_save(
         &mut self,
         st: &St,
-        r: Result<Value, Signal>,
-    ) -> ControlFlow<Result<Value, Signal>, Result<Value, Signal>> {
-        let Some(saved) = std::mem::take(&mut self.pages.close_save_error) else {
-            return ControlFlow::Continue(r);
-        };
-        let Err(Signal::Error(mut e)) = r else {
-            return ControlFlow::Continue(r);
-        };
-        match saved.code.as_str() {
-            "Dialog" => {
-                let pinned = {
-                    let s = st.borrow();
-                    !s.modal && s.host.is_none() && s.parts.is_empty() && s.mode != crate::pages::PageMode::New
-                } && self.is_card(st)
-                    && self.ui_state.page_handler_depth == 0;
-                if !pinned {
-                    return ControlFlow::Continue(Err(Signal::Error(e)));
-                }
-                st.borrow_mut().close.save_failed_at_close();
-                e.code = "TestWrapped".into();
-                ControlFlow::Break(Err(Signal::Error(e)))
-            }
-            "DB:RecordExists" if e.code == saved.code && e.message == saved.message => {
-                use al_ir::PageType::{Card, Document, List, ListPlus};
-                match self.measured_open_new_new_row(st, &[Card, Document, List, ListPlus]) {
-                    Ok(true) => {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
-                        );
-                        e.code = "TestWrapped".into();
-                    }
-                    Ok(false) => {}
-                    Err(signal) => return ControlFlow::Break(Err(signal)),
-                }
-                ControlFlow::Continue(Err(Signal::Error(e)))
-            }
-            _ => ControlFlow::Continue(Err(Signal::Error(e))),
+        r: &Result<Value, Signal>,
+    ) -> Option<Result<Value, Signal>> {
+        if !std::mem::take(&mut self.pages.close_save_error).is_some_and(|e| e.code == "Dialog") {
+            return None;
         }
+        let Err(Signal::Error(e)) = r else { return None };
+        let pinned = {
+            let s = st.borrow();
+            !s.modal && s.host.is_none() && s.parts.is_empty() && s.mode != crate::pages::PageMode::New
+        } && self.is_card(st)
+            && self.ui_state.page_handler_depth == 0;
+        if !pinned {
+            return None;
+        }
+        st.borrow_mut().close.save_failed_at_close();
+        let mut wrapped = (**e).clone();
+        wrapped.code = "TestWrapped".into();
+        Some(Err(Signal::Error(Box::new(wrapped))))
     }
 
     /// A second `Close()` of a page whose save failed at Close: it closes, with no trigger and no save (Y67CloseSaveError.al:239,
