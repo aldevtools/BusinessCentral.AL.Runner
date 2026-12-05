@@ -1084,3 +1084,163 @@ pageextension 50111 "NB EV Curr Modify" extends "NB EV Curr"
         }
     }
 }
+
+// The page of corpus QvEmptyViewCells.al (page 87341): a header field written by Lookup (its OnLookup returns true) and a header
+// field whose OnValidate stores two rows that pass the unchanged filter.
+page 50112 "NB EV Curr Cells"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "NB EV Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(QtyFilter; QtyFilter)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        ApplyQty(QtyFilter);
+                    end;
+                }
+                field(QtyLookup; QtyLookup)
+                {
+                    ApplicationArea = All;
+                    trigger OnLookup(var Text: Text): Boolean
+                    var
+                        Log: Codeunit "NB EV Log";
+                    begin
+                        Log.Add('L');
+                        Text := '2';
+                        exit(true);
+                    end;
+
+                    trigger OnValidate()
+                    begin
+                        ApplyQty(QtyLookup);
+                    end;
+                }
+                field(AddRows; AddRows)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    var
+                        Log: Codeunit "NB EV Log";
+                        Row: Record "NB EV Row";
+                    begin
+                        Log.Add('A:insert');
+                        Row.Init();
+                        Row."No." := 'R3001';
+                        Row.Qty := CurrentQty;
+                        Row.Insert();
+                        Row.Init();
+                        Row."No." := 'R3002';
+                        Row.Qty := CurrentQty;
+                        Row.Insert();
+                        CurrPage.Update(false);
+                        Log.Add('A:done');
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB EV Log";
+    begin
+        Log.Add('O');
+        Rec.SetRange(Qty, CurrentQty);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB EV Log";
+    begin
+        Log.Add('C:' + Rec."No.");
+    end;
+
+    var
+        QtyFilter: Integer;
+        QtyLookup: Integer;
+        AddRows: Integer;
+        CurrentQty: Integer;
+
+    local procedure ApplyQty(NewQty: Integer)
+    var
+        Log: Codeunit "NB EV Log";
+    begin
+        Log.Add('A:filter');
+        CurrentQty := NewQty;
+        Rec.SetRange(Qty, NewQty);
+        CurrPage.Update(false);
+        Log.Add('A:done');
+    end;
+}
+
+// A page that declares no row trigger; its one page extension declares OnAfterGetCurrRecord.
+page 50113 "NB EV Plain"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "NB EV Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(QtyFilter; QtyFilter)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    var
+                        Log: Codeunit "NB EV Log";
+                    begin
+                        Log.Add('A:filter');
+                        Rec.SetRange(Qty, QtyFilter);
+                        CurrPage.Update(false);
+                        Log.Add('A:done');
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Qty, 0);
+    end;
+
+    var
+        QtyFilter: Integer;
+}
+
+pageextension 50114 "NB EV Plain Curr" extends "NB EV Plain"
+{
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB EV Log";
+    begin
+        Log.Add('C:' + Rec."No.");
+    end;
+}

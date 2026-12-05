@@ -193,6 +193,132 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
+    procedure Served_ViewOfTwentyFive()
+    var
+        Row: Record "NB EV Row";
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr";
+        Trace: Text;
+        I: Integer;
+    begin
+        Seed();
+        for I := 1 to 25 do begin
+            Row.Init();
+            Row."No." := 'R' + Format(2000 + I);
+            Row.Qty := 25;
+            Row.Insert();
+        end;
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilter.SetValue(25);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        for I := 1 to 20 do
+            Trace += '|' + Format(P.Next());
+        Trace += '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Last()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        P.Close();
+        if Trace <> 'A:filter;A:done;C:R2001|R2001|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|Yes|R2021|C:R2002;C:R2003;C:R2004;C:R2005;C:R2006;C:R2007;C:R2008;C:R2009;C:R2010;C:R2011;C:R2012;C:R2013;C:R2014;C:R2015;C:R2016;C:R2017;C:R2018;C:R2019;C:R2020;C:R2021|Yes|R2025|C:R2025|Yes|R2001|C:R2001' then
+            Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Served_StoredRowsSameFilter()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr Cells";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.AddRows.SetValue(1);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        if Trace <> 'A:insert;A:done;C:R3001|R3001|Yes|R3002|C:R3002|Yes|R3001' then
+            Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Served_Lookup_Two()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Curr Cells";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyLookup.Lookup();
+        Trace := Log.Dump() + '|' + P.QtyLookup.Value() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        if Trace <> 'L;A:filter;A:done|2||No|R1002|C:R1002|Yes|R1002' then
+            Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Refused_Lookup_FirstBeforeNext()
+    var
+        P: TestPage "NB EV Curr Cells";
+    begin
+        Seed();
+        P.OpenView();
+        P.QtyLookup.Lookup();
+        P.First();
+        P.Close();
+    end;
+
+    [Test]
+    procedure Refused_Lookup_SecondNext()
+    var
+        P: TestPage "NB EV Curr Cells";
+    begin
+        Seed();
+        P.OpenView();
+        P.QtyLookup.Lookup();
+        P.Next();
+        P.Next();
+        P.Close();
+    end;
+
+    [Test]
+    procedure Served_ExtensionDeclaresCurr()
+    var
+        Log: Codeunit "NB EV Log";
+        P: TestPage "NB EV Plain";
+        Trace: Text;
+    begin
+        Seed();
+        Log.Clear();
+
+        P.OpenView();
+        Log.ClearEntries();
+        P.QtyFilter.SetValue(2);
+        Trace := Log.Dump() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
+        P.Close();
+        if Trace <> 'A:filter;A:done;C:R1002|R1002|Yes|R1003|C:R1003|Yes|R1002' then
+            Error('%1', Trace);
+    end;
+
+    [Test]
     procedure Unread_OnInit_Curr_Two()
     var
         Log: Codeunit "NB EV Log";
@@ -234,49 +360,6 @@ codeunit 50120 "NB EV Tests"
         P.Close();
         if Trace <> 'A:filter;A:done;C:R1004|R1004|Yes|R1005|C:R1005|Yes|R1004' then
             Error('%1', Trace);
-    end;
-
-    [Test]
-    procedure Unread_ViewOfSix()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Curr";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilter.SetValue(6);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        if Trace <> 'A:filter;A:done;C:R1016|R1016|Yes|R1017|C:R1017|Yes|R1016' then
-            Error('%1', Trace);
-    end;
-
-    [Test]
-    procedure Main_ViewOfSeven()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Curr";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyFilter.SetValue(7);
-        Trace := Log.Dump() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        Error('%1', Trace);
     end;
 
     [Test]
