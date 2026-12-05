@@ -544,6 +544,55 @@ codeunit 53155 "RN Tests"
         T := R.V;
     end;
 
+    // A marked text stored in a Text[100] record field: the field's length check decides whether it raises.
+    [Test]
+    procedure Reach_FieldFit_NoRaise()
+    var
+        R: Record "RN Row";
+        S: Record "RN Row";
+    begin
+        Open(R);
+        S.V := R.V;
+    end;
+
+    // A marked text validated into a Text[100] field: the field's length check decides whether it raises.
+    [Test]
+    procedure Reach_ValidateFit_NoRaise()
+    var
+        R: Record "RN Row";
+        S: Record "RN Row";
+    begin
+        Open(R);
+        S.Validate(V, R.V);
+    end;
+
+    // A marked text validated through a FieldRef into a Text[100] field: the length check decides whether it raises.
+    [Test]
+    procedure Reach_FieldRefValidateFit_NoRaise()
+    var
+        R: Record "RN Row";
+        Buf: Record "RN Buf";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Open(R);
+        RecRef.GetTable(Buf);
+        FRef := RecRef.Field(3);
+        FRef.Validate(R.V);
+    end;
+
+    // Validate without a value on a record whose field holds no marked value: nothing is fitted, the test stays clean.
+    [Test]
+    procedure Reach_ValidateNoValue_Clean()
+    var
+        R: Record "RN Row";
+        S: Record "RN Row";
+    begin
+        Open(R);
+        S.V := 'row';
+        S.Validate(V);
+    end;
+
     [TryFunction]
     local procedure TryTake(T: Text)
     begin

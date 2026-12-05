@@ -6,7 +6,11 @@
 //!    a `for`, the collection of a `foreach`; the `if not Equal(..) then Error(..)` of every Assert codeunit is one);
 //! 2. it is an operand of `TestField` or `FieldError`;
 //! 3. it is an operand of an instruction that raises an error (`Error`, a failing builtin, a call whose callee raised,
-//!    also when `asserterror` catches it), or a use happened while that instruction ran;
+//!    also when `asserterror` or a TryFunction call catches it), or a use happened while that instruction ran; and,
+//!    whether it raised or not, an operand that decides whether an instruction raises: a divisor (`div`, `mod`, `/`), a
+//!    text converted into a Text or Code with a length (also the conversion lowering puts before a record field store),
+//!    the value of `Record.Validate`, `FieldRef.Validate` and `FieldRef.Value`, the operands of a statement-form `Get`,
+//!    `Find*`, `Insert`, `Modify`, `Delete`, `Rename`, `Evaluate`, `Run`, `SelectToken` or `ReadFrom`;
 //! 4. it is written where this module does not follow it: a base or extension global (`Place::BaseGlobal`,
 //!    `Place::ExtGlobal`).
 //!
@@ -17,17 +21,18 @@
 //! marked runs with those marks on every value it reads (its context), so any jump in it flags; what it gives back (its
 //! returned value, its parameters, its object's globals) joins the instruction's result. A row written while the running
 //! instruction's operands or its routine's context are marked stores them (`assumptions::set_write_marks`, read by
-//! `assumptions::carried`), and a later read of the row is a use again. A Blob buffer works the same way ([`touch`]): a
-//! builtin or .NET call that takes a Blob, or a stream of one, as its receiver or an argument reads the marks of the buffer's
-//! content as an operand and writes its own into the buffer (`BlobBuf::marks`), so an OutStream write reaches the Blob and
-//! every InStream, `CopyStream`, assignment and row copy of it.
+//! `assumptions::carried`), and a later read of the row is a use again. A buffer that several variables share carries its
+//! own marks ([`cells`], one resolver `cells::cell_of` for a Blob and its streams, a record, a List, a Dictionary, a Json
+//! value and a .NET handle): a read of a variable that holds it reads the buffer's marks, a builtin or .NET call that takes
+//! it writes its own into it, and a write to a part of the variable joins it, so an OutStream write reaches the Blob and
+//! every InStream, `CopyStream`, assignment and row copy of it, and a List passed by value carries the callee's writes.
 //!
 //! The marks flow as an over-approximation. An instruction's target gets the union of its operand registers, the
 //! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
-//! its position, gives back the marks of the returned value, and writes each `var` argument's place with the marks its
+//! its position (an event raise hands each subscriber the publisher arguments its parameters match by name, [`subscriber`]), gives back the marks of the returned value, and writes each `var` argument's place with the marks its
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
-//! receiver's place and every `var` argument's place. A place's marks are its root's: a record field is its record
-//! variable's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
+//! receiver's place and every `var` argument's place. A place's marks are its root's and its array indexes': a record field is its record
+//! variable's, an interface call's result carries its receiver's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
 //! global keeps its marks as long as its instance lives, also from one test to the next ([`start_test`]).
 
 use super::{Chunk, Op};
@@ -39,6 +44,8 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 mod cells;
+#[cfg(test)]
+mod tests;
 use cells::{Cell, Cells};
 
 /// Where an instruction writes.
@@ -653,24 +660,7 @@ impl Reach {
                     );
                 by_value_call(f, site.receiver_arg.iter().chain(&site.args), nl, d);
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
-                sink = !site.ret_used
-                    && matches!(
-                        site.id.method(),
-                        "Get"
-                            | "GetBySystemId"
-                            | "Find"
-                            | "FindFirst"
-                            | "FindLast"
-                            | "FindSet"
-                            | "Insert"
-                            | "Modify"
-                            | "Delete"
-                            | "Rename"
-                            | "Evaluate"
-                            | "Run"
-                            | "SelectToken"
-                            | "ReadFrom"
-                    );
+                sink = stores_into_field(site) || raises_unless_used(site);
             }
             Op::DotNet { s, d } => {
                 let site = &chunk.dotnets[s as usize];
@@ -721,6 +711,40 @@ impl Reach {
             flag(f.operands);
         }
         assumptions::set_write_marks(f.write_marks());
+    }
+}
+
+/// A statement-form builtin call that raises when it fails (its result unused): its operands decide whether it raises.
+fn raises_unless_used(site: &super::BuiltinSite) -> bool {
+    !site.ret_used
+        && matches!(
+            site.id.method(),
+            "Get"
+                | "GetBySystemId"
+                | "Find"
+                | "FindFirst"
+                | "FindLast"
+                | "FindSet"
+                | "Insert"
+                | "Modify"
+                | "Delete"
+                | "Rename"
+                | "Evaluate"
+                | "Run"
+                | "SelectToken"
+                | "ReadFrom"
+        )
+}
+
+/// A record field store through a builtin: `Record.Validate` with its value, `FieldRef.Validate` and `FieldRef.Value` with
+/// theirs. The value and the field's type and length decide whether it raises, as for the `Op::Convert` lowering puts
+/// before a direct field store.
+fn stores_into_field(site: &super::BuiltinSite) -> bool {
+    use al_builtins::builtin_id::ids;
+    match site.id {
+        ids::RECORD_VALIDATE_1 => site.args.len() == 2,
+        ids::FIELDREF_VALIDATE_1 | ids::FIELDREF_VALUE_1 => site.args.len() == 1,
+        _ => false,
     }
 }
 
