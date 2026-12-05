@@ -1,11 +1,14 @@
 //! The corpus tells us when a gate is missing (ADR-015 3.4 point 4): every corpus file with a
 //! `#if BCnnPLUS` guard above BC 27 must be cited by a gate, and every gate's evidence must
 //! really contain a guard at or below the gate's major. A guard on a minor symbol (`BC29_1PLUS`,
-//! ADR-078 point 3) must be cited by a gate of exactly that minor.
+//! ADR-078 point 3) must be cited by a gate of exactly that minor. A gate cites its evidence by
+//! citation token (`al_version::Evidence`); the guard is read from the file of the named object.
 
+use al_test_cli::citation::{self, Corpus};
 use al_version::{Gate, MIN_BC_MAJOR};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 fn corpus_app() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/tests/al-language")
@@ -20,6 +23,36 @@ fn al_files(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(p);
         }
     }
+}
+
+/// The text of the corpus file that holds the object `token` names, after the token resolves at the pin (its member
+/// too, when it names one).
+fn evidence_file<'c>(corpus: &'c Corpus, g: Gate, token: &str) -> &'c str {
+    let found = citation::find(token);
+    let [found] = found.as_slice() else {
+        panic!("{g:?}: `{token}` is not one citation token");
+    };
+    let c = found
+        .citation
+        .as_ref()
+        .unwrap_or_else(|e| panic!("{g:?}: `{token}`: {e}"));
+    citation::resolve(c, corpus, &BTreeSet::new()).unwrap_or_else(|e| panic!("{g:?}: `{token}`: {e}"));
+    let object = citation::Citation {
+        member: None,
+        cell: None,
+        ..c.clone()
+    };
+    corpus
+        .file_of(&object)
+        .unwrap_or_else(|e| panic!("{g:?}: `{token}`: {e}"))
+}
+
+fn pinned_corpus() -> &'static Corpus {
+    static CORPUS: OnceLock<Corpus> = OnceLock::new();
+    CORPUS.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+        al_test_cli::citation_scan::corpus_at_checkout(&root).expect("the pinned corpus loads")
+    })
 }
 
 /// A guard symbol: `BC<n>PLUS` is `(n, None)`, `BC<n>_<m>PLUS` is `(n, Some(m))`.
@@ -96,14 +129,20 @@ fn every_corpus_guard_above_the_floor_is_cited_by_a_gate() {
             (rel, std::fs::read_to_string(f).unwrap())
         })
         .collect();
-    let cited = Gate::ALL
+    let corpus = pinned_corpus();
+    let mut by_text = BTreeMap::<&str, Vec<(u16, u16)>>::new();
+    for g in Gate::ALL {
+        for e in g.evidence() {
+            by_text
+                .entry(evidence_file(corpus, *g, e.0))
+                .or_default()
+                .push(gate_version(*g));
+        }
+    }
+    let cited = files
         .iter()
-        .fold(BTreeMap::<String, Vec<(u16, u16)>>::new(), |mut m, g| {
-            for e in g.evidence() {
-                m.entry(e.file.to_string()).or_default().push(gate_version(*g));
-            }
-            m
-        });
+        .filter_map(|(rel, text)| by_text.get(text.as_str()).map(|v| (rel.clone(), v.clone())))
+        .collect();
     let missing = missing(&files, &cited);
     assert!(
         missing.is_empty(),
@@ -114,15 +153,14 @@ fn every_corpus_guard_above_the_floor_is_cited_by_a_gate() {
 
 #[test]
 fn every_gate_evidence_file_has_a_guard_for_the_gate_major() {
-    let root = corpus_app();
+    let corpus = pinned_corpus();
     for g in Gate::ALL {
         for e in g.evidence() {
-            let text = std::fs::read_to_string(root.join(e.file))
-                .unwrap_or_else(|err| panic!("{g:?}: evidence {} unreadable: {err}", e.file));
+            let text = evidence_file(corpus, *g, e.0);
             assert!(
-                guards(&text).contains(&(g.since_bc(), None)),
-                "{g:?}: {} has no BC{}PLUS guard",
-                e.file,
+                guards(text).contains(&(g.since_bc(), None)),
+                "{g:?}: the file of {} has no BC{}PLUS guard",
+                e.0,
                 g.since_bc()
             );
         }

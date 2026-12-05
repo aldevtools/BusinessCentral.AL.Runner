@@ -10,186 +10,116 @@
 use crate::Target;
 use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
-/// A corpus test file and the lines of its `#if BCnnPLUS` guards, relative to `corpus/tests/al-language/`.
+/// A corpus citation token (`al-test-cli` `citation.rs`) of the test, or else the object, that holds a `#if BCnnPLUS`
+/// guard of the gate. `al-test-cli` `tests/gate_completeness.rs` reads the guard from the file of the named object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Evidence {
-    pub file: &'static str,
-    pub lines: &'static str,
-}
+pub struct Evidence(pub &'static str);
 
 /// Evidence of [`Gate::BracketedRecordIdNameWithoutNamespaceFrom28`]; constants so `Gate::evidence` stays under its length cap.
-const BRACKETED_RECORD_ID_NAME_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "language/namespaces/RecordIdFormat9Evaluate.al",
-    lines: "328,362",
-}];
+const BRACKETED_RECORD_ID_NAME_EVIDENCE: &[Evidence] = &[
+    Evidence(r#"corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_NamespacePart"#),
+    Evidence(r#"corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_ResultNotUsed"#),
+];
 
 /// Evidence of [`Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28`].
-const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al",
-    lines: "258,296,336,397,434",
-}];
+const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheItemInTheSet"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/Media_SetFilterAndSetRange_FixedGuidArguments"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/Media_Filter_IdOfTheStoredMedia"#),
+];
 
 /// Evidence of [`Gate::ThreeLineLeavesKeyOnceFrom28`] and [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`]: two journal lines
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
 /// (testpage/R7821JournalPostVariants.al:421 TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "pages/RtFilteredGoneRow.al",
-        lines: "662,685",
-    },
-    Evidence {
-        file: "testpage/Y1WorksheetPostLog.al",
-        lines: "165,181",
-    },
-    Evidence {
-        file: "testpage/R7821JournalPostVariants.al",
-        lines: "421",
-    },
+    Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines"#),
+    Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines"#),
+    Evidence(r#"corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines"#),
+    Evidence(r#"corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines"#),
+    Evidence(r#"corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun"#),
 ];
 
 /// Evidence of [`Gate::Base64TextIsWindows1252From28`]: also `Base64Convert.FromBase64` with `TextEncoding::Windows` and code
 /// page 0 (streams/Base64LineBreaks.al:506 FromBase64_Windows_CodePages).
 const BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "types/PVBase64.al",
-        lines: "83,88,231",
-    },
-    Evidence {
-        file: "streams/Base64LineBreaks.al",
-        lines: "506",
-    },
+    Evidence(r#"corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings"#),
+    Evidence(r#"corpus:"PV Base64 Probe"/Base64Url_Forms"#),
+    Evidence(r#"corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages"#),
 ];
 
 /// Evidence of [`Gate::ExtensionCodeWithoutBaseTableGrantFrom29`].
-const EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "permissions/testpermissions/Y19PermExtAndCompose.al",
-    lines: "318,333,339,349,364,370",
-}];
+const EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE: &[Evidence] =
+    &[Evidence(r#"corpus:"LT PC Probes"/PC_B_ExtensionCode"#)];
 
 /// Evidence of [`Gate::RecordRefIsDirtyFrom28`].
 const RECORD_REF_IS_DIRTY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "recordref-fieldref/AsGetTableIsDirty.al",
-        lines: "9",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/RecordRefIsDirtyEdges.al",
-        lines: "12",
-    },
+    Evidence(r#"corpus:"LT AS GetTable IsDirty""#),
+    Evidence(r#"corpus:"LT RecRef IsDirty Edges""#),
 ];
 
 /// Evidence of [`Gate::ReportSaveAsInherentPermissionsFrom29`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_SAVE_AS_INHERENT_PERMISSIONS_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "reports/runtime/UPropertyTests.al",
-        lines: "185,190,195",
-    },
+    Evidence(r#"corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions"#),
     // The permission error of Report.SaveAs names TableData 79 Company Information on BC 29, the report's own table below.
-    Evidence {
-        file: "reports/Y24PermObjectReads.al",
-        lines: "82,88,98,104,114,120",
-    },
+    Evidence(r#"corpus:"LT Y24 Perm Object Reads"/Y24_P17_ReportNoRequestPage"#),
 ];
 
 /// Evidence of [`Gate::ReportSaveAsDataItemIdentity`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_SAVE_AS_DATA_ITEM_IDENTITY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "reports/AqTests.al",
-        lines: "170,232",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/BcXmlBlob.al",
-        lines: "101,118,148,224",
-    },
-    Evidence {
-        file: "text/TestReportSaveAsDatasetContracts.al",
-        lines: "299",
-    },
-    Evidence {
-        file: "reports/W3ReportDataset.al",
-        lines: "294,314",
-    },
+    Evidence(r#"corpus:"LT AQ Report Tests"/SystemId_TwoRuns_SameAsRow"#),
+    Evidence(r#"corpus:"LT AQ Report Tests"/WordMergeDataItem_SaveAsXml_SameDataSet"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobColumn_CalcFieldsInTrigger"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobColumn_BinaryBytes"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_MediaColumns_WithContent"#),
+    Evidence(r#"corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion"#),
+    Evidence(r#"corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows"#),
+    Evidence(r#"corpus:"W3 Dataset Probe"/Rows_ParentsWithChildRowsAndSiblingItem"#),
     // Data items whose names start with a digit, and a report run under another language and format region (corpus bump to
     // 2d500123). A data item over the virtual table Integer carries the tableId and no systemId.
-    Evidence {
-        file: "reports/dataset/DataItemNamesLeadingDigit.al",
-        lines: "83",
-    },
-    Evidence {
-        file: "reports/runtime/ReportLanguageNotRunFormats.al",
-        lines: "244,269,294,321",
-    },
+    Evidence(r#"corpus:"LT DLD Tests"/DLD_SaveAsXml_NamesWithLeadingDigit"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsStatic_Language2067"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067AndRegionNlBE"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_VariableLanguage2067"#),
 ];
 
 /// Evidence of [`Gate::ReportLayoutListColumnsFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_LAYOUT_LIST_COLUMNS_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "metadata/platform-tables/UgReportLayoutList.al",
-        lines: "116,119,150,153",
-    },
+    Evidence(r#"corpus:"LT UG Report Layout List"/Dump"#),
+    Evidence(r#"corpus:"LT UG Report Layout List"/ReportLayoutList_AllColumns_RdlcLayout"#),
     // Report Layout List rows of user-defined layouts: column 18 from BC 28, 19 to 21 from BC 29 (corpus bump to 2d500123).
-    Evidence {
-        file: "reports/layouts-saveas/UserDefinedLayoutAppIdAndNames.al",
-        lines: "228,230,264,266,273,275",
-    },
+    Evidence(r#"corpus:"LT UDA Tests"/UDA_GuidName_Word_BlankAppId"#),
+    Evidence(r#"corpus:"LT UDA Tests"/UDA_GuidName_Word_AppIdThisAppAndOther"#),
 ];
 
 /// Evidence of [`Gate::LegacyStatisticsActionGoneFrom29`]; a constant so `Gate::evidence` stays under its length cap.
-const LEGACY_STATISTICS_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "pages/statistics-compatibility/TestStatisticsCompatibility.al",
-    lines: "9",
-}];
+const LEGACY_STATISTICS_EVIDENCE: &[Evidence] = &[Evidence(r#"corpus:pageextension:"PAG Statistics Anchor""#)];
 
 /// Evidence of [`Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29`]: the isolation-probe app, next to the main corpus app.
 const NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "../al-language-isolation-probe/src/RpReader.Codeunit.al",
-        lines: "197",
-    },
-    Evidence {
-        file: "../al-language-isolation-probe/src/RpReaderB.Codeunit.al",
-        lines: "43",
-    },
+    Evidence(r#"corpus:"LT RP Reader"/AfterOfCodeunitAfterFailedOnRun"#),
+    Evidence(r#"corpus:"LT RP Reader B"/AfterOfCodeunitAfterFailedOnRun"#),
 ];
 
 /// Evidence of [`Gate::PermissionShapeProbesFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const PERMISSION_SHAPE_PROBES_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "permissions/permission-sets/Y90PermMore1.al",
-        lines: "86",
-    },
-    Evidence {
-        file: "permissions/permission-sets/Y90PermOpenPage.al",
-        lines: "20,47",
-    },
-    Evidence {
-        file: "permissions/permission-sets/Y90PermParts.al",
-        lines: "19,40",
-    },
+    Evidence(r#"corpus:"LT Y90 Perm More1"/Y90_Inherent_Procedure"#),
+    Evidence(r#"corpus:"LT Y90 Perm OpenPage"/Y90_Open_CaptionAndGrants"#),
+    Evidence(r#"corpus:"LT Y90 Perm OpenPage"/Y90_Open_CodeunitStarSystemStarSet"#),
+    Evidence(r#"corpus:"LT Y90 Perm Parts"/Y90_Part_ExactA"#),
+    Evidence(r#"corpus:"LT Y90 Perm Parts"/Y90_Part_ExactB"#),
 ];
 
 /// Evidence of [`Gate::FullyQualifiedNameRunAndOpenFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const FULLY_QUALIFIED_NAME_RUN_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "session-system/isolated-storage/CuWriteTxTests.al",
-        lines: "235",
-    },
-    Evidence {
-        file: "reports/runtime/BjFqnPageRun.al",
-        lines: "8",
-    },
-    Evidence {
-        file: "reports/runtime/LtTFqnRun.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/run-modal/Y74FqnRunForms.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/missing-object-fqn/Y89FqnMissing.al",
-        lines: "9",
-    },
+    Evidence(r#"corpus:"LT CU Write Tx Tests"/CodeunitRun_ByName"#),
+    Evidence(r#"corpus:"LT BJ Fqn Page Run Tests""#),
+    Evidence(r#"corpus:"LT T Fqn Tests""#),
+    Evidence(r#"corpus:"LT Y74 Fqn Run Tests""#),
+    Evidence(r#"corpus:"LT Y89 Fq Run Tests""#),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -740,136 +670,102 @@ impl Gate {
             | Gate::EmptyActionViewOneRowAgainFrom29
             | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
-                Evidence {
-                    file: "session-system/callstack/CallstackFullText.al",
-                    lines: "106",
-                },
-                Evidence {
-                    file: "session-system/callstack/CallstackRunnerFrames.al",
-                    lines: "31,69,107,145,183,221,259,297,694",
-                },
+                Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_collected"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_lasttry"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_lastassert"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_session"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_collected"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_lasttry"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_lastassert"#),
+                Evidence(r#"corpus:"LT RF Callstack Helper"/RunnerVersionPrefix"#),
             ],
-            Gate::JpegMediaSetKeptFrom29 => &[Evidence {
-                file: "../al-language-onprem/streams/media/MediaFiles.al",
-                lines: "515",
-            }],
-            Gate::FlowFieldCountFilterBigIntegerFromIntegerFrom29 => &[Evidence {
-                file: "record/flowfields/BmFlowFieldConversions.al",
-                lines: "38,95,127,147,155,176,181",
-            }],
-            Gate::CaseTimeZeroLabelFrom29 => &[Evidence {
-                file: "types/TestCaseContracts.al",
-                lines: "391,399,416",
-            }],
+            Gate::JpegMediaSetKeptFrom29 => &[Evidence(r#"corpus:"LT S Media Files"/RD_Media_ImportFile_Docx"#)],
+            Gate::FlowFieldCountFilterBigIntegerFromIntegerFrom29 => &[
+                Evidence(r#"corpus:table:"LT BM FF Host""#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/CountIntByBig"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/TryCalc"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/BM_CalcFormula_IntegerFilterFromBigInteger"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/BM_CalcFormula_BigIntegerFilterFromInteger"#),
+            ],
+            Gate::CaseTimeZeroLabelFrom29 => &[Evidence(r#"corpus:"Test Case Contracts"/BN_Case_ZeroLiterals"#)],
             Gate::DataTransferAddDestinationFilterFrom28 => &[
-                Evidence {
-                    file: "install-upgrade/AsDataTransferDestFilter.al",
-                    lines: "9",
-                },
-                Evidence {
-                    file: "install-upgrade/AsDtInstallRead.al",
-                    lines: "135",
-                },
-                Evidence {
-                    file: "install-upgrade/AsDtInstaller.al",
-                    lines: "26,182",
-                },
+                Evidence(r#"corpus:"LT AS DataTransfer DestFilter""#),
+                Evidence(r#"corpus:"LT AS DT Install Read"/Install_CopyFields_Join_DestinationFilter"#),
+                Evidence(r#"corpus:"LT AS DT Installer"/OnInstallAppPerCompany"#),
+                Evidence(r#"corpus:"LT AS DT Installer"/TryCopyFieldsSameTable"#),
             ],
             Gate::FlowFieldSumIntegerIntoBigInteger => &[
-                Evidence {
-                    file: "record/TestCalcFormulaValidationTests.Codeunit.al",
-                    lines: "205,227",
-                },
-                Evidence {
-                    file: "record/TestProbeCalcFieldsContracts.al",
-                    lines: "120,125",
-                },
-                Evidence {
-                    file: "record/flowfields/W4CalcFields.al",
-                    lines: "31",
-                },
+                Evidence(r#"corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws"#),
+                Evidence(r#"corpus:"PA CalcFields Contracts"/CalcFields_BigIntegerIntoInteger"#),
+                Evidence(r#"corpus:table:"W4 CF Head""#),
             ],
             Gate::FlowFieldMinMaxOverRowVersionRefused => &[
-                Evidence {
-                    file: "record/TestCalcFormulaSystemFieldsTests.Codeunit.al",
-                    lines: "298,306,353",
-                },
-                Evidence {
-                    file: "record/flowfields/W4CalcFields.al",
-                    lines: "105",
-                },
+                Evidence(r#"corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion"#),
+                Evidence(r#"corpus:"CFSF Tests"/Record_CalcFields_SystemRowVersionNarrowedBySystemIdArm"#),
+                Evidence(r#"corpus:"W4 CalcFields Tests"/SystemRowVersion_MinMax"#),
             ],
-            Gate::SuperPermissionSetIgnoresAppId => &[Evidence {
-                file: "permissions/TestMetadataPermissionSet.al",
-                lines: "98,106",
-            }],
-            Gate::PermissionObjectNameLongerFrom29 => &[Evidence {
-                file: "permissions/W6PermissionColumns.al",
-                lines: "122",
-            }],
+            Gate::SuperPermissionSetIgnoresAppId => &[Evidence(
+                r#"corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey"#,
+            )],
+            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
+                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
+            )],
             Gate::BigIntegerToEnumVariableFrom29 => &[
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCd.al",
-                    lines: "1998,2093",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCmp.al",
-                    lines: "928,957,1145,1153",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCv.al",
-                    lines: "1218,1271,1449,1658",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvSus.al",
-                    lines: "9,88,127,192",
-                },
-                Evidence {
-                    file: "streams/AuEdgeTests.al",
-                    lines: "72",
-                },
-                Evidence {
-                    file: "types/enum-option/BigIntToEnumOption.al",
-                    lines: "8,28,39,145",
-                },
+                Evidence(r#"corpus:"LT Y31 Cd Enum"/Enum_BigInteger"#),
+                Evidence(r#"corpus:"LT Y31 Cd Enum"/Try2"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/BigInteger_Enum"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/BigInteger_EnumImpl"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/Try21"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/Try22"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_Enum"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_EnumImpl"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_FEnum"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/Try26"#),
+                Evidence(r#"corpus:"LT Y31 Sus 7""#),
+                Evidence(r#"corpus:"LT Y31 Sus 2""#),
+                Evidence(r#"corpus:"LT Y31 Sus 3""#),
+                Evidence(r#"corpus:"LT Y31 Sus 4""#),
+                Evidence(r#"corpus:"LT AU Edge Tests"/TryBigToEnum"#),
+                Evidence(r#"corpus:"LT BigInt To Option""#),
+                Evidence(r#"corpus:enum:"LT QO Ord Enum""#),
+                Evidence(r#"corpus:table:"LT QO Ord Row""#),
+                Evidence(r#"corpus:"LT BigInt To Option"/Option_FromBigInteger_InRangeAndLacking"#),
             ],
             Gate::ReportLayoutSelectionPartNamesFrom29 => &[
-                Evidence {
-                    file: "metadata/platform-tables/AwTests.al",
-                    lines: "227,243,259,275,291",
-                },
-                Evidence {
-                    file: "reports/AqTests.al",
-                    lines: "275,291",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/PtCloudTables.al",
-                    lines: "109,115,121,129",
-                },
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ObsoletePending"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_Captioned"#),
+                Evidence(r#"corpus:"LT AQ Report Tests"/ExcelLayout_Legacy_DefaultAndLayoutList"#),
+                Evidence(r#"corpus:"LT AQ Report Tests"/Layout_NoSubtype_DefaultAndLayoutList"#),
+                Evidence(r#"corpus:"LT PT Cloud Tables"/TenantReportLayoutSelection_InsertModifyDelete"#),
             ],
             Gate::GetTextArgumentEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/crud/AsGetTextKey.al",
-                    lines: "95,110,152,167",
-                },
-                Evidence {
-                    file: "record/crud/GetWithTextArgument.al",
-                    lines: "103,109,115,150,155",
-                },
+                Evidence(r#"corpus:"LT AS Get Text Key"/IntKey_Letter"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/IntKey_Empty"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/BigKey_Letter"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/BigKey_Empty"#),
+                Evidence(r#"corpus:"LT GT Get Text"/Get_TextForIntegerKey"#),
+                Evidence(r#"corpus:"LT GT Get Text"/Get_TextVariableDirect"#),
             ],
-            Gate::FieldRowSystemIdFrom28 => &[Evidence {
-                file: "metadata/platform-tables/FieldRowSystemId.al",
-                lines: "56,74,94,115,136,160,163",
-            }],
-            Gate::EmptyTableFindExcludeFlagFrom28 => &[Evidence {
-                file: "errors/last-error/FindEmptyTableExcludeFlag.al",
-                lines: "76",
-            }],
+            Gate::FieldRowSystemIdFrom28 => &[
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_TableBelow65536"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_BaseApplicationTable"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_TableExtensionFields"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_SystemFieldRows"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_SystemTable"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId"#),
+            ],
+            Gate::EmptyTableFindExcludeFlagFrom28 => {
+                &[Evidence(r#"corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag"#)]
+            }
             Gate::ReportLayoutListColumnsFrom28 => REPORT_LAYOUT_LIST_COLUMNS_EVIDENCE,
-            Gate::MarkedSecondaryKeyMovesFrom28 | Gate::MarkedSecondaryKeyMovesAgainFrom29 => &[Evidence {
-                file: "testpage/Y15ReapplyMarksSecondaryKey.al",
-                lines: "336",
-            }],
+            Gate::MarkedSecondaryKeyMovesFrom28 | Gate::MarkedSecondaryKeyMovesAgainFrom29 => &[Evidence(
+                r#"corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh"#,
+            )],
             Gate::ThreeLineLeavesKeyOnceFrom28 | Gate::ThreeLineLeavesKeyTwiceAgainFrom29 => {
                 THREE_LINE_LEAVES_KEY_EVIDENCE
             }
@@ -877,266 +773,169 @@ impl Gate {
             Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28 => MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE,
             Gate::RecordRefIsDirtyFrom28 => RECORD_REF_IS_DIRTY_EVIDENCE,
             Gate::ReportPartNamePropertiesFrom29 => &[
-                Evidence {
-                    file: "metadata/platform-tables/BaLayoutNoSubtype.al",
-                    lines: "40,93,102",
-                },
-                Evidence {
-                    file: "reports/AqParts.al",
-                    lines: "10",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportPropsTests.al",
-                    lines: "45,60,75,90,105,120,135,151,169,187,237",
-                },
-                Evidence {
-                    file: "reports/request-page/YRequestPageTests.al",
-                    lines: "398",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportExt.al",
-                    lines: "176,195,216",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportParts.al",
-                    lines: "11",
-                },
+                Evidence(r#"corpus:report:"LT BA NoSub Default Parts""#),
+                Evidence(r#"corpus:"LT BA Layout NoSubtype"/BaLayoutNoSubtype_WordAndRdlc"#),
+                Evidence(r#"corpus:"LT BA Layout NoSubtype"/BaLayoutNoSubtype_WithReportDefaultParts"#),
+                Evidence(r#"corpus:"LT AQ Parts Tests""#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_EnGB_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_JaJP_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_NotSet_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/Props_Metadata_PaperSourcesExternalImagesMultiSheet"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Multi_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Single_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Unset_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/AdditionalSearchTermsML_Report_CompilesAndRuns"#),
+                Evidence(r#"corpus:"LT Y Request Page Tests"/RequestPageReports_MetadataRows"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Parts Tests""#),
             ],
-            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence {
-                file: "testpage/ABTests.al",
-                lines: "1236",
-            }],
+            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
+                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
+            )],
             Gate::MetadataNotFoundNamesTheCallerFrom28 => &[
-                Evidence {
-                    file: "reports/layouts-saveas/TValidateLayout.al",
-                    lines: "144,150",
-                },
+                Evidence(r#"corpus:"LT T Validate Layout Tests"/Validate_Static_UnknownReport_Errors"#),
                 // The layout members and DefaultLayout for a missing report id, called from the test method.
-                Evidence {
-                    file: "reports/request-page/P105LytInitSM.al",
-                    lines: "170,187,204,221",
-                },
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_RdlcLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_WordLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_ExcelLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_DefaultLayout_FromTestMethod"#),
             ],
             Gate::FullyQualifiedNameRunAndOpenFrom28 => FULLY_QUALIFIED_NAME_RUN_EVIDENCE,
-            Gate::ControlAddInNotInstantiatedErrorFrom28 => &[Evidence {
-                file: "testpage/ACControlAddIn.al",
-                lines: "99",
-            }],
+            Gate::ControlAddInNotInstantiatedErrorFrom28 => &[Evidence(
+                r#"corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger"#,
+            )],
             Gate::WindowsLanguageRowsFrom29 => &[
-                Evidence {
-                    file: "record/table-properties/Y39WindowsLanguageTable.al",
-                    lines: "31,361",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/AgWindowsLanguage.al",
-                    lines: "58",
-                },
+                Evidence(r#"corpus:"LT Y39 WinLang Table"/Utf8CodePage"#),
+                Evidence(r#"corpus:"LT Y39 WinLang Table"/AddCheckedIds"#),
+                Evidence(r#"corpus:"LT AG Win Lang"/WindowsLanguage_AllRows_CountAndDigest"#),
             ],
-            Gate::DatasetHeaderCompanyAddressLinesFrom29 => &[Evidence {
-                file: "reports/dataset/AhDatasetHeader.al",
-                lines: "9",
-            }],
+            Gate::DatasetHeaderCompanyAddressLinesFrom29 => &[Evidence(r#"corpus:report:"LT AH Header Report""#)],
             Gate::ReportSaveAsInherentPermissionsFrom29 => REPORT_SAVE_AS_INHERENT_PERMISSIONS_EVIDENCE,
             Gate::LegacyStatisticsActionGoneFrom29 => LEGACY_STATISTICS_EVIDENCE,
             Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29 => NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE,
             Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE,
-            Gate::ObsoleteRequiredPendingAttributeFrom29 => &[Evidence {
-                file: "reports/runtime/ACAttributes.al",
-                lines: "146",
-            }],
-            Gate::ModuleInfoAndNavAppResourceMethodsFrom29 => &[Evidence {
-                file: "session-system/ACBc29ModuleNavApp.al",
-                lines: "7",
-            }],
-            Gate::DataSourceAndTestHandlerContextFrom29 => &[Evidence {
-                file: "permissions/ACContexts.al",
-                lines: "10",
-            }],
-            Gate::McpConfigurationFrom29 => &[Evidence {
-                file: "metadata/session-system/Y71McpConfigCard.al",
-                lines: "12",
-            }],
-            Gate::IsolatedStorageIsolationLevelOverloadsFrom29 => &[Evidence {
-                file: "session-system/ACIsolatedStorageIsolation.al",
-                lines: "7",
-            }],
-            Gate::ExtControlBareQuotedSourceNotFoundFrom28 => &[Evidence {
-                file: "testpage/WdBareQuotedField.al",
-                lines: "185",
-            }],
+            Gate::ObsoleteRequiredPendingAttributeFrom29 => {
+                &[Evidence(r#"corpus:"LT AC Attributes"/AC_Attr_RequiredPending"#)]
+            }
+            Gate::ModuleInfoAndNavAppResourceMethodsFrom29 => &[Evidence(r#"corpus:"LT AC ModuleInfo Help""#)],
+            Gate::DataSourceAndTestHandlerContextFrom29 => &[Evidence(r#"corpus:"LT AC Contexts DsCodeunit""#)],
+            Gate::McpConfigurationFrom29 => &[Evidence(r#"corpus:"LT Y71 MCP Config Card""#)],
+            Gate::IsolatedStorageIsolationLevelOverloadsFrom29 => &[Evidence(r#"corpus:"LT AC IsoStorage IsoLevel""#)],
+            Gate::ExtControlBareQuotedSourceNotFoundFrom28 => &[Evidence(
+                r#"corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError"#,
+            )],
             Gate::RecordIsDirtyFrom29 => &[
-                Evidence {
-                    file: "events/binding-senders/WithStatementAmbiguous.al",
-                    lines: "254,266,276,380",
-                },
-                Evidence {
-                    file: "record/ACRecordIsDirty.al",
-                    lines: "7",
-                },
-                Evidence {
-                    file: "record/Y8RecordIsDirtyShapes.al",
-                    lines: "18",
-                },
+                Evidence(r#"corpus:"LT WithAmb"/BN_With_ImplicitWithInTableNoCodeunit"#),
+                Evidence(r#"corpus:"LT BN Implicit Pragma""#),
+                Evidence(r#"corpus:"LT AC Record Is Dirty""#),
+                Evidence(r#"corpus:"LT Y8 Record Is Dirty Shapes""#),
             ],
-            Gate::PartLineBeforeHostKeyFrom28 => &[Evidence {
-                file: "pages/parts/PartLineBeforeHostKey.al",
-                lines: "322",
-            }],
-            Gate::QueryAggregateOverBigInteger => &[Evidence {
-                file: "queries/W7QueryAggregates.al",
-                lines: "148",
-            }],
-            Gate::FromBase64InvalidTextRaises => &[Evidence {
-                file: "types/PVBase64.al",
-                lines: "145",
-            }],
-            Gate::TableFilterEvaluateError => &[Evidence {
-                file: "record/W4PlatformAndMeta.al",
-                lines: "288,298,304,761",
-            }],
+            Gate::PartLineBeforeHostKeyFrom28 => &[Evidence(r#"corpus:page:"LT PYB DL Doc Unlinked""#)],
+            Gate::QueryAggregateOverBigInteger => {
+                &[Evidence(r#"corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger"#)]
+            }
+            Gate::FromBase64InvalidTextRaises => {
+                &[Evidence(r#"corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings"#)]
+            }
+            Gate::TableFilterEvaluateError => &[
+                Evidence(r#"corpus:"W4 Platform Tests"/TableFilterField_SetFromText"#),
+                Evidence(r#"corpus:"W4 Platform Tests"/TableFilterEvaluate_StoredValue"#),
+            ],
             Gate::ConversionErrorTextsFrom28 => &[
-                Evidence {
-                    file: "pages/enum-setvalue-blank/BeEnumSetValueBlank.al",
-                    lines: "541,760,999,1218",
-                },
-                Evidence {
-                    file: "streams/DdStreamLeads.al",
-                    lines: "540",
-                },
-                Evidence {
-                    file: "errors/error-texts/ErTRuntimeErrors.al",
-                    lines: "13",
-                },
-                Evidence {
-                    file: "http/HttpHeaders.al",
-                    lines: "282,304",
-                },
-                Evidence {
-                    file: "record/crud/RcAGetFind.al",
-                    lines: "200",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/RfTFieldFilters.al",
-                    lines: "118",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/RfTValues.al",
-                    lines: "178",
-                },
-                Evidence {
-                    file: "pages/enum-setvalue-blank/BlankMemberCaptionForms.al",
-                    lines: "179,224,269",
-                },
-                Evidence {
-                    file: "reports/request-page/RequestPageOptionFieldOfGlobalRecord.al",
-                    lines: "205,267,329,393,460",
-                },
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBeta"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FStrict_VariantTexts_FromBlank"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FStrict_VariantTexts_FromBeta"#),
+                Evidence(r#"corpus:"LT DD Stream Leads"/Item72_Base64OddInput"#),
+                Evidence(r#"corpus:"LT ErT Runtime Errors"/RecordNotFoundAndExists"#),
+                Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#),
+                Evidence(r#"corpus:"LT RcA GetFind"/Get_Variant_And_Wrong_Arg_Count_Runtime"#),
+                Evidence(r#"corpus:"LT RfT Field Filters"/SetFilter_Errors"#),
+                Evidence(r#"corpus:"LT RfT Values"/Value_Rounding_Decimal"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_SpaceCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_EmptyCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueMemberNames"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueForms"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused"#),
+                Evidence(
+                    r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfArrayElement_AndPlainVariables_SetValue"#,
+                ),
             ],
             Gate::InterfaceListCodeunitFrom29 => &[
-                Evidence {
-                    file: "codeunits/interfaces/OjT71052.al",
-                    lines: "43",
-                },
-                Evidence {
-                    file: "collections/CsCollections.al",
-                    lines: "332",
-                },
-                Evidence {
-                    file: "collections/CsDictInterface.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT OjT Interface Coll""#),
+                Evidence(r#"corpus:"LT CS Collections"/InterfaceList_AddRange"#),
+                Evidence(r#"corpus:"LT CS Dict Interface""#),
             ],
-            Gate::BigIntegerLiteralInControlExpressionFrom28 => &[Evidence {
-                file: "testpage/CcPageLeads.al",
-                lines: "801",
-            }],
+            Gate::BigIntegerLiteralInControlExpressionFrom28 => {
+                &[Evidence(r#"corpus:"LT CC Page Leads"/Expr_BigIntegerLiteral_Enabled"#)]
+            }
             Gate::ProbedValuesDifferFrom28 => PROBED_VALUES_DIFFER_FROM_28,
             Gate::ProbedValuesDifferFrom29 => PROBED_VALUES_DIFFER_FROM_29,
             Gate::Base64TextIsWindows1252From28 => BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE,
             Gate::TestFieldTypedValueTexts => &[
-                Evidence {
-                    file: "record/testfield/AsTestFieldTexts.al",
-                    lines: "41,60,140,163",
-                },
-                Evidence {
-                    file: "record/testfield/FieldRefTestFieldTypedNumeric.al",
-                    lines: "143,165,175,207",
-                },
-                Evidence {
-                    file: "record/testfield/FieldRefTestFieldTypedOther.al",
-                    lines: "137,159,169,201",
-                },
-                Evidence {
-                    file: "record/testfield/RecordTestFieldTypedOther.al",
-                    lines: "121,139,149,177",
-                },
-                Evidence {
-                    file: "record/testfield/RecordTestFieldWrongTypeGuidOnText.al",
-                    lines: "8,53,60,67,75",
-                },
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte10"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte200"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/PxObserveBytes"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte7Equal"#),
+                Evidence(r#"corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_Value"#),
+                Evidence(r#"corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT FRef Other"/P189_FldRef_Guid_Value"#),
+                Evidence(r#"corpus:"LT TFT FRef Other"/P189_FldRef_Guid_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT Rec Other"/P189_Rec_Guid_Value"#),
+                Evidence(r#"corpus:"LT TFT Rec Other"/P189_Rec_Guid_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT Wrong Guid on Text""#),
+                Evidence(r#"corpus:"LT TFT Wrong Guid on Text"/P189_RecWrongType_GuidOnText"#),
                 // Corpus bump 24: the Guid and Byte texts again, per value type (a Guid field against a Guid, a Byte on a Number field).
-                Evidence {
-                    file: "record/testfield/RecordTestFieldGroupB.al",
-                    lines: "30,72,78,84",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefTestFieldGroupA.al",
-                    lines: "260,306,312,318",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefTestFieldGroupB.al",
-                    lines: "486,532,538,544",
-                },
+                Evidence(r#"corpus:"LT R RTF B"/Guid_Plain"#),
+                Evidence(r#"corpus:"LT R RTF B"/Guid_ErrorInfo"#),
+                Evidence(r#"corpus:"LT R FRTF A"/Byte_Plain"#),
+                Evidence(r#"corpus:"LT R FRTF A"/Byte_ErrorInfo"#),
+                Evidence(r#"corpus:"LT R FRTF B"/Guid_Plain"#),
+                Evidence(r#"corpus:"LT R FRTF B"/Guid_ErrorInfo"#),
             ],
-            Gate::HttpBlankHeaderNameIsFormatFrom29 => &[Evidence {
-                file: "http/HttpHeaders.al",
-                lines: "304-308",
-            }],
+            Gate::HttpBlankHeaderNameIsFormatFrom29 => &[Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#)],
             Gate::TestRunnerHubRequiredIsolationFrom28 => &[
-                Evidence {
-                    file: "codeunits/run-onrun/QuCommitIsolation.al",
-                    lines: "443,531,724",
-                },
-                Evidence {
-                    file: "codeunits/run-onrun/RqIsolationModes.al",
-                    lines: "357,419,493,578,600,625",
-                },
-                Evidence {
-                    file: "collections/SsCallerModulesTestRunner.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT QU Function A"/QU_F04_NextTestSees"#),
+                Evidence(r#"corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows"#),
+                Evidence(r#"corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Function A"/RQ_F02_SecondTest"#),
+                Evidence(r#"corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Disabled A"/RQ_D03_StartSession"#),
+                Evidence(r#"corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession"#),
+                Evidence(r#"corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT SS Caller Modules""#),
             ],
             Gate::LicensePermissionTopRangePageFrom28 => &[
-                Evidence {
-                    file: "permissions/permission-sets/SsLicensePermissionObjects.al",
-                    lines: "106,114",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/LicensePermissionRows.al",
-                    lines: "443,448",
-                },
+                Evidence(r#"corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers"#),
+                Evidence(r#"corpus:"LT SS License Permission Top""#),
+                Evidence(r#"corpus:"LT Y4 LicPerm System"/SystemRange_Page"#),
             ],
-            Gate::QueryReadCommittedFrom29 => &[Evidence {
-                file: "queries/TestQueryReadStateContracts.al",
-                lines: "56,120,146,151,155,159",
-            }],
-            Gate::HttpHeaderNameRulesProbedFrom28 => &[Evidence {
-                file: "http/HttpHeaders.al",
-                lines: "282",
-            }],
+            Gate::QueryReadCommittedFrom29 => &[
+                Evidence(r#"corpus:query:"LT TJ ReadState Committed""#),
+                Evidence(r#"corpus:"Probe Query ReadState"/RowsCommitted"#),
+                Evidence(
+                    r#"corpus:"Probe Query ReadState"/ReadStateValues_SeeTheSessionsOwnUncommittedRow_AndTheCommittedOne"#,
+                ),
+            ],
+            Gate::HttpHeaderNameRulesProbedFrom28 => &[Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#)],
             Gate::PermissionShapeProbesFrom28 => PERMISSION_SHAPE_PROBES_EVIDENCE,
-            Gate::FileDownloadWithoutClientFrom28 => &[Evidence {
-                file: "../al-language-onprem/streams/files/file-type/FileQProbes.al",
-                lines: "92",
-            }],
-            Gate::MediaExportFirstBytesProbedFrom29 => &[Evidence {
-                file: "types/W7Media.al",
-                lines: "134,145",
-            }],
-            Gate::FeatureKeyListChangedFrom28 => &[Evidence {
-                file: "record/TestFieldLenAndFeatureKeyContracts.al",
-                lines: "97",
-            }],
+            Gate::FileDownloadWithoutClientFrom28 => &[Evidence(
+                r#"corpus:"LT Q File Probes"/Download_NoClient_ReturnAndToFile"#,
+            )],
+            Gate::MediaExportFirstBytesProbedFrom29 => {
+                &[Evidence(r#"corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture"#)]
+            }
+            Gate::FeatureKeyListChangedFrom28 => &[Evidence(
+                r#"corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform"#,
+            )],
             Gate::ReportSaveAsDataItemIdentity => REPORT_SAVE_AS_DATA_ITEM_IDENTITY_EVIDENCE,
         }
     }
@@ -1145,237 +944,154 @@ impl Gate {
     fn evidence_of_first_gates(self) -> &'static [Evidence] {
         match self {
             Gate::ReportSaveAsXmlHeaderHasCompanyBlock => &[
-                Evidence {
-                    file: "reports/runtime/BdRegionTests.al",
-                    lines: "125,142,159,176",
-                },
-                Evidence {
-                    file: "text/TestReportSaveAsDatasetContracts.al",
-                    lines: "243",
-                },
-                Evidence {
-                    file: "reports/W3ReportDataset.al",
-                    lines: "164,209",
-                },
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat"#),
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat"#),
+                Evidence(r#"corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader"#),
+                Evidence(r#"corpus:"W3 Dataset Probe"/Header_Values_ReportWithCaption"#),
+                Evidence(r#"corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress"#),
                 // Report.WordXmlPart: ReportCaption and CompanyMetadata in BCReportInformation from BC 29 (corpus PR 1145).
-                Evidence {
-                    file: "reports/WordXmlPartNames.al",
-                    lines: "647,663,679",
-                },
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformation_Plain"#),
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformationTail_Plain"#),
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformationTail2_Plain"#),
             ],
             Gate::OtherRecordOptionCaptionFrom29 => &[
-                Evidence {
-                    file: "pages/controls/SaOtherRecordControl.al",
-                    lines: "284,290,295,300",
-                },
+                Evidence(r#"corpus:"LT SA OR Tests"/SA_Option_EveryMember"#),
                 // A control bound to another record's Option field: the caption from BC 29 (corpus PR 1135, al-runner issue 7005).
-                Evidence {
-                    file: "pages/controls/OtherRecordOptionMembers.al",
-                    lines: "154,163,203,212",
-                },
+                Evidence(r#"corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values"#),
+                Evidence(r#"corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_TwoRows_AfterNext_Values"#),
             ],
-            Gate::EmptyActionViewEveryRowFrom28 | Gate::EmptyActionViewOneRowAgainFrom29 => &[Evidence {
-                file: "pages/actions/ActionFilterEmptyView.al",
-                lines: "236,261,287,310,332,353,376,404",
-            }],
+            Gate::EmptyActionViewEveryRowFrom28 | Gate::EmptyActionViewOneRowAgainFrom29 => &[
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_Moves"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_GoTo"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_GoTo"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateTrue"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_ThenCleared_UpdateFalse"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_ThenCleared_UpdateTrue"#),
+            ],
             Gate::DefaultInterfaceMethodsFrom29 => &[
-                Evidence {
-                    file: "codeunits/CwDefaultInterfaceMethods.al",
-                    lines: "19",
-                },
+                Evidence(r#"corpus:"LT CW Default Methods""#),
                 // `this.Member()` in a default interface body (corpus PR 1118).
-                Evidence {
-                    file: "codeunits/interfaces/R6924dThisInDefaultBody.al",
-                    lines: "11",
-                },
+                Evidence(r#"corpus:"LT R6924d This Default""#),
             ],
-            Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28 => &[Evidence {
-                file: "recordref-fieldref/N582EvalFieldRefUnused.al",
-                lines: "264,273,282",
-            }],
-            Gate::MovedOntoDeletedStaysFrom28 | Gate::MovedOntoDeletedRefreshesAgainFrom29 => &[Evidence {
-                file: "pages/deleted-rows/Y80GoneRows.al",
-                lines: "1677,1715,1785,1854,1922,1960,1998,2068,2137,2205",
-            }],
+            Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28 => &[Evidence(
+                r#"corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9"#,
+            )],
+            Gate::MovedOntoDeletedStaysFrom28 | Gate::MovedOntoDeletedRefreshesAgainFrom29 => &[
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_FirstOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_LastOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_NextOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_PreviousOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_FirstOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_LastOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted"#),
+            ],
             Gate::PlatformMetadataColumnsFrom29 => &[
                 // The Tenant Report Layout columns "Layout Status" and "Layout Subtype" (corpus bump to bbfbf855).
-                Evidence {
-                    file: "reports/runtime/Y6TenantReportLayoutRows.al",
-                    lines: "157,249,311",
-                },
+                Evidence(r#"corpus:"LT Y6 Tenant Report Layout"/W5ExpectExtra"#),
+                Evidence(r#"corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_AllFields"#),
+                Evidence(
+                    r#"corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_ItsOwnWordLayoutStream"#,
+                ),
                 // Stored layout length of an Insert on Tenant Report Layout from resource layouts (al-runner issue 6924; corpus PR 1194).
-                Evidence {
-                    file: "reports/runtime/TrlResourceRows.al",
-                    lines: "256,265,343",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/Y35UserNameFieldRows.al",
-                    lines: "86,104,144",
-                },
-                Evidence {
-                    file: "record/system-fields/W6SystemFieldStamps.al",
-                    lines: "182",
-                },
-                Evidence {
-                    file: "metadata/W6AllObj.al",
-                    lines: "207,212",
-                },
-                Evidence {
-                    file: "metadata/W6FieldKeyRows.al",
-                    lines: "167,262",
-                },
-                Evidence {
-                    file: "metadata/W6TableCodeunitMetadata.al",
-                    lines: "258",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/P92Fields.al",
-                    lines: "72",
-                },
+                Evidence(r#"corpus:"LT TRL Resource Rows"/Insert_Word_Bindings_OwnReport"#),
+                Evidence(r#"corpus:"LT TRL Resource Rows"/Insert_Excel_OwnReport"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_Customer"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_FilteredScans"#),
+                Evidence(r#"corpus:"W6 System Field Stamps"/BsSystemNameFields"#),
+                Evidence(r#"corpus:"W6 AllObj Probe"/ColumnNames_AllObj_And_AllObjWithCaption"#),
+                Evidence(r#"corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers"#),
+                Evidence(r#"corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches"#),
+                Evidence(r#"corpus:"W6 Table Codeunit Meta"/ColumnNames_TableMetadata_And_CodeunitMetadata"#),
+                Evidence(r#"corpus:"LT P92 Fields"/FieldExist_ByNumber"#),
                 // The four user-name system fields in the Field rows of a table (corpus bump 54).
-                Evidence {
-                    file: "types/AjMisc.al",
-                    lines: "612,626,640",
-                },
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion"#),
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension"#),
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control"#),
                 // A temporary copy of the Field row of a user-name system field (al-runner issue 6313; the file is `#if BC29PLUS`).
-                Evidence {
-                    file: "metadata/WcFieldRowCopy.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT WC Field Row Copy""#),
                 // FieldRef of the user-name system field SystemCreatedByUserName (field 2000000005).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/Y66FieldRefLengthTypes.al",
-                    lines: "99,107",
-                },
+                Evidence(r#"corpus:"LT Y66 FieldRef Length Types"/Y66_FieldRefLength_SystemFields"#),
             ],
             Gate::AutoFormatAmountFieldRoundsFrom28 => &[
-                Evidence {
-                    file: "format-evaluate/format-matrix/FMFields.al",
-                    lines: "235,273",
-                },
-                Evidence {
-                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
-                    lines: "123,125",
-                },
-                Evidence {
-                    file: "format-evaluate/AtPrecisionStandardFormat2.al",
-                    lines: "684,697,749,762",
-                },
-                Evidence {
-                    file: "text/text-methods/RwDecimalFieldPlaces.al",
-                    lines: "99,104,127,132,155,160,183,188",
-                },
+                Evidence(r#"corpus:"LT FM Fields Tests"/StrSubstNo_Format_DecimalField_DecAf1"#),
+                Evidence(r#"corpus:"LT FM Fields Tests"/StrSubstNo_Format_DecimalField_DecAf1Places"#),
+                Evidence(r#"corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions"#),
+                Evidence(r#"corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs"#),
+                Evidence(r#"corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_DeDe"#),
+                Evidence(r#"corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord"#),
                 // The amount field (AutoFormatType 1) under the digit codes of a partner app's fixed-width string
                 // (al-runner issue 6901; corpus PR 1104).
-                Evidence {
-                    file: "language/R6901DecimalFieldFormat.al",
-                    lines: "104,110,116,133",
-                },
+                Evidence(r#"corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_B"#),
+                Evidence(r#"corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_C"#),
                 // AutoFormatType 1, 4 and 5 without an expression, in StrSubstNo and Format (al-builtins format_auto_format_field).
-                Evidence {
-                    file: "text/text-methods/SaUnitAmountSubst.al",
-                    lines: "193,199,204,216",
-                },
+                Evidence(r#"corpus:"LT SA UA Tests"/SA_UA_Subst_1234_5"#),
                 // The same amount field with DecimalPlaces 0:3: Format and the decimalformatter of its SaveAs Xml column
                 // (corpus bump to 2d500123).
-                Evidence {
-                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
-                    lines: "122,127",
-                },
+                Evidence(r#"corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions"#),
             ],
-            Gate::DotNetRuntime10From29 => &[Evidence {
-                file: "../al-language-onprem-dotnet/dotnet/runonclient/BgRunOnClient.al",
-                lines: "443",
-            }],
-            Gate::ExceptionTraceValueTaskFrameFrom29 => &[Evidence {
-                file: "../al-language-onprem-dotnet/dotnet/dotnet/AzLastErrorObject.al",
-                lines: "212",
-            }],
+            Gate::DotNetRuntime10From29 => &[Evidence(
+                r#"corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables"#,
+            )],
+            Gate::ExceptionTraceValueTaskFrameFrom29 => {
+                &[Evidence(r#"corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit"#)]
+            }
             Gate::OptionFieldRefSetEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/table-properties/UTableCdsOrdinals.al",
-                    lines: "170,175",
-                },
+                Evidence(r#"corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters"#),
                 // FieldRef.Validate of an Option field from a text that is not a value.
-                Evidence {
-                    file: "text/text-methods/Y49FieldRefIntoText.al",
-                    lines: "307",
-                },
+                Evidence(r#"corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate"#),
                 // FieldRef.Value := a member name, caption or translation of an Option field, in session language 1033 and 2067.
-                Evidence {
-                    file: "format-evaluate/EnumCaptionReaders.al",
-                    lines: "1135,1144,1153,1172,1181",
-                },
+                Evidence(r#"corpus:"LT ECR Enum Readers"/ECR_FieldRefValue_1033"#),
+                Evidence(r#"corpus:"LT ECR Enum Readers"/ECR_FieldRefValue_2067"#),
             ],
-            Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28 => &[Evidence {
-                file: "text/text-methods/Y49FieldRefIntoText.al",
-                lines: "307",
-            }],
+            Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28 => {
+                &[Evidence(r#"corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate"#)]
+            }
             Gate::FieldRefTextNumberEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/table-properties/UTableCdsOrdinals.al",
-                    lines: "170,175",
-                },
+                Evidence(r#"corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters"#),
                 // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
-                Evidence {
-                    file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
-                    lines: "215,242,294",
-                },
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoInteger_ErrorText"#),
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoNumberTypes"#),
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption"#),
                 // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
                 // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
-                Evidence {
-                    file: "types/operators-expressions/Y71ValueConversions.al",
-                    lines: "501,511,521,531",
-                },
+                Evidence(r#"corpus:"LT Y71 Value Conversions"/Blob_FromFieldRefValueOfOtherTypes"#),
                 // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
-                Evidence {
-                    file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
-                    lines: "308,339",
-                },
+                Evidence(r#"corpus:"LT Y47 Validate FieldRef"/Y47_ValidateFieldRef_Matrix"#),
+                Evidence(r#"corpus:"LT Y47 Validate FieldRef"/Y47_ValueFieldRef"#),
                 // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
                 // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
                 // `fieldref_variant_cells.rs`).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
-                    lines: "368,383,388",
-                },
+                Evidence(r#"corpus:"LT Y67 FV Tests"/Validate_Into_Int_A"#),
+                Evidence(r#"corpus:"LT Y67 FV Tests"/Validate_Into_Int_B"#),
                 // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
-                Evidence {
-                    file: "record/validate/RecordValidateVariant.al",
-                    lines: "373,394,415",
-                },
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_2"#),
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_3"#),
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_4"#),
             ],
-            Gate::EnvironmentPreviewRingsFrom28 => &[Evidence {
-                file: "types/PVEnvironment.al",
-                lines: "35,55",
-            }],
+            Gate::EnvironmentPreviewRingsFrom28 => &[
+                Evidence(r#"corpus:"PV Environment Probe"/TryPreview"#),
+                Evidence(r#"corpus:"PV Environment Probe"/EnvironmentInformation_PreviewRings"#),
+            ],
             Gate::FieldClassKeyFieldReferenceFrom28 => &[
-                Evidence {
-                    file: "format-evaluate/SoEvaluateSystemOptions.al",
-                    lines: "3560,3657,3669,3674,3679,3685,3692,3699,3706,3713,3743",
-                },
-                Evidence {
-                    file: "format-evaluate/SoEvaluateSystemOptionsHidden.al",
-                    lines: "1646,1691,1733",
-                },
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/Numbers"#),
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/StatementErrors"#),
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/Format9"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_StatementBlanksText"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_StatementBlanksNumber"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_UnnamableNames1"#),
             ],
             Gate::JsonSelectTokensListFrom28 => &[
-                Evidence {
-                    file: "json/DcJsonLeads.al",
-                    lines: "388",
-                },
-                Evidence {
-                    file: "json/AyJsonTokenSelectTokens.al",
-                    lines: "12",
-                },
-                Evidence {
-                    file: "json/json/SelectTokensList.al",
-                    lines: "8",
-                },
-                Evidence {
-                    file: "json/DbJPathLeads.al",
-                    lines: "379",
-                },
+                Evidence(r#"corpus:"LT DC Token SelectTokens""#),
+                Evidence(r#"corpus:"LT AY JsonToken SelectTokens""#),
+                Evidence(r#"corpus:"LT S Array SelectTokens""#),
+                Evidence(r#"corpus:"LT DB JPath Leads"/Y47_TokenFilter"#),
             ],
             _ => unreachable!("evidence_of_first_gates: a gate its match does not list"),
         }
@@ -1505,279 +1221,187 @@ pub fn platform_table_scopes_known(bc_major: Option<u32>) -> bool {
 
 /// The evidence of [`Gate::ProbedValuesDifferFrom28`], out of `Gate::evidence` to keep that function short.
 const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
-    Evidence {
-        file: "recordref-fieldref/fieldref/Y80UserNameFieldExist.al",
-        lines: "54,73,98,130,199",
-    },
-    Evidence {
-        file: "pages/deleted-rows/Y80GoneRows.al",
-        lines: "1699,1738,1745,1752,1759",
-    },
-    Evidence {
-        file: "streams/CjWordSections.al",
-        lines: "149,166",
-    },
-    Evidence {
-        file: "reports/runtime/BdRegionTests.al",
-        lines: "143,235,279,340,367,394",
-    },
-    Evidence {
-        file: "pages/cue-visible/Y65CueVisible.al",
-        lines: "314",
-    },
-    Evidence {
-        file: "record/system-fields/Y64UserNameFilters.al",
-        lines: "39,46",
-    },
-    Evidence {
-        file: "metadata/session-system/Y35AgentApi.al",
-        lines: "39",
-    },
-    Evidence {
-        file: "record/flowfields/Y20FlowFieldLookupEnumIntoOption.al",
-        lines: "190",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/AMReportOutputTests.al",
-        lines: "286",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/AMRdlcOutput.al",
-        lines: "313,386",
-    },
-    Evidence {
-        file: "format-evaluate/CqOddLeadObjects.al",
-        lines: "40,52",
-    },
-    Evidence {
-        file: "types/CqOddLeads.al",
-        lines: "259,289",
-    },
-    Evidence {
-        file: "http/CzHttpOutbound.al",
-        lines: "268",
-    },
-    Evidence {
-        file: "queries/CfQueryLeads.al",
-        lines: "283",
-    },
-    Evidence {
-        file: "types/operators-expressions/BuPropertyConversions.al",
-        lines: "25,83",
-    },
-    Evidence {
-        file: "record/PnABlobLength.al",
-        lines: "34",
-    },
-    Evidence {
-        file: "types/PnACalcFieldsBC29.al",
-        lines: "87,253",
-    },
-    Evidence {
-        file: "session-system/PnBRecordMisc.al",
-        lines: "627",
-    },
-    Evidence {
-        file: "text/PnBReportSaveAs.al",
-        lines: "103,143,417",
-    },
-    Evidence {
-        file: "recordref-fieldref/PnC21Metadata.al",
-        lines: "255,427",
-    },
-    Evidence {
-        file: "streams/PnE06Media.al",
-        lines: "23",
-    },
-    Evidence {
-        file: "types/enum-option/PnE13EnumConv.al",
-        lines: "159",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/P92Fields.al",
-        lines: "31",
-    },
-    Evidence {
-        file: "reports/dataset/ReportDatasetHeaderRaw.al",
-        lines: "192,197,202,207,212,217,222,227,232,237,242",
-    },
-    Evidence {
-        file: "testpage/F3ValidationAddinFilter.al",
-        lines: "409,447",
-    },
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_OwnTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_BaseApplicationTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_TemporaryAndGetTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_VirtualAndPlatformTables"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_UserNameFields_FieldRefProperties"#),
+    Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted"#),
+    Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted"#),
+    Evidence(r#"corpus:"LT CJ Word Sections Tests"/SectionBreaks_WordMergeDataItem_Pdf"#),
+    Evidence(r#"corpus:"LT CJ Word Sections Tests"/SectionBreaks_NoWordMergeDataItem"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat"#),
+    Evidence(r#"corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions"#),
+    Evidence(r#"corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_Exist"#),
+    Evidence(r#"corpus:"LT Y64 UN Filter Tests"/Seed"#),
+    Evidence(r#"corpus:"LT Y35 Agent Api Runner"/OnRun"#),
+    Evidence(r#"corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result"#),
+    Evidence(r#"corpus:"LT AM Report Output Tests"/ProbeWithError"#),
+    Evidence(r#"corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsPdf"#),
+    Evidence(r#"corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused"#),
+    Evidence(r#"corpus:table:"LT CQ Flow""#),
+    Evidence(r#"corpus:"LT CQ Odd Leads"/Item38_BigIntegerSumIntoIntegerFlowField"#),
+    Evidence(r#"corpus:"LT CQ Odd Leads"/Item38_BigIntegerIntoIntegerAndEnumFlowFields"#),
+    Evidence(r#"corpus:"LT CZ Http Outbound"/EchoHasAuth"#),
+    Evidence(r#"corpus:"LT CF Query Leads"/TryReadReverseText"#),
+    Evidence(r#"corpus:table:"LT BU Conv Row""#),
+    Evidence(r#"corpus:"LT BU Property Conversions"/CountById"#),
+    Evidence(r#"corpus:"LT PnA Blob Length"/Length_ByStoredSize"#),
+    Evidence(r#"corpus:"LT PnA CF Tests""#),
+    Evidence(r#"corpus:"LT PnA CF Tests"/TypeMismatch_BigIntegerAndInteger"#),
+    Evidence(r#"corpus:"LT PnB Counter""#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Header_RawBytes"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Header_Lines"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable"#),
+    Evidence(r#"corpus:"LT PnC Meta Report"/ReportMetadata_Defaults"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/Field_Rows_Of_Own_Table"#),
+    Evidence(r#"corpus:"LT PnE Media Import""#),
+    Evidence(r#"corpus:"LT PnE Enum Convert"/BigInteger_IntoEnum"#),
+    Evidence(r#"corpus:"LT P92 Fields"/FieldExist_ByNumber"#),
+    Evidence(r#"corpus:"LT Hdr Lines"/Lines_Window2"#),
+    Evidence(r#"corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure"#),
+    Evidence(r#"corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls"#),
     // Corpus bump to 2c02f723: the Html a Word layout converts to carries the converter's version (Aspose.Words 26.8.0 on
     // BC 29, 26.10.0 on 27 and 28), so its char count and hash differ from BC 29 (RxHtmlHashTests.al:10-13).
-    Evidence {
-        file: "reports/html-email-body/RxHtmlHashTests.al",
-        lines: "156,181,203,230,266,277,285,306,327,348,370,407,422,445,460,484,495",
-    },
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordDefault_OneRow"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordDefault_ThreeRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_TenantGuid_WordRgba_SameAsOwnLayout"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_TwoItems_ParentChild"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_ExtColumn"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_LegacyDefaultLayoutWord"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_Values_DecimalDateSpecialChars"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_OneRow"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_ThreeRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash"#),
     // Corpus bump to 8fcde9a6: the Html of Word layouts with a styles, theme, numbering or header part, a caption and a BlankZero
     // column carries the converter's version too (Aspose.Words 26.8.0 on BC 29, 26.10.0 on 27 and 28; RxHtmlWidenTests.al:20-21).
-    Evidence {
-        file: "reports/html-email-body/RxHtmlWidenTests.al",
-        lines: "411,416,421,426,452,457,462,467,494,499,504,509,537,542,547,552,582,587,592,597,628,633,638,643,655,682,687,692,697",
-    },
+    Evidence(r#"corpus:"RX Html Widen Tests"/Plain_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Theme_FontScheme"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Numbering_BulletList_NoTabs"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Header_FromSectPr"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/BlankZero_IntegerZero"#),
     // Corpus bump to 2c02f723: on BC 29 a temporary ListPart of a Document reads its rows a third time after an action and runs
     // OnAfterGetCurrRecord on its empty rows after Next (HiddenPartJournalShape.al:20-22).
-    Evidence {
-        file: "testpage/parts/HiddenPartJournalShape.al",
-        lines: "557,591,625,659,697",
-    },
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose"#),
     // Corpus bump to 2c02f723: the Media row of an app's baseline JPEG logo has the Mime Type image/jpeg from BC 29.
-    Evidence {
-        file: "../al-language-onprem/session-system/UsAppLogoJpeg.al",
-        lines: "111",
-    },
+    Evidence(r#"corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE"#),
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
     // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
     // exist from BC 28 only (:255-405).
-    Evidence {
-        file: "streams/Base64LineBreaks.al",
-        lines: "200,212,255",
-    },
-    Evidence {
-        file: "format-evaluate/format-matrix/FMOptionBlankField.al",
-        lines: "254,519,784",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefFilterEmptyText.al",
-        lines: "235",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefFilterMatrix.al",
-        lines: "440,445,618,623,796,801,974,979,1000,1503,1508,1513,1518,1537,1700,1705,1710,1715,1734,1890,1895,1900,1905,1924,2080,2085,2090,2095,2114,2447,2452,2473,2629,2634,2655,2811,2816,2837,3166,3171,3176,3181,3186,3191,3196,3213,3218,3223,3385,3390,3395,3400,3577,3582,3587,3592",
-    },
-    Evidence {
-        file: "pages/run-modal/Y74FqnRunForms.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/new-host-key-entry/Y80NewHostKey.al",
-        lines: "243,287,331,375,429,483,527,571,678,722,766,810,864,960,1004",
-    },
-    Evidence {
-        file: "record/testfield/FieldRefTestFieldMismatchedType.al",
-        lines: "213,302,354",
-    },
-    Evidence {
-        file: "record/Y70Probes.al",
-        lines: "461,466,471,497,502,809",
-    },
-    Evidence {
-        file: "pages/values-allowed-table-field/Y65ValuesAllowedTableField.al",
-        lines: "258,284,402,428,546",
-    },
-    Evidence {
-        file: "record/load-fields/P81LoadFields.al",
-        lines: "1337,1347",
-    },
-    Evidence {
-        file: "reports/runtime/Y68SelfClosingParams.al",
-        lines: "357",
-    },
-    Evidence {
-        file: "collections/CsCollections.al",
-        lines: "594,607",
-    },
-    Evidence {
-        file: "testpage/AoTests.al",
-        lines: "786",
-    },
-    Evidence {
-        file: "events/platform-triggers/PeVTests.al",
-        lines: "725",
-    },
-    Evidence {
-        file: "pages/controls/PxControls.al",
-        lines: "1115,1118,1125,1128",
-    },
-    Evidence {
-        file: "http/client/LtDaSendFailure.al",
-        lines: "10,140",
-    },
-    Evidence {
-        file: "record/BfInstallTests.al",
-        lines: "84,89,124,131",
-    },
-    Evidence {
-        file: "queries/AzQueryTests.al",
-        lines: "262,284,291",
-    },
-    Evidence {
-        file: "metadata/platform-tables/AwTests.al",
-        lines: "229,245,261,277,293,611",
-    },
-    Evidence {
-        file: "types/PnACalcFieldsBC29.al",
-        lines: "210",
-    },
-    Evidence {
-        file: "testpage/PnBPages.al",
-        lines: "297",
-    },
-    Evidence {
-        file: "text/PnBReportSaveAs.al",
-        lines: "185,291",
-    },
-    Evidence {
-        file: "recordref-fieldref/PnC21Metadata.al",
-        lines: "297,385,468",
-    },
-    Evidence {
-        file: "streams/PnE06Media.al",
-        lines: "65",
-    },
-    Evidence {
-        file: "pages/run-modal/P82TestField.al",
-        lines: "77,208",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/P92DirtyRef.al",
-        lines: "8",
-    },
-    Evidence {
-        file: "recordref-fieldref/P107RecRefNames.al",
-        lines: "99",
-    },
-    Evidence {
-        file: "record/testfield/P96ErrorInfo.al",
-        lines: "142",
-    },
-    Evidence {
-        file: "record/testfield/P96Temporal.al",
-        lines: "171",
-    },
-    Evidence {
-        file: "streams/StTCopyBlob.al",
-        lines: "451,456,462,484",
-    },
-    Evidence {
-        file: "errors/last-error/FindEmptyTableExcludeFlag.al",
-        lines: "76",
-    },
-    Evidence {
-        file: "metadata/platform-tables/PlatformMetadataColumnValues.al",
-        lines: "220",
-    },
-    Evidence {
-        file: "record/captions/QdCaptionClassAreas.al",
-        lines: "808",
-    },
+    Evidence(r#"corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall"#),
+    Evidence(r#"corpus:"B64 LineBreaks InStream"/ByteCodes"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_FS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_MS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_LS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Int_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Big_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dec_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dur_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dur_Range"#),
+    Evidence(r#"corpus:"LT FRM Text Tests"/Filter_Guid_Args"#),
+    Evidence(r#"corpus:"LT FRM Text Tests"/Filter_Guid_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Date_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Date_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Time_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Time_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_DateTime_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_DateTime_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Bool_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Bool_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Opt_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Opt_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Enum_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Enum_Range"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Blob_Args"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Blob_Range"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Media_Args"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_MediaSet_Args"#),
+    Evidence(r#"corpus:"LT Y74 Fqn Run Tests""#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NoThenName"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_GroupThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameLineThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameNoThenLine"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameThenLineOnly"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_LineOnlyThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameNoLineTwo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NoThenName"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_GroupThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameLineThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameNoThenLine"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_LineOnlyThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameNoLineTwo"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnTextField"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnIntegerField"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnTemporalAndBool"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/RecordGet_TextOnIntegerKey"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/RecordGet_TextOnBigIntegerKey"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/FieldRow_SystemFieldSystemId"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_OptionAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT P81 LoadFields"/Y64_ModifyAll_PartialRecord_UnloadedField"#),
+    Evidence(r#"corpus:"LT Y68 SC Tests"/Q1_Execute_Filled_AllTypes"#),
+    Evidence(r#"corpus:"LT CS Collections"/List_OfRecordRef"#),
+    Evidence(r#"corpus:"LT AO TestPage Probes"/AddinProcedureFromAction"#),
+    Evidence(r#"corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal"#),
+    Evidence(r#"corpus:"LT PX Nav Tests"/PX_Lookup_LkOtherTable"#),
+    Evidence(r#"corpus:"LT DA Send Failure""#),
+    Evidence(r#"corpus:"LT DA Policy AllowAll""#),
+    Evidence(r#"corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest"#),
+    Evidence(r#"corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder"#),
+    Evidence(r#"corpus:"LT AZ Query Tests"/RecordIdColumn_SetFilter"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ObsoletePending"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_Captioned"#),
+    Evidence(r#"corpus:"LT AW Agent Tests"/AgentCreationControl_Rows"#),
+    Evidence(r#"corpus:"LT PnA CF Tests"/SystemRowVersion_Aggregates_FullText"#),
+    Evidence(r#"corpus:"LT PnB Page Ext"/DateControl_IsoAndShorthands"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Rows_BlockAfterHeader"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Names_SpacesAndParentheses"#),
+    Evidence(r#"corpus:"LT PnC Meta Report"/QueryMetadata_NonApi"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/Key_Rows_Of_Own_Table"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/XmlPortMetadata_Encoding"#),
+    Evidence(r#"corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison"#),
+    Evidence(r#"corpus:"LT P82 TestField"/Value_And_As_OnEmptyAndNegativeRow"#),
+    Evidence(r#"corpus:"LT P82 TestField"/SetValue_Overloads"#),
+    Evidence(r#"corpus:"LT P92 Dirty Ref""#),
+    Evidence(r#"corpus:"LT P107 RecRef Names"/P107_IsDirty"#),
+    Evidence(r#"corpus:"LT P96 ErrorInfo"/Info_Value_Types_B_1"#),
+    Evidence(r#"corpus:"LT P96 Temporal"/Temporal_Guid"#),
+    Evidence(r#"corpus:"LT StT CopyStream"/Base64Encodings"#),
+    Evidence(r#"corpus:"LT StT CopyStream"/Base64Url"#),
+    Evidence(r#"corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag"#),
+    Evidence(r#"corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp"#),
+    Evidence(r#"corpus:"LT QD CaptionClass Areas"/QF_ListPart_OnCard"#),
     // Corpus bump 1111b: a card edited and left open at the end of a test, whose OnClosePage asks a Confirm nobody handles,
     // fails that test on BC 27 (the close raises) and not from BC 28.
-    Evidence {
-        file: "pages/close-errors/CemTestPageCloseTests.al",
-        lines: "869",
-    },
+    Evidence(r#"corpus:"CEM TestPage Close Tests"/Card_LeftOpenAtTestEnd_ClosePageConfirmUnhandled_Write"#),
     // Corpus bump to 2d500123: Query.SetRange of a Date column from a text that is no date raises the Evaluate error
     // (code Evaluate:Conversion) from BC 28 and `Unable to convert from ... NavText to System.DateTime.` (Conversion) on BC 27.
-    Evidence {
-        file: "queries/read-lifecycle/QueryMinMaxNoRowsAndFailedSetRange.al",
-        lines: "218,223",
-    },
+    Evidence(r#"corpus:"LT QMN Tests"/QMN_SetRangeAfterRead_ValueThatDoesNotConvert"#),
 ];
 
 #[cfg(test)]

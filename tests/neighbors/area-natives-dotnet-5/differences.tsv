@@ -1,22 +1,22 @@
 # key	entry
-Json Tolerant Neighbors::Served_RepeatedLastKey	PINNED tests/al-language/json/JsonReadFrom.al:131
-Json Tolerant Neighbors::Served_CommentAfterMember	PINNED tests/al-language/json/AyJsonReadFromTolerant.al:90
-Json Tolerant Neighbors::Served_CommentAfterComma	PINNED tests/al-language/json/AyJsonReadFromTolerant.al:106
-Json Tolerant Neighbors::Served_EmptyElement	PINNED tests/al-language/json/JsonReadFrom.al:217
-Json Tolerant Neighbors::Served_UndefinedWriteTo	PINNED tests/al-language/json/JsonValueSetters.al:53
-Json Tolerant Neighbors::Served_InfinityElement	PINNED tests/al-language/json/JsonReadFrom.al:181
-Json Tolerant Neighbors::Served_NumberBeyondDouble	PINNED tests/al-language/json/JsonReadFrom.al:183
-Json Tolerant Neighbors::Served_NegativeLeadingZeroFraction	PINNED tests/al-language/json/AyJsonReadFromTolerant.al:160
-Json Tolerant Neighbors::Served_PositiveLeadingZeroFraction	PINNED tests/al-language/json/AyJsonReadFromTolerant.al:146
-Json Tolerant Neighbors::Served_FormatTokenFraction	PINNED tests/al-language/json/AyJsonReadFromTolerant.al:160
-Json Tolerant Neighbors::Served_LeadingDot	PINNED tests/al-language/json/JsonReadFrom.al:178
-Json Tolerant Neighbors::Served_Hex	PINNED tests/al-language/json/JsonReadFrom.al:182
-Json Tolerant Neighbors::Served_UndefinedWordToken	PINNED tests/al-language/json/JsonReadFrom.al:254
-Json Tolerant Neighbors::Served_AsBooleanFortyTwo	PINNED tests/al-language/json/JsonValueGetters.al:92
-Json Tolerant Neighbors::Served_AsBigIntegerOnePointFive	PINNED tests/al-language/json/JsonValueGetters.al:95
-Json Tolerant Neighbors::Served_AsIntegerAboveRange	PINNED tests/al-language/json/JsonValueGetters.al:100
-Json Tolerant Neighbors::Served_AsDecimalHuge	PINNED tests/al-language/json/JsonValueGetters.al:143
-Json Tolerant Neighbors::Served_AsDecimalTrue	PINNED tests/al-language/json/JsonValueGetters.al:221
-Json Tolerant Neighbors::Served_AsDateFalse	PINNED tests/al-language/json/JsonValueGetters.al:226
-Json Tolerant Neighbors::Served_IndexOfTextTokenAfterNumber	PINNED tests/al-language/json/JsonArrayBasics.al:225
-Json Tolerant Neighbors::Served_IndexOfUnassignedToken	PINNED tests/al-language/json/JsonArrayBasics.al:229
+Json Tolerant Neighbors::Served_RepeatedLastKey	PINNED corpus:"LT JsT ReadFrom"/ObjectDuplicateAndOrder
+Json Tolerant Neighbors::Served_CommentAfterMember	PINNED corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LineComments_1
+Json Tolerant Neighbors::Served_CommentAfterComma	PINNED corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LineComments_2
+Json Tolerant Neighbors::Served_EmptyElement	PINNED corpus:"LT JsT ReadFrom"/ArrayReadFrom
+Json Tolerant Neighbors::Served_UndefinedWriteTo	PINNED corpus:"LT JsT Value Setters"/NullAndUndefined
+Json Tolerant Neighbors::Served_InfinityElement	PINNED corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip
+Json Tolerant Neighbors::Served_NumberBeyondDouble	PINNED corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip
+Json Tolerant Neighbors::Served_NegativeLeadingZeroFraction	PINNED corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2
+Json Tolerant Neighbors::Served_PositiveLeadingZeroFraction	PINNED corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_1
+Json Tolerant Neighbors::Served_FormatTokenFraction	PINNED corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2
+Json Tolerant Neighbors::Served_LeadingDot	PINNED corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip
+Json Tolerant Neighbors::Served_Hex	PINNED corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip
+Json Tolerant Neighbors::Served_UndefinedWordToken	PINNED corpus:"LT JsT ReadFrom"/TokenReadFromScalars
+Json Tolerant Neighbors::Served_AsBooleanFortyTwo	PINNED corpus:"LT JsT Value Getters"/NumberGetters
+Json Tolerant Neighbors::Served_AsBigIntegerOnePointFive	PINNED corpus:"LT JsT Value Getters"/NumberGetters
+Json Tolerant Neighbors::Served_AsIntegerAboveRange	PINNED corpus:"LT JsT Value Getters"/NumberGetters
+Json Tolerant Neighbors::Served_AsDecimalHuge	PINNED corpus:"LT JsT Value Getters"/NumberRanges
+Json Tolerant Neighbors::Served_AsDecimalTrue	PINNED corpus:"LT JsT Value Getters"/BooleanGetters
+Json Tolerant Neighbors::Served_AsDateFalse	PINNED corpus:"LT JsT Value Getters"/BooleanGetters
+Json Tolerant Neighbors::Served_IndexOfTextTokenAfterNumber	PINNED corpus:"LT JsT Array Basics"/IndexOfAndClone
+Json Tolerant Neighbors::Served_IndexOfUnassignedToken	PINNED corpus:"LT JsT Array Basics"/IndexOfAndClone

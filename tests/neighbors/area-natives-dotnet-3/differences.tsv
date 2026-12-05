@@ -14,11 +14,11 @@ NB AddAction Tests::Neighbor_DependencyCodeunit	REFUSED ErrorInfo.AddAction with
 NB AddAction Tests::Neighbor_AcceptedName	ASSUMED errorinfo-add-action-run (corpus PR 1601)
 NB AddAction Tests::Taken_TrailingSpaceRun	ASSUMED errorinfo-add-action-run (corpus PR 1601)
 NB AddAction Tests::Taken_OnRunName	ASSUMED errorinfo-add-action-run (corpus PR 1601)
-NB ToText Tests::Reporter_CountPastEnd	PINNED tests/al-language/text/PnATextBuilder.al:202
-NB ToText Tests::Reporter_NegativeStart	PINNED tests/al-language/text/PnATextBuilder.al:214
-NB ToText Tests::Neighbor_CountTen	PINNED tests/al-language/text/PnATextBuilder.al:202
-NB ToText Tests::Neighbor_NegativeStartCountTwo	PINNED tests/al-language/text/PnATextBuilder.al:214
-NB ToText Tests::Neighbor_SevenCharacters	PINNED tests/al-language/text/PnATextBuilder.al:202
-NB ToText Tests::Neighbor_NegativeCount	PINNED tests/al-language/text/PnATextBuilder.al:205
-NB ToText Tests::Neighbor_StartOnePastEnd	PINNED tests/al-language/text/PnATextBuilder.al:199
-NB ToText Tests::Neighbor_StartOnePastEndCountTwo	PINNED tests/al-language/text/PnATextBuilder.al:199
+NB ToText Tests::Reporter_CountPastEnd	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Reporter_NegativeStart	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_CountTen	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_NegativeStartCountTwo	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_SevenCharacters	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_NegativeCount	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_StartOnePastEnd	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+NB ToText Tests::Neighbor_StartOnePastEndCountTwo	PINNED corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength

@@ -1,0 +1,1 @@
+Citation form only: gates.rs evidence by citation token (the completeness test reads the guard through the token, moved to al-test-cli) and the old PINNED rows of 19 differences.tsv files by token; no runtime behavior changes.
