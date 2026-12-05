@@ -198,7 +198,8 @@ fn never_temporal(v: &Value) -> bool {
 /// holds it while the call runs (`Ctx::written_arg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenArg {
-    /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` of static type Integer (`FieldRef.ValueInteger#1`).
+    /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` of static type Integer (`FieldRef.ValueInteger#1`,
+    /// `FieldRef.ValueIntegerAssign#1`).
     FieldRefValueInteger,
     /// The same, `X` of static type Variant (`FieldRef.ValueVariant#1`).
     FieldRefValueVariant,
@@ -213,6 +214,10 @@ pub enum MeasuredReach {
     Opened,
     /// One of the other eight record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:72-115).
     RecordState1979,
+    /// A RecordRef that `RecordRef.Open(Table)` built, nothing done since but `RecordRef.Field`, the write the one statement
+    /// of an `asserterror` in the `[Test]` method that opened it: the cells of corpus PR 1984
+    /// (recordref-fieldref/fieldref-value-convert/FvcIntegerIntoDateAssertError.al:42-66).
+    AssertErrorOpened,
 }
 
 /// How a `FieldRef.Value` write reached the field: the facts [`integer_into_date_field`] reads.
@@ -235,7 +240,11 @@ pub struct FieldWrite {
 /// - the Integers 0, 1 and 31 written as an Integer or in a Variant, on a RecordRef `RecordRef.Open` built (`w.reach`
 ///   [`MeasuredReach::Opened`]): corpus PR 1629 (merged at 778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856
 ///   DateField_TypedInteger, :860-884 DateField_TypedInteger3132, :888-915 DateField_VariantInteger and :919-938
-///   DateField_VariantInteger31, the `_value` and `_assign` cells.
+///   DateField_VariantInteger31, the `_value` and `_assign` cells;
+/// - the Integers 0, 1 and 31 written as an Integer or in a Variant, by `Value(X)` and `:= X`, as the one statement of an
+///   `asserterror` on a RecordRef `RecordRef.Open` built (`w.reach` [`MeasuredReach::AssertErrorOpened`]): corpus PR 1984
+///   (open, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92 TypedInteger_Value, :135-159 TypedInteger_Assign,
+///   :202-226 VariantInteger_Value and :269-293 VariantInteger_Assign.
 ///
 /// `None` for every other value, written type, record state, field type or class, major or session: the caller converts as
 /// before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
@@ -256,7 +265,7 @@ pub fn integer_into_date_field(
             | (
                 0 | 1 | 31,
                 Some(WrittenArg::FieldRefValueInteger | WrittenArg::FieldRefValueVariant),
-                Some(MeasuredReach::Opened),
+                Some(MeasuredReach::Opened | MeasuredReach::AssertErrorOpened),
             )
     );
     let measured = (

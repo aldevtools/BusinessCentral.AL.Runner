@@ -114,10 +114,10 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = self.keyref_receiver_measured(receiver, f);
         }
-        // Whether the operand `fieldref_reach` reads is the measured one; cleared once the native returns.
+        // Which operand `fieldref_reach` reads this builtin has; cleared once the native returns.
         let reach_call = self.reach_operand_measured(id, receiver, args.first(), f);
-        if let Some(measured) = reach_call {
-            self.reach_operand = measured;
+        if let Some(operand) = reach_call {
+            self.reach_operand = operand;
         }
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
@@ -130,7 +130,7 @@ impl Session {
             self.keyref_receiver_local = false;
         }
         if reach_call.is_some() {
-            self.reach_operand = false;
+            self.reach_operand = crate::fieldref_reach::ReachOperand::Other;
         }
         let ret = ret?;
         let back = match (receiver, recv) {

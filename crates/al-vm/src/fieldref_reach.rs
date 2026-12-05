@@ -5,18 +5,23 @@
 //! - set when `Session::recordref_op` answers Ok for a measured `RecordRef.Open` or `RecordRef.GetTable`
 //!   ([`Session::recordref_reach`], [`Session::set_fieldref_reach`]): the buffer (a weak handle, as
 //!   `records/xrec_operation.rs` keeps its `RenameSlot`), the way ([`Reach`]), the buffer's fields after a GetTable (after
-//!   an Open they are the table's initial fields), the call count, the rollback count and the stack depth;
-//! - every builtin AL code runs after that joins the slot's trail ([`Session::fieldref_reach_step`], from
-//!   `Session::runner_log_op`, which every `Op::Builtin`, `Op::Special` and DotNet call and every subscriber passes); a step
-//!   that is no builtin, or one more than the longest measured way, drops the slot;
-//! - the write is served only when the trail, the counts, the depth, the call it runs in, the FieldRef it writes through
-//!   (the TryFunction's `var` parameter, [`Session::reach_operand_measured`]) and the buffer's fields each equal one of
-//!   the measured ways ([`WAYS`], [`Session::measured_reach`]). A builtin, a call, a rollback or a kind of step
-//!   added later changes one of them, so it refuses without an end call of its own.
+//!   an Open they are the table's initial fields), the call count, the rollback count, the stack depth and the number of
+//!   `asserterror` bodies running;
+//! - every builtin AL code runs after that joins the slot's trail by its own id ([`Session::fieldref_reach_step`], from
+//!   `Session::note_dispatch`); a step that is no builtin, or one more than the longest measured way, drops the slot;
+//! - the write is served only when the trail, the counts, the depth, the call or `asserterror` it runs in, the FieldRef it
+//!   writes through ([`Session::reach_operand_measured`]) and the buffer's fields each equal one of the measured ways
+//!   ([`WAYS`], [`Session::measured_reach`]).
 //!
-//! Not counted, since none reaches the RecordRef's buffer without a builtin: an assignment of a variable (also one that
-//! copies the RecordRef or FieldRef handle, `RR := RR2`, `FR := Other`, a FieldRef through a Variant), an assignment of a
-//! Record's field (`Row.N := 5` after `RR.GetTable(Row)` writes the Record, not the RecordRef's copy), control flow.
+//! That every builtin dispatch reaches the trail, and that every other op is a call (counted), an `asserterror` (counted
+//! by its rollback and by the body count) or touches no session state, is held by tests: `exec::Op::session_effect`
+//! (no catch-all arm), the dispatch test over every builtin id in `exec/builtin_log_tests.rs` and the source scan that
+//! `Session::note_dispatch` is the one caller of `Session::runner_log_op`.
+//!
+//! Not counted, since none changes the RecordRef's buffer, the session or the last error without a builtin or a call: an
+//! assignment of a variable (also one that copies the RecordRef or FieldRef handle; the write must still reach the slot's
+//! own buffer), an assignment of a Record's field (`Row.N := 5` after `RR.GetTable(Row)` writes the Record, not the
+//! RecordRef's copy: record/TestProbeRecordRefContracts.al:84-103), control flow, an argument expression with no call.
 
 use crate::Session;
 use crate::records::Rec;
@@ -40,9 +45,12 @@ const TRAIL: usize = 5;
 /// FvcIntegerIntoDateRecordStates.al:59-121 `Cell`; FvcTemporalIntoNumberPlaces.al:707-723 `CellsInt`, :800-815 `CellsVar`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reach {
-    /// `RR.Open(Table)` on a RecordRef that is not open (:70-71 `control`, :104-115 `otherfield` and `samefield`; 1629
-    /// closes and opens again before each call, :714-721).
+    /// `RR.Open(Table)` on a RecordRef never opened (:70-71 `control`, :104-115 `otherfield` and `samefield`;
+    /// FvcIntegerIntoDateAssertError.al:46, corpus PR 1984).
     Opened,
+    /// `RR.Open(Table)` on a RecordRef opened and closed before (1629 closes and opens again before each call,
+    /// FvcTemporalIntoNumberPlaces.al:714-721).
+    Reopened,
     /// `RR.GetTable(Row)`, Row a never-used Record (:72-73 `gettable_new`).
     GetTableNeverUsed,
     /// After `Row.Init()` (:79-83 `gettable_init`).
@@ -55,6 +63,21 @@ pub(crate) enum Reach {
     GetTableFetched,
 }
 
+/// Which operand of the builtin running now `fieldref_reach` reads, as [`Session::reach_operand_measured`] classed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ReachOperand {
+    /// Any operand no measured way names, and no builtin this module reads running.
+    #[default]
+    Other,
+    /// The `FieldRef.Value` receiver is a parameter the routine got by `var` (`FR` of `TryInt(var FR: FieldRef; ...)`,
+    /// FvcIntegerIntoDateRecordStates.al:39-47).
+    VarParameter,
+    /// The operand is a declared local variable of a codeunit procedure (`blob_transfer::measured_local`): the source of a
+    /// `RecordRef.GetTable` (`Row`, `Fetched` and `V` of :60-66), the receiver of a `FieldRef.Value` (`FR0` of
+    /// FvcIntegerIntoDateAssertError.al:37, corpus PR 1984).
+    DeclaredLocal,
+}
+
 /// The call a measured write runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WriteCall {
@@ -63,39 +86,89 @@ enum WriteCall {
     /// and :119 `Ok := TryInt(FR, Call, 1)`;
     /// FvcTemporalIntoNumberPlaces.al:694-702 and :718, :787-795 and :811).
     UsedTry,
+    /// The write is the one statement of an `asserterror` in the `[Test]` method that opened the RecordRef, no call made since,
+    /// no TryFunction call running, through a declared local FieldRef (corpus PR 1984, FvcIntegerIntoDateAssertError.al:44-48,
+    /// the writes at :48, :56, :64, :115, :123, :131, :182, :190, :198, :249, :257 and :265).
+    OwnAssert,
 }
 
-/// A measured way from the Open or GetTable to the write: the builtins between, in order, the call the write runs in,
-/// whether one field was written first, and whether the cells took it after [`Reach::Opened`] only.
+/// The first write of a way that writes one field before the measured write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FirstWrite {
+    /// `Other := RR.Field(2); Other.Value := 7;`: the Integer 7, statically an Integer, by `:=` into a Normal Integer field
+    /// outside the key (FvcIntegerIntoDateRecordStates.al:106-108 `otherfield`).
+    IntegerSeven,
+    /// `Other := RR.Field(5); Other.Value := 20260115D;`: the Date 2026-01-15, statically a Date, by `:=` into the Date field
+    /// the measured write then writes (:112-114 `samefield`).
+    DateSameField,
+}
+
+/// The record states a way was measured after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum After {
+    /// Every [`Reach`].
+    AnyState,
+    /// An Open of a RecordRef never opened ([`Reach::Opened`]): 1979's `otherfield` and `samefield` open the local `RR` of
+    /// `Cell` (FvcIntegerIntoDateRecordStates.al:63, :104-115), 1984's cells each their own RecordRef (:34-36, :46).
+    AFirstOpen,
+}
+
+impl After {
+    fn admits(self, reach: Reach) -> bool {
+        matches!((self, reach), (After::AnyState, _) | (After::AFirstOpen, Reach::Opened))
+    }
+}
+
+/// A measured way from the Open or GetTable to the write: the builtins between, in order, by the id lowering gave each (so
+/// the first write's static type and form are part of it: `FieldRef.ValueIntegerAssign#1` is `FR.Value := X` with `X` an
+/// Integer, `FieldRef.ValueDateAssign#1` the same with a Date; `FR.Value(X)` and a Variant or any other type are other ids),
+/// the call the write runs in, the first write, and the record states the cells took it after.
 struct Way {
     steps: &'static [BuiltinId],
     call: WriteCall,
-    /// One field written through another FieldRef first.
-    first_write: bool,
-    opened_only: bool,
+    first_write: Option<FirstWrite>,
+    after: After,
 }
 
 /// The measured ways, each by equality: `FR := RR.Field(5); ClearLastError(); Ok := TryInt(FR, ...)` after every state
-/// (FvcIntegerIntoDateRecordStates.al:116-119; FvcTemporalIntoNumberPlaces.al:716-718, :809-811), and `otherfield` and
-/// `samefield`, which write one field through another FieldRef first after an Open (:104-115). `RecordRef.Field(Integer)`
-/// is overload 2.
+/// (FvcIntegerIntoDateRecordStates.al:116-119; FvcTemporalIntoNumberPlaces.al:716-718, :809-811); `otherfield` and
+/// `samefield`, which write one field through another FieldRef first after an Open (:104-115); and the asserterror write
+/// right after `FR := RR.Field(5)` on an Open (FvcIntegerIntoDateAssertError.al:46-48). `RecordRef.Field(Integer)` is
+/// overload 2.
 const WAYS: &[Way] = &[
     Way {
         steps: &[ids::RECORDREF_FIELD_2, ids::SYSTEM_CLEARLASTERROR_1],
         call: WriteCall::UsedTry,
-        first_write: false,
-        opened_only: false,
+        first_write: None,
+        after: After::AnyState,
     },
     Way {
         steps: &[
             ids::RECORDREF_FIELD_2,
-            ids::FIELDREF_VALUE_1,
+            ids::FIELDREF_VALUEINTEGERASSIGN_1,
             ids::RECORDREF_FIELD_2,
             ids::SYSTEM_CLEARLASTERROR_1,
         ],
         call: WriteCall::UsedTry,
-        first_write: true,
-        opened_only: true,
+        first_write: Some(FirstWrite::IntegerSeven),
+        after: After::AFirstOpen,
+    },
+    Way {
+        steps: &[
+            ids::RECORDREF_FIELD_2,
+            ids::FIELDREF_VALUEDATEASSIGN_1,
+            ids::RECORDREF_FIELD_2,
+            ids::SYSTEM_CLEARLASTERROR_1,
+        ],
+        call: WriteCall::UsedTry,
+        first_write: Some(FirstWrite::DateSameField),
+        after: After::AFirstOpen,
+    },
+    Way {
+        steps: &[ids::RECORDREF_FIELD_2],
+        call: WriteCall::OwnAssert,
+        first_write: None,
+        after: After::AFirstOpen,
     },
 ];
 
@@ -110,6 +183,8 @@ pub(crate) struct ReachSlot {
     calls_made: u64,
     rollbacks: u64,
     depth: usize,
+    /// The `asserterror` bodies running when it was set.
+    asserts: usize,
     /// The object of the routine that set it.
     object: usize,
 }
@@ -135,11 +210,28 @@ fn local_operand(a: &crate::ir::Arg) -> Option<usize> {
     }
 }
 
-/// The operand a compiled `RecordRef.GetTable(Record)` site keeps as written when it names a local (`exec/compile.rs` blanks
-/// every other value operand), for [`Session::gettable_source_measured`].
+/// `RecordRef.GetTable` of a Record, or of a Variant (`RR.GetTable(V)`, FvcIntegerIntoDateRecordStates.al:74-78).
+fn gettable(id: BuiltinId) -> bool {
+    matches!(id, ids::RECORDREF_GETTABLE_1 | ids::RECORDREF_GETTABLEVARIANT_1)
+}
+
+/// The operand a compiled `RecordRef.GetTable` site keeps as written when it names a local (`exec/compile.rs` blanks
+/// every other value operand), for [`Session::reach_operand_measured`].
 pub(crate) fn gettable_operand(id: BuiltinId, args: &[crate::ir::Arg]) -> Option<crate::ir::Arg> {
-    let a = args.first().filter(|_| id == ids::RECORDREF_GETTABLE_1)?;
+    let a = args.first().filter(|_| gettable(id))?;
     local_operand(a).map(|_| a.clone())
+}
+
+/// An `asserterror` body that is one `FieldRef.Value` write and nothing else, as each cell of corpus PR 1984 writes it
+/// (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48; `asserterror FR0.Value := X;`, :115). Lowering's
+/// position markers are no statement.
+pub(crate) fn lone_write(body: &[crate::ir::Stmt]) -> bool {
+    use crate::ir::{Expr, Stmt};
+    let mut real = body.iter().filter(|s| !matches!(s, Stmt::Pos(_)));
+    matches!(
+        (real.next(), real.next()),
+        (Some(Stmt::Expr(Expr::Builtin { id, .. })), None) if id.written_base() == ids::FIELDREF_VALUE_1
+    )
 }
 
 /// The positions of the table's own fields (no system field).
@@ -177,23 +269,21 @@ fn measured_table(t: &TableDef) -> bool {
 }
 
 impl Session {
-    /// For builtin `id` the frame `f` runs, whether the operand this module reads is the measured one (`None`: it reads none):
-    /// - the source `first` of a `RecordRef.GetTable(Record)` is a declared local variable of a codeunit procedure
-    ///   (`blob_transfer::measured_local`), as `Row` and `Fetched` of FvcIntegerIntoDateRecordStates.al:61-62 are: a
-    ///   parameter, a global, a return value or an expression is no measured source;
+    /// For builtin `id` the frame `f` runs, which operand this module reads it has (`None`: it reads none):
+    /// - the source `first` of a `RecordRef.GetTable` is a declared local variable of a codeunit procedure, as `Row`,
+    ///   `Fetched` and `V` of FvcIntegerIntoDateRecordStates.al:60-66 are: a parameter, a global, a return value or an
+    ///   expression is [`ReachOperand::Other`];
     /// - the `receiver` of a `FieldRef.Value` call is a parameter the routine got by `var`, as `FR` of `TryInt(var FR:
-    ///   FieldRef; ...)` is (:39-47): a local, a global or a parameter passed by value is not.
+    ///   FieldRef; ...)` is (:39-47), or a declared local variable of a codeunit procedure, as `FR0` of
+    ///   FvcIntegerIntoDateAssertError.al:37 is: a global or a parameter passed by value is [`ReachOperand::Other`].
     pub(crate) fn reach_operand_measured(
         &self,
         id: BuiltinId,
         receiver: Option<&crate::ir::Arg>,
         first: Option<&crate::ir::Arg>,
         f: &crate::Frame,
-    ) -> Option<bool> {
-        let (gettable, value) = (
-            id == ids::RECORDREF_GETTABLE_1,
-            id.written_base() == ids::FIELDREF_VALUE_1,
-        );
+    ) -> Option<ReachOperand> {
+        let (gettable, value) = (gettable(id), id.written_base() == ids::FIELDREF_VALUE_1);
         let operand = match (gettable, value) {
             (true, _) => first,
             (_, true) => receiver,
@@ -201,15 +291,18 @@ impl Session {
         };
         let object = &self.engine.program.objects[f.object];
         let r = &object.routines[f.routine];
-        Some(operand.and_then(local_operand).is_some_and(|l| match gettable {
-            true => {
-                (
-                    crate::blob_transfer::measured_local(object.kind, r, l),
-                    l < r.locals.len(),
-                ) == (true, true)
-            }
-            false => (l < r.params, r.by_var.get(l)) == (true, Some(&true)),
-        }))
+        let declared = |l: usize| {
+            (
+                crate::blob_transfer::measured_local(object.kind, r, l),
+                l < r.locals.len(),
+            ) == (true, true)
+        };
+        let var_param = |l: usize| (value, l < r.params, r.by_var.get(l)) == (true, true, Some(&true));
+        Some(match operand.and_then(local_operand) {
+            Some(l) if var_param(l) => ReachOperand::VarParameter,
+            Some(l) if declared(l) => ReachOperand::DeclaredLocal,
+            _ => ReachOperand::Other,
+        })
     }
 
     /// The way RecordRef `method` on `lib` with `args` reaches its buffer, worked out before it runs (`Session::recordref_op`
@@ -224,7 +317,8 @@ impl Session {
             _ => None,
         };
         let reach = match (method, args.len(), never_opened) {
-            ("Open", 1, Some(_)) => Some(Reach::Opened),
+            ("Open", 1, Some(true)) => Some(Reach::Opened),
+            ("Open", 1, Some(false)) => Some(Reach::Reopened),
             ("GetTable", 1, Some(true)) => self.gettable_reach(args),
             _ => None,
         }?;
@@ -243,7 +337,7 @@ impl Session {
                 rec: Rc::downgrade(&rec),
                 reach,
                 fields: match reach {
-                    Reach::Opened => None,
+                    Reach::Opened | Reach::Reopened => None,
                     _ => Some(rec.borrow().fields.to_vec()),
                 },
                 trail: [ids::FIELDREF_VALUE_1; TRAIL],
@@ -251,16 +345,17 @@ impl Session {
                 calls_made: self.calls_made,
                 rollbacks: self.rollbacks,
                 depth: self.call_stack.len(),
+                asserts: self.tx.assert_frames.len(),
                 object,
             });
     }
 
-    /// AL code ran builtin `id` (`None`: a DotNet call, a subscriber) while the slot is set (`Session::runner_log_op`): it
-    /// joins the trail; no builtin, or a step more than the longest measured way takes, drops the slot.
+    /// AL code ran builtin `id` (`None`: a DotNet call, a subscriber) while the slot is set (`Session::note_dispatch`): it
+    /// joins the trail by its own id; no builtin, or a step more than the longest measured way takes, drops the slot.
     pub(crate) fn fieldref_reach_step(&mut self, id: Option<BuiltinId>) {
         let keep = match (id, &mut self.fieldref_reach) {
             (Some(id), Some(slot)) if slot.len < TRAIL => {
-                slot.trail[slot.len] = id.written_base();
+                slot.trail[slot.len] = id;
                 slot.len += 1;
                 true
             }
@@ -271,14 +366,16 @@ impl Session {
         }
     }
 
-    /// The way `RecordRef.GetTable(args[0])` reaches its buffer, when the source is a Record variable of the calling routine's
-    /// `var` section (`Session::reach_operand`) in a measured state; no other source is. A Record in a Variant is not:
-    /// where the Record in it came from is not known at run time.
+    /// The way `RecordRef.GetTable(args[0])` reaches its buffer, when the source is a variable of the calling routine's `var`
+    /// section ([`Session::reach_operand_measured`]) that holds a Record in a measured state; no other source is. Through a
+    /// Variant only the never-used state was measured (FvcIntegerIntoDateRecordStates.al:74-78 `gettable_var`); a Variant that
+    /// holds a RecordRef is no Record.
     fn gettable_reach(&mut self, args: &[Value]) -> Option<Reach> {
         let Some(Value::Record(src)) = args.first() else {
             return None;
         };
-        ((self.reach_operand, self.variant_refs.get_table) == (true, false)).then_some(())?;
+        (self.reach_operand == ReachOperand::DeclaredLocal).then_some(())?;
+        let through_variant = self.variant_refs.get_table;
         let t = self.table(src).ok().filter(|t| measured_table(t))?;
         let initial = self.initial_fields(src.borrow().table as usize);
         let s = src.borrow();
@@ -314,52 +411,81 @@ impl Session {
         } else {
             return None;
         };
-        Some(reach)
+        matches!((through_variant, reach), (false, _) | (true, Reach::GetTableNeverUsed)).then_some(reach)
     }
 
     /// The measured record state a `FieldRef.Value` write into the field at `pos` of `rec` goes into: the slot holds `rec`
-    /// itself, its trail is one of the [`WAYS`] and then this write, the write runs in that way's call, nothing rolled back,
-    /// `rec` is a non-temporary record of the probes' kind of table with no company named, the field is outside the
-    /// primary key, and the buffer's fields are as the slot found them, or, for a way with a first write, differ in exactly
-    /// one: an Integer in a Normal Integer field outside the key, or a Date in this Date field. `None` for every other record.
+    /// itself, its trail is one of the [`WAYS`] and then this write, the write runs in that way's call or `asserterror`,
+    /// nothing rolled back, `rec` is a non-temporary record of the probes' kind of table with no company named, the field is
+    /// outside the primary key, and the buffer's fields are as the slot found them, or, for a way with a first write, differ
+    /// in exactly the field and value that write measured. `None` for every other record.
     pub(crate) fn measured_reach(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Option<MeasuredReach> {
         let slot = self.fieldref_reach.as_ref()?;
         let same = std::ptr::eq(slot.rec.as_ptr(), Rc::as_ptr(rec)) && slot.rec.upgrade().is_some();
         let (write, before) = slot.trail[..slot.len].split_last()?;
         let way = WAYS.iter().find(|w| {
-            (same, *write, w.steps) == (true, ids::FIELDREF_VALUE_1, before)
-                && matches!((w.opened_only, slot.reach), (false, _) | (true, Reach::Opened))
+            (same, write.written_base(), w.steps) == (true, ids::FIELDREF_VALUE_1, before) && w.after.admits(slot.reach)
         })?;
-        let call = match way.call {
-            WriteCall::UsedTry => {
-                (
-                    self.call_stack.len(),
-                    self.calls_made,
-                    self.frames.last(),
-                    self.in_own_used_try(),
-                    self.reach_operand,
-                ) == (slot.depth + 1, slot.calls_made + 1, Some(&slot.object), true, true)
-            }
-        };
-        call.then_some(())?;
+        self.write_call_measured(way.call, slot).then_some(())?;
         let (reach, then, rollbacks) = (slot.reach, slot.fields.clone(), self.rollbacks == slot.rollbacks);
         let then = then.unwrap_or_else(|| self.initial_fields(rec.borrow().table as usize).to_vec());
         let now = rec.borrow();
         let kind = (now.temporary, now.company.is_none(), measured_table(t)) == (false, true, true);
         let fields = match (way.first_write, changed(t, &now.fields, &then).as_slice()) {
-            (false, []) => true,
-            (true, [p]) => match &now.fields[*p] {
-                Value::Integer(_) => plain_integer_field(t, *p),
-                Value::Date(..) => (*p, t.fields[*p].ty == RtType::Date) == (pos, true),
-                _ => false,
-            },
+            (None, []) => true,
+            (Some(FirstWrite::IntegerSeven), [p]) => {
+                (plain_integer_field(t, *p), matches!(now.fields[*p], Value::Integer(7))) == (true, true)
+            }
+            (Some(FirstWrite::DateSameField), [p]) => {
+                let day = al_builtins::format::day_from_civil(2026, 1, 15);
+                (*p, matches!(now.fields[*p], Value::Date(d, false) if d == day)) == (pos, true)
+            }
             _ => false,
         };
         let measured = (rollbacks, kind, fields, t.keys[0].contains(&pos)) == (true, true, true, false);
-        // 1629 measured the fresh Open only (FvcTemporalIntoNumberPlaces.al:707-723); a first write on it is 1979's state.
-        measured.then_some(match (reach, way.first_write) {
-            (Reach::Opened, false) => MeasuredReach::Opened,
-            _ => MeasuredReach::RecordState1979,
+        // 1629 measured an Open (again after a Close, FvcTemporalIntoNumberPlaces.al:707-723) with no first write; a first
+        // write on a first Open is 1979's state; 1984 measured the asserterror write on a first Open.
+        measured.then_some(match (way.call, reach, way.first_write) {
+            (WriteCall::OwnAssert, ..) => MeasuredReach::AssertErrorOpened,
+            (WriteCall::UsedTry, Reach::Opened | Reach::Reopened, None) => MeasuredReach::Opened,
+            (WriteCall::UsedTry, ..) => MeasuredReach::RecordState1979,
         })
+    }
+
+    /// The write runs in the call or `asserterror` way `call` names, relative to `slot` (see [`WriteCall`]).
+    fn write_call_measured(&self, call: WriteCall, slot: &ReachSlot) -> bool {
+        let now = (self.call_stack.len(), self.calls_made, self.frames.last().copied());
+        match call {
+            WriteCall::UsedTry => {
+                (now, self.in_own_used_try(), self.reach_operand)
+                    == (
+                        (slot.depth + 1, slot.calls_made + 1, Some(slot.object)),
+                        true,
+                        ReachOperand::VarParameter,
+                    )
+            }
+            WriteCall::OwnAssert => {
+                let asserts = slot.asserts + 1;
+                let test_method = self
+                    .call_stack
+                    .last()
+                    .is_some_and(|c| self.is_test_method(slot.object, c.routine));
+                (
+                    now,
+                    (
+                        self.tx.assert_frames.len(),
+                        self.tx.assert_frames.last().copied(),
+                        self.lone_assert,
+                    ),
+                    (test_method, self.tx.used_tries.is_empty()),
+                    self.reach_operand,
+                ) == (
+                    (slot.depth, slot.calls_made, Some(slot.object)),
+                    (asserts, Some(slot.depth), Some(asserts)),
+                    (true, true),
+                    ReachOperand::DeclaredLocal,
+                )
+            }
+        }
     }
 }

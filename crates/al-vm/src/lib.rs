@@ -1251,9 +1251,12 @@ pub struct Session {
     pub(crate) set_value_from_variant: bool,
     /// Set while a call lowering picked by the written type of its argument runs (`Ctx::written_arg`).
     pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
-    /// Set while a builtin runs whose operand `fieldref_reach.rs` reads is the measured one: the source of a
-    /// `RecordRef.GetTable`, the receiver of a `FieldRef.Value` (`Session::reach_operand_measured`).
-    pub(crate) reach_operand: bool,
+    /// Set while a builtin runs whose operand `fieldref_reach.rs` reads: which one it is, the source of a
+    /// `RecordRef.GetTable` or the receiver of a `FieldRef.Value` (`Session::reach_operand_measured`).
+    pub(crate) reach_operand: fieldref_reach::ReachOperand,
+    /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_reach::lone_write`): the
+    /// number of `asserterror` bodies running, that one included.
+    pub(crate) lone_assert: Option<usize>,
     /// The record a measured `RecordRef.Open` or `RecordRef.GetTable` reached and the builtins run since (`fieldref_reach.rs`).
     pub(crate) fieldref_reach: Option<fieldref_reach::ReachSlot>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
@@ -1669,7 +1672,8 @@ impl Session {
             variant_refs: Default::default(),
             set_value_from_variant: false,
             written_arg: None,
-            reach_operand: false,
+            reach_operand: fieldref_reach::ReachOperand::Other,
+            lone_assert: None,
             fieldref_reach: None,
             host_new_running: None,
             part_open_running: false,

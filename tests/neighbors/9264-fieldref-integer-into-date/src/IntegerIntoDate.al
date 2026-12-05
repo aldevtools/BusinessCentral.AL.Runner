@@ -3,11 +3,12 @@
 // PR 1629 (merged at 778b8fc1, FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915, :919-938) 0, 1 and 31, typed and in
 // a Variant, on a RecordRef.Open: from BC 28 the date-format error of the value, the field unchanged. Both write in a
 // TryFunction the routine that built the record state passed its FieldRef to by var, after `FR := RR.Field(n);
-// ClearLastError();`, as the tests here do. Head gives the error on BC 28 and 29, flagged with
-// fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test.
+// ClearLastError();`, as the tests here do. Corpus PR 1984 (FvcIntegerIntoDateAssertError.al:42-293) measured the issue's own
+// statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
+// RecordRef.Open. Head gives the error on BC 28 and 29, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
+// conversion error on every test.
 // Unmeasured_ tests: one shape of each group no cell measured (other record states and ways to the write, a builtin, a call
-// or a rollback between the steps, other values, calls, types and fields), which refuse on both. I_IssueRepro_ tests: the
-// issue's own statements, which corpus PR 1984 measures; they refuse on both until it reads. Same_ tests: shapes main
+// or a rollback between the steps, other values, calls, types and fields), which refuse on both. Same_ tests: shapes main
 // answers and head keeps.
 table 50330 "FND Row"
 {
@@ -492,6 +493,81 @@ codeunit 50331 "FND Tests"
         Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
+    // A GetTable of a local Variant that holds a never-used Record (FvcIntegerIntoDateRecordStates.al:74-78 `gettable_var`).
+    [Test]
+    procedure Int1_GetTableVariantFreshRecord()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        V := Row;
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    // The issue's own statements: the asserterror write in the test method that opened the RecordRef, with nothing between
+    // RR.Field and the write (corpus PR 1984, FvcIntegerIntoDateAssertError.al:42-66).
+    [Test]
+    procedure I_IssueRepro_ValueCall()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure I_IssueRepro_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure VariantInt31_AssertErrorAssign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := 31;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('31'));
+    end;
+
+    // The same with a literal, a typed Integer too.
+    [Test]
+    procedure Int1_SameFrame()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := 1;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
     // One shape of each group no cell measured: refused on both. Refused tests come after the served ones, so no served test
     // runs after a refused step. A temporary record.
     [Test]
@@ -606,24 +682,6 @@ codeunit 50331 "FND Tests"
     begin
         Opened.Open(Database::"FND Row");
         RR := Opened.Duplicate();
-        FR := RR.Field(2);
-        ClearLastError();
-        Ok := TryInt(FR, 'assign', 1);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
-    end;
-
-    // A GetTable of a Variant: where the Record in it came from is not visible at run time.
-    [Test]
-    procedure Unmeasured_Int1_GetTableVariantFreshRecord()
-    var
-        Row: Record "FND Row";
-        RR: RecordRef;
-        FR: FieldRef;
-        V: Variant;
-        Ok: Boolean;
-    begin
-        V := Row;
-        RR.GetTable(V);
         FR := RR.Field(2);
         ClearLastError();
         Ok := TryInt(FR, 'assign', 1);
@@ -788,20 +846,8 @@ codeunit 50331 "FND Tests"
         Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
-    // A write the cells did not make: in the frame that opened, through a FieldRef passed by value, in a callee that is
-    // no TryFunction, after RR.Field ran in a callee, through a RecordRef passed to a procedure.
-    [Test]
-    procedure Unmeasured_Int1_SameFrame()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        RR.Open(Database::"FND Row");
-        FR := RR.Field(2);
-        asserterror FR.Value := 1;
-        Lib.Expect(Lib.DateText('1'));
-    end;
-
+    // A write the cells did not make: through a FieldRef passed by value or a local copy, in a callee that is no
+    // TryFunction, after RR.Field ran in a callee, through a RecordRef passed to a procedure.
     [Test]
     procedure Unmeasured_Int1_ByValueFieldRef()
     var
@@ -1015,6 +1061,183 @@ codeunit 50331 "FND Tests"
     begin
         Row.K := 1;
         asserterror Row.Insert(true);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // A first write the cells do not make (they write the literal 7 or 20260115D by :=, FvcIntegerIntoDateRecordStates.al:104-115).
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteBoolean()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value := true;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteBigInteger()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        B: BigInteger;
+        Ok: Boolean;
+    begin
+        B := 7;
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value := B;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteVariant()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        W: Variant;
+        Ok: Boolean;
+    begin
+        W := 7;
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value := W;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteDateVariant()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        W: Variant;
+        Ok: Boolean;
+    begin
+        W := 20260115D;
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(2);
+        Other.Value := W;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-01-15');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteValueCall()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value(7);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    // Next to the issue's statements: an asserterror block begun before the Open, ClearLastError between, the write in a
+    // block of two statements.
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorBlockBeforeOpen()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        asserterror begin
+            RR.Open(Database::"FND Row");
+            FR := RR.Field(2);
+            FR.Value(I);
+        end;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorClearBetween()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        ClearLastError();
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorReopened()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        RR.Close();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FirstWriteAfterReopen()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        RR.Close();
+        RR.Open(Database::"FND Row");
+        Other := RR.Field(7);
+        Other.Value := 7;
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorTwoStatements()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror begin
+            FR.Value(I);
+            Error('x');
+        end;
         Lib.Expect(Lib.DateText('1'));
     end;
 
@@ -1266,36 +1489,6 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         asserterror FR.Validate(SrcF);
-        Lib.Expect(Lib.DateText('1'));
-    end;
-
-    // The issue's own statements: the asserterror write in the frame that opened the RecordRef, with nothing between
-    // RR.Field and the write. No cell of corpus PR 1979 or 1629 makes it; corpus PR 1984 measures it. Refused on both until then.
-    [Test]
-    procedure I_IssueRepro_ValueCall()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        I: Integer;
-    begin
-        RR.Open(Database::"FND Row");
-        FR := RR.Field(2);
-        I := 1;
-        asserterror FR.Value(I);
-        Lib.Expect(Lib.DateText('1'));
-    end;
-
-    [Test]
-    procedure I_IssueRepro_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        I: Integer;
-    begin
-        RR.Open(Database::"FND Row");
-        FR := RR.Field(2);
-        I := 1;
-        asserterror FR.Value := I;
         Lib.Expect(Lib.DateText('1'));
     end;
 

@@ -493,7 +493,7 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
+                Op::Assert { end, from, lone } => pc = self.op_assert(chunk, f, pc, (end, from, lone))?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -541,11 +541,20 @@ impl Session {
     /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
-    fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
-        let nl = chunk.nlocals;
+    fn op_assert(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        (end, from, lone): (u32, u16, bool),
+    ) -> Result<usize, Signal> {
+        let (nl, stop) = (chunk.nlocals, end as usize);
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
+        // `fieldref_reach`: whether this body is one `FieldRef.Value` write, restored when it ends.
+        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
         let body = self.run_range::<true>(chunk, f, pc, stop);
+        self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
@@ -618,7 +627,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
-        self.runner_log_op(Some(site.id));
+        self.note_dispatch(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -790,7 +799,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.runner_log_op(None);
+        self.note_dispatch(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1400,7 +1409,7 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        self.runner_log_op(Some(site.id));
+        self.note_dispatch(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {

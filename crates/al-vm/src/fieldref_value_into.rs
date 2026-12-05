@@ -23,10 +23,15 @@ impl Session {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // `stored` is the field class Normal (al-sema `lower/tables.rs`); FlowFields and FlowFilters are not stored.
         let normal = t.fields[pos].stored;
+        // The record state is read only for the one pair `integer_into_date_field` answers.
+        let reach = match (v, fty) {
+            (Value::Integer(_), RtType::Date) => self.measured_reach(rec, t, pos),
+            _ => None,
+        };
         let write = al_builtins::fieldref_variant_cells::FieldWrite {
             written: self.written_arg,
             normal_field: normal,
-            reach: self.measured_reach(rec, t, pos),
+            reach,
         };
         if let Some(e) = al_builtins::fieldref_variant_cells::integer_into_date_field(
             v,

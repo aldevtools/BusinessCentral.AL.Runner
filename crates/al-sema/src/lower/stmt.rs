@@ -1652,7 +1652,9 @@ impl Lowerer<'_> {
                 };
                 let rhs = self.expr(&kids[1])?;
                 let id = match id.as_str() {
-                    "FieldRef.Value#1" => self.fieldref_value_written_id(&kids[1]).map_or(id, str::to_string),
+                    "FieldRef.Value#1" => self
+                        .fieldref_value_written_id(&kids[1], true)
+                        .map_or(id, str::to_string),
                     _ => id,
                 };
                 return Ok(ir::Stmt::Expr(ir::Expr::Builtin {

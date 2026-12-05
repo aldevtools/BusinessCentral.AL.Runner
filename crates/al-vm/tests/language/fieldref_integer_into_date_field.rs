@@ -74,8 +74,112 @@ codeunit 50771 ByValue {
         FR.Value := I;
     end;
 }
+// The issue's statements in a [Test] method of a test codeunit, as each cell of corpus PR 1984 runs them
+// (FvcIntegerIntoDateAssertError.al:42-66).
+codeunit 50773 AssertT
+{
+    Subtype = Test;
+    var GFR: FieldRef;
+    [Test]
+    procedure Cell(Call: Text; X: Integer; Typed: Boolean): Text
+    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; V: Variant;
+    begin
+        Row.DeleteAll();
+        V := X;
+        ClearLastError();
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        if Typed then begin
+            if Call = 'value' then
+                asserterror FR.Value(X)
+            else
+                asserterror FR.Value := X;
+        end else begin
+            if Call = 'value' then
+                asserterror FR.Value(V)
+            else
+                asserterror FR.Value := V;
+        end;
+        exit(GetLastErrorText() + ' | ' + GetLastErrorCode() + ' | after ' + Format(FR.Value, 0, 9));
+    end;
+    local procedure WriteIn(var F: FieldRef; X: Integer)
+    begin
+        asserterror F.Value(X);
+    end;
+    // Shapes next to the cells: each keeps main's refusal.
+    [Test]
+    procedure Shape(Shape: Text): Text
+    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer;
+    begin
+        I := 1;
+        case Shape of
+            'plain':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    FR.Value(I);
+                end;
+            'block_before_open':
+                asserterror begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    FR.Value(I);
+                end;
+            'block_two_statements':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror begin
+                        FR.Value(I);
+                        Error('x');
+                    end;
+                end;
+            'global_fieldref':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    GFR := RR.Field(2);
+                    asserterror GFR.Value(I);
+                end;
+            'callee_var_param':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    WriteIn(FR, I);
+                end;
+            'clear_between':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    asserterror FR.Value(I);
+                end;
+            'gettable':
+                begin
+                    RR.GetTable(Row);
+                    FR := RR.Field(2);
+                    asserterror FR.Value(I);
+                end;
+            'reopened':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    RR.Close();
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror FR.Value(I);
+                end;
+            'two':
+                begin
+                    I := 2;
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    asserterror FR.Value(I);
+                end;
+        end;
+        exit(GetLastErrorText());
+    end;
+}
 codeunit 50770 C {
-    var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef;
+    var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef; GV: Variant; GI: Integer;
     local procedure Outcome(Ok: Boolean): Text
     begin
         if Ok then exit('ok');
@@ -147,7 +251,7 @@ codeunit 50770 C {
     procedure RecState(State: Text; Call: Text; X: Integer; Typed: Boolean): Text
     var Row: Record IntoDateRow; Row2: Record IntoDateRow; Fetched: Record IntoDateRow; Clean: Record IntoDateRow;
         TempRow: Record IntoDateRow temporary; RR: RecordRef; RR2: RecordRef; FR: FieldRef; Other: FieldRef; KR: KeyRef;
-        V: Variant; XV: Variant; Ok: Boolean; T: Text; FieldNo: Integer;
+        V: Variant; XV: Variant; Ok: Boolean; T: Text; FieldNo: Integer; B: BigInteger;
     begin
         // Another variable empties the table: the `gettable_new` and `gettable_var` states hand GetTable a Row nothing used.
         Clean.DeleteAll();
@@ -199,6 +303,44 @@ codeunit 50770 C {
                     RR.Open(Database::IntoDateRow);
                     Other := RR.Field(2);
                     Other.Value := 20260115D;
+                end;
+            // A first write that is not the literal 7 or 20260115D written by `:=` as the cells write it (:104-115).
+            'first_boolean', 'first_biginteger', 'first_variant', 'first_value_call', 'first_eight':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    Other := RR.Field(7);
+                    B := 7;
+                    V := 7;
+                    case State of
+                        'first_boolean': Other.Value := true;
+                        'first_biginteger': Other.Value := B;
+                        'first_variant': Other.Value := V;
+                        'first_value_call': Other.Value(7);
+                        'first_eight': Other.Value := 8;
+                    end;
+                end;
+            'reopen_otherfield':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    RR.Close();
+                    RR.Open(Database::IntoDateRow);
+                    Other := RR.Field(7);
+                    Other.Value := 7;
+                end;
+            'first_date_variant', 'first_other_date':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    Other := RR.Field(2);
+                    V := 20260115D;
+                    case State of
+                        'first_date_variant': Other.Value := V;
+                        'first_other_date': Other.Value := 20260116D;
+                    end;
+                end;
+            'gettable_variant_global':
+                begin
+                    GV := Row;
+                    RR.GetTable(GV);
                 end;
             // Corpus PR 1629 closes and opens again before each call (FvcTemporalIntoNumberPlaces.al:707-723).
             'reopen':
@@ -427,6 +569,21 @@ codeunit 50770 C {
         Ok := TryInt(FR, 'assign', 1);
         FR.Value := 1;
     end;
+    // GetTable of a Variant parameter that holds a never-used Record, the Field and the write in that same routine.
+    procedure VariantParam(): Text
+    var Row: Record IntoDateRow;
+    begin
+        exit(GetTableVariantHere(Row));
+    end;
+    local procedure GetTableVariantHere(V: Variant): Text
+    var RR: RecordRef; FR: FieldRef; Ok: Boolean;
+    begin
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        exit(Outcome(Ok));
+    end;
     // GetTable of a `var` parameter, the Field and the write in that same routine.
     procedure FromParam(): Text
     var Row: Record IntoDateRow;
@@ -511,6 +668,18 @@ codeunit 50770 C {
         L.Value := X;
     end;
     [TryFunction]
+    local procedure TryGlobalsFirst(var FR: FieldRef; X: Integer)
+    begin
+        GI := X + 1;
+        if GI > 0 then
+            FR.Value := X;
+    end;
+    [TryFunction]
+    local procedure TryTwoParams(var A: FieldRef; var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+    [TryFunction]
     local procedure TryGlobal(X: Integer)
     begin
         GFR.Value := X;
@@ -537,7 +706,7 @@ codeunit 50770 C {
     // The Integer 1 into the Date field of a fresh `RecordRef.Open`, reaching the write by `Shape`: the cells write in a
     // [TryFunction] the frame that opened and called `RR.Field` passed the FieldRef to by `var`; no other way is measured.
     procedure Reached(Shape: Text): Text
-    var RR: RecordRef; FR: FieldRef; I: Integer; Ok: Boolean;
+    var RR: RecordRef; FR: FieldRef; Other: FieldRef; I: Integer; J: Integer; Ok: Boolean; T: Text;
     begin
         I := 1;
         case Shape of
@@ -626,7 +795,71 @@ codeunit 50770 C {
                     ClearLastError();
                     Ok := TryInt(FR, 'value', I);
                 end;
+            // Statements that change no record, session or error state: an assignment of a global and an `if` in the
+            // TryFunction, a TryFunction with another `var` parameter, an argument expression with no call, the global
+            // FieldRef handed by `var`, the samefield state written through the first handle.
+            'try_globals_first':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryGlobalsFirst(FR, I);
+                end;
+            'try_two_params':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryTwoParams(Other, FR, I);
+                end;
+            'arg_expression':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryInt(FR, 'assign', I + 0);
+                end;
+            'handle_to_global':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    GFR := FR;
+                    ClearLastError();
+                    Ok := TryInt(GFR, 'assign', I);
+                end;
+            'first_handle':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    Other := RR.Field(2);
+                    Other.Value := 20260115D;
+                    FR := RR.Field(7);
+                    ClearLastError();
+                    Ok := TryInt(Other, 'assign', I);
+                end;
+            // Each pass opens the RecordRef again, as corpus PR 1629's loop does (FvcTemporalIntoNumberPlaces.al:707-723).
+            'loop_reopen':
+                for J := 1 to 2 do begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryInt(FR, 'assign', I);
+                    T := T + GetLastErrorText();
+                    RR.Close();
+                end;
+            // The second pass writes after the first pass's failed write on the same RecordRef: no cell has it.
+            'loop_no_reopen':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    for J := 1 to 2 do begin
+                        FR := RR.Field(2);
+                        ClearLastError();
+                        Ok := TryInt(FR, 'assign', I);
+                        T := T + GetLastErrorText();
+                    end;
+                end;
         end;
+        if Shape = 'loop_reopen' then
+            exit(T);
         if Ok then;
         exit(GetLastErrorText());
     end;
@@ -745,9 +978,10 @@ fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
 
 /// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:70-115), and 1629's Close and Open again
 /// (FvcTemporalIntoNumberPlaces.al:707-723).
-const MEASURED_STATES: [&str; 9] = [
+const MEASURED_STATES: [&str; 10] = [
     "control",
     "gettable_new",
+    "gettable_var",
     "gettable_init",
     "gettable_set",
     "inserted",
@@ -757,10 +991,19 @@ const MEASURED_STATES: [&str; 9] = [
     "reopen",
 ];
 
-/// Record states no cell measured (the review's list, by group): each keeps main's refusal. `gettable_var` is 1979's
-/// GetTable of a Variant: where the Record inside a Variant came from is not visible at run time, so it is refused.
-const UNMEASURED_STATES: [&str; 35] = [
-    "gettable_var",
+/// Record states no cell measured (the review's list, by group): each keeps main's refusal. Among them a first write the
+/// cells do not make (a Boolean, a BigInteger, a Variant, the call form, another Integer, a Date in a Variant, another
+/// date), the first write after an Open that follows a Close, and GetTable of a global Variant.
+const UNMEASURED_STATES: [&str; 43] = [
+    "reopen_otherfield",
+    "first_boolean",
+    "first_biginteger",
+    "first_variant",
+    "first_value_call",
+    "first_eight",
+    "first_date_variant",
+    "first_other_date",
+    "gettable_variant_global",
     "temporary",
     "gettable_temporary",
     "open_company",
@@ -987,10 +1230,10 @@ fn a_builtin_a_call_or_a_rollback_between_the_steps_keeps_mains_refusal() {
     assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
 }
 
-/// The issue's statements (`FR := RR.Field(n); asserterror FR.Value(I)` and `asserterror FR.Value := I` in the frame that
-/// opened the RecordRef) are no cell of corpus PR 1979 or 1629: they keep main's refusal until corpus PR 1984 reads them.
+/// Corpus PR 1984 measured the issue's statements in a `[Test]` method of a test codeunit (FvcIntegerIntoDateAssertError.al:
+/// 42-66); in a procedure of a codeunit that is no test codeunit they keep main's refusal.
 #[test]
-fn the_issues_asserterror_write_in_the_opening_frame_keeps_mains_refusal() {
+fn the_issues_asserterror_write_outside_a_test_method_keeps_mains_refusal() {
     for call in ["value", "assign"] {
         let why = refusal(al_testkit::run_with(SRC, "C", "IssueRepro", vec![Value::Text(call.into())]).map(|r| r.0));
         assert!(why.contains("conversion of Integer 1 to Date"), "{call}: {why}");
@@ -998,11 +1241,11 @@ fn the_issues_asserterror_write_in_the_opening_frame_keeps_mains_refusal() {
 }
 
 /// Corpus PR 1629 measured the Integer in a Variant on a fresh `RecordRef.Open` only, and 0 and 31 there only: in the other
-/// seven states of corpus PR 1979 they keep main's refusal.
+/// eight states of corpus PR 1979 they keep main's refusal.
 #[test]
 fn a_variant_or_0_or_31_outside_a_fresh_open_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
-    for state in &MEASURED_STATES[1..8] {
+    for state in &MEASURED_STATES[1..9] {
         for (x, typed) in [(1, false), (0, true), (31, true)] {
             match rec_state(state, "assign", x, typed) {
                 Err(al_builtins::native::Signal::Unsupported(why))
@@ -1015,7 +1258,8 @@ fn a_variant_or_0_or_31_outside_a_fresh_open_keeps_mains_refusal() {
 }
 
 /// A value whose static type is no Integer or Variant (`FR2.Value`, a FieldRef), `FieldRef.Validate` through a FieldRef, a
-/// second write after a failed one, a RecordRef handed by value and GetTable of a `var` parameter keep main's refusal.
+/// second write after a failed one, a RecordRef handed by value, GetTable of a `var` parameter and GetTable of a Variant
+/// parameter keep main's refusal.
 #[test]
 fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
@@ -1033,7 +1277,7 @@ fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refus
             other => not_refused.push(format!("{shape}: {other:?}")),
         }
     }
-    for routine in ["SecondWrite", "ByValueRef", "FromParam"] {
+    for routine in ["SecondWrite", "ByValueRef", "FromParam", "VariantParam"] {
         match al_testkit::run_in(SRC, "C", routine) {
             Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
             other => not_refused.push(format!("{routine}: {other:?}")),
@@ -1060,6 +1304,7 @@ fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
         "field_in_callee",
         "open_in_callee",
         "second_try",
+        "loop_no_reopen",
         "source_value",
         "source_value_call",
         "source_fieldref",
@@ -1148,4 +1393,97 @@ fn a_variant_write_keeps_mains_conversion_and_ends_before_the_next_write() {
 fn on_a_major_the_corpus_does_not_cover_an_integer_into_a_date_field_refuses() {
     let why = refusal(on_version("30.0", "Cell", cell_args(2, "assign", 1, true)));
     assert!(why.contains("conversion of Integer 1 to Date"), "{why}");
+}
+
+/// The date-format text of `text` alone (`GetLastErrorText`).
+fn date_text(text: &str) -> String {
+    date_error(text)
+        .strip_prefix("E: ")
+        .and_then(|t| t.strip_suffix(" | Evaluate:Conversion"))
+        .unwrap()
+        .to_string()
+}
+
+/// FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226, :269-293 (the BC 28.5 and 29.0 readings): `asserterror
+/// FR.Value(X)` and `asserterror FR.Value := X` right after `FR := RR.Field(5)` on a fresh Open, in the `[Test]` method that
+/// opened it, X 0, 1 or 31 as an Integer or in a Variant: the date-format error, code Evaluate:Conversion, the field blank,
+/// flagged.
+#[test]
+fn the_issues_asserterror_write_in_the_test_method_that_opened_raises_the_date_format_error() {
+    for x in [0, 1, 31] {
+        for call in ["value", "assign"] {
+            for typed in [true, false] {
+                clear_hits();
+                let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(typed)];
+                assert_eq!(
+                    al_testkit::text(al_testkit::run_with(SRC, "AssertT", "Cell", args).map(|r| r.0)),
+                    format!("{} | Evaluate:Conversion | after ", date_text(&x.to_string())),
+                    "{x} {call} typed={typed}"
+                );
+                assert_eq!(
+                    take_hits(),
+                    vec![Assumption::FieldRefValueIntegerIntoDate],
+                    "{x} {call} typed={typed}"
+                );
+            }
+        }
+    }
+}
+
+/// Next to corpus PR 1984's cells: the write without asserterror, an asserterror block begun before the Open, a block of two
+/// statements, a global FieldRef, the write in a callee through a `var` parameter, ClearLastError between, a GetTable
+/// instead of the Open, an Open after a Close, and the Integer 2 keep main's refusal.
+#[test]
+fn a_write_next_to_the_issues_asserterror_cells_keeps_mains_refusal() {
+    let mut not_refused = Vec::new();
+    for shape in [
+        "plain",
+        "block_before_open",
+        "block_two_statements",
+        "global_fieldref",
+        "callee_var_param",
+        "clear_between",
+        "gettable",
+        "reopened",
+        "two",
+    ] {
+        match al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text(shape.into())]).map(|r| r.0) {
+            Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("to Date") => {}
+            other => not_refused.push(format!("{shape}: {other:?}")),
+        }
+    }
+    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
+}
+
+/// Statements that change no record, session or error state do not count (FvcIntegerIntoDateRecordStates.al:116-119 with
+/// them added): a global assigned and an `if` in the TryFunction, a TryFunction with one more `var` parameter, an argument
+/// expression with no call, the FieldRef handed through a global by `var`, the samefield state (:110-115) written
+/// through the handle that wrote the date first, and a loop whose every pass opens the RecordRef again (corpus PR 1629's
+/// loop, FvcTemporalIntoNumberPlaces.al:707-723). Each is served, flagged.
+#[test]
+fn a_statement_that_changes_no_state_is_not_counted() {
+    for shape in [
+        "try_globals_first",
+        "try_two_params",
+        "arg_expression",
+        "handle_to_global",
+        "first_handle",
+        "loop_reopen",
+    ] {
+        clear_hits();
+        let want = if shape == "loop_reopen" {
+            date_text("1").repeat(2)
+        } else {
+            date_text("1")
+        };
+        assert_eq!(
+            al_testkit::text(al_testkit::run_with(SRC, "C", "Reached", vec![Value::Text(shape.into())]).map(|r| r.0)),
+            want,
+            "{shape}"
+        );
+        assert!(
+            take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
+            "{shape}"
+        );
+    }
 }

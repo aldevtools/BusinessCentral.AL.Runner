@@ -385,7 +385,7 @@ impl Lowerer<'_> {
             // A Text inside a Variant goes by ordinal digits on an Enum or Option control
             // (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
-            "FieldRef.Value#1" => args.first().and_then(|a| self.fieldref_value_written_id(a)),
+            "FieldRef.Value#1" => args.first().and_then(|a| self.fieldref_value_written_id(a, false)),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
             "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
                 self.setrange_written_id(id, args)
@@ -394,14 +394,18 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`) by the static type of `value`:
-    /// `FieldRef.ValueInteger#1` for an Integer, `FieldRef.ValueVariant#1` for a Variant. Each writes as `FieldRef.Value#1`
-    /// does and tells al-builtins `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering
-    /// knows that, since the run-time value of a Variant holding an Integer is that Integer.
-    pub(super) fn fieldref_value_written_id(&self, value: &SyntaxNode) -> Option<&'static str> {
-        match self.ty_of(value) {
-            Ty::Integer => Some("FieldRef.ValueInteger#1"),
-            Ty::Variant => Some("FieldRef.ValueVariant#1"),
+    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by the static type
+    /// of `value` and the form: `FieldRef.ValueInteger#1` for an Integer by `Value(X)`, `FieldRef.ValueIntegerAssign#1` for an
+    /// Integer by `:=`, `FieldRef.ValueVariant#1` for a Variant by either form, `FieldRef.ValueDateAssign#1` for a Date by `:=`.
+    /// Each writes as `FieldRef.Value#1` does. They tell al-builtins `fieldref_variant_cells::integer_into_date_field` how the
+    /// value was written (the run-time value of a Variant holding an Integer is that Integer), and al-vm `fieldref_reach` which
+    /// form a first write took: corpus PR 1979 writes its first field by `:=` (FvcIntegerIntoDateRecordStates.al:104-115).
+    pub(super) fn fieldref_value_written_id(&self, value: &SyntaxNode, assign: bool) -> Option<&'static str> {
+        match (self.ty_of(value), assign) {
+            (Ty::Integer, false) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Integer, true) => Some("FieldRef.ValueIntegerAssign#1"),
+            (Ty::Variant, _) => Some("FieldRef.ValueVariant#1"),
+            (Ty::Date, true) => Some("FieldRef.ValueDateAssign#1"),
             _ => None,
         }
     }

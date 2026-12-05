@@ -49,8 +49,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
-    // `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` of static type Integer or Variant (lowering picks them): the call
-    // runs as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`, al-vm `fieldref_reach`).
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` of static type Integer or Variant, and `FieldRef.Value := X` with
+    // `X` of static type Date (lowering picks them): the call runs as `FieldRef.Value#1` does, with `WrittenArg` set while it
+    // runs (`fieldref_variant_cells::integer_into_date_field`, al-vm `fieldref_reach`).
     ("FieldRef.ValueInteger#1", |c, r, a| {
         written(
             c,
@@ -59,6 +60,18 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             r,
             a,
         )
+    }),
+    ("FieldRef.ValueIntegerAssign#1", |c, r, a| {
+        written(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValueDateAssign#1", |c, r, a| {
+        c.ref_op("FieldRef.Value#1", r, a)
     }),
     ("FieldRef.ValueVariant#1", |c, r, a| {
         written(
