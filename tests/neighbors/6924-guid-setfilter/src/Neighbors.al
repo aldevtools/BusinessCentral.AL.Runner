@@ -851,4 +851,44 @@ codeunit 69241 "N6924 Tests"
         asserterror R.SetFilter("Agent UID", '<>%1', V);
         Check(GetLastErrorCode(), 'Evaluate:Argument');
     end;
+
+    [Test]
+    procedure RecSetFilter_Or_Hex32LettersAndGuid()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB', '{00000000-0000-0000-0000-000000000000}');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_Hex32LettersAndGuid()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB', '{00000000-0000-0000-0000-000000000000}');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_GuidAndHex32Letters()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', '{00000000-0000-0000-0000-000000000000}', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_GuidAndHex32Letters()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', '{00000000-0000-0000-0000-000000000000}', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB');
+    end;
 }

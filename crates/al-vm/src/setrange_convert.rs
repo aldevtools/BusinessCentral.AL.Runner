@@ -790,7 +790,10 @@ fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     let one_or_two = one_value || (at.guid_pair && at.filter == Filter::Or);
     if (one_or_two && measured_guid_text(s)) || (one_value && hex32_exact(s)) {
         Cell::Main(ENTRY_1977)
-    } else if (one_or_two && letters(s)) || (one_value && s.is_empty()) {
+    } else if (one_value && letters(s))
+        || (at.guid_pair && at.filter == Filter::Or && letters(s) && !hex32_exact(s))
+        || (one_value && s.is_empty())
+    {
         Cell::Raise(
             ENTRY_1977,
             al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
@@ -808,7 +811,7 @@ fn guid_pair(values: &[Value]) -> bool {
     let ok = values.len() == 2
         && values.iter().all(|v| match v {
             Value::Guid(_) => true,
-            Value::Text(s) | Value::Code(s) if letters(s) => {
+            Value::Text(s) | Value::Code(s) if letters(s) && !hex32_exact(s) => {
                 letter_texts += 1;
                 true
             }
