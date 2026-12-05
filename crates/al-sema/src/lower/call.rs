@@ -527,7 +527,7 @@ impl Lowerer<'_> {
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of
                         // another table the ObjectDefinitionChanged error, where an assignment raises NotSupportedOperation
-                        // (streams/ArRecordProbes.al:410-436 SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
+                        // (corpus:"LT AR Record Probes"/SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
                         // al-vm `record_ref_into_record_param`). A Record is a Record of any table there as before. For a
                         // TryFunction callee the conversion stays at the call: whether it runs inside the try is not pinned.
                         if !try_call && matches!(p.ty, Ty::Record { .. }) && matches!(self.ty_ref(a), Ty::Variant) {
@@ -591,7 +591,7 @@ impl Lowerer<'_> {
             Some(Res::Builtin(id)) if id.starts_with("Text.MaxStrLen#") => {
                 let arg = args.first().ok_or("MaxStrLen without an argument")?;
                 // A `var` Text or Code parameter reports the declared length of the caller's variable or field, which the
-                // call hands to the frame (text/text-methods/MaxStrLen.Codeunit.al:91-151, LT_BU_MaxStrLen_TextParameters:
+                // call hands to the frame (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters, LT_BU_MaxStrLen_TextParameters:
                 // `var text with field text100 = 100`, `var text30 with field text100 = 100`, `var code30 with code20 = 20`).
                 if arg.kind() == SyntaxKind::NameRef
                     && matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_))
@@ -664,7 +664,7 @@ impl Lowerer<'_> {
             }
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
             // action's trigger, which a test that only opens an Item Card never invokes. What the call writes is not pinned (the
-            // corpus skips it: streams/media/P102Media.al line 5).
+            // corpus skips it: corpus:"LT P102 Media" line 5).
             // `MediaSet.ExportFile` runs in the company build only (al-builtins media.rs `set_export_file`).
             Some(Res::Builtin(id)) if id == "Media.ExportFile#1" => Ok(ir::Expr::Refused(format!(
                 "builtin {id}: what a media export writes to the server's file system is not pinned (docs/probes-needed.md)"
@@ -816,7 +816,7 @@ impl Lowerer<'_> {
                     })),
                     // `this.Run()` in a codeunit runs the codeunit's own instance: its globals see the run, an error is
                     // returned when the result is used, and the record form hands the record to OnRun
-                    // (xmlports/shapes-properties/AjRunAndXmlPort.al:6-140, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
+                    // (corpus:"LT AJ Run Plain"/OnRun, corpus:"LT AJ Run Empty"/OnRun, corpus:"LT AJ Run Error"/OnRun, corpus:"LT AJ Run Rec"/OnRun, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
                     // does the same (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the QZ_BareRun* tests).
                     None if sig.instance
                         && id == "Codeunit.Run#1"
@@ -1271,7 +1271,7 @@ impl Lowerer<'_> {
     /// How the text argument `a` of `Error` or `FieldError` is written, as far as the corpus tells the forms apart for
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
-    /// corpus:"LT LET TextConst", FieldErrorTextConst.al:28); a Text or Code variable of the routine, a
+    /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"); a Text or Code variable of the routine, a
     /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
     /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
@@ -1292,7 +1292,7 @@ impl Lowerer<'_> {
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.
-    /// Only a Label or TextConst of the object is pinned (FieldErrorTextConst.al:28); a local one stays refused.
+    /// Only a Label or TextConst of the object is pinned (corpus:"LT FETC FieldError Const"); a local one stays refused.
     fn field_error_variant_id(&self, id: &str, args: &[SyntaxNode]) -> String {
         use al_builtins::native::ErrorTextForm;
         let local_label = args

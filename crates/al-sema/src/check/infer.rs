@@ -1902,7 +1902,7 @@ impl<'a> Checker<'a> {
                 }
                 // `Host.OpenView.Invoke()` is the control called OpenView, not the built-in method:
                 // a member that is itself the receiver of another member can only be a control
-                // (corpus testpage/TestPageActionRunPageMode.al: actions named OpenView and OpenEdit).
+                // (corpus:"ARPM Tests", corpus:"ARPM Precompiled Tests": actions named OpenView and OpenEdit).
                 // `Part.Page` is the page the part shows, also when that page has a control called Page (Base
                 // Application's Purch. Invoice Subform has a group "Page"): real BC compiles
                 // `CurrPage.PurchLines.Page.ForceTotalsCalculation()`; no corpus test names a control Page.

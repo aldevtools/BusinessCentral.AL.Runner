@@ -171,6 +171,8 @@ impl Session {
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,
+            buffer_assumption: None,
+            failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
@@ -227,7 +229,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.unpinned_buffer.is_none()
         && rec.run_page_link.is_none()
         && rec.read_isolation == 0
-        && rec.load.request.is_none()
+        && rec.load.list.request().is_none()
         && !rec.load.partial
         && rec.auto_calc.is_empty()
         && rec.security_filtering == 0

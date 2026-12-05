@@ -633,7 +633,7 @@ fn handed_as_inserted(h: &al_builtins::value::RecordState, row: &[Value]) -> boo
         && (h.filter_group, h.read_isolation) == (0, 0)
         && h.security_filtering == h.declared_security_filtering
         && h.auto_calc.is_empty()
-        && (h.load.request.is_none(), h.load.partial) == (true, false)
+        && (h.load.list.request().is_none(), h.load.partial) == (true, false)
         && h.fields.len() == row.len()
         && h.fields.iter().zip(row).all(|(a, b)| a.identical(b))
 }
