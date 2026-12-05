@@ -543,7 +543,7 @@ impl Session {
     ///
     /// Under `PartsFit::InfoCaption` the parts are the cells', and the first part's page may declare a Caption too
     /// (`sorted_bare_literal` in `coded_extra_shape_as`). Under `PartsFit::PageCaption` the page of each part may declare a
-    /// Caption (`sorted_literal_relation_served`).
+    /// Caption (`sorted_literal_relation_page_served`).
     pub(super) fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let host_object = st.borrow().object as usize;
@@ -1455,7 +1455,7 @@ impl Session {
     /// Whether control `idx` of host `st`, a page of the page-with-code shape with other code, takes the later SetValue
     /// ListNewLineExtraCodeCodedSecondSetValue.al measures: a control the later SetValue may write, other than the control
     /// whose SetValue landed: either the own-OnValidate shape without a TableRelation (`later_value_field`), or the measured
-    /// relation shape (`coded_related_value_field`). On a `literal_relation_walk_only` page only the Value control.
+    /// relation shape (`coded_related_value_field`); on the walk's pages only as `literal_relation_write_measured` takes it.
     fn extra_value_control(&self, st: &St, idx: usize) -> bool {
         let landing = match Self::test_calls(st).as_deref() {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
@@ -1464,17 +1464,17 @@ impl Session {
         let Ok(table) = self.table(&self.page_rec(st)) else {
             return false;
         };
-        let walk_only = self.literal_relation_walk_only(st);
+        let code_ok = self.literal_relation_walk_only(st);
         let engine = self.engine();
         idx != landing
+            && self.literal_relation_write_measured(st, idx)
             && page_of(&engine, st)
                 .controls
                 .get(idx)
-                .filter(|c| !walk_only || super::code_inserted_literal_relation::name_is(&c.name, "Value"))
                 .is_some_and(|c| match c.prop("tablerelation") {
                     Some(_) => {
                         Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_later_related_with_code(&engine, c, &table, walk_only)
+                            || Self::coded_later_related_with_code(&engine, c, &table, code_ok)
                     }
                     None => Self::later_value_field(&engine, c, &table),
                 })

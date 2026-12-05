@@ -478,14 +478,15 @@ fn issue_10040_action_shapes_answer_as_main() {
 }
 
 /// One fact main's gate does not compare on each of 1901's four pages, and on LT NT8 beside a Caption on Mark and LT NT9
-/// beside a Caption on Remark (MainParityNeighbors.al, review of al-runner PR 10341, 2026-12-05 15:30Z), with BC's answer
-/// (BC 29.1, 3 runs of 3): ApplicationArea = Basic on Note, the related control or Remark, Basic, Suite on Kind, LT NH7's
-/// Name StyleExpr on Rec.Note or Rec.Mark, a table field the page does not show, a Code[20] field, Remark declared before
-/// Sort No., and the Name control's field named Title. Each answers as main at 2a234052c4: BC's row, flagged, but LT NT9
-/// beside a Caption on Remark with ApplicationArea = Basic on Note (LT YK1) or the extra field (LT ZG1), which main refuses
-/// at the landing's refresh. Typing into Shown with its own OnValidate, after Name, on the SC and the CA layout of each
-/// page (LT ZT1 to LT ZW1) is refused at that SetValue, as main refuses the test (BC shows the row with Shown typed and
-/// Value blank, 3 runs of 3; no cell types into Shown).
+/// beside a Caption on Remark (MainParityNeighbors.al:1-14973, review of al-runner PR 10341, 2026-12-05 15:30Z), with BC's
+/// answer (BC 29.1, 3 runs of 3, read in each neighbor's Check lines): ApplicationArea = Basic on Note, the related control
+/// or Remark, Basic, Suite on Kind, LT NH7's Name StyleExpr on Rec.Note or Rec.Mark, a table field the page does not show, a
+/// Code[20] field, Remark declared before Sort No., and the Name control's field named Title. Each answers as main at
+/// 2a234052c4: BC's row, flagged, but LT NT9 beside a Caption on Remark with ApplicationArea = Basic on Note (LT YK1) or the
+/// extra field (LT ZG1), which main refuses at the landing's refresh. Typing into Shown with its own OnValidate, after Name,
+/// on the SC and the CA layout of each page (LT ZT1 to LT ZW1, :14974-15540), and into Note, a control without code, on the
+/// SC layout of the later and the landing page (LT ZX1, :15541), is refused at that SetValue, as main refuses the test (BC
+/// shows the row with Shown or Note typed and Value blank, 3 runs of 3; no cell types into Shown or Note).
 const MAIN_PARITY_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/MainParityNeighbors.al");
 
@@ -495,13 +496,19 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
         "{RELATION}\n{COMBINED}\n{LATER_SHAPES}\n{WIDE_SHAPES}\n{WIDE_LATER_SHAPES}\n{LANDING_SHAPES}\n{MAIN_PARITY_NEIGHBORS}"
     );
     let refused_at_the_refresh = ["LT YK1 Tests", "LT ZG1 Tests"];
-    let typing = ["LT ZT1 Tests", "LT ZU1 Tests", "LT ZV1 Tests", "LT ZW1 Tests"];
+    let typing = [
+        "LT ZT1 Tests",
+        "LT ZU1 Tests",
+        "LT ZV1 Tests",
+        "LT ZW1 Tests",
+        "LT ZX1 Tests",
+    ];
     let names: Vec<&str> = MAIN_PARITY_NEIGHBORS
         .lines()
         .filter(|l| l.starts_with("codeunit ") && l.ends_with(" Tests\""))
         .filter_map(|l| l.split('"').nth(1))
         .collect();
-    assert_eq!(names.len(), 44);
+    assert_eq!(names.len(), 45);
     let all = super::outside_fb_8712::outcomes_each(&source, &names);
     for (codeunit, o) in names.iter().zip(all) {
         let count = if typing.contains(codeunit) { 2 } else { 1 };
@@ -527,7 +534,7 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
 }
 
 /// The runtime's refusal of a step after the landing that is no measured later SetValue: on the measured sorted literal
-/// pages only the Value control takes it (`literal_relation_walk_only`).
+/// pages only the Value control takes it (`literal_relation_write_measured`).
 const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
 const AREA_ORDER_NEIGHBORS: &str =

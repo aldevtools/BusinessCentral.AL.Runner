@@ -380,16 +380,28 @@ struct Base {
 impl Session {
     /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_extra_shape_as`)
     /// not taking it. On such a page alone the related field may be a Code field (`coded_landing_related_field_as`,
-    /// `later_relation_exact_as`; 1965 LT UL0 :22561, 1967 LT WL0 :19308, 1964 LT TJ0 :12488, 1966 LT VJ0 :12927), and
-    /// only the Value control takes the later SetValue (`extra_value_control`): the cells type into Value alone (1901 LT
-    /// NT8 :1676), and typing into Shown with an OnValidate of its own is refused on all four pages, as on main
-    /// (MainParityNeighbors.al LT ZT1 to LT ZW1). The gate and its readers ask this one question, so a page main's gate
-    /// serves reads as on main. An error of either answers false: the gate raised it already, before a reader asks.
+    /// `later_relation_exact_as`; 1965 LT UL0 :22561, 1967 LT WL0 :19308, 1964 LT TJ0 :12488, 1966 LT VJ0 :12927), and a
+    /// SetValue after the landing is measured only into Value (`literal_relation_write_measured`). Every reader of the
+    /// walk's pages asks this one question, so on a page main's gate serves each reads as on main. An error of either
+    /// answers false: the gate raised it already, before a reader asks.
     pub(super) fn literal_relation_walk_only(&self, st: &St) -> bool {
         let main = |kinds| self.coded_extra_shape_as(st, kinds).unwrap_or(false);
         self.sorted_literal_relation_page_served(st).unwrap_or(false)
             && !main(PropertyKinds::Plain)
             && !main(PropertyKinds::Wide)
+    }
+
+    /// Whether a SetValue into control `idx` of host `st` after the landing is one the cells measure, so main's rules for
+    /// that step apply: on a `literal_relation_walk_only` page only a SetValue into the Value control, the one control the
+    /// cells of 1901, 1923 and 1964 to 1967 type into after Name (1901 LT NT8 :2068, LT NT9 :2680; 1964 LT TF0 :7990);
+    /// typing into Shown with its own OnValidate (MainParityNeighbors.al LT ZT1 :14974 to LT ZW1 :15409) or into the Note
+    /// control without code (LT ZX1 :15541) is refused. Any other page keeps main's rules.
+    pub(super) fn literal_relation_write_measured(&self, st: &St, idx: usize) -> bool {
+        !self.literal_relation_walk_only(st)
+            || page_of(&self.engine(), st)
+                .controls
+                .get(idx)
+                .is_some_and(|c| name_is(&c.name, "Value"))
     }
 
     /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair of 1901 and its
@@ -584,7 +596,7 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
-pub(super) fn name_is(name: &str, want: &str) -> bool {
+fn name_is(name: &str, want: &str) -> bool {
     name.trim().trim_matches('"').eq_ignore_ascii_case(want)
 }
 

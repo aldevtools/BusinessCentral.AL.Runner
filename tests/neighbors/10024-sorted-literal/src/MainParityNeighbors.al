@@ -15537,3 +15537,135 @@ codeunit 88304 "LT ZW1 Tests"
             Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
     end;
 }
+// LT ZX1: typing into the Note control, a control with no code of its own, after Name on the pages of LT TF0 (LT NT9 with the Shown control between the literal pair and Value, then after the Value control) and LT WF0 (the same on LT NT8): New, Name, Note, the readings, OK.
+codeunit 88305 "LT ZX1 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Shown: Text;
+
+    [Test]
+    [HandlerFunctions('LaterHandlerSC')]
+    procedure NewLine_SortedLiteralLaterTypingIntoNoteSC_AnswersAsBC()
+    var
+        Opener: Codeunit "LT TF0 Opener SC";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A note=A/N/Stamped/////Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/N/Stamped////;', LaterRows());
+        Check('details', 'A1;A2;', LaterDetails());
+    end;
+
+    [Test]
+    [HandlerFunctions('LandingHandlerSC')]
+    procedure NewLine_SortedLiteralLandingTypingIntoNoteSC_AnswersAsBC()
+    var
+        Opener: Codeunit "LT WF0 Opener SC";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A note=A/N/Stamped////Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/N/Stamped///;', LandingRows());
+        Check('details', 'A1;A2;', LandingDetails());
+    end;
+
+    [ModalPageHandler]
+    procedure LaterHandlerSC(var Lines: TestPage "LT TF0 Lines SC")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Note.SetValue('N');
+        Shown += 'note=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Checked.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LandingHandlerSC(var Lines: TestPage "LT WF0 Lines SC")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Note.SetValue('N');
+        Shown += 'note=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    local procedure Initialize()
+    var
+        LaterLine: Record "LT TA0 Line";
+        LaterDetail: Record "LT TA0 Detail";
+        LaterStamp: Record "LT TA0 Stamp";
+        LaterChoice: Record "LT TA0 Choice";
+        LandingLine: Record "LT WA0 Line";
+        LandingDetail: Record "LT WA0 Detail";
+        LandingStamp: Record "LT WA0 Stamp";
+        LandingTag: Record "LT WA0 Tag";
+    begin
+        LaterLine.DeleteAll();
+        LaterDetail.DeleteAll();
+        LaterStamp.DeleteAll();
+        LaterChoice.DeleteAll();
+        LandingLine.DeleteAll();
+        LandingDetail.DeleteAll();
+        LandingStamp.DeleteAll();
+        LandingTag.DeleteAll();
+        Commit();
+        Shown := '';
+    end;
+
+    local procedure LaterRows() Result: Text
+    var
+        Line: Record "LT TA0 Line";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if Line.FindSet() then
+            repeat
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + '/' + Line.Checked + ';';
+            until Line.Next() = 0;
+    end;
+
+    local procedure LandingRows() Result: Text
+    var
+        Line: Record "LT WA0 Line";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if Line.FindSet() then
+            repeat
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + ';';
+            until Line.Next() = 0;
+    end;
+
+    local procedure LaterDetails() Result: Text
+    var
+        Detail: Record "LT TA0 Detail";
+    begin
+        if Detail.FindSet() then
+            repeat
+                Result += Detail.Text + ';';
+            until Detail.Next() = 0;
+    end;
+
+    local procedure LandingDetails() Result: Text
+    var
+        Detail: Record "LT WA0 Detail";
+    begin
+        if Detail.FindSet() then
+            repeat
+                Result += Detail.Text + ';';
+            until Detail.Next() = 0;
+    end;
+
+    local procedure Check(What: Text; Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}

@@ -1366,11 +1366,13 @@ LT WL0 Tests::NewLine_SortedLiteralRelationNameCodeWithRelatedRowInOtherCase_Kee
 LT WL0 Tests::NewLine_SortedLiteralRelationNameCodeWithRelatedRowStartsWithTyped_KeepsTypedValue	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al:19393)
 LT WL0 Tests::NewLine_SortedLiteralRelationNameCodeWithUnfilteredRelation_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al:19378)
 LT WL0 Tests::NewLine_SortedLiteralRelationNameCode_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al:19319)
-# LT ZT1 to LT ZW1 (MainParityNeighbors.al: a SetValue into the Shown control with an OnValidate of its own, after the one
-# into Name, on the SC and CA pages of 1964 and 1966 on each of 1901's four pages): BC 29.1 shows and saves the row with
-# Shown typed and Value blank (3 runs of 3). No cell types into Shown. Both refuse the test, at different steps: main at the
-# landing's refresh (`CurrPage.Update on a page that shows no row`), the head after serving the landing of the measured page,
-# at the SetValue into Shown, which only the Value control takes on these pages (`literal_relation_walk_only`).
+# LT ZT1 to LT ZW1 (MainParityNeighbors.al:14974, :15126, :15278, :15409: a SetValue into the Shown control with an
+# OnValidate of its own, after the one into Name, on the SC and CA pages of 1964 and 1966 on each of 1901's four pages):
+# BC 29.1 shows and saves the row with Shown typed and Value blank (3 runs of 3). LT ZX1 (MainParityNeighbors.al:15541: a
+# SetValue into Note, a control with no code, after Name, on the SC pages of LT TF0 and LT WF0): BC 29.1 shows and saves the
+# row with Note typed and Value blank (3 runs of 3). No cell types into Shown or Note. Both refuse each test, at different
+# steps: main at the landing's refresh (`CurrPage.Update on a page that shows no row`), the head after serving the landing
+# of the measured page, at the SetValue, which only the Value control takes on these pages (`literal_relation_write_measured`).
 LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
@@ -1379,3 +1381,5 @@ LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateSC_
 LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZX1 Tests::NewLine_SortedLiteralLaterTypingIntoNoteSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZX1 Tests::NewLine_SortedLiteralLandingTypingIntoNoteSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
