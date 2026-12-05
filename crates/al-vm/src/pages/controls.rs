@@ -40,7 +40,13 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
-        let r = self.control_set_value_now(st, idx, args);
+        let r = match (
+            self.control_set_value_now(st, idx, args),
+            self.pages.set_value_insert_error.take(),
+        ) {
+            (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (r, _) => r,
+        };
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -191,18 +197,50 @@ impl Session {
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
     }
 
+    /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
+    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let writes = self.write_mark();
+        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
+        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
+        if inserted_by_trigger {
+            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
+        }
+        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
+            return Err(self.insert_trigger_error(st, e, writes)?);
+        }
+        match activated {
+            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
+                Some(signal) => {
+                    self.pages.set_value_insert_error = Some(signal);
+                    Ok(())
+                }
+                None => Err(Signal::Error(e)),
+            },
+            other => other,
+        }
+    }
+
     /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
     /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
-    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`).
-    fn refresh_after_validate(&mut self, st: &St, rec_bound: bool, own_onvalidate: bool) -> Result<(), Signal> {
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
+    /// (`refresh_after_control_validate`).
+    fn refresh_after_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        rec_bound: bool,
+        own_onvalidate: bool,
+        empty_view: bool,
+    ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
-            self.run_refresh(st)?;
-        }
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
         }
@@ -293,16 +331,7 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        let writes = self.write_mark();
-        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
-        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
-        if inserted_by_trigger {
-            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
-        }
-        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
-            return Err(self.insert_trigger_error(st, e, writes)?);
-        }
-        activated?;
+        self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();
@@ -958,14 +987,14 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
+        let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
         // testpage/TestPageSaveRecordInOnValidate_Tests.al:SaveRecordInOnValidatePersistsBeforeThePageCloses).
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        if rec_bound {
-            st.borrow_mut().dirty = true;
-        }
+        st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -1032,7 +1061,7 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                self.refresh_after_validate(st, rec_bound, ctl.trigger("onvalidate").is_some())?;
+                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
