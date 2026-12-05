@@ -1,0 +1,7 @@
+# key	entry
+N6924 Tests::FrSetFilter_NotEqual_TextNullGuid	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_FrTxt_NullGuid)
+N6924 Tests::RecSetFilter_NotEqual_CodeGuid	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_RecCode_Guid)
+N6924 Tests::RecSetFilter_NotEqual_NullGuidLiteral	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_RecTxt_NullGuid)
+N6924 Tests::RecSetFilter_NotEqual_TextLetters	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_RecTxt_Letters)
+N6924 Tests::RecSetFilter_Or_TwoTextGuids	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_RecTxt_TwoValuesOr)
+N6924 Tests::RecSetFilter_Pct1_TextGuid	ASSUMED setrange-guid-text-setfilter (corpus PR 1977, Gsf_RecTxt_Guid)

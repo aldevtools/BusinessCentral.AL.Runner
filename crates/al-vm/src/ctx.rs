@@ -285,6 +285,10 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Variant);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
+    fn record_setfilter_typed(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Typed);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
     fn page(
         &mut self,
         method: al_builtins::page_op::PageOp,

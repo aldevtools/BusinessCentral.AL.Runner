@@ -1,0 +1,11 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-692400000001",
+  "name": "Neighbors 6924 typed Text or Code into a Guid field by Record.SetFilter and FieldRef.SetFilter",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 69240, "to": 69249 }],
+  "dependencies": []
+}

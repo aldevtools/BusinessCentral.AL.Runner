@@ -115,7 +115,7 @@ impl BuiltinId {
             ids::RECORD_SETRANGEVARIANT_1
             | ids::RECORD_SETRANGEFIELDREFVALUE_1
             | ids::RECORD_SETRANGEVARIANTFIELDREFVALUE_1 => ids::RECORD_SETRANGE_1,
-            ids::RECORD_SETFILTERVARIANT_1 => ids::RECORD_SETFILTER_1,
+            ids::RECORD_SETFILTERVARIANT_1 | ids::RECORD_SETFILTERTYPED_1 => ids::RECORD_SETFILTER_1,
             ids::SYSTEM_FORMATRECORDID_1 => ids::SYSTEM_FORMAT_1,
             other => other,
         }

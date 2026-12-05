@@ -73,7 +73,7 @@ impl Lowerer<'_> {
     /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
     /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
     /// typed values, `Record.SetRange` with one or two Variant values, one `FieldRef.Value()` or a Variant and a
-    /// `FieldRef.Value()`, `Record.SetFilter` with Variant values.
+    /// `FieldRef.Value()`, `Record.SetFilter` with Variant values; `Record.SetFilter` with typed values (corpus PR 1977).
     pub(super) fn setrange_written_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match (id, args.len()) {
             ("FieldRef.SetRange#1", _) => match self.values_written(args) {
@@ -100,6 +100,7 @@ impl Lowerer<'_> {
             },
             ("Record.SetFilter#1", 3..) => match self.values_written(&args[2..]) {
                 Written::Variant => Some("Record.SetFilterVariant#1"),
+                Written::Typed => Some("Record.SetFilterTyped#1"),
                 _ => None,
             },
             _ => None,

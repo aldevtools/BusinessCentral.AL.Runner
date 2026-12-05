@@ -90,7 +90,6 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
         ("V: Variant;", "Rec.SetRange(D, F2.Value(), V);", "Record.SetRange#1"),
-        ("X: Date;", "Rec.SetFilter(D, '%1', X);", "Record.SetFilter#1"),
         (
             "V: Variant;",
             "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
@@ -138,5 +137,23 @@ fn the_shapes_of_corpus_pr_1677_take_their_ids() {
         ),
     ] {
         assert_eq!(first_call_id(vars, body), id, "{body}");
+    }
+}
+
+/// The shapes corpus PR 1977 adds (SrcFilterConvertKinds.al, Gsf_RecTxt_*, Gsf_RecCode_*, Gsf_RecTxt_TwoValuesOr):
+/// `Record.SetFilter` with typed values (a Text or Code variable, or a text literal as in al-runner issue 6924).
+#[test]
+fn record_setfilter_with_typed_values_takes_its_id() {
+    for (vars, body) in [
+        ("X: Date;", "Rec.SetFilter(D, '%1', X);"),
+        ("X: Text;", "Rec.SetFilter(D, '<>%1', X);"),
+        ("X: Code[50];", "Rec.SetFilter(D, '%1', X);"),
+        ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);"),
+        (
+            "",
+            "Rec.SetFilter(D, '<>%1', '{00000000-0000-0000-0000-000000000000}');",
+        ),
+    ] {
+        assert_eq!(first_call_id(vars, body), "Record.SetFilterTyped#1", "{body}");
     }
 }
