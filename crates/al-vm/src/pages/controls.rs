@@ -193,16 +193,23 @@ impl Session {
 
     /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
     /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
-    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`).
-    fn refresh_after_validate(&mut self, st: &St, rec_bound: bool, own_onvalidate: bool) -> Result<(), Signal> {
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
+    /// (`refresh_after_control_validate`).
+    fn refresh_after_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        rec_bound: bool,
+        own_onvalidate: bool,
+        empty_view: bool,
+    ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
-            self.run_refresh(st)?;
-        }
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
         }
@@ -958,14 +965,14 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
+        let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
         // testpage/TestPageSaveRecordInOnValidate_Tests.al:SaveRecordInOnValidatePersistsBeforeThePageCloses).
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        if rec_bound {
-            st.borrow_mut().dirty = true;
-        }
+        st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -1032,7 +1039,7 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                self.refresh_after_validate(st, rec_bound, ctl.trigger("onvalidate").is_some())?;
+                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
