@@ -2121,6 +2121,8 @@ fn the_declared_result_types_match_the_registry() {
         if [
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM,
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
+            // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
+            al_builtins::dotnet_sigs::IMAGE_HANDLER,
         ]
         .contains(clr)
         {

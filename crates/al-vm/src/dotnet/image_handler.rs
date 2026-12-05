@@ -213,7 +213,7 @@ fn member(name: &str, kind: MemberKind, file_line: &str, f: super::registry::Mem
         name: name.into(),
         kind,
         pin: Pin::Probe(format!(
-            "{DIR}/{file_line} (corpus PR 1848, merged, not in the pin; assumption image-handler-measured-images)"
+            "probe {DIR}/{file_line} (corpus PR 1848, merged, not in the pin; assumption image-handler-measured-images)"
         )),
         call: f,
         call_ref: None,
