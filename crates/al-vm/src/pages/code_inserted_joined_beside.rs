@@ -482,7 +482,7 @@ impl Session {
     /// `later_relation_exact` checks. Main takes every measured count on the sorted page with the page properties; beside
     /// the joined Visible only this one is measured.
     fn relation_six_count(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
-        Self::later_relation_exact(engine, control, table) == Some(LaterRelation::OtherCount)
+        Self::later_relation_exact(engine, control, table, false) == Some(LaterRelation::OtherCount)
             && super::relation_lookup::control_relation_target(engine, control).is_some_and(|(_, _, conditions)| {
                 let links = conditions.iter().filter(|c| c.1 == "field").count();
                 (links, conditions.len() - links) == (3, 3)
