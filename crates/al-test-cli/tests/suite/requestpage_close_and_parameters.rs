@@ -237,7 +237,7 @@ fn preview_outcomes(tests: &str) -> Vec<(String, Outcome)> {
     al_testkit::outcomes_in(&src, "T")
 }
 
-// reports/W3ReportObjectIdPreviewLanguage.al:484-511 Preview_RequestPagePreviewAction: the Preview action closes the request page
+// corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction: the Preview action closes the request page
 // with the CloseAction Preview; a report without a valid layout then fails with ReportNoLayout, as after OK, and the page is no
 // longer open.
 #[test]
@@ -254,7 +254,7 @@ fn the_preview_action_closes_the_request_page_of_a_report_without_a_layout() {
     assert_eq!(o, vec![("P".to_string(), Outcome::Pass)]);
 }
 
-// reports/W3ReportObjectIdPreviewLanguage.al:696-714 QV_Preview_RunRequestPage: a handler that names Preview and Print but presses
+// corpus:"W3 ObjId Probe"/QV_Preview_RunRequestPage: a handler that names Preview and Print but presses
 // OK on the page RunRequestPage opens runs, and the page's triggers answer CurrReport.Preview() false.
 #[test]
 fn a_handler_that_names_preview_runs_when_it_presses_ok() {
