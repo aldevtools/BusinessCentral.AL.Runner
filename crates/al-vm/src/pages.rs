@@ -621,9 +621,7 @@ impl Session {
             let rec = self.page_rec(st);
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
-            if !s.agr_rows.contains(&key) {
-                s.agr_rows.insert(key.clone(), ());
-            }
+            s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
