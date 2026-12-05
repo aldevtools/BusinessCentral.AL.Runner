@@ -2,8 +2,8 @@
 //! record states (al-builtins `fieldref_variant_cells::integer_into_date_field`, issue 9264).
 //!
 //! One slot per session, with one set point, one recorder and one reader; nothing else touches it:
-//! - set when `Session::recordref_op` answers Ok for a measured `RecordRef.Open` or `RecordRef.GetTable`
-//!   ([`Session::recordref_reach`], [`Session::set_fieldref_reach`]): the buffer (a weak handle, as
+//! - set when `Session::recordref_op` answers Ok for a measured `RecordRef.Open` or `RecordRef.GetTable` on a declared local
+//!   RecordRef ([`Session::recordref_reach`], [`Session::set_fieldref_reach`]): the buffer (a weak handle, as
 //!   `records/xrec_operation.rs` keeps its `RenameSlot`), the way ([`Reach`]), the buffer's fields after a GetTable (after
 //!   an Open they are the table's initial fields), the call count, the rollback count, the stack depth and the number of
 //!   `asserterror` bodies running;
@@ -15,8 +15,10 @@
 //!
 //! That every builtin dispatch reaches the trail, and that every other op is a call (counted), an `asserterror` (counted
 //! by its rollback and by the body count) or touches no session state, is held by tests: `exec::Op::session_effect`
-//! (no catch-all arm), the dispatch test over every builtin id in `exec/builtin_log_tests.rs` and the source scan that
-//! `Session::note_dispatch` is the one caller of `Session::runner_log_op`.
+//! (no catch-all arm), the dispatch test over every builtin id in `exec/builtin_log_tests.rs`, and the source scan in
+//! al-test-cli `tests/dispatch_log_scan.rs`: `Session::note_dispatch` is the one caller of `Session::runner_log_op` and is
+//! called at the listed dispatch sites only, and the run loop has one arm for each dispatch op and one call of each
+//! dispatch function.
 //!
 //! Not counted, since none changes the RecordRef's buffer, the session or the last error without a builtin or a call: an
 //! assignment of a variable (also one that copies the RecordRef or FieldRef handle; the write must still reach the slot's

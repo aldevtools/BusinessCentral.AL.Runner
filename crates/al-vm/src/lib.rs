@@ -1424,6 +1424,22 @@ fn restored_sequences(
 /// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
 /// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
 /// test data the restored company and the backup's list stay as they are.
+/// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
+/// that declares all of them, the companies the database knows.
+fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
+    let mut ident = platform::Ident::of(host);
+    let declared = declared_companies(engine, host, company);
+    let restored = match declared {
+        al_host::Companies::All => engine
+            .test_data
+            .as_ref()
+            .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
+        _ => None,
+    };
+    ident.resolve_companies(declared, restored);
+    ident
+}
+
 fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
     let declared = host.identity.companies();
     match &engine.test_data {
@@ -1459,16 +1475,7 @@ impl Session {
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
-        let mut ident = platform::Ident::of(&host);
-        let declared = declared_companies(&engine, &host, &company);
-        let restored = match declared {
-            al_host::Companies::All => engine
-                .test_data
-                .as_ref()
-                .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
-            _ => None,
-        };
-        ident.resolve_companies(declared, restored);
+        let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
