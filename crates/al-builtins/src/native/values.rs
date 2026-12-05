@@ -103,13 +103,6 @@ pub fn blob_clears_in_place(ctx: &dyn Ctx, b: &crate::stream::BlobRef) -> bool {
     !b.borrow().temp_inserted && !ctx.xrec_holds_blob(b)
 }
 
-/// Whether `Clear` of the array `a` holds resets its elements in place (every holder of the array sees them reset): see the
-/// Array arm of [`clear`]. An array of a JSON type is not reset there.
-pub fn array_clears_in_place(a: &[Value]) -> bool {
-    !matches!(a.first(), Some(Value::Library(name, _))
-        if matches!(name.as_str(), "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken"))
-}
-
 /// `Clear(var X)`: the default of the value's own kind. Records go to the VM.
 pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let v = &mut args[0];
@@ -232,9 +225,8 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             // An array of JsonObject keeps every element as it was (corpus:"LT DB Json Leads"/ArrayOfJsonObject_ElementsAreSeparate). An array
             // of another JSON type is not pinned.
             match a.borrow().first() {
-                _ if array_clears_in_place(&a.borrow()) => {}
                 Some(Value::Library(name, _)) if name.as_str() == "JsonObject" => return Ok(Value::Null),
-                Some(Value::Library(name, _)) => {
+                Some(Value::Library(name, _)) if matches!(name.as_str(), "JsonArray" | "JsonValue" | "JsonToken") => {
                     return unsupported(format!("Clear of an array of {} (not pinned)", name.as_str()));
                 }
                 _ => {}

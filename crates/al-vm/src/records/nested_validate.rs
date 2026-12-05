@@ -462,8 +462,8 @@ impl Session {
     /// (`interp.rs` `write_as_general`), `RecordRef.SetTable` (`refs.rs`), `Page.GetRecord` (`page_get_record.rs`) and
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
     /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. The
-    /// buffer's reach marks become those of `src`, the record whose fields or state decide the new ones, and the running
-    /// instruction's (`exec::reach::content_replaced`). Returns the fields it replaced.
+    /// buffer joins the reach marks of `src`, the record whose fields or state decide the new ones, and the running
+    /// instruction's (`exec::reach::fields_written`). Returns the fields it replaced.
     pub(crate) fn replace_record_fields(
         &mut self,
         rec: &Rec,
@@ -474,7 +474,7 @@ impl Session {
         self.note_fields_from_other_record(rec, d, writer);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
-        crate::exec::reach::content_replaced(rec, Some(src));
+        crate::exec::reach::fields_written(rec, src);
         std::mem::replace(&mut d.fields, fields)
     }
 

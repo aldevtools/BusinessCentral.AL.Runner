@@ -101,29 +101,6 @@ impl Cells {
         }
     }
 
-    /// The content of `cell` was replaced whole by content that carries `m`: the marks of the old content go with it.
-    pub(super) fn set(&mut self, cell: &Cell, m: HitSet) {
-        match cell {
-            Cell::Blob(b) => {
-                if let Some(b) = b.upgrade() {
-                    b.borrow_mut().marks = m;
-                }
-            }
-            Cell::Shared(w) if m.is_none() => {
-                self.0.remove(&key(w));
-            }
-            Cell::Shared(w) if w.strong_count() > 0 => {
-                self.0.insert(key(w), (m, w.clone()));
-            }
-            Cell::Shared(_) => {}
-        }
-    }
-
-    /// No buffer other than a Blob carries marks.
-    pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     /// Drops the marks of every buffer no variable holds any more.
     pub(super) fn drop_dead(&mut self) {
         self.0.retain(|_, (_, w)| w.strong_count() > 0);
