@@ -1250,7 +1250,7 @@ impl MemStore {
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212). Part of the open transaction.
+    /// (corpus:"Probe Chg Company Arm", corpus:"Probe Chg Company Rename", corpus:"Probe Chg Company Missing", corpus:"Probe Chg Company Delete False"). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
         let moved: Vec<Slot> = self
             .tables

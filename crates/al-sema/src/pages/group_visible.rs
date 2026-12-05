@@ -1,8 +1,8 @@
 //! Visible of the controls that hold other controls (cuegroup, fixed, grid) bound to an expression (al-runner issue 6675).
 //!
-//! Measured by corpus writer Y65 on BC 29 (pages/cue-visible/Y65CueVisible.al:235, :262): a cuegroup's Visible bound to a page variable (set in OnInit, OnOpenPage or
+//! Measured by corpus writer Y65 on BC 29 (corpus:"LT Y65 Cue Visible Tests"): a cuegroup's Visible bound to a page variable (set in OnInit, OnOpenPage or
 //! OnAfterGetRecord), `not` a variable or `not Rec.IsEmpty()` reads the value it has after the page opened (an array element
-//! reads Yes on BC 29 whatever it holds, :316-331, and is refused);
+//! reads Yes on BC 29 whatever it holds, corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions, and is refused);
 //! bound to a call of the page's own procedure with no arguments (`IsShown()`) it reads No. BC compiles any Boolean expression
 //! there (must-not-compile 2630: an Integer does not compile). What else a call does there is not measured: refused.
 
@@ -11,8 +11,8 @@ use al_ir::ControlKind;
 
 /// Whether property `prop` of a control of `kind` reads No when it is bound to a call of one of the page's own procedures with
 /// no arguments (the procedure never runs). An action's Visible or Enabled and an action group's Visible
-/// (corpus:"LT QQ Bound Props"/QQ_ProcBound_VisibleEnabled, corpus:"LT QQ Bound Props"); a cuegroup's Visible (Y65CueVisible.al:117 GrpCall,
-/// `cuegroup IsShown() (J)` reads `No 0` at :235 and :262).
+/// (corpus:"LT QQ Bound Props"/QQ_ProcBound_VisibleEnabled, corpus:"LT QQ Bound Props"); a cuegroup's Visible (corpus:page:"LT Y65 Cue Array"/IsShown GrpCall,
+/// `cuegroup IsShown() (J)` reads `No 0` at corpus:"LT Y65 Cue Visible Tests"/TryRead, corpus:"LT Y65 Cue Visible Tests"/ReadAll).
 pub fn bound_to_procedure_call(kind: Option<&ControlKind>, prop: &str) -> bool {
     match kind {
         Some(ControlKind::Action) => prop == "visible" || prop == "enabled",
@@ -22,7 +22,7 @@ pub fn bound_to_procedure_call(kind: Option<&ControlKind>, prop: &str) -> bool {
 }
 
 /// The literal a property bound to a procedure call (see [`bound_to_procedure_call`]) reads. An action's is `false`. A cuegroup's
-/// is `'false'`: it reads No as well, but the fields in it stay on the page and read their values (Y65CueVisible.al:235, :262
+/// is `'false'`: it reads No as well, but the fields in it stay on the page and read their values (corpus:"LT Y65 Cue Visible Tests"
 /// `No 0`), while a control under a Visible of the plain literal `false` is not on the runtime page (`control_eliminated`).
 pub fn procedure_bound_value(kind: Option<&ControlKind>) -> String {
     match kind {
@@ -32,7 +32,7 @@ pub fn procedure_bound_value(kind: Option<&ControlKind>) -> String {
 }
 
 /// [`client_expression`] for property `prop` of a control of `kind`. A cuegroup's Visible may call `IsEmpty()` of Rec: `not
-/// Rec.IsEmpty()` reads the value after open (Y65CueVisible.al:129 GrpEmpty, `Yes 0` at :235 and :262). Any other call stays
+/// Rec.IsEmpty()` reads the value after open (corpus:"LT Y65 Cue Visible Tests" GrpEmpty, `Yes 0` at corpus:"LT Y65 Cue Visible Tests"/TryRead, corpus:"LT Y65 Cue Visible Tests"/ReadAll). Any other call stays
 /// refused.
 pub fn client_expression_of(kind: Option<&ControlKind>, prop: &str, value: &str) -> Option<ClientExpr> {
     if matches!(kind, Some(ControlKind::CueGroup)) && prop == "visible" {

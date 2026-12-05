@@ -673,7 +673,7 @@ impl<'a> Checker<'a> {
 
     /// `CurrReport.RequestOptionsPage` is AL0161 anywhere in the report except inside its `requestpage` section: in a
     /// report procedure, a report trigger or a data item trigger (must-not-compile 2514, 2580-2584). The bare
-    /// `RequestOptionsPage` is the report's request page (reports/runtime/Y40BareReportRun.al:156). Request
+    /// `RequestOptionsPage` is the report's request page (corpus:"LT Y40 BRR Tests"). Request
     /// page code compiles (corpus:"LT ROP Access Compiles", al-runner #6631).
     fn currreport_request_options_page(
         &mut self,
@@ -908,7 +908,7 @@ impl<'a> Checker<'a> {
             if !plain {
                 return self.ty_of_inferred(sc, target, e);
             }
-            // `Row.Get := 2` (record/ProbePropertyAssignmentForms.al:612, corpus writer Y29): a builtin with a variadic
+            // `Row.Get := 2` (corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms, corpus writer Y29): a builtin with a variadic
             // form takes the value as its argument; its result type is not the target's.
             // A form lowering knows as a setter or an assign call (`E.Add := v`, XmlElement) takes the setter path below.
             let known_form = visible.iter().any(|c| match &c.target {
@@ -1012,7 +1012,7 @@ impl<'a> Checker<'a> {
 
     /// The compile error of the assignment form `X.M := v` of the builtin method `M` (the candidates `visible`), where alc
     /// gives one. alc reads the form as the call `X.M(v)` when exactly one form of `M` takes one argument, and else as
-    /// `X.M()` (record/ProbePropertyAssignmentForms.al:375-377, corpus writer Y29, al-runner issue 6526). Only the shapes
+    /// `X.M()` (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault, corpus writer Y29, al-runner issue 6526). Only the shapes
     /// the must-not-compile corpus pins are judged; a builtin of a form the catalog cannot tell apart (an optional
     /// parameter is a getter and setter pair as often as a real optional argument) is left alone.
     fn al_assign_form(
@@ -1902,7 +1902,7 @@ impl<'a> Checker<'a> {
                 }
                 // `Host.OpenView.Invoke()` is the control called OpenView, not the built-in method:
                 // a member that is itself the receiver of another member can only be a control
-                // (corpus testpage/TestPageActionRunPageMode.al: actions named OpenView and OpenEdit).
+                // (corpus:"ARPM Tests", corpus:"ARPM Precompiled Tests": actions named OpenView and OpenEdit).
                 // `Part.Page` is the page the part shows, also when that page has a control called Page (Base
                 // Application's Purch. Invoice Subform has a group "Page"): real BC compiles
                 // `CurrPage.PurchLines.Page.ForceTotalsCalculation()`; no corpus test names a control Page.

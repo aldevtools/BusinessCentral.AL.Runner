@@ -65,8 +65,8 @@ const INERT_ITEM_PROPERTIES: &[&str] = &[
 ];
 
 /// Compile-time obsolescence notes on a data item, a request page, a query column or a query filter: the element still
-/// runs as one without them (al-runner issue 6652; corpus language/obsolete-pending/XObsoletePending.al:255-311,
-/// :589-612, the tests at :478-566). `Removed` is no value for them (must-not-compile case 0798).
+/// runs as one without them (al-runner issue 6652; corpus:"LT X Obsolete Pending Tests",
+/// corpus:report:"LT X Obs Report Item", the tests at corpus:"LT X Obsolete Pending Tests"). `Removed` is no value for them (must-not-compile case 0798).
 pub(crate) const OBSOLETE_PROPERTIES: &[&str] = &["obsoletestate", "obsoletereason", "obsoletetag"];
 
 /// Sections that only matter to a layout or a request page.
@@ -466,7 +466,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             },
             "transactiontype" => out.transaction_type = Some(value.trim().to_ascii_lowercase()),
             // The culture of the dataset a SaveAs Xml writes and of `Format` in its triggers
-            // (reports/runtime/YReportPropsTests.al:34-148); the run checks which regions are pinned.
+            // (corpus:"LT Y Report Props Tests"); the run checks which regions are pinned.
             "formatregion" => match text_literal(&value) {
                 Some(r) => out.format_region = Some(r),
                 None => out
@@ -572,8 +572,8 @@ const INERT_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "contextsensitivehelppage",
 ];
 
-/// Request page properties of a page with a source table that the runtime handles (corpus:"LT Y Request Page Tests":
-/// 72-390; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
+/// Request page properties of a page with a source table that the runtime handles (
+/// corpus:"LT Y Request Page Tests"; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
 /// MultipleNewLines stay refused: the keys and rows they give are not settled by the corpus.
 const SOURCE_TABLE_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "sourcetableview",
@@ -784,7 +784,7 @@ fn visit(
                 // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
-                // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
+                // corpus:"LT PnH Link Tests"*) and a record item (corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with
                 // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
@@ -857,7 +857,7 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
 }
 
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (reportextension/TestReportExtensionTriggers.al): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -1159,7 +1159,7 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`). The split
+                // `Item.Field` on the item's own table (corpus:table:"BC Blob Row", corpus:report:"BC Xml Blob Columns", corpus:report:"BC Xml Blob CalcFields", corpus:report:"BC Xml Company Picture": `Row.Data`). The split
                 // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
                 // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
                 // name takes main's rule, as an undotted one does (`caption_sources`).

@@ -102,8 +102,8 @@ pub fn runner_function_storage_measured(target: Option<&Target>) -> Option<Resol
 }
 
 /// Whether `target` is a minor the HTTP probe of corpus PR 1424 measured: `HttpHeaders.Contains('')`
-/// (tests/al-language/http/HttpHeaders.al:531, :558, :579) and `HttpContent.WriteFrom(InStream)` after the Content-Type
-/// changed (tests/al-language/http/content/HttpContent.al:717-793). The writer ran it on local 27.5, 28.5 and 29.1 hosts
+/// (corpus:"LT HtT Headers Secret"/EmptySecret) and `HttpContent.WriteFrom(InStream)` after the Content-Type
+/// changed (corpus:"LT HtT Content Stream"/OverwriteTextWithStream). The writer ran it on local 27.5, 28.5 and 29.1 hosts
 /// and corpus CI on 29.0; the PR is merged, not yet pinned (runner PR 7870). Another minor inherits the nearest measured one
 /// ([`measured_on`]); no target is `None`.
 pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>> {

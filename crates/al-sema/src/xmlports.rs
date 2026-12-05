@@ -146,7 +146,7 @@ fn allowed_properties(kind: ir::XmlNodeKind) -> &'static [&'static str] {
             "linktableforceinsert",
         ],
         // `Unbound = true` on a field or text node changes neither the import nor the export of a field or text attribute
-        // (xmlports/shapes-properties/YXmlPortProps.al:682-722); the export of an unbound field element is refused when it runs.
+        // (corpus:"LT Y XmlPort Tests"/Export); the export of an unbound field element is refused when it runs.
         ir::XmlNodeKind::Field => &[
             "xmlname",
             "minoccurs",
@@ -159,7 +159,7 @@ fn allowed_properties(kind: ir::XmlNodeKind) -> &'static [&'static str] {
         ],
         // `occurrence` is checked in `visit`: Required or Optional on a field attribute of a table element.
         // `FieldValidate` on a field attribute: Yes validates, No does not (corpus:"LT P121 XP FieldValAttr Test"/P121_Import).
-        // `Width` on a field attribute: a column of a FixedText port (xmlports/shapes-properties/AyXmlPortAttributeWidth.al:163-260).
+        // `Width` on a field attribute: a column of a FixedText port (corpus:"LT AY Width Tests").
         // On another format it is refused in `layout_ir`.
         ir::XmlNodeKind::FieldAttr => &[
             "xmlname",
@@ -248,7 +248,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 other => out.reasons.push(format!("Format = {other} is not supported")),
             },
             // An XmlPort marked obsolete with Pending still exports as before; the reason and the tag are compile-time notes
-            // (streams/UObsoleteObjects.al:221-240, corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
+            // (corpus:xmlport:"LT U Obsolete XmlPort", corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
             "obsoletestate" if value.trim().eq_ignore_ascii_case("pending") => {}
             // UseRequestPage: Export and Import never open the request page; for Xmlport.Run the property is not pinned (al-vm
             // xmlports/run_request.rs refuses a Run of a port that declares it).
@@ -262,7 +262,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
             }
             // corpus:"LT AF XmlPort Encoding": UTF8 and UTF16 on a Format = Xml port; any other value is refused below.
             "encoding" => out.encoding = Some(value.trim().to_string()),
-            // xmlports/shapes-properties/YXmlPortProps.al:52, 563: true writes the schema inside the root (the export refuses shapes it does not pin).
+            // corpus:"LT Y XmlPort Tests"/Export: true writes the schema inside the root (the export refuses shapes it does not pin).
             "inlineschema" => match value.trim().to_ascii_lowercase().as_str() {
                 "true" => out.inline_schema = true,
                 "false" => {}
@@ -270,7 +270,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property inlineschema = {other} is not pinned")),
             },
-            // xmlports/shapes-properties/YXmlPortProps.al:582 (UseLax_Import_AcceptsUnknownElements): the import skips an element of
+            // corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements (UseLax_Import_AcceptsUnknownElements): the import skips an element of
             // another namespace at the end of a sequence; the run checks the shapes it pins.
             "uselax" => match value.trim().to_ascii_lowercase().as_str() {
                 "true" => out.use_lax = true,
@@ -279,7 +279,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property uselax = {other} is not pinned")),
             },
-            // YXmlPortProps.al:607 (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
+            // corpus:"LT Y XmlPort Tests"/Export, corpus:"LT Y XmlPort Tests"/XmlVersionNo_Export_Declaration (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
             // the import reads a declaration as it always does (`1.1` is refused by the reader on a V11 port as on any other).
             "xmlversionno" => match value.trim().to_ascii_lowercase().as_str() {
                 "v10" => {}
@@ -288,10 +288,10 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property xmlversionno = {other} is not pinned")),
             },
-            // YXmlPortProps.al:628 (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
+            // corpus:"LT Y XmlPort Tests"/Export, corpus:"LT Y XmlPort Tests"/FileName_Export_Output (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
             // would use it, which the runtime does not implement.
             "filename" => {}
-            // YXmlPortProps.al:641: grant permissions the runtime does not enforce; an export runs as without them. The values
+            // corpus:"LT Y XmlPort Tests"/Export, corpus:"LT Y XmlPort Tests"/FileName_Export_Output: grant permissions the runtime does not enforce; an export runs as without them. The values
             // read back through the XmlPort Metadata row (platform/objects.rs).
             "inherentpermissions" | "inherententitlements" => {}
             // corpus:xmlport:"LT Y XP Attr": one `prefix = 'uri'` pair; several in declaration order
@@ -344,7 +344,8 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property formatevaluate = {other} is not pinned")),
             },
-            // xmlports/import/BjXmlPortDefaultValidation.al:255-334: true and left out validate the
+            // corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_True, corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_False,
+            // corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_Unset: true and left out validate the
             // same; false validates only FieldValidate = Yes. Pinned for Format = Xml; the import refuses another format where
             // validation would be seen (al-vm xmlports.rs).
             "defaultfieldsvalidation" => match bool_prop(&value) {
@@ -388,14 +389,14 @@ pub fn layout(obj: &ast::Object) -> Layout {
     }
     // A DefaultNamespace that UseDefaultNamespace does not use changes nothing: an export writes no `xmlns` for it and an import
     // does not find a root in a namespace, one without is imported, with Namespaces, UseLax, PreserveWhiteSpace, InlineSchema and
-    // XmlVersionNo = V11 alike (xmlports/import/XpTNamespaces.al:Import_DefaultNs*, xmlport 73418;
+    // XmlVersionNo = V11 alike (corpus:"LT XpT Namespaces"*, xmlport 73418;
     // corpus:"LT P121 XP DefNsFalse Test"/P121_ExportImport; corpus:"LT Y83 Namespace Tests"/Ns_DnOnly,
     // Ns_DnFalseUtf8, Ns_DnNsprefix, Ns_DnLax, Ns_DnPws, Ns_DnInline, Ns_DnV11, needs the corpus bump). Without DefaultNamespace it
     // is inert.
     // An Xml export with PreserveWhiteSpace writes the same as without it, with Encoding = UTF8 or the default UTF16, white space
     // of a text element and a field element, a line end inside one included, with and without DefaultNamespace +
-    // UseDefaultNamespace (streams/Np4XmlPort.al:264 NP4_XmlPort_PreserveWhiteSpace_WithNamespace, :300
-    // _DefaultWhiteSpace_WithNamespace, :320 _PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
+    // UseDefaultNamespace (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_WithNamespace
+    // _DefaultWhiteSpace_WithNamespace, corpus:"LT Y83 Namespace Tests"/Ns_UdnPrefix _PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
     // Ns_PwsUdnDn for UTF16, needs the corpus bump).
     let utf8 = out.encoding.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("utf8"));
     // On a VariableText port it changes nothing for an export and for a quoted value of an import (corpus:"LT Y83 Namespace Tests"/Ns_PwsVt, needs
@@ -426,7 +427,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         // Without DefaultNamespace the port uses BC's own namespace `urn:microsoft-dynamics-nav/xmlports/x<id>` for every element
         // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
         // element and field elements, no Namespaces; also the export of corpus:"LT DG XmlPort Leads"/Item108_NamespaceRules) and
-        // xmlports/shapes-properties/SgXmlPortOccurs.al:469-531 SG_DefaultNs_* (xmlport 89364: Encoding = UTF8, a field attribute
+        // corpus:"LT SG XP Occurs Tests" SG_DefaultNs_* (xmlport 89364: Encoding = UTF8, a field attribute
         // in no namespace). Text attributes, prefixes, Namespaces, UseLax, InlineSchema, XmlVersionNo = V11, PreserveWhiteSpace and
         // the text formats are not pinned with it.
         bc_namespace = true;
@@ -443,10 +444,10 @@ pub fn layout(obj: &ast::Object) -> Layout {
     for top in obj.sections() {
         match top.name().to_ascii_lowercase().as_str() {
             "schema" => visit(&top, None, &mut out),
-            // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422), :312-327: a `requestpage { }` with
+            // corpus:"LT AG XP Import" (xmlport 78422), corpus:"LT AG XP Import"/TableElement_SourceTableView_Export, corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport: a `requestpage { }` with
             // nothing in it changes nothing for Import and Export. The same holds with empty `layout` and `actions`
-            // sections inside it, both or one alone (xmlports 87564-87566 at :835-912, imported and exported at
-            // :476-512; the DemoTool's xmlport 101899 has this shape).
+            // sections inside it, both or one alone (xmlports 87564-87566 at corpus:xmlport:"LT QX XP RP Layout Actions", corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", imported and exported at
+            // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport; the DemoTool's xmlport 101899 has this shape).
             // corpus:xmlport:"LT RD XP Linked Sorting" (xmlport 87744): a Caption, with empty layout and actions,
             // changes nothing either (static and instance Import and Export).
             "requestpage"
@@ -667,7 +668,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
                 // runs under former assumption `xmlport-view-filter-unlinked` (pinned on corpus master since bump 1030) (al-vm xmlports.rs `xp_apply_source_views`).
             } else if kind == K::Table && matches!(pn.as_str(), "unbound" | "width") && out.format == ir::XmlFormat::Xml
             {
-                // Neither changes an Xml port's export or import of a table element (xmlports/shapes-properties/YXmlPortProps.al:390
+                // Neither changes an Xml port's export or import of a table element (corpus:"LT Y XmlPort Tests"/Export
                 // BdUnbound_TableElement_ExportAndImport).
             } else if !allowed_properties(kind).contains(&pn.as_str()) {
                 // Refused when the port runs, not when it is declared: Base App's xmlport 1 sets
@@ -687,7 +688,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
             } else if pn == "xmlname" {
                 xml_name = crate::scan::unquote_xmlport(&p.value_text());
             } else if pn == "texttype" {
-                // xmlports/shapes-properties/XmlPortBigText.al:178-266: BigText on a text element without children, on export
+                // corpus:"LT XmlPort BigText"/Export_BigText_LongValue_Length, corpus:"LT XmlPort BigText"/Import_BigText_ShortAndEmpty, corpus:"LT XmlPort BigText"/Import_BigText_LongValues_Length, corpus:"LT XmlPort BigText"/RoundTrip_BigText_LongValue: BigText on a text element without children, on export
                 // and import. Text is the default. A BigText element with children, or another value, is not pinned.
                 // On a text attribute: BigText, of a table element (corpus:xmlport:"LT U XmlPort",
                 // corpus:"LT U Property Tests"/XmlPort_Import_Occurrence_Validation_TextType import, corpus:"LT U Property Tests"/XmlPort_Export_OptionalAttributes export); Text and BigText on a text attribute of the root text element
@@ -711,13 +712,13 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
                 }
             } else if pn == "occurrence" {
                 // Pinned for a text attribute of the root, of a container text element and of a table element below it
-                // (xmlports/shapes-properties/QrXpContainerOccurs.al:441-560, QS_TextAttr_*; earlier on a table
+                // (corpus:"LT QR XP Container Tests"/Import, QS_TextAttr_*; earlier on a table
                 // element below the root: corpus:"LT U Property Tests"/XmlPort_Import_MissingAndInvalid). Below a field element of a table element: below.
                 // On a field attribute it is pinned for one of a table element, on import (metadata/platform-tables/
-                // AgXmlPortImport.al:27-53, :248 FieldAttribute_Occurrence_RequiredAndOptional_Import).
+                // corpus:"LT AG XP Import"/FieldAttribute_Occurrence_RequiredAndOptional_Import).
                 let value = p.value_text().trim().to_ascii_lowercase();
                 // A field attribute of a text element directly below a table element: xmlports/shapes-properties/
-                // SgXmlPortOccurs.al:78-175 SG_AttrBelowText_* (xmlport 89361), export and import.
+                // corpus:"LT SG XP Occurs Tests" SG_AttrBelowText_* (xmlport 89361), export and import.
                 // A field attribute and a text attribute of a field element of a table element: import and export
                 // (corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Import, corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Export Q6_FieldElement_Attributes_*, corpus master 0d01b0cc).
                 let below_table_field = |i: usize| {
@@ -747,7 +748,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
             }
         }
         // A field element may hold a field attribute, a text attribute, a text element and a field element, each without nodes of
-        // its own (xmlports/shapes-properties/AfXmlPortAttrChildren.al:36-41, 71-75, 107-109). Other nodes below it are not pinned.
+        // its own (corpus:"LT AF XmlPort Attr Children"). Other nodes below it are not pinned.
         if kind == K::Field {
             for c in s.sections() {
                 let ck = c.name().to_ascii_lowercase();
@@ -798,7 +799,7 @@ impl Layout {
 
     /// The table node named `name` that precedes node `i` under the same parent, when no table element named `name` is above it:
     /// `Root > Hdr, Line` with `LinkTable = Hdr` on `Line`, in Xml, VariableText and FixedText, with a table element between the two
-    /// and with the pair below another table element (xmlports/shapes-properties/R6924eLinkSibling.al: the xmlports 95355 (VT),
+    /// and with the pair below another table element (corpus:"LT R6924e Link Sibling Tests", corpus:"LT R6924e Link Text Tests": the xmlports 95355 (VT),
     /// 95356 (FT), 95357 (a table element between), 95358 (below another table element), 95359 (two pairs); BC 29 is measured with
     /// them). Any other node a LinkTable could name, a text element between the two for one, stays refused.
     fn link_sibling_named(&self, i: usize, name: &str) -> Option<usize> {
@@ -866,9 +867,9 @@ fn table_object(cx: &Context, name: &str) -> Option<usize> {
 /// - a leaf text element: MinOccurs Zero or Once, MaxOccurs Once or Unbounded (corpus:"W7 XmlPort Probes"/Occurrence_TextElements_MissingAndOptional, corpus:"W7 XmlPort Probes"/Occurrence_TextElements_RepeatedAndMisplaced,
 ///   corpus:"LT PnC XmlPort Triggers"/Occurrence_Import_Counts);
 /// - a container text element below the root: MinOccurs Zero or Once, MaxOccurs Once; the root: MaxOccurs Once
-///   (xmlports/shapes-properties/QrXpContainerOccurs.al:67-122, QR_Export_*, QR_Import_*);
+///   (corpus:"LT QR XP Container Tests", QR_Export_*, QR_Import_*);
 /// - a table element below a text element: MinOccurs Zero, MaxOccurs Unbounded; a field element: MaxOccurs Once (the same file,
-///   :78-88, :97-99).
+///   corpus:table:"LT QR XP Blob", corpus:xmlport:"LT QR XP Containers").
 fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
     use ir::XmlNodeKind as K;
     let raw = &layout.nodes[i];
@@ -895,7 +896,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
         // Below a table element (a nested table element) MinOccurs = Zero is pinned on export, and on import below a parent that
         // saves (AutoSave not false), with AutoReplace = true (corpus:xmlport:"LT XT Export", corpus:xmlport:"LT XT Import", tests
         // corpus:"LT XmlPort Trigger Flow"/ExportText, corpus:"LT XmlPort Trigger Flow"/ImportText, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_NewRows, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_ExistingRows) or without AutoReplace and AutoUpdate, on two and three levels (RcXmlPortNestedImport.al, tests
-        // XmlPortTriggerFlow.al:452-566). Below a parent with AutoUpdate on import, and MaxOccurs, are not pinned.
+        // corpus:xmlport:"LT XT Export", corpus:xmlport:"LT XT Import", corpus:"LT XmlPort Trigger Flow"). Below a parent with AutoUpdate on import, and MaxOccurs, are not pinned.
         K::Table if raw.parent.is_some_and(|p| layout.nodes[p].kind == K::Table) => {
             let p = raw.parent.expect("checked above");
             let flag = |name: &str| layout.property(p, name).and_then(|v| bool_prop(&v));
@@ -928,7 +929,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 }
                 (Some("zero"), Some("once")) => Some((&["zero"][..], &["once"][..])),
                 // MinOccurs = Once with MaxOccurs = Once: the first row of each pass, and a pass without rows writes the record as
-                // it stands (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, :381 _TwoRows, corpus
+                // it stands (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows _TwoRows, corpus
                 // master; export only, the VM refuses the import as for the other unlinked pairs).
                 (Some("once"), Some("once")) => Some((&["once"][..], &["once"][..])),
                 _ => None,
@@ -968,7 +969,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 (&[], &[])
             }
         }
-        // MaxOccurs = Once on a table element that is not below another one: xmlports/shapes-properties/SgXmlPortOccurs.al:229-445
+        // MaxOccurs = Once on a table element that is not below another one: corpus:"LT SG XP Occurs Tests"
         // (SG_OnceTemp_*: below the root and below a container text element, temporary, MinOccurs = Zero; SG_OnceReal_*: a real
         // table with the default MinOccurs), export and import.
         // An explicit MinOccurs = Once on such a table element is the default: export writes the record as it stands when there
@@ -1180,8 +1181,8 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     ));
                 }
                 // UseTemporary with AutoSave = false: the triggers run as for a saved row and see the imported values, the temporary
-                // table holds only what a trigger inserts, the database is unchanged (xmlports/shapes-properties/AjRunAndXmlPort.al:519-600,
-                // QS_*_AutoSaveFalse*, and :447 XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
+                // table holds only what a trigger inserts, the database is unchanged (corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import,
+                // QS_*_AutoSaveFalse*, and corpus:xmlport:"LT QS Xp Xml Temp Manual" XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
                 // root, Xml and VariableText, without AutoUpdate or AutoReplace.
                 let below_root = raw
                     .parent
@@ -1401,10 +1402,10 @@ mod tests {
         );
     }
 
-    // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
-    // :312-327): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
-    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at :835-912,
-    // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at :476). One with content never opens for Export and Import
+    // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
+    // corpus:"LT AG XP Import"/TableElement_SourceTableView_Export, corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
+    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at corpus:xmlport:"LT QX XP RP Layout Actions", corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only",
+    // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport). One with content never opens for Export and Import
     // either (corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Static, corpus:"LT Y40 XRP Tests"/TryImport, corpus:"LT Y40 XRP Tests"/Y40_Import_FromCode, corpus master ac3499d6): it only marks
     // the port as having a request page, which a Run with the request window opens.
     #[test]
@@ -1733,8 +1734,10 @@ mod tests {
         }
     }
 
-    // XmlPortTriggerFlow.al:74959-74960 (tests :293-399): a nested table element with MinOccurs = Zero runs on export, and on
-    // import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests XmlPortTriggerFlow.al:452-566): also below
+    // corpus:xmlport:"LT XT Export", corpus:xmlport:"LT XT Import" (tests
+    // corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables,
+    // corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_NewRows, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_ExistingRows): a nested table element with MinOccurs = Zero runs
+    // on export, and on import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests corpus:"LT XmlPort Trigger Flow"): also below
     // a parent without AutoReplace and AutoUpdate, on two and three levels. Below a parent with AutoUpdate or AutoSave = false
     // on import, and any MaxOccurs, stay refused.
     #[test]
@@ -2057,7 +2060,7 @@ xmlport 50010 X
             "tableelement(H; Parent) { fieldattribute(HNo; H.No) { } }\n            textelement(Gap) { }\n            tableelement(L; Child) { LinkTable = H; LinkFields = ParentNo = FIELD(No); fieldattribute(LId; L.No) { } }",
         );
         assert!(reasons_of(gap).contains("LinkTable H is not a table element above it"));
-        // A table element between the two is pinned (R6924eLinkSibling.al xmlport 95357), and so is the pair below another table
+        // A table element between the two is pinned (corpus:"LT R6924e Link Sibling Tests", corpus:"LT R6924e Link Text Tests" xmlport 95357), and so is the pair below another table
         // element (xmlport 95358) and in the text formats (xmlports 95355, 95356).
         let between = sibling(
             "tableelement(H; Parent) { fieldattribute(HNo; H.No) { } }\n            tableelement(B; Parent) { fieldattribute(BNo; B.No) { } }\n            tableelement(L; Child) { LinkTable = H; LinkFields = ParentNo = FIELD(No); fieldattribute(LId; L.No) { } }",

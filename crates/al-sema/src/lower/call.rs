@@ -206,7 +206,7 @@ impl Lowerer<'_> {
     /// (with or without parentheses) of a report is pinned, in OnInitReport, OnPreReport, OnPostReport, OnPreDataItem,
     /// OnAfterGetRecord, OnPostDataItem and the request page's OnOpenPage: it reads what the `CurrReport.` form reads there
     /// (corpus:report:"RPT UseRp Read A"/OnInitReport, corpus:report:"RPT UseRp Read A"/OnPreReport, corpus:report:"RPT UseRp Read A"/OnPostReport, corpus:report:"RPT UseRp Read A"/Three, the `Three(..)` logs of corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_Run, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageCancel, corpus:"RPT UseRp Read Tests"/UseRp_Read_ExecuteEmptyParameters, corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableDefault_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_StaticRunTrue, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/OkHandlerA, corpus:"RPT UseRp Read Tests"/CancelHandlerA; corpus
-    /// reports/bare-report-member/Y36BareReportMember.al:220-282, the bare form in a procedure OnPreReport calls;
+    /// corpus:"LT Y36 BRM Tests", the bare form in a procedure OnPreReport calls;
     /// al-runner issues 7413, 7414). `getter`: the call has no argument.
     fn bare_report_receiver(&self, node: &SyntaxNode, name: &str, getter: bool) -> L<Option<Box<ir::Arg>>> {
         let routine = node
@@ -498,8 +498,8 @@ impl Lowerer<'_> {
                             return Ok(ir::Expr::Refused(format!("call `{}`: {why}", node.text())));
                         }
                         // A `var` Text or Code parameter handed on to another `var` parameter keeps the declared length of the
-                        // first caller's variable or field (text/text-methods/MaxStrLen.Codeunit.al:146-170,
-                        // PYC_MaxStrLen_VarParameterHops; to an event's subscribers too, :172-201): the routine takes the
+                        // first caller's variable or field (corpus:"LT TxB MaxStrLen"/PYC_MaxStrLen_VarParameterHops,
+                        // PYC_MaxStrLen_VarParameterHops; to an event's subscribers too, corpus:"LT TxB MaxStrLen"/MaxOfVarCode30): the routine takes the
                         // lengths from its caller to hand them on.
                         if matches!(p.ty, Ty::Text(_) | Ty::Code(_))
                             && let ir::Arg::Ref(ir::Place::Local(j)) = &arg
@@ -527,7 +527,7 @@ impl Lowerer<'_> {
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of
                         // another table the ObjectDefinitionChanged error, where an assignment raises NotSupportedOperation
-                        // (streams/ArRecordProbes.al:410-436 SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
+                        // (corpus:"LT AR Record Probes"/SG_VariantRecordRef_OtherTable_AssignAndParameter `param`;
                         // al-vm `record_ref_into_record_param`). A Record is a Record of any table there as before. For a
                         // TryFunction callee the conversion stays at the call: whether it runs inside the try is not pinned.
                         if !try_call && matches!(p.ty, Ty::Record { .. }) && matches!(self.ty_ref(a), Ty::Variant) {
@@ -591,7 +591,7 @@ impl Lowerer<'_> {
             Some(Res::Builtin(id)) if id.starts_with("Text.MaxStrLen#") => {
                 let arg = args.first().ok_or("MaxStrLen without an argument")?;
                 // A `var` Text or Code parameter reports the declared length of the caller's variable or field, which the
-                // call hands to the frame (text/text-methods/MaxStrLen.Codeunit.al:91-151, LT_BU_MaxStrLen_TextParameters:
+                // call hands to the frame (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters, LT_BU_MaxStrLen_TextParameters:
                 // `var text with field text100 = 100`, `var text30 with field text100 = 100`, `var code30 with code20 = 20`).
                 if arg.kind() == SyntaxKind::NameRef
                     && matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_))
@@ -664,7 +664,7 @@ impl Lowerer<'_> {
             }
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
             // action's trigger, which a test that only opens an Item Card never invokes. What the call writes is not pinned (the
-            // corpus skips it: streams/media/P102Media.al line 5).
+            // corpus skips it: corpus:"LT P102 Media" line 5).
             // `MediaSet.ExportFile` runs in the company build only (al-builtins media.rs `set_export_file`).
             Some(Res::Builtin(id)) if id == "Media.ExportFile#1" => Ok(ir::Expr::Refused(format!(
                 "builtin {id}: what a media export writes to the server's file system is not pinned (docs/probes-needed.md)"
@@ -816,7 +816,7 @@ impl Lowerer<'_> {
                     })),
                     // `this.Run()` in a codeunit runs the codeunit's own instance: its globals see the run, an error is
                     // returned when the result is used, and the record form hands the record to OnRun
-                    // (xmlports/shapes-properties/AjRunAndXmlPort.al:6-140, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
+                    // (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
                     // does the same (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the QZ_BareRun* tests).
                     None if sig.instance
                         && id == "Codeunit.Run#1"
@@ -848,8 +848,8 @@ impl Lowerer<'_> {
                     // on a report variable never run and from a report extension; the checker resolves only the pinned names,
                     // `check::calls::BARE_REPORT_MEMBERS`). In a trigger only the read `UseRequestPage` is pinned (`bare_report_receiver`). The bare `RunModal()` and
                     // `Run()` run the report's own instance: the triggers run once, the globals they set read back through the
-                    // variable, a second call raises ObjectHasAlreadyBeenRun (corpus:"LT Y40 BRR Tests":
-                    // 214-377, corpus master ac3499d6). From a report extension they are not pinned.
+                    // variable, a second call raises ObjectHasAlreadyBeenRun
+                    // (corpus:"LT Y40 BRR Tests"). From a report extension they are not pinned.
                     None if sig.instance
                         && sig.receiver == "Report"
                         && callee.kind() == SyntaxKind::NameRef
@@ -1129,8 +1129,8 @@ impl Lowerer<'_> {
     /// A Char argument for a by-value number parameter of a procedure called on a variable of another object (`receiver`
     /// is its kind). A Char variable handed to an Integer parameter of a report procedure fails with 'Unable to convert from
     /// System.Char to System.Int32.' (code Conversion), with and without a report extension that adds an overload, measured on
-    /// Windows too (reports/runtime/BvReportCharArg.al:72-116); a local procedure converts it (:160-170, the
-    /// runtime's usual conversion). The same call on another codeunit was measured on the Linux tiers only (:140-158), so it
+    /// Windows too (corpus:"LT BV Report Char Arg"); a local procedure converts it (corpus:"LT BV Report Char Arg"/PYC_Step, corpus:"LT BV Report Char Arg"/PYC_CuBig, the
+    /// runtime's usual conversion). The same call on another codeunit was measured on the Linux tiers only (corpus:"LT BV Report Char Arg"/OtherCodeunit_CharVariableToInteger, corpus:"LT BV Report Char Arg"/LocalProcedure_CharVariableToInteger_Control), so it
     /// is refused until the Windows check; other receivers, other number types and other Char expressions are not pinned and
     /// are refused. `None`: not such an argument.
     /// Enum metadata calls (`"Name".Names()`, `Var.Ordinals()`, `"Name".FromInteger(n)`) receive the enum itself: its object
@@ -1242,10 +1242,10 @@ impl Lowerer<'_> {
 
     /// `IsNull` or `Clear` of one argument that `call` lowers apart, or `None`.
     /// - `IsNull` of a `[RunOnClient]` DotNet variable: the variable can never be assigned (its constructor and `Create`
-    ///   raise), so it is null (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:171-176, :211-223 `ok Yes`; the second pin is
+    ///   raise), so it is null (corpus:"LT BG RunOnClient"/TyTryIsNullUnassigned, corpus:"LT BG RunOnClient"/TY_RunOnClient_Local_IsNullUnassigned `ok Yes`; the second pin is
     ///   on corpus master from PR 790).
     /// - `Clear` of a `[RunOnClient]` variable: it stays null (corpus master 92fdde19,
-    ///   onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:454-480 Y16_RunOnClient_ClearAndVariant `cleared isnull=Yes`).
+    ///   corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant `cleared isnull=Yes`).
     fn is_null_or_clear(&self, id: &str, args: &[SyntaxNode]) -> L<Option<ir::Expr>> {
         let [a] = args else {
             return Ok(None);
@@ -1271,7 +1271,7 @@ impl Lowerer<'_> {
     /// How the text argument `a` of `Error` or `FieldError` is written, as far as the corpus tells the forms apart for
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
-    /// corpus:"LT LET TextConst", FieldErrorTextConst.al:28); a Text or Code variable of the routine, a
+    /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"/Forms); a Text or Code variable of the routine, a
     /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
     /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
@@ -1292,7 +1292,7 @@ impl Lowerer<'_> {
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.
-    /// Only a Label or TextConst of the object is pinned (FieldErrorTextConst.al:28); a local one stays refused.
+    /// Only a Label or TextConst of the object is pinned (corpus:"LT FETC FieldError Const"); a local one stays refused.
     fn field_error_variant_id(&self, id: &str, args: &[SyntaxNode]) -> String {
         use al_builtins::native::ErrorTextForm;
         let local_label = args

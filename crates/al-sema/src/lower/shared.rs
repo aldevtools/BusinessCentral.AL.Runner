@@ -556,8 +556,8 @@ pub(crate) fn lower_object<'a>(
         let label = v.type_ref().as_ref().and_then(label_text);
         let refusal = v.type_ref().as_ref().and_then(textconst_refusal);
         let attrs = var_attribute_names(&v);
-        // A global record of a codeunit keeps its declared SecurityFiltering value (corpus:"LT AC Attributes":
-        // 427-480), and so does one of a table, a page and a report, also through ClearAll after a SecurityFiltering(x) call
+        // A global record of a codeunit keeps its declared SecurityFiltering value (
+        // corpus:"LT AC Attributes", corpus:"LT PX SecFilter Holder"), and so does one of a table, a page and a report, also through ClearAll after a SecurityFiltering(x) call
         // (corpus:"LT SF Flow"/SF_ObjectGlobals). A global of any other object is not pinned.
         let declared = declared_security_filtering(&v, &attrs, || {
             matches!(
@@ -934,7 +934,7 @@ pub(crate) const EXTENSION_PAGE_TRIGGERS: &[&str] = &[
     // OnQueryClosePage_PageAndExtension_BothRun_AndBothMustAgreeToClose).
     "onqueryclosepage",
     // The test client has no delete operation, and a page action's `Rec.Delete(true)` runs neither the page's nor the
-    // extension's trigger (pages/extensions/PageExtOnDeleteRecord.al:108-193, all four result
+    // extension's trigger (corpus:"LT PXD Ext OnDeleteRecord", all four result
     // combinations). A client delete is not available, so the trigger never runs here.
     "ondeleterecord",
     // All of them run, the page's first, and an extension's false answer vetoes the insert or the modify (pageext/
@@ -1358,7 +1358,7 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
         .collect()
 }
 
-/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
+/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of corpus:"LT VaT TextConst" among them; the empty text of never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
     t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
 }

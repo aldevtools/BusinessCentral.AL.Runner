@@ -2,8 +2,8 @@
 //! issue 7445). What converts is pinned:
 //! - an enum to an enum of another type only when the TARGET states `AssignmentCompatibility = true` (must-not-compile
 //!   0074-enum-to-enum-target-without-assignment-compatibility.al:1, 0406-arg-other-enum-plain.al:1;
-//!   types/enum-option/PnE13EnumConv.al:81-111 `TakeDst(S)`);
-//! - an Integer to an enum (PnE13EnumConv.al:70-73 `TakeDst(I)`), and an Integer, BigInteger or Option to an enum and an
+//!   corpus:"LT PnE Enum Convert"/TakeDst `TakeDst(S)`);
+//! - an Integer to an enum (corpus:"LT PnE Enum Convert"/TakeDst `TakeDst(I)`), and an Integer, BigInteger or Option to an enum and an
 //!   enum to them by value (compile matrix, `check/conv.rs` `conv_accepts`);
 //! - by `var`, only the same enum, or an Option for an enum and back (compile matrix arg_var, `conv_argument`).
 //!

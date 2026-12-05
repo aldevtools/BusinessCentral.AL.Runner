@@ -303,7 +303,7 @@ impl Lowerer<'_> {
             // An internal procedure of a page extension in another app with the name and parameter types of a public or
             // protected procedure of the page: the page's own code and a Page variable's call from another object run the
             // page's procedure, the extension's own code runs the extension's (corpus:"LT WD PageExt Internal Twin" with
-            // xapp-a WdXaTwin.al and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
+            // xapp-a corpus:table:"LT WD XA Entry", corpus:"LT WD XA Log", corpus:page:"LT WD XA Apply" and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
             // protected-twin`, `base public`; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6294). Only the call
             // that resolves that way is pinned (a Page variable call from an app other than the extension's); the other
             // combinations stay refused. The outside call the corpus pins comes from one third app (the corpus test app);
@@ -734,7 +734,7 @@ impl Lowerer<'_> {
             SyntaxKind::Decimal => ir::Const::Decimal(text.to_string()),
             SyntaxKind::StringLit => {
                 let value = al_syntax::ast::string_lit_text(text);
-                // A `@'...'` of more characters is a Text (language/PLiteralExpressions.al:152-173); one of one character or
+                // A `@'...'` of more characters is a Text (corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText); one of one character or
                 // none is typed as its plain counterpart only by the probe.
                 if al_syntax::ast::is_verbatim_lit(text) && value.chars().count() <= 1 {
                     self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
@@ -967,7 +967,7 @@ impl Lowerer<'_> {
                     // corpus:"LT Binary Operators"/P195_Binary_InOperatorOverTypes). Another literal on the left of a
                     // range is not pinned.
                     // A BigInteger on the left of a set of Integers converts to an Integer, so one beyond the Integer range raises
-                    // the conversion error (types/operators-expressions/P79BigOption.al:401, 511-529 Compare_InSet,
+                    // the conversion error (corpus:"LT P79 Big Option Compare"/Compare_InSet,
                     // `Big in [0, 1, 2]`). A set with other elements is compared as it is.
                     if matches!(self.ty_of(&kids[0]), Ty::BigInteger)
                         && set.children().count() > 0
@@ -1202,7 +1202,7 @@ impl Lowerer<'_> {
                         && kids[0].kind() == NameRef
                         && kids[0].text_string().trim().eq_ignore_ascii_case("this") =>
                 {
-                    // `this.Id` (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+                    // `this.Id` (corpus:query:"PR Query Bare Column"/PeekThis).
                     let layout = self.checked.queries[query].as_ref().ok_or("query layout")?;
                     if layout.query.columns[column].filter_element {
                         return Err("reading a filter element of a query (not pinned)".into());
@@ -1263,8 +1263,8 @@ impl Lowerer<'_> {
                     let base = self.base_object().map_or(self.oi, |(b, ..)| b);
                     self.label_read(text, true, base)
                 }
-                // `CurrPage.<protected var>` read in a page extension: the base page's variable (pages/extensions/UpPageExt.al:62
-                // with :143-152, corpus PR 808 at branch commit 910da83e; al-runner issue 6219). Runs on the assumption
+                // `CurrPage.<protected var>` read in a page extension: the base page's variable (corpus:"LT UP Page Ext Tests"
+                // with corpus:"LT UP Page Ext Tests"/UP_PageExt_ReadsProtectedVarThroughCurrPage, corpus PR 808 at branch commit 910da83e; al-runner issue 6219). Runs on the assumption
                 // `pageext-currpage-protected-var` until PR 808 is in the pinned corpus.
                 // `Other.<protected var>` read in a table extension (al-runner issue 6984; see `rec_global_place`).
                 Some(Res::RecGlobal { object, name }) => Ok(ir::Expr::Load(self.rec_global_place(n, object, &name)?)),

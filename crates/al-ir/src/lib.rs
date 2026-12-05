@@ -1188,7 +1188,7 @@ pub struct XmlPort {
     #[serde(default)]
     pub format_evaluate_declared: bool,
     /// `DefaultFieldsValidation = false`: an import validates only the field elements that say `FieldValidate = Yes`
-    /// (xmlports/import/BjXmlPortDefaultValidation.al:274-283).
+    /// (corpus:"LT BJ Xv Tests").
     #[serde(default)]
     pub no_default_fields_validation: bool,
     /// `PreserveWhiteSpace = true`: an Xml import keeps the white space around the value of a Text field element.
@@ -1264,13 +1264,13 @@ pub struct XmlNode {
     #[serde(default)]
     pub auto_calc: Option<bool>,
     /// `Unbound = true` on a field element or a leaf text element: a field element imports as without it, its export is not
-    /// pinned (YXmlPortProps.al:712, BC's export of such a port does not end). A text element imports as without it in an Xml
+    /// pinned (corpus:"LT Y XmlPort Tests"/Export, BC's export of such a port does not end). A text element imports as without it in an Xml
     /// port and takes every further column on a VariableText import (corpus:"LT Y60 UT Tests"); its export does not end either.
     #[serde(default)]
     pub unbound: bool,
     /// `Occurrence` of a text or field attribute as declared: `Some(true)` Required, `Some(false)` Optional, `None` not declared
-    /// (xmlports/shapes-properties/QrXpContainerOccurs.al:441, the QS_TextAttr_* tests; for a field attribute
-    /// metadata/platform-tables/AgXmlPortImport.al:248).
+    /// (corpus:"LT QR XP Container Tests", the QS_TextAttr_* tests; for a field attribute
+    /// corpus:"LT AG XP Import").
     #[serde(default)]
     pub required: Option<bool>,
     /// `FieldValidate` of a field element as declared (`None`: not declared, the port's `DefaultFieldsValidation` decides).
@@ -1619,7 +1619,7 @@ pub struct Control {
     /// (corpus:"LT SC Control Field Arr Tests").
     #[serde(default)]
     pub expr_source: Option<(String, bool)>,
-    /// Set when `expr_source` comes from one of the expression shapes of pages/controls/PageControlFieldExpressionShapes.al
+    /// Set when `expr_source` comes from one of the expression shapes of corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames
     /// (al-runner issue 7442). BC lists a page's rows in ControlId order, an id the compiler derives, and the order of these rows
     /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, :323-332): a read in key order that chooses
     /// between two controls of a page leaves the columns that tell this row apart unknown.

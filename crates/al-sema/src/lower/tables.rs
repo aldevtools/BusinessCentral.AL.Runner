@@ -292,8 +292,8 @@ impl Lowerer<'_> {
                         // error of that type (al-runner issue 7459; corpus:table:"REC WhEmpty Response",
                         // corpus:"REC WhEmpty Tests"/WhereDate_EmptyQuotesFilter_RecordValidate, corpus:"REC WhEmpty Tests", corpus:"REC WhEmpty Tests"/WhereOpt_EmptyQuotesFilter_FieldRefValidate). `filter('<>''')` raises InvalidFilterExpression on BC and every other
                         // content is not measured, so both stay refused (al-runner issue 6924;
-                        // record/table-relation/TableRelationQuotes.al:1188-1189 conditional arm, :1203-1204 extension and
-                        // own field, :1225 `''`, :1221 `<>'''`; objects corpus:table:"LT TRX Src").
+                        // corpus:"LT Table Relation Quotes"/TRX_ConditionalArm_ExtFieldNotEmptyQuoted conditional arm, corpus:"LT Table Relation Quotes"/TRX_Plain_ExtAndOwnFieldNotEmptyQuoted extension and
+                        // own field, corpus:"LT Table Relation Quotes"/TRX_Plain_ExtFieldOtherForms `''` `<>'''`; objects corpus:table:"LT TRX Src").
                         // `=''` is built only on the types corpus:table:"REC WhEmpty Response" pins it for; on any other type
                         // (Enum, an Option with a blank first member, RecordId, ...) it stays refused.
                         crate::relation::ParsedWhere::QuotedFilter { related, text }
@@ -328,10 +328,10 @@ impl Lowerer<'_> {
             };
             // A filter text with an AL-quoted identifier read as a filter text. Pinned for an Enum or Option field of the
             // related table when the text is members joined by `|`, a quoted one alone, or `<>` and a quoted one
-            // (record/table-relation/TableRelationQuotes.al:41-46, :126-207; misc/lt-probes-needed-6/
+            // (corpus:"LT Table Relation Quotes"; misc/lt-probes-needed-6/
             // corpus:table:"LT PnF Rel Source"; corpus:table:"LT P100 Rel Op",
             // corpus:table:"LT P100 Rel En", corpus:table:"LT BN3 Rel En2"), and the ranges and `&` forms of `quoted_relation_text_pinned`
-            // (TableRelationQuotes.al:279-397). Any other form stays under the assumption.
+            // (corpus:"LT Table Relation Quotes"). Any other form stays under the assumption.
             let quoted = a.wheres.iter().flatten().any(|w| {
                 matches!(w, crate::relation::ParsedWhere::Value { related, text, .. }
                     if !text.starts_with('\'') && !text.contains("::") && text.contains('"')
@@ -752,7 +752,7 @@ impl Lowerer<'_> {
 
     /// Why the caption of field `f` is refused: the table or table extension that declares it and the `modify` blocks of
     /// its `extensions` set its `CaptionClass` two or more times, and one is an expression. Which one BC reads is not
-    /// pinned (the corpus pins one expression, pages/extensions/TableExtCaptionClass.al:124-149).
+    /// pinned (the corpus pins one expression, corpus:"LT P123 CaptionClass Tests"/BP_TableExtCaptionClass_ProcedureCall).
     fn field_caption_class_refusal(
         &self,
         oi: usize,
@@ -1119,7 +1119,7 @@ impl Lowerer<'_> {
                         ));
                     }
                     // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
-                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al): `'<>'''''` is `<>''`,
+                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures corpus:table:"LT QZ CF Line", corpus:table:"LT QZ CF Head"): `'<>'''''` is `<>''`,
                     // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
                     // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
@@ -1164,7 +1164,7 @@ impl Lowerer<'_> {
                         continue;
                     }
                     // The empty date literal on a Date field: `filter(<> 0D)` and `filter(<>0D)` match the dated rows, `filter(0D)`
-                    // the empty ones (record/flowfields/CalcFormulaDateLiteral.al:45,93-128). They read as the
+                    // the empty ones (corpus:"LT CFDate Literal"). They read as the
                     // quoted empty text does (filter.rs, a_date_filter_reads_a_quoted_empty_text_as_the_blank_date). Other forms
                     // with `0D` in them stay refused when the filter is read.
                     let bare: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
@@ -1174,8 +1174,8 @@ impl Lowerer<'_> {
                         ir::CalcValue::Filter("<>''".into())
                     } else if matches!(src_fields[pos].ty, Ty::Date) && bare.eq_ignore_ascii_case("=0D") {
                         // `filter(= 0D)` and `filter(=0D)` match the empty rows as `filter(0D)` does, also when a FlowField
-                        // filters on such a FlowField (record/flowfields/CalcFormulaDateLiteral.al:47-61,76-95,
-                        // tests :205-280 EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
+                        // filters on such a FlowField (corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result,
+                        // tests corpus:"LT CFDate Literal"/NotEmptyDate_OnlyTodayRow_Result EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
                         ir::CalcValue::Filter("''".into())
                     } else {
                         ir::CalcValue::Filter(rewrite_quotes(raw))
@@ -1189,7 +1189,7 @@ impl Lowerer<'_> {
         }
         // Two conditions on one source field: only a link replaced by a
         // field(filter()) on the same field is pinned (corpus
-        // record/TestCalcFormulaFlowFiltersTests.Codeunit.al:230); anything
+        // corpus:"CFF Tests"); anything
         // else is refused rather than guessed.
         for (i, c) in conds.iter().enumerate() {
             for d in &conds[i + 1..] {
@@ -1227,7 +1227,7 @@ impl Lowerer<'_> {
 /// (corpus:table:"LT TQ Src"), and the ranges and `&` forms below.
 /// Whether the filter(...) text of an arm's if (...) condition that quotes a member with `"` is a pinned form: on an Option
 /// field, two `<>` terms joined by `&`, one quoted and one plain (`filter(<> "B C" & <> D)`), and members joined by `|`, quoted
-/// or plain, the quoted blank member included (`filter(" " | A)`): record/table-relation/TableRelationQuotes.al:76-123
+/// or plain, the quoted blank member included (`filter(" " | A)`): corpus:table:"LT TQ Src"
 /// (table 87157), QP_Arms_* and QP_BlankOr_* (corpus bump 46).
 fn quoted_condition_text_pinned(text: &str, ty: &Ty) -> bool {
     if !matches!(ty, Ty::Option(_)) {
@@ -1252,8 +1252,8 @@ fn quoted_condition_text_pinned(text: &str, ty: &Ty) -> bool {
     (terms.len() >= 2 && terms.iter().all(|t| quoted(t) || plain(t))) || y76_quoted_form(text, ty, Y76_ARM_FORMS)
 }
 
-/// The quoted forms writer Y76 measured on an Enum and an Option field (record/table-relation/TableRelationQuotes.al:126-199,
-/// Y76_* tests :734-1066), each as the shape of its terms: `Q` a member quoted with `"`, `B` the quoted blank member `" "` (an
+/// The quoted forms writer Y76 measured on an Enum and an Option field (corpus:"LT Table Relation Quotes",
+/// Y76_* tests corpus:"LT Table Relation Quotes"), each as the shape of its terms: `Q` a member quoted with `"`, `B` the quoted blank member `" "` (an
 /// Option whose first member is blank), `P` a plain member, joined as written. `E`/`O` say on which field type.
 const Y76_WHERE_FORMS: &[(&str, &str)] = &[
     ("EO", "..Q"),
@@ -1332,7 +1332,7 @@ fn quoted_relation_text_pinned(text: &str, ty: &Ty) -> bool {
     };
     let plain = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_');
     // A range with one quoted and one plain bound (`A .. "B C"`, `"B C" .. D`, on an Enum and an Option field), and a quoted
-    // lower bound with no upper one on an Enum field (`"B C" ..`): TableRelationQuotes.al:279-363, :383-397 (corpus bump 45).
+    // lower bound with no upper one on an Enum field (`"B C" ..`): corpus:"LT Table Relation Quotes" (corpus bump 45).
     if y76_quoted_form(text, ty, Y76_WHERE_FORMS) {
         return true;
     }
@@ -1344,7 +1344,7 @@ fn quoted_relation_text_pinned(text: &str, ty: &Ty) -> bool {
         return (quoted(l) && plain(r)) || (plain(l) && quoted(r));
     }
     // Two `<>` terms joined by `&`, one quoted and one plain (`<> A & <> "B C"` on an Enum field, `<> "B C" & <> D` on an
-    // Option field): TableRelationQuotes.al:313-329, :365-381 (corpus bump 45).
+    // Option field): corpus:"LT Table Relation Quotes" (corpus bump 45).
     if text.contains('&') {
         let terms: Option<Vec<&str>> = text
             .split('&')

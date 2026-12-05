@@ -367,7 +367,7 @@ fn page_type(ws: &Workspace, page: usize) -> String {
 /// corpus:"CPC Own Access Tests"/OwnLocalText_AssignAndRead_Observed, corpus:"CPC Own Access Tests"/OwnProtectedText_AssignAndRead_Observed, corpus:"CPC Own Access Tests"/OwnInternalText_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnNoReturn_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnLocalNoReturn_AssignAndRead_Observed, corpus:"CPC Own Signature Tests"/OwnTextParameter_AssignAndRead_Observed). A public `Caption(): Text`
 /// split between the page and an extension: the reads and `:=` in OnOpenPage, and the base page's bare `Caption()`
 /// in OnOpenPage beside the extension's procedure (corpus:"CPC Own Caption Ext Tests"/OwnInBaseCodeInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/CodeInBaseOwnInExtension_AssignAndRead_Observed, corpus:"CPC Own Caption Ext Tests"/OwnAndCodeInExtension_AssignAndRead_Observed). A List page with a
-/// public `Caption(): Text`: the reads in OnOpenPage, `:=` in OnAfterGetCurrRecord (CurrPageCaptionOwnList.al:74).
+/// public `Caption(): Text`: the reads in OnOpenPage, `:=` in OnAfterGetCurrRecord (corpus:page:"CPC Own Caption List"/OnOpenPage, corpus:page:"CPC Own Caption List"/OnAfterGetCurrRecord, corpus:page:"CPC Own Caption List"/Caption).
 /// A page variable in a test method: `P.Caption('X')` beside a public `Caption(): Text` or `Caption(Text)`,
 /// `P.Caption()` beside `Caption(Text)` (corpus:"CPC Own Public Tests"/OwnPublic_PageVariableCalls_Observed, corpus:"CPC Own Signature Tests"/OwnSignature_PageVariableCalls_Observed).
 fn measured(
