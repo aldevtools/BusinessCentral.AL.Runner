@@ -811,7 +811,10 @@ impl Session {
                     && !matches!(ty, RtType::DateTime | RtType::Enum(_))
                     && !matches!(ty, RtType::Option(_))
                     && !self.is_list(st);
-                return Err(refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" }));
+                // A refused number may blank the new-row line (`failed_step_blank.rs`).
+                let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
+                self.mark_failed_entry(st, idx, &ty)?;
+                return Err(refused);
             }
             Err(al_builtins::pagefmt::ParseError::Unsupported) => {
                 return unsupported(format!(
@@ -822,8 +825,8 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
+            return Err(row_not_found());
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
             return Err(refuse_bound(msg));
@@ -949,6 +952,9 @@ impl Session {
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
         // testpage/TestPageRuntimeContracts.al:179-194 TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
+            return answer;
+        }
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
@@ -968,23 +974,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    // The field's OnValidate sees its own number as CurrFieldNo
-                    // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
-                    let number = {
-                        let table = rec.borrow().table as usize;
-                        self.engine.tables[table]
-                            .as_ref()
-                            .map_or(0, |t| t.fields[pos].id as i32)
-                    };
-                    self.pages.curr_field_no.push((Rc::downgrade(&rec), number));
-                    // A validation through the page runs the table's OnValidate on fresh table
-                    // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
-                    // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
-                    self.reset_table_globals(&rec);
-                    let validated = self.platform_validate(self.test_page_control_site(st), &rec, pos, parsed.clone());
-                    self.reset_table_globals(&rec);
-                    self.pages.curr_field_no.pop();
-                    validated?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1089,10 +1079,7 @@ impl Session {
                             "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
                         );
                     }
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
                 // pinned (P81PageValidateEvents.al below); for `Error('')` the corpus pins the card control's trigger alone
@@ -1114,10 +1101,7 @@ impl Session {
                     }
                 };
                 if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
                 // is, not as a validation error (reports/request-page/P105RpMembers.al:171-184).
@@ -1153,8 +1137,7 @@ impl Session {
                 // (testpage/TestPageErrTeardown_Tests.al, codeunit 60836). Whether the list or something else in that page decides is
                 // not probed (docs/probes-needed.md).
                 if from_page_trigger.get() && self.is_list(st) {
-                    note_refusal(st, idx, e.message.clone())?;
-                    st.borrow_mut().trigger_errors.push((idx, e.message.clone()));
+                    self.note_list_trigger_error(st, idx, &e.message)?;
                     return Err(error_code(
                         format!(
                             "Validation error for Field: {},  Message = '{}'",
@@ -1175,6 +1158,14 @@ impl Session {
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// A control's own OnValidate on a list raised `message`: the page notes it as the control's error, and the failed step
+    /// may blank the new-row line (`mark_failed_step_blank`).
+    fn note_list_trigger_error(&mut self, st: &St, idx: usize, message: &str) -> Result<(), Signal> {
+        note_refusal(st, idx, message.to_string())?;
+        st.borrow_mut().trigger_errors.push((idx, message.to_string()));
+        self.mark_failed_step_blank(st, idx)
     }
 
     fn entry_validation_facts(
@@ -1301,7 +1292,7 @@ impl Session {
             // QjPartPropagation.al:3766 QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
             // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; :3825 QT_ValPartPlain_.
             if method.method() == PageMethod::SetValue {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
             return unsupported(format!(
                 "TestField.{} on a part whose link value failed its validation as the host opened (not pinned)",
@@ -1915,6 +1906,35 @@ impl Session {
     }
 
     /// The validate site of a control written on the TestPage `st`.
+    /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
+    pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
+        // The field's OnValidate sees its own number as CurrFieldNo
+        // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
+        let number = {
+            let table = rec.borrow().table as usize;
+            self.engine.tables[table]
+                .as_ref()
+                .map_or(0, |t| t.fields[pos].id as i32)
+        };
+        self.pages.curr_field_no.push((Rc::downgrade(rec), number));
+        // A validation through the page runs the table's OnValidate on fresh table
+        // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
+        // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
+        self.reset_table_globals(rec);
+        let validated = self.platform_validate(self.test_page_control_site(st), rec, pos, value);
+        self.reset_table_globals(rec);
+        self.pages.curr_field_no.pop();
+        validated.map(drop)
+    }
+
+    /// An error with an empty text out of a validation ends the SetValue quietly: the test goes on and the last error has the
+    /// empty text and code `NSValidateField:<code>` (pages/empty-error-text/QiEmptyErrorPages.al:253, :342-414).
+    pub(super) fn end_set_value_quietly(&mut self, mut e: al_builtins::native::AlError) -> Result<Value, Signal> {
+        e.code = format!("NSValidateField:{}", e.code);
+        self.hold_error(e)?;
+        Ok(Value::Null)
+    }
+
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
