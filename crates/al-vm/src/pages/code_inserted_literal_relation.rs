@@ -548,12 +548,12 @@ impl Session {
 
 /// Whether the controls of `page` stand in the order main's gate takes on every base page: the repeater first, without
 /// properties, then the field controls, then only parts and actions (`sorted_literal_slot_measured` at main d73417e6fe,
-/// crates/al-vm/src/pages/code_inserted_coded.rs; 1901's four pages, LT NT8 Lines :1676-1775). A FactBoxes area before
-/// the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3 runs of 3 on BC 29.1
-/// (NewLine_SortedLiteralRelationFactBoxesBeforeTheContent_KeepsMainsWay and
-/// NewLine_SortedLiteralRelationWideLaterFactBoxesBeforeTheContent_KeepsMainsWay,
-/// tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al). An actions section before the layout does not compile
-/// (AL0926).
+/// crates/al-vm/src/pages/code_inserted_coded.rs; 1901's four pages,
+/// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT NT8 Lines :1676-1775). An action group stands with the
+/// actions here though main refuses it: `measured_action_changes` takes it only as the measured `Change::ActionGroup`.
+/// A FactBoxes area before the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3
+/// runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al:166 and :426). An actions
+/// section before the layout does not compile (AL0926).
 fn controls_in_main_order(page: &ir::Page) -> bool {
     let rank = |c: &ir::Control| match c.kind {
         ir::ControlKind::Field => Some(1),
