@@ -21,26 +21,31 @@ fn only_test_in(pages: &str, extra: &str, codeunit: &str) -> (Outcome, Vec<al_bu
     (outcome, marks)
 }
 
-/// `outcome` is a refusal by the gate of al-runner issue 10340 whose reason also says each of `saying`, and `marks` lack
-/// the assumption; `what` names the case in a failure.
+/// `outcome` is a refusal by the gate of al-runner issue 10340 whose reason says `saying`, and `marks` lack the assumption;
+/// `what` names the case in a failure.
 fn assert_refused_by_the_gate(
     what: &str,
     outcome: &Outcome,
     marks: &[al_builtins::assumptions::Assumption],
-    saying: &[&str],
+    saying: &str,
 ) {
     assert!(
-        matches!(outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340") && saying.iter().all(|s| why.contains(s))),
+        matches!(outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340") && why.contains(saying)),
         "{what}: {outcome:?}"
     );
     assert!(!marks.contains(&A), "{what}: {marks:?}");
 }
 
+/// The gate's reason for pages that are no measured cell's.
+const NO_CELL: &str = "no cell";
+/// The gate's reason for a route, action or control the cell of the pages does not measure.
+const UNMEASURED_ON_THE_CELL: &str = "does not measure";
+
 /// The one test of `codeunit` in `pages` with the neighbor tests and `extra` is refused by the gate of al-runner issue
-/// 10340, and it is not marked with the assumption.
-fn assert_refused_in(pages: &str, extra: &str, codeunit: &str) {
+/// 10340 for reason `saying`, and it is not marked with the assumption.
+fn assert_refused_in(pages: &str, extra: &str, codeunit: &str, saying: &str) {
     let (outcome, marks) = only_test_in(pages, extra, codeunit);
-    assert_refused_by_the_gate(codeunit, &outcome, &marks, &[]);
+    assert_refused_by_the_gate(codeunit, &outcome, &marks, saying);
 }
 
 /// The neighbor pages with `from` replaced by `to` once.
@@ -49,9 +54,9 @@ fn changed(from: &str, to: &str) -> String {
     PAGES.replacen(from, to, 1)
 }
 
-/// The reporter's test on the neighbor pages with `from` replaced by `to` is refused.
+/// The reporter's test on the neighbor pages with `from` replaced by `to` is refused: the pages are no cell's.
 fn assert_change_refused(from: &str, to: &str) {
-    assert_refused_in(&changed(from, to), "", REPORTER);
+    assert_refused_in(&changed(from, to), "", REPORTER, NO_CELL);
 }
 
 /// The reporter's repro, under other names: the part shows the row's text, as the reporter saw on BC.
@@ -155,7 +160,7 @@ codeunit 79920 "NSP Part Subscriber"
     end;
 }
 "#;
-    assert_refused_in(PAGES, SUBSCRIBER, REPORTER);
+    assert_refused_in(PAGES, SUBSCRIBER, REPORTER, NO_CELL);
 }
 
 /// A page extension that adds an OnAfterGetCurrRecord to the reporter's host, and one that adds it to the part: the probe's
@@ -178,15 +183,15 @@ pageextension 79922 "NSP Message Part Ext" extends "NSP Message Part"
     end;
 }
 "#;
-    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER);
-    assert_refused_in(PAGES, PART_EXTENSION, REPORTER);
+    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER, NO_CELL);
+    assert_refused_in(PAGES, PART_EXTENSION, REPORTER, NO_CELL);
 }
 
 /// The reporter's pages on routes the reporter did not measure: OpenEdit, and Page.Run trapped by the test.
 #[test]
 fn a_route_the_reporter_did_not_measure_is_refused() {
-    assert_refused_in(PAGES, "", "NSP OpenEdit Refused");
-    assert_refused_in(PAGES, "", "NSP Trapped Run Refused");
+    assert_refused_in(PAGES, "", "NSP OpenEdit Refused", UNMEASURED_ON_THE_CELL);
+    assert_refused_in(PAGES, "", "NSP Trapped Run Refused", UNMEASURED_ON_THE_CELL);
 }
 
 /// A test codeunit `name` (id `id`) with one test whose body runs `steps` on the reporter's host, `handlers` after it.
@@ -257,7 +262,7 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
         .iter()
         .zip(["NSP OpenNew Refused", "NSP Page Var Run Refused", "NSP Modal Refused"])
     {
-        assert_refused_in(PAGES, extra, name);
+        assert_refused_in(PAGES, extra, name, UNMEASURED_ON_THE_CELL);
     }
 }
 
@@ -283,15 +288,14 @@ fn a_page_variables_run_modal_on_the_reporters_pages_is_refused_with_or_without_
             "[HandlerFunctions('RowListHandler')]",
             REPORTER_MODAL_HANDLER,
         );
-        let (outcome, marks) = only_test_in(PAGES, &extra, name);
-        assert_refused_by_the_gate(name, &outcome, &marks, &["does not measure"]);
+        assert_refused_in(PAGES, &extra, name, UNMEASURED_ON_THE_CELL);
     }
 }
 
 /// The reporter's part on a Card host with OnAfterGetCurrRecord and a part over a table: pages no cell measures.
 #[test]
 fn pages_no_cell_measures_are_refused() {
-    assert_refused_in(PAGES, "", "NSP Card Host Refused");
+    assert_refused_in(PAGES, "", "NSP Card Host Refused", NO_CELL);
 }
 
 /// The reporter's part inside a part of the host asks to keep no view (`keep_part_view` stops at a part of a part), so it
@@ -368,7 +372,7 @@ codeunit 79916 "NSP Refused Then Later"
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{LATER}"), "NSP Refused Then Later");
     let names: Vec<&str> = outcomes.iter().map(|(n, _, _)| n.as_str()).collect();
     assert_eq!(names, ["A_Refused", "B_Later"]);
-    assert_refused_by_the_gate("A_Refused", &outcomes[0].1, &outcomes[0].2, &[]);
+    assert_refused_by_the_gate("A_Refused", &outcomes[0].1, &outcomes[0].2, UNMEASURED_ON_THE_CELL);
     assert!(matches!(outcomes[1].1, Outcome::Pass), "{:?}", outcomes[1].1);
     assert!(outcomes[1].2.contains(&A), "{:?}", outcomes[1].2);
 }
@@ -665,7 +669,7 @@ fn an_action_the_cell_does_not_measure_on_the_route_is_refused() {
         "Host.OpenNew();\n        Host.ShowMsgSaved.Invoke();",
     ] {
         let (outcome, marks) = probe_outcome(true, steps, None);
-        assert_refused_by_the_gate(steps, &outcome, &marks, &["does not measure"]);
+        assert_refused_by_the_gate(steps, &outcome, &marks, UNMEASURED_ON_THE_CELL);
     }
 }
 
@@ -697,7 +701,7 @@ fn the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused() {
         "if Page.RunModal(Page::\"TP NSU Row List\") = Action::LookupOK then;",
         Some(SHOW_ROW_1_AND_READ_THE_PART),
     );
-    assert_refused_by_the_gate("used RunModal", &outcome, &marks, &["does not measure"]);
+    assert_refused_by_the_gate("used RunModal", &outcome, &marks, UNMEASURED_ON_THE_CELL);
 }
 
 /// The probe's Row List cell over an "ALT Universal" whose code is not the fixture's (no manual subscriber): refused.
@@ -708,5 +712,5 @@ fn a_universal_table_without_the_fixtures_code_is_refused() {
         "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();",
         None,
     );
-    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, &["no cell"]);
+    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, NO_CELL);
 }
