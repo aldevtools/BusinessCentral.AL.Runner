@@ -71,7 +71,7 @@ impl Lowerer<'_> {
         }
         // A `[RunOnClient]` variable: BC runs its calls on the client and a test session has none, so the constructor, a
         // client feature's `Create` and a static call raise DotNetFromAlNotSupported
-        // (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:122-150 for a constructor and Environment.MachineName,
+        // (corpus:"LT BG RunOnClient" for a constructor and Environment.MachineName,
         // :186-209 and :226-236 for `Create` and a constructor in a local variable; corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable for a
         // global one). Only these members are pinned; any other member of such a variable stays refused.
         if let (Some(why), ir::DotNetOp::Call(_)) = (self.run_on_client_var(&recv), &op) {
@@ -174,7 +174,7 @@ impl Lowerer<'_> {
 
     /// A `[RunOnClient]` variable read by a plain `:=` (the assignment `n`) into a service-tier DotNet variable (`run_on_client_value`). A Variant
     /// holds the client variable's null, which is a DotNet value (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/
-    /// BgRunOnClient.al:454-466 `variant isdotnet=Yes`). `None` for any other assignment.
+    /// corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant `variant isdotnet=Yes`). `None` for any other assignment.
     pub(crate) fn run_on_client_assigned(&self, n: &SyntaxNode, target: &Ty, rhs: &SyntaxNode) -> Option<ir::Expr> {
         let compound = sig_tokens(n).into_iter().any(|t| {
             matches!(
@@ -199,8 +199,8 @@ impl Lowerer<'_> {
     }
 
     /// A `[RunOnClient]` variable handed to a DotNet parameter. To a `var` parameter, the parameter stands for the client
-    /// variable, so a call on it runs on the client (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:
-    /// 282-302 Y16_RunOnClient_CreateThroughVarParameter; :264-280 for the Camera page's OnOpen). Nothing comes back: the
+    /// variable, so a call on it runs on the client (corpus master 92fdde19, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter:
+    /// 282-302 Y16_RunOnClient_CreateThroughVarParameter; corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall for the Camera page's OnOpen). Nothing comes back: the
     /// variable only ever holds null. To a by-value parameter it goes as `run_on_client_value`. `None` for any other argument.
     pub(crate) fn run_on_client_arg(&self, by_var: bool, ty: &Ty, a: &SyntaxNode) -> Option<ir::Arg> {
         if !matches!(ty, Ty::DotNet(_)) {
@@ -220,8 +220,8 @@ impl Lowerer<'_> {
 
     /// The value of a `[RunOnClient]` variable read on the service tier: its slot, which only ever holds null (the
     /// variable is never assigned: `run_on_client_assign` raises or refuses, and `Clear` keeps it). The null goes to a
-    /// service-tier variable (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:410-420 and :436,
-    /// `client to server`), into a Variant (:454-466) and to a by-value parameter (:244-262, the Camera page's
+    /// service-tier variable (corpus master 92fdde19, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables,
+    /// `client to server`), into a Variant (corpus:"LT BG RunOnClient"/TY_RunOnClient_Local_Constructor_AssertError) and to a by-value parameter (, the Camera page's
     /// `IsAvailable(CameraProvider)`).
     pub(crate) fn run_on_client_value(&self, n: &SyntaxNode) -> Option<ir::Expr> {
         self.run_on_client_var(n)?;
@@ -235,7 +235,7 @@ impl Lowerer<'_> {
 
     /// `X := rhs` where `X` is declared `[RunOnClient]`: the right side is lowered first (a `Create()` or a constructor raises
     /// there), then the assignment raises or is refused when it runs (`ir::DotNetOp::ClientAssign`; corpus master 92fdde19,
-    /// onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:393-409 and :441-447 for a service-tier StringBuilder).
+    /// corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables for a service-tier StringBuilder).
     pub(crate) fn run_on_client_assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode], why: String) -> L<ir::Stmt> {
         let plain = sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign);
         if !plain || self.run_on_client_var(&kids[1]).is_some() {
@@ -279,7 +279,7 @@ impl Lowerer<'_> {
         let (spec, with_value) = match self.ty_of(arg) {
             // corpus:"LT DotNetType Scalars": an Option is an Int32, a Code and a Text a String, a Date and a Time a DateTime.
             Ty::Integer | Ty::Option(_) => (fixed("System.Int32"), true),
-            // An AL Enum is an Int32 (dotnet/dotnet/BbGetDotNetType.al:341), pinned for Enum "Sales Document Type" only.
+            // An AL Enum is an Int32 (corpus:"LT BB GetDotNetType"), pinned for Enum "Sales Document Type" only.
             Ty::Enum(name) if name.eq_ignore_ascii_case("Sales Document Type") => (fixed("System.Int32"), true),
             Ty::Enum(name) => {
                 return Err(format!(

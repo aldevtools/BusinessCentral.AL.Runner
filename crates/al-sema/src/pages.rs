@@ -253,7 +253,7 @@ pub fn member_call_shape(text: &str) -> bool {
 
 /// Text of a call control whose SourceExpression is pinned as written: a call ([`call_shape`] or [`member_call_shape`])
 /// with an empty argument list or one argument that is a field of `Rec`, with no white space. BC keeps the text as
-/// written, `Rec.` included (record/X3PageControlCalls.al:142-147: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
+/// written, `Rec.` included (corpus:table:"LT X3 PX Entry"/DisplayCode, corpus:"LT X3 PX Names"/NameOf, corpus:"LT X3 PX Names"/Fixed: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
 /// `Names.NameOf(Rec."No.")`, `Names.Fixed()`). Other arguments, white space and a bare name are not pinned.
 pub fn call_source_pinned(text: &str) -> bool {
     let t = text.trim();
@@ -1392,7 +1392,7 @@ impl Tree {
             }
             // movefirst / movelast into a group, moveafter / movebefore next to a control, of one control of the layout, inside one
             // group and from one group into another (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageOpensAndControlsWork
-            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures QzPageExtMoves.al).
+            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures corpus:table:"LT QZ Move Row", corpus:page:"LT QZ Move Card", corpus:pageextension:"LT QZ Move Ext").
             // Actions move the same way, one or several at once, into an action group or an area of `actions` too (al-runner
             // issue 6483): a test page names an action and never lists them, and no table reports their order, so the order a
             // move gives them is not observable (ADR-009); each one stays in the tree with what it holds. Several controls of
@@ -2159,8 +2159,8 @@ mod tests {
             .collect()
     }
 
-    // Corpus pages/extensions/TestPageExtensionControlTrapped_Page.al (`addafter("Rec Text")`),
-    // testpage/TestPageExtensionActionWithPart_Page.al (`addfirst(FactBoxes)`), testpage/TestPageExtensionActionInvoke_Page.al
+    // Corpus corpus:table:"PXR Row", corpus:page:"PXR List", corpus:pageextension:"PXR List Ext" (`addafter("Rec Text")`),
+    // corpus:page:"TPXP List", corpus:page:"TPXP FactBox", corpus:pageextension:"TPXP List Ext" (`addfirst(FactBoxes)`), corpus:page:"TPX List", corpus:pageextension:"TPX List Ext"
     // (`addlast(Processing)`): extension controls land where the section names them.
     #[test]
     fn extension_sections_place_controls_first_last_after_and_before() {
@@ -2492,7 +2492,7 @@ mod tests {
         assert_eq!(l.controls[0].kind, al_ir::ControlKind::CueGroup);
     }
 
-    // Corpus testpage/TestPagePromotedActionref_Page.al: an actionref is a control that names its target.
+    // Corpus corpus:page:"TPR List", corpus:pageextension:"TPR List Ext": an actionref is a control that names its target.
     #[test]
     fn an_actionref_is_a_control() {
         let base = "page 50100 P { actions { area(Processing) { action(Act) { } } area(Promoted) { actionref(Act_Promoted; Act) { } } } }";
@@ -2506,7 +2506,7 @@ mod tests {
     // A page field whose source is a lone quoted name with spaces or punctuation
     // (`field("Assign-to No."; "Assign-to No.")` in Base Application) keeps its quotes in the routine
     // that reads it; unquoted, `exit(Assign-to No.)` parses as a subtraction. The quotes of the
-    // control's name are not part of the name (testpage/TestPageActionRunPageView.al names controls
+    // control's name are not part of the name (corpus:"ARPV Tests", corpus:"ARPV Precompiled Tests" names controls
     // the same way).
     #[test]
     fn a_lone_quoted_field_source_keeps_its_quotes_in_the_routine() {
@@ -2580,7 +2580,7 @@ mod tests {
         );
     }
 
-    // Corpus testpage/TestPageActionRunObject_Objects.al: `RunObject = Page "TPARO Card Target"`.
+    // Corpus corpus:page:"TPARO Card Target": `RunObject = Page "TPARO Card Target"`.
     #[test]
     fn run_object_names_a_kind_and_an_object() {
         use al_ir::RunKind;

@@ -685,7 +685,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
 }
 
 /// AL0301 and AL0107 for the trailing commas of a Label declaration (al-runner issue 6436). One comma right after the text
-/// compiles (text/textbuilder-bigtext/TxCLabel.al Y12_Label_TrailingComma); a trailing comma after a property is AL0301
+/// compiles (corpus:"LT TxC Label Methods"/Y12_Label_TrailingComma); a trailing comma after a property is AL0301
 /// (must-not-compile 2330 `Locked = true,;`, 2331 `Comment = 'c',;`), two commas after the text AL0107 (2332 `'T',,;`).
 /// The diagnostic is at the comma that is wrong; the parser rejects both shapes too, so the file never runs.
 fn label_trailing_commas(ws: &Workspace, file: usize, types: &[SyntaxNode], out: &mut Vec<Diagnostic>) {
@@ -875,7 +875,7 @@ fn test_request_pages_of_no_report(ws: &Workspace, oi: usize, obj: &ast::Object,
 }
 
 /// AL0460 (corpus must-not-compile 2335): a DotNet variable of a codeunit declared both `[RunOnClient]` and `[WithEvents]`.
-/// The same declaration on a page compiles (al-language-onprem-dotnet/dotnet/runonclient/Y16RunOnClientShapes.al, page
+/// The same declaration on a page compiles (corpus:page:"LT Y16 RoC Camera Host", corpus:"LT Y16 RoC Camera Impl", page
 /// 99475). Other object kinds are not judged.
 fn client_events_outside_pages(ws: &Workspace, oi: usize, decls: &[ast::VarDecl], out: &mut Vec<Diagnostic>) {
     for d in decls {
@@ -1092,7 +1092,7 @@ fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, ou
 
 /// AL0322 (corpus must-not-compile 2000): `Visible`, `Enabled` or `Editable` of a page's field control is a call of one
 /// of the page's procedures with no arguments ("Procedure calls is not valid for client expressions."). The same
-/// binding on an action compiles (warning AL0573, pages/actions/QqBoundObjects.al). Other forms of a
+/// binding on an action compiles (warning AL0573, corpus:"LT QQ Bound Log", corpus:page:"LT QQ Bound Card"). Other forms of a
 /// call (with arguments, inside a larger expression) are not judged.
 fn field_control_procedure_calls(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
     let procedures = page_procedures(obj);
@@ -1374,7 +1374,7 @@ fn long_object_names(ws: &Workspace, out: &mut Vec<Diagnostic>) {
 }
 
 /// The triggers of a page that a page extension may not declare (corpus 0004, 0017, 0018). The other
-/// twelve page triggers compile in an extension (corpus al-language/pages/extensions/POPageExtTriggers.al);
+/// twelve page triggers compile in an extension (corpus:table:"PO Trigger Row", corpus:page:"PO Trigger Base Page", corpus:pageextension:"PO Trigger Ext");
 /// any other trigger name is not judged here.
 const PAGE_ONLY_TRIGGERS: &[&str] = &["OnInit", "OnFindRecord", "OnNextRecord"];
 
@@ -1400,7 +1400,7 @@ fn page_extension_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &m
 /// (corpus must-not-compile 0305, 0310, 0312, over the 3,500 codeunit properties of the corpus: none else occurs).
 /// `TestType` compiles on a Test codeunit (corpus al-language/codeunits/procedures/XObjectProps.al:11); on a
 /// codeunit without Subtype = Test and with an invalid value it does not (must-not-compile 0781, 0782), which this list does not judge.
-/// `TestHandlers` compiles on BC 29 (corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandler.al:98); on BC 27 the
+/// `TestHandlers` compiles on BC 29 (corpus:"LT BI TF Tests"); on BC 27 the
 /// compiler answers AL0666 and AL0928 for it, not AL0124 (must-not-compile 0784), which this list does not judge either.
 // behavior-coverage: validation-only begin
 const CODEUNIT_PROPERTIES: &[&str] = &[

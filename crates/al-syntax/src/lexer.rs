@@ -391,7 +391,7 @@ mod tests {
     }
 
     // A multiline text literal `@'...'` (BC 26 and later) is one string token that may span lines, with the
-    // line ends of the source kept (al-language/language/PLiteralExpressions.al:152-158,
+    // line ends of the source kept (corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText,
     // corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource).
     #[test]
     fn multiline_text_literal_is_one_string_token() {
@@ -602,7 +602,7 @@ mod tests {
         );
     }
 
-    /// `&` joins terms in a TableRelation filter (record/table-relation/TableRelationQuotes.al:65,
+    /// `&` joins terms in a TableRelation filter (corpus:"LT Table Relation Quotes",
     /// `filter(<> A & <> "B C")`).
     #[test]
     fn filter_ampersand() {

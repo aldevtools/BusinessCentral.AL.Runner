@@ -262,7 +262,7 @@ pub enum Gate {
     /// `FieldRef.Value` set from a text that is no number on an Integer, BigInteger or Decimal field: the Evaluate error
     /// (code Evaluate:Format) from BC 28, `The type Nav<Type> is unknown.` (NotSupportedType) before. The split of the same
     /// error for an Option field is pinned (corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters); for numbers it is
-    /// pinned by recordref-fieldref/fieldref/TestFieldRefValue.al:202 FieldRef_Value_TextIntoInteger_ErrorText and :229 FieldRef_Value_TextIntoNumberTypes.
+    /// pinned by corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoInteger_ErrorText, corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoNumberTypes and corpus:"Test FieldRef Value"/Initialize FieldRef_Value_TextIntoNumberTypes.
     /// Also consumed by `fieldref_value_into_temporal` (al-builtins): a `FieldRef.Value` of a measured value read into a Date, Time or
     /// DateTime slot gives the Evaluate error of its text from BC 28 (assumption fieldref-value-temporal-error, corpus PRs 1511 and 1522).
     /// And by `temporal_into_number` (al-builtins): a DateTime `FieldRef.Value` into an Option gives the Evaluate error of its
@@ -275,12 +275,12 @@ pub enum Gate {
     GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
     /// `AL:MetadataNotFound` for an unknown report id names the calling test codeunit from BC 28, and `Test Runner - Mgt.` before (corpus:"LT T Validate Layout Tests", corpus bump 26; the layout members and DefaultLayout in corpus:"LT SM LytInit Tests"). Not consumed yet.
     MetadataNotFoundNamesTheCallerFrom28,
-    /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (reports/runtime/LtTFqnRun.al, corpus bump 26). Not consumed yet.
+    /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (corpus:"LT T Fqn Tests"/Names, corpus bump 26). Not consumed yet.
     FullyQualifiedNameRunAndOpenFrom28,
     /// Setting a field whose control add-in was not created raises `NSValidationFailed:DotNetControlAddInNotCreated` from BC 28 (corpus:"LT AC ControlAddIn", corpus bump 26). Consumed by al-vm `control_add_in.rs`: every call of a control add-in procedure raises the not-instantiated error from BC 28 and refuses before.
     ControlAddInNotInstantiatedErrorFrom28,
     /// `JsonObject.SelectTokens` and `JsonArray.SelectTokens` into a List of [JsonToken] need app runtime 17: the test file is
-    /// compiled from BC 28 on, and BC 27 refuses the methods at compile time (json/json/SelectTokensList.al,
+    /// compiled from BC 28 on, and BC 27 refuses the methods at compile time (corpus:"LT S Array SelectTokens", corpus:"LT S Object SelectTokens",
     /// corpus bump 27). Not consumed yet.
     JsonSelectTokensListFrom28,
     /// `Environment Information.IsPreview` and `IsEarlyPreview` exist from System Application 28: the test is compiled from
@@ -300,7 +300,7 @@ pub enum Gate {
     ReportSaveAsInherentPermissionsFrom29,
     /// Attributes on procedures and variables including the Obsolete state RequiredPending exist from BC 29 (corpus:"LT AC Attributes", corpus bump 26). Not consumed yet.
     ObsoleteRequiredPendingAttributeFrom29,
-    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (session-system/ACBc29ModuleNavApp.al, corpus bump 26). Not consumed yet.
+    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (corpus:"LT AC ModuleInfo Help", corpus:"LT AC NavApp Resources", corpus bump 26). Not consumed yet.
     ModuleInfoAndNavAppResourceMethodsFrom29,
     /// DataSourceContext and TestHandlerContext exist from BC 29 (permissions/ACContexts.al, corpus bump 26). Not consumed yet.
     DataSourceAndTestHandlerContextFrom29,
@@ -340,7 +340,7 @@ pub enum Gate {
     /// The conversion and argument error texts of BC 27.5 and later (`The value "x" can't be evaluated into type Integer.`)
     /// differ from those of BC 27.0 and 27.3 (`The type NavInteger is unknown.`, `Invalid Conversion. Source: NavChar, ...`).
     /// The corpus compiles those tests from the BC 28 symbols on (`#if BC28PLUS`), so BC 27.5 is not covered either, and only the
-    /// BC 28 and 29 values are pinned. HttpHeaders.al also pins the code of a blank header name per major (27 Format,
+    /// BC 28 and 29 values are pinned. corpus:"LT HtT Headers Basic", corpus:"LT HtT Headers Errors", corpus:"LT HtT Headers Secret" also pins the code of a blank header name per major (27 Format,
     /// 28 Argument, 29 Format). corpus:"LT BE Enum SetValue Tests" pins both sides for a Text in a Variant on an Enum or Option TestPage
     /// control (27.5 `The type NavOption is unknown.`, NotSupportedType): consumed by `al-vm` pages/controls.rs. Corpus bump
     /// 1111a pins the same split for a TestPage SetValue on an Option control with a blank member caption
@@ -424,11 +424,11 @@ pub enum Gate {
     /// 27.5, 28.5 and 29.0 (the file header of corpus:"Probe Query ReadState", the BC29PLUS guards). Not consumed yet.
     QueryReadCommittedFrom29,
     /// `DataTransfer.AddDestinationFilter` needs app runtime 17: the corpus tests are compiled from BC 28 on and BC 27 refuses the
-    /// method at compile time (corpus:"LT AS DataTransfer DestFilter", corpus:"LT AS DT Install Read", AsDtInstaller.al; must-not-compile
+    /// method at compile time (corpus:"LT AS DataTransfer DestFilter", corpus:"LT AS DT Install Read", corpus:"LT AS DT Installer", corpus:"LT UM Cu Install"; must-not-compile
     /// case 0365; corpus bump 28). Not consumed yet.
     DataTransferAddDestinationFilterFrom28,
     /// A `case` over a Time with a `0T:` label runs from BC 29; on BC 28.5 the server's generated C# for the codeunit does not compile
-    /// (types/TestCaseContracts.al:391-416, corpus bump 28). Not consumed yet.
+    /// (corpus:"Test Case Contracts"/BN_Case_ZeroLiterals, corpus bump 28). Not consumed yet.
     CaseTimeZeroLabelFrom29,
     /// A count FlowField whose filter links a BigInteger source field to an Integer field (`Big = field(Id)`) counts from BC 29;
     /// before, CalcFields raises `The following fields must have the same type` (`DB:TypeMisMatch`)
@@ -454,7 +454,7 @@ pub enum Gate {
     /// (`#if not BC28PLUS`, the file header of corpus:"LT SS Caller Modules").
     TestRunnerHubRequiredIsolationFrom28,
     /// The License Permission row of a page object at the top of the object range (2000000000 and 2000000001) has execute
-    /// permission only from BC 28 (permissions/permission-sets/SsLicensePermissionObjects.al:106-109, :114-117, `#if BC28PLUS`). Consumed by the License Permission provider (al-vm platform/host_tables.rs).
+    /// permission only from BC 28 (corpus:"LT SS License Permission", corpus:"LT SS License Permission Top", `#if BC28PLUS`). Consumed by the License Permission provider (al-vm platform/host_tables.rs).
     /// Pages 2000000002 and 2000000004 narrow the same way from BC 28 (corpus:"LT Y4 LicPerm System"/SystemRange_Page,
     /// corpus:"LT Y4 LicPerm System"/SystemRange_Page).
     LicensePermissionTopRangePageFrom28,
@@ -476,7 +476,7 @@ pub enum Gate {
     ExceptionTraceValueTaskFrameFrom29,
     /// The .NET runtime of the service tier is .NET 10 from BC 29, .NET 8 before: the error for a service-tier object assigned
     /// to a `[RunOnClient]` variable names `System.Private.CoreLib, Version=10.0.0.0` on BC 29 and `Version=8.0.0.0` on BC 27.5
-    /// and 28.5 (al-language-onprem-dotnet/dotnet/runonclient/BgRunOnClient.al:443-447,
+    /// and 28.5 (corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables,
     /// Y16_RunOnClient_AssignBetweenClientAndServerVariables). Consumed by `al-vm` dotnet/mod.rs `run_on_client_assign`.
     DotNetRuntime10From29,
     /// Base Application's `Sales Order List` and `Sales Invoice` pages have no `Statistics` action from BC 29 (replaced by
@@ -486,13 +486,13 @@ pub enum Gate {
     LegacyStatisticsActionGoneFrom29,
     /// A test runner codeunit's OnAfterTestRun for the test codeunit itself (FunctionName '') is not called after the test
     /// codeunit's OnRun failed on BC 29; BC 27.5 and 28.5 call it with IsSuccess false (corpus
-    /// tests/al-language-isolation-probe/src/RpReader.Codeunit.al:119-125 and :195-202, probe runners 61330 and 61331,
+    /// corpus:"LT RP Reader"/Runner, probe runners 61330 and 61331,
     /// Windows nightly). Consumed by `al-testrun` runtime/al_runner.rs `Steps::around_codeunit`.
     NoCodeunitAfterTestRunAfterFailedOnRunFrom29,
     /// A list action that deletes two or three worksheet lines of a filtered page and leaves Rec on a key no row has runs
     /// OnNewRecord and OnAfterGetCurrRecord once on BC 28, twice on BC 27 and from BC 29 (pages/lt-outside-worksheet-2/
-    /// RtFilteredGoneRow.al:662 TD_LeavesKey_Line1WithUpdate_ThreeLines, guarded `#if BC28PLUS and not BC29PLUS`; two lines:
-    /// the same file's :685 TD_LeavesKey_Line1WithUpdate_TwoLines and corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines,
+    /// corpus:"LT RT Uf Tests" TD_LeavesKey_Line1WithUpdate_ThreeLines, guarded `#if BC28PLUS and not BC29PLUS`; two lines:
+    /// the same file's corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines TD_LeavesKey_Line1WithUpdate_TwoLines and corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines,
     /// al-runner issue 6292). BC 28
     /// only: [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`] ends it. Consumed by `al-vm` pages/post_left_new_line.rs (the
     /// `rec_moved_other` settle of a list action; there also for two rows on the new-row line,
@@ -517,7 +517,7 @@ pub enum Gate {
     /// (corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines). Consumed with it.
     ThreeLineLeavesKeyTwiceAgainFrom29,
     /// The platform table "Report Layout List" lists the column "Layout Status" from BC 28, and "Layout Subtype",
-    /// "HeaderFooterPart" and "ThemePart" from BC 29 (metadata/platform-tables/UgReportLayoutList.al:116-123,
+    /// "HeaderFooterPart" and "ThemePart" from BC 29 (corpus:"LT UG Report Layout List",
     /// 150-157, corpus master 21a41286). Not consumed yet: ReportLayoutList_AllColumns_* are refused on every major.
     ReportLayoutListColumnsFrom28,
     /// In a list in a secondary key whose OnDrillDown turned MarkedOnly on, First and Next without an outside refresh give
@@ -1443,7 +1443,7 @@ fn platform_build_29_0(platform: Option<&str>) -> Option<u32> {
 /// the result of the TryFunction: 'RunTests' (the classic runner "Test Runner - Mgt.") on BC 27.5, 'RootMethodScope' (the
 /// TestRunnerHub runner) on 28.5 and 29.0. The corpus masks the name in its asserts; the measured names are recorded in
 /// corpus commit ff42e3d3 ("CU: mask the test-runner scope name in the TryFunction write errors", BC 27.5 full run
-/// 39322214364) and in corpus:"LT CU Try Tests"/MaskRunnerScope and CuCommitTests.al:437-439. Not a [`Gate`]: the corpus
+/// 39322214364) and in corpus:"LT CU Try Tests"/MaskRunnerScope and corpus:"LT CU Commit Tests"/MaskRunnerScope. Not a [`Gate`]: the corpus
 /// has no `#if` guard for it. A major that was not measured inherits the nearest measured one; no target means the
 /// newest behaviour, as [`has`] does.
 pub fn test_runner_root_scope(target: Option<&Target>) -> Resolved<&'static str> {

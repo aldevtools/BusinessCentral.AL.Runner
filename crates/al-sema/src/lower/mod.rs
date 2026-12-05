@@ -497,14 +497,14 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 /// - `ErrorInfo.Message`, `.DetailedMessage`, `.Title`, `.ControlName`, `.FieldNo`, `.PageNo`,
 ///   `.TableId`, `.Verbosity`, `.DataClassification`, `.Collectible`, `.ErrorType`,
 ///   `.CustomDimensions`: the call form pins getter and storage (corpus:"Test ErrorInfo Type":
-///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; TestErrorInfoErrorType.al:25-45). Nothing sets `RecordId` in
+///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; corpus:"Test ErrorInfo ErrorType"). Nothing sets `RecordId` in
 ///   the corpus (only `Create(.., Record)` does, :360-377): its native raises `Unsupported` when
 ///   run, so the assignment is refused when it is reached, not before. `SystemId` assigns and reads
 ///   back (corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).
 /// - `Record.Ascending`, `.Mark`, `.MarkedOnly`: corpus:"Test Record Find"/Record_Mark_MarkTrue_MarksRecord, corpus:"Test Record Find"/Record_Mark_MarkFalse_UnmarksRecord, corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll (`Mark`,
 ///   `MarkedOnly`), corpus:page:"SPO Desc Part"/OnOpenPage, corpus:page:"SPO Key Asc False List"/OnOpenPage (`Ascending(false)`),
 ///   corpus:page:"ARPV Target"/OnOpenPage (`Ascending()`).
-/// - `Report.Language`, `.FormatRegion`: streams/TestReportCurrReportLanguage.al:58-103.
+/// - `Report.Language`, `.FormatRegion`: corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid.
 /// - `Report.UseRequestPage`: corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem and
 ///   corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone (`UseRequestPage(false)`).
 /// - `System.WorkDate`: corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate (`WorkDate(20240101D)`).
@@ -516,7 +516,7 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 /// - `File.TextMode`, `File.WriteMode`: Base Application's "Export Consolidation" report.
 /// - `FilterPageBuilder.PageCaption`: the call form is pinned by corpus:"Test Filter Page Builder"/FilterPageBuilder_PageCaption_Assigned_ReplacesTheDefault.
 /// - `XmlReadOptions.PreserveWhitespace`, `XmlWriteOptions.PreserveWhitespace` (al-runner issue 5647): the call form is
-///   pinned by xml/XmlDocReadWrite.al:215-217 and :399-406, what `ReadFrom` then reads by corpus:"W4 Xml Options Tests"/Read
+///   pinned by corpus:"LT XmT Doc ReadWrite", what `ReadFrom` then reads by corpus:"W4 Xml Options Tests"/Read
 ///   (ReadFrom_InnerWhitespace, _WhitespaceAroundTheRoot, _TextContentWhitespace), what `WriteTo` writes by
 ///   corpus:"Probe XmlDoc WriteTo OutStream".
 pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
@@ -547,7 +547,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             )
             | ("Record" | "RecordRef", "ReadIsolation" | "SecurityFiltering")
             | ("Record", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
-            // record/ProbePropertyAssignmentForms.al:709-842 (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
+            // corpus:"Probe Property Assign Forms"/Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
             // _Ascending_MarkedOnly_Assign, _Mark_AfterDuplicate): on a RecordRef the assignment is the call form, as on a Record.
             | ("RecordRef", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
             | (
@@ -605,7 +605,7 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
             | ("HttpClient", "SetBaseAddress")
             | ("HttpRequestMessage", "SetRequestUri")
             | ("RecordRef", "CurrentKeyIndex")
-            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (record/ProbePropertyAssignmentForms.al:845-878
+            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (corpus:"Probe Property Assign Forms"/Y36_RecordRef_Other_AssignForms
             // Y36_RecordRef_Other_AssignForms). `RR.LockTable :=`, `RR.ReadConsistency :=`, `FR.SetRange :=` and
             // `FR.SetFilter :=` do not compile (must-not-compile 2501-2504).
             | ("RecordRef", "ChangeCompany")

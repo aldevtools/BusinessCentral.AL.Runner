@@ -66,7 +66,7 @@ pub enum SyntaxKind {
     Question,
     /// Alternative separator in `filter(A | B)` expressions.
     Pipe,
-    /// Term joiner in `filter(<> A & <> B)` expressions (record/table-relation/TableRelationQuotes.al:65).
+    /// Term joiner in `filter(<> A & <> B)` expressions (corpus:"LT Table Relation Quotes").
     Amp,
 
     /// Anything the lexer cannot classify, including unterminated strings and

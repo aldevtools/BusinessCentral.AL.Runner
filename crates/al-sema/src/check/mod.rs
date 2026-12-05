@@ -1384,7 +1384,7 @@ pub(crate) fn for_one_char_literal_bounds(
 
 /// `Ch + 'X'`, `'X' - Ch` and the like: a Char variable and a one-character literal under `+` or `-` ([`one_char_literal`];
 /// corpus:"LT AF Char Literal Arithmetic"/AF_Char_Literal_Arithmetic). A character taken by index from a Text or Code variable counts too (`S[1] - '0'`,
-/// `'A' + C[1]`: format-evaluate/AtTextCharLiteral.al:15-112), and so does such a sum or difference followed by
+/// `'A' + C[1]`: corpus:"LT AT Text Char Literal"/AT_TextIndex_Chains), and so does such a sum or difference followed by
 /// another one-character literal (`'a' + S[1] + 'b'` is 250, corpus:"LT AT Text Char Literal"/AT_TextIndex_Chains). A character of another text
 /// expression joins a literal as text (corpus:"Test Json Xml Deep Contracts"/JsonObject_EscapeChars_RoundTrip, `'line1' + Format(10, 0, '<Integer>')[1] +
 /// 'line2'`, a longer literal), and other Char expressions are not pinned.
@@ -1534,7 +1534,7 @@ fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
             (Ty::DateTime, _) => Ty::DateTime,
             // Time - Time is a number of milliseconds, not a Duration (types/operators-expressions/
             // corpus:"LT Binary DateTime Ops"/P195_Binary_TimeAndDateTimeOperands: `Format(T1 - T2, 0, 9)` is `-9000000`); the result is an Integer
-            // (types/PBinaryUnaryExpressions.al:147, TypeOf is Integer; a Time is under 86 400 000 so it always fits).
+            // (corpus:"LT P Binary Unary Expressions"/TypeOf is Integer; a Time is under 86 400 000 so it always fits).
             (Ty::Time, Ty::Time) if op == "-" => Ty::Integer,
             (Ty::Time, _) => Ty::Time,
             // Duration +/- Duration is a BigInteger of milliseconds (corpus:"LT DurAdd Arithmetic").

@@ -82,7 +82,7 @@ enum Caller {
 const REFUSED: &str = "an Option variable handed to a `var` Option parameter with another member list, from a caller the probe does not measure (not pinned)";
 
 /// Whether the corpus pins `caller`, with members, handed by `call` to a `var` Option parameter declared without
-/// members (OptionVarMemberLists.al (OVML), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessWrites.al (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
+/// members (corpus:"OVM Publisher"/RaiseMemberless (OVML), corpus:"OVN Publisher"/RaiseMemberless (OVMC), corpus:"OVN Memberless Writes Tests" (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
 /// they measure the procedure call.
 fn measured_memberless(call: Call, caller: Caller) -> bool {
     use Call::{Interface, Procedure};
@@ -130,15 +130,15 @@ impl Lowerer<'_> {
     /// - a parameter declared without members, the caller with members: the pairs of call and caller `measured_memberless`
     ///   names.
     /// - a parameter with members: a record field or an array element (the usual conversion, as on main); from a procedure
-    ///   call, a variable of the `var` section with other members or without members (OVML:398, :432), a parameter passed by
-    ///   value (OVMC:131, :215) and a global with members of the running object
-    ///   (OptionVarMemberlessUnheard.al:415, :423); from a procedure call or an interface method, a memberless `var`
+    ///   call, a variable of the `var` section with other members or without members (OVML:398, corpus:"OVU Unheard Callers Tests"/ByValueTShape), a parameter passed by
+    ///   value (OVMC:131, corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers) and a global with members of the running object
+    ///   (corpus:"OVU Unheard Callers Tests", corpus:"OVU Unheard Hand On Tests", corpus:"OVU Unheard Elem Store Tests"); from a procedure call or an interface method, a memberless `var`
     ///   parameter of the routine, which the run lets through or refuses by the list its value carries (al-vm
     ///   `var_option::carried_args`, assumption var-option-carried-members, corpus PR 1569).
     /// - a procedure's `var` array parameter of memberless Options, the caller an array with members of the `var` section
     ///   or passed by value (OVML:468; OVMC:145).
     ///
-    /// Refused: a field whose captions differ from its members (BC shows the caption, OVMC:269, :450, which the value does
+    /// Refused: a field whose captions differ from its members (BC shows the caption, OVMC:269, corpus:"OVU Unheard Callers Tests", corpus:"OVU Unheard Hand On Tests", corpus:"OVU Unheard Elem Store Tests", which the value does
     /// not carry); a `var` parameter with members as the caller of a memberless parameter of an interface method (after a hop
     /// through other members a rejected Evaluate leaves the first member, OVMW:387, which the run cannot tell from a direct
     /// caller; from a procedure call the run decides by the callee's body, al-vm `var_option::hand_on_args`, corpus PR 1569);

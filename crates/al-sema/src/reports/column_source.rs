@@ -152,21 +152,21 @@ fn amount_places_field(f: &FieldInfo, t: usize, captioned: bool) -> bool {
 }
 
 /// The pinned bare column over an AutoFormatType 1 field with DecimalPlaces 0:3 (reports/dataset/
-/// ReportColumnFormatsHeaderRest.al: field :25 without Caption, column :46 without property; `#,##0.00` from BC 28 at :123,
-/// `#,##0.###` on BC 27 at :125).
+/// corpus:"LT RCF Tests": field :25 without Caption, column :46 without property; `#,##0.00` from BC 28 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions,
+/// `#,##0.###` on BC 27 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
 fn amount_places_pinned(f: &FieldInfo, t: usize, column: &ast::Section) -> bool {
     amount_places_field(f, t, false) && column_shape(column) == Some(ColumnShape::NoProperty)
 }
 
-/// Assumption `report-column-field-amount-places-format` (corpus PR 1652 at cf6884b9): `Item.Field` over the field :35
-/// (AutoFormatType 1, DecimalPlaces 0:3, a Caption) under exactly IncludeCaption = true (:115), lines :286 and :288.
+/// Assumption `report-column-field-amount-places-format` (corpus PR 1652 at cf6884b9): `Item.Field` over the field corpus:"LT RCF Tests"
+/// (AutoFormatType 1, DecimalPlaces 0:3, a Caption) under exactly IncludeCaption = true (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions), lines corpus:"LT RCF Tests"/RCF_DefaultLayoutWithoutFile_SaveAsFormats.
 fn amount_places_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> bool {
     amount_places_field(f, t, true) && column_shape(column) == Some(ColumnShape::IncludeCaption)
 }
 
-/// Assumption `report-column-qualified-option-caption` (corpus PR 1652 at cf6884b9): `Item.Field` over the Option field :356
+/// Assumption `report-column-qualified-option-caption` (corpus PR 1652 at cf6884b9): `Item.Field` over the Option field corpus:"LT RCF Tests"/RCF_DefaultLayoutWithoutFile_SaveAsFormats
 /// (a Caption, `OptionMembers = " ",Open,Closed`, `OptionCaption = ' ,DQ Open cap,DQ Closed cap'`) under exactly
-/// IncludeCaption = true (:428), line :678: a caption that is not empty for each member, no CaptionML or format property, and
+/// IncludeCaption = true (corpus:"LT RCF Tests"/RCF_DefaultLayoutWithoutFile_SaveAsFormats), line: a caption that is not empty for each member, no CaptionML or format property, and
 /// no tableextension that sets OptionCaption or OptionCaptionML (the cell has none).
 fn option_caption_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> bool {
     let (crate::types::Ty::Option(members), Some(captions)) = (&f.ty, field_prop(f, "OptionCaption")) else {

@@ -385,7 +385,7 @@ impl<'a> Checker<'a> {
         // A bare call in a table that declares a procedure of a built-in Record method's name is the built-in on Rec when it does
         // not fit the procedure, as `Rec.` is (`member`): bare `Insert()` and `Get(1)` next to own Insert(Integer; Text; Boolean)
         // and Get(Record; Record) (corpus:table:"LT Y36 SameArity"/Delete, corpus:table:"LT Y36 SameArity"/Validate, corpus:table:"LT Y36 SameArity"/BareInsertAndGet, corpus:"LT Y36 SameArity"/Y36_SameArity_Insert_InsideTable), bare `Init()`
-        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures QzInitOverload.al). The procedures come
+        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures corpus:table:"LT QZ Init Row", corpus:table:"LT QZ Init Hide"). The procedures come
         // first, so they win a call both fit. Table extension code is not pinned.
         if !c.is_empty()
             && sc.rec_unqualified
@@ -432,7 +432,7 @@ impl<'a> Checker<'a> {
         // corpus:page:"LT UF Rm Caller", a field's OnDrillDown and two actions' OnAction; al-runner issue 6162). The other
         // static Page methods and a page extension are not pinned.
         // The bare `RunModal()` without arguments in a page procedure runs the page instance the procedure belongs to, as
-        // `CurrPage.RunModal()` (ui-handlers/WbBareRunModal.al:35-43, PageProcedureRunsItselfModal, corpus branch
+        // `CurrPage.RunModal()` (corpus:"LT WB PS Tests"/PageProcedureRunsItselfModal, corpus branch
         // al-runtime-rs-staging-wb at a07787b2, not yet on master; al-runner issue
         // 6283; the lowering hands it `CurrPage` as the receiver).
         if c.is_empty() && n.eq_ignore_ascii_case("runmodal") && self.ws.objects[sc.oi].kind == ObjKind::Page {
@@ -457,7 +457,7 @@ impl<'a> Checker<'a> {
                 .collect();
         }
         // A bare report method in a report's or report extension's code is the method of the report itself, as the
-        // `CurrReport.` form (reports/bare-report-member/Y36BareReportMember.al:4-17, 96-166: UseRequestPage getter
+        // `CurrReport.` form (corpus:"LT Y36 BRM Tests": UseRequestPage getter
         // and setter, ObjectId, IsReadOnly, Language, FormatRegion, PrintOnlyIfDetail, SetTableView; the lowering hands
         // them the receiver `CurrReport` gets). The bare `RunModal()` and `Run()` run the report's own instance
         // (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InProcedure_RowsExist, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InProcedure_NoRows, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable, corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_AfterVariableSetTableView, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_WithRequestPage, corpus:"LT Y40 BRR Tests"/MaskCounts, corpus:"LT Y40 BRR Tests"/TryOptionsCaption, corpus:"LT Y40 BRR Tests"/TrySetOptionsCaption, corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InsidePreReport, corpus master ac3499d6). Bare Preview, Skip, Quit, PageNo, TotalsCausedBy, ShowOutput, NewPage and
@@ -646,7 +646,7 @@ impl<'a> Checker<'a> {
             return Some(E::Val(t));
         }
         // `this.Field`, `this.Validate(..)` or `this.Proc()` in a table or table extension: the current record's member, as
-        // the bare name is (record/PnF18ThisInTable.al:35-61, This_Table_Proc_Var_Field and
+        // the bare name is (corpus:"LT PnF This In Table"/This_Table_Proc_Var_Field, corpus:"LT PnF This In Table"/This_Table_InsertTrigger and
         // This_Table_InsertTrigger; al-runner issue 6211: alc compiles `this.ETag := ..` and `this."Set Codes".Split('|')`).
         if matches!(self.ws.objects[sc.oi].kind, ObjKind::Table | ObjKind::TableExtension)
             && let Some(rec) = sc.rec.clone()
@@ -658,7 +658,7 @@ impl<'a> Checker<'a> {
             }
             return Some(e);
         }
-        // `this.Id` in a query's own code: the running query's column (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+        // `this.Id` in a query's own code: the running query's column (corpus:query:"PR Query Bare Column"/PeekThis).
         if let Some(rec) = sc.rec.clone() {
             if matches!(rec, Ty::Object(ObjKind::Query, _)) && sc.self_obj == sc.oi {
                 if let Some(r) = self.field_res(sc, &rec, &n) {
@@ -814,7 +814,7 @@ impl<'a> Checker<'a> {
             )));
         }
         // A bare `this` in a table or table extension is the current record, as `Rec` is: passed on by value it hands over
-        // the current values (record/PnF18ThisInTable.al:64-67, This_Table_PassedOn). The lowering refuses
+        // the current values (corpus:"LT PnF This In Table"/This_Table_PassedOn). The lowering refuses
         // it as an assignment target or a `var` argument (not pinned).
         if key == "this"
             && matches!(self.ws.objects[sc.oi].kind, ObjKind::Table | ObjKind::TableExtension)
@@ -865,7 +865,7 @@ impl<'a> Checker<'a> {
             return Some(E::Callable(base));
         }
         // A bare `Run()` / `Run(Rec)` in a codeunit's own code is `this.Run()`: the instance method on the running
-        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures QzBareRun.al). An own procedure
+        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures corpus:"LT QZ Bare Run", corpus:"LT QZ Bare Run Rec", corpus:"LT QZ Bare Run Error"). An own procedure
         // or variable named Run resolved above.
         if key == "run" && self.ws.objects[sc.oi].kind == ObjKind::Codeunit && sc.self_obj == sc.oi {
             let me = Ty::Object(ObjKind::Codeunit, self.ws.objects[sc.oi].name.as_str().into());

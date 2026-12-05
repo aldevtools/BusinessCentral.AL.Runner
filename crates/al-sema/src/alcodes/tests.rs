@@ -44,7 +44,7 @@ fn a_text_attribute_after_a_text_element_is_al0335() {
 
 // Must-not-compile cases 2330-2332 (corpus branch al-runtime-rs-staging-y12, al-runner issue 6436): a trailing
 // comma after a Label property is AL0301, two commas after the text AL0107; one comma after the text compiles
-// (text/textbuilder-bigtext/TxCLabel.al Y12_Label_TrailingComma).
+// (corpus:"LT TxC Label Methods"/Y12_Label_TrailingComma).
 #[test]
 fn label_trailing_commas_al0301_and_al0107() {
     let cu = |decl: &str| format!("codeunit 50000 \"MNC Codeunit\"\n{{\n    var\n        SetupLbl: {decl};\n}}\n");
@@ -572,7 +572,7 @@ fn al0322_a_field_control_property_bound_to_a_procedure_call() {
     let page = "page 52000 P { PageType = Card; SourceTable = T; layout { area(Content) { field(Id; Rec.Id) { Visible = IsOk(); } \
                     field(A; Rec.A) { Enabled = IsOk(); Editable = IsOk(); } } } procedure IsOk(): Boolean begin exit(true); end; }";
     assert_eq!(codes(&[t, page]), vec!["AL0322", "AL0322", "AL0322"]);
-    // On an action the same binding compiles (warning AL0573, pages/actions/QqBoundObjects.al).
+    // On an action the same binding compiles (warning AL0573, corpus:"LT QQ Bound Log", corpus:page:"LT QQ Bound Card").
     let action = "page 52001 Q { PageType = Card; actions { area(Processing) { action(X) { Visible = IsOk(); Enabled = IsOk(); } } } \
                       procedure IsOk(): Boolean begin exit(true); end; }";
     assert!(codes(&[action]).is_empty());
@@ -1116,7 +1116,7 @@ fn al0305_every_pinned_object_type() {
             ]
         );
     // 30 characters compile, a permission set of 20 compiles, and an enum has no such limit
-    // (al-language/types/enum-option/CvEnumLongNames.al, 38 characters).
+    // (corpus:"LT CV Enum Long Name Tests" characters).
     for ok in [
         "table 50001 \"MNC SH Name Length Probe Objec\" { fields { field(1; Id; Integer) { } } }",
         "permissionset 50001 \"MNC SH Name Length P\" { Assignable = true; }",
@@ -1161,7 +1161,7 @@ fn al0305_an_object_name_too_long() {
         );
     assert!(codes(&["codeunit 50000 \"Thirty Characters Name Is Fine\" { }"]).is_empty());
     // A test codeunit of 31 characters (must-not-compile 2115, al-runner issue 5845); 30 compiles
-    // (codeunits/TestScopeIsolationContracts.al:1).
+    // (corpus:"Test Scope Isolation Contracts").
     assert_eq!(
         codes(&["codeunit 50000 \"MNC Test Codeunit Name Length31\" { Subtype = Test; }"]),
         vec!["AL0305"]
@@ -1470,7 +1470,7 @@ fn al0133_assignment_form_with_a_value_of_another_xml_type() {
     );
 }
 
-// The assignment forms real BC compiles: record/ProbePropertyAssignmentForms.al:375-660 (corpus writer Y29) and
+// The assignment forms real BC compiles: corpus:"Probe Property Assign Forms" (corpus writer Y29) and
 // corpus:"LT XmT XPath Namespaces" (`Mgr.NameTable := NT`).
 #[test]
 fn assignment_forms_bc_compiles_report_nothing() {
@@ -1826,7 +1826,7 @@ fn al0296_a_cloud_permission_set_names_an_onprem_table() {
 }
 
 // TestHandlers is a codeunit property: BC 29 compiles a test codeunit that names one (corpus
-// al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandler.al:98, CI job test-testlibraries on BC 29), and on BC 27 the
+// corpus:"LT BI TF Tests", CI job test-testlibraries on BC 29), and on BC 27 the
 // compiler answers AL0666 and AL0928 for it, never AL0124 (must-not-compile 0784).
 #[test]
 fn testhandlers_is_a_codeunit_property() {
@@ -2257,7 +2257,7 @@ fn al0162_a_trigger_the_object_does_not_have() {
     }
     let ok = [
             "codeunit 50001 C { trigger OnRun() begin end; }",
-            // The install and upgrade triggers (corpus install-upgrade/TestInstallSeeder.al).
+            // The install and upgrade triggers (corpus:"Install Seeder", corpus:"LT UM Mu Install").
             "codeunit 50001 C { Subtype = Install; trigger OnInstallAppPerCompany() begin end; trigger OnInstallAppPerDatabase() begin end; }",
             "codeunit 50001 C { Subtype = \"Install\"; trigger OnInstallAppPerCompany() begin end; }",
             "codeunit 50001 C { Subtype = Upgrade; trigger OnUpgradePerCompany() begin end; trigger OnValidateUpgradePerDatabase() begin end; }",

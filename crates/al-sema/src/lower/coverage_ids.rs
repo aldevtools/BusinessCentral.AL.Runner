@@ -51,8 +51,8 @@ impl Lowerer<'_> {
 
     /// `n` reads the "Method ID" of a stored Code Coverage Test Lookup row (field 3 of 2000000288) or Tests Run row (field 3 of
     /// 2000000289). BC's numbers are compiler-assigned ids (Test Lookup 31658110 for `RecordedInner`, Tests Run 469735107 for
-    /// `RecordedOuter`, codeunits/PWCodeCoverageRows.al:308-309; per name and signature and per test, coverage/
-    /// PxCodeCoverageIds.al:7-8, :186) whose rule is not known; the runtime's own numbers would show. Kept, because refusing them
+    /// `RecordedOuter`, corpus:"PW Code Coverage Rows Probe"/RecordedInner, corpus:"PW Code Coverage Rows Probe"/RecordedOuter; per name and signature and per test, coverage/
+    /// corpus:"LT PX Code Coverage Ids") whose rule is not known; the runtime's own numbers would show. Kept, because refusing them
     /// loses baseline cases: an argument of `AreNotEqual`/`AreEqual` (corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan,
     /// TestLookup_TestStartedWhileRecording_HasTheMethodItRan, pinned: the two differ) and a comparison, directly or through an
     /// Integer local that is only compared (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows MethodId_SameBody_DifferentNames_TestsRunRows,

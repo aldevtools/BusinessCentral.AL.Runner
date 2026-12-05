@@ -46,7 +46,7 @@ const STMT_KWS: [&str; 12] = [
 
 /// The keyword that starts a statement. `continue` is one only where a statement of one word ends: before `;`, `end`,
 /// `else`, `until` or the end of the input; anywhere else it is a name (corpus:"PU Continue Probe",
-/// language/ControlFlow.al).
+/// corpus:"LT SyT Control Flow", corpus:"LT SyT Exit Recursion").
 fn stmt_kw(p: &Parser) -> Option<usize> {
     match p.which_kw(&STMT_KWS) {
         Some(10)
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn with_statement_takes_an_expression_and_one_statement() {
-        // corpus events/platform-triggers/P114WithStatement.al:30-60
+        // corpus:"LT P114 With Statement"
         assert_eq!(
             s("with Row do Id := 7"),
             "(WithStmt with (NameRef Row) do (AssignStmt (NameRef Id) := (Literal 7)))"

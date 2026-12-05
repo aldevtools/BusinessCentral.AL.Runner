@@ -161,7 +161,7 @@ pub(crate) fn type_ref(p: &mut Parser) {
         "label" => {
             p.expect(StringLit);
             // A trailing comma right after the text is accepted by the AL compiler: `X: Label 'text',;`
-            // (text/textbuilder-bigtext/TxCLabel.al Y12_Label_TrailingComma). After a property it is
+            // (corpus:"LT TxC Label Methods"/Y12_Label_TrailingComma). After a property it is
             // AL0301 (must-not-compile 2330, 2331); a second comma is AL0107 (2332): `alcodes` gives the codes.
             let mut had_property = false;
             while p.eat(Comma) {
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn a_label_or_textconst_may_end_in_a_trailing_comma() {
         // The AL compiler accepts `X: Label 'text',;` with no properties after the comma
-        // (text/textbuilder-bigtext/TxCLabel.al Y12_Label_TrailingComma, al-runner issue 6436),
+        // (corpus:"LT TxC Label Methods"/Y12_Label_TrailingComma, al-runner issue 6436),
         // and the same shape after a TextConst text.
         assert_eq!(errors("var X: Label 'text',;", var_section), 0);
         assert_eq!(errors("var X: Label 'text' ,;", var_section), 0);

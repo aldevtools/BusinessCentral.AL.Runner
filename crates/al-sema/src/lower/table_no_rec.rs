@@ -20,7 +20,7 @@ fn codeunit_without_subtype(obj: &ast::Object) -> bool {
 }
 
 /// A global procedure written as `procedure Name(..)`: no attribute and nothing before the keyword (no access modifier).
-/// The kind TableNoBareSystemFunction.al:459-482 reads a global `Rec` in (SetGlobalRec, ProcRead of codeunit 83004).
+/// The kind corpus:"TNBSF Global Rec"/SetGlobalRec, corpus:"TNBSF Global Rec"/ProcRead reads a global `Rec` in (SetGlobalRec, ProcRead of codeunit 83004).
 fn plain_global_procedure(r: &ast::Routine) -> bool {
     r.syntax().kind() == SyntaxKind::Procedure
         && r.attributes().next().is_none()

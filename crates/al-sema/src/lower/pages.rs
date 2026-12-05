@@ -629,7 +629,7 @@ impl Lowerer<'_> {
             Some(v) => out.unsupported = Some(format!("RunPageMode = {v}")),
         }
         // The test surface refuses a report, xmlport or query before it looks at the target
-        // (corpus testpage/TestPageActionRunObjectKinds_Tests.al:RunObjectNamingAReportIsRefused...,
+        // (corpus:"TPAROK Tests"...,
         // ...KindsPrecompiled_Tests.al: the same for objects outside the workspace), so none of
         // them needs resolving.
         let target = match kind {

@@ -1,10 +1,10 @@
 //! Triggers on the request pages of reportextensions that change the run, in the shapes the corpus pins for one app
 //! (`admitted`, al-runner issue 6924). Every other shape keeps the refusal of `ext_request_page::reasons`.
 //!
-//! The pins: reports/extensions/Y64LocalProcNames.al:194-249 (one extension: request page OnOpenPage, `modify(MyField)`
-//! OnAfterValidate, request page local procedures; order at :475) and reports/extensions/W3RpExtRequestPage.al:95-200 (two
+//! The pins: corpus:"LT Y64 LP Tests" (one extension: request page OnOpenPage, `modify(MyField)`
+//! OnAfterValidate, request page local procedures; order at corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings) and corpus:"W3 RpExt Probe", corpus:"LT W9 RpExt Controls", corpus:"LT OR RpExt Own Record" (two
 //! extensions: OnOpenPage and OnClosePage reading the extension's own variable and a base variable; order and values at
-//! :250 after OK and :271 after Cancel). What runs between the page and the run is measured only through controls and reads:
+//! corpus:"W3 RpExt Probe"/SetAllHandler after OK and corpus:"W3 RpExt Probe"/CancelHandler after Cancel). What runs between the page and the run is measured only through controls and reads:
 //! a trigger body of the report's or an extension's request page, or a procedure it calls (a codeunit procedure too), that
 //! writes a variable other than the log of the pins, raises, or calls anything but the pinned kinds keeps the refusal, and so do a call on
 //! a report variable and an error raised while the page is open (al-vm `pages/request_ext_triggers.rs`, marked by
@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 ///   declares OnPreReport), all of the report's own app;
 /// - the report's request page states no SaveValues and declares no variable; its triggers are OnOpenPage, OnClosePage and
 ///   OnValidate of a field (corpus:report:"LT Y64 LP Report 2"; corpus:report:"W3 RpExt Base"), and their bodies are of the
-///   pinned kinds (`Body`; the procedures they call are the report's own: Y64LocalProcNames.al:159, :190-195);
+///   pinned kinds (`Body`; the procedures they call are the report's own: corpus:report:"LT Y64 LP Report", corpus:report:"LT Y64 LP Report 2", corpus:reportextension:"LT Y64 LP Report 2 Ext");
 /// - each extension's request page declares no variable; its triggers are OnOpenPage and OnClosePage of the page
 ///   (corpus:reportextension:"LT Y64 LP Report 2 Ext"; corpus:reportextension:"W3 RpExt Ext1", corpus:reportextension:"W3 RpExt Ext2") and OnAfterValidate in a `modify` of a field of
 ///   the report's request page (corpus:reportextension:"LT Y64 LP Report 2 Ext"); the bodies are of the pinned kinds (`pinned_body`).
@@ -182,7 +182,7 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
 /// Assumption `ext-request-trigger-order` when the order of the admitted triggers of the request page extensions `exts`
 /// rests on it, `None` when the corpus pins it. Pinned: one extension with no OnBeforeValidate (corpus:reportextension:"LT Y64 LP Report 2 Ext", order at corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals),
 /// and two extensions in one file, declared in object id order, with no OnBeforeValidate or OnAfterValidate
-/// (W3RpExtRequestPage.al:95-200, order at :250 and :271). Every other count, file and declaration order, and an
+/// (corpus:"W3 RpExt Probe", corpus:"LT W9 RpExt Controls", corpus:"LT OR RpExt Own Record", order at corpus:"W3 RpExt Probe"/SetAllHandler, corpus:"W3 RpExt Probe"/CancelHandler). Every other count, file and declaration order, and an
 /// OnBeforeValidate, run under the assumption.
 pub(crate) fn order_assumption(
     ws: &Workspace,

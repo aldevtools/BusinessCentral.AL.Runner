@@ -156,7 +156,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         alrunner(&args)
     };
     // BC 28 and later: Function returns the next test to its start, the Commit() included (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit);
-    // Disabled keeps the row for the next codeunit (QuCommitIsolation.al:695-718).
+    // Disabled keeps the row for the next codeunit (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit).
     let o = run(&["--isolation", "required"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert_eq!(json_of(&o)["passed"], 4, "{}", text(&o));
