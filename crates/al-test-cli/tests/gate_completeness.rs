@@ -10,19 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-fn corpus_app() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/tests/al-language")
-}
-
-fn al_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for e in std::fs::read_dir(dir).unwrap() {
-        let p = e.unwrap().path();
-        if p.is_dir() {
-            al_files(&p, out);
-        } else if p.extension().is_some_and(|x| x == "al") {
-            out.push(p);
-        }
-    }
+fn corpus_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus")
 }
 
 /// The text of the corpus file that holds the object `token` names, after the token resolves at the pin (its member
@@ -50,8 +39,7 @@ fn evidence_file<'c>(corpus: &'c Corpus, g: Gate, token: &str) -> &'c str {
 fn pinned_corpus() -> &'static Corpus {
     static CORPUS: OnceLock<Corpus> = OnceLock::new();
     CORPUS.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
-        al_test_cli::citation_scan::corpus_at_checkout(&root).expect("the pinned corpus loads")
+        al_test_cli::citation_scan::corpus_at_checkout(&corpus_root()).expect("the pinned corpus loads")
     })
 }
 
@@ -118,12 +106,13 @@ fn missing(files: &[(String, String)], cited: &BTreeMap<String, Vec<(u16, u16)>>
 
 #[test]
 fn every_corpus_guard_above_the_floor_is_cited_by_a_gate() {
-    let root = corpus_app();
+    let root = corpus_root().join("tests/al-language");
     assert!(root.join("app.json").exists(), "corpus submodule not checked out");
     let mut paths = Vec::new();
-    al_files(&root, &mut paths);
+    al_test_cli::citation_scan::walk(&root, &mut paths).unwrap();
     let files: Vec<(String, String)> = paths
         .iter()
+        .filter(|f| f.extension().is_some_and(|x| x == "al"))
         .map(|f| {
             let rel = f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
             (rel, std::fs::read_to_string(f).unwrap())
