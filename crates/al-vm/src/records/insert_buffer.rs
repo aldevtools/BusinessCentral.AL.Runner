@@ -165,6 +165,12 @@ pub(super) fn sends_queue(method: RecordOp) -> bool {
 }
 
 impl Session {
+    /// Whether the Insert error still deferred is of a duplicate key, for the test runner at the end of a test.
+    pub fn deferred_insert_is_duplicate_key(&self) -> bool {
+        let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
+        kind == Some(DeferredKind::DuplicateKey)
+    }
+
     /// [`Session::record_op`] for a method AL code calls on a Record or a RecordRef: its Insert may go into the insert queue
     /// (`TxState::insert_from_al`).
     pub(crate) fn record_op_of_al(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
