@@ -278,7 +278,8 @@ const LAYOUTS: [(&str, &[&str]); 19] = [
 ];
 
 /// One change from a base page of 1901, measured alone on each of the four (the lines of its pages in 1923 LT RF0, 1967,
-/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or one of `served_unmeasured`.
+/// 1964, 1965 and 1966, in `LAYOUTS` and the constants above, or on the variant), or a difference no cell measures that
+/// main's gate takes (`Change::measured` false).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Change {
     /// A literal Caption on a control of `CAPTIONED`.
@@ -338,17 +339,17 @@ enum Change {
     PartCaption(usize),
     /// No ApplicationArea on the part control at this position. No cell measures it yet; BC shows the base cell's readings
     /// on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow). One of `served_unmeasured`.
+    /// NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow).
     PartNoArea(usize),
     /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). No cell measures it yet;
     /// BC shows the base cell's readings with Remark a Text[50], 3 runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal,
-    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). One of `served_unmeasured`.
+    /// NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow).
     TextLength(&'static str),
     /// A table field with a property its field in 1901 does not declare (`field_properties_as_base`), such as an InitValue.
-    /// No cell measures it. One of `served_unmeasured`.
+    /// No cell measures it.
     FieldProperty(&'static str),
     /// The page of the part at this position with other controls than 1901's (`part_controls_as_base`), such as a fourth
-    /// field or a field bound to another field of Rec. No cell measures it. One of `served_unmeasured`.
+    /// field or a field bound to another field of Rec. No cell measures it.
     PartControls(usize),
     /// On LT NH8 the Value control's Editable a page variable other than 1901's, which is set true once at the top of
     /// OnOpenPage (`variable_set_true_on_open`): set false, set only in OnAfterGetRecord, cleared or passed by `var`. Main
@@ -357,44 +358,68 @@ enum Change {
     /// change beside 1901's variable only (such as the Caption on Note, LT VF0 Lines NC, 1966 :7023), so beside one of them
     /// it keeps main's refusal (LT XS0 with a Caption on Note,
     /// NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideACaptionOnNote_KeepsMainsWay); beside an
-    /// action shape of `main_action` main serves it, and so does the gate. One of `served_unmeasured`.
+    /// action shape main takes (`Change::main_takes`) main serves it, and so does the gate.
     OtherEditableVariable,
-    /// Actions main takes that no cell measures (`main_takes_actions`): such as a fourth action (LT YG0) or MarkLine without
-    /// its OnAction (LT YH0). BC shows and saves the row, 3 runs of 3 on BC 29.1
-    /// (tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al). One of `main_action`.
+    /// Actions main takes that no cell measures and that leave LT NT8 no landing page (`main_takes_actions`): such as a
+    /// fourth action (LT YG0) or MarkLine without its OnAction (LT YH0). BC shows and saves the row, 3 runs of 3 on BC 29.1
+    /// (tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
     OtherActions,
+    /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but under other names
+    /// or with another ApplicationArea than 1901's MarkLine and ClearNote with All. Main compares only the shape of each
+    /// slot (`LANDING_LITERAL_SLOTS` at main d73417e6fe), so the landing page stays and the facts of 1909 beside them are
+    /// served. BC shows and saves the row, 3 runs of 3 on BC 29.1 (the neighbors of LT YJ0 and LT YK0,
+    /// tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
+    RenamedActions,
 }
 
-/// Whether `change` is an action shape main's gate takes on every base page: of the measured single changes the third
-/// action, ClearNote without ApplicationArea and ClearNote without OnAction, or `Change::OtherActions`. Main takes them
-/// beside any change of `served_unmeasured`, such as LT XS0's Editable variable
-/// (NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideAThirdAction_ShowsAndSavesTheRow), but they
-/// leave LT NT8 no landing page, so main refuses every fact of 1909 beside them
-/// (NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay).
-fn main_action(change: &Change) -> bool {
-    matches!(
-        change,
-        Change::ThirdAction | Change::ActionNoArea | Change::ActionNoTrigger | Change::OtherActions
-    )
+/// Whether main's gate keeps LT NT8's landing page beside a change it takes without comparing it with 1901's pages.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Landing {
+    Keeps,
+    Drops,
 }
 
-/// Whether `change` is a difference main's gate of the sorted literal relation pages does not compare
-/// with 1901's pages: a Text field of any length, any property of a table field, any control of a part page and any page
-/// variable other than 1901's as the Editable of LT NH8's Value control. Main
-/// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea takes
-/// the landing page from LT NT8 and with it the facts of 1909. A page with one is served exactly where main serves it
-/// (`served_as_main`), never beside a change main refuses
-/// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
-/// NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay and the pair neighbors after them).
-fn served_unmeasured(change: &Change) -> bool {
-    matches!(
-        change,
-        Change::PartNoArea(_)
-            | Change::TextLength(_)
+impl Change {
+    /// Whether a cell measures the change alone on its base page. The others are served only where main serves them
+    /// (`served_as_main`).
+    fn measured(self) -> bool {
+        !matches!(
+            self,
+            Change::PartNoArea(_)
+                | Change::TextLength(_)
+                | Change::FieldProperty(_)
+                | Change::PartControls(_)
+                | Change::OtherEditableVariable
+                | Change::OtherActions
+                | Change::RenamedActions
+        )
+    }
+
+    /// Whether main's gate of the sorted literal relation pages takes the change on every base page without comparing it
+    /// with 1901's pages, and whether LT NT8 keeps its landing page then; `None` for a change main compares and refuses.
+    /// Main takes a Text field of any length, any property of a table field, any control of a part page, any page
+    /// variable as the Editable of LT NH8's Value control, and any actions with ApplicationArea and OnAction only. It
+    /// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea
+    /// and an action that changes the action slots (the third action, ClearNote without ApplicationArea or OnAction, and
+    /// `Change::OtherActions`) take the landing page from LT NT8, and with it every fact of 1909
+    /// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
+    /// NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay). Beside each other they are served
+    /// (NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideAThirdAction_ShowsAndSavesTheRow).
+    fn main_takes(self) -> Option<Landing> {
+        match self {
+            Change::TextLength(_)
             | Change::FieldProperty(_)
             | Change::PartControls(_)
             | Change::OtherEditableVariable
-    )
+            | Change::RenamedActions => Some(Landing::Keeps),
+            Change::PartNoArea(_)
+            | Change::ThirdAction
+            | Change::ActionNoArea
+            | Change::ActionNoTrigger
+            | Change::OtherActions => Some(Landing::Drops),
+            _ => None,
+        }
+    }
 }
 
 /// The facts of 1909 and 1915, measured in every set on LT NT8: a Caption on Note, Mark, Shown or Status, the ToolTip on
@@ -533,16 +558,13 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
 /// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. A page
-/// with a change of `served_unmeasured` or `main_action` beside others is also served where main serves it
+/// with a change no cell measures, or with a measured change main takes beside others, is also served where main serves it
 /// (`served_as_main`).
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
     let in_1909 = |set: &[Change]| nt8 && set.iter().all(|c| SETS_1909.contains(c));
-    let unmeasured = changes
-        .iter()
-        .any(|c| served_unmeasured(c) || *c == Change::OtherActions);
-    let measured = !unmeasured
+    let measured = changes.iter().all(|c| c.measured())
         && match changes.as_slice() {
             [] => true,
             [Change::NoArea("Note") | Change::SortBare] => false,
@@ -558,21 +580,11 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     measured || served_as_main(&changes, in_1909)
 }
 
-/// Whether main serves a page with `changes`: when every change is of `served_unmeasured` or `main_action`, or the others
-/// are a set of `SETS_1909` (`in_1909`) on a page that keeps LT NT8's landing page, with every part control declaring
-/// ApplicationArea and the actions of 1901. A part without it or an action change leaves main no landing page, and main
-/// then refuses every fact of 1909
-/// (NewLine_SortedLiteralRelationInfoPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
-/// NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay).
+/// Whether main serves a page with `changes`: when main takes every change (`Change::main_takes`), or the others are a set
+/// of `SETS_1909` (`in_1909`) beside changes that all keep LT NT8's landing page.
 fn served_as_main(changes: &[Change], in_1909: impl Fn(&[Change]) -> bool) -> bool {
-    let keeps_landing = !changes
-        .iter()
-        .any(|c| matches!(c, Change::PartNoArea(_)) || main_action(c));
-    let rest: Vec<Change> = changes
-        .iter()
-        .copied()
-        .filter(|c| !served_unmeasured(c) && !main_action(c))
-        .collect();
+    let keeps_landing = changes.iter().all(|c| c.main_takes() != Some(Landing::Drops));
+    let rest: Vec<Change> = changes.iter().copied().filter(|c| c.main_takes().is_none()).collect();
     rest.is_empty() || (keeps_landing && in_1909(&rest))
 }
 
@@ -936,14 +948,33 @@ fn style(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<bool>
 
 /// Whether the actions of `page` are those of the base pages, MarkLine and ClearNote with ApplicationArea = All and an
 /// OnAction (1901 :1676), but for the measured changes they add to `changes`, or otherwise actions main takes, which add
-/// `Change::OtherActions`.
+/// `Change::RenamedActions` when they fill LT NT8's two action slots and `Change::OtherActions` when not.
 fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
     let mut measured = Vec::new();
     if measured_action_changes(page, &mut measured) {
         changes.extend(measured);
         return true;
     }
-    main_takes_actions(page) && push(changes, Change::OtherActions)
+    if !main_takes_actions(page) {
+        return false;
+    }
+    let actions: Vec<&ir::Control> = page
+        .controls
+        .iter()
+        .filter(|c| c.kind == ir::ControlKind::Action)
+        .collect();
+    let fills_slot = |c: &&ir::Control| {
+        c.prop("applicationarea").is_some() && matches!(c.triggers.as_slice(), [(n, _)] if n == "onaction")
+    };
+    let slots = actions.len() == 2 && actions.iter().all(fills_slot);
+    push(
+        changes,
+        if slots {
+            Change::RenamedActions
+        } else {
+            Change::OtherActions
+        },
+    )
 }
 
 /// Whether main's gate of the sorted literal relation pages takes the actions of `page`: no action group and no

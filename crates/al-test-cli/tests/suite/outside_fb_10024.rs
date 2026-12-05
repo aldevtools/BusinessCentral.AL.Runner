@@ -456,13 +456,15 @@ fn issue_10040_shapes_main_serves_stay_served() {
 /// The actions main takes and no cell measures, with BC's answer (BC 29.1, 3 runs of 3: the base cell's readings): LT
 /// XS0's Editable variable beside a third action (LT YE0), a third action beside ClearNote without ApplicationArea (LT
 /// YF0), a fourth action (LT YG0) and MarkLine without its OnAction (LT YH0) pass as on main; a third action beside a
-/// Caption on Mark (LT YI0) leaves main no landing page for the fact, and main and the head refuse the landing's refresh.
+/// Caption on Mark (LT YI0) leaves main no landing page for the fact, and main and the head refuse the landing's refresh;
+/// ClearNote renamed (LT YJ0) or MarkLine with ApplicationArea = Basic (LT YK0) keeps the landing page, and the Caption on
+/// Mark beside it passes as on main.
 const ACTION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al");
 
 #[test]
-fn issue_10040_actions_main_takes_stay_served() {
+fn issue_10040_action_shapes_answer_as_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}\n{ACTION_NEIGHBORS}");
-    for codeunit in ["LT YE0 Tests", "LT YF0 Tests", "LT YG0 Tests", "LT YH0 Tests"] {
+    for codeunit in ["LT YE0 Tests", "LT YF0 Tests", "LT YG0 Tests", "LT YH0 Tests", "LT YJ0 Tests", "LT YK0 Tests"] {
         passes_flagged(&source, codeunit, 1);
     }
     refused(&source, "LT YI0 Tests", 1, MAIN_REFUSAL);

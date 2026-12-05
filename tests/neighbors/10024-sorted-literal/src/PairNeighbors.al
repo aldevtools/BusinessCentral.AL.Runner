@@ -1621,7 +1621,7 @@ codeunit 87335 "LT XV0 Tests"
 
 // The fixtures of LT XT0 (above: the LT NT9 section of 1901 with an InitValue on the table field Note) without the
 // Caption on Mark, LT XW0 here: a property of a table field alone, which main checks nowhere and serves; the head
-// serves it as main does (`served_unmeasured`). BC 29.1, 3 runs of 3.
+// serves it as main does (`Change::main_takes`). BC 29.1, 3 runs of 3.
 page 87346 "LT XW0 Lines"
 {
     PageType = List;
@@ -1891,7 +1891,7 @@ codeunit 87348 "LT XW0 Tests"
 
 // The page of LT XU0 (above: LT NT9 with an Info part that shows Status as well) without the Caption on Mark, LT XX0
 // here: a change of a part page alone, which main checks nowhere and serves; the head serves it as main does
-// (`served_unmeasured`). BC 29.1, 3 runs of 3.
+// (`Change::main_takes`). BC 29.1, 3 runs of 3.
 page 87336 "LT XX0 Lines"
 {
     PageType = List;
