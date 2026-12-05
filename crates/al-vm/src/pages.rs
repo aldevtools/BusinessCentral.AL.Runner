@@ -53,6 +53,11 @@ fn names_uncompiled_page(engine: &Engine, name: &str) -> bool {
     })
 }
 
+/// The TestPage has no row for the step: `The row does not exist on the TestPage.` (TestRowNotFound).
+fn row_not_found() -> Signal {
+    error_code("The row does not exist on the TestPage.", "TestRowNotFound")
+}
+
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: message.into(),
@@ -263,6 +268,8 @@ mod close_save_failed;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
+mod code_inserted_joined_beside;
+mod code_inserted_joined_visible;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
@@ -284,7 +291,9 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
+mod failed_step_blank;
 mod fn_controls;
 mod format;
 mod format_procedure;

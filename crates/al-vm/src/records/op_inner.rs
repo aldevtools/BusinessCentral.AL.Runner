@@ -428,11 +428,13 @@ impl Session {
                 _ => {}
             }
         }
+        self.failed_insert_id_written(method, &t, rec);
         match method {
             RecordOp::Init => {
                 let fresh = self.init_fields(&t, rec);
                 let mut r = rec.borrow_mut();
                 crate::partial::note_init(&mut r);
+                r.failed_insert_id = false;
                 r.assigned = false;
                 r.inserted = false;
                 if matches!(r.is_dirty_base, al_builtins::value::DirtyBase::Synced) {
@@ -484,11 +486,7 @@ impl Session {
                 let keep_id = args.get(1).map(ops::truthy).transpose()?.unwrap_or(false);
                 // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
-                let before_id = t
-                    .fields
-                    .iter()
-                    .position(|f| f.id == 2_000_000_000)
-                    .map(|i| rec.borrow().fields[i].clone());
+                let before_ins = before_insert(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
                 self.assign_system_id(&t, rec, keep_id);
@@ -500,7 +498,7 @@ impl Session {
                 // (record/TestXRecStampFields.al:38-52).
                 let insert_xrec = id_slot.map(|i| {
                     let mut copy = rec.borrow().clone();
-                    copy.fields[i] = before_id.clone().unwrap_or(Value::Guid([0; 16]));
+                    copy.fields[i] = before_ins.0.clone().unwrap_or(Value::Guid([0; 16]));
                     Rc::new(RefCell::new(copy))
                 });
                 if run {
@@ -735,15 +733,8 @@ impl Session {
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
                         }
-                        // A guarded Insert that fails on an existing key leaves the variable's SystemId null: the id it was given
-                        // and one the code set before are both dropped (events/table-events/UfFailedInsertSystemId.al:
-                        // 52-60 `entry sysid null after failed insert` Yes, :124-132 Insert(true) and an explicit SystemId; al-runner
-                        // issue 6153). A temporary record and InsertWithSystemId are not pinned and keep what they held.
-                        if self.ret_used && !keep_id && !rec.borrow().temporary {
-                            // Pinned by events/table-events/UfFailedInsertSystemId.al (was assumption `failed-insert-null-system-id`).
-                            if let Some(i) = id_slot {
-                                rec.borrow_mut().fields[i] = Value::Guid([0; 16]);
-                            }
+                        if self.ret_used {
+                            self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
                         self.note_failed_insert(&t, rec, &r);
@@ -1618,7 +1609,7 @@ impl Session {
                 // Reset drops the SetLoadFields request: the next fetch loads every field, the fields in hand stay loaded until
                 // then (record/ResetClearsLoadFields.al:59-179, after AddLoadFields and with filters too; Init
                 // keeps the request, :181, and Clear drops it, :196).
-                r.load.request = None;
+                r.load.list.replace(None);
                 Ok(Value::Null)
             }
             RecordOp::SetCurrentKey => {
@@ -2187,6 +2178,70 @@ impl Session {
         }
     }
 
+    /// A guarded Insert whose result is used failed on an existing key: the SystemId the variable holds becomes null where a
+    /// pin or a probe measures it, given the id the variable held before the call and whether it shared its temporary table
+    /// then (`before_insert`), and the Insert's arguments.
+    /// - A database record's Insert() and Insert(true), with and without an id set before: pinned
+    ///   (events/table-events/UfFailedInsertSystemId.al:52-60, :124-132; al-runner issue 6153).
+    /// - On assumption `failed-insert-system-id-temp-and-with-id` (corpus PR 1313 record/crud/RecordPathsUnpinned.al:376-430):
+    ///   a temporary record that got its table by `Copy(x, true)`, held by that pair only, by Insert(), with and without an id set before, and by
+    ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
+    ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
+    ///
+    /// Every other shape keeps what the variable holds (main).
+    fn null_system_id_after_failed_insert(
+        &self,
+        rec: &Rec,
+        id_slot: Option<usize>,
+        before: &(Option<Value>, bool),
+        args: [bool; 2],
+    ) {
+        let Some(i) = id_slot else { return };
+        let ([run, keep_id], (before, shared)) = (args, (before.0.as_ref(), before.1));
+        let held = match before {
+            Some(Value::Guid(g)) => *g != [0; 16],
+            _ => false,
+        };
+        let mut r = rec.borrow_mut();
+        let pinned = (r.temporary, keep_id) == (false, false);
+        let assumed = match (self.through_recordref, run, r.temporary, keep_id) {
+            (false, false, true, false) => shared,
+            (false, false, true, true) => shared && held,
+            (false, false, false, true) => held,
+            _ => false,
+        };
+        if pinned || assumed {
+            // Marked only where the null replaces an id: a variable that held the null Guid holds what main gives.
+            if !matches!(r.fields[i], Value::Guid(g) if g == [0; 16]) {
+                r.failed_insert_id = assumed;
+            }
+            r.fields[i] = Value::Guid([0; 16]);
+        }
+    }
+
+    /// A read of field `pos` of `r`: the SystemId a failed Insert nulled on an assumption
+    /// (`null_system_id_after_failed_insert`) marks it while it still holds that null id. Read by a Record field (`interp.rs`),
+    /// by `FieldRef.Value` (`refs.rs`) and by a write of the variable to its table (`failed_insert_id_written`).
+    pub(crate) fn failed_insert_id_read(&self, r: &al_builtins::value::RecordState, pos: usize) {
+        if !r.failed_insert_id || !matches!(r.fields.get(pos), Some(Value::Guid(g)) if *g == [0; 16]) {
+            return;
+        }
+        let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref());
+        if t.and_then(|t| t.fields.get(pos)).map(|f| f.id) == Some(2_000_000_000) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertSystemIdTempAndWithId);
+        }
+    }
+
+    /// An Insert, Modify or Rename takes the variable's SystemId into the table: a read of the id a failed Insert nulled
+    /// (`failed_insert_id_read`).
+    fn failed_insert_id_written(&self, method: RecordOp, t: &TableDef, rec: &Rec) {
+        if matches!(method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename)
+            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000)
+        {
+            self.failed_insert_id_read(&rec.borrow(), i);
+        }
+    }
+
     /// The fields `Init` gives `rec`: the initial values, except that Init of a temporary record keeps the SQLTimestamp fields
     /// and SystemRowVersion (record/temporary/QrTempTimestamp.al:221-226, `shared copy insert`).
     fn init_fields(&mut self, t: &TableDef, rec: &Rec) -> al_builtins::record_fields::Fields {
@@ -2236,7 +2291,10 @@ impl Session {
         // partial fetch (session-system/TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded: a full Get,
         // Clear, SetLoadFields(Cd) and Get still reports Txt loaded).
         let (mut buffer, partial) = (r.load.buffer.take(), r.load.partial);
+        // The SystemId is the null Guid main gives too, and the row-cache answer was the fetch's, not the cleared buffer's.
+        r.failed_insert_id = false;
         if let Some(b) = buffer.as_mut() {
+            b.row_cache = Default::default();
             if b.row.is_none() {
                 b.row = old_row_id.clone();
             }
@@ -2348,6 +2406,20 @@ impl Session {
             rec.borrow_mut().fields[i] = old[i].clone();
         }
     }
+}
+
+/// The SystemId `rec` holds before an Insert (none on a table without one), and whether it shares its temporary table as
+/// the target of one `Copy(x, true)` with nothing else holding it (`TempId::held_by_one_copy_pair`): read before the
+/// Insert clones the record state for xRec, which the share count would include. A RecordRef, a page or another copy
+/// that holds the table keeps main's answer: corpus PR 1313 measures only the Copy pair.
+fn before_insert(t: &TableDef, rec: &Rec) -> (Option<Value>, bool) {
+    let r = rec.borrow();
+    let id = t
+        .fields
+        .iter()
+        .position(|f| f.id == 2_000_000_000)
+        .map(|i| r.fields[i].clone());
+    (id, r.temp_id.as_ref().is_some_and(|t| t.held_by_one_copy_pair(rec)))
 }
 
 /// A text range with two equal ends keeps that it was one: a page over an empty view does not stamp it, where it

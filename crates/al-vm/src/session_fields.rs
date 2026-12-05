@@ -163,6 +163,7 @@ macro_rules! session_fields {
                 clock_key: u64,
                 clock_draws: u64,
                 caption_translations: Vec<(String, i32, String)>,
+                full_get_rows: crate::partial::FullGetRows,
                 ui_caption_translated: Vec<(String, i32)>,
             }
             runner {

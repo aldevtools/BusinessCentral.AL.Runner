@@ -252,7 +252,7 @@ impl Session {
     }
 
     /// The page the client saves for: the page itself, or the host of a part.
-    fn top_page(st: &St) -> St {
+    pub(super) fn top_page(st: &St) -> St {
         st.borrow()
             .host
             .as_ref()
@@ -297,7 +297,7 @@ impl Session {
         self.refuse_after_pinned_end(st, call, None)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
-        self.refuse_off_factbox_row(st, call)?;
+        self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
@@ -330,6 +330,9 @@ impl Session {
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
             };
+        }
+        if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
+            return answer;
         }
         // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (Y45SaveBeforeAction.al:1684
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).
@@ -393,13 +396,13 @@ impl Session {
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
-        self.refuse_off_factbox_row(st, call)?;
-        self.coded_typed_begins(st, call, args)?;
-        self.coded_line_before_set_value(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
         };
+        self.refuse_off_factbox_row(st, call, control)?;
+        self.coded_typed_begins(st, call, args)?;
+        self.coded_line_before_set_value(st, call)?;
         self.coded_expressions_true(st, control, call)?;
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;

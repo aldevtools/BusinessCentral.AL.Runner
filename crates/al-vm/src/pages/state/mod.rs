@@ -1104,6 +1104,9 @@ pub struct PageState {
     pub code_inserted_extra: bool,
     /// Where the page with code stands before its new line lands on a row (`code_inserted_coded.rs`).
     pub coded_line: CodedLine,
+    /// The value of the joined action Visible at the last call of the test while the steps of the page with code run, on a
+    /// page where it may be true (`code_inserted_joined_visible.rs` `refuse_joined_visible_true`).
+    pub coded_joined_visible: Option<bool>,
     /// Whose objects the page with code is, noted at its open (`coded_open_on_empty_view`).
     pub coded_objects: CodedObjects,
     /// The store's change counter when the page began to open (`open_page`): `coded_open_on_empty_view` tells by it whether
@@ -1139,6 +1142,14 @@ pub struct PageState {
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
+    /// A measured step failed on the untouched new-row line of an empty view since the page opened (`failed_step_blank.rs`
+    /// `mark_failed_step_blank`): the index into the top page's `tree_calls` of that call. Cleared when the page opens
+    /// (`forget_pinned_scenario`).
+    pub failed_step: Option<usize>,
+    /// The page shows the blank controls of `failed_step` now: set with the mark and each time the cursor arrives on the new-row
+    /// line of an empty view while `failed_step` is set, cleared at every other arrival on the new-row line
+    /// (`failed_step_arrives_on_new_line`); read only while the cursor is on that line.
+    pub failed_step_blank: bool,
     /// What a control's OnValidate began with, for the refresh a `CurrPage.Update` in it asks for (`al-vm`
     /// `refresh_after_validate_filter`); taken by that refresh.
     pub filters_before_validate: Option<ValidateStart>,
@@ -1408,6 +1419,8 @@ impl PageState {
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
         self.journal_stayed = false;
+        self.failed_step = None;
+        self.failed_step_blank = false;
         self.forget_code_inserted_line();
     }
 
