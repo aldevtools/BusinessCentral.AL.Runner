@@ -301,12 +301,12 @@ enum Change {
     /// A StyleExpr on the Name control: `Rec.Status`, the Text field (1967 :13130, 1964 :7550, 1966 :7941), the Text page
     /// variable Kind (1923 :12301, 1967 :11968, 1964 :6095, 1966 :6869), a Boolean (1967 :13420, 1964 :7696, 1965 :15381,
     /// 1966 :8095) or a Code[20] page variable (1967 :13712, 1964 :7843, 1965 :15681, 1966 :8250); on LT NH7 one of the
-    /// variables in place of `Rec.Status`. StyleExpr on another type does not compile (AL0298, 1967 :35).
+    /// variables in place of `Rec.Status`. StyleExpr on another type does not compile (AL0298, 1967 :40-:41).
     StyleExpr,
     /// Editable on the Value control as a Boolean page variable (1923 :13264, 1967 :12548, 1964 :6387, 1965 :13587) or as
     /// `Rec.Mark <> 'Never'` (1967 :12258, 1964 :6241, 1965 :13287, and in place of the variable on LT NH8 1923 LT RN0).
     ValueEditable,
-    /// No Lookup and no ToolTip on the later control of LT NH8, which keeps its Editable variable (1966 LT VF0).
+    /// No Lookup and no ToolTip on the later control of LT NH8, which keeps its Editable variable (1923 LT RN0 Lines VL, :13264).
     ValueBare,
     /// An order of `LAYOUTS`.
     Layout(&'static str),
@@ -448,8 +448,10 @@ fn column(name: &str) -> Option<&'static str> {
 
 /// Whether `table` has the fields of the line table of 1901 (LT NT8 Line; the later pages' tables have Checked after Status,
 /// LT NT9 Line), in their order, with their types and the OnValidate of its own on Name, and on Value on the later pages:
-/// "Group Code" Code[10], "Entry No." Integer, Name, Note, Mark, Value and Shown Text[30], Status and Checked Text[10], "Sort
-/// No." Integer and Remark Text[30]; no TableRelation and no extension trigger on any field. Adds the measured changes of
+/// "Group Code" Code[10], "Entry No." Integer, Name, Note, Mark, Value, Shown, Status, Checked and Remark a Text (1901 has
+/// Text[30], Status and Checked Text[10]), "Sort No." Integer; no TableRelation and no extension trigger on any field.
+/// Another type is refused: Remark a Code[20] or a Decimal (NewLine_SortedLiteralRelationRemarkACode20_KeepsMainsWay,
+/// NewLine_SortedLiteralRelationRemarkADecimal_KeepsMainsWay). Adds the measured changes of
 /// Name, Value or Remark a Code[30] and of an OnValidate of its own on Remark, or on Value on the landing pages.
 fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: bool, changes: &mut Vec<Change>) -> bool {
     let Some(declared) = engine.program.objects[table.object as usize].table.as_ref() else {
@@ -486,9 +488,9 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
         let typed = match (name, &d.ty) {
             ("Group Code", RtType::Code(Some(10))) => true,
             ("Entry No." | "Sort No.", RtType::Integer) => true,
-            ("Status" | "Checked", RtType::Text(Some(10))) => true,
-            ("Note" | "Mark" | "Shown", RtType::Text(Some(30))) => true,
-            ("Name" | "Value" | "Remark", RtType::Text(Some(30))) => true,
+            // A Text of any length, as main takes it: Remark a Text[50] reads as the base cell on BC
+            // (NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow, tests/neighbors/10024-sorted-literal).
+            ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Status" | "Checked" | "Remark", RtType::Text(_)) => true,
             ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => {
                 changes.push(Change::CodeField(name));
                 true
@@ -665,22 +667,36 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
     true
 }
 
-/// Whether property value `v` of a control of object `object` is `exit` of a Boolean variable of the page, as the Value
-/// control's `Editable = ValueEditable` (1901 :1059, 1923 :13264).
+/// Whether property value `v` of a control of object `object` is `exit` of a Boolean variable of the page
+/// (`page_variable_of`) that OnOpenPage sets to true, as the Value control's `Editable = ValueEditable` (1901 :1095 and
+/// :1170, 1923 :13264). The variable set false there is the neighbor
+/// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay.
 fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
     };
-    matches!(v, ir::PropVal::Routine(r) if matches!(
-        Session::exit_expression(engine, object, *r),
-        Some(ir::Expr::Load(ir::Place::Global(g)))
-            if Some(*g) != o.rec_slot && matches!(o.globals.get(*g).map(|s| &s.ty), Some(RtType::Boolean))
-    ))
+    let Some(g) = Session::page_variable_of(engine, object, v) else {
+        return false;
+    };
+    let opened_true = o.page.as_ref().is_some_and(|page| {
+        page.triggers
+            .iter()
+            .filter(|(n, _)| n == "onopenpage")
+            .filter_map(|&(_, r)| o.routines.get(r))
+            .any(|r| {
+                r.body.stmts().iter().any(|s| {
+                    matches!(s, ir::Stmt::Assign(ir::Place::Global(x), e)
+                        if *x == g && matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
+                })
+            })
+    });
+    matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && opened_true
 }
 
-/// Whether property value `v` of a control of object `object` is `exit` of `Rec.<Text field> <> <text>`, as the Value
-/// control's `Editable = Rec.Mark <> 'Never'` (1967 :12258, 1923 LT RN0). Another operator is the neighbor
-/// NewLine_SortedLiteralRelationValueEditableEqualsComparison_KeepsMainsWay.
+/// Whether property value `v` of a control of object `object` is `exit` of `Rec.Mark <> 'Never'`, the Value control's
+/// compared Editable (1967 :12292, 1923 LT RN0 :13451). Another operator is the neighbor
+/// NewLine_SortedLiteralRelationValueEditableEqualsComparison_KeepsMainsWay, another constant the neighbor
+/// NewLine_SortedLiteralRelationValueEditableMarkNotAnotherConstant_KeepsMainsWay.
 fn mark_compared(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(rec) = engine.program.objects.get(object).and_then(|o| o.rec_slot) else {
         return false;
@@ -696,7 +712,7 @@ fn mark_compared(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool
         ir::Expr::FieldOf(x, f) if **x == ir::Expr::Load(ir::Place::Global(rec)) => Some(*f),
         _ => None,
     };
-    let text_field = field.is_some_and(|f| {
+    let mark = field.is_some_and(|f| {
         let o = &engine.program.objects[object];
         let table = match o.globals.get(rec).map(|g| &g.ty) {
             Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
@@ -704,13 +720,13 @@ fn mark_compared(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool
         };
         table
             .and_then(|t| t.fields.get(f))
-            .is_some_and(|d| matches!(d.ty, RtType::Text(_)))
+            .is_some_and(|d| name_is(&d.name, "Mark") && matches!(d.ty, RtType::Text(_)))
     });
-    text_field && matches!(unconverted(b), ir::Expr::Const(ir::Const::Text(_)))
+    mark && matches!(unconverted(b), ir::Expr::Const(ir::Const::Text(t)) if &**t == "Never")
 }
 
 /// For StyleExpr value `v` of the Name control of object `object`: `Some(true)` for `Rec.Status`, `Some(false)` for a
-/// page variable of type Text, Code or Boolean (the only types StyleExpr compiles with, 1967 :35), `None` otherwise.
+/// page variable of type Text, Code or Boolean (the only types StyleExpr compiles with, AL0298, 1967 :40-:41), `None` otherwise.
 fn style(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<bool> {
     let ir::PropVal::Lit(text) = v else {
         return None;

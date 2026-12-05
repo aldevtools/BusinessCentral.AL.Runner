@@ -211,7 +211,7 @@ impl Session {
         // (review of al-runner PR 10040, 2026-12-03 12:36Z). On it `sorted_literal_relation_served` owns the controls, the
         // actions, the parts and the table fields: the arms below leave the related control's properties and the type of
         // its field to it.
-        let literal_page = sorted_wide && related_page && page.controls.iter().any(Self::carries_literal);
+        let literal_page = wide && Self::literal_relation_page(&engine, st, &table);
         let sorted_bare_literal = literal_page && page_set.is_empty();
         let has_view = engine.object_facts[object].has_source_table_view;
         // The sorted page with the page properties, whose later relation takes every measured count.
@@ -274,9 +274,12 @@ impl Session {
                         && triggers("__sourceset")
                 }
                 ir::ControlKind::Field => {
+                    // On the `literal_page` `field_changes` of `sorted_literal_relation_served` is the one owner of the
+                    // field controls' properties and triggers.
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
-                        && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
-                        && triggers("onvalidate")
+                        && (literal_page
+                            || (props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
+                                && triggers("onvalidate")))
                         // The literals only on a control bound to a field of Rec, with or without an OnValidate of its own
                         // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al:294, :871-:913, corpus pull request 1754, merged at 00ce4f82; review of
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way, and so does a control
@@ -383,8 +386,8 @@ impl Session {
         // FactBox that enqueues its task through a procedure, corpus pull request 1695), no FactBox with an
         // OnPageBackgroundTaskError, which the part gate takes too but no literal cell measures (review of al-runner PR 9666,
         // 2026-12-03 12:36Z), and no action whose Visible joins two comparisons (`joined_visible`), which no literal cell has
-        // either (review of al-runner PR 9666, 2026-12-03 17:39Z). The slot they stand in is not checked, because the cells
-        // together measure each slot between the field controls of their pages:
+        // either (review of al-runner PR 9666, 2026-12-03 17:39Z). The slot they stand in is not checked. The cells measure
+        // each slot between the field controls alone:
         // ListNewLineExtraCodeCodedPagePropertiesLiteralKinds.al (corpus pull request 1871, merged at 38dee04e, not pinned
         // yet) before the landing control (:6374, :7659), right after the Value control (:6388, :7687), before it (:6416, and
         // on each page with one property kind :1105-:1469), after the last control (:7673), split between the first and the
@@ -398,8 +401,12 @@ impl Session {
         // kinds, and between the Shown and Status controls on the pages with none and with every kind (:30686); and
         // ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al (corpus pull request 1968, open; green on a local
         // Business Central 29.1 container, 3 runs of 3) the slots those leave, between the Name and Note controls, between
-        // the Note and Mark controls and after the Status control, on the same pages (LT SB0, :11342-:13640). The cells with
-        // a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other compositions are the
+        // the Note and Mark controls and after the Status control, on the same pages (LT SB0, :11342-:13640). On 1871's pages
+        // without the sorted view only its five slots are measured. Two or more slots together, and the pair split over two
+        // slots other than the first and the last, are not measured (1968 :26-:28); they stay served as main serves them, a
+        // gap a follow-up corpus pull request measures (two slots together and the split pair on the 16 pages, all six
+        // cells). The cells with a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other
+        // compositions are the
         // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
         // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
@@ -565,6 +572,9 @@ impl Session {
         }
         for ((idx, part), want) in parts.iter().zip(wanted) {
             let control = &page.controls[*idx];
+            // A part control without ApplicationArea stays served as main serves it: on the literal page BC shows the
+            // base cell's readings (NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow,
+            // tests/neighbors/10024-sorted-literal, BC 29.1, 3 runs of 3); no corpus cell measures it yet.
             let control_ok = Self::part_linked_on_key(control, &key)
                 && control.props.iter().all(|(k, v)| {
                     (matches!(k.as_str(), "applicationarea" | "subpagelink") && Self::plain_prop(k, v))
@@ -770,7 +780,7 @@ impl Session {
         let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
             Ok(table) if extra => {
                 let engine = self.engine();
-                let code_ok = Self::literal_relation_page(&engine, st);
+                let code_ok = Self::literal_relation_page(&engine, st, &table);
                 let relations: Vec<LaterRelation> = page_of(&engine, st)
                     .controls
                     .iter()
@@ -1032,7 +1042,7 @@ impl Session {
         // line's row, :491 the line's row in another case, :507 a row that starts with the typed value).
         let with_code = self.table(&self.page_rec(&root)).is_ok_and(|table| {
             let engine = self.engine();
-            let code_ok = Self::literal_relation_page(&engine, &root);
+            let code_ok = Self::literal_relation_page(&engine, &root, &table);
             page_of(&engine, &root)
                 .controls
                 .get(idx)
@@ -1154,7 +1164,7 @@ impl Session {
             return false;
         };
         let engine = self.engine();
-        let code_ok = Self::literal_relation_page(&engine, st);
+        let code_ok = Self::literal_relation_page(&engine, st, &table);
         idx != landing
             && page_of(&engine, st)
                 .controls
@@ -1187,7 +1197,7 @@ impl Session {
             return Vec::new();
         };
         let engine = self.engine();
-        let code_ok = Self::literal_relation_page(&engine, st);
+        let code_ok = Self::literal_relation_page(&engine, st, &table);
         page_of(&engine, st)
             .controls
             .iter()
@@ -1326,13 +1336,23 @@ impl Session {
         }
     }
 
-    /// Whether host `st` is a page `coded_extra_shape_as` may take as `literal_page`: a sorted view, a control with a
-    /// TableRelation and a control with the literals (`carries_literal`). On such a page alone the related field may be a
-    /// Code field (`coded_landing_related_field`, `later_relation_exact`); a page `coded_extra_shape_as` did not take never
-    /// reaches the callers.
-    fn literal_relation_page(engine: &crate::Engine, st: &St) -> bool {
+    /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair: a SourceTableView that
+    /// sorts on one field (`coded_sorting_view_fields`), a control with a TableRelation and a control with the literals
+    /// (`carries_literal`). `coded_extra_shape_as` takes it as `literal_page` under `PropertyKinds::Wide`; on such a page
+    /// alone the related field may be a Code field (`coded_landing_related_field`, `later_relation_exact`), and a page
+    /// `coded_extra_shape_as` did not take never reaches the other callers.
+    fn literal_relation_page(engine: &crate::Engine, st: &St, table: &al_data::TableDef) -> bool {
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let base = engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .map_or(table, |t| &**t);
         let page = page_of(engine, st);
-        engine.object_facts[st.borrow().object as usize].has_source_table_view
+        engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .any(|p| Self::coded_sorting_view_fields(p, base) == Some(1))
             && page.controls.iter().any(|c| c.prop("tablerelation").is_some())
             && page.controls.iter().any(Self::carries_literal)
     }
@@ -1658,16 +1678,16 @@ const EVERY_KIND: [&str; 7] = [
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
 /// The properties of a later related control on the sorted page with the page properties (`Session::later_props`).
-pub(super) struct LaterProps<'a> {
+struct LaterProps<'a> {
     /// How many of `RELATED_WIDE.1` it carries, Editable as a variable of the page, or as a comparison beside the rest of
     /// the set and no other kind.
-    pub(super) set: usize,
+    set: usize,
     /// Whether its Editable is a comparison beside Lookup and the ToolTip.
-    pub(super) editable_compared: bool,
+    editable_compared: bool,
     /// The other kinds it carries, the Obsolete properties as one, and Editable when it is a comparison beside them.
-    pub(super) kinds: BTreeSet<&'a str>,
+    kinds: BTreeSet<&'a str>,
     /// The Obsolete properties it carries.
-    pub(super) obsolete: BTreeSet<&'a str>,
+    obsolete: BTreeSet<&'a str>,
 }
 
 impl LaterProps<'_> {
@@ -1679,7 +1699,7 @@ impl LaterProps<'_> {
     /// (:5827, :8444). Two kinds without the set, or a kind beside a part of it, keep main's way (the neighbor
     /// NewLine_SortedViewPagePropertiesLaterRelationWithACaptionAndAVisibleVariable,
     /// tests/neighbors/10023-sorted-relation-editable/src/Neighbors.al:446; review of al-runner PR 10253).
-    pub(super) fn measured(&self) -> bool {
+    fn measured(&self) -> bool {
         let obsolete_measured =
             self.obsolete.is_empty() || self.obsolete.len() == 3 || self.obsolete.iter().eq(["obsoletestate"].iter());
         obsolete_measured
@@ -2256,7 +2276,7 @@ impl Session {
     /// On the sorted page with the page properties, the properties of later related control `control` of object `object`,
     /// counted for the combinations the cells of ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSets.al (corpus
     /// pull request 1898, open) measure (`LaterProps::measured`).
-    pub(super) fn later_props<'a>(engine: &crate::Engine, object: usize, control: &'a ir::Control) -> LaterProps<'a> {
+    fn later_props<'a>(engine: &crate::Engine, object: usize, control: &'a ir::Control) -> LaterProps<'a> {
         let page_variable = |v: &ir::PropVal| Self::page_variable_prop(engine, object, v);
         let compared = |v: &ir::PropVal| Self::comparison_prop(engine, object, v);
         // Beside Lookup and the ToolTip, Editable may also be a comparison (the compared-Editable shape of corpus pull
@@ -2304,12 +2324,21 @@ impl Session {
     /// Whether property value `v` of a control of object `object` is `exit` of a variable of the page other than Rec,
     /// as the later control's Editable (`Editable = ValueEditable`,
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
-    pub(super) fn page_variable_prop(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+    fn page_variable_prop(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+        Self::page_variable_of(engine, object, v).is_some()
+    }
+
+    /// The variable of the page other than Rec whose `exit` property value `v` of a control of object `object` is
+    /// (`page_variable_prop`).
+    pub(super) fn page_variable_of(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<usize> {
         let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
-        matches!(v, ir::PropVal::Routine(r) if matches!(
-            Self::exit_expression(engine, object, *r),
-            Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
-        ))
+        match v {
+            ir::PropVal::Routine(r) => match Self::exit_expression(engine, object, *r) {
+                Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec => Some(*g),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the
