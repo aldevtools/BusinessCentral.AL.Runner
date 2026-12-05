@@ -2,7 +2,8 @@
 //! (`al_test_cli::citation_scan::old_form_counts`) of each area (`crates/<name>`, `docs`) may not
 //! pass the area's cap in `metrics/old-citations.toml`; an area without a row holds none. A cap only
 //! goes down: cite by name (a citation token, ADR-065 amendment 2; `al-test-cli --root . --convert-citations
-//! <path>`) and lower or delete the row. Raising a cap needs the owner.
+//! <path>`) and lower or delete the row. A cap above its count fails too, so each conversion lowers it in
+//! the same change. Raising a cap needs the owner.
 
 mod rust_scan;
 
@@ -27,6 +28,8 @@ fn no_area_gains_old_form_citations() {
                  (`corpus:\"Codeunit\"/Test`; `al-test-cli --root . --convert-citations <path>`); \
                  raising a cap needs the owner."
             ));
+        } else if *n < cap {
+            out.push(format!("lower the cap for {area} to {n}"));
         }
     }
     for area in caps.keys().filter(|a| !counts.contains_key(*a)) {

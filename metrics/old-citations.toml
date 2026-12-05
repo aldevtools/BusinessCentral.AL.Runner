@@ -1,7 +1,8 @@
 # Old corpus citation ratchet (crates/al-test-cli/tests/old_citation_ratchet.rs).
 # Each row is an area (`crates/<name>` or `docs`) and the number of old `File.al:line` citations it may hold; an
 # area without a row holds none. Cite the corpus by name (a citation token, ADR-065 amendment 2); convert old ones with
-# `al-test-cli --root . --convert-citations <path>`. When an area shrinks, lower its cap; at 0, delete the row.
+# `al-test-cli --root . --convert-citations <path>`. When an area shrinks, lower its cap (the test fails on a cap above its
+# count); at 0, delete the row.
 # Never raise a cap or add a row.
 "crates/al-builtins" = 1203
 "crates/al-data" = 28
@@ -11,7 +12,7 @@
 "crates/alrunner-cli" = 29
 "crates/al-sema" = 1708
 "crates/al-syntax" = 43
-"crates/al-test-cli" = 2066
+"crates/al-test-cli" = 2064
 "crates/al-testkit" = 2
 "crates/al-testrun" = 440
 "crates/al-version" = 157
