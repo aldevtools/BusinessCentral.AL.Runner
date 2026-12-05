@@ -366,10 +366,9 @@ enum Change {
     OtherActions,
     /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but not as 1901's
     /// MarkLine then ClearNote with All: under other names, in the other order or with another ApplicationArea. Main
-    /// compares only the shape of each
-    /// slot (`LANDING_LITERAL_SLOTS`, crates/al-vm/src/pages/code_inserted_coded.rs:1899 at main d73417e6fe), so the
-    /// landing page stays and the facts of 1909 beside them are
-    /// served. BC shows and saves the row, 3 runs of 3 on BC 29.1 (the neighbors of LT YJ0 and LT YK0,
+    /// compares only the shape of each slot (`LANDING_LITERAL_SLOTS`, crates/al-vm/src/pages/code_inserted_coded.rs:1899
+    /// at main d73417e6fe), so the landing page stays and the facts of 1909 beside them are served. BC shows and saves
+    /// the row, 3 runs of 3 on BC 29.1 (the neighbors of LT YJ0 and LT YK0,
     /// tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
     RenamedActions,
 }
