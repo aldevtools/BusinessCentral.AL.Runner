@@ -1,0 +1,182 @@
+//! `CopyStream(OutStream, InStream [, BytesToRead])`: the copy of the remaining bytes, and the same-Blob copy that reads from the
+//! position the streams of one Blob share (`stream_self_copy`, assumption `copystream-same-blob-doubles`).
+
+use crate::describe::Describe;
+use crate::native::{Ctx, Signal, unsupported};
+use crate::stream::*;
+use crate::value::{LibraryValue, Value};
+
+type NResult = Result<Value, Signal>;
+
+/// What the Blob holds from the shared position `p` (`stream_self_copy`), with the write position moved to its end: a same-Blob
+/// copy reads that and writes it after the end.
+fn held_from(out: &BlobRef, p: usize) -> Vec<u8> {
+    let mut buf = out.borrow_mut();
+    buf.write_pos = buf.visible().len();
+    buf.visible()[p..].to_vec()
+}
+
+/// `CopyStream(OutStream, InStream [, BytesToRead])`: copies what remains of the source.
+pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    // One side is a .NET stream: the context copies the bytes through its host (ADR-024).
+    if matches!(&a[0], Value::DotNet(_)) || matches!(&a[1], Value::DotNet(_)) {
+        let count = match a.get(2) {
+            None => None,
+            Some(Value::Integer(n)) if *n >= 0 => Some(i64::from(*n)),
+            Some(other) => return unsupported(format!("CopyStream with a byte count of {}", other.describe())),
+        };
+        return match ctx.copy_stream_dotnet(&a[0], &a[1], count) {
+            Some(r) => r.map(|()| Value::Boolean(true)),
+            None => unsupported("CopyStream with a DotNet stream needs a .NET host"),
+        };
+    }
+    if a.len() > 2 {
+        return copy_stream_count(ctx, a);
+    }
+    match (
+        crate::stream_cleared::never_created(Some(&a[0])),
+        crate::stream_cleared::never_created(Some(&a[1])),
+    ) {
+        (true, true) => return crate::stream_cleared::copy_both_uncreated(ctx.ret_used()),
+        (true, false) => {
+            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "OutStream", Value::Boolean(false));
+        }
+        (false, true) => {
+            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "InStream", Value::Boolean(false));
+        }
+        (false, false) => {}
+    }
+    // Content carried unread in the company build (owner decision 2026-10-23 "Carry bytes unread", `is_carried_mark`): the
+    // target becomes an opaque copy; the source has no bytes to drain.
+    if ctx.company_build()
+        && let Some(mark) = carried_mark_of_in(&a[1])
+    {
+        let (out, _) = out_buf(Some(&mut a[0]))?;
+        mark_carried(&out, mark);
+        return Ok(Value::Boolean(true));
+    }
+    // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
+    if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
+        let (out, _) = out_buf(Some(&mut a[0]))?;
+        let bytes = match &mut *in_state(Some(&mut a[1]))? {
+            LibraryValue::InStream(s) => s.drain_placeholder(),
+            _ => unreachable!("of_in found an InStream"),
+        };
+        let appended = write_bytes_at(&out, &bytes);
+        // Another mark the target holds refuses more than this one and stays.
+        let mut buf = out.borrow_mut();
+        if crate::rendered_text::is_written(&mark) {
+            // A copy of a text with rendered content is that text only when it was appended (`rendered_text::mark_written`).
+            crate::rendered_text::mark_written(&mut buf, mark, appended);
+        } else if buf.render_pending.is_none() {
+            buf.render_pending = Some(mark);
+        }
+        return Ok(Value::Boolean(true));
+    }
+    let (out, _) = out_buf(Some(&mut a[0]))?;
+    let (start, bytes) = with_in(Some(&mut a[1]), |s| {
+        let start = crate::stream_self_copy::shared_start(&out, s);
+        let rest = s.drain();
+        let bytes = match start {
+            // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
+            // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
+            Some(p) => held_from(&out, p),
+            None => rest,
+        };
+        Ok((start, bytes))
+    })?;
+    match start {
+        Some(_) => {
+            crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
+                write_bytes(&out, &bytes);
+                Ok(())
+            })?;
+            // The copy-from InStream stands at the end of the Blob it grew (InStreamAfter_FullCopy_*: EOS Yes, Position one
+            // past the 12 bytes, no text, nothing to copy elsewhere).
+            let end = out.borrow().visible().len();
+            if let LibraryValue::InStream(s) = &mut *in_state(Some(&mut a[1]))? {
+                s.pos = end;
+            }
+        }
+        None => write_bytes(&out, &bytes),
+    }
+    Ok(Value::Boolean(true))
+}
+
+/// `CopyStream(OutStream, InStream, BytesToRead)` (corpus:"LT StT CopyStream"): a count the source still holds copies that many
+/// bytes, moves the source on and answers true (corpus:"LT StT CopyStream"/CopyWithLength `copied` Yes, `source-pos` 5; corpus:"LT StT CopyStream"/CopyFromMidPosition copies `ab`); 0 copies nothing and
+/// answers true (corpus:"LT StT CopyStream"/CopyZeroAndNegativeLength `copied0`, `pos0` 1); from an empty source it answers false and writes nothing (corpus:"LT StT CopyStream"/CopyFromEmpty, corpus:"LT StT CopyStream"/CopyFromMidPosition). A count
+/// beyond what is left of a source with data (corpus:"LT StT CopyStream"/CopyWithLength answers false but leaves EOS No), a negative count and a false answer in
+/// statement form are not pinned.
+fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
+    let Value::Integer(n) = a[2] else {
+        return unsupported("CopyStream with a byte count that is not an Integer (not pinned)");
+    };
+    let given = n;
+    let Ok(n) = usize::try_from(n) else {
+        return unsupported("CopyStream with a negative byte count (not pinned)");
+    };
+    if ctx.company_build() && carried_mark_of_in(&a[1]).is_some() {
+        return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
+    }
+    let used = ctx.ret_used();
+    let (out, _) = out_buf(Some(&mut a[0]))?;
+    let bytes = with_in(Some(&mut a[1]), |s| {
+        // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
+        let shared = if n > 0 {
+            crate::stream_self_copy::shared_start(&out, s)
+        } else {
+            None
+        };
+        let from = shared.unwrap_or(s.pos);
+        let left = s.len().saturating_sub(from);
+        // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
+        // error below), so the empty-stream answers of main apply only without one.
+        if shared.is_none() && s.is_empty() && n > 0 {
+            if !used {
+                return unsupported("CopyStream with a byte count from an empty stream, result unused (not pinned)");
+            }
+            return Ok(None);
+        }
+        if let Some(p) = shared.filter(|_| n > left) {
+            // The copy writes what the Blob holds from the shared position after its end, then errors with that count
+            // (`stream_self_copy`, CopyCount40_MoreThanHeld: 40 of 33 bytes from 0, the Blob then holds 66;
+            // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
+            let held = held_from(&out, p);
+            if !held.is_empty() {
+                write_bytes(&out, &held);
+            }
+            return Err(invalid_stream_length(given, held.len()));
+        }
+        if s.is_empty() || n > left {
+            return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
+        }
+        let taken = match shared {
+            Some(p) => {
+                let mut buf = out.borrow_mut();
+                buf.write_pos = p + n;
+                // The copy-from InStream stands at the end of the Blob afterwards when the copy wrote up to it (DC and DM
+                // holders, 'abcdef' and a count of 3: Position 7, EOS Yes, no text; InStreamAfter_CopyCount3_*). Where it
+                // stands after a copy that ends inside the Blob is not measured: it moves on by the count as on main.
+                let len = buf.visible().len();
+                s.pos = if p + 2 * n == len { len } else { s.pos + n };
+                buf.visible()[p..p + n].to_vec()
+            }
+            None => {
+                let taken = s.rest()[..n].to_vec();
+                s.pos += n;
+                taken
+            }
+        };
+        Ok(Some(taken))
+    })?;
+    match bytes {
+        Some(b) => {
+            if !b.is_empty() {
+                write_bytes(&out, &b);
+            }
+            Ok(Value::Boolean(true))
+        }
+        None => Ok(Value::Boolean(false)),
+    }
+}
