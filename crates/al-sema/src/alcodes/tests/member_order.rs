@@ -3,7 +3,8 @@
 //! property after a member that is not a property is AL0104 and AL0198 at its name, or, right after a var section,
 //! AL0104, AL0107 and AL0104 at its `=` (assumption `property-after-section`). The shapes are cut from must-not-compile
 //! cases 4200-4310 of corpus pull request 1982 and 4330-4420 of corpus pull request 1992, not pinned yet; each test
-//! names its cases, and each pairs a rejected shape with the same object in its right order.
+//! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
+//! those cases deletes these tests with the two assumptions.
 
 use super::*;
 

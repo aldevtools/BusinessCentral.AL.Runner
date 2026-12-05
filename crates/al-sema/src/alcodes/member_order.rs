@@ -28,13 +28,17 @@
 //!   [`AL0198`] at its name (4330 after layout, 4342 a quoted name, 4363 after an attributed procedure, 4364 an enum
 //!   value, 4367 a control add-in event, 4369-4380 nested bodies). alc then skips to the next object keyword, so it
 //!   judges nothing more in the object: no later section, property or nested body (4337, 4343, 4344, 4411). The next
-//!   object is judged as usual (4420, a second pair in a codeunit after it). Where the
-//!   skipped text holds an object keyword, alc goes on with more errors from there; this check gives the first two.
+//!   object is judged as usual (4420, a second pair in a codeunit after it). Skipped text that holds an object
+//!   keyword (`RunObject = page ...`) is not measured; this check gives the pair only.
 //! - A property right after a var section, with only such properties between, is read as a variable declaration:
 //!   AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=`, and the body goes on (4396 a text value, 4402
 //!   two properties, 4405 protected var, 4406 an empty var, 4408 AL0926 after it, 4409 a pair after it, 4412-4419 the
 //!   other kinds). Those three are the whole list for the values measured, text, boolean, integer, decimal and negative
-//!   (4396-4401); for other values they are the first.
+//!   (4396-4401). Other values (a name, an option, a list) are not measured; this check gives the same three.
+//! - The nested bodies measured are a page field, action and area, a table field and `fields`, a report data item and
+//!   request page field, an xmlport table element, a query data item and an extension's `modify` (4369-4380). The
+//!   other nested bodies (a cue group, a view, a report extension's `add`, ...) are judged the same way, unmeasured;
+//!   a rejection there ends the run before any test, like a refusal.
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
@@ -93,7 +97,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     if kind == "table" {
         walk.missing_fields(&body, out);
     }
-    let _ = walk.body(&kind, list, &body, out);
+    let _ = walk.members(&kind, list, &body, out);
 }
 
 /// One object's file, for the diagnostics of a walk over its bodies.
@@ -103,11 +107,16 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// Diagnostic `code` with `message` at byte `at` of the object's file.
+    fn push(&self, at: usize, code: &'static str, message: String, out: &mut Vec<Diagnostic>) {
+        push(out, self.ws, self.file, at, code, message);
+    }
+
     /// The members of `body` in order: AL0926 for a section of `list` out of its place, `kind` naming the object or
     /// request page in the message, and the diagnostics of a late property. Nested bodies are walked in turn, a request
     /// page in its place against [`REQUEST_PAGE`] and every other one with no list. Breaks at a property that ends the
     /// object for alc.
-    fn body(&self, kind: &str, list: &[&str], body: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
+    fn members(&self, kind: &str, list: &[&str], body: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
         // `last`: the place in `list` of the last section in its place. `ended`: the metadata part has ended. `seen`: a
         // member other than a property came before. `after_var`: the last such member was a var section. `misplaced`:
         // an AL0926 was given in this body.
@@ -120,7 +129,7 @@ impl Walk<'_> {
                     self.ends_object(&member, out);
                     return ControlFlow::Break(());
                 }
-                SyntaxKind::VarSection | SyntaxKind::Procedure | SyntaxKind::Trigger => {
+                _ if is_code_member(&member) => {
                     (seen, ended, after_var) = (true, true, member.kind() == SyntaxKind::VarSection);
                 }
                 SyntaxKind::Section => {
@@ -137,7 +146,7 @@ impl Walk<'_> {
                                 "The '{name}' section is not valid here. In a {kind} object, the expected section order is: {}. Metadata sections must appear before var declarations, triggers, and procedures.",
                                 list.join(", ")
                             );
-                            push(out, self.ws, self.file, start_of(&member), "AL0926", message);
+                            self.push(start_of(&member), "AL0926", message, out);
                             continue;
                         }
                         last = Some(at);
@@ -150,7 +159,7 @@ impl Walk<'_> {
                             Some(_) if name == "requestpage" => ("requestpage", REQUEST_PAGE),
                             _ => ("", &[][..]),
                         };
-                        self.body(inner_kind, inner_list, &inner, out)?;
+                        self.members(inner_kind, inner_list, &inner, out)?;
                     }
                 }
                 _ => {}
@@ -162,15 +171,8 @@ impl Walk<'_> {
     /// AL0104 `'}' expected` and AL0198 at the name of `property`, a property after a member that is not one.
     fn ends_object(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) {
         let at = start_of(property);
-        push(
-            out,
-            self.ws,
-            self.file,
-            at,
-            "AL0104",
-            "Syntax error, '}' expected".into(),
-        );
-        push(out, self.ws, self.file, at, "AL0198", AL0198.into());
+        self.push(at, "AL0104", "Syntax error, '}' expected".into(), out);
+        self.push(at, "AL0198", AL0198.into(), out);
     }
 
     /// The three diagnostics of `property` read as a variable declaration, at its `=`.
@@ -183,23 +185,9 @@ impl Walk<'_> {
             return;
         };
         let at = eq.text_range().start().into();
-        push(
-            out,
-            self.ws,
-            self.file,
-            at,
-            "AL0104",
-            "Syntax error, ':' expected".into(),
-        );
-        push(out, self.ws, self.file, at, "AL0107", IDENTIFIER_EXPECTED.into());
-        push(
-            out,
-            self.ws,
-            self.file,
-            at,
-            "AL0104",
-            "Syntax error, ';' expected".into(),
-        );
+        self.push(at, "AL0104", "Syntax error, ':' expected".into(), out);
+        self.push(at, "AL0107", IDENTIFIER_EXPECTED.into(), out);
+        self.push(at, "AL0104", "Syntax error, ';' expected".into(), out);
     }
 
     /// The three AL0104 of a table body whose first member after the properties is not `fields`: at that member, a
@@ -231,14 +219,7 @@ impl Walk<'_> {
             }
         };
         for (offset, what) in [(at, "'fields'"), (at, "'{'"), (after, "'}'")] {
-            push(
-                out,
-                self.ws,
-                self.file,
-                offset,
-                "AL0104",
-                format!("Syntax error, {what} expected"),
-            );
+            self.push(offset, "AL0104", format!("Syntax error, {what} expected"), out);
         }
     }
 }

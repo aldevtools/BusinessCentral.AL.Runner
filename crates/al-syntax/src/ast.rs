@@ -343,6 +343,11 @@ pub fn next_significant_token(t: &SyntaxToken) -> Option<SyntaxToken> {
     std::iter::successors(t.next_token(), |n| n.next_token()).find(|n| !n.kind().is_trivia())
 }
 
+/// The `{ ... }` body node of an object or a section.
+fn body_of(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+}
+
 fn children<T>(node: &SyntaxNode, cast: fn(SyntaxNode) -> Option<T>) -> impl Iterator<Item = T> {
     node.children().filter_map(cast)
 }
@@ -607,7 +612,7 @@ impl Object {
     }
     /// The `{ ... }` of the object.
     pub fn body(&self) -> Option<SyntaxNode> {
-        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+        body_of(&self.0)
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
         self.body().into_iter().flat_map(|b| b.children())
@@ -809,7 +814,7 @@ impl Property {
 impl Section {
     /// The `{ ... }` of the section, when it has one.
     pub fn body(&self) -> Option<SyntaxNode> {
-        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+        body_of(&self.0)
     }
     pub fn name(&self) -> String {
         significant_green_tokens(&self.0)
