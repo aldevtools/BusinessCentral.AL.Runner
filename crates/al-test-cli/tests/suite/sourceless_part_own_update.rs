@@ -21,15 +21,26 @@ fn only_test_in(pages: &str, extra: &str, codeunit: &str) -> (Outcome, Vec<al_bu
     (outcome, marks)
 }
 
+/// `outcome` is a refusal by the gate of al-runner issue 10340 whose reason also says each of `saying`, and `marks` lack
+/// the assumption; `what` names the case in a failure.
+fn assert_refused_by_the_gate(
+    what: &str,
+    outcome: &Outcome,
+    marks: &[al_builtins::assumptions::Assumption],
+    saying: &[&str],
+) {
+    assert!(
+        matches!(outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340") && saying.iter().all(|s| why.contains(s))),
+        "{what}: {outcome:?}"
+    );
+    assert!(!marks.contains(&A), "{what}: {marks:?}");
+}
+
 /// The one test of `codeunit` in `pages` with the neighbor tests and `extra` is refused by the gate of al-runner issue
 /// 10340, and it is not marked with the assumption.
 fn assert_refused_in(pages: &str, extra: &str, codeunit: &str) {
     let (outcome, marks) = only_test_in(pages, extra, codeunit);
-    assert!(
-        matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
-        "{codeunit}: {outcome:?}"
-    );
-    assert!(!marks.contains(&A), "{codeunit}: {marks:?}");
+    assert_refused_by_the_gate(codeunit, &outcome, &marks, &[]);
 }
 
 /// The neighbor pages with `from` replaced by `to` once.
@@ -248,9 +259,10 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
     }
 }
 
-/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler: no longer as it
-/// opened (`still_as_opened`), so no route. A switch by the built-in Edit or View action, the other way out of
-/// `still_as_opened`, is refused before it on a List with a part (corpus PR 1467).
+/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler: a Page
+/// variable's RunModal is a route no cell measures, so it is refused. The `still_as_opened` check itself is pinned on a
+/// measured route by `the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused`; a switch by the built-in Edit
+/// or View action, the other way out of it, is refused before it on a List with a part (corpus PR 1467).
 #[test]
 fn a_host_in_lookup_mode_is_refused() {
     const LOOKUP: &str = r#"
@@ -362,11 +374,7 @@ codeunit 79916 "NSP Refused Then Later"
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{LATER}"), "NSP Refused Then Later");
     let names: Vec<&str> = outcomes.iter().map(|(n, _, _)| n.as_str()).collect();
     assert_eq!(names, ["A_Refused", "B_Later"]);
-    assert!(
-        matches!(&outcomes[0].1, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
-        "{:?}",
-        outcomes[0].1
-    );
+    assert_refused_by_the_gate("A_Refused", &outcomes[0].1, &outcomes[0].2, &[]);
     assert!(matches!(outcomes[1].1, Outcome::Pass), "{:?}", outcomes[1].1);
     assert!(outcomes[1].2.contains(&A), "{:?}", outcomes[1].2);
 }
@@ -579,8 +587,23 @@ page 79934 "TP NSU Row List"
 }
 "#;
 
-/// A test codeunit "NSP Probe Run" with one test that seeds row 1 and runs `steps` on the probe's Row List `Host`.
-fn probe_run(steps: &str) -> String {
+/// A test codeunit "NSP Probe Run" with one test that seeds row 1 and runs `steps` on the probe's Row List `Host`. With
+/// `handled`, the test names the ModalPageHandler `HostHandler` over the Row List `Host`, whose body is `handled`.
+fn probe_run(steps: &str, handled: Option<&str>) -> String {
+    let (attr, handler) = match handled {
+        None => (String::new(), String::new()),
+        Some(body) => (
+            "[HandlerFunctions('HostHandler')]".to_string(),
+            format!(
+                r#"
+    [ModalPageHandler]
+    procedure HostHandler(var Host: TestPage "TP NSU Row List")
+    begin
+        {body}
+    end;"#
+            ),
+        ),
+    };
     format!(
         r#"
 codeunit 79935 "NSP Probe Run"
@@ -589,6 +612,7 @@ codeunit 79935 "NSP Probe Run"
     TestPermissions = Disabled;
 
     [Test]
+    {attr}
     procedure Run()
     var
         Row: Record "ALT Universal";
@@ -599,15 +623,20 @@ codeunit 79935 "NSP Probe Run"
         Row.Insert();
         {steps}
     end;
+{handler}
 }}
 "#
     )
 }
 
-/// The outcome and marks of `steps` on the probe's Row List over the stand-in "ALT Universal" (with its manual subscriber
-/// when `subscriber`).
-fn probe_outcome(subscriber: bool, steps: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
-    let source = format!("{}{PROBE_ROW_LIST}{}", universal(subscriber), probe_run(steps));
+/// The outcome and marks of `steps` (and the ModalPageHandler body `handled`, see `probe_run`) on the probe's Row List
+/// over the stand-in "ALT Universal" (with its manual subscriber when `subscriber`).
+fn probe_outcome(
+    subscriber: bool,
+    steps: &str,
+    handled: Option<&str>,
+) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let source = format!("{}{PROBE_ROW_LIST}{}", universal(subscriber), probe_run(steps, handled));
     let mut outcomes = al_testkit::outcomes_and_marks_in(&source, "NSP Probe Run");
     assert_eq!(outcomes.len(), 1, "{outcomes:?}");
     let (_, outcome, marks) = outcomes.remove(0);
@@ -620,11 +649,10 @@ fn probe_outcome(subscriber: bool, steps: &str) -> (Outcome, Vec<al_builtins::as
 /// assumption.
 #[test]
 fn the_probes_row_list_on_measured_routes_is_served_under_the_assumption() {
-    let view = "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();\n        \
-                if Host.MessagePart.MsgText.Value() <> 'R1' then Error('part shows %1', Host.MessagePart.MsgText.Value());";
+    let view = format!("Host.OpenView();\n        {SHOW_ROW_1_AND_READ_THE_PART}");
     let validate = "Host.OpenEdit();\n        Host.First();\n        Host.Note.SetValue('R1');";
-    for steps in [view, validate] {
-        let (outcome, marks) = probe_outcome(true, steps);
+    for steps in [view.as_str(), validate] {
+        let (outcome, marks) = probe_outcome(true, steps, None);
         assert!(matches!(outcome, Outcome::Pass), "{steps}: {outcome:?}");
         assert_eq!(marks, vec![A], "{steps}");
     }
@@ -638,13 +666,39 @@ fn an_action_the_cell_does_not_measure_on_the_route_is_refused() {
         "Host.OpenEdit();\n        Host.First();\n        Host.ShowMsgBare.Invoke();",
         "Host.OpenNew();\n        Host.ShowMsgSaved.Invoke();",
     ] {
-        let (outcome, marks) = probe_outcome(true, steps);
-        assert!(
-            matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340") && why.contains("does not measure")),
-            "{steps}: {outcome:?}"
-        );
-        assert!(!marks.contains(&A), "{steps}: {marks:?}");
+        let (outcome, marks) = probe_outcome(true, steps, None);
+        assert_refused_by_the_gate(steps, &outcome, &marks, &["does not measure"]);
     }
+}
+
+/// The ShowMsg action on the host's row 1, then the part's text read as the OpenView cell (NoSrcPartOwnUpdate.al:112) and
+/// the static `Page.RunModal` cell's ModalPageHandler (:995) read it (the stand-in's row 1 has the text 'R1').
+const SHOW_ROW_1_AND_READ_THE_PART: &str = "Host.First();\n        Host.ShowMsg.Invoke();\n        \
+                                 if Host.MessagePart.MsgText.Value() <> 'R1' then Error('part shows %1', Host.MessagePart.MsgText.Value());";
+
+/// The probe's Row List cell on the static `Page.RunModal` called as a statement, its ModalPageHandler invoking the action
+/// (NoSrcPartOwnUpdate.al:995): served under the assumption, the part showing the row's text.
+#[test]
+fn the_probes_row_list_on_a_static_run_modal_statement_is_served_under_the_assumption() {
+    let (outcome, marks) = probe_outcome(
+        true,
+        "Page.RunModal(Page::\"TP NSU Row List\");",
+        Some(SHOW_ROW_1_AND_READ_THE_PART),
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks, vec![A]);
+}
+
+/// The same static `Page.RunModal` with its return value used: the platform opens the page as a lookup, a host no longer
+/// as the cell (NoSrcPartOwnUpdate.al:995) opened it, so the part's Update is refused (the `still_as_opened` check).
+#[test]
+fn the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused() {
+    let (outcome, marks) = probe_outcome(
+        true,
+        "if Page.RunModal(Page::\"TP NSU Row List\") = Action::LookupOK then;",
+        Some(SHOW_ROW_1_AND_READ_THE_PART),
+    );
+    assert_refused_by_the_gate("used RunModal", &outcome, &marks, &["does not measure"]);
 }
 
 /// The probe's Row List cell over an "ALT Universal" whose code is not the fixture's (no manual subscriber): refused.
@@ -653,10 +707,7 @@ fn a_universal_table_without_the_fixtures_code_is_refused() {
     let (outcome, marks) = probe_outcome(
         false,
         "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();",
+        None,
     );
-    assert!(
-        matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
-        "{outcome:?}"
-    );
-    assert!(!marks.contains(&A), "{marks:?}");
+    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, &[]);
 }
