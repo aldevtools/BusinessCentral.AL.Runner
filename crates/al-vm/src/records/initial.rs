@@ -171,6 +171,7 @@ impl Session {
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,
+            buffer_assumption: None,
             failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,

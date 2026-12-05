@@ -1069,6 +1069,8 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The running calls of `records/write_call_xrec.rs`, newest last.
+    pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
     /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
     /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
@@ -1553,6 +1555,7 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            write_calls: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
