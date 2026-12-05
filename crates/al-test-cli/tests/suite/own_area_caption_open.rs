@@ -1,6 +1,6 @@
 //! Own-area CaptionClass texts of a page's source table fields (al-runner issues 7410 and 7431, `literal_caption_open.rs` and
 //! `own_area_control_caption_pinned` in al-vm): the Card shape corpus:"CCA Own Area Tests" pins resolves the
-//! literal texts at the open, the pages of :315-357 show a subscriber's caption for an expression. Every neighbor keeps main's
+//! literal texts at the open, the pages of corpus:"CCA Own Area Tests"/ReadCard, corpus:"CCA Own Area Tests"/ReadList show a subscriber's caption for an expression. Every neighbor keeps main's
 //! result (main's answer, or main's refusal) or refuses.
 
 use crate::user_reports::run_with_deps;
@@ -59,7 +59,7 @@ fn assert_not_run(outcome: &Outcome, reason: &str, shape: &str) {
 }
 
 /// The pinned Card (corpus:"CCA Own Area Tests", al-runner issue 7410) and the own-area expression on the pinned Card and List
-/// (:315-357, al-runner issue 7431).
+/// (corpus:"CCA Own Area Tests"/ReadCard, corpus:"CCA Own Area Tests"/ReadList, al-runner issue 7431).
 #[test]
 fn own_area_literal_classes_resolve_at_the_open_of_the_pinned_card() {
     let results = run_with_deps(&[], FIXTURE);

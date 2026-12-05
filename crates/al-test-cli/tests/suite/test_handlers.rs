@@ -3,7 +3,7 @@
 //! data-driven procedure.
 //!
 //! Pins: corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (header items
-//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun (Skip in OnBeforeTestProcedureRun) and
+//! 1-6 at corpus:"LT BI TF Log", codeunits 81624, 81644 and 81645), corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun (Skip in OnBeforeTestProcedureRun) and
 //! BiTestHandlerBehavior.al:382-420 (an error in a callback of a TestHandlers handler, two handlers).
 
 use al_test_cli::report::Outcome;

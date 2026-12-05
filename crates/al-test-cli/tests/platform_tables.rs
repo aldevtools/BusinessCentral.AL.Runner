@@ -766,8 +766,8 @@ const FALLBACK_BC: &str = "30.0.0.0";
 // Windows Language: the file header of corpus:"Test Windows Language Table" pins the columns of the culture (Language ID, Primary Language
 // ID, Name, Abbreviated Name, Primary CodePage, Language Tag). corpus:"LT AG Win Lang"/QX_WindowsLanguage_ByAbbreviatedName_Part1 pins more: the row
 // of each of the DemoTool's 54 codes, found by Abbreviated Name with a count of 1 (QX_WindowsLanguage_ByAbbreviatedName_Part1-3),
-// "Globally Enabled" true on every row (its count is the table's, :116-118) and "STX File Exist" true for 1030, 1031, 1033,
-// 1036 and 2057 (:110-114), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
+// "Globally Enabled" true on every row (its count is the table's, corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist) and "STX File Exist" true for 1030, 1031, 1033,
+// 1036 and 2057 (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
 // (corpus:"LT P128 Win Lang"/P128_WindowsLanguage_FlagsPerRow). Any other column, and "STX File Exist" of any other row, is refused, not answered with a blank
 // (the DemoTool's Demo Data Setup."Data Language ID" TableRelation filters on both).
 #[test]
@@ -2353,8 +2353,8 @@ codeunit 50000 "T" {{ Subtype = Test;
 
 /// BC 29 adds four FlowFields to every table, listed in the Field table after SystemModifiedBy: 2000000005
 /// SystemCreatedByUserName and 2000000007 SystemModifiedByUserName (Text 50), 2000000006 SystemCreatedByFullName and
-/// 2000000008 SystemModifiedByFullName (Text 80) (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord; corpus:"W6 Field Key Rows":
-/// 167-168, corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
+/// 2000000008 SystemModifiedByFullName (Text 80) (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord;
+/// corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers, corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
 /// DataClassification SystemMetadata, all others blank or zero (Access and IsAllowedInCustomizations count as pinned once the
 /// corpus bump regenerates `pinned_columns.rs`) (corpus master
 /// corpus:"LT Y35 UN Field Rows" C305_UserNameFieldRows_OwnTable). Their package ids differ
@@ -2545,8 +2545,8 @@ fn a_tests_run_row_keeps_its_test_id_across_recordings_and_several_recorded_test
     passes(&o, "TwoTestsCodeCoverageRows");
 }
 
-/// The corpus pins only shapes of the Test ID: equal between recordings and rows, and not 1 (corpus:"W6 Code Coverage Ids":
-/// 111-112, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings; corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan filters the lookup rows by it). Any other read of its value
+/// The corpus pins only shapes of the Test ID: equal between recordings and rows, and not 1 (
+/// corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings; corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan filters the lookup rows by it). Any other read of its value
 /// (formatted, compared with another number, a filter or a key of a literal, a FieldRef) would show the runtime's own
 /// number: refused.
 #[test]
@@ -2591,8 +2591,8 @@ fn a_read_of_the_exact_test_id_value_is_refused_and_the_pinned_shapes_run() {
     passes(&o, "PinnedShapes");
 }
 
-/// BC's test environment has the Test Runner app's codeunits 130450-130455 (corpus:"LT BA TP Env":
-/// 26-28). A run that finds no package of that app (this one has no dependency apps) refuses an AllObj read that may land
+/// BC's test environment has the Test Runner app's codeunits 130450-130455 (
+/// corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits). A run that finds no package of that app (this one has no dependency apps) refuses an AllObj read that may land
 /// on one of them; ids BC's test environment lacks (130301 there) still answer.
 #[test]
 fn all_obj_refuses_the_test_runner_codeunits_it_does_not_load() {
@@ -2621,8 +2621,8 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Captions");
 }
 
-/// Table Metadata.Caption (a Text[80] field) holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
-/// 47-58); a longer caption is not pinned and its read is refused.
+/// Table Metadata.Caption (a Text[80] field) holds a 120-character caption whole (
+/// corpus:"LT CY Long Caption Probe"/CY_TableCaption_LongerThan80_PerSource); a longer caption is not pinned and its read is refused.
 #[test]
 fn table_metadata_holds_a_caption_of_120_characters_whole() {
     let long = "c".repeat(120);
@@ -4859,7 +4859,7 @@ codeunit 50111 "EE Plain Sub" {
 }
 
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (corpus:"LT EER Rows"
-/// :14-24), a Card page (:26-29), a ProcessingOnly report (corpus:"LT EER Rows"), local event procedures (), subscriber codeunits without
+/// corpus:table:"LT EER Rec"), a Card page (corpus:page:"LT EER Card"), a ProcessingOnly report (corpus:"LT EER Rows"), local event procedures (), subscriber codeunits without
 /// Subtype or SingleInstance (corpus:"LT EER Rows"), and the event's name as declared. A Temporary table, a Worksheet page, a report that is not
 /// ProcessingOnly, an event procedure that is not local, a SingleInstance or Test subscriber codeunit and a subscriber that
 /// writes the name in other case keep main's refusal.
