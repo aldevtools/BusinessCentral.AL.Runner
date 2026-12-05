@@ -169,8 +169,11 @@ The owner chose the middle path: step 3 with a coarse step 4.
   assignment, a stored row and a TempBlob-style holder are one transfer. `RecordRef.GetTable` copies the record
   (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60), so it shares no buffer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
-- Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turn from clean to flagged on BC 27 / 28 / 29, none
-  lost, against 1239 / 1236 / 1385 from the columns above. The rest: read-only tests that still reach a real sink
+- Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turned from clean to flagged on BC 27 / 28 / 29 at
+  the first head, none lost, against 1239 / 1236 / 1385 from the columns above. After the review fixes (the same
+  measurement at the round-3 head): 1278 / 1274 / 1465, none lost; 10 more tests flagged per version (the owner's
+  exception, step 6; `docs/parked/c3/flag-ratchet/`) and 11 fewer (each test is its own unit). The rest of the first
+  head's count: read-only tests that still reach a real sink
   (43 / 42 / 84; for example an Assert, a `foreach` over a marked list, a character loop), and on BC 29 the report
   dataset tests that assert the dataset text (BdRegionTests.al and others). Their source is the Company Information
   row: Company-Initialize `InitSetupTables` writes it in install code after reads of
