@@ -397,12 +397,14 @@ impl Session {
         // ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al (corpus pull request 1968, open; green on a local
         // Business Central 29.1 container, 3 runs of 3) the slots those leave, between the Name and Note controls, between
         // the Note and Mark controls and after the Status control, on the same pages (LT SB0, :11342-:13640). On 1871's pages
-        // without the sorted view only its five slots are measured. Two or more slots together, and the pair split over two
-        // slots other than the first and the last, are not measured (1968 :26-:28); they stay served as main serves them, a
-        // gap a follow-up corpus pull request measures (two slots together and the split pair on the 16 pages, all six
+        // without the sorted view only 1871's five slots are measured: the single slots between the Name and Note
+        // controls, between the Note and Mark controls and after the Status control are not, and stay served as main
+        // serves them (no slot is checked). Two or more slots together, and the pair split over two slots other
+        // than the first and the last, are not measured (1968 :26-:28); they stay served as main serves them, a gap a
+        // follow-up corpus pull request measures (two slots together and the split pair on the 16 pages, all six
         // cells). The cells with a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other
-        // compositions are the
-        // neighbors NewLine_TwoLiteralControlsInAnotherPairing, NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
+        // compositions are the neighbors NewLine_TwoLiteralControlsInAnotherPairing,
+        // NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
         // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
         // and NewLine_LiteralControlBesideAJoinedVisibleAction.
@@ -569,7 +571,8 @@ impl Session {
             let control = &page.controls[*idx];
             // A part control without ApplicationArea stays served as main serves it: on the literal page BC shows the
             // base cell's readings (NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow,
-            // tests/neighbors/10024-sorted-literal, BC 29.1, 3 runs of 3); no corpus cell measures it yet.
+            // tests/neighbors/10024-sorted-literal, BC 29.1, 3 runs of 3); no corpus cell measures it yet. On the
+            // relation pages it is a change of its own (`sorted_literal_relation_served`).
             let control_ok = Self::part_linked_on_key(control, &key)
                 && control.props.iter().all(|(k, v)| {
                     (matches!(k.as_str(), "applicationarea" | "subpagelink") && Self::plain_prop(k, v))

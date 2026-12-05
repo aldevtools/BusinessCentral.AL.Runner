@@ -199,7 +199,7 @@ fn row_function_slots(program: &ir::Program, object: usize) -> Option<(usize, Ve
         // A call of any kind that hands an assigned variable (or a part of it) to a `var` parameter writes it, in every
         // expression of every statement; ClearAll writes them all.
         let is_assigned = |p: &ir::Place| root_global(p).is_some_and(|g| assigned.contains(&g));
-        let clears = crate::effects::calls_clear_all(body) || crate::effects::passes_by_var(body, &is_assigned);
+        let clears = crate::effects::call_may_write_global(body, &is_assigned);
         if clears || assigned.iter().any(|g| written.contains(g)) {
             return None;
         }

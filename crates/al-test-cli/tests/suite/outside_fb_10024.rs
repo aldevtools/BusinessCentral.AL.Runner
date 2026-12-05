@@ -319,10 +319,11 @@ const KIND_SET_UNITS: [(&str, usize); 12] = [
 /// (LT QV0), the Mark control without ApplicationArea (LT QW0), the Note control without it alone (LT QX0), the Sort No.
 /// control without a Caption alone (LT QY0), a ToolTip on Mark (LT QZ0) and on the later page's Name (LT XA0), StyleExpr
 /// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), Rec.Mark compared with another constant (LT XF0), Remark a
-/// Code[20] (LT XG0) or a Decimal (LT XJ0).
+/// Code[20] (LT XG0) or a Decimal (LT XJ0), and the two shapes main serves alone, each beside a Caption on Mark
+/// (PairNeighbors.al): the Info part without ApplicationArea (LT XO0) and Remark a Text[50] (LT XP0).
 #[test]
 fn issue_10040_shape_neighbors_keep_main() {
-    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}");
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}\n{PAIR_NEIGHBORS}");
     let codeunits = [
         "LT QR0 Tests",
         "LT QS0 Tests",
@@ -339,6 +340,8 @@ fn issue_10040_shape_neighbors_keep_main() {
         "LT XF0 Tests",
         "LT XG0 Tests",
         "LT XJ0 Tests",
+        "LT XO0 Tests",
+        "LT XP0 Tests",
     ];
     for (codeunit, o) in codeunits
         .iter()
@@ -358,7 +361,7 @@ fn issue_10040_shape_neighbors_keep_main() {
 /// (LT XK0), set true after an exit (LT XL0), cleared by a ClearAll in OnAfterGetRecord (LT XM0), passed by var to a
 /// procedure that sets it false (LT XN0), with BC's answer (BC 29.1, 3 runs of 3: the first cell of LT NH8, the SetValue
 /// accepted; LT XM0 with Kind blank). Main runs the page and refuses the call on the Value control whose Editable is false;
-/// the head refuses the page before it runs (`boolean_variable`), with main's text for the landing's refresh
+/// the head refuses the page before it runs (`variable_set_true_on_open`), with main's text for the landing's refresh
 /// (differences.tsv).
 #[test]
 fn issue_10040_editable_variable_set_false_is_refused_at_the_landing() {
@@ -379,6 +382,9 @@ const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-so
 
 /// Remark of another type, each with its own copy of 1901's LT NT9 fixtures.
 const TYPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/TypeNeighbors.al");
+
+/// LT XC0 and LT XH0 (above), each with a Caption on Mark as well; they use the fixtures of 1901 and of LT XH0.
+const PAIR_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/PairNeighbors.al");
 
 /// What main serves beside the literal pair and the later relation, and the head serves as main does, with BC's answer
 /// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0) and Remark a Text[50]

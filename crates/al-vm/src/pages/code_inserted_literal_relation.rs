@@ -336,6 +336,17 @@ enum Change {
     /// :12989, 1966 :6716), Picture (1923 :1997 and :12600, 1967 :1542, 1964 :1138, 1965 :1907, 1966 :1180) or Usage (1923
     /// :8552 and :12749, 1967 :11390, 1964 :5804, 1965 :12391, 1966 :6409).
     PartCaption(usize),
+    /// No ApplicationArea on the part control at this position. Served alone as main serves it; no cell measures it
+    /// yet, and BC shows the base cell's readings on the Info part, 3 runs of 3 on BC 29.1 (the neighbor app
+    /// tests/neighbors/10024-sorted-literal, NewLine_SortedLiteralRelationPartWithoutApplicationArea_ShowsAndSavesTheRow).
+    /// Beside another change it keeps main's way
+    /// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay).
+    PartNoArea(usize),
+    /// A Text table field of another length than 1901's (Text[30], Status and Checked Text[10]). Served alone as main
+    /// serves it; no cell measures it yet, and BC shows the base cell's readings with Remark a Text[50]
+    /// (NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow). Beside another change it keeps main's way
+    /// (NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay).
+    TextLength(&'static str),
 }
 
 /// The facts of 1909 and 1915, measured in every set on LT NT8: a Caption on Note, Mark, Shown or Status, the ToolTip on
@@ -408,10 +419,13 @@ impl Session {
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
             return Ok(false);
         }
-        for (i, (_, part)) in st.borrow().parts.iter().enumerate() {
+        for (i, (idx, part)) in st.borrow().parts.iter().enumerate() {
             let properties = &engine.program.objects[part.borrow().object as usize].properties;
             if properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
                 changes.push(Change::PartCaption(i));
+            }
+            if page.controls[*idx].prop("applicationarea").is_none() {
+                changes.push(Change::PartNoArea(i));
             }
         }
         Ok(measured_together(&mut changes, base))
@@ -420,7 +434,9 @@ impl Session {
 
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
-/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs.
+/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. A
+/// part without ApplicationArea and a Text of another length are served alone, as main serves them, and refused beside
+/// any other change, as main refuses them beside a fact (`Change::PartNoArea`, `Change::TextLength`).
 fn measured_together(changes: &mut [Change], base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
@@ -449,7 +465,8 @@ fn column(name: &str) -> Option<&'static str> {
 /// Whether `table` has the fields of the line table of 1901 (LT NT8 Line; the later pages' tables have Checked after Status,
 /// LT NT9 Line), in their order, with their types and the OnValidate of its own on Name, and on Value on the later pages:
 /// "Group Code" Code[10], "Entry No." Integer, Name, Note, Mark, Value, Shown, Status, Checked and Remark a Text (1901 has
-/// Text[30], Status and Checked Text[10]), "Sort No." Integer; no TableRelation and no extension trigger on any field.
+/// Text[30], Status and Checked Text[10]; another length adds `Change::TextLength`), "Sort No." Integer; no
+/// TableRelation and no extension trigger on any field.
 /// Another type is refused: Remark a Code[20] or a Decimal (NewLine_SortedLiteralRelationRemarkACode20_KeepsMainsWay,
 /// NewLine_SortedLiteralRelationRemarkADecimal_KeepsMainsWay). Adds the measured changes of
 /// Name, Value or Remark a Code[30] and of an OnValidate of its own on Remark, or on Value on the landing pages.
@@ -488,9 +505,14 @@ fn table_changes(engine: &crate::Engine, table: &al_data::TableDef, landing: boo
         let typed = match (name, &d.ty) {
             ("Group Code", RtType::Code(Some(10))) => true,
             ("Entry No." | "Sort No.", RtType::Integer) => true,
-            // A Text of any length, as main takes it: Remark a Text[50] reads as the base cell on BC
-            // (NewLine_SortedLiteralRelationRemarkAText50_ShowsAndSavesTheRow, tests/neighbors/10024-sorted-literal).
-            ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Status" | "Checked" | "Remark", RtType::Text(_)) => true,
+            // A Text of another length is a change of its own (`Change::TextLength`).
+            ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Status" | "Checked" | "Remark", RtType::Text(len)) => {
+                let base = if matches!(name, "Status" | "Checked") { 10 } else { 30 };
+                if *len != Some(base) {
+                    changes.push(Change::TextLength(name));
+                }
+                true
+            }
             ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => {
                 changes.push(Change::CodeField(name));
                 true
@@ -617,9 +639,9 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            "Value" if later_wide && boolean_variable(engine, object, v) => true,
+            "Value" if later_wide && variable_set_true_on_open(engine, object, v) => true,
             "Value" => {
-                (boolean_variable(engine, object, v) || mark_compared(engine, object, v))
+                (variable_set_true_on_open(engine, object, v) || mark_compared(engine, object, v))
                     && push(changes, Change::ValueEditable)
             }
             _ => false,
@@ -677,7 +699,7 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 /// NewLine_SortedLiteralRelationValueEditableBooleanClearAll_Refused and the variable passed by `var` to a procedure that
 /// sets it false NewLine_SortedLiteralRelationValueEditableBooleanSetByVar_Refused. A page extension, which could clear or
 /// write the variable, never reaches here: `coded_extra_shape_as` takes only a page without one.
-fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
     };
@@ -712,7 +734,7 @@ fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> b
         } else {
             crate::effects::stmts_keep_local(body, &is_g)
         };
-        kept && !crate::effects::passes_by_var(body, &is_g) && !crate::effects::calls_clear_all(body)
+        kept && !crate::effects::call_may_write_global(body, &is_g)
     });
     matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && open_ok && others_ok
 }

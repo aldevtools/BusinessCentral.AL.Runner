@@ -777,8 +777,14 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
     found
 }
 
+/// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,
+/// which resets every global of the object.
+pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
+    calls_clear_all(body) || passes_by_var(body, is_slot)
+}
+
 /// Whether `body` calls ClearAll, which resets every global of the object.
-pub(crate) fn calls_clear_all(body: &[Stmt]) -> bool {
+fn calls_clear_all(body: &[Stmt]) -> bool {
     let mut found = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
         found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
