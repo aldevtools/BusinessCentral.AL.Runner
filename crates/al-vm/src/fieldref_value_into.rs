@@ -19,9 +19,16 @@ impl Session {
         v: &Value,
     ) -> Result<Value, Signal> {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        if let Some(e) =
-            al_builtins::fieldref_value_temporal::integer_into_date_field(v, fty, from28, self.supported_major(), self)
-        {
+        // `stored` is the field class Normal (al-sema `lower/tables.rs`); FlowFields and FlowFilters are not stored.
+        let normal = t.fields[pos].stored;
+        if let Some(e) = al_builtins::fieldref_value_temporal::integer_into_date_field(
+            v,
+            fty,
+            normal,
+            from28,
+            self.supported_major(),
+            self,
+        ) {
             return Err(e);
         }
         if let Some(r) = self.variant_into_field_cells(t, pos, v, false)? {

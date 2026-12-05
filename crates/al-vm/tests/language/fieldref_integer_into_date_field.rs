@@ -9,7 +9,12 @@ use al_builtins::value::Value;
 const SRC: &str = r#"
 table 50717 IntoDateRow
 {
-    fields { field(1; K; Integer) { } field(2; D; Date) { } field(3; T; Time) { } field(4; Dt; DateTime) { } }
+    fields
+    {
+        field(1; K; Integer) { } field(2; D; Date) { } field(3; T; Time) { } field(4; Dt; DateTime) { }
+        field(5; DFilter; Date) { FieldClass = FlowFilter; }
+        field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max(IntoDateRow.D); }
+    }
     keys { key(PK; K) { } }
 }
 codeunit 50770 C {
@@ -166,7 +171,7 @@ fn an_integer_of_0_1_or_31_into_a_date_field_raises_the_date_format_error() {
 }
 
 /// Shapes the probe did not measure, or measured typed only (the runtime does not tell a typed value from a Variant
-/// holding it), keep main's refusal: other Integers of 2 to 30, Validate, a BigInteger or a Decimal, an Integer into a Time
+/// holding it), keep main's refusal: other Integers of 2 to 30, a FlowFilter or FlowField Date field, Validate, a BigInteger or a Decimal, an Integer into a Time
 /// or DateTime field, Record.Validate with a Variant, another session language.
 #[test]
 fn an_unmeasured_shape_keeps_mains_refusal() {
@@ -176,6 +181,11 @@ fn an_unmeasured_shape_keeps_mains_refusal() {
             why.contains(&format!("conversion of Integer {x} to Date")),
             "{x}: {why}"
         );
+    }
+    // The probe's Date field is a Normal one: a FlowFilter and a FlowField keep main's refusal.
+    for field in [5, 6] {
+        let why = refusal(al_testkit::run_with(SRC, "C", "Cell", cell_args(field, "assign", 1, true)).map(|r| r.0));
+        assert!(why.contains("conversion of Integer 1 to Date"), "field {field}: {why}");
     }
     let why = refusal(al_testkit::run_with(SRC, "C", "Cell", cell_args(2, "validate", 1, true)).map(|r| r.0));
     assert!(why.contains("conversion of Integer 1 to Date"), "validate: {why}");

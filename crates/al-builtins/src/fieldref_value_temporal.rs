@@ -125,16 +125,18 @@ pub fn fieldref_value_into_temporal(
 /// (FvcTemporalIntoNumberPlaces.al:832-938). Its 32 raises as `fieldref_variant_cells` answers every number above 31.
 const INT_INTO_DATE_FIELD: [i32; 3] = [0, 1, 31];
 
-/// `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer of [`INT_INTO_DATE_FIELD`] on a Date field `t`: from BC 28
+/// `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer of [`INT_INTO_DATE_FIELD`] on a Normal (`normal_field`, the
+/// probe's field class) Date field `t`: from BC 28
 /// (`from28`, the gate FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session,
 /// the date-format error of the value's text, code Evaluate:Conversion. Corpus PR 1629 (merged at 778b8fc1, not yet pinned),
 /// recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al:832-938, the `_value` and `_assign` cells of
 /// DateField_TypedInteger, DateField_TypedInteger3132, DateField_VariantInteger and DateField_VariantInteger31 (issue 9264,
-/// assumption `fieldref-value-integer-into-date`). `None` for every other value, field type, major or session: the caller
+/// assumption `fieldref-value-integer-into-date`). `None` for every other value, field type or class, major or session: the caller
 /// converts as before. BC 27's conversion error (:847-855) is main's answer in `fieldref_variant_cells`.
 pub fn integer_into_date_field(
     v: &Value,
     t: &RtType,
+    normal_field: bool,
     from28: bool,
     supported_major: bool,
     ctx: &dyn crate::format::FormatCtx,
@@ -142,7 +144,11 @@ pub fn integer_into_date_field(
     let (Value::Integer(n), RtType::Date) = (v, t) else {
         return None;
     };
-    let measured = INT_INTO_DATE_FIELD.contains(n) && from28 && supported_major && crate::format::en_us_session(ctx);
+    let measured = INT_INTO_DATE_FIELD.contains(n)
+        && normal_field
+        && from28
+        && supported_major
+        && crate::format::en_us_session(ctx);
     measured.then(|| {
         crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueIntegerIntoDate);
         crate::fieldref_variant_cells::temporal_value_error("NavInteger", &n.to_string(), t, from28)

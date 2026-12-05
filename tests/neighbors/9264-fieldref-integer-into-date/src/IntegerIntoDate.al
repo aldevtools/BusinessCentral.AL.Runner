@@ -1,6 +1,6 @@
 // The shapes next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0, 1 or 31 on a Date field (al-runner
 // issue 9264). Corpus PR 1629 (merged at 778b8fc1, FvcTemporalIntoNumberPlaces.al:832-938) measured those values, typed and in a
-// Variant: from BC 28 the date-format error of the value's text. Head gives it on BC 28 and 29, flagged with
+// Variant, on a Normal field: from BC 28 the date-format error of the value's text. Head gives it on BC 28 and 29, flagged with
 // fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. Same_ tests: shapes main answers and head keeps.
 // Unmeasured_ tests: shapes the probe did not measure or the runtime cannot tell from a measured one, which refuse on both.
 table 50330 "FND Row"
@@ -11,6 +11,8 @@ table 50330 "FND Row"
         field(2; D; Date) { }
         field(3; T; Time) { }
         field(4; Dt; DateTime) { }
+        field(5; DFilter; Date) { FieldClass = FlowFilter; }
+        field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max("FND Row".D); }
     }
     keys { key(PK; K) { Clustered = true; } }
 }
@@ -261,6 +263,35 @@ codeunit 50331 "FND Tests"
         I := 1;
         asserterror FR.Value := I;
         Lib.Expect('The value "1" can''t be evaluated into type DateTime.');
+    end;
+
+    // The probe's Date field is a Normal one.
+    [Test]
+    procedure Unmeasured_Int1_FlowFilterField()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(5);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FlowField()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(6);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
     end;
 
     [Test]
