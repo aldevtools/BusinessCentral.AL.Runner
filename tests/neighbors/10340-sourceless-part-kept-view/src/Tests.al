@@ -5,7 +5,8 @@ codeunit 79910 "NSP Action Update"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The reporter's shape: a host action calls the part's procedure, which runs CurrPage.Update(false).
+    // The reporter's shape: a host action calls the part's procedure, which runs CurrPage.Update(false). Served under
+    // assumption sourceless-part-own-update.
     [Test]
     procedure ListHost_Action_UpdateFalse()
     var
@@ -26,7 +27,7 @@ codeunit 79911 "NSP Action Update Saved"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The part's Update(true): the guard does not read the argument.
+    // The part's Update(true): not measured, refused.
     [Test]
     procedure ListHost_Action_UpdateTrue()
     var
@@ -47,7 +48,8 @@ codeunit 79912 "NSP Validate Update"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The other route that asks a part to keep its view: a host control's OnValidate (over a page variable).
+    // The other route that asks a part to keep its view, a host control's OnValidate (over a page variable): not measured,
+    // refused.
     [Test]
     procedure ListHost_FieldValidate_UpdateFalse()
     var
@@ -68,7 +70,7 @@ codeunit 79913 "NSP Move After Update"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // A Card host that declares OnAfterGetCurrRecord: the host move reads what the part kept.
+    // A Card host that declares OnAfterGetCurrRecord, then a host move: not measured, refused.
     [Test]
     procedure CardHostWithCurrRec_Action_ThenNext()
     var

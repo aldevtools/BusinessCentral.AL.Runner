@@ -1,6 +1,7 @@
-// Neighbors of al-runner issue 10340 (pages/part_kept_view.rs): a FactBox part without a source table whose procedure, called
-// from its host, runs CurrPage.Update. The first test is the reporter's shape; every other test varies one fact the guard
-// does not read (the Update's argument, the route, the host page type, a host move) or keeps a part with a source table.
+// Neighbors of al-runner issue 10340 (pages/part_kept_view.rs, pages/no_source_events.rs): a FactBox part without a source
+// table whose procedure, called from its host, runs CurrPage.Update. The first test is the reporter's shape, served under
+// assumption sourceless-part-own-update; every other test varies one fact of it (the Update's argument, the route, the host
+// page type with a host move), which the runner refuses until the corpus measures it, or keeps a part with a source table.
 table 79900 "NSP Row"
 {
     DataClassification = SystemMetadata;
@@ -186,6 +187,7 @@ page 79904 "NSP Row Card"
         }
     }
 
+    // Declared only so the host has OnAfterGetCurrRecord, the trigger whose host move sets a part's kept view back.
     trigger OnAfterGetCurrRecord()
     begin
         CurrRecordNo := Rec."No.";

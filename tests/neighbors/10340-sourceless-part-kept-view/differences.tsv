@@ -1,5 +1,2 @@
 # key	entry
-NSP Action Update::ListHost_Action_UpdateFalse	PINNED corpus:"Test Page NoSrc Part Tests"/DirectOpen_NoSrcHost_HostWriteIsVisibleThroughTheSameInstance the part shows the global its host's AL set; main panicked at the part's own Update, head runs it on main's path from before issue 10255
-NSP Action Update Saved::ListHost_Action_UpdateTrue	PINNED corpus:"Test Page NoSrc Part Tests"/DirectOpen_NoSrcHost_HostWriteIsVisibleThroughTheSameInstance the same with the part's Update(true)
-NSP Validate Update::ListHost_FieldValidate_UpdateFalse	PINNED corpus:"Test Page NoSrc Part Tests"/DirectOpen_NoSrcHost_HostWriteIsVisibleThroughTheSameInstance a host control's OnValidate writes through the part, as in the pin
-NSP Move After Update::CardHostWithCurrRec_Action_ThenNext	PINNED corpus:"Test Page NoSrc Part Tests"/DirectOpen_NoSrcHost_HostWriteIsVisibleThroughTheSameInstance the part keeps no view, so the host move leaves its global as main did
+NSP Action Update::ListHost_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus probe to come)
