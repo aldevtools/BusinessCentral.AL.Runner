@@ -33,7 +33,7 @@
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
 use al_builtins::library_kind::LibraryKind;
-use al_builtins::stream::BlobRef;
+use al_builtins::stream::{BlobCell, BlobRef};
 use al_builtins::value::{Instance, LibraryValue, Value};
 use al_ir as ir;
 use std::cell::RefCell;
@@ -72,8 +72,9 @@ struct FrameMarks {
     check: bool,
     /// Uses, and what routines it started gave back, while the instruction ran.
     inner: HitSet,
-    /// The Blob buffers a builtin or .NET call reads or writes ([`touch`]).
-    blobs: Vec<BlobRef>,
+    /// The Blob buffers a builtin or .NET call reads or writes ([`touch`]). Weak: the Blob sharing checks count a buffer's
+    /// holders (`temp_blob_share.rs`), and the marks must not add one.
+    blobs: Vec<std::sync::Weak<BlobCell>>,
 }
 
 #[derive(Default)]
@@ -164,7 +165,7 @@ pub(crate) fn touch<'a>(operands: impl Iterator<Item = &'a Value>) {
         };
         for b in blobs {
             f.operands = f.operands | b.borrow().marks;
-            f.blobs.push(b);
+            f.blobs.push(std::sync::Arc::downgrade(&b));
         }
         assumptions::set_write_marks(f.write_marks());
     });
@@ -337,7 +338,7 @@ impl Reach {
             set(f, &mut self.globals, root, v, replace);
         }
         if !v.is_none() {
-            for b in &f.blobs {
+            for b in f.blobs.iter().filter_map(std::sync::Weak::upgrade) {
                 let mut buf = b.borrow_mut();
                 buf.marks = buf.marks | v;
             }
