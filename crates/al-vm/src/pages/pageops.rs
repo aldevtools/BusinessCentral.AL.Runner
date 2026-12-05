@@ -414,8 +414,8 @@ impl Session {
         // (`actions.rs`), until a move clears it (corpus:"LT QG GoToKey Next Call", writer QG).
         // A move after it reads only what the move reads: Next (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav Paging_GoToKeyThenWalk_Nav, every
         // `at` log empty), GoToKey, Last and First (testpage/TestPageRuntimeContracts.al:342-357 on a list with OnAfterGetRecord
-        // alone). Previous reads nothing and the next action reads the new row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction
-        // Plain_GoToKey_ThenPrevious `previous_log` empty, `action_log` `R:R1002;R:R1002;A:act=R1002`, and Nav_GoToKey_ThenPrevious);
+        // alone). Previous reads nothing and the next action reads the new row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenPrevious
+        // `previous_log` empty, `action_log` `R:R1002;R:R1002;A:act=R1002`, and Nav_GoToKey_ThenPrevious);
         // what Close reads right after it is not pinned (refused). OK of a lookup-mode page reads the row once (`controls.rs`).
         // Close after a GoToKey that ran no trigger reads the row once, also after field value reads and after an action
         // (QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose, :236 Plain_GoToKey_ThenSetValue_ThenAction,
