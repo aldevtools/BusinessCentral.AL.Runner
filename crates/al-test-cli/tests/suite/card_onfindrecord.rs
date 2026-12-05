@@ -28,7 +28,7 @@ page 62702 "CF Card TF"
 }
 "#;
 
-// BeCardOnFindRecord.al:292 CardTempFind_PageRun_TempRec.
+// corpus:"LT BE Card OnFindRecord Tests"/CardTempFind_PageRun_TempRec.
 #[test]
 fn a_card_with_on_find_record_is_asked_equals_and_reads_its_row_around_an_action() {
     let src = format!(

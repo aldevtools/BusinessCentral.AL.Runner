@@ -1,7 +1,7 @@
 //! BC 29 test framework features the runner does not run yet are refused, never run as if they were not there.
 //!
 //! * A test codeunit with `TestHandlers` has its ITestHandler callbacks run around it and each test
-//!   (BiTestHandler.al:98, :125). Its tests used to run without the callbacks; a handler that cannot be resolved (here no
+//!   (corpus:"LT BI TF Tests"). Its tests used to run without the callbacks; a handler that cannot be resolved (here no
 //!   System.app declares the enum TestHandler) refuses them (`test_handlers.rs` has the callbacks that run).
 
 use al_test_cli::report::Outcome;

@@ -10,7 +10,7 @@
 //!   (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Import_MinZeroTriggersAttribute); a VariableText port with an empty source fails as before;
 //! - LinkTableForceInsert in an import: true on an unlinked table element with one linked child that has LinkFields runs
 //!   (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import); every other import shape is refused;
-//! - a childless root table element exports for a real table with Encoding = UTF8 (XpRootTableNoChildren.al:13-160); a temporary
+//! - a childless root table element exports for a real table with Encoding = UTF8 (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Import_MinZeroTriggersAttribute); a temporary
 //!   one or one of a UTF-16 port is refused as before.
 
 use al_testrun::Outcome;

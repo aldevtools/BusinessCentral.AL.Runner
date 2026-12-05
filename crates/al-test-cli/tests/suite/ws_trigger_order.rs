@@ -5,7 +5,7 @@
 
 use al_testkit::outcomes_in;
 
-/// The probe's objects (WorksheetTriggersOpen.al:16-191) and a test codeunit of calls it does not make.
+/// The probe's objects (corpus:table:"TRG Row") and a test codeunit of calls it does not make.
 const PROBE: &str = r#"
 table 78920 "TRG Row"
 {

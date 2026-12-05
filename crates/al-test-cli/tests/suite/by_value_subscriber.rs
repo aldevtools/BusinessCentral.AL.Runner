@@ -1,5 +1,5 @@
 //! An event subscriber's by-value Record parameter (al-runner issue 8295). The corpus pins one cell
-//! (record/filters/ByValueRecordView.al:286-308, :964-978; every fact in al-vm `Session::event_publisher`,
+//! (corpus:"BVV By Value View Tests"; every fact in al-vm `Session::event_publisher`,
 //! `Session::event_args` and `Session::cell_record`): that subscriber's copy has no filters (`sub f={} n=3`), and only its
 //! GetFilters and Count are read. Every neighbor whose publisher parameter is by value, with a filter or another view,
 //! refuses a read of the copy's view; a copy with the view of a fresh record, a read that is not of the view, and a copy
@@ -682,7 +682,7 @@ fn issue_8295_subscriber_by_value_record_gets_no_filters_in_the_measured_shape_o
     check(&o, &want);
 }
 
-/// The pinned cell (record/filters/ByValueRecordView.al:286-308, :964-978) and its neighbors, one fact flipped in each (review
+/// The pinned cell (corpus:"BVV By Value View Tests") and its neighbors, one fact flipped in each (review
 /// round 2 of the corpus bump to 8fcde9a6). Only the cell runs; every neighbor refuses a read of the copy's view.
 const CELL: &str = r##"
 table 50180 "BC Row"

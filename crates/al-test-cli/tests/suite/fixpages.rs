@@ -202,7 +202,7 @@ fn an_action_without_behaviour_is_not_on_the_test_page() {
     ));
 }
 
-// session-system/TestClearAllTransactionTypeContracts.al:224-285 (BC 27.5): ClearAll resets the globals of a codeunit with a
+// corpus:"Probe ClearAll TxType" (BC 27.5): ClearAll resets the globals of a codeunit with a
 // TableNo, of a table and of a page, and keeps their record (Rec, the fields).
 #[test]
 fn clear_all_resets_the_globals_and_keeps_the_record() {
@@ -260,7 +260,7 @@ fn report_object_id_reads_the_id_or_the_caption() {
     ));
 }
 
-// reports/TestReportRuntimeContracts.al:322-390 (Skip, Break, Quit, discarded OnPreReport filter,
+// corpus:"Probe Report Contracts" (Skip, Break, Quit, discarded OnPreReport filter,
 // DataItemLink hidden from GetFilters)
 #[test]
 fn report_skip_break_quit_and_filters() {

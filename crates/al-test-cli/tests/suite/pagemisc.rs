@@ -514,8 +514,8 @@ fn lookup_runs_the_controls_trigger_else_the_table_fields() {
     ));
 }
 
-// testpage/TestPageFieldRelationLookup_Tests.al:104 ...OpensTheRelatedTablesLookupPage, :122 ...WritesTheSelectedRowBack,
-// :142 ...CancelLeavesTheFieldUnchanged, :168 Lookup_NoTriggerAndNoTableRelation_DoesNothing
+// corpus:"TRL Tests"/Lookup_NoTriggerAndNoTableRelation_DoesNothing ...OpensTheRelatedTablesLookupPage, corpus:"TRL Tests"/Lookup_TableRelationOnly_WritesTheSelectedRowBack ...WritesTheSelectedRowBack,
+// corpus:"TRL Tests"/Lookup_TableRelationOnly_CancelLeavesTheFieldUnchanged ...CancelLeavesTheFieldUnchanged, corpus:"TRL Tests"/Lookup_NoTriggerAndNoTableRelation_DoesNothing
 #[test]
 fn lookup_over_a_table_relation_opens_the_related_lookup_page_and_writes_the_pick_back() {
     passes(&format!(
@@ -534,8 +534,8 @@ fn lookup_over_a_table_relation_opens_the_related_lookup_page_and_writes_the_pic
     ));
 }
 
-// testpage/TestPageFieldRelationLookup_Tests.al:253 Lookup_RelationToTableWithNoLookupPage_RaisesTheUnhandledUiSignal,
-// :273 ..._LeavesTheFieldUnchanged
+// corpus:"TRL Tests"/Lookup_RelationToTableWithNoLookupPage_RaisesTheUnhandledUiSignal,
+// corpus:"TRL Tests"/RelatedListPicksBHandler ..._LeavesTheFieldUnchanged
 #[test]
 fn lookup_over_a_relation_to_a_table_without_a_lookup_page_raises_unhandled_ui() {
     passes(&format!(
@@ -567,7 +567,7 @@ fn an_unhandled_lookup_with_writes_pending_is_refused() {
 const BG: &str = "procedure SeedBg() var R: Record \"PM Row\"; begin R.DeleteAll();
     R.\"No.\" := 'A'; R.Insert(); R.\"No.\" := 'FAIL-H'; R.Descr := 'handled'; R.Insert(); R.\"No.\" := 'FAIL-U'; R.Descr := ''; R.Insert(); end;";
 
-// testpage/TestPageBgTask_Tests.al:61 EnqueueBackgroundTask_CompletesBeforeOpenViewReturns, :146 ..._HandledErrorDoesNotPropagate
+// corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_CompletesBeforeOpenViewReturns ..._HandledErrorDoesNotPropagate
 #[test]
 fn an_enqueued_task_has_completed_when_the_call_returns_and_a_handled_error_is_swallowed() {
     passes(&format!(
@@ -582,7 +582,7 @@ fn an_enqueued_task_has_completed_when_the_call_returns_and_a_handled_error_is_s
     ));
 }
 
-// testpage/TestPageBgTask_Tests.al:170 EnqueueBackgroundTask_UnhandledErrorPropagates
+// corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_UnhandledErrorPropagates
 #[test]
 fn an_unhandled_task_error_tears_the_page_down() {
     passes(&format!(
@@ -595,7 +595,7 @@ fn an_unhandled_task_error_tears_the_page_down() {
     ));
 }
 
-// testpage/TestPageBgTask_Tests.al:104 RunPageBackgroundTask_ReturnsWorkerResult, :210 ..._WorkerInsert_RefusedByReadOnlySession
+// corpus:"Test Page BgTask Tests"/RunPageBackgroundTask_ReturnsWorkerResult ..._WorkerInsert_RefusedByReadOnlySession
 #[test]
 fn run_page_background_task_returns_the_result_and_the_worker_cannot_write() {
     passes(&format!(
@@ -955,7 +955,7 @@ fn set_table_view_after_set_record_keeps_the_record_the_page_opens_on() {
 // Base Application's Allocation Account page is a ListPlus card with a part linked on its key. A test opens it with OpenNew and types the
 // key: while the host row is not saved, the part's blank line links to a blank value, so its table relation finds nothing to
 // refuse (34 Tests-ERM tests failed with "contains a value that cannot be found in the related table"). Pinned by
-// pages/parts/PartLineBeforeHostKey.al:398, :400.
+// corpus:"LT DL Tests".
 #[test]
 fn a_part_linked_to_a_new_unsaved_host_links_to_a_blank_value_when_the_key_is_typed() {
     passes(&format!(

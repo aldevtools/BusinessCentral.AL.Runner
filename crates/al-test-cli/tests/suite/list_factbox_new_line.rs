@@ -49,7 +49,7 @@ fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)
 const PROBE: &str = include_str!("../fixtures/outside-fb/Issue8188Probe.al");
 const REPRO: &str = include_str!("../fixtures/outside-fb/Issue8188.al");
 
-/// The probe's two tests (pages/parts/ListHostFactBoxNewLine.al:158-202) and the reporter's two pass, unmarked.
+/// The probe's two tests (corpus:"LT FB Tests") and the reporter's two pass, unmarked.
 #[test]
 fn issue_8188_list_factbox_follows_the_new_line() {
     for (src, codeunit) in [(PROBE, "LT FB Tests"), (REPRO, "Repro FactBox Tests")] {

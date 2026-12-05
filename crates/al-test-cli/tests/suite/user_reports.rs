@@ -433,7 +433,7 @@ fn repro_outcomes(file: &str, codeunit: &str) -> Vec<(String, Outcome)> {
 /// Issue 6139: on a worksheet in its primary key with a ListPart and the row triggers, a second marking (from the OnDrillDown
 /// or from an action, both with CurrPage.Update(false)) after row 2 lost its flag: GoToRecord of row 2 answers false and the
 /// page shows row 1, the row the marking left Rec on. Measured by the reporter on BC 29; pinned by corpus writer UD
-/// (pages/onopenpage-moves-rec/SuRefillKey.al:722, :753, :784 on branch al-runtime-rs-staging-ud).
+/// (corpus:"LT SU Refill Key Tests"/UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, corpus:"LT SU Refill Key Tests"/UD_IdKeyWithPart_ActionAfterRowLostFlag, corpus:"LT SU Refill Key Tests"/UD_IdKeyWithPart_DrillDownAgainWhileRowKeepsFlag on branch al-runtime-rs-staging-ud).
 #[test]
 fn issue_6139_second_marking_after_the_row_lost_its_flag() {
     all_pass(repro_outcomes(
@@ -444,7 +444,7 @@ fn issue_6139_second_marking_after_the_row_lost_its_flag() {
 
 /// Issue 6141: on a worksheet in the key ByName with a ListPart and the row triggers, GoToRecord of an unmarked row after a
 /// marking OnDrillDown answers false and the page stays on row 1, the row the drilldown left Rec on, after a walk over the
-/// marked rows (corpus pages/onopenpage-moves-rec/SuRefillKey.al:541 TW_NameKeyWithPart_GoToRecordOfUnmarkedRow on
+/// marked rows (corpus:"LT SU Refill Key Tests"/TW_NameKeyWithPart_GoToRecordOfUnmarkedRow on
 /// corpus master). The control, GoToRecord of Rec's row, answers true.
 #[test]
 fn issue_6141_goto_record_of_an_unmarked_row_with_a_part() {
@@ -455,7 +455,7 @@ fn issue_6141_goto_record_of_an_unmarked_row_with_a_part() {
 }
 
 /// Issue 6116: the reporter's repro (fixtures/outside-fb/Issue6116.al, with a stand-in for Library Assert) and a second test
-/// codeunit that checks the exact differences BC gave the reporter. Pins: session-system/session/SkSqlBudget.al, writer TW
+/// codeunit that checks the exact differences BC gave the reporter. Pins: corpus:"LT SK Sql Budget", corpus:"LT SZ Sql Budget", writer TW
 /// (TW_*_Counts: 1/1, 1/11, 10/10, 11/5 for the reporter's shapes) and writer TX (TX_*: the cost of each record method alone).
 fn issue_6116_outcomes(exact: &str) -> Vec<(String, Outcome)> {
     let src = format!(
@@ -663,9 +663,9 @@ codeunit 50503 T {{ Subtype = Test;
     )
 }
 
-/// Issue 6129, every context of the corpus pin (EnumTypeBeforeRecField.al:141-205): in a procedure of a TableNo
-/// codeunit `X` is the enum type (:142-149); in its OnRun trigger (:152-158), a table procedure (:161-168) and
-/// trigger (:171-177), a page procedure (:180-187), and with a global (:190-196) or local (:199-205) variable `X`,
+/// Issue 6129, every context of the corpus pin (corpus:"LT UB Enum Type Test"): in a procedure of a TableNo
+/// codeunit `X` is the enum type (corpus:"LT UB Enum Type Test"/TableNoCodeunit_ResolvesToEnumType); in its OnRun trigger (corpus:"LT UB Enum Type Test"/TableNoCodeunit_OnRunUsesField), a table procedure (corpus:"LT UB Enum Type Test"/TableProcedure_ResolvesToField) and
+/// trigger (corpus:"LT UB Enum Type Test"/TableTrigger_ResolvesToField), a page procedure (corpus:"LT UB Enum Type Test"/PageProcedure_ResolvesToField), and with a global (corpus:"LT UB Enum Type Test"/GlobalVariable_ShadowsEnumType) or local (corpus:"LT UB Enum Type Test"/LocalVariable_ShadowsEnumType) variable `X`,
 /// `X` is the field or variable.
 #[test]
 fn issue_6129_enum_type_only_in_a_procedure_of_a_tableno_codeunit() {
@@ -1073,7 +1073,7 @@ fn issue_6173_filter_element_read_without_a_row_raises() {
 
 /// Issue 6174: a query column over a Sum or Count FlowField of a LeftOuterJoin dataitem is calculated per joined
 /// row, and is 0 for a parent row without a matching child. Pins:
-/// queries/P130QueryOuterFlow.al:151-172 (P130_Query_FlowFieldOfOuterJoinedItem) and :210-229.
+/// corpus:"LT P130 Query Outer Flow"/P130_Query_FlowFieldOfOuterJoinedItem (P130_Query_FlowFieldOfOuterJoinedItem).
 #[test]
 fn issue_6174_flowfield_column_of_outer_joined_item() {
     let objects = "
@@ -1807,7 +1807,7 @@ codeunit 50000 T {{ Subtype = Test;
     assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
 }
 
-/// The 67-byte 1 x 1 gray PNG of cross-app fixture D (onprem session-system/UsAppLogo.al:15).
+/// The 67-byte 1 x 1 gray PNG of cross-app fixture D (onprem corpus:"LT US App Logo").
 const TINY_PNG: [u8; 67] = [
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
     0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x7e, 0x9b, 0x55, 0x00, 0x00, 0x00, 0x0a, 0x49,
@@ -1864,7 +1864,7 @@ codeunit 50000 T {{ Subtype = Test;
 }
 
 /// The 307-byte 8 x 8 baseline JPEG of cross-app fixture E (corpus PR 1412: tests/al-language-xapp-e/logo.jpg, SHA-256
-/// fe4b2404...8f7d20, onprem session-system/UsAppLogoJpeg.al:18).
+/// fe4b2404...8f7d20, onprem corpus:"LT US App Logo Jpeg").
 const XAPP_E_JPEG: [u8; 307] = [
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
     0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x03, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x03, 0x03,
@@ -2331,7 +2331,7 @@ codeunit 50000 T { Subtype = Test;
 
 /// al-runner issue 6191: ForNAV's GetBuiltInLayout reads "User Defined" (column 14) of the Report Layout List rows of a
 /// report while an app installs. A built-in RDLC or Word layout is not user defined; a report without layouts has no
-/// rows. Pin: metadata/platform-tables/UgReportLayoutList.al:112, :146.
+/// rows. Pin: corpus:"LT UG Report Layout List".
 #[test]
 fn issue_6191_built_in_layout_is_not_user_defined() {
     let main = r#"
@@ -2814,7 +2814,7 @@ fn issue_6219_assigning_through_currpage_stays_refused() {
 
 /// al-runner #6412: MaxIteration on a data item over a record table stops it after that many rows, a skipped row counting
 /// toward them, and the record stands on the next row in OnPostDataItem (reports/dataset/
-/// SgMaxIterationTable.al with corpus:"LT MaxIter Zero"; corpus branch al-runtime-rs-staging-y11
+/// corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with corpus:"LT MaxIter Zero"; corpus branch al-runtime-rs-staging-y11
 /// corpus:"LT Y11 MI Tests").
 #[test]
 fn issue_6412_max_iteration_caps_a_record_data_item() {
@@ -2903,7 +2903,7 @@ codeunit 50000 T { Subtype = Test;
     all_pass(run_over_system(MAIN_ID, None, None, main));
 }
 
-/// Gap cycle G8: Power BI Blob takes every write and keeps its Blob File (al-language-onprem/metadata/PtOnPremTables.al
+/// Gap cycle G8: Power BI Blob takes every write and keeps its Blob File (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip
 /// Y17_PowerBIBlob_InsertModifyDelete, Y17_PowerBIBlob_BlobRoundTrip, corpus master 97c29f86). A fresh tenant holds demo rows
 /// nothing pins: a read is refused until the test's own DeleteAll without filters has emptied the table, as Microsoft's Power
 /// BI tests do before they insert (Tests-Integration PowerBIEmbeddedReportTests, PowerBISynchronizerTests SetupSystemBlob).
@@ -3586,7 +3586,7 @@ fn measured_assist_edit_uses_the_linked_card_part_primary_key() {
     ));
 }
 
-/// The pin opens the Document host with the test's own OpenEdit (TestCardPartAssistEditKey.al:52); a trapped host keeps the
+/// The pin opens the Document host with the test's own OpenEdit (corpus:"PAG CardPartAssistEdi Tests"); a trapped host keeps the
 /// previous result.
 #[test]
 fn linked_card_part_assist_edit_on_a_trapped_host_keeps_the_previous_result() {

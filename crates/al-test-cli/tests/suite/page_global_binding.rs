@@ -1,9 +1,9 @@
 //! A manual binding made from a page trigger on a codeunit held by a global of the page (the shape of al-runner issue
 //! 6924: a licensed page's `OnOpenPage` calls a controller codeunit that binds a manual subscriber on its own global, and
-//! the page's instance is what holds the binding). Pinned by corpus codeunits/TestEventManualBinding.al Contract 11
-//! (:277-376): the binding fires while the page is open, ends when a TestPage closes or a page no variable holds closes,
+//! the page's instance is what holds the binding). Pinned by corpus:page:"EVT Bind Page"/OnOpenPage Contract 11
+//! (corpus:page:"EVT Bind Page"/OnOpenPage): the binding fires while the page is open, ends when a TestPage closes or a page no variable holds closes,
 //! and lives on after a Page variable's RunModal while the variable is in scope. A local TestPage left open drops the
-//! binding once its variable is gone (:379-421 Test11i-k). A Page variable after its non-modal Run is not pinned: an
+//! binding once its variable is gone (corpus:"Test Event Manual Binding"/ManualSubscriber_Test11i_PageGlobalBinding_TestPageLeftOpenAtTestEnd, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11j_PageGlobalBinding_GoneAfterTestPageLeftOpen, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11k_PageGlobalBinding_GoneAfterHelperLeftTestPageOpen, corpus:"Test Event Manual Binding"/OpenBindPageAndLeaveItOpen Test11i-k). A Page variable after its non-modal Run is not pinned: an
 //! event that would reach its binding is refused.
 
 use al_testkit::outcomes_in;
@@ -245,8 +245,8 @@ codeunit 50514 "LP Modal Tests"
 fn a_binding_a_page_holds_follows_the_page_instance() {
     let mut all = outcomes_in(SRC, "LP Tests");
     all.extend(outcomes_in(SRC, "LP Modal Tests"));
-    // TestEventManualBinding.al:277 Test11a, :291 Test11b, :302 Test11c, :317 Test11d, :330 Test11e, :343 Test11f,
-    // :355 Test11g, :367 Test11h, :379 Test11i, :393 Test11j, :404 Test11k.
+    // corpus:"Test Event Manual Binding"/ManualSubscriber_Test11a_PageGlobalBinding_LiveWhileTestPageOpen Test11a, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11b_PageGlobalBinding_GoneInNextTest Test11b, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11c_PageGlobalBinding_GoneAfterTestPageClose Test11c, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11d_PageGlobalBinding_GoneAfterRunModalById Test11d, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11e_PageGlobalBinding_LiveAfterRunModalOfPageVariable Test11e, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11f_PageGlobalBinding_PageVariableGoneInNextTest Test11f,
+    // corpus:"Test Event Manual Binding"/ManualSubscriber_Test11g_PageGlobalBinding_GoneAfterPageRunById Test11g, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11h_LocalControllerGlobalBinding_GoneAfterHelperReturns Test11h, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11i_PageGlobalBinding_TestPageLeftOpenAtTestEnd Test11i, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11j_PageGlobalBinding_GoneAfterTestPageLeftOpen Test11j, corpus:"Test Event Manual Binding"/ManualSubscriber_Test11k_PageGlobalBinding_GoneAfterHelperLeftTestPageOpen Test11k.
     for pass in [
         "T01_ControllerLocal",
         "T02_InsertAfterControllerLocal",

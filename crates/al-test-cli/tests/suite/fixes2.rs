@@ -162,7 +162,7 @@ fn an_unguarded_codeunit_run_in_a_worker_is_refused() {
     );
 }
 
-// session-system/TestSessionSettings.al:464-545: RequestSessionUpdate(false) is a UI call routed to the
+// corpus:"Test SessionSettings"/SessionSettingsHandler: RequestSessionUpdate(false) is a UI call routed to the
 // [SessionSettingsHandler]; the handler gets the assigned settings, the instance and the running
 // session's language stay as they were.
 #[test]
