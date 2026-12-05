@@ -1,6 +1,6 @@
 //! The BC server class `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` behind Base Application's "Image Handler
-//! Management" (GetImageSize, GetImageSizeBlob, ScaleDown, ScaleDownFromBlob), served here (ADR-014 section 1; owner
-//! 2026-10-29: pure BC server classes are registered natively). Measured by corpus PR 1848 (merged, not in the pin yet;
+//! Management" (GetImageSize, GetImageSizeBlob, ScaleDown, ScaleDownFromBlob), served here (ADR-038, amendment
+//! 2026-12-05: the real class draws with GDI+, which the sidecar cannot load off Windows). Measured by corpus PR 1848 (merged, not in the pin yet;
 //! assumption `image-handler-measured-images`), the same on BC 27.5, 28.5 and 29.0, in
 //! tests/al-language/session-system/system-application/lt-image-handler/:
 //!
