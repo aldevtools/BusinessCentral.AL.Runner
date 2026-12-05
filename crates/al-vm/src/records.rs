@@ -2096,13 +2096,7 @@ impl Session {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            // An unsaved write over a stored Blob of bytes that did not change since the write began: BC reads the
-                            // row again and the write is gone (corpus PR 1978 ImageHandlerSelfCopyCalcFields.al
-                            // CalcFieldsAfterWriteText_Copy_StoredRowGetCalcFields: 'abcdef' written to 'Xbcdef', CalcFields: 'abcdef').
-                            (Some(base), true) => {
-                                (src.bytes != *base && src.bytes != buf.bytes)
-                                    || (!src.bytes.is_empty() && src.bytes == *base)
-                            }
+                            (Some(_), true) => al_builtins::stream_self_copy::write_is_gone(&src, &buf),
                             (None, true) => false,
                         }
                     }
@@ -2169,8 +2163,6 @@ impl Session {
             b.loaded = true;
             b.refetch = false;
             drop(b);
-            // The streams of the Blob keep their shared position through the reload of a stored row, and a temporary row's
-            // CalcFields leaves it behind (`stream_self_copy::reseat`).
             al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())

@@ -250,3 +250,14 @@ pub(crate) fn copy_writes_after_load(out: &BlobRef) {
         buf.first_write_truncates = false;
     }
 }
+
+/// Whether a CalcFields of a stored row drops an unsaved stream write: the stored bytes of `src` differ from both the bytes the
+/// write began over (`buf.written_base`) and the buffer `buf`, or the row is not empty and still holds `base`. BC reads the row again and the write
+/// is gone (corpus PR 1978 ImageHandlerSelfCopyCalcFields.al CalcFieldsAfterWriteText_Copy_StoredRowGetCalcFields: 'abcdef' written
+/// to 'Xbcdef', CalcFields: 'abcdef'). The streams keep their shared position through the reload ([`reseat`]).
+pub fn write_is_gone(src: &BlobBuf, buf: &BlobBuf) -> bool {
+    let Some(base) = &buf.written_base else {
+        return false;
+    };
+    (src.bytes != *base && src.bytes != buf.bytes) || (!src.bytes.is_empty() && src.bytes == *base)
+}
