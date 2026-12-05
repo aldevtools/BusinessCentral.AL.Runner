@@ -5,7 +5,7 @@
 //! PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). That answer is served under assumption
 //! `sourceless-part-own-update` only for the pages of a measured cell, line for line as `pinned_body.rs` renders them, and
 //! only on the routes and asks measured on those pages; every other shape is refused. The probe's hidden part (cell 13,
-//! NoSrcPartOwnUpdate.al:479) never reaches this gate: `keep_part_view` returns before it, so that cell passes unflagged.
+//! NoSrcPartOwnUpdate.al:481) never reaches this gate: `keep_part_view` returns before it, so that cell passes unflagged.
 //!
 //! The cells: the probe of corpus PR 1980, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
 //! Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
