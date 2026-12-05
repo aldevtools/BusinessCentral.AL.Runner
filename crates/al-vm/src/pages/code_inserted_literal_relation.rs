@@ -367,7 +367,8 @@ enum Change {
     /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but not as 1901's
     /// MarkLine then ClearNote with All: under other names, in the other order or with another ApplicationArea. Main
     /// compares only the shape of each
-    /// slot (`LANDING_LITERAL_SLOTS` at main d73417e6fe), so the landing page stays and the facts of 1909 beside them are
+    /// slot (`LANDING_LITERAL_SLOTS`, crates/al-vm/src/pages/code_inserted_coded.rs:1899 at main d73417e6fe), so the
+    /// landing page stays and the facts of 1909 beside them are
     /// served. BC shows and saves the row, 3 runs of 3 on BC 29.1 (the neighbors of LT YJ0 and LT YK0,
     /// tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
     RenamedActions,
@@ -547,8 +548,8 @@ impl Session {
 }
 
 /// Whether the controls of `page` stand in the order main's gate takes on every base page: the repeater first, without
-/// properties, then the field controls, then only parts and actions (`sorted_literal_slot_measured` at main d73417e6fe,
-/// crates/al-vm/src/pages/code_inserted_coded.rs; 1901's four pages,
+/// properties, then the field controls, then only parts and actions (`sorted_literal_slot_measured`,
+/// crates/al-vm/src/pages/code_inserted_coded.rs:1127 at main d73417e6fe; 1901's four pages,
 /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT NT8 Lines :1676-1775). An action group stands with the
 /// actions here though main refuses it: `measured_action_changes` takes it only as the measured `Change::ActionGroup`.
 /// A FactBoxes area before the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3
@@ -1033,7 +1034,8 @@ fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
 
 /// Whether main's gate of the sorted literal relation pages takes the actions of `page`: no action group and no
 /// actionref, and every action with no property but a literal ApplicationArea and no trigger but OnAction, of any name
-/// and number (`sorted_bare_extras_measured` and `sorted_wide_literal_extras_measured` at main d73417e6fe).
+/// and number (`sorted_bare_extras_measured` and `sorted_wide_literal_extras_measured`,
+/// crates/al-vm/src/pages/code_inserted_coded.rs:666 and :755 at main d73417e6fe).
 fn main_takes_actions(page: &ir::Page) -> bool {
     page.controls.iter().all(|c| match c.kind {
         ir::ControlKind::ActionGroup => false,
