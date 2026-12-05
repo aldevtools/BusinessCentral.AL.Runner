@@ -1,6 +1,6 @@
 //! A Word-layout report with nested data items whose top-level item yields no row, saved by
-//! `Report.SaveAs(Id, '', ReportFormat::Pdf, OutStream)` (al-runner issue 9266; corpus pull request 1717,
-//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, assumption `report-save-nested-items-top-empty`): the parent calls
+//! `Report.SaveAs(Id, '', ReportFormat::Pdf, OutStream)` (al-runner issues 9266 and 10378; corpus pull requests 1717 and 1991,
+//! reports/layouts-word-render/WrSaveAsNestedNoRows.al and WrSaveAsBranchNoRows.al, assumption `report-save-nested-items-top-empty`): the parent calls
 //! `CurrReport.Break()` in OnPreDataItem, its view `where(Number = filter('1&2'))` matches no row, or its table of the app is
 //! empty. Two and three levels answer false with ReportResultEmpty, and the statement form raises it. Every shape with one
 //! fact changed keeps main's answer.
@@ -339,6 +339,108 @@ report 51078 "SN Rdlc Three"
     rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51078.rdl'; } }
 }
 
+// Branching trees (al-runner issue 10378; corpus pull request 1991, reports/layouts-word-render/WrSaveAsBranchNoRows.al):
+// every top-level item breaks, whatever the items below.
+report 51080 "SN Branch"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { }  } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51080.docx'; } }
+}
+
+report 51081 "SN Tops"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { }  } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = const(1)); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51081.docx'; } }
+}
+
+report 51082 "SN Deep"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } dataitem(A1; Integer) { DataItemTableView = where(Number = const(1)); column(A1Num; Number) { }  } dataitem(A2; Integer) { DataItemTableView = where(Number = const(1)); column(A2Num; Number) { }  }  } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51082.docx'; } }
+}
+
+report 51083 "SN Four Levels"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { }  }  }  } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51083.docx'; } }
+}
+
+report 51084 "SN Tops One Breaks"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = const(1)); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { }  }  }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51084.docx'; } }
+}
+
+report 51085 "SN Branch Kids Break"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { } trigger OnPreDataItem() begin CurrReport.Break(); end; }  }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51085.docx'; } }
+}
+
+report 51086 "SN Tops Mixed"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { }  }  }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51086.docx'; } }
+}
+
+report 51087 "SN Branch Rdlc"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { }  } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51087.rdl'; } }
+}
+
+report 51088 "SN Branch Child Trigger"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer) { DataItemTableView = where(Number = const(1)); column(PNum; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } trigger OnAfterGetRecord() begin Rows += 1; end; } dataitem(B; Integer) { DataItemTableView = where(Number = const(1)); column(BNum; Number) { }  } trigger OnPreDataItem() begin CurrReport.Break(); end; } 
+    }
+    var Rows: Integer;
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51088.docx'; } }
+}
+
 codeunit 51067 "SN Tests"
 {
     // The answer, whether the stream holds anything, and the error the save left.
@@ -399,6 +501,7 @@ codeunit 51067 "SN Tests"
     procedure RdlcViewEmptyPdf(): Text begin exit(Used(Report::"SN Rdlc View Empty", ReportFormat::Pdf)); end;
     procedure RdlcSkipPdf(): Text begin exit(Used(Report::"SN Rdlc Skip", ReportFormat::Pdf)); end;
     procedure RdlcThreePdf(): Text begin exit(Used(Report::"SN Rdlc Three", ReportFormat::Pdf)); end;
+    procedure RdlcThreeWordStatement(): Text begin exit(Statement(Report::"SN Rdlc Three", ReportFormat::Word)); end;
     procedure TwoXml(): Text
     var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
     begin
@@ -426,6 +529,27 @@ codeunit 51067 "SN Tests"
         exit(Format(Done) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
     end;
     procedure TableWithRowPdf(): Text begin exit(Used(Report::"SN Table Empty", ReportFormat::Pdf)); end;
+    procedure BranchPdf(): Text begin exit(Used(Report::"SN Branch", ReportFormat::Pdf)); end;
+    procedure BranchPdfStatement(): Text begin exit(Statement(Report::"SN Branch", ReportFormat::Pdf)); end;
+    procedure BranchWord(): Text begin exit(Used(Report::"SN Branch", ReportFormat::Word)); end;
+    procedure BranchHtmlStatement(): Text begin exit(Statement(Report::"SN Branch", ReportFormat::Html)); end;
+    procedure TopsPdf(): Text begin exit(Used(Report::"SN Tops", ReportFormat::Pdf)); end;
+    procedure TopsWordStatement(): Text begin exit(Statement(Report::"SN Tops", ReportFormat::Word)); end;
+    procedure DeepPdf(): Text begin exit(Used(Report::"SN Deep", ReportFormat::Pdf)); end;
+    procedure FourLevelsPdf(): Text begin exit(Used(Report::"SN Four Levels", ReportFormat::Pdf)); end;
+    procedure BranchXml(): Text
+    var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"SN Branch", '', ReportFormat::Xml, Out);
+        exit(Format(Ok) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode());
+    end;
+    procedure BranchRdlcPdf(): Text begin exit(Used(Report::"SN Branch Rdlc", ReportFormat::Pdf)); end;
+    procedure BranchRdlcWordStatement(): Text begin exit(Statement(Report::"SN Branch Rdlc", ReportFormat::Word)); end;
+    procedure TopsOneBreaksPdf(): Text begin exit(Used(Report::"SN Tops One Breaks", ReportFormat::Pdf)); end;
+    procedure BranchKidsBreakPdf(): Text begin exit(Used(Report::"SN Branch Kids Break", ReportFormat::Pdf)); end;
+    procedure TopsMixedPdf(): Text begin exit(Used(Report::"SN Tops Mixed", ReportFormat::Pdf)); end;
+    procedure BranchChildTriggerPdf(): Text begin exit(Used(Report::"SN Branch Child Trigger", ReportFormat::Pdf)); end;
     procedure OtherEmptyViewPdf(): Text begin exit(Used(Report::"SN Other Empty View", ReportFormat::Pdf)); end;
 
     local procedure NoRow()
@@ -561,7 +685,15 @@ fn a_nested_word_report_whose_top_item_breaks_saves_its_xml_dataset() {
 /// true, raises no error and writes nothing; each marks the assumption.
 #[test]
 fn a_nested_rdlc_report_whose_parent_breaks_answers_true_and_writes_nothing() {
-    for p in ["RdlcPdf", "RdlcWord", "RdlcPdfStatement", "RdlcWordStatement"] {
+    // Three levels answer the same: the tree is not a shape (corpus pull request 1991, WrSaveAsBranchNoRows.al:1545 and :1577).
+    for p in [
+        "RdlcPdf",
+        "RdlcWord",
+        "RdlcPdfStatement",
+        "RdlcWordStatement",
+        "RdlcThreePdf",
+        "RdlcThreeWordStatement",
+    ] {
         assumptions::clear_hits();
         assert_eq!(al_testkit::text(run(p)), "Yes|No||", "{p}");
         assert!(
@@ -572,15 +704,79 @@ fn a_nested_rdlc_report_whose_parent_breaks_answers_true_and_writes_nothing() {
 }
 
 /// The RDLC shapes no cell measures keep main's answer, the placeholder: the parent writes its row; the parent's view matches
-/// no row; the parent skips its row in OnAfterGetRecord; three levels whose parent breaks.
+/// no row; the parent skips its row in OnAfterGetRecord.
 #[test]
 fn the_nested_rdlc_shapes_the_probe_did_not_measure_keep_main_s_placeholder() {
-    for p in ["RdlcRowsPdf", "RdlcViewEmptyPdf", "RdlcSkipPdf", "RdlcThreePdf"] {
+    for p in ["RdlcRowsPdf", "RdlcViewEmptyPdf", "RdlcSkipPdf"] {
         assumptions::clear_hits();
         assert_eq!(al_testkit::text(run(p)), "Yes|Yes||", "{p}");
         assert!(
             !assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
             "{p}"
         );
+    }
+}
+
+/// Trees that branch or run deeper, every top-level item breaking (al-runner issue 10378; corpus pull request 1991,
+/// WrSaveAsBranchNoRows.al:865 and :882 parent > (A, B), :897 and :914 Word, :929 and :946 Html, :1195 parent > A > (A1, A2),
+/// :1312 and :1329 two top-level items with children, :1468 parent > (A, B, C); the tree is not a shape, so a chain of four
+/// levels answers the same): false or raised, ReportResultEmpty, the stream empty, marking the assumption.
+#[test]
+fn a_word_report_whose_branching_tree_has_every_top_item_break_answers_the_empty_report_error() {
+    for p in [
+        "BranchPdf",
+        "BranchPdfStatement",
+        "BranchWord",
+        "BranchHtmlStatement",
+        "TopsPdf",
+        "TopsWordStatement",
+        "DeepPdf",
+        "FourLevelsPdf",
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(
+            al_testkit::text(run(p)),
+            format!("No|No|ReportResultEmpty|{EMPTY}"),
+            "{p}"
+        );
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
+}
+
+/// A top-level item that gives a row, or only items below one that break (WrSaveAsBranchNoRows.al:1351 only T1 breaks, :1000
+/// the kids break), keeps main's Pdf; as Xml the dataset is saved (:961); the RDLC copy answers true and writes nothing
+/// (:1545, :1594).
+#[test]
+fn branching_trees_where_a_top_item_gives_a_row_keep_main_s_answer() {
+    for p in ["TopsOneBreaksPdf", "BranchKidsBreakPdf"] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(p)), "Yes|Yes||", "{p}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
+    assumptions::clear_hits();
+    assert_eq!(al_testkit::text(run("BranchXml")), "Yes|Yes|");
+    assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
+    for p in ["BranchRdlcPdf", "BranchRdlcWordStatement"] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(p)), "Yes|No||", "{p}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
+}
+
+/// Top-level items that yield no row in different ways, and an item below one that has a trigger: no cell measures them, main
+/// refuses.
+#[test]
+fn branching_trees_the_probe_did_not_measure_keep_main_s_refusal() {
+    for p in ["TopsMixedPdf", "BranchChildTriggerPdf"] {
+        refused(p, "not measured on BC");
     }
 }
