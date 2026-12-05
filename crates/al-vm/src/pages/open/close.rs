@@ -210,6 +210,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         self.require_open(st)?;
+        self.rows_held_above_read_at_close(st)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);

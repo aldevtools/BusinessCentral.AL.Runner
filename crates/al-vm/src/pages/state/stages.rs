@@ -70,8 +70,8 @@ pub struct UnreadEdges {
 
 /// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it
 /// (`Session::read_rows_before_the_first`, al-runner issues 5887 and 9957): how many rows the client holds, and whether the step
-/// back stopped at a window of rows above without asking for more. `First` steps up from the top row it holds only then
-/// (`Session::move_from_rows_held_above`).
+/// back stopped at a window of rows above without asking for more. `First` steps up from the top row it holds only then, and
+/// `Previous` on that row steps up too (`Session::move_from_rows_held_above`; al-runner issue 10338).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldAbove {
     /// The rows the client holds: the rows above and the window. Stale once the window has another length.
@@ -83,4 +83,10 @@ pub struct HeldAbove {
     /// A read-on of Next onto the last row held reached the last row of the view: its OnNextRecord(1) answered 0
     /// (`Session::next_onto_last_row_held`).
     pub at_end: bool,
+    /// The row the page read last is the top row held: true after the open read (it ends on that row) and after a step-up (it
+    /// ends on the first row of the view, then the top row held); false after a read-on of Next, which ends below the rows held.
+    pub top_read_last: bool,
+    /// Previous on the top row held stepped up over the rows above it and left the cursor on row `n` of the rows now held
+    /// (`Session::previous_on_top_row_held`): Close then reads the row the cursor stands on, unless it stands on the top row held.
+    pub previous_stepped_up_to: Option<usize>,
 }
