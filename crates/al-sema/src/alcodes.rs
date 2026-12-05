@@ -70,7 +70,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/section_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`)",
+    ),
+    (
+        "AL0926",
+        "a metadata section out of the order of its object kind's list, or after a var section, trigger or procedure, in a page, page extension, page customization, report, report extension, request page, xmlport, query, table or table extension (alcodes/section_order.rs; cases 1376, 1500, 4200-4244, 4247-4254, 4257-4306 and 4308-4310, assumption `section-order`)",
     ),
     (
         "AL0726",
@@ -644,6 +648,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             parameter_names(ws, o.file, obj.syntax(), &mut out);
         }
         keyword_section_names::check(ws, oi, &obj, &mut out);
+        section_order::check(ws, oi, &obj, &mut out);
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
@@ -2641,6 +2646,7 @@ mod keyword_variable_names;
 mod moved_stub_variables;
 mod permissions_property;
 mod scope_verbatim;
+mod section_order;
 mod subscriber_var_param;
 #[cfg(test)]
 mod tests;
