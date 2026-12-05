@@ -24,7 +24,7 @@
 //!   after the move runs as on main.
 //!
 //! A part whose view still equals the kept one at the move, and every part on a host without OnAfterGetCurrRecord, keeps
-//! main's path.
+//! main's path. A part without a source table has no view and keeps nothing; it keeps main's path (al-runner issue 10340).
 
 use super::parts::LINK_GROUP;
 use super::pinned_shape::TestCall;
@@ -55,9 +55,10 @@ enum CellMove {
 
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
-    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
+    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module). A part without a source
+    /// table has no Rec and keeps nothing (al-runner issue 10340).
     pub(super) fn keep_part_view(&mut self, st: &St) {
-        if self.host_move_running.is_some() || self.part_open_running {
+        if self.host_move_running.is_some() || self.part_open_running || !self.has_source(st) {
             return;
         }
         let (host, _) = Self::tree_root(st);
