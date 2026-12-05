@@ -26,11 +26,12 @@
 //! binds a control to another field, the readings follow that field.
 //!
 //! Two or more changes on one page are not measured (1923 :39, 1964 :30, 1965 :38, 1966 :31, 1967 :35) and are refused here
-//! (`measured_together`), except the sets the cells measure on LT NT8: the facts of
-//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open, LT NK9 :577 to LT NO9
-//! :2806) and ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open, LT QB0 :2655 to
-//! LT QE0 :20203) in every set, and 1923's pairs beside a Caption on Note (LT RF0, :2286-:3298) and its Sort No. control
-//! beside the Info Caption (:2141). The neighbor
+//! (`measured_together`), except the pairs 1923 measures on LT NT8: beside a Caption on Note (LT RF0, :2286-:3298) and its
+//! Sort No. control beside the Info Caption (:2141). The single facts of 1901 on LT NT8 (a Caption on a plain control, the
+//! ToolTip on Name, the Caption on the Info part page) and their sets in
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
+//! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
+//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe). The neighbor
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
@@ -289,8 +290,8 @@ enum Change {
     /// A literal Caption on a control of `CAPTIONED`.
     Caption(&'static str),
     /// A literal ToolTip on Note (1923 :1562, 1967 :1254, 1964 :847, 1965 :1309, 1966 :873), Kind (:8408, :11102, :5659,
-    /// :12093, :6256), Value where it has none (1923 :8119, 1967 :10524, 1965 :11495, 1923 LT RG0) or the landing Name
-    /// where it has none (1901 LT NG9 :4522).
+    /// :12093, :6256) or Value where it has none (1923 :8119, 1967 :10524, 1965 :11495, 1923 LT RG0). The one on the landing
+    /// Name of LT NT8 (1901 LT NG9 :4522) is main's gate's, alone and in the sets of 1909 and 1915.
     ToolTip(&'static str),
     /// No ApplicationArea on a control of `AREA_FREE`.
     NoArea(&'static str),
@@ -343,17 +344,6 @@ enum Change {
     PartCaption(usize),
 }
 
-/// The facts of 1909 and 1915, measured in every set on LT NT8: a Caption on Note, Mark, Shown or Status, the ToolTip on
-/// Name and the Caption on the Info part page.
-const SETS_1909: [Change; 6] = [
-    Change::Caption("Note"),
-    Change::Caption("Mark"),
-    Change::Caption("Shown"),
-    Change::Caption("Status"),
-    Change::ToolTip("Name"),
-    Change::PartCaption(0),
-];
-
 /// The changes 1923 measures beside a Caption on Note on LT NT8: a third action (:2286), ClearNote without its OnAction
 /// (:2440), Note read-only (:2578) or without ApplicationArea (:2722), Kind editable (:2866), the Status control on Sort No.
 /// (:3010), the Mark control on Name (:3154) and Kind a Text[10] (:3298).
@@ -378,17 +368,14 @@ struct Base {
 }
 
 impl Session {
-    /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_extra_shape_as`)
+    /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_main_served`)
     /// not taking it. On such a page alone the related field may be a Code field (`coded_landing_related_field_as`,
     /// `later_relation_exact_as`; 1965 LT UL0 :22561, 1967 LT WL0 :19308, 1964 LT TJ0 :12488, 1966 LT VJ0 :12927), and a
     /// SetValue after the landing is measured only into Value (`literal_relation_write_measured`). Every reader of the
     /// walk's pages asks this one question, so on a page main's gate serves each reads as on main. An error of either
     /// answers false: the gate raised it already, before a reader asks.
     pub(super) fn literal_relation_walk_only(&self, st: &St) -> bool {
-        let main = |kinds| self.coded_extra_shape_as(st, kinds).unwrap_or(false);
-        self.sorted_literal_relation_page_served(st).unwrap_or(false)
-            && !main(PropertyKinds::Plain)
-            && !main(PropertyKinds::Wide)
+        self.sorted_literal_relation_page_served(st).unwrap_or(false) && !self.coded_main_served(st).unwrap_or(false)
     }
 
     /// Whether a SetValue into control `idx` of host `st` after the landing is one the cells measure, so main's rules for
@@ -585,9 +572,10 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
         })
 }
 
-/// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
-/// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
-/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs.
+/// Whether `changes` are measured on one page of `base`: none, one alone, or on LT NT8 a pair of `BESIDE_NOTE_CAPTION`
+/// with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption. Note without ApplicationArea
+/// and the Sort No. control without a Caption are measured only in their pairs. The sets of 1909 and 1915 on LT NT8 are
+/// main's gate's (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe), so none reaches here.
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
@@ -599,7 +587,7 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
             nt8
         }
         [Change::SortBare, Change::PartCaption(0)] => nt8,
-        set => nt8 && set.iter().all(|c| SETS_1909.contains(c)),
+        _ => false,
     }
 }
 
@@ -794,7 +782,7 @@ fn control_changes(
         }
         "tooltip" if styled || later_wide => matches!(v, ir::PropVal::Lit(_)),
         "tooltip" => {
-            let measured = matches!(col, "Note" | "Kind") || col == "Value" || (col == "Name" && base.landing);
+            let measured = matches!(col, "Note" | "Kind" | "Value");
             matches!(v, ir::PropVal::Lit(_)) && measured && push(changes, Change::ToolTip(col))
         }
         "editable" => match col {

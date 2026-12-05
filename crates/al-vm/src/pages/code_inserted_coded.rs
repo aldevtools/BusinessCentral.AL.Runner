@@ -134,9 +134,14 @@ impl Session {
     /// measured (`sorted_literal_relation_page_served`). A page either one takes is served, so a page main's gate serves
     /// keeps its result.
     pub(super) fn coded_extra_shape(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self.coded_main_served(st)? || self.sorted_literal_relation_page_served(st)?)
+    }
+
+    /// Whether main's gate serves host `st`: `coded_extra_shape_as` with the plain or the wide properties, as at main
+    /// d73417e6fe.
+    pub(super) fn coded_main_served(&self, st: &St) -> Result<bool, Signal> {
         Ok(self.coded_extra_shape_as(st, PropertyKinds::Plain)?
-            || self.coded_extra_shape_as(st, PropertyKinds::Wide)?
-            || self.sorted_literal_relation_page_served(st)?)
+            || self.coded_extra_shape_as(st, PropertyKinds::Wide)?)
     }
 
     /// `coded_extra_shape` with the properties `kinds` takes: the cells' plain ones, or also the kinds of
