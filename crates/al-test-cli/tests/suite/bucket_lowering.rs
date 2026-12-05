@@ -156,7 +156,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Microsoft's tests write `Page.FindFirstField(Name, Value)` with the control named bare, and so
-/// does the corpus (testpage/TestPagePlatformPageSourceTable_Tests.al:66, :125): a bare name in the
+/// does the corpus (corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow, corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist): a bare name in the
 /// field position of a test page method is a control of that page.
 #[test]
 fn a_bare_control_name_as_a_testfield_argument_is_that_pages_control() {

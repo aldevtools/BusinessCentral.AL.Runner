@@ -72,8 +72,8 @@ fn getfilter_of_a_user_name_flow_field_without_a_filter_is_empty() {
     );
 }
 
-/// FieldRef.Name of SystemCreatedByUserName is its name (corpus:"LT Y66 FieldRef Length Types":
-/// 99-108, BC 29).
+/// FieldRef.Name of SystemCreatedByUserName is its name (
+/// corpus:"LT Y66 FieldRef Length Types"/Y66_FieldRefLength_SystemFields, BC 29).
 const NAME: &str = "
 table 69672 \"UN Name Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 codeunit 69673 T {

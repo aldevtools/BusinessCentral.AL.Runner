@@ -1,5 +1,5 @@
 //! A decimal control with `AutoFormatType` 1, 2, 4 or 5 (on the control or on the table field). Pinned by
-//! format-evaluate/autoformat/PWAutoFormatTypes.al (BC 27.5): types 1 and 4 are amounts, 2 and 5 unit amounts. With no
+//! corpus:"PW AutoFormat Probe" (BC 27.5): types 1 and 4 are amounts, 2 and 5 unit amounts. With no
 //! currency (a blank expression) an amount has 2:2 places and a unit amount 2:5, whatever General Ledger
 //! Setup says (:98-128, :131-175). A currency code that exists gives the places of the currency, its
 //! "Amount Decimal Places" for the amounts and its "Unit-Amount Decimal Places" for the unit amounts

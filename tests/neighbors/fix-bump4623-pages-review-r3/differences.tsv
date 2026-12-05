@@ -1,0 +1,4 @@
+# key	entry
+# Round 3 of runner PR 10327 drops the Close relabel (a duplicate-key error at Close of a Card, Document, List or ListPlus
+# opened with OpenNew became TestWrapped). Every test here keeps main's result, so no row: the Card whose key is typed and
+# then closed (review r3 H1), and a List over a Guid key and a ListPlus over a Code key that set Label and close (H2).

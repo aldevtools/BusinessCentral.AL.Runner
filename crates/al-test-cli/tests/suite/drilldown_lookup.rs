@@ -261,7 +261,7 @@ fn assist_edit_without_trigger_raises_method_not_supported() {
     ));
 }
 
-// pages/extensions/ZModifyControls.al:435-452 ZLookupPageId_OpensTargetPage: a control LookupPageId over a
+// corpus:"LT Z Modify Controls Tests"/ZLookupPageId_OpensTargetPage: a control LookupPageId over a
 // field with no relation raises nothing, needs no handler and leaves the value.
 #[test]
 fn control_lookup_page_without_relation_does_nothing() {

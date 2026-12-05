@@ -570,7 +570,7 @@ fn a_handler_status_whose_reason_phrase_is_not_pinned_is_refused() {
     assert_eq!(got[1].1, Outcome::Pass, "{got:?}");
 }
 
-// AyHttpHandler.al:PY_ReasonPhrase_1 to _3 (:486-583, BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_1:PY_ReasonPhrase_1 to _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
 // only a status gives the status's reason phrase.
 #[test]
 fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_major() {
@@ -606,7 +606,7 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
     }
 }
 
-// AyHttpHandler.al:PY_ReasonPhrase_2 and _3 (:515-583, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_2:PY_ReasonPhrase_2 and _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
 // one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). 301, 302 and 304 raise InvalidValue
 // with a text pinned only for 60 characters (PY_ReasonPhrase_1): the code is readable, the text is refused.
 #[test]
@@ -755,7 +755,7 @@ const DEFAULT_POLICY_TESTS: &str = r#"
     end;
 "#;
 
-// al-language-onprem/http/client/PyHttpPolicy.al (codeunits 98700 default policy and 98701 AllowAllOutboundRequests,
+// corpus:"LT PY Http Default Policy", corpus:"LT PY Http Allow All" (codeunits 98700 default policy and 98701 AllowAllOutboundRequests,
 // the same values): a handler answers (Handler_AnswersFalse_Mocked: 201 Mocked, calls 1), BC 29 asserted; Windows BC 28.5 gives the
 // same values (Windows check 2026-10-22; the Linux images of 27 and 28 never call the handler, so the corpus asserts nothing there).
 #[test]
@@ -924,7 +924,7 @@ fn an_unpinned_no_base_address_form_reaching_a_handler_is_refused() {
     }
 }
 
-// GetDotNetType of an AL Enum is pinned for Enum "Sales Document Type" only (dotnet/dotnet/BbGetDotNetType.al:341): another
+// GetDotNetType of an AL Enum is pinned for Enum "Sales Document Type" only (corpus:"LT BB GetDotNetType"/GetDotNetType_VariantClosingDate): another
 // enum is refused when lowered.
 #[test]
 fn get_dotnet_type_of_an_unpinned_enum_is_refused() {

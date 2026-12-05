@@ -1,7 +1,7 @@
 //! `TestField.Lookup()` over a TableRelation onto a list page with OnFindRecord: which rows the open asks for (`Which`) is not
 //! pinned. `=>` is pinned for LookupMode(true) on a page variable and for the static Page.RunModal only
 //! (corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK, corpus:"LT SRF Tests"); the one corpus file with a
-//! relation lookup next to OnFindRecord (testpage/AnTestPageTests.al:444) logs no trigger. A page that does `Rec.Find(Which)`
+//! relation lookup next to OnFindRecord (corpus:"LT AN TestPage Tests"/An11_DeleteInLongView) logs no trigger. A page that does `Rec.Find(Which)`
 //! on a filtered view finds another row with `=>` than with `=><`, so the lookup is refused before the page opens.
 
 use al_testkit::outcomes_in;

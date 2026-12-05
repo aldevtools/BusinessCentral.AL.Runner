@@ -1,5 +1,5 @@
 //! CurrPage.Update(false) from an action on a list after a GoToKey, with and without OnAfterGetCurrRecord
-//! (pages/list-order/AiListOrderTests.al). AL source -> compile -> run as a test codeunit.
+//! (corpus:"LT AI List Update Order", corpus:"LT AI List Navigation Order", corpus:"LT AI List Paging Order"). AL source -> compile -> run as a test codeunit.
 
 use al_test_cli::report::Outcome;
 
@@ -130,7 +130,7 @@ fn goto_key_on_a_list_without_current_record_trigger_then_next_reads_nothing_mor
     );
 }
 
-// pages/list-order/QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose, :1049 Nav_GoToKey_ThenClose:
+// corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose, :1049 Nav_GoToKey_ThenClose:
 // a GoToKey that moved a list without OnAfterGetCurrRecord and read nothing (the key is among the rows the client holds): Close reads
 // the row once, also after field value reads.
 #[test]

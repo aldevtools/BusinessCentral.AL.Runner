@@ -322,15 +322,15 @@ fn part_outcome(update: &str, link: &str) -> Outcome {
 
 #[test]
 fn a_lookup_on_a_page_with_an_unlinked_part_shows_the_picked_value() {
-    // Pinned: testpage/ScLookupGlobalRecordField.al:469 LookupUpdateFalseOnPart `shows=[R2]`.
+    // Pinned: corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateFalseOnPart `shows=[R2]`.
     assert_eq!(part_outcome("CurrPage.Update(false);", ""), Outcome::Pass);
     assert!(al_builtins::assumptions::take_hits().is_empty());
 }
 
 #[test]
 fn a_lookup_on_a_page_with_a_part_shows_the_picked_value_in_every_pinned_form() {
-    // Pinned: testpage/ScLookupGlobalRecordField.al LookupUpdateTrueOnPart (:493), LookupNoUpdateOnPart
-    // (:517), LookupUpdateFalseOnLinkedPart (:541), LookupUpdateTrueOnLinkedPart (:565), LookupNoUpdateOnLinkedPart (:589):
+    // Pinned: corpus:"LT SC Lookup Global Rec Tests" (corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateTrueOnPart), LookupNoUpdateOnPart
+    // (corpus:"LT SC Lookup Global Rec Tests"/LookupNoUpdateOnPart), (corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateFalseOnLinkedPart), (corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateTrueOnLinkedPart), (corpus:"LT SC Lookup Global Rec Tests"/LookupNoUpdateOnLinkedPart):
     // `shows=[R2]` in each.
     let linked = "SubPageLink = \"No.\" = field(\"No.\");";
     for (update, link) in [

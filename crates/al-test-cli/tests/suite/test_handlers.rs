@@ -2,8 +2,8 @@
 //! codeunit, then the handlers its `TestHandlers` property names, around the codeunit, each procedure and each case of a
 //! data-driven procedure.
 //!
-//! Pins: corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerDefault.al (header items
-//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), BiTestHandler.al:94-127 (Skip in OnBeforeTestProcedureRun) and
+//! Pins: corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (header items
+//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun (Skip in OnBeforeTestProcedureRun) and
 //! BiTestHandlerBehavior.al:382-420 (an error in a callback of a TestHandlers handler, two handlers).
 
 use al_test_cli::report::Outcome;
@@ -242,7 +242,7 @@ codeunit 50121 "TH DD Default"
     assert_all_pass(&got, &["Rows1[alpha]", "Rows1[beta]", "Rows2[alpha]", "Rows2[beta]"]);
 }
 
-// BiTestHandlerDefault.al:293-332 (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
+// corpus:"LT BI DH Default Only"/OnRun, corpus:"LT BI DH Combo"/OnRun (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
 // after bCU and before the first bP.
 #[test]
 fn the_default_handler_runs_for_a_codeunit_without_test_handlers_and_onrun_follows_bcu() {
@@ -560,7 +560,7 @@ fn default_handlers_of_two_apps_whose_order_rules_disagree_are_refused() {
     );
 }
 
-// Two default handlers of one app: their order is not pinned either (BiTestHandlerCrossApp.al has one per app).
+// Two default handlers of one app: their order is not pinned either (corpus:"LT BI XH Plain", corpus:"LT BI XH Own", corpus:"LT BI XH Reader" has one per app).
 #[test]
 fn two_default_handlers_in_one_app_are_refused() {
     let both = format!(

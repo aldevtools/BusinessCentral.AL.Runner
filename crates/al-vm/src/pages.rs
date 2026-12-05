@@ -53,6 +53,11 @@ fn names_uncompiled_page(engine: &Engine, name: &str) -> bool {
     })
 }
 
+/// The TestPage has no row for the step: `The row does not exist on the TestPage.` (TestRowNotFound).
+fn row_not_found() -> Signal {
+    error_code("The row does not exist on the TestPage.", "TestRowNotFound")
+}
+
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: message.into(),
@@ -286,7 +291,9 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
+mod failed_step_blank;
 mod fn_controls;
 mod format;
 mod format_procedure;
@@ -621,8 +628,8 @@ impl Session {
             let rec = self.page_rec(st);
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
-            if !s.agr_rows.iter().any(|k| Self::same_key(k, &key)) {
-                s.agr_rows.push(key.clone());
+            if !s.agr_rows.contains(&key) {
+                s.agr_rows.insert(key.clone(), ());
             }
             s.agr_row = Some(key);
         }
@@ -733,10 +740,7 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
-        match s.row_prop_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.row_prop_vars.push((key, values)),
-        }
+        s.row_prop_vars.insert(key, values);
         Ok(())
     }
 
@@ -772,8 +776,8 @@ impl Session {
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
         s.row_vars_behind_outside_call = false;
-        match (s.row_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)), before) {
-            (Some((_, held)), Some(before)) => {
+        match (s.row_vars.get_mut(&key), before) {
+            (Some(held), Some(before)) => {
                 for ((i, now), (_, was)) in values.into_iter().zip(before) {
                     if !Self::same_values(std::slice::from_ref(&now), std::slice::from_ref(was)) {
                         match held.iter_mut().find(|(c, _)| *c == i) {
@@ -783,8 +787,8 @@ impl Session {
                     }
                 }
             }
-            (Some((_, held)), None) => *held = values,
-            (None, _) => s.row_vars.push((key, values)),
+            (Some(held), None) => *held = values,
+            (None, _) => s.row_vars.insert(key, values),
         }
         Ok(())
     }
