@@ -550,9 +550,9 @@ impl Session {
 /// (`sorted_literal_slot_measured`, crates/al-vm/src/pages/code_inserted_coded.rs:1192 at main d73417e6fe), without
 /// properties, then the field controls, then only parts and actions (:1192-1206; 1901's four pages,
 /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT NT8 Lines :1676-1775). Main's repeater rule is :251,
-/// narrowed by `slot_or_literal_prop` at :722 and :786; a page outside this order gets no landing page here. An action
-/// group stands with the actions here though main refuses it (:1204-1206): `measured_action_changes` takes it only as
-/// the measured `Change::ActionGroup`.
+/// checked again by `slot_or_literal_prop` at :722 and :786; a page outside this order is not taken here (the gate's
+/// `coded_page` is false), so main's refusal at CurrPage.Update stands. An action group stands with the actions here
+/// though main refuses it (:1204-1206): `measured_action_changes` takes it only as the measured `Change::ActionGroup`.
 /// A FactBoxes area before the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3
 /// runs of 3 on BC 29.1 (tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al:166 and :426). An actions
 /// section before the layout does not compile (AL0926).
@@ -1036,10 +1036,10 @@ fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
 /// Whether the actions of `page` take a form main's gate takes on the sorted literal relation pages: no action group
 /// and no actionref, and every action with no property but a literal ApplicationArea and no trigger but OnAction, of
 /// any name and number. Main's action rule is crates/al-vm/src/pages/code_inserted_coded.rs:331 at main d73417e6fe,
-/// narrowed on these pages by `slot_or_literal_prop` at :722 and :786; main refuses an action group (:718, and
-/// :1204-1206 after the literal pair) and an actionref (:718 and :782). A page outside this form gets no landing page
-/// here, so the new line refuses at CurrPage.Update, as main does for an action with a literal Visible = false (LT YJ0
-/// with it on ResetNote, with and without the Caption on Mark: the same refusal on main and on this branch).
+/// checked again on these pages by `slot_or_literal_prop` (`sorted_bare_extras_measured` :722 and
+/// `sorted_wide_literal_extras_measured` :786); main refuses an action group (:718, and `sorted_literal_slot_measured`
+/// :1204-1206, after the Kind control) and an actionref (:718 and :782). A page outside this form is not taken here
+/// (the gate's `coded_page` is false), so main's refusal at CurrPage.Update stands.
 fn main_takes_actions(page: &ir::Page) -> bool {
     page.controls.iter().all(|c| match c.kind {
         ir::ControlKind::ActionGroup => false,
