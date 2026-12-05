@@ -92,7 +92,7 @@ codeunit 79917 "NSP Trapped Variable Run"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The host run by a Page variable's Run() and trapped: a route the probe does not measure, refused.
+    // The host run by a Page variable's Run() and trapped: served as the probe measures it (cell 33).
     [Test]
     procedure TrappedVariableRun_Action_UpdateFalse()
     var

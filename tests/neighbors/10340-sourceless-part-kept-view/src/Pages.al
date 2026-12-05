@@ -1,8 +1,8 @@
 // Neighbors of al-runner issue 10340 (pages/part_kept_view.rs, pages/no_source_events.rs): a FactBox part without a source
 // table whose procedure, called from its host, runs CurrPage.Update. The first test is the reporter's shape. The shapes the
-// corpus probe measures (the Update's argument, the route, a Card host with OnAfterGetCurrRecord and a host move) are
-// served under assumption sourceless-part-own-update; a host on a route the probe does not measure (a Page variable's Run,
-// trapped) is refused; the controls never reach the gate.
+// corpus probe measures (the Update's argument, the route, among them a Page variable's Run trapped by the test, a Card host
+// with OnAfterGetCurrRecord and a host move) are served under assumption sourceless-part-own-update; the controls never
+// reach the gate.
 table 79900 "NSP Row"
 {
     DataClassification = SystemMetadata;

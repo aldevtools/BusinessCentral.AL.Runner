@@ -3,3 +3,4 @@ NSP Action Update::ListHost_Action_UpdateFalse	ASSUMED sourceless-part-own-updat
 NSP Action Update Saved::ListHost_Action_UpdateTrue	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus probe CORPUS_PR_10340)
 NSP Validate Update::ListHost_FieldValidate_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus probe CORPUS_PR_10340)
 NSP Move After Update::CardHostWithCurrRec_Action_ThenNext	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus probe CORPUS_PR_10340)
+NSP Trapped Variable Run::TrappedVariableRun_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus probe CORPUS_PR_10340)
