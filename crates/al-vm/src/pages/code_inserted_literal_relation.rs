@@ -668,10 +668,15 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 }
 
 /// Whether property value `v` of a control of object `object` is `exit` of a Boolean page variable (`page_variable_of`)
-/// whose only assignment is `:= true` at the top level of OnOpenPage, as the Value control's `Editable = ValueEditable`
+/// whose only write in the page's code is `:= true` at the top level of OnOpenPage with no `exit` before it, and that no
+/// routine of the page clears with ClearAll, as the Value control's `Editable = ValueEditable`
 /// (1901 :1095 and :1170, 1923 :13264). The variable set false there is the neighbor
 /// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay, set true and then false again inside an if the
-/// neighbor NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused.
+/// neighbor NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused, the assignment after an `exit`
+/// NewLine_SortedLiteralRelationValueEditableBooleanAfterExit_Refused, a ClearAll in another trigger
+/// NewLine_SortedLiteralRelationValueEditableBooleanClearAll_Refused and the variable passed by `var` to a procedure that
+/// sets it false NewLine_SortedLiteralRelationValueEditableBooleanSetByVar_Refused. A page extension, which could clear or
+/// write the variable, never reaches here: `coded_extra_shape_as` takes only a page without one.
 fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
@@ -679,67 +684,46 @@ fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> b
     let Some(g) = Session::page_variable_of(engine, object, v) else {
         return false;
     };
-    let open: Vec<usize> = o.page.as_ref().map_or_else(Vec::new, |page| {
-        page.triggers
-            .iter()
-            .filter(|(n, _)| n == "onopenpage")
-            .map(|&(_, r)| r)
-            .collect()
-    });
-    let set_true = |s: &ir::Stmt| {
-        matches!(s, ir::Stmt::Assign(ir::Place::Global(x), e)
-            if *x == g && matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
-    };
-    let opened_true: usize = open
+    let mut open = o
+        .page
         .iter()
-        .filter_map(|&r| o.routines.get(r))
-        .map(|r| r.body.stmts().iter().filter(|s| set_true(s)).count())
-        .sum();
-    let writes: usize = o.routines.iter().map(|r| global_writes(r.body.stmts(), g)).sum();
-    matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && opened_true == 1 && writes == 1
-}
-
-/// The number of places in `body`, nested statements included, that write global `g`: an assignment, the variable of a
-/// for or foreach loop, a `var` argument.
-fn global_writes(body: &[ir::Stmt], g: usize) -> usize {
-    let target = |p: &ir::Place| *p == ir::Place::Global(g);
-    let mut n = statement_writes(body, &target);
-    al_ir::types::for_each_expr_post(body, &mut |e| {
-        let (receiver, args): (Option<&ir::Arg>, &[ir::Arg]) = match e {
-            ir::Expr::Builtin { receiver, args, .. } => (receiver.as_deref(), args),
-            ir::Expr::Call { args, .. } | ir::Expr::InterfaceCall { args, .. } | ir::Expr::DotNet { args, .. } => {
-                (None, args)
-            }
-            _ => (None, &[]),
+        .flat_map(|p| &p.triggers)
+        .filter(|(n, _)| n == "onopenpage");
+    let (Some(&(_, open)), None) = (open.next(), open.next()) else {
+        return false;
+    };
+    let is_g = |p: &ir::Place| *p == ir::Place::Global(g);
+    let set_true = |s: &ir::Stmt| {
+        matches!(s, ir::Stmt::Assign(p, e)
+            if is_g(p) && matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
+    };
+    let Some(body) = o.routines.get(open).map(|r| r.body.stmts()) else {
+        return false;
+    };
+    let Some(at) = body.iter().position(set_true) else {
+        return false;
+    };
+    let (before, after) = (&body[..at], &body[at + 1..]);
+    let open_ok = !super::has_exit(before) && crate::effects::stmts_keep_local(before, &is_g);
+    let others_ok = o.routines.iter().enumerate().all(|(r, routine)| {
+        let body = routine.body.stmts();
+        let kept = if r == open {
+            crate::effects::stmts_keep_local(after, &is_g)
+        } else {
+            crate::effects::stmts_keep_local(body, &is_g)
         };
-        n += receiver
-            .into_iter()
-            .chain(args)
-            .filter(|a| matches!(a, ir::Arg::Ref(p) if target(p)))
-            .count();
+        kept && !crate::effects::passes_by_var(body, &is_g) && !clears_all(body)
     });
-    n
+    matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && open_ok && others_ok
 }
 
-/// The assignments and loop variables of `body`, nested statements included, whose place is a `target`.
-fn statement_writes(body: &[ir::Stmt], target: &dyn Fn(&ir::Place) -> bool) -> usize {
-    body.iter()
-        .map(|s| match s {
-            ir::Stmt::Assign(p, _) => usize::from(target(p)),
-            ir::Stmt::For { var, body, .. } | ir::Stmt::Foreach { var, body, .. } => {
-                usize::from(target(var)) + statement_writes(body, target)
-            }
-            ir::Stmt::If(_, a, b) => statement_writes(a, target) + statement_writes(b, target),
-            ir::Stmt::While(_, b) | ir::Stmt::Repeat(b, _) | ir::Stmt::AssertError(b) => statement_writes(b, target),
-            ir::Stmt::Case {
-                branches, otherwise, ..
-            } => {
-                branches.iter().map(|(_, b)| statement_writes(b, target)).sum::<usize>()
-                    + statement_writes(otherwise, target)
-            }
-            _ => 0,
-        })
-        .sum()
+/// Whether `body` calls ClearAll, which resets every global of the object (as `action_enabled_row` reads it).
+fn clears_all(body: &[ir::Stmt]) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= matches!(e, ir::Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
+    });
+    found
 }
 
 /// Whether property value `v` of a control of object `object` is `exit` of `Rec.Mark <> 'Never'`, the Value control's
