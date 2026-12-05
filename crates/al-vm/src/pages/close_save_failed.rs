@@ -90,7 +90,8 @@ impl Session {
                 && self.control_field(&c.page, idx).is_some_and(|f| {
                     f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
                 });
-            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && plain) {
+            let set_value_pinned = plain && !c.page.borrow().close.save_failed_at_set_value();
+            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && set_value_pinned) {
                 return unsupported(format!(
                     "TestField.{} on a page whose save failed at TestPage.Close() (not pinned)",
                     method.method()
