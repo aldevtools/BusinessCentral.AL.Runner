@@ -141,15 +141,72 @@ codeunit 62553 "NB FS Tests"
             Error('the First did not save the row: %1', Parent.Name);
     end;
 
-    // Not measured: these stays run main's way, and read nothing the parts ran.
+    [Test]
+    procedure Document_ChangedNameFirst()
+    var
+        Parent: Record "NB FS Parent";
+        Host: TestPage "NB FS Document";
+    begin
+        // FirstStayParts.al FSP_Doc_DirtyFirst `first2 log`, `stored code` NEW: the Document host saves the row.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+        Parent.Get(1);
+        if Parent.Name <> 'Changed' then
+            Error('the First did not save the row: %1', Parent.Name);
+    end;
+
+    [Test]
+    procedure Document_OpenEditFirst()
+    var
+        Host: TestPage "NB FS Document";
+    begin
+        // FirstStayParts.al FSP_Doc_DirtyFirst `first log`.
+        Data.Seed();
+        Host.OpenEdit();
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
 
     [Test]
     procedure ClosedWorksheet_LastStays()
     var
         Host: TestPage "NB FS Closed Worksheet";
     begin
+        // FirstStayParts.al FSP_WksNoInsert_LastStays `last2 log` empty: no new line, so it runs nothing, like a List.
         Data.Seed();
         Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        ExpectRan(Log.Take(), '');
+    end;
+
+    // Not measured: these stays run main's way, and read nothing the parts ran.
+
+    [Test]
+    procedure Card_ViewChangedNameFirst()
+    var
+        Host: TestPage "NB FS Code Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+    end;
+
+    [Test]
+    procedure ClosedWorksheet_EditLastStays()
+    var
+        Host: TestPage "NB FS Closed Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
         Host.Last();
         Log.Take();
         Host.Last();
@@ -348,21 +405,10 @@ codeunit 62553 "NB FS Tests"
         Host.First();
     end;
 
-    [Test]
-    procedure Document_OpenEditFirst()
-    var
-        Host: TestPage "NB FS Document";
-    begin
-        Data.Seed();
-        Host.OpenEdit();
-        Log.Take();
-        Host.First();
-    end;
-
     // Refused: a stay the probe measures with a result not built here (a Last on a Card or Worksheet host, a First after a
-    // SetValue on a List host), and a stay it does not measure after the test moved a part, which main's re-read would take
-    // back to its first row. Each asserts BC's result, which main does not give either. They come last, so no other test
-    // runs after a refusal.
+    // SetValue on a List or Worksheet host; al-runner issue 10395), and a stay it does not measure after the test moved a
+    // part, which main's re-read would take back to its first row. Each asserts BC's result, which main does not give
+    // either. They come last, so no other test runs after a refusal.
 
     [Test]
     procedure Card_LastStays()
@@ -407,6 +453,37 @@ codeunit 62553 "NB FS Tests"
         Parent.Get(1);
         if Parent.Name = 'Changed' then
             Error('the First saved the row');
+    end;
+
+    [Test]
+    procedure Worksheet_ChangedRowFirst()
+    var
+        Parent: Record "NB FS Parent";
+        Host: TestPage "NB FS Worksheet";
+    begin
+        // FirstStayParts.al FSP_Wks_DirtyFirst `first2 log` empty, `stored code` P1: the Worksheet host does not save the row.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+        Parent.Get(1);
+        if Parent.Name = 'Changed' then
+            Error('the First saved the row');
+    end;
+
+    [Test]
+    procedure Card_EditLastStays()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_Card_EditLastStays `last2 ok` No.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Last();
+        if Host.Last() then
+            Error('a second Last answered Yes');
     end;
 
     [Test]

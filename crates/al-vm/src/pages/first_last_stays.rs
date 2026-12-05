@@ -1,13 +1,13 @@
 //! TestPage `First()` and `Last()` of a top-level host with parts that land on the row the host already stands on (al-runner
 //! issue 10369). No part runs a trigger and each part keeps the row it stands on; the host runs what its move runs for it
-//! (`page_move`). Served through the assumption `first-last-stay-parts` (corpus probe testpage/parts/FirstStayParts.al) on the
-//! measured hosts, opens, parts and states when a part runs code or the test moved a part; a measured stay whose result is
-//! not built (a Last on a host other than a List, a First after a SetValue on a List host) refuses. Any other stay re-reads every part
-//! as before, as main did, unless the test moved a part: the re-read would take it back to its first row where BC keeps it
-//! (FSP_List_PartNextFirst `first linked` 12), so that stay refuses. A stay over parts that run no code and that the test did
-//! not move re-reads them too, which shows neither in a trigger nor in a row (testpage/Y15ReapplyMarksSecondaryKey.al:269
-//! passes through it). Entry points: `host_row_before` (the row and its state before the call, for `test_page_op`) and
-//! `first_last_stayed` (after a stay, from `test_page_op`).
+//! (`page_move`). The stays the probe testpage/parts/FirstStayParts.al measures are one table (`measured_stay`): a stay
+//! with BC's answer built is served through the assumption `first-last-stay-parts`; one whose answer is not built (a Last on
+//! a host other than a List or a Worksheet without a new line, a First after a SetValue that does not save) refuses. Any
+//! other stay re-reads every part as main did, unless the test moved a part: the re-read would take it back to its first row
+//! where BC keeps it (FSP_List_PartNextFirst `first linked` 12), so that stay refuses. A stay over parts that run no code and
+//! that the test did not move re-reads them too, which shows neither in a trigger nor in a row
+//! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it). Entry points: `host_row_before` (the row and its state
+//! before the call, for `test_page_op`) and `first_last_stayed` (after a stay, from `test_page_op`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -34,7 +34,7 @@ pub(super) struct StayBefore {
 #[derive(PartialEq)]
 enum RowChange {
     Unchanged,
-    /// A First on a Card or List host whose change leaves the key and every value a part's link reads as stored.
+    /// A change that leaves the key and every value a part's link reads as stored.
     OutsideKeyAndLinks,
     /// Any other change.
     Other,
@@ -54,10 +54,82 @@ enum StayShape {
 #[derive(PartialEq)]
 enum PartMoves {
     None,
-    /// With Next only, as measured (FirstStayParts.al FSP_List_PartNextFirst, FSP_Card_PartNextFirst).
+    /// With Next only, as measured (FirstStayParts.al FSP_*_PartNextFirst, FSP_*_EditPartNextFirst,
+    /// FSP_List_PartNextLast).
     NextOnly,
     /// With another method, or the calls were too many to keep.
     Other,
+}
+
+/// The host of a stay as the probe varies it: its page type, and a Worksheet that cannot show a new line apart.
+#[derive(Clone, Copy)]
+enum StayHost {
+    List,
+    Card,
+    Document,
+    ListPlus,
+    Worksheet,
+    /// A Worksheet whose InsertAllowed is false, so it shows no new line.
+    WorksheetNoInsert,
+    /// A Worksheet whose Editable is false, so it shows no new line.
+    WorksheetReadOnly,
+}
+
+/// How the test opened the host, of the opens the probe measures.
+#[derive(Clone, Copy)]
+enum StayOpen {
+    View,
+    Edit,
+}
+
+/// What the test did before the stay, of the states the probe measures.
+#[derive(Clone, Copy)]
+enum StayFrom {
+    /// Nothing that changed the host's row or moved a part (an action, a Next and Previous that came back count as nothing).
+    Nothing,
+    /// The test moved a part with Next.
+    PartNext,
+    /// A SetValue changed a host field outside the key and the values the links read.
+    SetValue,
+}
+
+/// BC's answer at a stay the probe measures (testpage/parts/FirstStayParts.al, by test), or `None` when it measures none.
+/// The answer is built (`Measured`) where no part runs a trigger, each part keeps its row and the host runs what its move
+/// runs (`page_move`); otherwise `NotBuilt`.
+fn measured_stay(call: PageMethod, host: StayHost, open: StayOpen, from: StayFrom) -> Option<StayShape> {
+    use StayFrom::*;
+    use StayHost::*;
+    use StayOpen::*;
+    Some(match (call, host, open, from) {
+        // FSP_*_OpenViewFirst, FSP_List_OpenEditFirst, FSP_Card_OpenEditFirst, FSP_Card_EditSingleRow, the first First of
+        // FSP_Wks_DirtyFirst, FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_WksNoInsert_SingleRow `first log`.
+        (PageMethod::First, List | Card | Document | ListPlus | Worksheet, View | Edit, Nothing)
+        | (PageMethod::First, WorksheetNoInsert, View, Nothing) => StayShape::Measured,
+        // FSP_List_PartNextFirst, FSP_Card_PartNextFirst `first linked` 12, `first free` 2; FSP_Doc_PartNextFirst,
+        // FSP_ListPlus_PartNextFirst, FSP_Wks_PartNextFirst, FSP_List_EditPartNextFirst, FSP_Card_EditPartNextFirst.
+        (PageMethod::First, List | Card | Document | ListPlus | Worksheet, View, PartNext)
+        | (PageMethod::First, List | Card, Edit, PartNext) => StayShape::Measured,
+        // The row is saved: FSP_Card_DirtyFirst, FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst `stored code` NEW.
+        (PageMethod::First, Card | Document | ListPlus, Edit, SetValue) => StayShape::Measured,
+        // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst, FSP_Wks_DirtyFirst `stored code` P1 while the page shows NEW.
+        (PageMethod::First, List, View | Edit, SetValue) | (PageMethod::First, Worksheet, Edit, SetValue) => {
+            StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
+        }
+        // FSP_List_LastStays, FSP_List_SingleRow, FSP_ListWide_LastStays `last2 log`; FSP_WksNoInsert_LastStays,
+        // FSP_WksReadOnly_LastStays, FSP_WksNoInsert_SingleRow; FSP_List_PartNextLast `last linked` 32.
+        (PageMethod::Last, List | WorksheetNoInsert | WorksheetReadOnly, View, Nothing)
+        | (PageMethod::Last, List, View, PartNext) => StayShape::Measured,
+        // FSP_Wks_LastStays, FSP_Wks_EditLastStays `last2 log`, FSP_Wks_SingleRow `last log`.
+        (PageMethod::Last, Worksheet, View | Edit, Nothing) => {
+            StayShape::NotBuilt("on a Worksheet host, which runs its own triggers through a new line")
+        }
+        // FSP_Card_LastStays, FSP_Doc_LastStays, FSP_ListPlus_LastStays, FSP_*_EditLastStays `last2 ok` No;
+        // FSP_Card_SingleRow, FSP_Card_EditSingleRow `last ok` Yes and `last log` H.AGR1;H.AGCR1;.
+        (PageMethod::Last, Card | Document | ListPlus, View | Edit, Nothing) => {
+            StayShape::NotBuilt("on this page type, where Last answers No after a Last and runs the host after a First")
+        }
+        _ => return None,
+    })
 }
 
 /// The page stands on a row that is not stored yet, or on the new line.
@@ -106,7 +178,7 @@ impl Session {
         }
         let key = self.row_key(&self.page_rec(st))?;
         let stay = if matches!(name, PageMethod::First | PageMethod::Last) && self.parts_show_a_stay(st) {
-            Some(self.stay_before(st, name, &key)?)
+            Some(self.stay_before(st, &key)?)
         } else {
             None
         };
@@ -125,19 +197,15 @@ impl Session {
         })
     }
 
-    /// What a stay of `name` (First or Last) on the row `key` of `st` is measured on.
-    fn stay_before(&mut self, st: &St, name: PageMethod, key: &[Value]) -> Result<StayBefore, Signal> {
+    /// What a stay of a First or Last on the row `key` of `st` is measured on.
+    fn stay_before(&mut self, st: &St, key: &[Value]) -> Result<StayBefore, Signal> {
         let (dirty, on_new) = {
             let s = st.borrow();
             (s.dirty, on_new_row(&s))
         };
         let change = if !dirty {
             RowChange::Unchanged
-        } else if name == PageMethod::First
-            && !on_new
-            && matches!(self.host_type(st), PageType::Card | PageType::List)
-            && self.change_outside_key_and_links(st, key)?
-        {
+        } else if !on_new && self.change_outside_key_and_links(st, key)? {
             RowChange::OutsideKeyAndLinks
         } else {
             RowChange::Other
@@ -170,26 +238,16 @@ impl Session {
     /// OnAfterGetCurrRecordEvent subscriber, ListParts linked by the primary key, by another field, by a const term, with a
     /// SubPageView, with a SourceTableView of their own, hidden by a Visible expression, showing no row, without a link, and a
     /// sourced CardPart a page extension adds; and each part keeps its row (testpage/parts/FirstStayParts.al, the probe of the
-    /// assumption, by test: FSP_*_OpenViewFirst, FSP_*_OpenEditFirst `first log`; FSP_List_PartNextFirst,
-    /// FSP_Card_PartNextFirst `first linked` 12, `first free` 2; FSP_ListInfo_First; FSP_CardLinked_First;
-    /// FSP_ListWide_FirstStays, FSP_CardWide_FirstStays; FSP_*_EmptyFirst), whether or not the part runs code: a part runs
-    /// nothing either way, and the row it keeps does not depend on it. A part the test moved with Next keeps the row it moved
-    /// to (`first linked` 12); other moves of a part are not measured. What the host did before does not matter: an action or
-    /// a Next and Previous that came back (FSP_*_ActionFirst, FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a
-    /// GoToKey or a filter too on BC (FSP_*_GoToKeyFirst, FSP_*_FilterFirst), though here those fail before the First, as on
-    /// main (al-runner issue 10391). Last that stays: on a List host (FSP_List_LastStays
-    /// `last2 log`, FSP_List_SingleRow, FSP_ListWide_LastStays); the Worksheet host runs its own triggers through a new line
-    /// there (FSP_Wks_LastStays `last2 log`, FSP_Wks_SingleRow `last log`), which is not built and refuses; on the Card,
-    /// Document and ListPlus host a second Last answers No (FSP_Card_LastStays, FSP_Doc_LastStays, FSP_ListPlus_LastStays
-    /// `last2 ok`) while after First it answers Yes (FSP_Card_SingleRow), which is not built either and refuses. Every cell opens its host with the
-    /// test's own OpenView but for First on the List and Card host opened with OpenEdit (FSP_List_OpenEditFirst,
-    /// FSP_Card_OpenEditFirst). A First after a SetValue on the host: the Card host (PageType = Card, as
-    /// measured) saves the row (FSP_Card_DirtyFirst `stored code` NEW, a field outside the key that no link reads, so a change
-    /// of the key or of a value a link reads is not measured), the List host does not (FSP_List_DirtyFirst `stored code` P1),
-    /// which is not built and refuses. A page without a PageType is a Card page.
+    /// assumption: FSP_*_OpenViewFirst `first log`; FSP_ListInfo_First; FSP_CardLinked_First; FSP_ListWide_FirstStays,
+    /// FSP_CardWide_FirstStays; FSP_*_EmptyFirst; the other cells by test in `measured_stay`), whether or not the part runs
+    /// code. What the host did before does not matter: an action or a Next and Previous that came back (FSP_*_ActionFirst,
+    /// FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a GoToKey or a filter too on BC (FSP_*_GoToKeyFirst,
+    /// FSP_*_FilterFirst), though here those fail before the First, as on main (al-runner issue 10391). A page without a
+    /// PageType is a Card page.
     ///
-    /// Returns whether the stay was served. A measured stay whose result is not built refuses. Any other stay re-reads the parts as main did (`false`), unless the test moved a
-    /// part, which the re-read would take back to its first row where BC keeps it: that stay refuses.
+    /// Returns whether the stay was served. A measured stay whose result is not built refuses. Any other stay re-reads the
+    /// parts as main did (`false`), unless the test moved a part, which the re-read would take back to its first row where BC
+    /// keeps it: that stay refuses.
     pub(super) fn first_last_stayed(
         &mut self,
         st: &St,
@@ -217,8 +275,8 @@ impl Session {
         }
     }
 
-    /// Whether the stay is measured, measured with a result that is not built (main's re-read gives another one, so it
-    /// refuses), or not measured.
+    /// Whether the stay is measured (`measured_stay`), measured with a result that is not built (main's re-read gives
+    /// another one, so it refuses), or not measured.
     fn stay_shape(
         &self,
         st: &St,
@@ -226,74 +284,62 @@ impl Session {
         before: &StayBefore,
         waiting: &[(usize, St)],
     ) -> Result<StayShape, Signal> {
-        if let Some(why) = self.stay_unmeasured(st, name, before, waiting) {
+        let Some(host) = self.stay_host(st)? else {
+            return Ok(StayShape::Unmeasured("on this page type"));
+        };
+        let open = {
+            let s = st.borrow();
+            match (
+                s.lookup || s.mode_switched_since_open,
+                s.test_open_view(),
+                s.test_open_edit(),
+            ) {
+                (false, true, _) => StayOpen::View,
+                (false, _, true) => StayOpen::Edit,
+                _ => return Ok(StayShape::Unmeasured("opened in this way")),
+            }
+        };
+        if let Some(why) = self.stay_unmeasured(st, before, waiting) {
             return Ok(StayShape::Unmeasured(why));
         }
-        Ok(match (name, self.host_type(st)) {
-            // The probe's Worksheet host offers a new line; one that cannot insert or edit is not measured.
-            (PageMethod::Last, PageType::Worksheet) if self.denies_new_line(st)? => {
-                StayShape::Unmeasured("on a Worksheet host that cannot insert or edit")
+        let from = match (&before.change, self.parts_moved(st)) {
+            (RowChange::Unchanged, false) => StayFrom::Nothing,
+            (RowChange::Unchanged, true) => StayFrom::PartNext,
+            (RowChange::OutsideKeyAndLinks, false) => StayFrom::SetValue,
+            (RowChange::OutsideKeyAndLinks, true) => {
+                return Ok(StayShape::Unmeasured("after a SetValue and a move of a part"));
             }
-            (PageMethod::Last, PageType::Worksheet) => {
-                StayShape::NotBuilt("on a Worksheet host, which runs its own triggers through a new line")
-            }
-            (PageMethod::Last, PageType::Card | PageType::Document | PageType::ListPlus) => StayShape::NotBuilt(
-                "on this page type, where Last answers No after a Last and runs the host after a First",
-            ),
-            (PageMethod::First, PageType::List) if before.change == RowChange::OutsideKeyAndLinks => {
-                StayShape::NotBuilt("after a SetValue on a List host, which does not save the row")
-            }
-            _ => StayShape::Measured,
-        })
-    }
-
-    /// Top-level `st` cannot show a new line: its page denies InsertAllowed or Editable.
-    fn denies_new_line(&self, st: &St) -> Result<bool, Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let not_editable = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
-        Ok(not_editable || flag_denied(&engine, object, "InsertAllowed")?)
-    }
-
-    /// The PageType of `st`; a page without one is a Card page.
-    fn host_type(&self, st: &St) -> PageType {
-        let facts = &self.engine.object_facts[st.borrow().object as usize];
-        facts.page_type.clone().unwrap_or(PageType::Card)
-    }
-
-    /// Why the stay is outside the measured cells, or `None` when it is measured.
-    fn stay_unmeasured(
-        &self,
-        st: &St,
-        name: PageMethod,
-        before: &StayBefore,
-        waiting: &[(usize, St)],
-    ) -> Option<&'static str> {
-        let measured_opens: &[fn(&PageState) -> bool] = match (name, self.host_type(st)) {
-            (PageMethod::First, PageType::Card | PageType::List) => {
-                &[PageState::test_open_view, PageState::test_open_edit]
-            }
-            (PageMethod::First, PageType::Document | PageType::ListPlus | PageType::Worksheet)
-            | (
-                PageMethod::Last,
-                PageType::List | PageType::Card | PageType::Document | PageType::ListPlus | PageType::Worksheet,
-            ) => &[PageState::test_open_view],
-            _ => return Some("on this page type"),
+            (RowChange::Other, _) => return Ok(StayShape::Unmeasured("after a change of the row")),
         };
-        {
-            let s = st.borrow();
-            if s.lookup || s.mode_switched_since_open || !measured_opens.iter().any(|opened| opened(&s)) {
-                return Some("opened in this way");
-            }
-        }
+        Ok(measured_stay(name, host, open, from).unwrap_or(StayShape::Unmeasured(
+            "on this page type after this open and these calls",
+        )))
+    }
+
+    /// The host `st` as the probe varies it, or `None` for a page type it does not measure; a page without a PageType is a
+    /// Card page.
+    fn stay_host(&self, st: &St) -> Result<Option<StayHost>, Signal> {
+        let object = st.borrow().object as usize;
+        let page_type = self.engine.object_facts[object]
+            .page_type
+            .clone()
+            .unwrap_or(PageType::Card);
+        Ok(Some(match page_type {
+            PageType::List => StayHost::List,
+            PageType::Card => StayHost::Card,
+            PageType::Document => StayHost::Document,
+            PageType::ListPlus => StayHost::ListPlus,
+            PageType::Worksheet if flag_denied(&self.engine(), object, "Editable")? => StayHost::WorksheetReadOnly,
+            PageType::Worksheet if flag_denied(&self.engine(), object, "InsertAllowed")? => StayHost::WorksheetNoInsert,
+            PageType::Worksheet => StayHost::Worksheet,
+            _ => return Ok(None),
+        }))
+    }
+
+    /// Why the stay is outside the measured cells in a way other than its host, open and earlier calls, or `None`.
+    fn stay_unmeasured(&self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> Option<&'static str> {
         if before.on_new {
             return Some("from a new row");
-        }
-        if before.change == RowChange::Other {
-            return Some("after a change of the row");
         }
         if !waiting.is_empty() || !self.parts_waiting_refresh(st).is_empty() {
             return Some("while a part waits for its refresh");
@@ -312,9 +358,8 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        Self::open_parts_with_hidden(st)
+        self.kept_parts(st)
             .iter()
-            .filter(|(i, _)| !self.part_eliminated(st, *i))
             .find_map(|(i, child)| self.stay_part_unmeasured(page.controls[*i].part_link.as_ref(), child))
     }
 
@@ -323,22 +368,21 @@ impl Session {
     fn parts_show_a_stay(&self, st: &St) -> bool {
         self.kept_parts(st)
             .iter()
-            .any(|c| self.part_runs_code(c) || part_moves(&c.borrow()) != PartMoves::None)
+            .any(|(_, c)| self.part_runs_code(c) || part_moves(&c.borrow()) != PartMoves::None)
     }
 
     /// The test moved a part of top-level `st` that a literal `Visible = false` leaves in.
     fn parts_moved(&self, st: &St) -> bool {
         self.kept_parts(st)
             .iter()
-            .any(|c| part_moves(&c.borrow()) != PartMoves::None)
+            .any(|(_, c)| part_moves(&c.borrow()) != PartMoves::None)
     }
 
-    /// The open parts of top-level `st` that a literal `Visible = false` leaves in (`part_eliminated`).
-    fn kept_parts(&self, st: &St) -> Vec<St> {
+    /// The open parts of top-level `st` that a literal `Visible = false` leaves in (`part_eliminated`), by control index.
+    fn kept_parts(&self, st: &St) -> Vec<(usize, St)> {
         Self::open_parts_with_hidden(st)
             .into_iter()
             .filter(|(i, _)| !self.part_eliminated(st, *i))
-            .map(|(_, c)| c)
             .collect()
     }
 

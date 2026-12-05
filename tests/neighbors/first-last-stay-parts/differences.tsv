@@ -9,7 +9,12 @@ NB FS Tests::CodelessPartLast_FirstStays	REFUSED TestPage.First() that stays on 
 NB FS Tests::ExtensionAndSubscriberParts_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran the parts' page extension trigger and subscriber on a First that stayed; BC runs none)
 NB FS Tests::HostFollowedPart_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts after the host read the row of its part
 NB FS Tests::NoPageType_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed on a page without a PageType, a Card page; BC runs none)
-NB FS Tests::Document_OpenEditPartMovedFirst	REFUSED TestPage.First() that stays on the row of a host with parts opened in this way (not measured), where a re-read would move a part the test moved
+NB FS Tests::Document_OpenEditPartMovedFirst	REFUSED TestPage.First() that stays on the row of a host with parts on this page type after this open and these calls (not measured), where a re-read would move a part the test moved
 NB FS Tests::Card_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on this page type, where Last answers No after a Last and runs the host after a First (measured, not built)
 NB FS Tests::Worksheet_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on a Worksheet host, which runs its own triggers through a new line (measured, not built)
-NB FS Tests::List_ChangedRowFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a SetValue on a List host, which does not save the row (measured, not built)
+NB FS Tests::List_ChangedRowFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a SetValue on a List or Worksheet host, which does not save the row (measured, not built)
+NB FS Tests::Worksheet_ChangedRowFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a SetValue on a List or Worksheet host, which does not save the row (measured, not built)
+NB FS Tests::Card_EditLastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on this page type, where Last answers No after a Last and runs the host after a First (measured, not built)
+NB FS Tests::Document_ChangedNameFirst	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed after a change outside the key and the links; BC saves the row and runs no part)
+NB FS Tests::Document_OpenEditFirst	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed on a Document host opened with OpenEdit; BC runs none)
+NB FS Tests::ClosedWorksheet_LastStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a Last that stayed on a Worksheet host without a new line; BC runs none)

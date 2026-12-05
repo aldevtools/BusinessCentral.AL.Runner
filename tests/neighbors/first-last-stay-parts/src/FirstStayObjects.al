@@ -286,6 +286,7 @@ page 62548 "NB FS Worksheet"
             repeater(Rows)
             {
                 field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
             }
         }
         area(FactBoxes)
@@ -929,7 +930,7 @@ page 62575 "NB FS Code Lines List"
     }
 }
 
-// A Document host, which the probe measures only opened with OpenView, and a host without a PageType, a Card page.
+// A Document host, and a host without a PageType, a Card page.
 page 62576 "NB FS Document"
 {
     PageType = Document;
