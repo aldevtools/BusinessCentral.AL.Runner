@@ -49,7 +49,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
-                let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+                let ran_for_it = s.agr_rows.contains(&key);
                 let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
                 drop(s);
                 // A row other than the one OnAfterGetRecord ran with last shows what the variable held for it (pages/
@@ -60,9 +60,8 @@ impl Session {
                     let s = st.borrow();
                     let shown = s
                         .row_vars
-                        .iter()
-                        .find(|(k, _)| Self::same_key(k, &key))
-                        .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+                        .get(&key)
+                        .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
                     drop(s);
                     return match shown {
                         Some(v) => Ok(v),
@@ -1724,7 +1723,7 @@ impl Session {
         {
             let key = self.row_key(&self.page_rec(st))?;
             let s = st.borrow();
-            let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+            let ran_for_it = s.agr_rows.contains(&key);
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             drop(s);
             if ran_for_it && !last {
@@ -1732,9 +1731,8 @@ impl Session {
                     Some(slots) if !self.declares(st, "onaftergetcurrrecord") => {
                         let s = st.borrow();
                         s.row_prop_vars
-                            .iter()
-                            .find(|(k, _)| Self::same_key(k, &key))
-                            .map(|(_, v)| v.clone())
+                            .get(&key)
+                            .cloned()
                             .filter(|v| slots.iter().all(|slot| v.iter().any(|(n, _)| n == slot)))
                     }
                     _ => None,
