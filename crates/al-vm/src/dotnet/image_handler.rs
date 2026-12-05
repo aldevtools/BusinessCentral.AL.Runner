@@ -101,7 +101,8 @@ fn png(b: &[u8]) -> Option<(i32, i32)> {
 
 fn jpeg(b: &[u8]) -> Option<(i32, i32)> {
     // SOI alone, and SOI with the whole first segment (a JFIF APP0): jpegSoiOnly, jpegCutAfterApp0.
-    let first_ends = b.get(2..4) == Some(&[0xFF, 0xE0]) && Some(4 + usize::try_from(be16(b, 4)?).ok()?) == Some(b.len());
+    let first_ends =
+        b.get(2..4) == Some(&[0xFF, 0xE0]) && Some(4 + usize::try_from(be16(b, 4)?).ok()?) == Some(b.len());
     if b.len() == 2 || first_ends {
         return Some((1, 1));
     }
@@ -113,7 +114,8 @@ fn jpeg(b: &[u8]) -> Option<(i32, i32)> {
             // The frame header cut after its precision and the first byte of the height: jpegCutInSof0.
             0xC0 if b.get(at..) == Some(&[0xFF, 0xC0, 0, 0x11, 8, 0]) => return Some((1, 1)),
             0xC0 | 0xC2 => {
-                let whole = b.get(at + 2..at + 4) == Some(&[0, 0x11]) && b.get(at + 4) == Some(&8) && b.get(at + 9) == Some(&3);
+                let whole =
+                    b.get(at + 2..at + 4) == Some(&[0, 0x11]) && b.get(at + 4) == Some(&8) && b.get(at + 9) == Some(&3);
                 // Only whole progressive files are measured (jpegProgressive16x8).
                 let measured = whole && b.len() >= at + 19 && (marker == 0xC0 || b.ends_with(&[0xFF, 0xD9]));
                 return measured.then_some((be16(b, at + 7)?, be16(b, at + 5)?));
@@ -280,7 +282,11 @@ mod tests {
         assert_eq!(measured_size(&png[..29]), None, "header chunk without its checksum");
         assert_eq!(measured_size(&[0x01, 0x02, 0x03]), None, "other binary bytes");
         assert_eq!(measured_size(b"GIF89a\x08\0\x04\0\x84\0\0"), Some((8, 4)));
-        assert_eq!(measured_size(b"GIF89a\x08\0\x04\0\x04\0\0"), None, "no global colour table");
+        assert_eq!(
+            measured_size(b"GIF89a\x08\0\x04\0\x04\0\0"),
+            None,
+            "no global colour table"
+        );
         assert_eq!(measured_size(b"GIF87a\x08\0"), None, "a cut screen descriptor");
         assert_eq!(measured_size(b"BMW is a car"), None, "text with a BMP signature");
         assert_eq!(measured_size(b"some text"), Some((1, 1)));
@@ -298,9 +304,21 @@ mod tests {
         let mut frame = app0.to_vec();
         frame.extend_from_slice(b"\xFF\xC0\0\x11\x08\0\x04\0\x08\x03\x01\x22\0\x02\x11\x01\x03\x11\x01");
         assert_eq!(measured_size(&frame), Some((8, 4)));
-        assert_eq!(measured_size(&frame[..frame.len() - 1]), None, "cut inside the components");
-        assert_eq!(measured_size(&frame[..app0.len() + 6]), Some((1, 1)), "cut after the height's first byte");
-        assert_eq!(measured_size(&frame[..app0.len() + 7]), None, "cut elsewhere in the frame header");
+        assert_eq!(
+            measured_size(&frame[..frame.len() - 1]),
+            None,
+            "cut inside the components"
+        );
+        assert_eq!(
+            measured_size(&frame[..app0.len() + 6]),
+            Some((1, 1)),
+            "cut after the height's first byte"
+        );
+        assert_eq!(
+            measured_size(&frame[..app0.len() + 7]),
+            None,
+            "cut elsewhere in the frame header"
+        );
         frame[app0.len() + 1] = 0xC2;
         assert_eq!(measured_size(&frame), None, "a progressive frame that is no whole file");
     }
@@ -321,7 +339,12 @@ mod tests {
 
     #[test]
     fn signatures_of_the_open_windows_check_give_none() {
-        for b in [&b"II*\0\x08\0\0\0"[..], b"MM\0*", &[0, 0, 1, 0, 1, 0], b"RIFF\x10\0\0\0WEBPVP8L"] {
+        for b in [
+            &b"II*\0\x08\0\0\0"[..],
+            b"MM\0*",
+            &[0, 0, 1, 0, 1, 0],
+            b"RIFF\x10\0\0\0WEBPVP8L",
+        ] {
             assert_eq!(measured_size(b), None);
             assert!(windows_check_open(b));
         }

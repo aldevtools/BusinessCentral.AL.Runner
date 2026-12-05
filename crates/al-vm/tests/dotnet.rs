@@ -5434,7 +5434,10 @@ const TIFF_SIGNATURE: &str = "B := 73; Out.Write(B); Out.Write(B); B := 42; Out.
 fn image_handler_refuses_what_a_linux_host_measured_and_windows_did_not_confirm() {
     for (what, put) in [
         ("TIFF", TIFF_SIGNATURE),
-        ("ICO", "B := 0; Out.Write(B); Out.Write(B); B := 1; Out.Write(B); B := 0; Out.Write(B);"),
+        (
+            "ICO",
+            "B := 0; Out.Write(B); Out.Write(B); B := 1; Out.Write(B); B := 0; Out.Write(B);",
+        ),
     ] {
         let why = unsupported(&image_handler(put, ""));
         assert!(why.contains("Windows nightly check open"), "{what}: {why}");
@@ -5443,7 +5446,10 @@ fn image_handler_refuses_what_a_linux_host_measured_and_windows_did_not_confirm(
 
 #[test]
 fn image_handler_refuses_a_header_the_probes_do_not_measure() {
-    let why = unsupported(&image_handler("B := 1; Out.Write(B); B := 2; Out.Write(B); B := 3; Out.Write(B);", ""));
+    let why = unsupported(&image_handler(
+        "B := 1; Out.Write(B); B := 2; Out.Write(B); B := 3; Out.Write(B);",
+        "",
+    ));
     assert!(why.contains("an image header the probes do not measure"), "{why}");
 }
 
@@ -5460,7 +5466,8 @@ fn image_handler_refuses_a_successful_resize_and_a_side_with_the_quality_out_of_
 
 #[test]
 fn image_handler_reads_the_whole_stream_from_any_position_and_leaves_it_there() {
-    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
+    let vars =
+        "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
     let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); Ins.Read(Skip, 2); H := H.ImageHandler(Ins); exit(Format(H.Width) + 'x' + Format(H.Height) + ' ' + Format(Ins.Position));";
     let r = run_extra(cfg(&no_host()), vars, body, ": Text", "", |_| {});
     assert_eq!(text(r), "1x1 3");

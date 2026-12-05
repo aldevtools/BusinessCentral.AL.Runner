@@ -1482,7 +1482,9 @@ pub fn peek_whole(v: &mut Value) -> Result<Vec<u8>, Signal> {
                     return Err(render_pending_error(report));
                 }
                 if !buf.loaded {
-                    return unsupported("DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)");
+                    return unsupported(
+                        "DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)",
+                    );
                 }
             }
             if s.owner_gone {
@@ -2759,6 +2761,14 @@ fn invalid_stream_length(given: i32, width: usize) -> Signal {
     }))
 }
 
+/// What the Blob holds from the shared position `p` (`stream_self_copy`), with the write position moved to its end: a same-Blob
+/// copy reads that and writes it after the end.
+fn held_from(out: &BlobRef, p: usize) -> Vec<u8> {
+    let mut buf = out.borrow_mut();
+    buf.write_pos = buf.visible().len();
+    buf.visible()[p..].to_vec()
+}
+
 /// `CopyStream(OutStream, InStream [, BytesToRead])`: copies what remains of the source.
 fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // One side is a .NET stream: the context copies the bytes through its host (ADR-024).
@@ -2823,11 +2833,7 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
         let bytes = match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
             // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
-            Some(p) => {
-                let mut buf = out.borrow_mut();
-                buf.write_pos = buf.visible().len();
-                buf.visible()[p..].to_vec()
-            }
+            Some(p) => held_from(&out, p),
             None => rest,
         };
         Ok((start, bytes))
@@ -2889,11 +2895,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             // The copy writes what the Blob holds from the shared position after its end, then errors with that count
             // (`stream_self_copy`, CopyCount40_MoreThanHeld: 40 of 33 bytes from 0, the Blob then holds 66;
             // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
-            let held = {
-                let mut buf = out.borrow_mut();
-                buf.write_pos = buf.visible().len();
-                buf.visible()[p..].to_vec()
-            };
+            let held = held_from(&out, p);
             if !held.is_empty() {
                 write_bytes(&out, &held);
             }
