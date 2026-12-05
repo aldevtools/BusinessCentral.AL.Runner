@@ -2780,7 +2780,7 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
-        let start = crate::stream_self_copy::shared_start(&out, s);
+        let start = crate::stream_self_copy::shared_start(&*ctx, &out, s);
         let rest = s.drain();
         let bytes = match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
@@ -2825,7 +2825,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
-            crate::stream_self_copy::shared_start(&out, s)
+            crate::stream_self_copy::shared_start(&*ctx, &out, s)
         } else {
             None
         };

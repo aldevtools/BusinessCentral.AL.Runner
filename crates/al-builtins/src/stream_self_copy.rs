@@ -19,6 +19,7 @@
 //! Entry points: [`shared_start`], [`open`], [`carry`].
 
 use crate::assumptions::{Assumption, hit};
+use crate::native::Ctx;
 use crate::stream::{BlobBuf, BlobRef, InState};
 
 /// The position the streams of one Blob share, valid while the Blob is at the content edit and byte count it was set at.
@@ -100,7 +101,7 @@ pub(crate) fn carry<T>(
 /// (OutWritten_ThenInCreated_Copy), position 0 again after a JSON WriteTo (OutJsonWriteTo_ThenCopy) and an XML document WriteTo
 /// (OutXmlWriteTo_ThenCopy), and the end after a full copy (OutCreated_CopyTwice).
 /// The Blob holds bytes, all of them loaded and none of them a mark: an empty Blob copies nothing either way.
-pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<usize> {
+pub(crate) fn shared_start(ctx: &dyn Ctx, out: &BlobRef, src: &InState) -> Option<usize> {
     let src_blob = src.live_blob()?;
     if !std::sync::Arc::ptr_eq(src_blob, out) {
         return None;
@@ -111,5 +112,7 @@ pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<usize> {
         return None;
     }
     let start = at.min(buf.bytes.len());
-    hit(Assumption::CopystreamSameBlobDoubles).then_some(start)
+    // The version last: a major that inherits the answer marks the read only for the measured shape; a target with no measured
+    // or inherited major keeps the copy from the InStream's own position.
+    (ctx.copystream_self_copy_measured() && hit(Assumption::CopystreamSameBlobDoubles)).then_some(start)
 }
