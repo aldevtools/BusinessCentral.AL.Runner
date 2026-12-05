@@ -284,8 +284,8 @@ end, and the members that build the object for real. Each answer must equal the 
 
 ## Amendment 2026-12-05: the ImageProcessing ImageHandler server class
 
-- Status: Proposed by the implementer of al-runner issue 10021; the owner rule for moving .NET work out of the sidecar
-  allows it when the sidecar cannot run the type and a Rust version is the only way to unblock it.
+- Status: Accepted (owner, 2026-12-05). Scope: the image size and the error texts corpus PR 1848 measures, nothing
+  else; every unmeasured shape refuses; no new crate.
 - Reason: Base Application's "Image Handler Management" (codeunit 5080) builds
   `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` from `Add-ins/ImageProcessing/` of the service tier. That
   assembly targets .NET Standard 2.0 and draws with `System.Drawing.Common`, which needs GDI+. On a Linux .NET host the
@@ -302,5 +302,6 @@ end, and the members that build the object for real. Each answer must equal the 
 | `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` | `ResizeImage(Int32, Int32, Int32)` | only its argument errors; a successful resize refuses (the resized bytes are not measured) |
 
 The type is served on every host, Windows included, because the registry is consulted before the sidecar (as for the
-`System.Drawing` members of ADR-044). No crate was added: the header reader is about 60 lines in
+`System.Drawing` members of ADR-044). The difference from ADR-044: there tests never read the drawn bitmap, here
+the tests read values (the size, the error texts) that corpus PR 1848 measured. No crate was added: the header reader is about 60 lines in
 `al-vm/src/dotnet/image_handler.rs`. Every other header and every successful resize refuses until a probe measures it.

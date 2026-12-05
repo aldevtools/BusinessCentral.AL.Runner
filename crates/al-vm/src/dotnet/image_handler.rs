@@ -79,7 +79,7 @@ fn le32(b: &[u8], at: usize) -> Option<i32> {
 
 fn png(b: &[u8]) -> Option<(i32, i32)> {
     let header = b.len() >= 33 && b[8..16] == *b"\0\0\0\x0dIHDR";
-    let kind = b.get(24..29)? == [8, 2, 0, 0, 0] || b.get(24..29)? == [8, 6, 0, 0, 0];
+    let kind = matches!(b.get(24..29)?, [8, 2 | 6, 0, 0, 0]);
     (header && kind).then_some((be32(b, 16)?, be32(b, 20)?))
 }
 
