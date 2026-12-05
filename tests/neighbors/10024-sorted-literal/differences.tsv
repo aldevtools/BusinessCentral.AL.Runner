@@ -146,6 +146,8 @@ LT RL0 Tests::NewLine_SortedLiteralRelationLaterLandingControlOnACodeFieldWithRe
 # of 3); main and the head both serve them. Both refuse LT YI0 (a third action beside a Caption on Mark), where BC shows and
 # saves the row too. LT YJ0 and LT YK0 (ClearNote renamed ResetNote, MarkLine with ApplicationArea = Basic, each beside a
 # Caption on Mark): BC shows and saves the row (3 runs of 3); main and the head both serve them.
+# LT YL0 and LT YM0 (AreaOrderNeighbors.al: the FactBoxes area before the Content area on LT NT8 and on LT NH8): BC 29.1
+# shows and saves the row as the base cell (3 runs of 3); main and the head both refuse the landing's refresh.
 # The single changes of 1923 on each of 1901's four pages and the pair in the other slots of 1923's kind-set pages
 # (corpus pull requests 1964 to 1968, open): main refuses the landing's refresh; the head runs the page-with-code steps.
 LT TF0 Tests B::NewLine_SortedLiteralRelationLaterCaptionOnActionWithRelatedRowInactive_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table,ran-after-refused-step (corpus PR 1964, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al:13848)

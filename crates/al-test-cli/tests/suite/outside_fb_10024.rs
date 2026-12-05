@@ -464,8 +464,26 @@ const ACTION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-s
 #[test]
 fn issue_10040_action_shapes_answer_as_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}\n{ACTION_NEIGHBORS}");
-    for codeunit in ["LT YE0 Tests", "LT YF0 Tests", "LT YG0 Tests", "LT YH0 Tests", "LT YJ0 Tests", "LT YK0 Tests"] {
+    for codeunit in [
+        "LT YE0 Tests",
+        "LT YF0 Tests",
+        "LT YG0 Tests",
+        "LT YH0 Tests",
+        "LT YJ0 Tests",
+        "LT YK0 Tests",
+    ] {
         passes_flagged(&source, codeunit, 1);
     }
     refused(&source, "LT YI0 Tests", 1, MAIN_REFUSAL);
+}
+
+const AREA_ORDER_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al");
+
+#[test]
+fn issue_10040_factboxes_before_the_content_keep_mains_way() {
+    let source = format!("{RELATION}\n{AREA_ORDER_NEIGHBORS}");
+    for codeunit in ["LT YL0 Tests", "LT YM0 Tests"] {
+        refused(&source, codeunit, 1, MAIN_REFUSAL);
+    }
 }

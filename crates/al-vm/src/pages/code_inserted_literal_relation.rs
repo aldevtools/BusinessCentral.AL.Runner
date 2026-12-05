@@ -364,8 +364,9 @@ enum Change {
     /// fourth action (LT YG0) or MarkLine without its OnAction (LT YH0). BC shows and saves the row, 3 runs of 3 on BC 29.1
     /// (tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
     OtherActions,
-    /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but under other names
-    /// or with another ApplicationArea than 1901's MarkLine and ClearNote with All. Main compares only the shape of each
+    /// Two actions that fill LT NT8's two action slots, each with ApplicationArea and OnAction only, but not as 1901's
+    /// MarkLine then ClearNote with All: under other names, in the other order or with another ApplicationArea. Main
+    /// compares only the shape of each
     /// slot (`LANDING_LITERAL_SLOTS` at main d73417e6fe), so the landing page stays and the facts of 1909 beside them are
     /// served. BC shows and saves the row, 3 runs of 3 on BC 29.1 (the neighbors of LT YJ0 and LT YK0,
     /// tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al).
@@ -383,16 +384,36 @@ impl Change {
     /// Whether a cell measures the change alone on its base page. The others are served only where main serves them
     /// (`served_as_main`).
     fn measured(self) -> bool {
-        !matches!(
-            self,
+        match self {
+            Change::Caption(_)
+            | Change::ToolTip(_)
+            | Change::NoArea(_)
+            | Change::OnValidate(_)
+            | Change::NoteReadOnly
+            | Change::KindEditable
+            | Change::KindBounded
+            | Change::StyleExpr
+            | Change::ValueEditable
+            | Change::ValueBare
+            | Change::Layout(_)
+            | Change::SortBare
+            | Change::CodeField(_)
+            | Change::FieldValidate(_)
+            | Change::ThirdAction
+            | Change::ActionCaption
+            | Change::ActionNoArea
+            | Change::ActionNoTrigger
+            | Change::ActionGroup
+            | Change::ActionRef
+            | Change::PartCaption(_) => true,
             Change::PartNoArea(_)
-                | Change::TextLength(_)
-                | Change::FieldProperty(_)
-                | Change::PartControls(_)
-                | Change::OtherEditableVariable
-                | Change::OtherActions
-                | Change::RenamedActions
-        )
+            | Change::TextLength(_)
+            | Change::FieldProperty(_)
+            | Change::PartControls(_)
+            | Change::OtherEditableVariable
+            | Change::OtherActions
+            | Change::RenamedActions => false,
+        }
     }
 
     /// Whether main's gate of the sorted literal relation pages takes the change on every base page without comparing it
@@ -417,7 +438,24 @@ impl Change {
             | Change::ActionNoArea
             | Change::ActionNoTrigger
             | Change::OtherActions => Some(Landing::Drops),
-            _ => None,
+            Change::Caption(_)
+            | Change::ToolTip(_)
+            | Change::NoArea(_)
+            | Change::OnValidate(_)
+            | Change::NoteReadOnly
+            | Change::KindEditable
+            | Change::KindBounded
+            | Change::StyleExpr
+            | Change::ValueEditable
+            | Change::ValueBare
+            | Change::Layout(_)
+            | Change::SortBare
+            | Change::CodeField(_)
+            | Change::FieldValidate(_)
+            | Change::ActionCaption
+            | Change::ActionGroup
+            | Change::ActionRef
+            | Change::PartCaption(_) => None,
         }
     }
 }
@@ -485,10 +523,7 @@ impl Session {
         let shaped = table_changes(engine, table, landing, &mut changes)
             && field_changes(engine, object, page, table, base, &mut changes)
             && action_changes(page, &mut changes)
-            && page
-                .controls
-                .iter()
-                .all(|c| c.kind != ir::ControlKind::Repeater || c.props.is_empty());
+            && controls_in_main_order(page);
         if !(shaped && self.coded_extra_parts(st, PropertyKinds::Plain, PartsFit::PageCaption)?) {
             return Ok(false);
         }
@@ -509,6 +544,29 @@ impl Session {
         }
         Ok(measured_together(changes, base))
     }
+}
+
+/// Whether the controls of `page` stand in the order main's gate takes on every base page: the repeater first, without
+/// properties, then the field controls, then only parts and actions (`sorted_literal_slot_measured` at main d73417e6fe,
+/// crates/al-vm/src/pages/code_inserted_coded.rs; 1901's four pages, LT NT8 Lines :1676-1775). A FactBoxes area before
+/// the Content area keeps main's way, alone or beside any change; BC shows and saves the row, 3 runs of 3 on BC 29.1
+/// (NewLine_SortedLiteralRelationFactBoxesBeforeTheContent_KeepsMainsWay and
+/// NewLine_SortedLiteralRelationWideLaterFactBoxesBeforeTheContent_KeepsMainsWay,
+/// tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al). An actions section before the layout does not compile
+/// (AL0926).
+fn controls_in_main_order(page: &ir::Page) -> bool {
+    let rank = |c: &ir::Control| match c.kind {
+        ir::ControlKind::Field => Some(1),
+        ir::ControlKind::Part | ir::ControlKind::Action | ir::ControlKind::ActionGroup => Some(2),
+        _ => None,
+    };
+    let [repeater, rest @ ..] = page.controls.as_slice() else {
+        return false;
+    };
+    let ranks: Option<Vec<u8>> = rest.iter().map(rank).collect();
+    repeater.kind == ir::ControlKind::Repeater
+        && repeater.props.is_empty()
+        && ranks.is_some_and(|r| r.windows(2).all(|w| w[0] <= w[1]))
 }
 
 /// The field controls of the three part pages of 1901, by position, each with the name of the field of Rec or the
@@ -958,11 +1016,7 @@ fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
     if !main_takes_actions(page) {
         return false;
     }
-    let actions: Vec<&ir::Control> = page
-        .controls
-        .iter()
-        .filter(|c| c.kind == ir::ControlKind::Action)
-        .collect();
+    let actions: Vec<&ir::Control> = own_actions(page).map(|(_, c)| c).collect();
     let fills_slot = |c: &&ir::Control| {
         c.prop("applicationarea").is_some() && matches!(c.triggers.as_slice(), [(n, _)] if n == "onaction")
     };
@@ -994,6 +1048,14 @@ fn main_takes_actions(page: &ir::Page) -> bool {
     })
 }
 
+/// The actions of `page` that are no promoted actionref, with their positions among its controls.
+fn own_actions(page: &ir::Page) -> impl Iterator<Item = (usize, &ir::Control)> {
+    page.controls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.kind == ir::ControlKind::Action && c.action_ref.is_none())
+}
+
 /// Whether the actions of `page` are those of the base pages but for the measured changes they add to `changes`.
 fn measured_action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
     let groups: Vec<(usize, &ir::Control)> = page
@@ -1002,12 +1064,7 @@ fn measured_action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
         .enumerate()
         .filter(|(_, c)| c.kind == ir::ControlKind::ActionGroup)
         .collect();
-    let actions: Vec<(usize, &ir::Control)> = page
-        .controls
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.kind == ir::ControlKind::Action && c.action_ref.is_none())
-        .collect();
+    let actions: Vec<(usize, &ir::Control)> = own_actions(page).collect();
     let refs: Vec<&ir::Control> = page
         .controls
         .iter()
