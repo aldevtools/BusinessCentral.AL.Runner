@@ -913,10 +913,7 @@ impl Section {
         out.trim().to_string()
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
-        self.0
-            .children()
-            .filter(|n| n.kind() == SyntaxKind::ObjectBody)
-            .flat_map(|b| b.children())
+        self.body().into_iter().flat_map(|b| b.children())
     }
     pub fn properties(&self) -> impl Iterator<Item = Property> {
         self.members().filter_map(Property::cast)

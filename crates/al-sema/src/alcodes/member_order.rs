@@ -22,30 +22,36 @@
 //!   4311-4320). This check does not give it, and the AL0666 of features.rs has no row for it yet, so those cases are
 //!   not checked.
 //!
-//! Properties (corpus PR 1992 cases 4330-4420), in the object kinds of [`ORDER`] and [`OTHER_KINDS`], in the object's
-//! body and in every body nested in it:
-//! - A property after a section, trigger, procedure, control add-in event or enum value is AL0104 `'}' expected` and
-//!   [`AL0198`] at its name (4330 after layout, 4342 a quoted name, 4363 after an attributed procedure, 4364 an enum
-//!   value, 4367 a control add-in event, 4369-4380 nested bodies). alc then skips to the next object keyword, so it
-//!   judges nothing more in the object: no later section, property or nested body (4337, 4343, 4344, 4411). The next
-//!   object is judged as usual (4420, a second pair in a codeunit after it). Skipped text that holds an object
-//!   keyword (`RunObject = page ...`) is not measured; this check gives the pair only.
-//! - A property right after a var section, with only such properties between, is read as a variable declaration:
-//!   AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=`, and the body goes on (4396 a text value, 4402
-//!   two properties, 4405 protected var, 4406 an empty var, 4408 AL0926 after it, 4409 a pair after it, 4412-4419 the
-//!   other kinds). Those three are the whole list for the values measured, text, boolean, integer, decimal and negative
-//!   (4396-4401). Other values (a name, an option, a list) are not measured; this check gives the same three.
-//! - The nested bodies measured are a page field, action and area, a table field and `fields`, a report data item and
-//!   request page field, an xmlport table element, a query data item and an extension's `modify` (4369-4380). The
-//!   other nested bodies (a cue group, a view, a report extension's `add`, ...) are judged the same way, unmeasured;
-//!   a rejection there ends the run before any test, like a refusal.
+//! Properties (corpus PR 1992 cases 4330-4529), in the object kinds of [`ORDER`] and [`OTHER_KINDS`], in the object's
+//! body and in the bodies nested in it. Each body follows the [`Grammar`] its keyword measured:
+//! - A body of [`NO_PROPERTIES`] takes no property: a property anywhere in it is AL0104 `'}' expected` and [`AL0198`]
+//!   at its name (the pair), first (4422 layout, 4430 actions, 4436 views, ...) or late (4421, 4429, 4435, ...). A
+//!   rendering's `layout(X)` takes properties only, so it is not measured.
+//! - The object body and a body of [`PROPERTIES_FIRST`] take properties before their other members: a property after a
+//!   section, trigger, procedure, control add-in event or enum value is the pair (4330 after layout, 4342 a quoted
+//!   name, 4363 after an attributed procedure, 4364 an enum value, 4367 a control add-in event, 4369-4380 and
+//!   4423-4510 the nested bodies).
+//! - After the pair alc skips to the next object keyword, so it judges nothing more in the object: no later section,
+//!   property or nested body (4337, 4343, 4344, 4411). The next object is judged as usual (4420, a second pair in a
+//!   codeunit after it). Skipped text that only holds strings, comments and names gives the pair only (4527, 4528,
+//!   4529). Skipped text with a name that is an object keyword (`RunObject = page ...`, a `Codeunit` variable) gives
+//!   more, which is not served, so the walk gives nothing for the object.
+//! - A property right after the object body's var section, with only such properties between, is read as a variable
+//!   declaration, and the body goes on (4402 two properties, 4405 protected var, 4406 an empty var, 4408 AL0926 after
+//!   it, 4409 a pair after it, 4412-4419 the other kinds). What it gives depends on its value ([`read_as_variable`]):
+//!   a literal gives AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=` (4396-4401); names give the
+//!   same three, then AL0104 `':' expected` and AL0107 at its `;` (4514-4517, 4520-4523, 4526); a text with a
+//!   `Comment` or `Locked` gives the three at each `=` (4518, 4519, 4524, 4525).
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
 //!
-//! Sections a list does not name are left alone, and so are object kinds without a list or a measured property rule
-//! (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text, which
-//! is off after a report's dataset column (al-runner issue 8083).
+//! Every other shape is not measured, and the walk gives nothing for it and for the rest of its object, as before this
+//! check: a property after a member in a body of any other keyword (a key, a part, a column, an enum value's body, ...),
+//! a property after a var section in a nested body, and any other value after the var section (a permission set, a
+//! sorting, a date, a negative decimal, ...). Sections a list does not name are left alone, and so are object kinds
+//! without a list or a measured property rule (profile, permission set, entitlement, dotnet). Like every check here,
+//! the position is one of the parsed text, which is off after a report's dataset column (al-runner issue 8083).
 
 use super::{IDENTIFIER_EXPECTED, push};
 use crate::workspace::{Diagnostic, Workspace};
@@ -73,6 +79,102 @@ const REQUEST_PAGE: &[&str] = &["layout", "actions"];
 /// The object kinds without a section list whose property order the probes measured (4361-4368, 4412).
 const OTHER_KINDS: &[&str] = &["codeunit", "enum", "enumextension", "interface", "controladdin"];
 
+/// The keywords of the nested bodies that take no property, first or late (the property first: 4422, 4441, 4460, 4468
+/// and 4439 layout; 4430, 4451, 4462, 4472 and 4513 actions; 4436 and 4456 views; 4480 add; 4443 and 4453 addafter;
+/// 4445 addbefore; 4447 addfirst; 4449, 4458, 4482 and 4487 addlast; 4464 and 4478 dataset; 4509 elements; 4493 and
+/// 4500 fieldgroups; 4495 and 4511 fields; 4491 and 4498 keys; 4476 and 4489 rendering; 4502 schema).
+const NO_PROPERTIES: &[&str] = &[
+    "actions",
+    "add",
+    "addafter",
+    "addbefore",
+    "addfirst",
+    "addlast",
+    "dataset",
+    "elements",
+    "fieldgroups",
+    "fields",
+    "keys",
+    "layout",
+    "rendering",
+    "schema",
+    "views",
+];
+/// The keywords of the nested bodies that take properties before their other members (a late property: 4349
+/// requestpage; 4371, 4431, 4434, 4469 and 4473 area; 4423, 4432 and 4470 group; 4424 repeater; 4425 cuegroup; 4426
+/// grid; 4427 fixed; 4428 usercontrol; 4369, 4373, 4376 and 4496 field; 4370 and 4474 action; 4433 fileuploadaction;
+/// 4437 view; 4375, 4378, 4465 and 4466 dataitem; 4379, 4380, 4454 and 4483 modify; 4377 tableelement; 4503
+/// textelement; 4504 fieldelement; 4505 fieldattribute; 4510 textattribute).
+const PROPERTIES_FIRST: &[&str] = &[
+    "action",
+    "area",
+    "cuegroup",
+    "dataitem",
+    "field",
+    "fieldattribute",
+    "fieldelement",
+    "fileuploadaction",
+    "fixed",
+    "grid",
+    "group",
+    "modify",
+    "repeater",
+    "requestpage",
+    "tableelement",
+    "textattribute",
+    "textelement",
+    "usercontrol",
+    "view",
+];
+/// The words a list of names after a var section may not hold: alc reads them as part of a type.
+const NOT_A_NAME: &[&str] = &["array", "false", "not", "of", "temporary", "true"];
+
+/// Where a body takes properties, as measured for its keyword.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grammar {
+    /// No property at all ([`NO_PROPERTIES`]).
+    NoProperties,
+    /// Properties before the other members: the object body and [`PROPERTIES_FIRST`].
+    PropertiesFirst,
+    /// Not measured: a late property ends the walk with nothing given.
+    Unmeasured,
+}
+
+/// The grammar of the body of section `keyword`, nested in the body of `parent`.
+fn grammar(keyword: &str, parent: &str) -> Grammar {
+    if keyword == "layout" && parent == "rendering" {
+        Grammar::Unmeasured
+    } else if NO_PROPERTIES.contains(&keyword) {
+        Grammar::NoProperties
+    } else if PROPERTIES_FIRST.contains(&keyword) {
+        Grammar::PropertiesFirst
+    } else {
+        Grammar::Unmeasured
+    }
+}
+
+/// Where a walk over a body's members stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// Only properties so far.
+    Properties,
+    /// The last member that is not a property was a var section.
+    AfterVar,
+    /// The last member that is not a property was a section, trigger or procedure.
+    AfterMember,
+    /// An AL0926 was given in this body: no property after it is judged.
+    Misplaced,
+}
+
+/// A body the walk enters: `kind` names the object or the section keyword (and the AL0926 message), `list` is its
+/// section order, and `top` marks the object body.
+struct Body<'k> {
+    kind: &'k str,
+    list: &'static [&'static str],
+    grammar: Grammar,
+    top: bool,
+}
+
 /// The text alc gives, with AL0104 `'}' expected`, at a property after a member that is not a property (4330).
 pub(super) const AL0198: &str = "Expected one of the application object keywords (table, tableextension, page, pageextension, pagecustomization, profile, profileextension, codeunit, report, reportextension, xmlport, query, controladdin, dotnet, enum, enumextension, interface, permissionset, permissionsetextension, entitlement)";
 
@@ -97,7 +199,13 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     if kind == "table" {
         walk.missing_fields(&body, out);
     }
-    let _ = walk.members(&kind, list, &body, out);
+    let top = Body {
+        kind: &kind,
+        list,
+        grammar: Grammar::PropertiesFirst,
+        top: true,
+    };
+    let _ = walk.members(&top, &body, out);
 }
 
 /// One object's file, for the diagnostics of a walk over its bodies.
@@ -112,54 +220,69 @@ impl Walk<'_> {
         push(out, self.ws, self.file, at, code, message);
     }
 
-    /// The members of `body` in order: AL0926 for a section of `list` out of its place, `kind` naming the object or
-    /// request page in the message, and the diagnostics of a late property. Nested bodies are walked in turn, a request
-    /// page in its place against [`REQUEST_PAGE`] and every other one with no list. Breaks at a property that ends the
-    /// object for alc.
-    fn members(&self, kind: &str, list: &[&str], body: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
-        // `last`: the place in `list` of the last section in its place. `ended`: the metadata part has ended. `seen`: a
-        // member other than a property came before. `after_var`: the last such member was a var section. `misplaced`:
-        // an AL0926 was given in this body.
-        let (mut last, mut ended, mut seen, mut after_var, mut misplaced) = (None, false, false, false, false);
-        for member in body.children() {
+    /// The members of `body` in order: AL0926 for a section of its list out of its place, and the diagnostics of a
+    /// property its grammar does not take there. Nested bodies are walked in turn, a request page in its place against
+    /// [`REQUEST_PAGE`] and every other one with no list. Breaks at a property that ends the object for alc, and at a
+    /// shape no case measures.
+    fn members(&self, body: &Body, node: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
+        // `last`: the place in the list of the last section in its place, or past the list once the metadata part ended.
+        let (mut last, mut state) = (None, State::Properties);
+        for member in node.children() {
             match member.kind() {
-                SyntaxKind::Property if misplaced => {}
-                SyntaxKind::Property if after_var => self.read_as_variable(&member, out),
-                SyntaxKind::Property if seen => {
-                    self.ends_object(&member, out);
-                    return ControlFlow::Break(());
-                }
+                SyntaxKind::Property => match (state, body.grammar) {
+                    (State::Misplaced, _) | (State::Properties, Grammar::PropertiesFirst | Grammar::Unmeasured) => {}
+                    (_, Grammar::NoProperties) | (State::AfterMember, Grammar::PropertiesFirst) => {
+                        self.ends_object(&member, out);
+                        return ControlFlow::Break(());
+                    }
+                    (State::AfterVar, _) if body.top => self.read_as_variable(&member, out)?,
+                    _ => return ControlFlow::Break(()),
+                },
                 _ if is_code_member(&member) => {
-                    (seen, ended, after_var) = (true, true, member.kind() == SyntaxKind::VarSection);
+                    last = Some(body.list.len());
+                    if state != State::Misplaced {
+                        state = if member.kind() == SyntaxKind::VarSection {
+                            State::AfterVar
+                        } else {
+                            State::AfterMember
+                        };
+                    }
                 }
                 SyntaxKind::Section => {
-                    (seen, after_var) = (true, false);
                     let Some(section) = ast::Section::cast(member.clone()) else {
                         continue;
                     };
                     let name = section.name().to_ascii_lowercase();
-                    let at = list.iter().position(|s| *s == name);
+                    let at = body.list.iter().position(|s| *s == name);
                     if let Some(at) = at {
-                        if ended || last.is_some_and(|l| at <= l) {
-                            (ended, misplaced) = (true, true);
+                        if last.is_some_and(|l| at <= l) {
+                            (last, state) = (Some(body.list.len()), State::Misplaced);
                             let message = format!(
-                                "The '{name}' section is not valid here. In a {kind} object, the expected section order is: {}. Metadata sections must appear before var declarations, triggers, and procedures.",
-                                list.join(", ")
+                                "The '{name}' section is not valid here. In a {} object, the expected section order is: {}. Metadata sections must appear before var declarations, triggers, and procedures.",
+                                body.kind,
+                                body.list.join(", ")
                             );
                             self.push(start_of(&member), "AL0926", message, out);
                             continue;
                         }
                         last = Some(at);
                     }
-                    if misplaced {
+                    if state == State::Misplaced {
                         continue;
                     }
+                    state = State::AfterMember;
                     if let Some(inner) = section.body() {
-                        let (inner_kind, inner_list) = match at {
-                            Some(_) if name == "requestpage" => ("requestpage", REQUEST_PAGE),
-                            _ => ("", &[][..]),
+                        let nested = Body {
+                            kind: &name,
+                            list: if at.is_some() && name == "requestpage" {
+                                REQUEST_PAGE
+                            } else {
+                                &[]
+                            },
+                            grammar: grammar(&name, body.kind),
+                            top: false,
                         };
-                        self.members(inner_kind, inner_list, &inner, out)?;
+                        self.members(&nested, &inner, out)?;
                     }
                 }
                 _ => {}
@@ -168,26 +291,51 @@ impl Walk<'_> {
         ControlFlow::Continue(())
     }
 
-    /// AL0104 `'}' expected` and AL0198 at the name of `property`, a property after a member that is not one.
+    /// AL0104 `'}' expected` and AL0198 at the name of `property`, a property its body does not take there, unless the
+    /// text alc skips after it holds an object keyword, which no case serves.
     fn ends_object(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) {
+        if skips_an_object_keyword(property) {
+            return;
+        }
         let at = start_of(property);
         self.push(at, "AL0104", "Syntax error, '}' expected".into(), out);
         self.push(at, "AL0198", AL0198.into(), out);
     }
 
-    /// The three diagnostics of `property` read as a variable declaration, at its `=`.
-    fn read_as_variable(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) {
-        let Some(eq) = property
-            .children_with_tokens()
-            .filter_map(|e| e.into_token())
-            .find(|t| t.kind() == SyntaxKind::Eq)
-        else {
-            return;
+    /// The diagnostics of `property`, right after a var section, read as a variable declaration: the three at its `=`
+    /// for a literal, then AL0104 `':' expected` and AL0107 at its `;` for names, or the three at each `=` for a text
+    /// with a `Comment` or `Locked` (4396-4401, 4514-4526). Breaks with nothing given for any other value.
+    fn read_as_variable(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
+        let own = |kind| significant_tokens(property).find(|t| t.kind() == kind);
+        let (Some(eq), Some(semicolon)) = (own(SyntaxKind::Eq), own(SyntaxKind::Semicolon)) else {
+            return ControlFlow::Break(());
         };
-        let at = eq.text_range().start().into();
-        self.push(at, "AL0104", "Syntax error, ':' expected".into(), out);
-        self.push(at, "AL0107", IDENTIFIER_EXPECTED.into(), out);
-        self.push(at, "AL0104", "Syntax error, ';' expected".into(), out);
+        let value: Vec<SyntaxToken> = property
+            .children()
+            .find(|n| n.kind() == SyntaxKind::PropertyValue)
+            .map(|v| significant_tokens(&v).collect())
+            .unwrap_or_default();
+        let three = |at: &SyntaxToken, out: &mut Vec<Diagnostic>| {
+            let at = at.text_range().start().into();
+            self.push(at, "AL0104", "Syntax error, ':' expected".into(), out);
+            self.push(at, "AL0107", IDENTIFIER_EXPECTED.into(), out);
+            self.push(at, "AL0104", "Syntax error, ';' expected".into(), out);
+        };
+        match read_value(&value) {
+            Some(Value::Literal) => three(&eq, out),
+            Some(Value::Names) => {
+                three(&eq, out);
+                let at = semicolon.text_range().start().into();
+                self.push(at, "AL0104", "Syntax error, ':' expected".into(), out);
+                self.push(at, "AL0107", IDENTIFIER_EXPECTED.into(), out);
+            }
+            Some(Value::TextWithAttribute(second)) => {
+                three(&eq, out);
+                three(&second, out);
+            }
+            None => return ControlFlow::Break(()),
+        }
+        ControlFlow::Continue(())
     }
 
     /// The three AL0104 of a table body whose first member after the properties is not `fields`: at that member, a
@@ -208,11 +356,7 @@ impl Walk<'_> {
                 (start_of(&member), start_of(&member))
             }
             None => {
-                let Some(close) = body
-                    .children_with_tokens()
-                    .filter_map(|e| e.into_token())
-                    .find(|t| t.kind() == SyntaxKind::RBrace)
-                else {
+                let Some(close) = significant_tokens(body).find(|t| t.kind() == SyntaxKind::RBrace) else {
                     return;
                 };
                 (close.text_range().start().into(), after_token(&close))
@@ -230,6 +374,97 @@ fn is_code_member(n: &SyntaxNode) -> bool {
         n.kind(),
         SyntaxKind::VarSection | SyntaxKind::Procedure | SyntaxKind::Trigger
     )
+}
+
+/// The value classes of a property right after a var section that the probes measured.
+enum Value {
+    /// A text, an integer, a decimal, a boolean or a negative integer (4396-4401).
+    Literal,
+    /// Names, one or a comma-separated list (4514-4517, 4520, 4521).
+    Names,
+    /// A text with a `Comment` or `Locked`, holding the second `=` (4518, 4519).
+    TextWithAttribute(SyntaxToken),
+}
+
+/// The measured class of the value tokens `v`, or `None`.
+fn read_value(v: &[SyntaxToken]) -> Option<Value> {
+    let word = |t: &SyntaxToken, w: &str| t.kind() == SyntaxKind::Ident && t.text().eq_ignore_ascii_case(w);
+    let boolean = |t: &SyntaxToken| word(t, "true") || word(t, "false");
+    let is = |t: &SyntaxToken, kind| t.kind() == kind;
+    match v {
+        [t] if boolean(t)
+            || matches!(
+                t.kind(),
+                SyntaxKind::StringLit | SyntaxKind::Integer | SyntaxKind::Decimal
+            ) =>
+        {
+            Some(Value::Literal)
+        }
+        [minus, n] if is(minus, SyntaxKind::Minus) && is(n, SyntaxKind::Integer) => Some(Value::Literal),
+        [text, comma, attribute, eq, x]
+            if is(text, SyntaxKind::StringLit)
+                && is(comma, SyntaxKind::Comma)
+                && is(eq, SyntaxKind::Eq)
+                && ((word(attribute, "Comment") && is(x, SyntaxKind::StringLit))
+                    || (word(attribute, "Locked") && boolean(x))) =>
+        {
+            Some(Value::TextWithAttribute(eq.clone()))
+        }
+        _ if v.len() % 2 == 1
+            && v.iter().enumerate().all(|(i, t)| match i % 2 {
+                0 => {
+                    matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent)
+                        && !NOT_A_NAME
+                            .iter()
+                            .copied()
+                            .chain(object_keywords())
+                            .any(|w| name_is(t, w))
+                }
+                _ => is(t, SyntaxKind::Comma),
+            }) =>
+        {
+            Some(Value::Names)
+        }
+        _ => None,
+    }
+}
+
+/// The object keywords, as AL0198 lists them.
+fn object_keywords() -> impl Iterator<Item = &'static str> {
+    let list = AL0198.split_once('(').and_then(|(_, rest)| rest.strip_suffix(')'));
+    list.unwrap_or_default().split(", ")
+}
+
+/// Whether name token `t`, quotes stripped, is `word` in any case.
+fn name_is(t: &SyntaxToken, word: &str) -> bool {
+    t.text().trim_matches('"').eq_ignore_ascii_case(word)
+}
+
+/// Whether the text from `property` to the end of its object holds a name that is an object keyword: alc's skip to
+/// the next object keyword then stops inside the object, which no case serves (4527-4529 hold none).
+fn skips_an_object_keyword(property: &SyntaxNode) -> bool {
+    let Some(object) = property.ancestors().find(|n| n.kind() == SyntaxKind::Object) else {
+        return false;
+    };
+    let from = property.text_range().start();
+    significant_tokens_deep(&object)
+        .filter(|t| t.text_range().start() >= from)
+        .filter(|t| matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent))
+        .any(|t| object_keywords().any(|w| name_is(&t, w)))
+}
+
+/// The tokens of `n`'s own children that are not trivia.
+fn significant_tokens(n: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> {
+    n.children_with_tokens()
+        .filter_map(|e| e.into_token())
+        .filter(|t| !t.kind().is_trivia())
+}
+
+/// The tokens under `n`, at any depth, that are not trivia.
+fn significant_tokens_deep(n: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> {
+    n.descendants_with_tokens()
+        .filter_map(|e| e.into_token())
+        .filter(|t| !t.kind().is_trivia())
 }
 
 /// Where the first significant token of `n` starts.

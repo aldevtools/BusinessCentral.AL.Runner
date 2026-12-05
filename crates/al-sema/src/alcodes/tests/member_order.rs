@@ -317,3 +317,94 @@ fn table_without_fields_first_then_a_property() {
         [vec![("AL0104".to_string(), keys); 3], pair(at(bad, "Caption", 0))].concat()
     );
 }
+
+// Cases 4422, 4511, 4421 and 4440: a body that takes no property gives the pair for a property first or late; a
+// rendering's layout takes properties, so it is not judged.
+#[test]
+fn a_body_that_takes_no_property() {
+    for bad in [
+        "page 50000 P { layout { Caption = 'A'; } }",
+        "table 50000 T { fields { Caption = 'A'; } }",
+        "page 50000 P { layout { area(Content) { } Caption = 'A'; } }",
+        "pageextension 50000 E extends P { layout { addlast(Content) { } Caption = 'A'; } }",
+    ] {
+        assert_eq!(order(bad), pair(at(bad, "Caption", 0)), "{bad}");
+    }
+    assert!(order("report 50000 R { rendering { layout(L) { Type = Word; LayoutFile = 'L.docx'; } } }").is_empty());
+}
+
+// Cases 4437 and 4510: a view and an xmlport text attribute take properties first only.
+#[test]
+fn properties_first_in_a_view_and_a_text_attribute() {
+    let view = "page 50000 P { views { view(V) { layout { } Caption = 'A'; } } }";
+    assert_eq!(order(view), pair(at(view, "Caption", 0)));
+    assert!(order("page 50000 P { views { view(V) { Caption = 'A'; layout { } } } }").is_empty());
+    let attribute = "xmlport 50000 X { schema { textelement(R) { textattribute(A) { trigger OnAfterAssignVariable() begin end; Occurrence = Optional; } } } }";
+    assert_eq!(order(attribute), pair(at(attribute, "Occurrence", 0)));
+}
+
+// No case measures a late property in a part, or a property after a var section of a request page: the walk gives
+// nothing there and judges nothing more in the object.
+#[test]
+fn an_unmeasured_late_property_leaves_the_object_unchecked() {
+    for src in [
+        "page 50000 P { layout { area(Content) { part(A; B) { trigger OnX() begin end; Caption = 'A'; } } } Caption = 'B'; }",
+        "report 50000 R { requestpage { var X: Integer; Caption = 'A'; } Caption = 'B'; }",
+    ] {
+        assert!(order(src).is_empty(), "{src}");
+    }
+}
+
+// Cases 4514, 4517, 4518 and 4519: after a var section, names give the three at the `=`, then AL0104 and AL0107 at the
+// `;`; a text with a Comment or Locked gives the three at each `=`.
+#[test]
+fn property_after_var_by_value() {
+    for names in [
+        "page 50000 P { var X: Boolean; Editable = X; }",
+        "page 50000 P { var X: Boolean; DataCaptionFields = Id, Name; }",
+    ] {
+        let semicolon = at(names, ";", 1);
+        let tail = vec![("AL0104".to_string(), semicolon), ("AL0107".to_string(), semicolon)];
+        assert_eq!(order(names), [trio(at(names, "=", 0)), tail].concat(), "{names}");
+    }
+    for text in [
+        "page 50000 P { var X: Boolean; AdditionalSearchTerms = 'A', Comment = 'B'; }",
+        "page 50000 P { var X: Boolean; AdditionalSearchTerms = 'A', Locked = true; }",
+    ] {
+        assert_eq!(
+            order(text),
+            [trio(at(text, "=", 0)), trio(at(text, "=", 1))].concat(),
+            "{text}"
+        );
+    }
+}
+
+// No case measures a sorting, a negative decimal or a name that is a type word after a var section: the walk gives
+// nothing there and judges nothing more in the object.
+#[test]
+fn property_after_var_of_an_unmeasured_value() {
+    for value in [
+        "SourceTableView = sorting(Id)",
+        "Caption = -1.5",
+        "Editable = temporary",
+    ] {
+        let src = format!("page 50000 P {{ var X: Boolean; {value}; procedure A() begin end; Editable = false; }}");
+        assert!(order(&src).is_empty(), "{src}");
+    }
+}
+
+// Cases 4527, 4528 and 4529: skipped text with a string, a comment or a Record variable gives the pair only; one with a
+// name that is an object keyword is not measured, and the walk gives nothing.
+#[test]
+fn text_skipped_after_the_pair() {
+    for src in [
+        "page 50000 P { layout { } Caption = 'A'; procedure A() begin Message('page 50001'); end; }",
+        "page 50000 P { layout { } Caption = 'A'; // page 50001\n procedure A() begin end; }",
+        "page 50000 P { layout { } Caption = 'A'; var R: Record T; }",
+    ] {
+        assert_eq!(order(src), pair(at(src, "Caption", 0)), "{src}");
+    }
+    let keyword =
+        "page 50000 P { layout { } Caption = 'A'; actions { area(Processing) { action(A) { RunObject = page Q; } } } }";
+    assert!(order(keyword).is_empty());
+}
