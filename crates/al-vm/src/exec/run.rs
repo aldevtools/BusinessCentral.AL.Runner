@@ -526,6 +526,7 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
+                super::reach::caught();
                 self.catch_error(*e)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)

@@ -32,7 +32,7 @@
 
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::{Instance, RtType, Value};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -490,7 +490,6 @@ impl Reach {
             | Op::AddIntK { d, a, .. }
             | Op::NotBool { d, a }
             | Op::Un { d, a, .. }
-            | Op::Convert { d, a, .. }
             | Op::ConvertFieldValue { d, a, .. }
             | Op::DotNetCoerce { d, a, .. }
             | Op::DotNetOperand { d, a, .. }
@@ -501,6 +500,31 @@ impl Reach {
             Op::StoreLocal { i, a, .. } => {
                 u = f.reg(a);
                 f.targets.push((Root::Reg(i), true));
+            }
+            // A division raises when its divisor is 0: the divisor decides whether it raises.
+            Op::Bin {
+                d,
+                a,
+                b,
+                op: ir::BinOp::IntDiv | ir::BinOp::Div | ir::BinOp::Mod,
+            }
+            | Op::BinI {
+                d,
+                a,
+                b,
+                op: ir::BinOp::IntDiv | ir::BinOp::Div | ir::BinOp::Mod,
+            }
+            | Op::DivInt { d, a, b }
+            | Op::ModInt { d, a, b } => {
+                u = f.reg(a) | f.reg(b);
+                f.targets.push((Root::Reg(d), true));
+                sink = !f.reg(b).is_none();
+            }
+            // A conversion into a Text or Code with a length raises when the text is longer: the text decides it.
+            Op::Convert { d, a, t } => {
+                u = f.reg(a);
+                f.targets.push((Root::Reg(d), true));
+                sink = matches!(chunk.types[t as usize], RtType::Text(Some(_)) | RtType::Code(Some(_)));
             }
             Op::Bin { d, a, b, .. }
             | Op::BinI { d, a, b, .. }
@@ -519,11 +543,6 @@ impl Reach {
             | Op::CharAt { d, a, b } => {
                 u = f.reg(a) | f.reg(b);
                 f.targets.push((Root::Reg(d), true));
-            }
-            Op::DivInt { d, a, b } | Op::ModInt { d, a, b } => {
-                u = f.reg(a) | f.reg(b);
-                f.targets.push((Root::Reg(d), true));
-                sink = !f.reg(b).is_none();
             }
             Op::Const { d, .. }
             | Op::ConstBesideLiteral { d, .. }

@@ -533,6 +533,38 @@ codeunit 53155 "RN Tests"
         I := 10 div StrLen(R.V);
     end;
 
+    // A marked text assigned to a Text variable with a length: the length check decides whether it raises.
+    [Test]
+    procedure Reach_TextFitLocal_NoRaise()
+    var
+        R: Record "RN Row";
+        T: Text[10];
+    begin
+        Open(R);
+        T := R.V;
+    end;
+
+    [TryFunction]
+    local procedure TryTake(T: Text)
+    begin
+    end;
+
+    local procedure Boom(T: Text): Text
+    begin
+        Error('boom');
+    end;
+
+    // An argument of a TryFunction call raises in a procedure handed the marked value; the call answers false.
+    [Test]
+    procedure Reach_TryArgs_CalleeRaises()
+    var
+        R: Record "RN Row";
+        Ok: Boolean;
+    begin
+        Open(R);
+        Ok := TryTake(Boom(R.V));
+    end;
+
     // A Global Triggers setup answer computed from the marked value enables no trigger: the known gap drops its marks.
     [Test]
     procedure Reach_GlobalTriggers_AllFalse()
