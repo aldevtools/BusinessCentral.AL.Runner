@@ -1,0 +1,1 @@
+Tooling only: a suite test that counts old File.al:line corpus citations per area against metrics/old-citations.toml; no runtime code changes.
