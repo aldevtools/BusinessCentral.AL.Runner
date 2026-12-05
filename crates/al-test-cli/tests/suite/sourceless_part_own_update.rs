@@ -36,10 +36,11 @@ fn assert_refused_by_the_gate(
     assert!(!marks.contains(&A), "{what}: {marks:?}");
 }
 
-/// The gate's reason for pages that are no measured cell's.
-const NO_CELL: &str = "no cell";
-/// The gate's reason for a route, action or control the cell of the pages does not measure.
-const UNMEASURED_ON_THE_CELL: &str = "does not measure";
+/// The reason of the gate's refusal (`no_source_part_own_update`, no_source_part_pins.rs) when the pages are no measured
+/// cell's.
+const PAGES_NO_CELL_MEASURES: &str = "on pages no cell of";
+/// The reason of the gate's refusal when the pages are a cell's but the route, action or control is not measured on them.
+const ROUTE_THE_CELL_DOES_NOT_MEASURE: &str = "the cell of these pages does not measure";
 
 /// The one test of `codeunit` in `pages` with the neighbor tests and `extra` is refused by the gate of al-runner issue
 /// 10340 for reason `saying`, and it is not marked with the assumption.
@@ -56,7 +57,7 @@ fn changed(from: &str, to: &str) -> String {
 
 /// The reporter's test on the neighbor pages with `from` replaced by `to` is refused: the pages are no cell's.
 fn assert_change_refused(from: &str, to: &str) {
-    assert_refused_in(&changed(from, to), "", REPORTER, NO_CELL);
+    assert_refused_in(&changed(from, to), "", REPORTER, PAGES_NO_CELL_MEASURES);
 }
 
 /// The reporter's repro, under other names: the part shows the row's text, as the reporter saw on BC.
@@ -160,7 +161,7 @@ codeunit 79920 "NSP Part Subscriber"
     end;
 }
 "#;
-    assert_refused_in(PAGES, SUBSCRIBER, REPORTER, NO_CELL);
+    assert_refused_in(PAGES, SUBSCRIBER, REPORTER, PAGES_NO_CELL_MEASURES);
 }
 
 /// A page extension that adds an OnAfterGetCurrRecord to the reporter's host, and one that adds it to the part: the probe's
@@ -183,15 +184,15 @@ pageextension 79922 "NSP Message Part Ext" extends "NSP Message Part"
     end;
 }
 "#;
-    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER, NO_CELL);
-    assert_refused_in(PAGES, PART_EXTENSION, REPORTER, NO_CELL);
+    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER, PAGES_NO_CELL_MEASURES);
+    assert_refused_in(PAGES, PART_EXTENSION, REPORTER, PAGES_NO_CELL_MEASURES);
 }
 
 /// The reporter's pages on routes the reporter did not measure: OpenEdit, and Page.Run trapped by the test.
 #[test]
 fn a_route_the_reporter_did_not_measure_is_refused() {
-    assert_refused_in(PAGES, "", "NSP OpenEdit Refused", UNMEASURED_ON_THE_CELL);
-    assert_refused_in(PAGES, "", "NSP Trapped Run Refused", UNMEASURED_ON_THE_CELL);
+    assert_refused_in(PAGES, "", "NSP OpenEdit Refused", ROUTE_THE_CELL_DOES_NOT_MEASURE);
+    assert_refused_in(PAGES, "", "NSP Trapped Run Refused", ROUTE_THE_CELL_DOES_NOT_MEASURE);
 }
 
 /// A test codeunit `name` (id `id`) with one test whose body runs `steps` on the reporter's host, `handlers` after it.
@@ -262,7 +263,7 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
         .iter()
         .zip(["NSP OpenNew Refused", "NSP Page Var Run Refused", "NSP Modal Refused"])
     {
-        assert_refused_in(PAGES, extra, name, UNMEASURED_ON_THE_CELL);
+        assert_refused_in(PAGES, extra, name, ROUTE_THE_CELL_DOES_NOT_MEASURE);
     }
 }
 
@@ -288,14 +289,14 @@ fn a_page_variables_run_modal_on_the_reporters_pages_is_refused_with_or_without_
             "[HandlerFunctions('RowListHandler')]",
             REPORTER_MODAL_HANDLER,
         );
-        assert_refused_in(PAGES, &extra, name, UNMEASURED_ON_THE_CELL);
+        assert_refused_in(PAGES, &extra, name, ROUTE_THE_CELL_DOES_NOT_MEASURE);
     }
 }
 
 /// The reporter's part on a Card host with OnAfterGetCurrRecord and a part over a table: pages no cell measures.
 #[test]
 fn pages_no_cell_measures_are_refused() {
-    assert_refused_in(PAGES, "", "NSP Card Host Refused", NO_CELL);
+    assert_refused_in(PAGES, "", "NSP Card Host Refused", PAGES_NO_CELL_MEASURES);
 }
 
 /// The reporter's part inside a part of the host asks to keep no view (`keep_part_view` stops at a part of a part), so it
@@ -372,7 +373,12 @@ codeunit 79916 "NSP Refused Then Later"
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}{LATER}"), "NSP Refused Then Later");
     let names: Vec<&str> = outcomes.iter().map(|(n, _, _)| n.as_str()).collect();
     assert_eq!(names, ["A_Refused", "B_Later"]);
-    assert_refused_by_the_gate("A_Refused", &outcomes[0].1, &outcomes[0].2, UNMEASURED_ON_THE_CELL);
+    assert_refused_by_the_gate(
+        "A_Refused",
+        &outcomes[0].1,
+        &outcomes[0].2,
+        ROUTE_THE_CELL_DOES_NOT_MEASURE,
+    );
     assert!(matches!(outcomes[1].1, Outcome::Pass), "{:?}", outcomes[1].1);
     assert!(outcomes[1].2.contains(&A), "{:?}", outcomes[1].2);
 }
@@ -669,7 +675,7 @@ fn an_action_the_cell_does_not_measure_on_the_route_is_refused() {
         "Host.OpenNew();\n        Host.ShowMsgSaved.Invoke();",
     ] {
         let (outcome, marks) = probe_outcome(true, steps, None);
-        assert_refused_by_the_gate(steps, &outcome, &marks, UNMEASURED_ON_THE_CELL);
+        assert_refused_by_the_gate(steps, &outcome, &marks, ROUTE_THE_CELL_DOES_NOT_MEASURE);
     }
 }
 
@@ -701,7 +707,7 @@ fn the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused() {
         "if Page.RunModal(Page::\"TP NSU Row List\") = Action::LookupOK then;",
         Some(SHOW_ROW_1_AND_READ_THE_PART),
     );
-    assert_refused_by_the_gate("used RunModal", &outcome, &marks, UNMEASURED_ON_THE_CELL);
+    assert_refused_by_the_gate("used RunModal", &outcome, &marks, ROUTE_THE_CELL_DOES_NOT_MEASURE);
 }
 
 /// The probe's Row List cell over an "ALT Universal" whose code is not the fixture's (no manual subscriber): refused.
@@ -712,5 +718,10 @@ fn a_universal_table_without_the_fixtures_code_is_refused() {
         "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();",
         None,
     );
-    assert_refused_by_the_gate("universal without the fixture's code", &outcome, &marks, NO_CELL);
+    assert_refused_by_the_gate(
+        "universal without the fixture's code",
+        &outcome,
+        &marks,
+        PAGES_NO_CELL_MEASURES,
+    );
 }
