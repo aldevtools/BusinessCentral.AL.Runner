@@ -263,6 +263,7 @@ mod close_save_failed;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
+mod code_inserted_literal_relation;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
