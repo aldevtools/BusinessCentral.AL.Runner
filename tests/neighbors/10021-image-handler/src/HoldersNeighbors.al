@@ -26,7 +26,6 @@ codeunit 72994 "NB10021 Holders"
         InStr: InStream;
         Text: Text;
     begin
-        Row.CalcFields(Data);
         Row.Data.CreateInStream(InStr);
         InStr.ReadText(Text);
         exit(Format(Row.Data.Length()) + ':' + Text);

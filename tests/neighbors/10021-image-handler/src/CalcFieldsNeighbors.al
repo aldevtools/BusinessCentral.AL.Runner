@@ -88,7 +88,6 @@ codeunit 72999 "NB10021 Calc Fields"
             Length := TempRow.Data.Length();
             TempRow.Data.CreateInStream(Check);
         end else begin
-            DbRow.CalcFields(Data);
             Length := DbRow.Data.Length();
             DbRow.Data.CreateInStream(Check);
         end;
@@ -201,18 +200,45 @@ codeunit 72999 "NB10021 Calc Fields"
         Expect('Yes|8|7|abcdbcd', Run(3, 4, 3));
     end;
 
-    // Main's result kept (as measured): Modify after the OutStream of a stored row read with Get and CalcFields changes nothing.
+    // Measured (ModifyAfterOutStream_Copy_StoredRowGetCalcFields): Modify after the OutStream of a stored row read with Get and
+    // CalcFields changes nothing.
     [Test]
     procedure StoredRowGetCalcFields_ModifyAfterOutStream_Whole()
     begin
         Expect('Yes|13|12|abcdefabcdef', Run(2, 5, 0));
     end;
 
-    // Refused, as on main (Linux suspect: the measured Blob has a length of 12 and no bytes after the error): Modify of a stored row
-    // read with Get only, then the copy.
+    // Measured (ModifyAfterOutStream_Copy_StoredRowGet): a stored row read with Get only has no bytes after Modify; the whole copy
+    // writes nothing and ends at Position 1.
     [Test]
-    procedure StoredRowGet_ModifyAfterOutStream_Refused()
+    procedure StoredRowGet_ModifyAfterOutStream_Whole()
     begin
-        Expect('', Run(3, 5, 0));
+        Expect('Yes|1|0|', Run(3, 5, 0));
+    end;
+
+    // Measured (ModifyAfterOutStream_Copy_StoredRowGet, count 3): the copy of 3 bytes raises the invalid length error.
+    [Test]
+    procedure StoredRowGet_ModifyAfterOutStream_Count3_Error()
+    begin
+        asserterror Run(3, 5, 3);
+        Expect('An invalid length 3 was specified in stream function. 0 was expected.', GetLastErrorText());
+    end;
+
+    // Refused: the Blob length after that error. BC gives 12 with no bytes, a Linux host effect that the Windows nightly check has
+    // not measured. The test is no Expect: on main it fails with what main saw, on head the runner refuses the shape.
+    [Test]
+    procedure StoredRowGet_ModifyAfterOutStream_Count3_LengthAfterError_Refused()
+    var
+        DbRow: Record "NB10021 Stored";
+        TempRow: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Seed(3, TempRow, DbRow);
+        DbRow.Data.CreateInStream(InStr);
+        DbRow.Data.CreateOutStream(OutStr);
+        DbRow.Modify();
+        asserterror CopyStream(OutStr, InStr, 3);
+        Error('%1|%2', GetLastErrorText(), DbRow.Data.Length());
     end;
 }
