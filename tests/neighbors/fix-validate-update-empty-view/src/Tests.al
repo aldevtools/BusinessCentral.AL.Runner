@@ -250,28 +250,6 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
-    procedure Served_Lookup_Two()
-    var
-        Log: Codeunit "NB EV Log";
-        P: TestPage "NB EV Curr Cells";
-        Trace: Text;
-    begin
-        Seed();
-        Log.Clear();
-
-        P.OpenView();
-        Log.ClearEntries();
-        P.QtyLookup.Lookup();
-        Trace := Log.Dump() + '|' + P.QtyLookup.Value() + '|' + P.NoCtl.Value();
-        Log.ClearEntries();
-        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
-        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
-        P.Close();
-        if Trace <> 'L;A:filter;A:done|2||No|R1002|C:R1002|Yes|R1002' then
-            Error('%1', Trace);
-    end;
-
-    [Test]
     procedure Served_ExtensionDeclaresCurr()
     var
         Log: Codeunit "NB EV Log";
@@ -569,35 +547,32 @@ codeunit 50120 "NB EV Tests"
     end;
 }
 
-// The refusals after a Lookup's held empty page, in their own codeunit: a refused test leaves the session refused for the tests
-// after it in the same codeunit.
-codeunit 50121 "NB EV Refused Tests"
+// The Lookup keeps main's refresh, which refuses: in its own codeunit, since a refused test leaves the session refused for the
+// tests after it in the same codeunit.
+codeunit 50121 "NB EV Lookup Tests"
 {
     Subtype = Test;
 
     [Test]
-    procedure Refused_Lookup_FirstBeforeNext()
+    procedure Main_Lookup_Two()
     var
+        Log: Codeunit "NB EV Log";
         P: TestPage "NB EV Curr Cells";
+        Trace: Text;
     begin
         SeedTwo();
-        P.OpenView();
-        P.QtyLookup.Lookup();
-        P.First();
-        P.Close();
-    end;
+        Log.Clear();
 
-    [Test]
-    procedure Refused_Lookup_SecondNext()
-    var
-        P: TestPage "NB EV Curr Cells";
-    begin
-        SeedTwo();
         P.OpenView();
+        Log.ClearEntries();
         P.QtyLookup.Lookup();
-        P.Next();
-        P.Next();
+        Trace := Log.Dump() + '|' + P.QtyLookup.Value() + '|' + P.NoCtl.Value();
+        Log.ClearEntries();
+        Trace += '|' + Format(P.Next()) + '|' + P.NoCtl.Value() + '|' + Log.Dump();
+        Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
         P.Close();
+        if Trace <> 'L;A:filter;A:done|2||No|R1002|C:R1002|Yes|R1002' then
+            Error('%1', Trace);
     end;
 
     local procedure SeedTwo()

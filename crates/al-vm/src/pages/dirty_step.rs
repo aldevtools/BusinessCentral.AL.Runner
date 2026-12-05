@@ -361,9 +361,6 @@ impl Session {
             self.mark_closed(st);
             return Ok(Value::Null);
         }
-        if let Some(v) = self.next_after_empty_view_lookup(st, name)? {
-            return Ok(v);
-        }
         let card_next = name == PageMethod::Next && self.is_card(st) && st.borrow().host.is_none() && st.borrow().dirty;
         if !card_next {
             let r = self.test_page_op(method, st, args);

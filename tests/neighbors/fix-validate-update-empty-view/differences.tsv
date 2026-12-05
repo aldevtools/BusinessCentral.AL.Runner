@@ -7,6 +7,3 @@ NB EV Tests::Unread_ViewOfThree	ASSUMED empty-view-header-validate-update (corpu
 NB EV Tests::Served_ViewOfTwentyFive	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
 NB EV Tests::Served_StoredRowsSameFilter	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
 NB EV Tests::Served_ExtensionDeclaresCurr	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
-NB EV Tests::Served_Lookup_Two	ASSUMED empty-view-header-validate-update (corpus PR 1962, 1972)
-NB EV Refused Tests::Refused_Lookup_FirstBeforeNext	REFUSED a call of the test after a Lookup's CurrPage.Update(false) on a list that shows no row
-NB EV Refused Tests::Refused_Lookup_SecondNext	REFUSED a call of the test after a Lookup's CurrPage.Update(false) on a list that shows no row

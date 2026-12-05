@@ -6,26 +6,6 @@
 
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads, capital_word, open_page_filters_then_find, own_table_code};
 use super::*;
-use al_builtins::page_op::PageMethod;
-
-/// What the page lets through after a Lookup's OnValidate left it showing no row (`update_on_empty_list_view`): reads, one
-/// Next (`next_after_empty_view_lookup`) and Close.
-const LOOKUP_HELD: PinnedEnd = PinnedEnd {
-    reason: "a call of the test after a Lookup's CurrPage.Update(false) on a list that shows no row, other than a read, one \
-             Next, then First, and Close (not measured)",
-    reads: Reads::Any,
-    caption: false,
-    part_reads: false,
-    one_action: false,
-    first_ends: false,
-    part_visible: false,
-    part_moves: false,
-    no_writes: false,
-    next: NextEnd::Once,
-    close: true,
-    ok: false,
-    walk: false,
-};
 
 /// Where the `CurrPage.Update` that `update_on_empty_list_view` answers was called from.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,8 +55,8 @@ impl Session {
     /// action after it selects that row, and First() finds it). After that fill the test may read values, invoke one action,
     /// move with First (which ends the limit) and close the page, as those two tests do (`PinnedEnd`).
     ///
-    /// The same move from the OnValidate of a control the test's SetValue or Lookup ran (`EmptyViewMove::ControlValidate`) is
-    /// served only where `control_validate_measured` holds; after a Lookup the page is not filled (`LOOKUP_HELD`).
+    /// The same move from the OnValidate of a control the test's SetValue ran (`EmptyViewMove::ControlValidate`) is served
+    /// only where `control_validate_measured` holds.
     pub(super) fn update_on_empty_list_view(&mut self, st: &St, from: EmptyViewMove) -> Result<bool, Signal> {
         {
             let s = st.borrow();
@@ -125,12 +105,6 @@ impl Session {
         }
         if matches!(from, EmptyViewMove::ControlValidate(_)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewHeaderValidateUpdate);
-            // A TestPage Lookup wrote the control: the page is not filled, it shows no row and runs no OnAfterGetCurrRecord
-            // (open corpus PR 1972, QvEmptyViewCells.al QV_View_G0_Curr_Lookup_Two `update` L;A:filter;A:done, `current` '').
-            if st.borrow().lookup_setting_value {
-                st.borrow_mut().pinned_end = Some(LOOKUP_HELD);
-                return Ok(true);
-            }
         }
         self.page_first_row(st)?;
         if mode == PageMode::Edit {
@@ -152,26 +126,6 @@ impl Session {
             });
         }
         Ok(true)
-    }
-
-    /// The one Next after a Lookup left the page showing no row (`LOOKUP_HELD`): it answers No and the page lands on the first
-    /// row of the view, which runs OnAfterGetCurrRecord; then First ends the limit (open corpus PR 1972, QvEmptyViewCells.al
-    /// QV_View_G0_Curr_Lookup_Two `next` No|R1002|C:R1002, `first` Yes|R1002). `None`: not that Next.
-    pub(super) fn next_after_empty_view_lookup(&mut self, st: &St, name: PageMethod) -> Result<Option<Value>, Signal> {
-        let taken = PinnedEnd {
-            next: NextEnd::Taken,
-            ..LOOKUP_HELD
-        };
-        if !(name == PageMethod::Next && st.borrow().pinned_end == Some(taken)) {
-            return Ok(None);
-        }
-        self.page_first_row(st)?;
-        st.borrow_mut().pinned_end = Some(PinnedEnd {
-            first_ends: true,
-            next: NextEnd::Refused,
-            ..LOOKUP_HELD
-        });
-        Ok(Some(Value::Boolean(false)))
     }
 
     /// The refresh after the OnValidate of control `idx` that the test's SetValue ran (`control_set_value_now`): the fill of a
@@ -196,9 +150,10 @@ impl Session {
     /// The move from a control's OnValidate that `update_on_empty_list_view` serves, every fact by equality with the cells of
     /// open corpus pull request 1962 (pages/list-order/AiListOrderTests.al QV_View_G0_Curr_Four, _Two, _One, QV_View_G0_Curr_Save_Two,
     /// QV_View_G2_Curr_Two; page 76873 in QvUpdateEmptyValidate.al) and 1972 (pages/list-order/QvEmptyViewCells.al
-    /// QV_View_G0_Curr_Many, _Stored_Two, _Lookup_Two; page 87341), assumption `empty-view-header-validate-update`:
-    /// - a page of PageType List over a database table, opened for view (`empty_list_view` holds before the SetValue or
-    ///   Lookup: no part, no host, no row shown);
+    /// QV_View_G0_Curr_Many, _Stored_Two; page 87341), assumption `empty-view-header-validate-update`:
+    /// - a page of PageType List over a database table, opened for view (`empty_list_view` holds before the SetValue: no
+    ///   part, no host, no row shown);
+    /// - the test's SetValue wrote the control, not a Lookup (`lookup_setting_value`);
     /// - the control is the page's own (no page extension declares it or adds a trigger to it), bound to a page variable
     ///   (`Binding::Var`), and its OnValidate called `CurrPage.Update(false)`;
     /// - of the row triggers (`ROW_TRIGGERS`) the page and its page extensions declare exactly OnAfterGetCurrRecord;
@@ -206,7 +161,8 @@ impl Session {
     /// - the view has at least one row (1, 2, 4 and 25 measured; the rule is the same for each).
     ///
     /// OpenEdit (the new line), OnAfterGetRecord alone and the other trigger sets fail the first Verify of their cells in the
-    /// corpus CI and are not served: the refresh runs as before.
+    /// corpus CI and are not served: the refresh runs as before. A Lookup keeps the refresh as before too: BC holds the page
+    /// empty after it (open corpus PR 1972 QV_View_G0_Curr_Lookup_Two, 2 rows), a result not measured for other view sizes.
     fn control_validate_measured(&self, st: &St, idx: usize, n: i32) -> bool {
         const ROW_TRIGGERS: [&str; 5] = [
             "onaftergetrecord",
@@ -219,9 +175,13 @@ impl Session {
             .into_iter()
             .filter(|t| self.declares_or_ext_declares(st, t))
             .collect();
-        let (view, update_false) = {
+        let (view, update_false, set_value) = {
             let s = st.borrow();
-            (s.mode == PageMode::View, s.refresh.update_false())
+            (
+                s.mode == PageMode::View,
+                s.refresh.update_false(),
+                !s.lookup_setting_value,
+            )
         };
         let (list, var_control) = {
             let engine = self.engine();
@@ -236,7 +196,13 @@ impl Session {
         let one_group =
             matches!(r.filters.first().map(|f| f.group), Some(g @ (0 | 2)) if r.filters.iter().all(|f| f.group == g));
         let rec_ok = !r.temporary && r.marks.is_empty() && !r.marked_only && one_group;
-        view && update_false && list && var_control && declared == ["onaftergetcurrrecord"] && rec_ok && n >= 1
+        view && update_false
+            && set_value
+            && list
+            && var_control
+            && declared == ["onaftergetcurrrecord"]
+            && rec_ok
+            && n >= 1
     }
 
     /// The Worksheet of SelectionFilterNoRow.al:372 (page 67996) opened for edit by the test page and showing no row, every
