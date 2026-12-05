@@ -1,5 +1,5 @@
 //! What the test client keeps per row of a list, found by the row's primary key (`PageState::agr_rows`, `row_vars`,
-//! `row_prop_vars`, `row_exprs`, `fn_rows`). Entry point: `RowKeyed`.
+//! `row_prop_vars`, `row_exprs`, `fn_rows`, `tree_levels`). Entry point: `RowKeyed`.
 //!
 //! Two keys name one row when their values compare equal one by one (`same_key`, `ops::compare`). A list notes one entry per
 //! row it reads, so a search that compared a key with every entry made a read of n rows cost n² comparisons: the step up of
