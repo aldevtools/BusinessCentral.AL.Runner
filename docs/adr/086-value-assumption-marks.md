@@ -19,7 +19,7 @@ Three granularities have been tried or approved for that carrier:
    own rows in a table where Microsoft's installers wrote other rows after an AllObj read (table granularity). 16 insert
    or copy a company. System Application's Company insert subscriber then Gets the per-database "Upgrade Tags" rows,
    which install code wrote after its AllObj read. Those rows hold constants: tag names from code.
-3. **Row marks** (owner, 2026-12-04, option 1; plan `handoffs/c3-row-marks-plan.md`). A row written after the hit
+3. **Row marks** (owner, 2026-12-04, option 1; plan `docs/parked/c3/c3-row-marks-plan.md`). A row written after the hit
    carries the id. A read that returns, counts or meets that row adds it. Predicted: 49 of the 57 stay flagged. Seven of
    the table-granularity 10 drop. The 16 stay, because the subscriber's Get returns a marked row. One REAL row is lost: a
    Get that finds no row carries nothing (60293 `RetenPolAllowedTables_IsAllowedTable_UnregisteredTable_IsFalse`).
@@ -117,7 +117,8 @@ read it as they read the hit bits today.
 5. Convert `assume` sites that hand a value to AL code, one area at a time, each with its flag diff. Sites not converted
    keep thread marks (the upper bound).
 6. The flag ratchet takes the new id sets through the one-time rename map rule (owner, 2026-12-03): a pass may only lose
-   ids, never gain one.
+   ids, never gain one. Step 3 is the one exception (owner, 2026-12-05, one-time, like ADR-083): its measured clean ->
+   flagged lists are accepted within 5% of the expectation per BC version, with no lost pass.
 
 ### Step 3 built as the middle path (owner, 2026-12-04, through the supervisor)
 
@@ -135,15 +136,26 @@ The owner chose the middle path: step 3 with a coarse step 4.
 - Values carry their marks up to the sink (al-vm `exec/reach.rs`; the diagnostic became the mechanism and is gone). A
   test is flagged with a value's marks only where the value decides a conditional jump anywhere (no exception for setup
   or library code), is an operand of `TestField` or `FieldError` or of an instruction that raises, or is written where
-  the module does not follow it (a base or extension global). A value that is only read flags nothing.
+  the module does not follow it (a base or extension global). An operand that decides whether an instruction raises
+  flags also when it did not raise: a divisor, a text fitted to a Text or Code length (a conversion, a record field
+  store, `Validate`, `FieldRef.Value`), the operands of a statement-form `Get`, `Find*`, `Insert`, `Modify`, `Delete`,
+  `Rename`, `Evaluate`, `Run`, `SelectToken` or `ReadFrom`. A value that is only read flags nothing.
+- A user call hands each argument's marks to the parameter at its position; an event raise hands each subscriber the
+  publisher arguments its parameters match by name, and what the subscribers give back joins the raise. An array
+  index's marks join the element's, an interface call's result carries its receiver's, and a global keeps its marks as
+  long as its instance lives, also into the next test. A panic that unwinds past a routine ends it.
 - Implicit flow is coarse: a routine that starts inside a marked instruction other than a user call (a trigger, a
   subscriber, a handler) runs with those marks on every value it reads, so any jump in it flags. A row written under
   marked operands stores them (row marks), so a later read is a use again.
 - Uses outside every routine, in install code and in value scopes, and the marks the codeunit's OnRun left, flag as in
   stage 1. Absence marks and OnRun scoping are a later slice.
-- A Blob buffer carries the marks of its content (owner, 2026-12-05): a builtin or .NET call that takes a Blob, or a
-  stream over one, reads the buffer's marks as an operand and writes its own into the buffer. An OutStream write, an
-  InStream read, `CopyStream`, a Blob assignment, a stored row and a TempBlob-style holder are one transfer.
+- A buffer that several variables share carries the marks of its content (owner, 2026-12-05 for the Blob; review
+  round 1 for the rest): a Blob and its streams, a record buffer that `Record`, `RecordRef`, `FieldRef` and `KeyRef`
+  share, a List, a Dictionary, an array, a Json value, a .NET object. One resolver (`exec/reach/cells.rs` `cell_of`)
+  maps a value to its buffer. A builtin or .NET call that takes the buffer reads its marks as an operand and writes its
+  own into it; a write to a part of a variable joins it. An OutStream write, an InStream read, `CopyStream`, a Blob
+  assignment, a stored row and a TempBlob-style holder are one transfer. `RecordRef.GetTable` copies the record
+  (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60), so it shares no buffer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
 - Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turn from clean to flagged on BC 27 / 28 / 29, none
   lost, against 1239 / 1236 / 1385 from the columns above. The rest: read-only tests that still reach a real sink

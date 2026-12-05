@@ -159,7 +159,7 @@ No counted use:
 
 ## Data
 
-`~/.cache/claude-tmp/claude-1000/s/698928507341/scratchpad/c3s2/`: `on-{27,28,29}.log` (C3REACH lines), `groups.tsv`
+Kept outside git (a session scratch folder): `on-{27,28,29}.log` (C3REACH lines), `groups.tsv`
 (group per c2f and named test), `count.py`, `same.py`, `off-29*.xml`, `on-*.xml`. Second count (final binary): `on3-{27,28,29}.log`,
 `groups2.tsv` (group, first-count group, counts, marks, the two scoped mark lists), `count2.py`, `on3-*.xml`, `off2-29*.xml`
 (the binary before a no-op argument refactor, same junit), the binary `bin2`.

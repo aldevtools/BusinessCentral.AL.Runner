@@ -18,7 +18,7 @@ Main: `.worktrees/flagdiff-main` ed6eb36ca8 (= origin/main; the branch merged it
 - Under the flag ratchet all 3.6-3.8k count as lost passes.
 
 ## Id lists
-`~/.cache/claude-tmp/claude-1000/s/698928507341/scratchpad/c3s1-measure/`: `diff-{27,28,29}.txt` (clean-to-flagged,
+Kept outside git (a session scratch folder): `diff-{27,28,29}.txt` (clean-to-flagged,
 flagged-gain-ids, flagged-to-clean, lost-pass, new-pass, and the 31+16 status), `c2f-{v}.ids` (ids only).
 
 ## The 31 + 16 lists

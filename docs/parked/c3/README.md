@@ -5,7 +5,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 
 ## Why row marks failed
 - Flag diff head vs main 9b89116af4: clean->flagged BC27 24713, BC28 24727, BC29 24744 (plan predicted 49).
-  0 pass->not-pass. Under the flag ratchet all ~24.7k are lost passes. Lists (out of git, ~/.cache/al-runtime/c3-parked/docs/parked/c3/): c3-flagdiff/diff-{27,28,29}.txt.
+  0 pass->not-pass. Under the flag ratchet all ~24.7k are lost passes. Lists kept outside git: c3-flagdiff/diff-{27,28,29}.txt.
 - Ids gained: allobjwithcaption-tabledata-columns + install-platform-tables-as-session (almost all).
 
 ## Login proof (step 1, proved)
@@ -33,7 +33,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 
 ## Binaries (moved out of git, 2026-12-04)
 The two flag-diff binaries `c3-flagdiff/head-bin` and `c3-flagdiff/main-bin` (52 MB each) are not in this branch.
-They are kept outside git at `~/Documents/Repos/SMC/al-runtime-artifacts/c3/` (sha256 head-bin 32d766bb…23ff, main-bin 37b121c1…85f).
+They are kept outside git (sha256 head-bin 32d766bb…23ff, main-bin 37b121c1…85f).
 
 ## Stage 1 (ADR-086 accepted, staged)
 Stage 1 result: `stage1-report.md` (clean->flagged 3587/3583/3780 on BC 27/28/29, 0 lost). Waiting for the owner on step 2.

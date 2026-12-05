@@ -40,7 +40,7 @@ The plan predicted 49 (30 real + 19 not). Almost every clean pass now carries
 `allobjwithcaption-tabledata-columns,install-platform-tables-as-session`. Likely cause: the test session's login
 (`runtime/run.rs`, `clear_hits` at :383, then `test_session_company_open`, `take_hit_bits` at :436) reads rows that
 Microsoft's install code wrote after its AllObj read; those login hits become the test's marks. The neighbor app did
-not show it (probably no raised login there). Lists: scratchpad `c3-flagdiff/diff-{27,28,29}.txt`.
+not show it (probably no raised login there). Lists kept outside git: `c3-flagdiff/diff-{27,28,29}.txt`.
 
 `--baseline-diff` 27/28/29 (finish-pr): ok. Cost (BC 29, load 20-31, two runs each): wall main 22.8/21.9 s, head
 23.9/34.9 s; peak RSS main 6.97/6.94 GB, head 6.88/6.74 GB.
@@ -73,8 +73,7 @@ Tags rows install code wrote after its AllObj read. The rows hold constants. Row
 
 1. Fact table: the new condition is "a read returns, counts or meets a row whose `assumed` set is not empty"; facts read:
    the row's set (by equality to the interned set). Neighbor rows: before/after the hit, filtered out, absence.
-2. Neighbor diff 27/28/29: 21 of 22 tests differ, 0 without an entry (finish log
-   `~/.cache/al-runtime/finish/fix-bump-install-user-login/10-neighbor-diff.log`). Tables to paste.
+2. Neighbor diff 27/28/29: 21 of 22 tests differ, 0 without an entry (finish-pr neighbor-diff log). Tables to paste.
 3. Other sites: every `Stored::marked/modified/new`, `Table::of_rows*` caller, `replace_all`, the 4 `stored_rows_read`
    sites, `committed_get` (no add, reads a row already read), export/freeze (no add). Login reads: NOT covered by the
    design (see Numbers).
