@@ -353,14 +353,16 @@ fn issue_10040_shape_neighbors_keep_main() {
     }
 }
 
-/// The Value control's Editable a Boolean variable OnOpenPage sets false, on LT NH8 (LT XE0), with BC's answer (BC 29.1, 3
-/// runs of 3: the first cell of LT NH8, the SetValue accepted). Main runs the page and refuses the call on the Value control
-/// whose Editable is false; the head refuses the page before it runs (`boolean_variable`), with main's text for the
-/// landing's refresh (differences.tsv).
+/// The Value control's Editable a Boolean variable with another assignment than the one `:= true` at the top level of
+/// OnOpenPage, on LT NH8: set false there (LT XE0), set true there and then false again inside an if (LT XK0), with BC's
+/// answer (BC 29.1, 3 runs of 3: the first cell of LT NH8, the SetValue accepted). Main runs the page and refuses the call
+/// on the Value control whose Editable is false; the head refuses the page before it runs (`boolean_variable`), with
+/// main's text for the landing's refresh (differences.tsv).
 #[test]
 fn issue_10040_editable_variable_set_false_is_refused_at_the_landing() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
     refused(&source, "LT XE0 Tests", 1, MAIN_REFUSAL);
+    refused(&source, "LT XK0 Tests", 1, MAIN_REFUSAL);
 }
 
 /// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).

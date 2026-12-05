@@ -667,11 +667,11 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
     true
 }
 
-/// Whether property value `v` of a control of object `object` is `exit` of a Boolean variable of the page
-/// (`page_variable_of`) whose last assignment at the top level of OnOpenPage assigns true, as the Value control's
-/// `Editable = ValueEditable` (1901 :1095 and :1170, 1923 :13264). Assignments inside other statements or other routines
-/// are not looked at. The variable set false there is the neighbor
-/// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay.
+/// Whether property value `v` of a control of object `object` is `exit` of a Boolean page variable (`page_variable_of`)
+/// whose only assignment is `:= true` at the top level of OnOpenPage, as the Value control's `Editable = ValueEditable`
+/// (1901 :1095 and :1170, 1923 :13264). The variable set false there is the neighbor
+/// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay, set true and then false again inside an if the
+/// neighbor NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused.
 fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
@@ -679,21 +679,67 @@ fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> b
     let Some(g) = Session::page_variable_of(engine, object, v) else {
         return false;
     };
-    let opened_true = o.page.as_ref().is_some_and(|page| {
+    let open: Vec<usize> = o.page.as_ref().map_or_else(Vec::new, |page| {
         page.triggers
             .iter()
             .filter(|(n, _)| n == "onopenpage")
-            .filter_map(|&(_, r)| o.routines.get(r))
-            .any(|r| {
-                r.body.stmts().iter().rev().find_map(|s| match s {
-                    ir::Stmt::Assign(ir::Place::Global(x), e) if *x == g => {
-                        Some(matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
-                    }
-                    _ => None,
-                }) == Some(true)
-            })
+            .map(|&(_, r)| r)
+            .collect()
     });
-    matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && opened_true
+    let set_true = |s: &ir::Stmt| {
+        matches!(s, ir::Stmt::Assign(ir::Place::Global(x), e)
+            if *x == g && matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
+    };
+    let opened_true: usize = open
+        .iter()
+        .filter_map(|&r| o.routines.get(r))
+        .map(|r| r.body.stmts().iter().filter(|s| set_true(s)).count())
+        .sum();
+    let writes: usize = o.routines.iter().map(|r| global_writes(r.body.stmts(), g)).sum();
+    matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && opened_true == 1 && writes == 1
+}
+
+/// The number of places in `body`, nested statements included, that write global `g`: an assignment, the variable of a
+/// for or foreach loop, a `var` argument.
+fn global_writes(body: &[ir::Stmt], g: usize) -> usize {
+    let target = |p: &ir::Place| *p == ir::Place::Global(g);
+    let mut n = statement_writes(body, &target);
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        let (receiver, args): (Option<&ir::Arg>, &[ir::Arg]) = match e {
+            ir::Expr::Builtin { receiver, args, .. } => (receiver.as_deref(), args),
+            ir::Expr::Call { args, .. } | ir::Expr::InterfaceCall { args, .. } | ir::Expr::DotNet { args, .. } => {
+                (None, args)
+            }
+            _ => (None, &[]),
+        };
+        n += receiver
+            .into_iter()
+            .chain(args)
+            .filter(|a| matches!(a, ir::Arg::Ref(p) if target(p)))
+            .count();
+    });
+    n
+}
+
+/// The assignments and loop variables of `body`, nested statements included, whose place is a `target`.
+fn statement_writes(body: &[ir::Stmt], target: &dyn Fn(&ir::Place) -> bool) -> usize {
+    body.iter()
+        .map(|s| match s {
+            ir::Stmt::Assign(p, _) => usize::from(target(p)),
+            ir::Stmt::For { var, body, .. } | ir::Stmt::Foreach { var, body, .. } => {
+                usize::from(target(var)) + statement_writes(body, target)
+            }
+            ir::Stmt::If(_, a, b) => statement_writes(a, target) + statement_writes(b, target),
+            ir::Stmt::While(_, b) | ir::Stmt::Repeat(b, _) | ir::Stmt::AssertError(b) => statement_writes(b, target),
+            ir::Stmt::Case {
+                branches, otherwise, ..
+            } => {
+                branches.iter().map(|(_, b)| statement_writes(b, target)).sum::<usize>()
+                    + statement_writes(otherwise, target)
+            }
+            _ => 0,
+        })
+        .sum()
 }
 
 /// Whether property value `v` of a control of object `object` is `exit` of `Rec.Mark <> 'Never'`, the Value control's

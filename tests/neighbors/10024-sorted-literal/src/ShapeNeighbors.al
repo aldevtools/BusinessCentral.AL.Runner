@@ -1,10 +1,11 @@
 // Shapes beside the literal pair on the sorted later-relation pages (LT NT9, and LT NH8 with the page properties) that no
-// cell of corpus pull requests 1901, 1909, 1915, 1923 or 1964 to 1968 measures. The head refuses each page
-// (`sorted_literal_relation_served`) with main's refusal of the landing's refresh. Main refuses it the same way, with two
+// cell of corpus pull requests 1901, 1909, 1915, 1923 or 1964 to 1968 measures. The head refuses each page but LT XC0's
+// (`sorted_literal_relation_served`) with main's refusal of the landing's refresh. Main refuses it the same way, with these
 // exceptions: main serves the part without ApplicationArea (LT XC0), and the head serves it as main does; main runs the
-// page with the Editable variable set false (LT XE0) and refuses only the later call on the Value control. Each test is the
-// first cell of LT NT9 or LT NH8 (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, corpus pull request 1901) over its
-// fixtures, with the readings BC 29.1 gives, 3 runs of 3.
+// page with the Editable variable set false (LT XE0), or set true and then false again (LT XK0), and refuses only the later
+// call on the Value control. Each test is the first cell of LT NT9 or LT NH8
+// (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, corpus pull request 1901) over its fixtures, with the readings
+// BC 29.1 gives, 3 runs of 3.
 
 // The later-relation page of 1901 (LT NT9), with its relation, with two changes 1964 measures each alone on it: a Caption
 // on the Mark control (:6825) and StyleExpr = Kind on the Name control (:6095). No cell measures two changes on one page
@@ -3987,6 +3988,290 @@ codeunit 87556 "LT XF0 Tests"
 
     [ModalPageHandler]
     procedure LinesHandler(var Lines: TestPage "LT XF0 Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Checked.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    local procedure Initialize()
+    var
+        Line: Record "LT NH8 Line";
+        Detail: Record "LT NH8 Detail";
+        Stamp: Record "LT NH8 Stamp";
+        Choice: Record "LT NH8 Choice";
+    begin
+        Line.DeleteAll();
+        Detail.DeleteAll();
+        Stamp.DeleteAll();
+        Choice.DeleteAll();
+        Commit();
+        Shown := '';
+        TypedValue := 'V';
+    end;
+
+    local procedure Rows() Result: Text
+    var
+        Line: Record "LT NH8 Line";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if Line.FindSet() then
+            repeat
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + '/' + Line.Checked + ';';
+            until Line.Next() = 0;
+    end;
+
+    local procedure Details() Result: Text
+    var
+        Detail: Record "LT NH8 Detail";
+    begin
+        if Detail.FindSet() then
+            repeat
+                Result += Detail.Text + ';';
+            until Detail.Next() = 0;
+    end;
+
+    local procedure Stamps() Result: Text
+    var
+        Stamp: Record "LT NH8 Stamp";
+    begin
+        if Stamp.FindSet() then
+            repeat
+                Result += Stamp.Text + ';';
+            until Stamp.Next() = 0;
+    end;
+
+    // Inserts the choice Value for group G1 and the line the next new line becomes plus Offset, active or not: the line's
+    // AutoIncrement number is read from a row inserted and deleted in another group first.
+    local procedure AddChoice(Offset: Integer; Active: Boolean; Value: Text[30])
+    var
+        Line: Record "LT NH8 Line";
+        Choice: Record "LT NH8 Choice";
+    begin
+        Line."Group Code" := 'G0';
+        Line.Insert();
+        Choice."Group Code" := 'G1';
+        Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
+        Choice.Value := Value;
+        Choice.Active := Active;
+        Choice.Insert();
+        Line.Delete();
+        Commit();
+    end;
+
+    // Whether the choice row's line is the line the page saved: same or other.
+    local procedure ChoiceLine(): Text
+    var
+        Line: Record "LT NH8 Line";
+        Choice: Record "LT NH8 Choice";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if not (Line.FindFirst() and Choice.FindFirst()) then
+            exit('none');
+        if Choice."Line Entry No." = Line."Entry No." then
+            exit('same');
+        exit('other');
+    end;
+
+    local procedure Check(What: Text; Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}
+
+// The sorted later-relation page with the page properties of 1901 (LT NH8), with its relation, with the Value control's
+// Editable variable set true at the top level of OnOpenPage and then set false again inside an if, as the filtered group
+// is empty when the page opens. The cells measure the variable with one assignment only, true at the top level of
+// OnOpenPage (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al:1170, corpus pull request 1901, merged at b1b2cfab,
+// not pinned yet). BC shows and saves the row as it does with the variable set false (LT XE0), 3 runs of 3. Main runs the
+// page and refuses the later call on the Value control, whose Editable is false; the head refuses the page earlier
+// (`boolean_variable`), with main's refusal of the landing's refresh.
+page 87557 "LT XK0 Lines"
+{
+    PageType = List;
+    SourceTable = "LT NH8 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    Caption = 'Lines';
+    Editable = true;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+                    Editable = ValueEditable;
+                    Lookup = false;
+                    ToolTip = 'Specifies the value.';
+                    TableRelation = "LT NH8 Choice".Value where("Group Code" = field("Group Code"), "Line Entry No." = field("Entry No."), Active = const(true));
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NH8 Stamper";
+                        Applier: Codeunit "LT NH8 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Checked; Rec.Checked) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NH8 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NH8 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NH8 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+        ValueEditable := true;
+        if Rec.IsEmpty() then
+            ValueEditable := false;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NH8 Line")
+    var
+        Other: Record "LT NH8 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        ValueEditable: Boolean;
+        Kind: Text;
+}
+
+codeunit 87558 "LT XK0 Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NH8 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT XK0 Lines", Line);
+    end;
+}
+
+codeunit 87559 "LT XK0 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Shown: Text;
+        TypedValue: Text;
+
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_SortedLiteralRelationValueEditableBooleanSetTrueThenFalse_Refused()
+    var
+        Opener: Codeunit "LT XK0 Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [ModalPageHandler]
+    procedure LinesHandler(var Lines: TestPage "LT XK0 Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
