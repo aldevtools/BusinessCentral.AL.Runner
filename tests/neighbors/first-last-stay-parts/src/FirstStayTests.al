@@ -249,41 +249,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenEdit();
         Host.Last();
         Log.Take();
-        Host.Last();
-    end;
-
-    [Test]
-    procedure ShutWorksheet_LastStays()
-    var
-        Host: TestPage "NB FS Shut Worksheet";
-    begin
-        Data.Seed();
-        Host.OpenView();
         Host.Last();
-        Log.Take();
-        Host.Last();
-    end;
-
-    [Test]
-    procedure ReadOnlyWorksheet_FirstStays()
-    var
-        Host: TestPage "NB FS ReadOnly Worksheet";
-    begin
-        Data.Seed();
-        Host.OpenView();
-        Log.Take();
-        Host.First();
-    end;
-
-    [Test]
-    procedure LockedCard_FirstStays()
-    var
-        Host: TestPage "NB FS Locked Card";
-    begin
-        Data.Seed();
-        Host.OpenView();
-        Log.Take();
-        Host.First();
     end;
 
     [Test]
@@ -294,7 +260,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -305,7 +271,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -316,7 +282,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -328,7 +294,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenView();
         Host.Lines.Filter.SetFilter("Entry No.", '12');
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -340,7 +306,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenEdit();
         Host.ParentCode.SetValue('C11');
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -354,7 +320,7 @@ codeunit 62553 "NB FS Tests"
         Host.Next();
         Host.ParentNo.SetValue(1);
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -366,7 +332,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenView();
         Log.Arm();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -378,7 +344,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenView();
         Log.Arm();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -390,7 +356,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenEdit();
         Host.Last();
         Log.Take();
-        Host.Last();
+        Host.Last();
     end;
 
     [Test]
@@ -402,7 +368,7 @@ codeunit 62553 "NB FS Tests"
         Host.Trap();
         Page.Run(Page::"NB FS List");
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -419,7 +385,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenEdit();
         Host.New();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -430,7 +396,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -442,7 +408,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenEdit();
         Host.Lines.ChildCode.SetValue('X');
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -462,6 +428,22 @@ codeunit 62553 "NB FS Tests"
     end;
 
     [Test]
+    procedure Card_PartNewLineFirst()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_Card_PartNewFirst `first log` H.AGR1;H.AGCR1;, `first linked` 0.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
     procedure Provider_FirstStays()
     var
         Host: TestPage "NB FS Provider List";
@@ -469,7 +451,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     [Test]
@@ -480,7 +462,7 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenView();
         Log.Take();
-        Host.First();
+        Host.First();
     end;
 
     // Refused: a stay the probe measures with a result not built here (a Last on a Card or Worksheet host, a First after a
@@ -646,6 +628,67 @@ codeunit 62553 "NB FS Tests"
             Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
     end;
 
+    [Test]
+    procedure CardPart_NewLineFirst()
+    var
+        Host: TestPage "NB FS Card Part List";
+    begin
+        // Not measured (FirstStayParts.al measures one New on a linked ListPart without OnNewRecord): the part stands on
+        // its new line, which main's re-read would leave.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
+    procedure NewRecordPart_NewLineFirst()
+    var
+        Host: TestPage "NB FS New Lines List";
+    begin
+        // Not measured (FirstStayParts.al measures one New on a linked ListPart without OnNewRecord): the part stands on
+        // its new line, which main's re-read would leave.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
+    procedure FreePart_NewLineFirst()
+    var
+        Host: TestPage "NB FS Free Lines List";
+    begin
+        // Not measured (FirstStayParts.al measures one New on a linked ListPart without OnNewRecord): the part stands on
+        // its new line, which main's re-read would leave.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
+    procedure PartNextNew_FirstStays()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured (FirstStayParts.al measures one New on a linked ListPart without OnNewRecord): the part stands on
+        // its new line, which main's re-read would leave.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
     [ModalPageHandler]
     procedure PickSecondParent(var Lookup: TestPage "NB FS Parent Lookup")
     begin
@@ -713,5 +756,92 @@ codeunit 62554 "NB FS Report Tests"
         Log.Take();
         Host.Lines.First();
         Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_ShutWorksheet_LastStays()
+    var
+        Host: TestPage "NB FS Shut Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_ReadOnlyWorksheet_FirstStays()
+    var
+        Host: TestPage "NB FS ReadOnly Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_LockedCard_FirstStays()
+    var
+        Host: TestPage "NB FS Locked Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_CodelessCard_SingleRowLast()
+    var
+        Host: TestPage "NB FS Plain Card";
+    begin
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Log.Take();
+        Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_CodelessCard_SingleRowEditLast()
+    var
+        Host: TestPage "NB FS Plain Card";
+    begin
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenEdit();
+        Log.Take();
+        Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_DefaultCard_SingleRowLast()
+    var
+        Host: TestPage "NB FS Default Card";
+    begin
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Log.Take();
+        Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_EmptyPartNewFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Data.EmptyFirstParent();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Log.Take();
+        Host.First();
+        Error('log: %1 linked: %2', Log.Take(), Host.Lines.ChildNo.Value);
     end;
 }

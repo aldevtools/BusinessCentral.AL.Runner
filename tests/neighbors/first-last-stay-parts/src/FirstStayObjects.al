@@ -111,6 +111,25 @@ codeunit 62555 "NB FS Data"
             end;
         end;
     end;
+
+    procedure KeepFirstParent()
+    var
+        Parent: Record "NB FS Parent";
+        Child: Record "NB FS Child";
+    begin
+        Parent.SetFilter("Entry No.", '>1');
+        Parent.DeleteAll();
+        Child.SetFilter("Parent Entry No.", '>1');
+        Child.DeleteAll();
+    end;
+
+    procedure EmptyFirstParent()
+    var
+        Child: Record "NB FS Child";
+    begin
+        Child.SetRange("Parent Entry No.", 1);
+        Child.DeleteAll();
+    end;
 }
 
 page 62543 "NB FS Info"
@@ -1109,7 +1128,7 @@ page 62581 "NB FS ReadOnly Worksheet"
     }
 }
 
-// A host without a PageType, a Card page.
+// A host without a PageType, over a part that runs code (FirstStayParts.al cells 58-63 measure such a host).
 page 62577 "NB FS Default Card"
 {
     SourceTable = "NB FS Parent";
@@ -1140,4 +1159,132 @@ page 62577 "NB FS Default Card"
     begin
         Log.Add('H.AGCR' + Format(Rec."Entry No."));
     end;
+}
+
+// A CardPart over the children, linked by a field, that logs its triggers.
+page 62584 "NB FS Line Card Part"
+{
+    PageType = CardPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+}
+
+// A List host over that CardPart.
+page 62585 "NB FS Card Part List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Line Card Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A ListPart over the children that runs OnNewRecord.
+page 62586 "NB FS New Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('L.New');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+}
+
+// A List host over that ListPart, linked by a field.
+page 62587 "NB FS New Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS New Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A List host over a ListPart that runs code and has no link.
+page 62588 "NB FS Free Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines") { ApplicationArea = All; }
+        }
+    }
 }
