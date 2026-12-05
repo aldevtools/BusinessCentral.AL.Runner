@@ -2040,7 +2040,7 @@ impl Session {
                         self.replace_record_fields(
                             &dst,
                             &mut d,
-                            fields.into(),
+                            (fields.into(), src),
                             crate::records::WholeWriter::Assignment,
                         );
                         d.row_origin = row_origin;
@@ -2053,8 +2053,6 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
-                        drop(d);
-                        crate::exec::reach::content_replaced(&dst, Some(&v));
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);

@@ -2504,7 +2504,13 @@ impl Session {
         if r.is_ok() {
             match method {
                 RecordOp::Clear => crate::exec::reach::content_replaced(rec, None),
-                RecordOp::Copy => crate::exec::reach::content_replaced(rec, args.first()),
+                RecordOp::Copy => crate::exec::reach::content_replaced(
+                    rec,
+                    match args.first() {
+                        Some(Value::Record(r)) => Some(r),
+                        _ => None,
+                    },
+                ),
                 _ => {}
             }
         }

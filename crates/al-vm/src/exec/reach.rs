@@ -25,15 +25,17 @@
 //! own marks ([`cells`], one resolver `cells::cell_of` for a Blob and its streams, a record, a List, a Dictionary, a Json
 //! value and a .NET handle): a read, an assignment or a move of a variable that holds it reads the buffer's marks. A
 //! builtin or .NET call writes its own into the buffers of its receiver, of the `var` arguments it writes and of the
-//! reference values it takes by value ([`held`]); a record or array it takes by value is a copy, and a source it only
-//! reads ([`reads_only`]) stays as it was. A write to a part of the variable joins the buffer's marks, and a whole-content
-//! write (a record assignment, `Clear`, a record's `Copy`: [`content_replaced`]) replaces them. So an OutStream write
+//! reference values it takes by value, an array included ([`held`]). A record it takes by value is the caller's buffer
+//! too: the runtime writes one only whole, through [`content_replaced`] (`RecordRef.SetTable`), and a source it only
+//! reads ([`reads_only`]) stays as it was. A write to a part of the variable joins the buffer's marks, and a whole-content write
+//! (every write of another record's fields into a record, `Clear`, a record's `Copy`: [`content_replaced`]; `Clear` of an
+//! array, which resets it in place) replaces them. So an OutStream write
 //! reaches the Blob and every InStream, `CopyStream`, assignment and row copy of it, and a List passed by value carries
 //! the callee's writes.
 //!
 //! The marks flow as an over-approximation. An instruction's target gets the union of its operand registers, the
 //! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
-//! its position (an event raise hands each subscriber the publisher arguments its parameters match by name, [`subscriber`]), gives back the marks of the returned value, and writes each `var` argument's place with the marks its
+//! its position (an event raise hands each subscriber the publisher arguments its parameters match by name, [`subscriber`]), gives back the marks of the returned value, and joins into each `var` argument's place the marks its
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
 //! receiver's place and every `var` argument's place. A place's marks are its root's and its array indexes': a record field is its record
 //! variable's, an interface call's result carries its receiver's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
@@ -284,15 +286,16 @@ pub(crate) fn caught() {
     STATE.with(|s| s.borrow_mut().raised());
 }
 
-/// The runtime replaced the whole content of the buffer `dst` holds by `src`'s, or by the default (`None`): a record
-/// assignment copies the fields into the target's buffer (`interp.rs` `write_as_general`), `Clear` and `Copy` of a record
-/// write it in place (`Session::record_op`). The buffer's marks become `src`'s and the running instruction's; the marks
-/// of the old content go with it.
-pub(crate) fn content_replaced<T: 'static>(dst: &Rc<T>, src: Option<&Value>) {
+/// The runtime replaced the whole content of the record buffer `dst` by `src`'s, or by the default (`None`): every
+/// writer of another record's fields into it (`Session::replace_record_fields`: an assignment, `RecordRef.SetTable`, the
+/// Page writers), and `Clear` and `Copy` of a record (`Session::record_op`). The buffer's marks become `src`'s and the
+/// running instruction's; the marks of the old content go with it. Also when nothing carries marks yet: the instruction's
+/// own marks still reach the buffer, which `RecordRef.SetTable` writes without taking it as a place.
+pub(crate) fn content_replaced(dst: &crate::records::Rec, src: Option<&crate::records::Rec>) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let m = src.map_or(HitSet::NONE, |v| s.cells.of(v));
-        if s.cells.is_empty() && m.is_none() {
+        let m = src.map_or(HitSet::NONE, |r| s.cells.marks(&cells::shared_cell(r)));
+        if s.frames.is_empty() && s.cells.is_empty() && m.is_none() {
             return;
         }
         s.replaced.push((cells::shared_cell(dst), m));
@@ -713,6 +716,15 @@ impl Reach {
                         .fold(HitSet::NONE, |m, &r| m | reg_held(f, cells, locals, r));
                     f.targets.push((Root::Reg(d), true));
                     f.targets.push((target, true));
+                    // `Clear` resets an array in place (al-builtins `array_clears_in_place`): the marks of its old
+                    // elements go with them.
+                    let in_place = |v: &Value| match v {
+                        Value::Array(a) if al_builtins::native::array_clears_in_place(&a.borrow()) => cells::cell_of(v),
+                        _ => None,
+                    };
+                    if let Some(c) = with_root(f, Some(target), locals, in_place).flatten() {
+                        self.replaced.push((c, HitSet::NONE));
+                    }
                 } else {
                     u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r))
                         | f.union_of(&site.arg_regs)
@@ -857,9 +869,12 @@ fn with_root<R>(f: &FrameMarks, root: Option<Root>, locals: &[Value], k: impl Fn
 /// A builtin or .NET call takes its receiver (its register and, when it writes it back, its place), the values of
 /// `arg_regs` and the places of its `var` arguments: the marks of the buffers they hold are its operands. Its written
 /// marks go into the buffers it writes or shares: its receiver's, its `var` arguments' and those of the reference values
-/// it takes by value (a Blob and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef). A record
-/// or an array taken by value is a copy, and a source the builtin only reads ([`reads_only`]) stays as it was: the call
-/// writes nothing into either.
+/// it takes by value (a Blob and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef, an array:
+/// `CompressArray` and `HttpHeaders.GetValues` write the caller's array in place, al-builtins `stream.rs`
+/// `compress_array`, `http/headers.rs`). A record taken by value is the caller's buffer too, but the call joins nothing
+/// into it: the one builtin that writes such a record, `RecordRef.SetTable` (`refs.rs` `rr_set_table_into`), writes it
+/// whole through `Session::replace_record_fields`, which replaces its marks ([`content_replaced`]). A source the
+/// builtin only reads ([`reads_only`]) stays as it was.
 fn held(
     f: &mut FrameMarks,
     cells: &Cells,
@@ -877,8 +892,8 @@ fn held(
     for (k, &r) in arg_regs.iter().enumerate() {
         let Some(v) = local(r) else { continue };
         m = m | cells.of(v);
-        let copy = matches!(v, Value::Record(_) | Value::Array(_));
-        if copy && (reads_only(id, k) || !matches!(args.get(k), Some(ir::Arg::Ref(_)))) {
+        let by_value_record = matches!(v, Value::Record(_)) && !matches!(args.get(k), Some(ir::Arg::Ref(_)));
+        if by_value_record || reads_only(id, k) {
             continue;
         }
         f.cells.extend(cells::cell_of(v));
@@ -906,10 +921,11 @@ fn reg_held(f: &FrameMarks, cells: &Cells, locals: &[Value], r: u16) -> HitSet {
     f.reg(r) | cells.of(&locals[usize::from(r)])
 }
 
-/// A record or array argument the builtin takes as a place but only reads: the source of `TransferFields` (it keeps its
-/// value, streams/BlobValueCopyShapes.al:252-275 E4b), `CopyFilters` (it keeps its filters,
-/// record/TestRecordFilter.al:256-266) and `CopyArray` (a procedure result is a source,
-/// collections/copyarray-procedure-result/Y66CopyArrayFnResult.al:186-199).
+/// A record or array argument the builtin takes but only reads: the runtime writes only the target, never this source.
+/// The source of `TransferFields` (`recmeta.rs` `Session::transfer_fields` borrows only the receiver mutably; the source
+/// keeps its Blob, streams/BlobValueCopyShapes.al:252-275 E4b), of `CopyFilters` (`views.rs` `copy_filters` clones the
+/// source's filters into the receiver) and of `CopyArray` (al-builtins `stream.rs` `copy_array` borrows only the target
+/// mutably). A source that is also the target (`CopyArray(A, A, ..)`) takes the marks as the target.
 fn reads_only(id: Option<al_builtins::builtin_id::BuiltinId>, k: usize) -> bool {
     use al_builtins::builtin_id::ids;
     let Some(id) = id else { return false };

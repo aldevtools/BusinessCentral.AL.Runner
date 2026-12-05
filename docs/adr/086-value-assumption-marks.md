@@ -156,11 +156,16 @@ The owner chose the middle path: step 3 with a coarse step 4.
   share, a List, a Dictionary, an array, a Json value, a .NET object. One resolver (`exec/reach/cells.rs` `cell_of`)
   maps a value to its buffer. A builtin or .NET call reads the buffer marks of every operand. It writes its marks into
   the buffers of its receiver, of the `var` arguments it writes, and of the reference values it takes by value (a Blob
-  and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef). A record or an array taken by value
-  is a copy, and the source of `TransferFields`, `CopyFilters` and `CopyArray` stays as it was: the call writes no marks
-  into either. A write to a part of a variable joins its buffer's marks. A whole-content write replaces them: a record
-  assignment, `Clear` and a record's `Copy` give the target buffer the marks of the new content only, and an
-  assignment or move reads the source's buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob
+  and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef, an array: `CompressArray` and
+  `HttpHeaders.GetValues` write the caller's array in place). A record taken by value is the caller's buffer too, but
+  the call joins no marks into it: the one builtin that writes such a record, `RecordRef.SetTable`, writes it whole
+  (below). The source of
+  `TransferFields`, `CopyFilters` and `CopyArray` stays as it was: the runtime writes nothing into it, so the call writes
+  no marks into it. A write to a part of a variable joins its buffer's marks. A whole-content write replaces them: every
+  write of another record's fields into a record (an assignment, `RecordRef.SetTable`, `Page.GetRecord`,
+  `Page.SetSelectionFilter`), `Clear` and a record's `Copy` give the target buffer the marks of the new content and of
+  the instruction only, and `Clear` of an array, which resets it in place, drops its buffer's marks (an array of
+  JsonObject keeps its elements and its marks). An assignment or move reads the source's buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob
   assignment, a stored row and a TempBlob-style holder are one transfer. `RecordRef.GetTable` copies the record
   (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60), so it shares no buffer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
