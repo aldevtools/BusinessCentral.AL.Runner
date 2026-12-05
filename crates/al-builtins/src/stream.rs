@@ -2764,9 +2764,13 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let out_edits = crate::stream_self_copy::out_edits(&a[0]);
-    let (bytes, onto_itself) =
-        with_in(Some(&mut a[1]), |s| Ok((crate::stream_self_copy::copies_onto_itself(&out, out_edits, s), s.drain())))
-            .map(|(onto, bytes)| (bytes, onto))?;
+    let (bytes, onto_itself) = with_in(Some(&mut a[1]), |s| {
+        Ok((
+            crate::stream_self_copy::copies_onto_itself(&out, out_edits, s),
+            s.drain(),
+        ))
+    })
+    .map(|(onto, bytes)| (bytes, onto))?;
     if onto_itself {
         // The copy lands after the content it reads (`stream_self_copy`).
         let len = out.borrow().bytes.len();

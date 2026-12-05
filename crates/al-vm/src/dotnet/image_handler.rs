@@ -119,7 +119,9 @@ fn bmp(b: &[u8]) -> Option<(i32, i32)> {
 
 fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     let [Value::Library(_, h)] = args else {
-        return unsupported(format!("DotNet new {IMAGE_HANDLER} with an argument other than one InStream (not measured)"));
+        return unsupported(format!(
+            "DotNet new {IMAGE_HANDLER} with an argument other than one InStream (not measured)"
+        ));
     };
     let bytes = match &*h.borrow() {
         LibraryValue::Empty => {
@@ -132,10 +134,16 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
                 "DotNet new {IMAGE_HANDLER} of an InStream that does not stand at its start (the position afterwards is not measured)"
             ));
         }
-        _ => return unsupported(format!("DotNet new {IMAGE_HANDLER} of a stream that is not open (not measured)")),
+        _ => {
+            return unsupported(format!(
+                "DotNet new {IMAGE_HANDLER} of a stream that is not open (not measured)"
+            ));
+        }
     };
     let Some((width, height)) = measured_size(&bytes) else {
-        return unsupported(format!("DotNet new {IMAGE_HANDLER} of an image header corpus PR 1848 does not measure"));
+        return unsupported(format!(
+            "DotNet new {IMAGE_HANDLER} of an image header corpus PR 1848 does not measure"
+        ));
     };
     assume(Assumption::ImageHandlerMeasuredImages);
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
@@ -151,7 +159,9 @@ fn side(this: Option<&Rc<DotNetObject>>, args: &[Value], at: usize) -> Result<Va
         assume(Assumption::ImageHandlerMeasuredImages);
         return Ok(state.borrow()[at].clone());
     }
-    unsupported(format!("DotNet {IMAGE_HANDLER} Width or Height with arguments (not measured)"))
+    unsupported(format!(
+        "DotNet {IMAGE_HANDLER} Width or Height with arguments (not measured)"
+    ))
 }
 
 fn width(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
@@ -176,13 +186,19 @@ fn out_of_range<T>(message: &str, parameter: &str, value: i32) -> Result<T, Sign
 fn resize_image(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     const SIDE: &str = "Dimension may not be less than or equal to zero.";
     let [Value::Integer(w), Value::Integer(h), Value::Integer(q)] = args else {
-        return unsupported(format!("DotNet {IMAGE_HANDLER}.ResizeImage with arguments other than three Integers (not measured)"));
+        return unsupported(format!(
+            "DotNet {IMAGE_HANDLER}.ResizeImage with arguments other than three Integers (not measured)"
+        ));
     };
     let (sides_valid, quality_valid) = (*w >= 1 && *h >= 1, (1..=100).contains(q));
     match (sides_valid, quality_valid) {
         (false, true) if *w <= 0 => out_of_range(SIDE, "width", *w),
         (false, true) => out_of_range(SIDE, "height", *h),
-        (true, false) => out_of_range("Image quality must be an integer in the range 1..100.", "imageQuality", *q),
+        (true, false) => out_of_range(
+            "Image quality must be an integer in the range 1..100.",
+            "imageQuality",
+            *q,
+        ),
         (true, true) => unsupported(format!(
             "DotNet {IMAGE_HANDLER}.ResizeImage: the bytes of a resized image are not measured (corpus PR 1848 reads only their size)"
         )),
@@ -208,10 +224,20 @@ pub fn types() -> Vec<RegistryType> {
     vec![RegistryType {
         clr_name: IMAGE_HANDLER.into(),
         members: vec![
-            member("ImageHandler", MemberKind::Construct, "ImageHandlerGetSize.al:48", construct),
+            member(
+                "ImageHandler",
+                MemberKind::Construct,
+                "ImageHandlerGetSize.al:48",
+                construct,
+            ),
             member("Width", MemberKind::Get, "ImageHandlerGetSize.al:48", width),
             member("Height", MemberKind::Get, "ImageHandlerGetSize.al:48", height),
-            member("ResizeImage", MemberKind::Call, "ImageHandlerScale.al:217", resize_image),
+            member(
+                "ResizeImage",
+                MemberKind::Call,
+                "ImageHandlerScale.al:217",
+                resize_image,
+            ),
         ],
     }]
 }
