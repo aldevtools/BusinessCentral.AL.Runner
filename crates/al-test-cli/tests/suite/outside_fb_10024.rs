@@ -387,14 +387,15 @@ fn issue_10040_editable_variable_false_at_the_call_is_refused_at_the_call() {
 const FALSE_AT_THE_CALL: &str = "a call on a control of a List page of the shape of the page with code whose Visible, \
                                  Editable or Enabled expression is false at the call";
 
-/// The Value control's Editable variable on LT NH8 without a call on Value (EditableNeighbors.al), with BC's answer (BC
-/// 29.1, 3 runs of 3: the row shown and saved, LT XR0 with Kind blank): the variable set false in OnOpenPage (LT XQ0)
-/// and cleared by a ClearAll in OnAfterGetRecord (LT XR0). Main runs the page and refuses the steps, which are not
-/// measured without the Value SetValue; the head keeps main's way. The variable set true in OnAfterGetRecord only, with
-/// the full cell (LT XS0), passes as on main; beside a Caption on Note (LT YD0), which 1966 measures beside 1901's
-/// variable only, main refuses the landing's refresh and the head keeps main's way (BC 29.1, 3 runs of 3: as LT XS0).
+/// The Value control's Editable a page variable other than 1901's on LT NH8 (EditableNeighbors.al), with BC's answer (BC
+/// 29.1, 3 runs of 3: the row shown and saved, LT XR0 with Kind blank). Without a call on Value: the variable set false in
+/// OnOpenPage (LT XQ0) and cleared by a ClearAll in OnAfterGetRecord (LT XR0). Main runs the page and refuses the steps,
+/// which are not measured without the Value SetValue; the head keeps main's way. The variable set true in
+/// OnAfterGetRecord only, with the full cell (LT XS0), passes as on main; beside a Caption on Note (LT YD0), which 1966
+/// measures beside 1901's variable only, main refuses the landing's refresh and the head keeps main's way (BC 29.1, 3 runs
+/// of 3: as LT XS0).
 #[test]
-fn issue_10040_editable_variable_without_a_value_call_keeps_main() {
+fn issue_10040_other_editable_variable_on_the_wide_later_page_keeps_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}");
     refused(&source, "LT XQ0 Tests", 1, CARD_PART_STEPS);
     refused(&source, "LT XR0 Tests", 1, CARD_PART_STEPS);
@@ -450,4 +451,19 @@ fn issue_10040_shapes_main_serves_stay_served() {
     passes_flagged(&source, "LT XH0 Tests", 1);
     passes_flagged(&source, "LT XW0 Tests", 1);
     passes_flagged(&source, "LT XX0 Tests", 1);
+}
+
+/// The actions main takes and no cell measures, with BC's answer (BC 29.1, 3 runs of 3: the base cell's readings): LT
+/// XS0's Editable variable beside a third action (LT YE0), a third action beside ClearNote without ApplicationArea (LT
+/// YF0), a fourth action (LT YG0) and MarkLine without its OnAction (LT YH0) pass as on main; a third action beside a
+/// Caption on Mark (LT YI0) leaves main no landing page for the fact, and main and the head refuse the landing's refresh.
+const ACTION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al");
+
+#[test]
+fn issue_10040_actions_main_takes_stay_served() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{EDITABLE_NEIGHBORS}\n{ACTION_NEIGHBORS}");
+    for codeunit in ["LT YE0 Tests", "LT YF0 Tests", "LT YG0 Tests", "LT YH0 Tests"] {
+        passes_flagged(&source, codeunit, 1);
+    }
+    refused(&source, "LT YI0 Tests", 1, MAIN_REFUSAL);
 }

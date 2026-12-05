@@ -354,18 +354,36 @@ enum Change {
     /// OnOpenPage (`variable_set_true_on_open`): set false, set only in OnAfterGetRecord, cleared or passed by `var`. Main
     /// takes any page variable there, and the runtime refuses a call on the Value control while it is false (review of
     /// al-runner PR 10341, 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0). 1966 measures every
-    /// change beside 1901's variable only, so beside one of them it keeps main's refusal (LT XS0 with a Caption on Note,
-    /// NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideACaptionOnNote_KeepsMainsWay). One of
-    /// `served_unmeasured`.
-    EditableVariable,
+    /// change beside 1901's variable only (such as the Caption on Note, LT VF0 Lines NC, 1966 :7023), so beside one of them
+    /// it keeps main's refusal (LT XS0 with a Caption on Note,
+    /// NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideACaptionOnNote_KeepsMainsWay); beside an
+    /// action shape of `main_action` main serves it, and so does the gate. One of `served_unmeasured`.
+    OtherEditableVariable,
+    /// Actions main takes that no cell measures (`main_takes_actions`): such as a fourth action (LT YG0) or MarkLine without
+    /// its OnAction (LT YH0). BC shows and saves the row, 3 runs of 3 on BC 29.1
+    /// (tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al). One of `main_action`.
+    OtherActions,
+}
+
+/// Whether `change` is an action shape main's gate takes on every base page: of the measured single changes the third
+/// action, ClearNote without ApplicationArea and ClearNote without OnAction, or `Change::OtherActions`. Main takes them
+/// beside any change of `served_unmeasured`, such as LT XS0's Editable variable
+/// (NewLine_SortedLiteralRelationWideLaterVariableSetOnAfterGetRecordBesideAThirdAction_ShowsAndSavesTheRow), but they
+/// leave LT NT8 no landing page, so main refuses every fact of 1909 beside them
+/// (NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay).
+fn main_action(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::ThirdAction | Change::ActionNoArea | Change::ActionNoTrigger | Change::OtherActions
+    )
 }
 
 /// Whether `change` is a difference main's gate of the sorted literal relation pages does not compare
 /// with 1901's pages: a Text field of any length, any property of a table field, any control of a part page and any page
-/// variable as the Editable of LT NH8's Value control. Main
+/// variable other than 1901's as the Editable of LT NH8's Value control. Main
 /// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea takes
 /// the landing page from LT NT8 and with it the facts of 1909. A page with one is served exactly where main serves it
-/// (`measured_together`), never beside a change main refuses
+/// (`served_as_main`), never beside a change main refuses
 /// (NewLine_SortedLiteralRelationPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
 /// NewLine_SortedLiteralRelationRemarkAText50BesideACaptionOnMark_KeepsMainsWay and the pair neighbors after them).
 fn served_unmeasured(change: &Change) -> bool {
@@ -375,7 +393,7 @@ fn served_unmeasured(change: &Change) -> bool {
             | Change::TextLength(_)
             | Change::FieldProperty(_)
             | Change::PartControls(_)
-            | Change::EditableVariable
+            | Change::OtherEditableVariable
     )
 }
 
@@ -514,30 +532,48 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
-/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. With
-/// a change of `served_unmeasured` the page is served where main serves it: when the other changes are none, or a set of
-/// `SETS_1909` on LT NT8 with every part control declaring ApplicationArea. A part without it leaves the page no landing
-/// page to main, which then refuses every fact of 1909
-/// (NewLine_SortedLiteralRelationInfoPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay).
+/// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. A page
+/// with a change of `served_unmeasured` or `main_action` beside others is also served where main serves it
+/// (`served_as_main`).
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
     let in_1909 = |set: &[Change]| nt8 && set.iter().all(|c| SETS_1909.contains(c));
-    if changes.iter().any(served_unmeasured) {
-        let part_without_area = changes.iter().any(|c| matches!(c, Change::PartNoArea(_)));
-        changes.retain(|c| !served_unmeasured(c));
-        return changes.is_empty() || (!part_without_area && in_1909(&changes));
-    }
-    match changes.as_slice() {
-        [] => true,
-        [Change::NoArea("Note") | Change::SortBare] => false,
-        [_] => true,
-        [Change::Caption("Note"), other] | [other, Change::Caption("Note")] if BESIDE_NOTE_CAPTION.contains(other) => {
-            nt8
-        }
-        [Change::SortBare, Change::PartCaption(0)] => nt8,
-        set => in_1909(set),
-    }
+    let unmeasured = changes
+        .iter()
+        .any(|c| served_unmeasured(c) || *c == Change::OtherActions);
+    let measured = !unmeasured
+        && match changes.as_slice() {
+            [] => true,
+            [Change::NoArea("Note") | Change::SortBare] => false,
+            [_] => true,
+            [Change::Caption("Note"), other] | [other, Change::Caption("Note")]
+                if BESIDE_NOTE_CAPTION.contains(other) =>
+            {
+                nt8
+            }
+            [Change::SortBare, Change::PartCaption(0)] => nt8,
+            set => in_1909(set),
+        };
+    measured || served_as_main(&changes, in_1909)
+}
+
+/// Whether main serves a page with `changes`: when every change is of `served_unmeasured` or `main_action`, or the others
+/// are a set of `SETS_1909` (`in_1909`) on a page that keeps LT NT8's landing page, with every part control declaring
+/// ApplicationArea and the actions of 1901. A part without it or an action change leaves main no landing page, and main
+/// then refuses every fact of 1909
+/// (NewLine_SortedLiteralRelationInfoPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay,
+/// NewLine_SortedLiteralRelationThirdActionBesideACaptionOnMark_KeepsMainsWay).
+fn served_as_main(changes: &[Change], in_1909: impl Fn(&[Change]) -> bool) -> bool {
+    let keeps_landing = !changes
+        .iter()
+        .any(|c| matches!(c, Change::PartNoArea(_)) || main_action(c));
+    let rest: Vec<Change> = changes
+        .iter()
+        .copied()
+        .filter(|c| !served_unmeasured(c) && !main_action(c))
+        .collect();
+    rest.is_empty() || (keeps_landing && in_1909(&rest))
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
@@ -742,11 +778,13 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            // On LT NH8 1901's variable, set true once in OnOpenPage, is the base; any other page variable is served as
-            // main serves it, alone (`Change::EditableVariable`).
-            "Value" if later_wide && variable_set_true_on_open(engine, object, v) => true,
-            "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => {
-                push(changes, Change::EditableVariable)
+            // On LT NH8 1901's variable, set true once in OnOpenPage, is the base; any other page variable is served
+            // where main serves it (`Change::OtherEditableVariable`).
+            "Value" if later_wide => {
+                variable_set_true_on_open(engine, object, v)
+                    || (Session::page_variable_of(engine, object, v).is_some()
+                        && push(changes, Change::OtherEditableVariable))
+                    || (mark_compared(engine, object, v) && push(changes, Change::ValueEditable))
             }
             "Value" => {
                 (variable_set_true_on_open(engine, object, v) || mark_compared(engine, object, v))
@@ -897,8 +935,36 @@ fn style(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<bool>
 }
 
 /// Whether the actions of `page` are those of the base pages, MarkLine and ClearNote with ApplicationArea = All and an
-/// OnAction (1901 :1676), but for the changes they add to `changes`.
+/// OnAction (1901 :1676), but for the measured changes they add to `changes`, or otherwise actions main takes, which add
+/// `Change::OtherActions`.
 fn action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
+    let mut measured = Vec::new();
+    if measured_action_changes(page, &mut measured) {
+        changes.extend(measured);
+        return true;
+    }
+    main_takes_actions(page) && push(changes, Change::OtherActions)
+}
+
+/// Whether main's gate of the sorted literal relation pages takes the actions of `page`: no action group and no
+/// actionref, and every action with no property but a literal ApplicationArea and no trigger but OnAction, of any name
+/// and number (`sorted_bare_extras_measured` and `sorted_wide_literal_extras_measured` at main d73417e6fe).
+fn main_takes_actions(page: &ir::Page) -> bool {
+    page.controls.iter().all(|c| match c.kind {
+        ir::ControlKind::ActionGroup => false,
+        ir::ControlKind::Action => {
+            c.action_ref.is_none()
+                && c.props
+                    .iter()
+                    .all(|(k, v)| k == "applicationarea" && matches!(v, ir::PropVal::Lit(_)))
+                && c.triggers.iter().all(|(n, _)| n == "onaction")
+        }
+        _ => true,
+    })
+}
+
+/// Whether the actions of `page` are those of the base pages but for the measured changes they add to `changes`.
+fn measured_action_changes(page: &ir::Page, changes: &mut Vec<Change>) -> bool {
     let groups: Vec<(usize, &ir::Control)> = page
         .controls
         .iter()
