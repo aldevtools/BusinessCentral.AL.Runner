@@ -1145,10 +1145,7 @@ impl Session {
     }
 
     pub(super) fn same_key(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(a, b)| ops::compare(a, b).is_ok_and(|o| o.is_eq()))
+        state::same_key(a, b)
     }
 
     /// The cursor has landed on a stored row: populate it as the page type does, then

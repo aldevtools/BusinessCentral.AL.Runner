@@ -597,7 +597,7 @@ mod tests {
 
     #[test]
     fn an_error_of_the_go_to_record_after_a_pinned_open_refuses() {
-        let failed = Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        let failed = Err(row_not_found());
         let r = go_to_record_after_open(FormatProcedureStep::Opened, failed);
         assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
     }
@@ -609,7 +609,7 @@ mod tests {
             FormatProcedureStep::Landed,
             FormatProcedureStep::Set,
         ] {
-            let failed = Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+            let failed = Err(row_not_found());
             let r = go_to_record_after_open(step, failed);
             assert!(matches!(&r, Err(Signal::Error(_))), "{r:?}");
         }
