@@ -8,7 +8,8 @@
 //!
 //! State: `PageState::failed_step` (the call that failed, kept until the page opens again) and `PageState::failed_step_blank`
 //! (the page shows the blank line now), both owned here. Entry points: `mark_failed_step_blank` and `mark_failed_entry` (the
-//! failing steps, `controls.rs`), `failed_step_arrives_on_new_line` (each site that puts the cursor on the new-row line),
+//! failing steps, `controls.rs`), `failed_step_arrives_on_new_line` (each landing that puts the cursor on the new-row line),
+//! `failed_step_starts_draft` (`draft.rs` `start_draft`: a line New() starts reads as main),
 //! `failed_step_lands_on_new_line` (`open/landing.rs` `page_first_row`, `actions.rs` `refresh_after_validate_filter`),
 //! `failed_step_reads_blank` and `failed_step_as` (the control readers the cells measure),
 //! `failed_step_page_method` (the TestPage methods, `dirty_step.rs`) and `failed_step_call` (the found-row refresh,
@@ -110,8 +111,16 @@ impl Session {
                 .is_some_and(|(_, earlier)| earlier.iter().all(|c| !c.failed))
     }
 
-    /// The cursor arrives on the new-row line (every site that sets `Cursor::NewLine`): on a page with the failed step the line
-    /// reads blank again when the view has no rows (StaleUpdateNewLine.al:4190-4264 RowsBack_* `on empty` `//:`;
+    /// New() starts a line (`start_draft`: TestPage New() from a row, OpenNew, the filter landing of an OpenNew page). No cell
+    /// measures such a line after the failed step, so it reads as main; New() on the blank line itself is answered by
+    /// `failed_step_page_method` and does not get here.
+    pub(super) fn failed_step_starts_draft(st: &St) {
+        st.borrow_mut().failed_step_blank = false;
+    }
+
+    /// The cursor arrives on the new-row line (every landing that sets `Cursor::NewLine`; `start_draft` clears the blank with
+    /// `failed_step_starts_draft`): on a page with the failed step the line reads blank again when the view has no rows
+    /// (StaleUpdateNewLine.al:4190-4264 RowsBack_* `on empty` `//:`;
     /// StaleUpdateNewLineFacts.al:1631 Plain_RowsBack_Boom `empty again` `/:`). A new-row line below rows is not measured and
     /// reads as main; a row the cursor moves to reads as main (`failed_step_on` reads the cursor).
     pub(super) fn failed_step_arrives_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
