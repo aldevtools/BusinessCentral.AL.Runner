@@ -385,10 +385,43 @@ impl Lowerer<'_> {
             // A Text inside a Variant goes by ordinal digits on an Enum or Option control
             // (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
+            "FieldRef.Value#1" => args.first().and_then(|a| self.fieldref_value_written_id(a, false)),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
             "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
                 self.setrange_written_id(id, args)
             }
+            _ => None,
+        }
+    }
+
+    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by the static type
+    /// and the form of `value`, as the cells write it (issue 9264):
+    /// - `FieldRef.ValueInteger#1` and `FieldRef.ValueVariant#1`: an Integer or a Variant named by a local variable or a
+    ///   by-value parameter of the routine, by either form (the parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47,
+    ///   the local `X` of FvcIntegerIntoDateAssertError.al:40, :48, :115). They tell al-builtins
+    ///   `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering knows that, since the
+    ///   run-time value of a Variant holding an Integer is that Integer.
+    /// - `FieldRef.ValueIntegerAssign#1` and `FieldRef.ValueDateAssign#1`: an Integer or a Date literal by `:=`, the first
+    ///   write of FvcIntegerIntoDateRecordStates.al:106-108 and :112-114; they mark that write for al-vm `fieldref_reach` and
+    ///   tell the cells nothing.
+    ///
+    /// Each writes as `FieldRef.Value#1` does; every other operand (a literal by `Value(X)`, an expression, a global, a `var`
+    /// parameter, a field, a call) keeps `FieldRef.Value#1`.
+    pub(super) fn fieldref_value_written_id(&self, value: &SyntaxNode, assign: bool) -> Option<&'static str> {
+        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let by_value = |n: &String| {
+            self.locals
+                .get(n)
+                .is_some_and(|&l| self.var_params.get(l) == Some(&false))
+        };
+        let local = value.kind() == SyntaxKind::NameRef
+            && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || by_value(n));
+        let literal = value.kind() == SyntaxKind::Literal;
+        match (self.ty_of(value), local, literal, assign) {
+            (Ty::Integer, true, _, _) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Variant, true, _, _) => Some("FieldRef.ValueVariant#1"),
+            (Ty::Integer, _, true, true) => Some("FieldRef.ValueIntegerAssign#1"),
+            (Ty::Date, _, true, true) => Some("FieldRef.ValueDateAssign#1"),
             _ => None,
         }
     }

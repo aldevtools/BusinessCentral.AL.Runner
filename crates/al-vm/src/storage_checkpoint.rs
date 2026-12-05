@@ -169,10 +169,22 @@ impl Session {
         }
     }
 
+    /// The one entry every dispatch passes before it runs: an `Op::Builtin`, an `Op::Special`, a DotNet call (`None`) and an
+    /// event subscriber (`None`). It hands `id` to the two recorders that read every builtin AL code runs: the slot of
+    /// `fieldref_reach.rs` and the runner's log. Held by tests: `exec::Op::session_effect`, `exec/builtin_log_tests.rs` and
+    /// the source scan al-test-cli `tests/dispatch_log_scan.rs`.
+    #[inline]
+    pub(crate) fn note_dispatch(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
+        if self.fieldref_reach.is_some() {
+            self.fieldref_reach_step(id);
+        }
+        self.runner_log_op(id);
+    }
+
     /// AL code ran builtin `id` ([`runner_rollback::Log::op`]), or an operation that is no builtin call (`None`: a DotNet
     /// call, an event subscriber).
     #[inline]
-    pub(crate) fn runner_log_op(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
+    fn runner_log_op(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.op(id);
         }
