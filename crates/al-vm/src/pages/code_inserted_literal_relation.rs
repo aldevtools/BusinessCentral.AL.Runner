@@ -392,16 +392,23 @@ impl Session {
     }
 
     /// Whether a SetValue into control `idx` of host `st` after the landing is one the cells measure, so main's rules for
-    /// that step apply: on a `literal_relation_walk_only` page only a SetValue into the Value control, the one control the
-    /// cells of 1901, 1923 and 1964 to 1967 type into after Name (1901 LT NT8 :2068, LT NT9 :2680; 1964 LT TF0 :7990);
-    /// typing into Shown with its own OnValidate (MainParityNeighbors.al LT ZT1 :14974 to LT ZW1 :15409) or into the Note
-    /// control without code (LT ZX1 :15541) is refused. Any other page keeps main's rules.
+    /// that step apply (`literal_relation_write_into`).
     pub(super) fn literal_relation_write_measured(&self, st: &St, idx: usize) -> bool {
-        !self.literal_relation_walk_only(st)
-            || page_of(&self.engine(), st)
-                .controls
-                .get(idx)
-                .is_some_and(|c| name_is(&c.name, "Value"))
+        let walk_only = self.literal_relation_walk_only(st);
+        page_of(&self.engine(), st)
+            .controls
+            .get(idx)
+            .is_some_and(|c| Self::literal_relation_write_into(walk_only, &c.name))
+    }
+
+    /// Whether a SetValue after the landing into the control named `name` is measured, `walk_only` being
+    /// `literal_relation_walk_only` of its host: on such a page only a SetValue into the Value control, the one control
+    /// the cells of 1901, 1923 and 1964 to 1967 type into after Name (1901 LT NT8 :2068, LT NT9 :2680; 1923 LT RF0 :9769;
+    /// 1964 LT TF0 :10424). Typing into any other control is refused: Shown with its own OnValidate
+    /// (MainParityNeighbors.al LT ZT1 :14974 to LT ZW1 :15409), and a control without code, Note (LT ZX1 :15541) and
+    /// Remark (LT ZY1 :15673). Any other page keeps main's rules.
+    pub(super) fn literal_relation_write_into(walk_only: bool, name: &str) -> bool {
+        !walk_only || name_is(name, "Value")
     }
 
     /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair of 1901 and its

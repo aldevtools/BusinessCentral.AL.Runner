@@ -484,9 +484,10 @@ fn issue_10040_action_shapes_answer_as_main() {
 /// Code[20] field, Remark declared before Sort No., and the Name control's field named Title. Each answers as main at
 /// 2a234052c4: BC's row, flagged, but LT NT9 beside a Caption on Remark with ApplicationArea = Basic on Note (LT YK1) or the
 /// extra field (LT ZG1), which main refuses at the landing's refresh. Typing into Shown with its own OnValidate, after Name,
-/// on the SC and the CA layout of each page (LT ZT1 to LT ZW1, :14974-15540), and into Note, a control without code, on the
-/// SC layout of the later and the landing page (LT ZX1, :15541), is refused at that SetValue, as main refuses the test (BC
-/// shows the row with Shown or Note typed and Value blank, 3 runs of 3; no cell types into Shown or Note).
+/// on the SC and the CA layout of each page (LT ZT1 to LT ZW1, :14974-15539), and into a control without code, Note (LT ZX1,
+/// :15541) and the literal control Remark (LT ZY1, :15673), on the SC layout of the later and the landing page, is refused at
+/// that SetValue, as main refuses the test (BC shows the row with Shown, Note or Remark typed and Value blank, 3 runs of 3;
+/// no cell types into them).
 const MAIN_PARITY_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/MainParityNeighbors.al");
 
@@ -502,13 +503,14 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
         "LT ZV1 Tests",
         "LT ZW1 Tests",
         "LT ZX1 Tests",
+        "LT ZY1 Tests",
     ];
     let names: Vec<&str> = MAIN_PARITY_NEIGHBORS
         .lines()
         .filter(|l| l.starts_with("codeunit ") && l.ends_with(" Tests\""))
         .filter_map(|l| l.split('"').nth(1))
         .collect();
-    assert_eq!(names.len(), 45);
+    assert_eq!(names.len(), 46);
     let all = super::outside_fb_8712::outcomes_each(&source, &names);
     for (codeunit, o) in names.iter().zip(all) {
         let count = if typing.contains(codeunit) { 2 } else { 1 };
@@ -534,7 +536,7 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
 }
 
 /// The runtime's refusal of a step after the landing that is no measured later SetValue: on the measured sorted literal
-/// pages only the Value control takes it (`literal_relation_write_measured`).
+/// pages only the Value control takes it (`literal_relation_write_into`).
 const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
 const AREA_ORDER_NEIGHBORS: &str =

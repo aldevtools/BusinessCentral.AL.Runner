@@ -1455,7 +1455,7 @@ impl Session {
     /// Whether control `idx` of host `st`, a page of the page-with-code shape with other code, takes the later SetValue
     /// ListNewLineExtraCodeCodedSecondSetValue.al measures: a control the later SetValue may write, other than the control
     /// whose SetValue landed: either the own-OnValidate shape without a TableRelation (`later_value_field`), or the measured
-    /// relation shape (`coded_related_value_field`); on the walk's pages only as `literal_relation_write_measured` takes it.
+    /// relation shape (`coded_related_value_field`); on the walk's pages only as `literal_relation_write_into` takes it.
     fn extra_value_control(&self, st: &St, idx: usize) -> bool {
         let landing = match Self::test_calls(st).as_deref() {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
@@ -1467,17 +1467,16 @@ impl Session {
         let code_ok = self.literal_relation_walk_only(st);
         let engine = self.engine();
         idx != landing
-            && self.literal_relation_write_measured(st, idx)
-            && page_of(&engine, st)
-                .controls
-                .get(idx)
-                .is_some_and(|c| match c.prop("tablerelation") {
-                    Some(_) => {
-                        Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_later_related_with_code(&engine, c, &table, code_ok)
+            && page_of(&engine, st).controls.get(idx).is_some_and(|c| {
+                Self::literal_relation_write_into(code_ok, &c.name)
+                    && match c.prop("tablerelation") {
+                        Some(_) => {
+                            Self::coded_related_value_field(&engine, c, &table)
+                                || Self::coded_later_related_with_code(&engine, c, &table, code_ok)
+                        }
+                        None => Self::later_value_field(&engine, c, &table),
                     }
-                    None => Self::later_value_field(&engine, c, &table),
-                })
+            })
     }
 
     /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).

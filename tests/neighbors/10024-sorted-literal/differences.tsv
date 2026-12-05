@@ -1369,10 +1369,11 @@ LT WL0 Tests::NewLine_SortedLiteralRelationNameCode_ShowsAndSavesTheRow	ASSUMED 
 # LT ZT1 to LT ZW1 (MainParityNeighbors.al:14974, :15126, :15278, :15409: a SetValue into the Shown control with an
 # OnValidate of its own, after the one into Name, on the SC and CA pages of 1964 and 1966 on each of 1901's four pages):
 # BC 29.1 shows and saves the row with Shown typed and Value blank (3 runs of 3). LT ZX1 (MainParityNeighbors.al:15541: a
-# SetValue into Note, a control with no code, after Name, on the SC pages of LT TF0 and LT WF0): BC 29.1 shows and saves the
-# row with Note typed and Value blank (3 runs of 3). No cell types into Shown or Note. Both refuse each test, at different
+# SetValue into Note, a control with no code, after Name, on the SC pages of LT TF0 and LT WF0) and LT ZY1 (:15673: the same
+# into Remark, the literal control): BC 29.1 shows and saves the row with Note or Remark typed and Value blank (3 runs of 3).
+# No cell types into Shown, Note or Remark. Both refuse each test, at different
 # steps: main at the landing's refresh (`CurrPage.Update on a page that shows no row`), the head after serving the landing
-# of the measured page, at the SetValue, which only the Value control takes on these pages (`literal_relation_write_measured`).
+# of the measured page, at the SetValue, which only the Value control takes on these pages (`literal_relation_write_into`).
 LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
@@ -1383,3 +1384,5 @@ LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidat
 LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZX1 Tests::NewLine_SortedLiteralLaterTypingIntoNoteSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
 LT ZX1 Tests::NewLine_SortedLiteralLandingTypingIntoNoteSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZY1 Tests::NewLine_SortedLiteralLaterTypingIntoRemarkSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZY1 Tests::NewLine_SortedLiteralLandingTypingIntoRemarkSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
