@@ -2,7 +2,10 @@
 NB10021 Image Handler::NeverCreatedStream_NotInitialized	ASSUMED image-handler-measured-images (corpus PR 1848)
 NB10021 Image Handler::PlainText_OneByOne	ASSUMED image-handler-measured-images (corpus PR 1848)
 NB10021 Image Handler::PngHeaderOnly_Size	ASSUMED image-handler-measured-images (corpus PR 1848)
+NB10021 Image Handler::Resize_SideAndQualityOutOfRange_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler.ResizeImage with a side and the quality both out of range
 NB10021 Image Handler::ScaleDown_Quality101_Error	ASSUMED image-handler-measured-images (corpus PR 1848)
+NB10021 Image Handler::ScaleDown_Resize_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler.ResizeImage: the bytes of a resized image are not measured
 NB10021 Image Handler::ScaleDown_WithinLimit_Copies	ASSUMED image-handler-measured-images (corpus PR 1848)
 NB10021 Image Handler::ScaleDown_ZeroLimit_Error	ASSUMED image-handler-measured-images (corpus PR 1848)
+NB10021 Self Copy::EmptyBlob_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1848)
 NB10021 Self Copy::InAtStart_ThenOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1848)

@@ -2764,11 +2764,14 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let out_edits = crate::stream_self_copy::out_edits(&a[0]);
-    let (bytes, onto_itself) = with_in(Some(&mut a[1]), |s| {
-        let onto = crate::stream_self_copy::copies_onto_itself(&out, out_edits, s);
-        Ok((s.drain(), onto))
+    let (bytes, shared) = with_in(Some(&mut a[1]), |s| {
+        let start = crate::stream_self_copy::shared_start(&out, out_edits, s, false);
+        if let Some(p) = start {
+            s.pos = p;
+        }
+        Ok((s.drain(), start.is_some()))
     })?;
-    if onto_itself {
+    if shared {
         // The copy lands after the content it reads (`stream_self_copy`).
         let len = out.borrow().bytes.len();
         out.borrow_mut().write_pos = len;
@@ -2794,7 +2797,11 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     }
     let used = ctx.ret_used();
     let (out, _) = out_buf(Some(&mut a[0]))?;
+    let out_edits = crate::stream_self_copy::out_edits(&a[0]);
+    let mut shared = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
+        // The shared position of one Blob's streams (`stream_self_copy`): measured for 3 of 33 bytes read from 0 (CopyCount3).
+        shared = n > 0 && crate::stream_self_copy::shared_start(&out, out_edits, s, true) == Some(0);
         let left = s.len().saturating_sub(s.pos);
         if s.is_empty() && n > 0 {
             if !used {
@@ -2811,6 +2818,9 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     })?;
     match bytes {
         Some(b) => {
+            if shared {
+                out.borrow_mut().write_pos = b.len();
+            }
             if !b.is_empty() {
                 write_bytes(&out, &b);
             }
