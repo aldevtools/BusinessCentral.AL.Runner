@@ -66,3 +66,28 @@ pub(crate) fn refuse_later_use(s: &InState) -> Result<(), Signal> {
         _ => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library_kind::LibraryKind;
+    use crate::stream::{create_in_of, peek_whole};
+    use std::{cell::RefCell, rc::Rc};
+
+    fn empty_in() -> Value {
+        Value::Library(LibraryKind::InStream, Rc::new(RefCell::new(LibraryValue::Empty)))
+    }
+
+    #[test]
+    fn peek_whole_serves_the_measured_makers_and_refuses_made_other() {
+        for made in [Made::Resource, Made::ReportLayout, Made::HttpContent] {
+            let mut v = empty_in();
+            assert!(create_in_of(&v, b"abc".to_vec(), made));
+            let (bytes, got) = peek_whole(&mut v).expect("a measured maker is served");
+            assert_eq!((bytes.as_slice(), got), (&b"abc"[..], made));
+        }
+        let mut v = empty_in();
+        assert!(create_in_of(&v, b"abc".to_vec(), Made::Other));
+        assert!(peek_whole(&mut v).is_err(), "a snapshot of another maker is refused");
+    }
+}

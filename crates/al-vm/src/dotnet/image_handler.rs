@@ -290,7 +290,7 @@ pub fn types() -> Vec<RegistryType> {
 
 #[cfg(test)]
 mod tests {
-    use super::{measured_size, windows_check_open};
+    use super::{measured_size, not_an_image, windows_check_open};
 
     #[test]
     fn headers_outside_the_measured_shapes_give_none() {
@@ -369,6 +369,25 @@ mod tests {
         ] {
             assert_eq!(measured_size(b), None);
             assert!(windows_check_open(b));
+        }
+    }
+
+    #[test]
+    fn not_an_image_is_1x1_for_files_and_none_for_every_image_signature() {
+        for b in [&b"hello"[..], b"PK\x03\x04docx", &[0x00, 0xFF, 0x10], b"RIFF\x10\0\0\0WAVEfmt ", b""] {
+            assert_eq!(not_an_image(b), Some((1, 1)), "{b:?}");
+        }
+        for b in [
+            &b"\x89PNG\r\n"[..],
+            &[0xFF, 0xD8, 0xFF],
+            b"GIF89a",
+            b"BM6\0",
+            b"II*\0",
+            b"MM\0*",
+            &[0, 0, 1, 0],
+            b"RIFF\x10\0\0\0WEBPVP8L",
+        ] {
+            assert_eq!(not_an_image(b), None, "{b:?}");
         }
     }
 }
