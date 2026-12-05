@@ -783,6 +783,10 @@ impl WriteWalk<'_> {
                 self.expr(a);
                 self.expr(b);
             }
+            Expr::IndexOf(a, idx) => {
+                self.expr(a);
+                idx.iter().for_each(|x| self.expr(x));
+            }
             Expr::In(a, set) => {
                 self.expr(a);
                 for s in set {

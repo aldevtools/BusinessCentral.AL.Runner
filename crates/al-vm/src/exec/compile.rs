@@ -824,6 +824,19 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(base)?;
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
+            // The array is held in a temporary and its element read as an element of a local is.
+            E::IndexOf(base, idx) => {
+                let a = self.expr_copy(base)?;
+                self.keep(a);
+                let mut regs = Vec::with_capacity(idx.len());
+                for e in idx {
+                    let r = self.expr_copy(e)?;
+                    self.keep(r);
+                    regs.push(ir::Expr::Load(ir::Place::Local(r as usize)));
+                }
+                let p = self.place(&ir::Place::Index(Box::new(ir::Place::Local(a as usize)), regs));
+                self.emit(Op::ReadPlace { d, p, value: true });
+            }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
             E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,

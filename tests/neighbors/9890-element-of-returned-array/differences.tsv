@@ -1,0 +1,10 @@
+# key	entry
+# Main refuses every element read of a call's array result; head reads one index. A multi-dimensional result and an
+# assignment into a call's result (codeunit R Refused Tests) stay refused on both and do not differ.
+R Tests::MethodResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'
+R Tests::LocalProcedureResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' the same read through a local procedure
+R Tests::InterfaceResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' the same read through an interface method
+R Tests::TextResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' the same read of a Text array
+R Tests::InArithmetic	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' two reads in one expression
+R Tests::IndexFromVariable	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' the index in a variable
+R Tests::IndexOutOfRange	PINNED corpus:"LT P129 Array Index"/P129_Array_Integer_ReadAndWrite_OutOfBounds#'read 4' read past the end
