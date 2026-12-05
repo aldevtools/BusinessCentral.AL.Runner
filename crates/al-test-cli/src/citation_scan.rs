@@ -247,10 +247,8 @@ pub fn old_form_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
         let rel = path
             .strip_prefix(root)
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        let area = match rel.iter().next().and_then(|s| s.to_str()) {
-            Some("crates") => rel.iter().take(2).collect::<PathBuf>(),
-            _ => rel.iter().take(1).collect::<PathBuf>(),
-        };
+        let depth = if rel.starts_with("crates") { 2 } else { 1 };
+        let area: PathBuf = rel.iter().take(depth).collect();
         *counts.entry(area.to_string_lossy().into_owned()).or_insert(0) += n;
     }
     Ok(counts)
