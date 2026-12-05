@@ -10,8 +10,8 @@ impl Session {
     /// The value `v` for the field at `pos` of type `ty`: a Variant of a kind the field does not take converts or raises as
     /// `fieldref_variant_cells` says (`variant_into_field_cells`); a text that is no number raises its Evaluate error; a value into
     /// a Text or Code field is its Format text; anything else converts as an assignment does. An Integer of the cells of
-    /// `fieldref_value_temporal::integer_into_date_field` into a Date field of a fresh `RecordRef.Open` (`rec`, read by
-    /// `fieldref_value_temporal::fresh_open_buffer`) raises their date-format error (issue 9264).
+    /// `fieldref_variant_cells::integer_into_date_field` into a Date field of a fresh `RecordRef.Open` (`rec`, read by
+    /// `fieldref_variant_cells::fresh_open_buffer`) raises their date-format error (issue 9264).
     pub(crate) fn fieldref_value_into(
         &self,
         rec: &crate::records::Rec,
@@ -23,11 +23,11 @@ impl Session {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // `stored` is the field class Normal (al-sema `lower/tables.rs`); FlowFields and FlowFilters are not stored.
         let normal = t.fields[pos].stored;
-        if let Some(e) = al_builtins::fieldref_value_temporal::integer_into_date_field(
+        if let Some(e) = al_builtins::fieldref_variant_cells::integer_into_date_field(
             v,
             fty,
             normal,
-            al_builtins::fieldref_value_temporal::fresh_open_buffer(&rec.borrow()),
+            al_builtins::fieldref_variant_cells::fresh_open_buffer(&rec.borrow()),
             from28,
             self.supported_major(),
             self,

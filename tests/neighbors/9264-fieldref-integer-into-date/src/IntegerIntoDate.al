@@ -170,6 +170,74 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
+    // RecordRef.GetTable of a Record nothing used: a copy of the Record, not the record RecordRef.Open built.
+    [Test]
+    procedure Unmeasured_Int1_GetTableFreshRecord()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_GetTableVariantFreshRecord()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        I: Integer;
+    begin
+        V := Row;
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // GetTable of a Variant that holds a fresh RecordRef.Open, and Duplicate of one: copies too.
+    [Test]
+    procedure Unmeasured_Int1_GetTableVariantOpenRef()
+    var
+        Opened: RecordRef;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        I: Integer;
+    begin
+        Opened.Open(Database::"FND Row");
+        V := Opened;
+        RR.GetTable(V);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_Duplicate()
+    var
+        Opened: RecordRef;
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        Opened.Open(Database::"FND Row");
+        RR := Opened.Duplicate();
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
     [Test]
     procedure Unmeasured_Int1_FoundRow()
     var

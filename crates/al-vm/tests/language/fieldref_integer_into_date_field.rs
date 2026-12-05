@@ -79,12 +79,37 @@ codeunit 50770 C {
         V := 1;
         Row.Validate(D, V);
     end;
+    local procedure GetTableOf(var RR: RecordRef; V: Variant)
+    begin
+        RR.GetTable(V);
+    end;
     // The RecordRef's record in a state other than the probe's fresh RecordRef.Open, then FR.Value := 1 on the Date field.
     procedure NotFresh(State: Text): Text
-    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer;
+    var Row: Record IntoDateRow; Clean: Record IntoDateRow; Other: RecordRef; RR: RecordRef; FR: FieldRef; I: Integer; V: Variant;
     begin
-        Row.DeleteAll();
+        // Another variable empties the table: the `gettable_fresh` states hand GetTable a Row nothing used.
+        Clean.DeleteAll();
         case State of
+            'gettable_fresh':
+                RR.GetTable(Row);
+            'gettable_variant_fresh':
+                begin
+                    V := Row;
+                    RR.GetTable(V);
+                end;
+            'gettable_variant_param':
+                GetTableOf(RR, Row);
+            'gettable_variant_recordref':
+                begin
+                    Other.Open(Database::IntoDateRow);
+                    V := Other;
+                    RR.GetTable(V);
+                end;
+            'duplicate':
+                begin
+                    Other.Open(Database::IntoDateRow);
+                    RR := Other.Duplicate();
+                end;
             'gettable_inserted':
                 begin
                     Row.K := 1;
@@ -252,10 +277,18 @@ fn an_unmeasured_shape_keeps_mains_refusal() {
 }
 
 /// The probe measured a fresh `RecordRef.Open` only (FvcTemporalIntoNumberPlaces.al:707-723 `CellsInt`, :800-815 `CellsVar`):
-/// a record that was inserted, read, written or opened temporary keeps main's refusal.
+/// a record that was inserted, read, written or opened temporary keeps main's refusal. So does a copy that RecordRef.GetTable
+/// made of a Record nothing used (directly, through a Variant, or through a Variant parameter), or of a Variant holding a fresh
+/// RecordRef.Open, and a RecordRef.Duplicate of one: none is the record the Open built.
 #[test]
 fn a_record_other_than_a_fresh_open_keeps_mains_refusal() {
+    let mut not_refused = Vec::new();
     for state in [
+        "gettable_fresh",
+        "gettable_variant_fresh",
+        "gettable_variant_param",
+        "gettable_variant_recordref",
+        "duplicate",
         "gettable_inserted",
         "recordref_inserted",
         "recordref_found",
@@ -264,12 +297,14 @@ fn a_record_other_than_a_fresh_open_keeps_mains_refusal() {
         "init",
     ] {
         let got = al_testkit::run_with(SRC, "C", "NotFresh", vec![Value::Text(state.into())]).map(|r| r.0);
-        let why = match got {
-            Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-            other => panic!("{state}: expected a refusal, got {other:?}"),
-        };
-        assert!(why.contains("conversion of Integer 1 to Date"), "{state}: {why}");
+        match got {
+            Err(al_builtins::native::Signal::Unsupported(why)) => {
+                assert!(why.contains("conversion of Integer 1 to Date"), "{state}: {why}")
+            }
+            other => not_refused.push(format!("{state}: {other:?}")),
+        }
     }
+    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
 }
 
 /// FvcTemporalIntoNumberPlaces.al:847-855 (the BC 27.5 readings): main's conversion error, unflagged.

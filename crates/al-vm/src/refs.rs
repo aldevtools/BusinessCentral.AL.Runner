@@ -797,6 +797,7 @@ impl Session {
             }
             rec.borrow_mut().company = company;
         }
+        rec.borrow_mut().recordref_opened = al_builtins::value::RecordRefOpened(true);
         *lib.borrow_mut() = LibraryValue::RecordRef(rec);
         Ok(Value::Null)
     }
