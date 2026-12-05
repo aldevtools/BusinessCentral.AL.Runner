@@ -2357,7 +2357,9 @@ impl Session {
             if let Some(b) = facts.commit_behavior {
                 self.tx.commit_behavior = self.tx.commit_behavior.nested(b);
             }
+            let raise = exec::reach::raising();
             let r = self.publish(object, routine, instance, args);
+            drop(raise);
             self.tx.commit_behavior = saved;
             r
         } else {

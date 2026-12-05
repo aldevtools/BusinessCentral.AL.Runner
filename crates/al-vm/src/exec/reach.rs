@@ -90,6 +90,18 @@ struct Reach {
     call_in: Option<Vec<HitSet>>,
     /// What the routine that returned last gave back: its value's marks and its parameters' marks.
     returned: Option<(HitSet, Vec<HitSet>)>,
+    /// The event raises running, innermost last ([`raising`]).
+    raises: Vec<Raise>,
+}
+
+/// An event raise that a user call started (its call site targets a publisher, so no routine of the call site runs).
+struct Raise {
+    /// The number of frames when it started: its subscribers start on top of the caller.
+    depth: usize,
+    /// The marks of the call's arguments, by publisher parameter; `None` when no user call handed any.
+    args: Option<Vec<HitSet>>,
+    /// What its subscribers gave back, by publisher parameter (the union over the subscribers).
+    back: Vec<HitSet>,
 }
 
 /// The marks of the globals by instance address and slot, and a weak handle per instance that keeps its address from
@@ -166,6 +178,89 @@ impl Drop for Entered {
             }
         });
     }
+}
+
+/// The user call about to run raises an event instead of entering a routine. Each subscriber takes the marks of the
+/// publisher arguments its parameters match ([`subscriber`]); what the subscribers give back joins the call's result and
+/// `var` places when the returned guard drops.
+pub(crate) fn raising() -> Raising {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let args = s.call_in.take();
+        let back = vec![HitSet::NONE; args.as_ref().map_or(0, Vec::len)];
+        let depth = s.frames.len();
+        s.raises.push(Raise { depth, args, back });
+    });
+    Raising(())
+}
+
+/// An event raise [`raising`] started that has not ended.
+#[must_use]
+pub(crate) struct Raising(());
+
+impl Drop for Raising {
+    fn drop(&mut self) {
+        STATE.with(|s| {
+            if let Ok(mut s) = s.try_borrow_mut() {
+                s.call_in = None;
+                if let Some(Raise {
+                    args: Some(_), back, ..
+                }) = s.raises.pop()
+                {
+                    s.returned = Some((HitSet::NONE, back));
+                }
+            }
+        });
+    }
+}
+
+/// A subscriber is about to start; `map[i]`: the publisher parameter its parameter `i` binds (`None`: the sender). When a
+/// user call raised the event, the subscriber starts as that call's callee, each parameter with its publisher argument's
+/// marks. A raise a builtin started (a table event) hands nothing: the subscriber starts inside the builtin.
+pub(crate) fn subscriber(map: &[Option<usize>]) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let depth = s.frames.len();
+        let args = match s.raises.last() {
+            Some(Raise {
+                depth: d,
+                args: Some(args),
+                ..
+            }) if *d == depth => map
+                .iter()
+                .map(|m| m.and_then(|j| args.get(j).copied()).unwrap_or_default())
+                .collect(),
+            _ => return,
+        };
+        s.call_in = Some(args);
+    });
+}
+
+/// The subscriber [`subscriber`] started has ended: its parameters' marks join the raise's, by publisher parameter.
+pub(crate) fn subscribed(map: &[Option<usize>]) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.call_in = None;
+        let depth = s.frames.len();
+        let Some((_, params)) = s.returned.take() else {
+            return;
+        };
+        if let Some(Raise {
+            depth: d,
+            args: Some(_),
+            back,
+        }) = s.raises.last_mut()
+            && *d == depth
+        {
+            for (i, m) in map.iter().enumerate() {
+                if let (Some(j), Some(p)) = (m, params.get(i)) {
+                    if let Some(b) = back.get_mut(*j) {
+                        *b = *b | *p;
+                    }
+                }
+            }
+        }
+    });
 }
 
 /// An `asserterror` body caught an error in the running routine.
@@ -262,7 +357,9 @@ impl FrameMarks {
                 _ => m,
             }),
             ir::Place::Field(inner, _) | ir::Place::RecGlobal(inner, ..) => self.index_marks(inner),
-            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => HitSet::NONE,
+            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => {
+                HitSet::NONE
+            }
         }
     }
 
@@ -380,6 +477,8 @@ impl Reach {
         };
         let inner = std::mem::take(&mut f.inner) | uses;
         let returned = if f.call { self.returned.take() } else { None };
+        // A call that entered no routine (a refused callee) leaves no hand-over for the next routine to take.
+        self.call_in = None;
         // A user call's result is its callee's returned value, not its arguments.
         let v = match &returned {
             Some((ret, _)) => inner | *ret | f.picks,
@@ -548,8 +647,20 @@ impl Reach {
                 sink = !site.ret_used
                     && matches!(
                         site.id.method(),
-                        "Get" | "GetBySystemId" | "Find" | "FindFirst" | "FindLast" | "FindSet" | "Insert" | "Modify"
-                            | "Delete" | "Rename" | "Evaluate" | "Run" | "SelectToken" | "ReadFrom"
+                        "Get"
+                            | "GetBySystemId"
+                            | "Find"
+                            | "FindFirst"
+                            | "FindLast"
+                            | "FindSet"
+                            | "Insert"
+                            | "Modify"
+                            | "Delete"
+                            | "Rename"
+                            | "Evaluate"
+                            | "Run"
+                            | "SelectToken"
+                            | "ReadFrom"
                     );
             }
             Op::DotNet { s, d } => {
