@@ -4,4 +4,4 @@ LM Login Tests::ReadsAreasFilledDirectly	ASSUMED partner-login-microsoft-cache (
 LM Login Tests::ReadsChangeLogLoadedOnInsert	ASSUMED partner-login-microsoft-cache (corpus PR 1571, merged, not yet pinned)
 LM Login Tests::ReadsProfileFetchedDirectly	ASSUMED partner-login-microsoft-cache (corpus PR 1571, merged, not yet pinned)
 LM Login Tests::ReadsEnvInfoSplitOverTwoSubscribers	ASSUMED partner-login-env-info-pair (corpus PR 1571, merged, not yet pinned)
-LM Login Tests::TestSessionAsksSetupAgain	PINNED corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession
+LM Login Tests::TestSessionAsksSetupAgain	PINNED tests/al-language/install-upgrade/install-triggers/Y69InstallTriggerSetup.al:134

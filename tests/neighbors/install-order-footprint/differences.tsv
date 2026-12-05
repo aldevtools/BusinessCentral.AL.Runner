@@ -1,5 +1,0 @@
-# key	entry
-# Issue 8056: each install reads from B and B2 only through a meet; it runs once per subset of them and leaves the same rows
-# (ADR-079 decision 3), resting on the fresh SingleInstance state of each install session (ADR-079 fact 1).
-Order Probe Tests::FeatureRowExists	PINNED corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder (fact 1: fresh SingleInstance state per install session), with corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps (fact 3: a subscriber runs in an install exactly when its app installed first)
-Order Probe Tests::Feature2RowExists	PINNED corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder (fact 1: fresh SingleInstance state per install session), with corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps (fact 3: a subscriber runs in an install exactly when its app installed first)

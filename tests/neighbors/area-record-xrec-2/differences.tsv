@@ -1,9 +1,0 @@
-# key	entry
-# Every other test keeps main's answer (a refusal, or the blank xRec of a plain call; the assignment rows: the trigger keeps its own xRec).
-XR2 P1::TestPage_GoToKey	PINNED corpus:"XTC XRec Through Cu Tests"/Way3_TestPageSetValue
-XR2 T10::FieldRef_AfterGetFromTest	PINNED corpus:"XTC XRec Through Cu Tests"/Way3_FieldRefValidate
-XR2 T15::Write_Insert_Codeunit	PINNED corpus:"XTC XRec Through Cu Tests"/OnInsert_Codeunit
-XR2 T16::Write_Modify_Codeunit_AfterGet	PINNED corpus:"XTC XRec Through Cu Tests"/OnModify_Codeunit
-XR2 T25::Own_Insert_RecProc	PINNED corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc
-XR2 T26::Own_Modify_RecProc_AfterGet	PINNED corpus:"XTC XRec Through Cu Tests"/OnModify_RecProc
-XR2 T33::Own_ExtOnBeforeModify_RecProc	PINNED corpus:"XTC XRec Through Cu Tests"/ExtOnBeforeModify_RecProc
