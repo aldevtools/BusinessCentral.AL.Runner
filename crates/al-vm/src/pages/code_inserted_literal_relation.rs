@@ -31,8 +31,10 @@
 //! Caption on the Info part page, the ToolTip on Name) and their sets in
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al (corpus pull request 1909, open) and
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
-//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe). The walk takes a single Caption alone
-//! on LT NT8 too, as on the other three pages, but main's gate serves that page first. The neighbor
+//! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false for those sets.
+//! A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there first, and the walk
+//! alone serves 1923's (LT RF0 and LT RH0 to LT RL0), which main's gate refuses. With the walk refusing every single change
+//! on LT NT8, 306 of the 2127 neighbor tests turn from a pass to not run, each one of these 1923 facts. The neighbor
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
@@ -577,7 +579,8 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 /// Whether `changes` are measured on one page of `base`: none, one alone, or on LT NT8 a pair of `BESIDE_NOTE_CAPTION`
 /// with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption. Note without ApplicationArea
 /// and the Sort No. control without a Caption are measured only in their pairs. The sets of 1909 and 1915 on LT NT8 are
-/// main's gate's (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe), so none reaches here.
+/// main's gate's (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk is asked before
+/// main's gate (`literal_relation_walk_only`) and answers false for them.
 fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
