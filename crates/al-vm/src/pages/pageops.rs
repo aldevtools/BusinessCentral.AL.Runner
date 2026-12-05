@@ -619,16 +619,13 @@ impl Session {
                 // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
             } else {
                 // First and Last that move the host, Next and Previous: only the linked parts follow
-                // (`sync_parts_after_move`, pages/parts/PartReadsOpen.al:269-283, :336-379). A First or Last that
-                // stays on the row reads no part (`first_last_stays.rs`). What GoToKey, GoToRecord, the Find*Field
-                // methods and New do to a part without a link is not pinned: they keep re-reading every part as before.
-                let stayed = match &before {
-                    Some(b) if Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => Some(b),
-                    _ => None,
-                };
+                // (pages/parts/PartReadsOpen.al:269-283, :336-379); a measured First/Last stay reads none
+                // (`first_last_stays.rs`). Other moves re-read every part, unpinned for a part without a link.
+                let stayed = self.stayed_on(st, before.as_ref())?;
                 let skipped_unlinked = match (name, stayed) {
-                    (PageMethod::First | PageMethod::Last, Some(RowBefore { stay: Some(stay), .. })) => {
-                        self.first_last_stayed(st, name, stay, &waiting)?;
+                    (PageMethod::First | PageMethod::Last, Some(b))
+                        if self.first_last_stayed(st, name, b, &waiting)? =>
+                    {
                         false
                     }
                     (PageMethod::Next | PageMethod::Previous, _) => {

@@ -790,3 +790,207 @@ page 62568 "NB FS Part Update Card"
             CurrPage.Lines.Page.Update(false);
     end;
 }
+
+// A ListPart without code, and a List host whose only part it is.
+page 62569 "NB FS Plain Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 62570 "NB FS Plain Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Plain Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// ListParts without code of their own that run code through a page extension and a subscriber, and a List host that shows
+// them beside a part with code that a literal Visible = false leaves out.
+page 62571 "NB FS Ext Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+pageextension 62572 "NB FS Ext Lines Ext" extends "NB FS Ext Lines"
+{
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('L.EXT' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62573 "NB FS Sub Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+codeunit 62574 "NB FS Sub"
+{
+    var
+        Log: Codeunit "NB FS Log";
+
+    [EventSubscriber(ObjectType::Page, Page::"NB FS Sub Lines", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnSubLinesAfterGetCurrRecord(var Rec: Record "NB FS Child")
+    begin
+        Log.Add('L.SUB' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62575 "NB FS Code Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(ExtLines; "NB FS Ext Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(SubLines; "NB FS Sub Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(LeftOut; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                Visible = false;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A Document host, which the probe measures only opened with OpenView, and a host without a PageType, a Card page.
+page 62576 "NB FS Document"
+{
+    PageType = Document;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62577 "NB FS Default Card"
+{
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}

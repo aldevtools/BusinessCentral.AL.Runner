@@ -1,7 +1,7 @@
 //! A TestPage First or Last that stays on the host's row (al-runner issue 10369, `al-vm` pages/first_last_stays.rs, assumption
 //! `first-last-stay-parts`; corpus probe testpage/parts/FirstStayParts.al). The neighbor app's served shapes pass through the
-//! assumption, and each shape it refuses is refused with the reason its `differences.tsv` row names. Delete this file when the
-//! pin is in the corpus.
+//! assumption, each shape it refuses is refused with the reason its `differences.tsv` row names, and every other shape runs
+//! main's way: it passes, through no assumption. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::FirstLastStayParts;
 use al_test_cli::report::Outcome;
@@ -11,7 +11,7 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/first-last-stay-pa
 const DIFFERENCES: &str = include_str!("../../../../tests/neighbors/first-last-stay-parts/differences.tsv");
 
 /// Each test of "NB FS Tests" runs as its `differences.tsv` row says: an ASSUMED row passes through the assumption, a REFUSED
-/// row is not run with that reason.
+/// row is not run with that reason, and a test without a row passes through no assumption (the shape main passes).
 #[test]
 fn issue_10369_neighbors_run_as_their_rows_say() {
     // Each test alone: the test pins each neighbor's own result, not what an earlier refused one leaves (ADR-083).
@@ -21,11 +21,17 @@ fn issue_10369_neighbors_run_as_their_rows_say() {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .filter_map(|l| l.strip_prefix("NB FS Tests::")?.split_once('\t'))
         .collect();
-    assert_eq!(o.len(), rows.len(), "{o:#?}");
+    let unknown: Vec<_> = rows
+        .iter()
+        .filter(|(n, _)| !o.iter().any(|(name, ..)| name == n))
+        .collect();
+    assert!(unknown.is_empty(), "rows without a test: {unknown:?}");
     let wrong: Vec<_> = o
         .iter()
         .filter(|(name, r, marks)| {
-            let entry = rows.iter().find(|(n, _)| n == name).map(|(_, e)| *e).unwrap_or("");
+            let Some(entry) = rows.iter().find(|(n, _)| n == name).map(|(_, e)| *e) else {
+                return !(*r == Outcome::Pass && !marks.contains(&FirstLastStayParts));
+            };
             match entry.strip_prefix("REFUSED ") {
                 Some(reason) => !matches!(r, Outcome::NotRun(m) if m.contains(reason)),
                 None => {
