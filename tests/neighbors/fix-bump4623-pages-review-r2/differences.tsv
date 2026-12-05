@@ -1,0 +1,12 @@
+# key	entry
+# Round 2 of runner PR 10327 serves the cells of corpus PR 1970. Of the 21 tests, 15 change one fact a new condition reads and
+# keep main's result (no row): StandardDialog over a database table, FindFirst over a database table, a SourceTableView with a
+# filter or sorted by a non-key field, DelayedInsert on a Card, an action that writes Rec or runs an object, UsageCategory
+# Lists, a field control or a table field with an extra property, a database Card, Rec.Get of a variable, a repeater with a
+# property, a group with Visible, ModifyAllowed = false over a database table.
+N2 OpenNew Tests::NavTempSeven_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970: no cap at the row count; the shown Label is blank either way)
+N2 OpenNew Tests::CardTempCode_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970, OpenNewRowDbSource.al CardTempCode_TypeInsertedKey)
+N2 OpenNew Tests::CardTempCode_ReadKeyThenClose	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970: field reads and Close after the failed insert)
+N2 OpenNew Tests::DocumentTempCode_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970, OpenNewRowPageFacts.al DocumentTemp_OpenNew_SetValue_Close: the Close relabel; the SetValue step keeps main's error, the TestValidation wrap is measured on a Card only)
+N2 OpenNew Tests::CardTempCode_SetValueAgain	REFUSED TestField.SetValue on a page whose save failed at TestPage.Close()
+N2 OpenNew Tests::CardTempCode_ActionAfterFailedInsert	REFUSED a TestPage call on a page whose save failed at TestPage.Close(), other than Close

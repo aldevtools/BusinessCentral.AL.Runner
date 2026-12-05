@@ -32,9 +32,11 @@ impl Session {
     /// result goes on through `page_close`.
     /// - code Dialog on a Card the test opened in another mode than New: the error becomes TestWrapped, and the page enters
     ///   the state of this module (Y67CloseSaveError.al:239-428);
-    /// - code DB:RecordExists on a Card the test opened with OpenNew whose OnOpenPage inserted the row the new row hits
-    ///   (`measured_open_new_card`): the error keeps its text and gets the code TestWrapped, under assumption
-    ///   `open-new-temp-navigate-page-edits-inserted-row` (OpenNewTempOnOpenPageRow.al:407 and :446 at corpus 4623dffc).
+    /// - code DB:RecordExists on a Card, Document, List or ListPlus the test opened with OpenNew whose OnOpenPage inserted
+    ///   the row the new row hits (`measured_open_new_new_row`): the error keeps its text and gets the code TestWrapped,
+    ///   under assumption `open-new-temp-navigate-page-edits-inserted-row` (OpenNewTempOnOpenPageRow.al:407 and :446 at
+    ///   corpus 4623dffc; OpenNewRowPageFacts.al DocumentTemp_, ListTemp_ and ListPlusTemp_OpenNew_SetValue_Close, corpus
+    ///   PR 1970).
     pub(super) fn after_failed_close_save(
         &mut self,
         st: &St,
@@ -61,7 +63,8 @@ impl Session {
                 ControlFlow::Break(Err(Signal::Error(e)))
             }
             "DB:RecordExists" if e.code == saved.code && e.message == saved.message => {
-                match self.measured_open_new_card(st) {
+                use al_ir::PageType::{Card, Document, List, ListPlus};
+                match self.measured_open_new_new_row(st, &[Card, Document, List, ListPlus]) {
                     Ok(true) => {
                         al_builtins::assumptions::assume(
                             al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
@@ -115,7 +118,8 @@ impl Session {
                 && self.control_field(&c.page, idx).is_some_and(|f| {
                     f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
                 });
-            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && plain) {
+            let set_value_pinned = plain && !c.page.borrow().close.save_failed_at_set_value();
+            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && set_value_pinned) {
                 return unsupported(format!(
                     "TestField.{} on a page whose save failed at TestPage.Close() (not pinned)",
                     method.method()

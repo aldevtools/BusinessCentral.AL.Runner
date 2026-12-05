@@ -40,7 +40,13 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
-        let r = self.control_set_value_now(st, idx, args);
+        let r = match (
+            self.control_set_value_now(st, idx, args),
+            self.pages.set_value_insert_error.take(),
+        ) {
+            (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (r, _) => r,
+        };
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -281,6 +287,16 @@ impl Session {
         if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
             return Err(self.insert_trigger_error(st, e, writes)?);
         }
+        let activated = match activated {
+            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
+                Some(signal) => {
+                    self.pages.set_value_insert_error = Some(signal);
+                    Ok(())
+                }
+                None => Err(Signal::Error(e)),
+            },
+            other => other,
+        };
         activated?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();

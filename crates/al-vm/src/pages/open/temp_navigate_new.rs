@@ -1,11 +1,13 @@
-//! TestPage.OpenNew() of a NavigatePage whose OnOpenPage inserted rows into Rec (al-runner issue 7811): the page shows the
-//! row Rec stands on as OpenEdit would, and a SetValue edits it instead of inserting a new one. And the Close error of a
-//! Card opened so, whose insert hits the row OnOpenPage inserted (code TestWrapped). Two shapes run it: Microsoft's SMTP
-//! Account Wizard (`open_new_wizard_shape`) and a page of the kind the probe measured (`open_new_measured_page`: the page
-//! type, which page and table triggers exist and what each does to Rec, the source table). Runs
+//! TestPage.OpenNew() of a page whose OnOpenPage inserted rows into Rec (al-runner issue 7811): a NavigatePage (or a
+//! temporary StandardDialog) shows the row Rec stands on as OpenEdit would, and a SetValue edits it instead of inserting a
+//! new one. A Card, Document, List or ListPlus starts a new row: the Close error of its insert on the inserted row gets code
+//! TestWrapped, and a Card's insert at SetValue raises a TestValidation error. Two shapes run it: Microsoft's SMTP Account
+//! Wizard (`open_new_wizard_shape`) and a page of the kind the probe measured (`open_new_measured_page`: the page type,
+//! properties, controls and actions, which page and table triggers exist and what each does to Rec, the source table). Runs
 //! under assumption `open-new-temp-navigate-page-edits-inserted-row` until the corpus bump pins
-//! OpenNewTempOnOpenPageRow.al (corpus 4623dffc). Entry points: `open_new_on_onopenpage_row` (by `load_first_row`),
-//! `measured_open_new_card` (by `after_failed_close_save`, which owns the Close's error code).
+//! OpenNewTempOnOpenPageRow.al (corpus 4623dffc) and the files of corpus PR 1970. Entry points: `open_new_on_onopenpage_row` (by `load_first_row`),
+//! `measured_open_new_new_row` (by `after_failed_close_save`, which owns the Close's error code) and
+//! `set_value_insert_hits_onopenpage_row` (by the SetValue of `controls.rs`).
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -15,8 +17,8 @@ impl Session {
     /// Whether OpenNew of this page opens on the row OnOpenPage inserted, and with which `with_record` (`load_first_row`);
     /// `None`: the OpenNew it had (a new row, OnNewRecord). How it opened: the test's own OpenNew of a top-level page, not
     /// modal, not in lookup mode, no record handed. Then one of two shapes:
-    /// - a NavigatePage of the measured kind (`open_new_measured_page`) with Rec on the last row OnOpenPage inserted
-    ///   (`rec_on_last_inserted_row`): it opens on that row;
+    /// - a page of the measured kind (`open_new_measured_page`) of a type that opens on the row (`opens_on_row`), with Rec
+    ///   standing as stored on a row of its view (`rec_on_stored_row`): it opens on that row;
     /// - else `open_new_wizard_shape`: it opens as before.
     pub(super) fn open_new_on_onopenpage_row(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let opened = {
@@ -26,15 +28,24 @@ impl Session {
         if !opened {
             return Ok(None);
         }
-        if self.open_new_measured_page(st, al_ir::PageType::NavigatePage)? && self.rec_on_last_inserted_row(st)? {
+        let temporary = self.page_rec(st).borrow().temporary;
+        let page_type = self.engine().object_facts[st.borrow().object as usize]
+            .page_type
+            .clone();
+        if page_type.as_ref().is_some_and(|t| opens_on_row(t, temporary))
+            && self.open_new_measured_page(st)?
+            && self.rec_on_stored_row(st)?
+        {
             return Ok(Some(true));
         }
         Ok(self.open_new_wizard_shape(st)?.then_some(false))
     }
 
-    /// Rec, without filter or marks, stands as stored on the last row of a view of one row (OpenNewTempOnOpenPageRow.al:306,
-    /// :363, :485 over a database table) or two rows (:525 NavTempTwo_OpenNew_SetValue_Close shows the second).
-    fn rec_on_last_inserted_row(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Rec, without filter or marks, stands as stored on a row of its view: the row it stands on when OnOpenPage ends, for any
+    /// number of rows and whatever the order (OpenNewRowCount.al, corpus PR 1970: 1, 2, 3 and 5 rows; inserts 2, 1 and
+    /// 1, 3, 2; FindFirst; Get(2); a descending view. OpenNewRowDbSource.al: a database table with a row stored before or
+    /// after the inserted one).
+    fn rec_on_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if !rec.borrow().filters.is_empty() || rec.borrow().marked_only {
             return Ok(false);
@@ -42,25 +53,19 @@ impl Session {
         let Some(stored) = self.stored_row(&rec)? else {
             return Ok(false);
         };
-        let rows = self.view_rows(&rec, 3)?;
-        Ok(Self::same_values(&stored, &rec.borrow().fields)
-            && matches!(rows.len(), 1 | 2)
-            && rows.last().is_some_and(|last| Self::same_values(last, &stored)))
+        Ok(Self::same_values(&stored, &rec.borrow().fields))
     }
 
-    /// Whether page `st`, of `page_type`, and its source table are of the kind the probe measured
-    /// (`measured_page_code`, `measured_table`); nothing subscribes to the page or the table.
-    fn open_new_measured_page(&mut self, st: &St, page_type: al_ir::PageType) -> Result<bool, Signal> {
+    /// Whether page `st` and its source table are of the kind the probe measured (`measured_page_code`, `measured_table`);
+    /// nothing subscribes to the page or the table.
+    fn open_new_measured_page(&mut self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        if engine.object_facts[object].page_type.as_ref() != Some(&page_type) {
-            return Ok(false);
-        }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object as usize;
         Ok(!engine.events.any_subscriber_of(object)
             && !engine.events.any_subscriber_of(table)
-            && measured_page_code(&engine.program, object)
+            && measured_page_code(&engine.program, object, table)
             && measured_table(&engine.program, table))
     }
 
@@ -144,12 +149,17 @@ impl Session {
 }
 
 impl Session {
-    /// Whether page `st`, whose Close failed to insert its new row on the row OnOpenPage inserted (`after_failed_close_save`),
-    /// is a Card of the kind the probe measured (OpenNewTempOnOpenPageRow.al:407 CardTemp_OpenNew_SetValue_Close, :446
-    /// CardTempLogged_OpenNew_SetValue_Close at corpus 4623dffc): of the measured kind (`open_new_measured_page`) over a
-    /// temporary source (both Cards of the probe), opened by the test's OpenNew, top-level, without part, not modal, not in
+    /// Whether page `st`, opened by the test's OpenNew on a new row although OnOpenPage inserted a row, is of a type and
+    /// kind the probe measured that way, over a temporary source: `page_types` among Card (OpenNewTempOnOpenPageRow.al:407
+    /// CardTemp_OpenNew_SetValue_Close, :446 at corpus 4623dffc; OpenNewRowDbSource.al CardTempCode_*, corpus PR 1970),
+    /// Document, List and ListPlus (OpenNewRowPageFacts.al DocumentTemp_, ListTemp_, ListPlusTemp_OpenNew_SetValue_Close),
+    /// of the measured kind (`open_new_measured_page`), opened in mode New, top-level, without part, not modal, not in
     /// lookup mode and not run by a handler.
-    pub(in crate::pages) fn measured_open_new_card(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(in crate::pages) fn measured_open_new_new_row(
+        &mut self,
+        st: &St,
+        page_types: &[al_ir::PageType],
+    ) -> Result<bool, Signal> {
         let opened = {
             let s = st.borrow();
             s.opened_by_test
@@ -160,44 +170,78 @@ impl Session {
                 && !s.lookup
                 && s.set_record.is_none()
         };
+        let page_type = self.engine().object_facts[st.borrow().object as usize]
+            .page_type
+            .clone();
         Ok(opened
+            && page_type.is_some_and(|t| page_types.contains(&t))
             && self.ui_state.page_handler_depth == 0
             && self.page_rec(st).borrow().temporary
-            && self.open_new_measured_page(st, al_ir::PageType::Card)?)
+            && self.open_new_measured_page(st)?)
+    }
+
+    /// SetValue on a non-key control of such a Card (`measured_open_new_new_row`) inserts its new row on the row OnOpenPage
+    /// inserted and the insert fails with `e` (code DB:RecordExists): SetValue raises `Validation error for Field: ,
+    /// Message = '<the error>'` (TestValidation), the field keeps the value set, and Close then succeeds with no trigger
+    /// and no save (OpenNewRowDbSource.al, corpus PR 1970: CardTempCode_TypeInsertedKey and the Logged copy, the key typed
+    /// equal to the inserted one, `I:A` then nothing at Close; CardTempBlankCode_LabelOnly and CardTempBlankNo_LabelOnly,
+    /// the blank key of a Code and an Integer key). Only a field read and Close are measured after it. `Some`: the error
+    /// SetValue raises once it has written its value (`control_set_value`); `None`: not such a page, the error goes on as
+    /// it was.
+    pub(in crate::pages) fn set_value_insert_hits_onopenpage_row(
+        &mut self,
+        st: &St,
+        e: &al_builtins::native::AlError,
+    ) -> Result<Option<Signal>, Signal> {
+        if e.code != "DB:RecordExists" || !self.measured_open_new_new_row(st, &[al_ir::PageType::Card])? {
+            return Ok(None);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow);
+        st.borrow_mut().close.insert_failed_at_set_value();
+        Ok(Some(error_code(
+            format!("Validation error for Field: ,  Message = '{}'", e.message),
+            "TestValidation",
+        )))
     }
 }
 
-/// The page code the probe measured (OpenNewTempOnOpenPageRow.al at corpus 4623dffc, pages 64863 :68, 64864 :89, 64865
-/// :140, 64866 :161, 64867 :181, 64868 :217), each fact by equality:
-/// - properties PageType, SourceTable and `SourceTableTemporary = true` (64866 has none), no page extension;
-/// - every control a field bound to a field of Rec, with `ApplicationArea` its only property and no trigger;
-/// - OnOpenPage present, writing only Rec: `Rec.Init()`, a constant into a field of Rec and `Rec.Insert()`, at least one
-///   insert (`inserts_rows`);
-/// - any of OnNewRecord, OnAfterGetCurrRecord and OnClosePage that only call procedures which change their own variables,
-///   with arguments that read (`only_calls`); OnInsertRecord and OnModifyRecord the same, then `exit(true)`;
-/// - no other trigger.
-fn measured_page_code(program: &ir::Program, object: usize) -> bool {
+/// The page types that open on the row Rec stands on: NavigatePage over a temporary or a database source
+/// (OpenNewTempOnOpenPageRow.al:306, :485 at corpus 4623dffc; OpenNewRowDbSource.al, corpus PR 1970), StandardDialog over
+/// a temporary source (OpenNewRowCount.al StdDialogTempLogged_, OpenNewRowPageFacts.al StandardDialogTemp_OpenNew_SetValue_Close).
+fn opens_on_row(page_type: &al_ir::PageType, temporary: bool) -> bool {
+    matches!(
+        (page_type, temporary),
+        (al_ir::PageType::NavigatePage, _) | (al_ir::PageType::StandardDialog, true)
+    )
+}
+
+/// The page code the probe measured, each fact by equality (OpenNewTempOnOpenPageRow.al at corpus 4623dffc, pages 64863
+/// :68 to 64868 :217; corpus PR 1970: OpenNewRowDbSource.al, OpenNewRowCount.al, OpenNewRowPageFacts.al, one fact changed
+/// per page, none of them changing the result):
+/// - properties (`measured_page_properties`), no page extension, no part;
+/// - controls (`measured_control`): fields bound to Rec, groups, and footer actions that only change page variables;
+/// - OnOpenPage present (`inserts_rows`); OnNewRecord, OnAfterGetCurrRecord and OnClosePage that only call procedures which
+///   change their own variables, with arguments that read (`only_calls`); OnInsertRecord and OnModifyRecord the same, then
+///   `exit(true)`; no other trigger.
+fn measured_page_code(program: &ir::Program, object: usize, table: usize) -> bool {
     let o = &program.objects[object];
     let (Some(page), Some(rec)) = (o.page.as_ref(), o.rec_slot) else {
         return false;
     };
-    let properties = o.properties.iter().all(|(k, v)| match k.to_ascii_lowercase().as_str() {
-        "pagetype" | "sourcetable" => true,
-        "sourcetabletemporary" => v.trim().eq_ignore_ascii_case("true"),
-        _ => false,
-    });
-    let controls = page.controls.iter().all(|c| {
-        c.kind == ir::ControlKind::Field
-            && matches!(c.binding, ir::Binding::Field(_))
-            && c.triggers.is_empty()
-            && c.ext_triggers.is_empty()
-            && c.props.iter().all(|(k, _)| k.eq_ignore_ascii_case("ApplicationArea"))
-    });
+    // FindFirst, Get, a sorted view and the insert and modify properties: measured on a NavigatePage over a temporary source.
+    let nav_temp = o
+        .properties
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("PageType") && v.trim().eq_ignore_ascii_case("NavigatePage"))
+        && o.properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("SourceTableTemporary") && v.trim().eq_ignore_ascii_case("true"));
+    let page_var = |p: &ir::Place| matches!(p, ir::Place::Global(g) if Some(*g) != o.rec_slot && Some(*g) != o.xrec_slot && *g != page.curr_page_slot);
     let body = |r: usize| -> Vec<&ir::Stmt> { code(o.routines[r].body.stmts()) };
     let triggers = page.triggers.iter().all(|(name, r)| {
         let b = body(*r);
         match name.to_ascii_lowercase().as_str() {
-            "onopenpage" => inserts_rows(&b, rec),
+            "onopenpage" => inserts_rows(&b, rec, nav_temp, &page_var),
             "onnewrecord" | "onaftergetcurrrecord" | "onclosepage" => only_calls(program, &b),
             "oninsertrecord" | "onmodifyrecord" => match b.split_last() {
                 Some((ir::Stmt::Exit(Some(ir::Expr::Const(ir::Const::Boolean(true)))), calls)) => {
@@ -211,30 +255,118 @@ fn measured_page_code(program: &ir::Program, object: usize) -> bool {
     page.extensions.is_empty()
         && page.ext_triggers.is_empty()
         && page.unsupported.is_empty()
-        && page.action_areas.is_empty()
-        && properties
-        && controls
+        && page
+            .action_areas
+            .iter()
+            .all(|a| a.name.eq_ignore_ascii_case("Processing"))
+        && measured_page_properties(program, object, table, nav_temp)
+        && page.controls.iter().all(|c| measured_control(o, c, &page_var))
         && triggers
         && page.triggers.iter().any(|(n, _)| n.eq_ignore_ascii_case("OnOpenPage"))
 }
 
-/// The probe's tables 64860 "PGON Setting" (:23) and 64861 "PGON Numbered" (:36): `DataClassification` the only property
-/// of the table and of each field, no trigger on the table or its fields, no table extension.
+/// The page properties measured: PageType, SourceTable, `SourceTableTemporary = true` (or none, a database table), Caption,
+/// ApplicationArea, `UsageCategory = Administration` (OpenNewRowPageFacts.al pages 57262 "PGOR Nav Caption" and 57256
+/// "PGOR Nav Wizard"); on a NavigatePage over a temporary source also `DelayedInsert = true` (57250), `InsertAllowed =
+/// false` (57251), `ModifyAllowed = false` (57252, whose Close fails with "Page cannot be saved.") and a SourceTableView
+/// that sorts by the primary key in descending order (OpenNewRowCount.al pages 57236, 57237).
+fn measured_page_properties(program: &ir::Program, object: usize, table: usize, nav_temp: bool) -> bool {
+    let key_descending = || {
+        let t = program.objects[table].table.as_ref()?;
+        let names: Vec<String> = t
+            .keys
+            .first()?
+            .iter()
+            .map(|k| t.fields[*k].name.to_ascii_lowercase())
+            .collect();
+        Some(format!("sorting({})order(descending)", names.join(",")))
+    };
+    program.objects[object].properties.iter().all(|(k, v)| {
+        let v = v.trim();
+        match k.to_ascii_lowercase().as_str() {
+            "pagetype" | "sourcetable" | "caption" | "applicationarea" => true,
+            "sourcetabletemporary" => v.eq_ignore_ascii_case("true"),
+            "usagecategory" => v.eq_ignore_ascii_case("Administration"),
+            "delayedinsert" => nav_temp && v.eq_ignore_ascii_case("true"),
+            "insertallowed" | "modifyallowed" => nav_temp && v.eq_ignore_ascii_case("false"),
+            "sourcetableview" => {
+                let written: String = v
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                nav_temp && key_descending().is_some_and(|k| k == written)
+            }
+            _ => false,
+        }
+    })
+}
+
+/// A control measured (OpenNewRowPageFacts.al, corpus PR 1970), none with a trigger of its own except an action's OnAction:
+/// - a field bound to a field of Rec with ApplicationArea, Caption, ToolTip and InstructionalText its only properties
+///   (pages 57240, 57244 to 57246);
+/// - a group with Caption and InstructionalText its only properties (57241, 57256), a repeater without property (57258
+///   "PGOR List Temp");
+/// - an action whose only properties are ApplicationArea, Caption, `InFooterBar = true` and Enabled bound to an expression
+///   that reads, and whose OnAction only assigns to variables of the page what reads (57242, 57243, 57256: `Step += 1;
+///   BackEnabled := Step > 1;`), never Rec, xRec or CurrPage.
+fn measured_control(o: &ir::Object, c: &ir::Control, page_var: &dyn Fn(&ir::Place) -> bool) -> bool {
+    let props_in = |allowed: &[&str]| props_in(&c.props, allowed);
+    let reading_routine =
+        |r: usize| matches!(code(o.routines[r].body.stmts()).as_slice(), [ir::Stmt::Exit(Some(e))] if reads(e));
+    let no_ext = c.ext_triggers.is_empty() && c.run_object.is_none() && c.action_ref.is_none() && c.part_page.is_none();
+    no_ext
+        && match c.kind {
+            ir::ControlKind::Field => {
+                matches!(c.binding, ir::Binding::Field(_))
+                    && c.triggers.is_empty()
+                    && props_in(&["ApplicationArea", "Caption", "ToolTip", "InstructionalText"])
+            }
+            ir::ControlKind::Group => c.triggers.is_empty() && props_in(&["Caption", "InstructionalText"]),
+            ir::ControlKind::Repeater => c.triggers.is_empty() && c.props.is_empty(),
+            ir::ControlKind::Action => {
+                c.props.iter().all(|(k, v)| match (k.to_ascii_lowercase().as_str(), v) {
+                    ("applicationarea" | "caption", _) => true,
+                    ("infooterbar", ir::PropVal::Lit(l)) => l.trim().eq_ignore_ascii_case("true"),
+                    ("enabled", ir::PropVal::Routine(r)) => reading_routine(*r),
+                    _ => false,
+                }) && c.triggers.iter().all(|(n, r)| {
+                    n.eq_ignore_ascii_case("OnAction")
+                        && code(o.routines[*r].body.stmts())
+                            .iter()
+                            .all(|s| matches!(s, ir::Stmt::Assign(p, e) if page_var(p) && reads(e)))
+                })
+            }
+            _ => false,
+        }
+}
+
+/// The probe's tables (OpenNewTempOnOpenPageRow.al:23, :36 at corpus 4623dffc; OpenNewRowTables.al, corpus PR 1970):
+/// DataClassification and Caption the only properties of the table; DataClassification, Caption, InitValue and
+/// OptionMembers the only properties of each field; any key; no trigger on the table or its fields, no table extension.
 fn measured_table(program: &ir::Program, object: usize) -> bool {
     let o = &program.objects[object];
     let Some(table) = o.table.as_ref() else {
         return false;
     };
-    let classification =
-        |props: &[(String, String)]| props.iter().all(|(k, _)| k.eq_ignore_ascii_case("DataClassification"));
     table.extensions.is_empty()
         && table.unsupported.is_empty()
-        && classification(&o.properties)
-        && table
-            .fields
-            .iter()
-            .all(|f| f.id >= 2_000_000_000 || classification(&f.properties))
+        && props_in(&o.properties, &["DataClassification", "Caption"])
+        && table.fields.iter().all(|f| {
+            f.id >= 2_000_000_000
+                || props_in(
+                    &f.properties,
+                    &["DataClassification", "Caption", "InitValue", "OptionMembers"],
+                )
+        })
         && !o.routines.iter().any(|r| r.is_trigger)
+}
+
+/// Whether every property of `props` is one of `allowed` (by name).
+fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
+    props
+        .iter()
+        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
 }
 
 /// The statements of a body without the position marks.
@@ -253,22 +385,31 @@ fn is_rec(arg: &ir::Arg, rec: usize) -> bool {
     }
 }
 
-/// OnOpenPage of pages 64863-64868: only `Rec.Init()`, `Rec.<field> := <constant>` and `Rec.Insert()`, at least one insert.
-fn inserts_rows(stmts: &[&ir::Stmt], rec: usize) -> bool {
-    let on_rec = |s: &ir::Stmt, id| {
-        matches!(s, ir::Stmt::Expr(ir::Expr::Builtin { id: i, receiver: Some(r), args, .. })
-            if *i == id && args.is_empty() && is_rec(r, rec))
-    };
+/// OnOpenPage of the measured pages: `Rec.Init()`, `Rec.<field> := <constant>` and `Rec.Insert()`, at least one insert
+/// (OpenNewTempOnOpenPageRow.al pages 64863-64868 at corpus 4623dffc), a variable of the page assigned what reads
+/// (OpenNewRowPageFacts.al 57243 `Step := 1; NextEnabled := true;`, corpus PR 1970); with `nav_temp` also `Rec.FindFirst()`
+/// and `Rec.Get(<constant>)` (OpenNewRowCount.al pages 57232 to 57235).
+fn inserts_rows(stmts: &[&ir::Stmt], rec: usize, nav_temp: bool, page_var: &dyn Fn(&ir::Place) -> bool) -> bool {
     let constant = |e: &ir::Expr| match e {
         ir::Expr::Convert(_, inner) => matches!(**inner, ir::Expr::Const(_)),
         e => matches!(e, ir::Expr::Const(_)),
     };
-    stmts.iter().any(|s| on_rec(s, ids::RECORD_INSERT_1))
+    let on_rec = |s: &ir::Stmt, id, with_constant: bool| {
+        matches!(s, ir::Stmt::Expr(ir::Expr::Builtin { id: i, receiver: Some(r), args, .. })
+        if *i == id && is_rec(r, rec) && match args.as_slice() {
+            [] => !with_constant,
+            [ir::Arg::Value(e)] => with_constant && constant(e),
+            _ => false,
+        })
+    };
+    stmts.iter().any(|s| on_rec(s, ids::RECORD_INSERT_1, false))
         && stmts.iter().all(|s| {
-            on_rec(s, ids::RECORD_INIT_1)
-                || on_rec(s, ids::RECORD_INSERT_1)
+            on_rec(s, ids::RECORD_INIT_1, false)
+                || on_rec(s, ids::RECORD_INSERT_1, false)
+                || nav_temp && (on_rec(s, ids::RECORD_FINDFIRST_1, false) || on_rec(s, ids::RECORD_GET_1, true))
                 || matches!(s, ir::Stmt::Assign(ir::Place::Field(base, _), e)
                     if matches!(**base, ir::Place::Global(g) if g == rec) && constant(e))
+                || matches!(s, ir::Stmt::Assign(p, e) if page_var(p) && reads(e))
         })
 }
 

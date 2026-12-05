@@ -161,7 +161,9 @@ codeunit 50340 "N Tests"
 }
 "#;
 
-/// The neighbor tests and main's outcome of each (the reviewer's main run, 672097846).
+/// The neighbor tests and the outcome of each: main's (the reviewer's main run, 672097846), except InsertAllowed = false and
+/// ModifyAllowed = false, measured since corpus PR 1970 (OpenNewRowPageFacts.al NavNoInsert_ and
+/// NavNoModify_OpenNew_SetValue_Close: the page opens on the row; Close fails with "Page cannot be saved.").
 const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     (
         "T09_TableSubscriber",
@@ -186,7 +188,7 @@ const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     (
         "T16_NoInsert",
         r#"[Test] procedure T16_NoInsert() var P: TestPage "N NoInsert"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "already exists",
+        "OBS closed ",
     ),
     (
         "T17_NoEdit",
@@ -196,7 +198,7 @@ const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     (
         "T18_NoModify",
         r#"[Test] procedure T18_NoModify() var P: TestPage "N NoModify"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "already exists",
+        "Page cannot be saved.",
     ),
 ];
 
@@ -260,6 +262,43 @@ fn a_page_of_the_measured_kind_that_is_not_the_probes_edits_the_inserted_row() {
     let o = al_testkit::outcomes_in(MEASURED_KIND, "K Tests");
     match outcome(&o, "KindOpenNew") {
         Outcome::Fail(why) => assert!(why.contains("OBS cur A|mod Draft|close 1|"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A Card over a temporary source whose OnOpenPage inserted key 'A': the SetValue that inserts the typed key 'A' fails with a
+/// TestValidation error (corpus PR 1970, OpenNewRowDbSource.al CardTempCode_TypeInsertedKey). After it only a field read
+/// and Close are measured: a second SetValue is refused.
+const CARD_FAILED_INSERT: &str = r#"
+table 50360 "F Coded"
+{
+    fields { field(1; Code; Code[20]) { } field(2; Label; Text[30]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+page 50361 "F Card"
+{
+    PageType = Card; SourceTable = "F Coded"; SourceTableTemporary = true;
+    layout { area(Content) { field(KeyCtl; Rec.Code) { ApplicationArea = All; } field(LabelCtl; Rec.Label) { ApplicationArea = All; } } }
+    trigger OnOpenPage() begin Rec.Init(); Rec.Code := 'A'; Rec.Insert(); end;
+}
+codeunit 50362 "F Tests"
+{
+    Subtype = Test;
+    [Test] procedure SetValueAgain()
+    var P: TestPage "F Card";
+    begin
+        P.OpenNew(); P.KeyCtl.SetValue('A');
+        asserterror P.LabelCtl.SetValue('Draft');
+        P.LabelCtl.SetValue('Again');
+    end;
+}
+"#;
+
+#[test]
+fn a_second_set_value_after_the_failed_insert_is_refused() {
+    let o = al_testkit::outcomes_in(CARD_FAILED_INSERT, "F Tests");
+    match outcome(&o, "SetValueAgain") {
+        Outcome::NotRun(why) => assert!(why.contains("TestField.SetValue on a page whose save failed"), "{why}"),
         other => panic!("{other:?}"),
     }
 }
