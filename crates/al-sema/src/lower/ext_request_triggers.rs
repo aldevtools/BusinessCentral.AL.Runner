@@ -1,8 +1,8 @@
 //! Triggers on the request pages of reportextensions that change the run, in the shapes the corpus pins for one app
 //! (`admitted`, al-runner issue 6924). Every other shape keeps the refusal of `ext_request_page::reasons`.
 //!
-//! The pins: corpus:reportextension:"LT Y64 LP Report 2 Ext"/OnOpenPage (one extension: request page OnOpenPage, `modify(MyField)`
-//! OnAfterValidate, request page local procedures; order at corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals) and reports/extensions/W3RpExtRequestPage.al:95-200 (two
+//! The pins: reports/extensions/Y64LocalProcNames.al:194-249 (one extension: request page OnOpenPage, `modify(MyField)`
+//! OnAfterValidate, request page local procedures; order at :475) and reports/extensions/W3RpExtRequestPage.al:95-200 (two
 //! extensions: OnOpenPage and OnClosePage reading the extension's own variable and a base variable; order and values at
 //! :250 after OK and :271 after Cancel). What runs between the page and the run is measured only through controls and reads:
 //! a trigger body of the report's or an extension's request page, or a procedure it calls (a codeunit procedure too), that
