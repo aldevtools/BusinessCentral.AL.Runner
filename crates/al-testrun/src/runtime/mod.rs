@@ -97,6 +97,9 @@ pub struct Manifest {
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
     /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
     pub implied_dependencies: Vec<String>,
+    /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
+    /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
+    pub propagate_dependencies: Option<bool>,
     /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
     /// `None` when not read.
     pub listed_dependencies: Option<al_ir::ListedDependencies>,
@@ -246,6 +249,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         web_services: al_deps::load::web_services_xml(dir),
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
+        propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
         // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
         listed_dependencies: al_deps::load::parse_app_json(&text)
             .ok()

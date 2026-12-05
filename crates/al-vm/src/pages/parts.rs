@@ -154,6 +154,7 @@ impl Session {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
             self.open_page_as(&child, mode, None, None, true)?;
+            self.note_part_opened_view(&child);
         }
         Ok(())
     }
@@ -596,10 +597,13 @@ impl Session {
         for pass in [false, true] {
             for (i, child) in &parts {
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close {
-                    // A part that kept its view from an Update its host asked (`part_kept_view.rs`).
-                    let kept_view_back = !opening
-                        && (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
-                        && self.kept_view_at_host_move(st, *i, child)?;
+                    // A part's view set back as its host opens or moves (`part_kept_view.rs`).
+                    let kept_view_back = if opening {
+                        self.opened_view_at_host_open(st, *i, child)?
+                    } else {
+                        (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
+                            && self.kept_view_at_host_move(st, *i, child)?
+                    };
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
@@ -1308,133 +1312,8 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
-            let link_page = self.link_page(host, control);
-            // Why the link has no page to read, for the refusals below: a Provider part that is not among the host's open
-            // parts (hidden by its Visible expression, removed, or closed) is not a page without a source table (al-runner
-            // issue 7362). How BC links a part to a hidden provider is not pinned.
-            let no_source = if link.provider.is_some() && link_page.is_none() {
-                "a SubPageLink through a Provider part that is not open on the page (hidden, removed or closed; not pinned)"
-            } else {
-                "a SubPageLink to a page without a source table"
-            };
-            let source = link_page.and_then(|p| {
-                self.has_source(&p).then(|| {
-                    let t = self.page_rec(&p).borrow().table as usize;
-                    (p, t)
-                })
-            });
+            let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
-            let table = self.table(&rec)?;
-            let mut fresh: Vec<FieldFilter> = Vec::new();
-            let mut fields = Vec::new();
-            let mut no_row_chain = false;
-            // Pinned by testpage/UjSubPageLink.al (was assumption `subpagelink-const-qualified-enum-value`).
-            for (at, entry) in link.entries.iter().enumerate() {
-                match entry {
-                    ir::LinkEntry::Field(pf, hf) => {
-                        fields.push(*pf);
-                        let ty = table.fields[*pf].ty.clone();
-                        let Some((src_page, src_table)) = source.as_ref() else {
-                            return unsupported(no_source);
-                        };
-                        // The row the link reads, else the type's blank value: a page that shows
-                        // no row links to nothing (corpus testpage/parts/TestPartProviderMove.al:
-                        // ProviderLinkedPart_HostMovesToAnEmptyProvider_ReadsBlank).
-                        // A host row that is not stored yet links to nothing either, also after its key was typed: the
-                        // part's blank line takes the blank value and validates it (pages/parts/
-                        // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                        let unsaved_host = {
-                            let p = src_page.borrow();
-                            p.host.is_none() && p.draft && !p.draft_stored
-                        };
-                        // A Provider that shows no row: on BC the linked part shows no row, also where a row holds the blank
-                        // link value (ProviderPartOutsideFactBoxes.al:419 `h2`, :421 `next-host`: `detail=` with a `Line Ref` 0
-                        // row stored at :273). The runner links to the blank value instead, so on the chains that probe admits
-                        // beyond the pinned ones the link is refused here, before any value is built, except in the cells
-                        // `provider_no_row.rs` admits (their stored rows are checked once the link is built, below).
-                        if !no_row_chain
-                            && link.provider.is_some()
-                            && src_page.borrow().cursor == Cursor::None
-                            && self.chain_outside_pinned_areas(host)
-                        {
-                            if !self.provider_no_row_shape(host, control, child, src_page)? {
-                                return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
-                            }
-                            no_row_chain = true;
-                        }
-                        let value = if src_page.borrow().cursor == Cursor::None || unsaved_host {
-                            let host_ty = engine.program.objects[*src_table]
-                                .table
-                                .as_ref()
-                                .map(|t| t.fields[*hf].ty.clone())
-                                .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
-                            Value::default_for(&host_ty)
-                        } else {
-                            self.page_rec(src_page).borrow().fields[*hf].clone()
-                        };
-                        let value = ops::convert(value, &ty)?;
-                        fresh.push(FieldFilter {
-                            typed_equal_ends: false,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr: FilterExpr::Range(Some(value.clone()), Some(value)),
-                            group: LINK_GROUP,
-                        });
-                    }
-                    ir::LinkEntry::FieldFilter(pf, hf) => {
-                        fields.push(*pf);
-                        let Some((src_page, _)) = source.as_ref() else {
-                            return unsupported(no_source);
-                        };
-                        let unsaved_host = {
-                            let p = src_page.borrow();
-                            p.host.is_none() && p.draft && !p.draft_stored
-                        };
-                        if src_page.borrow().cursor == Cursor::None || unsaved_host {
-                            return unsupported(
-                                "a SubPageLink field(filter(...)) from a host that shows no stored row (not pinned)",
-                            );
-                        }
-                        let ty = table.fields[*pf].ty.clone();
-                        let src_rec = self.page_rec(src_page);
-                        if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
-                            fresh.push(FieldFilter {
-                                typed_equal_ends: false,
-                                lang: al_builtins::filter::filter_language(),
-                                field: *pf,
-                                expr,
-                                group: LINK_GROUP,
-                            });
-                        }
-                    }
-                    ir::LinkEntry::Filter(pf, text) => {
-                        // Not blank (assumption link-filter-not-blank, corpus PR 1548).
-                        if link.not_blank.contains(&at) {
-                            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
-                        }
-                        // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887
-                        // SubPageLink).
-                        fields.push(*pf);
-                        let ty = table.fields[*pf].ty.clone();
-                        let expr = match blank_record_id_link(text, &ty) {
-                            Some(expr) => expr,
-                            None => self
-                                .parse_filter_text(text, &ty)
-                                .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
-                        };
-                        fresh.push(FieldFilter {
-                            typed_equal_ends: false,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr,
-                            group: LINK_GROUP,
-                        });
-                    }
-                }
-            }
-            if no_row_chain && !self.provider_no_row_rows(host, child, &fresh)? {
-                return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
-            }
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
                 let same = {
@@ -1505,6 +1384,146 @@ impl Session {
             c.field_captions_fill_first = false;
         }
         loaded
+    }
+
+    /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
+    /// part fields they set: one per SubPageLink entry, read through a Provider where the link names one.
+    pub(in crate::pages) fn link_filters(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        link: &ir::PartLink,
+    ) -> Result<(Vec<FieldFilter>, Vec<usize>), Signal> {
+        let engine = self.engine();
+        let link_page = self.link_page(host, control);
+        // Why the link has no page to read, for the refusals below: a Provider part that is not among the host's open
+        // parts (hidden by its Visible expression, removed, or closed) is not a page without a source table (al-runner
+        // issue 7362). How BC links a part to a hidden provider is not pinned.
+        let no_source = if link.provider.is_some() && link_page.is_none() {
+            "a SubPageLink through a Provider part that is not open on the page (hidden, removed or closed; not pinned)"
+        } else {
+            "a SubPageLink to a page without a source table"
+        };
+        let source = link_page.and_then(|p| {
+            self.has_source(&p).then(|| {
+                let t = self.page_rec(&p).borrow().table as usize;
+                (p, t)
+            })
+        });
+        let rec = self.page_rec(child);
+        let table = self.table(&rec)?;
+        let mut fresh: Vec<FieldFilter> = Vec::new();
+        let mut fields = Vec::new();
+        let mut no_row_chain = false;
+        // Pinned by testpage/UjSubPageLink.al (was assumption `subpagelink-const-qualified-enum-value`).
+        for (at, entry) in link.entries.iter().enumerate() {
+            match entry {
+                ir::LinkEntry::Field(pf, hf) => {
+                    fields.push(*pf);
+                    let ty = table.fields[*pf].ty.clone();
+                    let Some((src_page, src_table)) = source.as_ref() else {
+                        return unsupported(no_source);
+                    };
+                    // The row the link reads, else the type's blank value: a page that shows
+                    // no row links to nothing (corpus testpage/parts/TestPartProviderMove.al:
+                    // ProviderLinkedPart_HostMovesToAnEmptyProvider_ReadsBlank).
+                    // A host row that is not stored yet links to nothing either, also after its key was typed: the
+                    // part's blank line takes the blank value and validates it (pages/parts/
+                    // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
+                    let unsaved_host = {
+                        let p = src_page.borrow();
+                        p.host.is_none() && p.draft && !p.draft_stored
+                    };
+                    // A Provider that shows no row: on BC the linked part shows no row, also where a row holds the blank
+                    // link value (ProviderPartOutsideFactBoxes.al:419 `h2`, :421 `next-host`: `detail=` with a `Line Ref` 0
+                    // row stored at :273). The runner links to the blank value instead, so on the chains that probe admits
+                    // beyond the pinned ones the link is refused here, before any value is built, except in the cells
+                    // `provider_no_row.rs` admits (their stored rows are checked once the link is built, below).
+                    if !no_row_chain
+                        && link.provider.is_some()
+                        && src_page.borrow().cursor == Cursor::None
+                        && self.chain_outside_pinned_areas(host)
+                    {
+                        if !self.provider_no_row_shape(host, control, child, src_page)? {
+                            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
+                        }
+                        no_row_chain = true;
+                    }
+                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host {
+                        let host_ty = engine.program.objects[*src_table]
+                            .table
+                            .as_ref()
+                            .map(|t| t.fields[*hf].ty.clone())
+                            .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
+                        Value::default_for(&host_ty)
+                    } else {
+                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                    };
+                    let value = ops::convert(value, &ty)?;
+                    fresh.push(FieldFilter {
+                        typed_equal_ends: false,
+                        lang: al_builtins::filter::filter_language(),
+                        field: *pf,
+                        expr: FilterExpr::Range(Some(value.clone()), Some(value)),
+                        group: LINK_GROUP,
+                    });
+                }
+                ir::LinkEntry::FieldFilter(pf, hf) => {
+                    fields.push(*pf);
+                    let Some((src_page, _)) = source.as_ref() else {
+                        return unsupported(no_source);
+                    };
+                    let unsaved_host = {
+                        let p = src_page.borrow();
+                        p.host.is_none() && p.draft && !p.draft_stored
+                    };
+                    if src_page.borrow().cursor == Cursor::None || unsaved_host {
+                        return unsupported(
+                            "a SubPageLink field(filter(...)) from a host that shows no stored row (not pinned)",
+                        );
+                    }
+                    let ty = table.fields[*pf].ty.clone();
+                    let src_rec = self.page_rec(src_page);
+                    if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
+                        fresh.push(FieldFilter {
+                            typed_equal_ends: false,
+                            lang: al_builtins::filter::filter_language(),
+                            field: *pf,
+                            expr,
+                            group: LINK_GROUP,
+                        });
+                    }
+                }
+                ir::LinkEntry::Filter(pf, text) => {
+                    // Not blank (assumption link-filter-not-blank, corpus PR 1548).
+                    if link.not_blank.contains(&at) {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
+                    }
+                    // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887
+                    // SubPageLink).
+                    fields.push(*pf);
+                    let ty = table.fields[*pf].ty.clone();
+                    let expr = match blank_record_id_link(text, &ty) {
+                        Some(expr) => expr,
+                        None => self
+                            .parse_filter_text(text, &ty)
+                            .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
+                    };
+                    fresh.push(FieldFilter {
+                        typed_equal_ends: false,
+                        lang: al_builtins::filter::filter_language(),
+                        field: *pf,
+                        expr,
+                        group: LINK_GROUP,
+                    });
+                }
+            }
+        }
+        if no_row_chain && !self.provider_no_row_rows(host, child, &fresh)? {
+            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
+        }
+        Ok((fresh, fields))
     }
 
     /// A field the host just changed is read by the link of some parts: they follow the new value
