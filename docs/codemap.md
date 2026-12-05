@@ -457,7 +457,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.
-- `fieldref_reach.rs`: The record state and call a `FieldRef.Value` write reached, kept only for the ways corpus PRs 1979 and 1629 measured (issue 9264). Entry: `Session::measured_reach`.
+- `fieldref_reach.rs`: Which way a `FieldRef.Value` write reached its record, for the ways corpus PRs 1979 and 1629 measured (issue 9264). One slot: set when `recordref_op` answers a measured `RecordRef.Open` or `GetTable`, every builtin since appended by `Session::runner_log_op`, read by `Session::measured_reach`, which compares the trail, the call and rollback counts and the buffer's fields with the measured ways.
 - `recordid_key_values.rs`: The key text of `Evaluate(RecordId, ...)`: its split, and the reader of the key layouts corpus PR 1877 measures. Entry: `split_key_text`, `measured_key_values`.
 - `recordid_table_name.rs`: Table a RecordId text names beyond the exact name, and the RecordId of a table number no table has. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.

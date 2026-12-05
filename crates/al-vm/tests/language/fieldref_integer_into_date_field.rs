@@ -25,10 +25,45 @@ table 50718 IntoDateBlobRow
     fields { field(1; K; Integer) { } field(2; D; Date) { } field(3; B; Blob) { } }
     keys { key(PK; K) { } }
 }
+table 50721 IntoDateTextRow
+{
+    fields { field(1; K; Integer) { } field(2; D; Date) { } field(3; Name; Text[20]) { } }
+    keys { key(PK; K) { } }
+}
 table 50719 DateKeyRow
 {
     fields { field(1; D; Date) { } field(2; N; Integer) { } }
     keys { key(PK; D) { } }
+}
+table 50720 TriggerRow
+{
+    fields { field(1; K; Integer) { } }
+    keys { key(PK; K) { } }
+    // The cells' steps inside a table trigger: a place no cell has.
+    trigger OnInsert()
+    var RR: RecordRef; FR: FieldRef; Ok: Boolean;
+    begin
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryW(FR, 1);
+        if not Ok then Error(GetLastErrorText());
+    end;
+    [TryFunction]
+    local procedure TryW(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+}
+codeunit 50772 Helper {
+    procedure Noop()
+    begin
+    end;
+    [TryFunction]
+    procedure TryW(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
 }
 codeunit 50771 ByValue {
     procedure Write(RR: RecordRef): Text
@@ -357,6 +392,8 @@ codeunit 50770 C {
                 end;
             'blob_table':
                 RR.Open(Database::IntoDateBlobRow);
+            'text_table':
+                RR.Open(Database::IntoDateTextRow);
             'date_key':
                 begin
                     RR.Open(Database::DateKeyRow);
@@ -462,6 +499,18 @@ codeunit 50770 C {
         WriteVar(FR, X);
     end;
     [TryFunction]
+    local procedure TryGlobalVar(var FR: FieldRef; X: Integer)
+    begin
+        GFR.Value := X;
+    end;
+    [TryFunction]
+    local procedure TryLocalCopy(var FR: FieldRef; X: Integer)
+    var L: FieldRef;
+    begin
+        L := FR;
+        L.Value := X;
+    end;
+    [TryFunction]
     local procedure TryGlobal(X: Integer)
     begin
         GFR.Value := X;
@@ -502,6 +551,7 @@ codeunit 50770 C {
                 begin
                     RR.Open(Database::IntoDateRow);
                     FR := RR.Field(2);
+                    ClearLastError();
                     Ok := TryByValue(FR, I);
                 end;
             'not_try':
@@ -514,23 +564,42 @@ codeunit 50770 C {
                 begin
                     RR.Open(Database::IntoDateRow);
                     FR := RR.Field(2);
+                    ClearLastError();
                     Ok := TryDeep(FR, I);
                 end;
             'global_fieldref':
                 begin
                     RR.Open(Database::IntoDateRow);
                     GFR := RR.Field(2);
+                    ClearLastError();
                     Ok := TryGlobal(I);
+                end;
+            'global_in_var_try':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    GFR := FR;
+                    ClearLastError();
+                    Ok := TryGlobalVar(FR, I);
+                end;
+            'local_copy_in_try':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryLocalCopy(FR, I);
                 end;
             'field_in_callee':
                 begin
                     RR.Open(Database::IntoDateRow);
                     FR := FieldOf(RR);
+                    ClearLastError();
                     Ok := TryInt(FR, 'assign', I);
                 end;
             'open_in_callee':
                 begin
                     FR := OpenedField(RR);
+                    ClearLastError();
                     Ok := TryInt(FR, 'assign', I);
                 end;
             'source_value', 'source_value_call', 'source_fieldref', 'source_validate':
@@ -540,6 +609,7 @@ codeunit 50770 C {
                     GSrc.Value := 1;
                     RR.Open(Database::IntoDateRow);
                     FR := RR.Field(2);
+                    ClearLastError();
                     case Shape of
                         'source_value': Ok := TryFromSource(FR, 'assign');
                         'source_value_call': Ok := TryFromSource(FR, 'value');
@@ -551,12 +621,98 @@ codeunit 50770 C {
                 begin
                     RR.Open(Database::IntoDateRow);
                     FR := RR.Field(2);
+                    ClearLastError();
                     Ok := TryInt(FR, 'assign', I);
+                    ClearLastError();
                     Ok := TryInt(FR, 'value', I);
                 end;
         end;
         if Ok then;
         exit(GetLastErrorText());
+    end;
+    local procedure Noop()
+    begin
+    end;
+    [TryFunction]
+    local procedure TryCallFirst(var FR: FieldRef; X: Integer)
+    begin
+        Noop();
+        FR.Value := X;
+    end;
+    // The cells' steps (`RR.Field`, `ClearLastError`, the used TryFunction) with `Shape` between `RR.Field` and
+    // `ClearLastError`, or the TryFunction called another way, on a RecordRef `RecordRef.Open` (`ViaGetTable` false) or
+    // `RecordRef.GetTable` of a local Record nothing used built.
+    procedure Between(Shape: Text; ViaGetTable: Boolean): Text
+    var Row: Record IntoDateRow; Row2: Record IntoDateRow; Clean: Record IntoDateRow; RR: RecordRef; FR: FieldRef;
+        H: Codeunit Helper; Ok: Boolean; T: Text;
+    begin
+        Clean.DeleteAll();
+        if Shape = 'inserted_then_commit' then begin
+            Row.DeleteAll();
+            Row.K := 1;
+            Row.Insert();
+        end;
+        if ViaGetTable then
+            RR.GetTable(Row)
+        else
+            RR.Open(Database::IntoDateRow);
+        if Shape = 'inserted_then_commit' then
+            Commit();
+        if Shape = 'row_assigned' then
+            Row.N := 5;
+        FR := RR.Field(2);
+        case Shape of
+            'commit':
+                Commit();
+            'other_codeunit_call':
+                H.Noop();
+            'asserterror':
+                asserterror Error('x');
+            'rollback':
+                asserterror begin
+                    Row2.K := 9;
+                    Row2.Insert();
+                    Error('x');
+                end;
+            'global_language':
+                begin
+                    GlobalLanguage(1031);
+                    GlobalLanguage(1033);
+                end;
+        end;
+        ClearLastError();
+        case Shape of
+            'call_in_try':
+                Ok := TryCallFirst(FR, 1);
+            'try_unused':
+                asserterror TryInt(FR, 'assign', 1);
+            'try_other_codeunit':
+                Ok := H.TryW(FR, 1);
+            else
+                Ok := TryInt(FR, 'assign', 1);
+        end;
+        T := Outcome(Ok);
+        Clean.DeleteAll();
+        exit(T);
+    end;
+    // The issue's statements: the asserterror write in the frame that opened and called `RR.Field`.
+    procedure IssueRepro(Call: Text): Text
+    var RR: RecordRef; FR: FieldRef; I: Integer;
+    begin
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        I := 1;
+        case Call of
+            'value': asserterror FR.Value(I);
+            'assign': asserterror FR.Value := I;
+        end;
+        exit(GetLastErrorText());
+    end;
+    procedure InTrigger()
+    var Row: Record TriggerRow;
+    begin
+        Row.K := 1;
+        Row.Insert(true);
     end;
     procedure German(): Text
     var RR: RecordRef; FR: FieldRef; I: Integer;
@@ -589,10 +745,9 @@ fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
 
 /// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:70-115), and 1629's Close and Open again
 /// (FvcTemporalIntoNumberPlaces.al:707-723).
-const MEASURED_STATES: [&str; 10] = [
+const MEASURED_STATES: [&str; 9] = [
     "control",
     "gettable_new",
-    "gettable_var",
     "gettable_init",
     "gettable_set",
     "inserted",
@@ -602,8 +757,10 @@ const MEASURED_STATES: [&str; 10] = [
     "reopen",
 ];
 
-/// Record states no cell measured (the review's list, by group): each keeps main's refusal.
-const UNMEASURED_STATES: [&str; 36] = [
+/// Record states no cell measured (the review's list, by group): each keeps main's refusal. `gettable_var` is 1979's
+/// GetTable of a Variant: where the Record inside a Variant came from is not visible at run time, so it is refused.
+const UNMEASURED_STATES: [&str; 35] = [
+    "gettable_var",
     "temporary",
     "gettable_temporary",
     "open_company",
@@ -618,13 +775,11 @@ const UNMEASURED_STATES: [&str; 36] = [
     "key_written",
     "set_load_fields",
     "duplicate",
-    "rr_assign",
     "rr_copy",
     "gettable_variant_ref",
     "field_index",
-    "fieldref_copy",
-    "fieldref_in_variant",
     "blob_table",
+    "text_table",
     "date_key",
     "gettable_global",
     "gettable_var_param",
@@ -641,6 +796,10 @@ const UNMEASURED_STATES: [&str; 36] = [
     "record_method_between",
     "clear_between",
 ];
+
+/// A cell's steps with a variable assignment between them that copies the RecordRef or FieldRef handle: an assignment is no
+/// builtin and no call, so the trail does not count it and the write is served as the fresh Open's.
+const INERT_STATES: [&str; 3] = ["rr_assign", "fieldref_copy", "fieldref_in_variant"];
 
 fn state_args(state: &str, call: &str, x: i32, typed: bool) -> Vec<Value> {
     vec![
@@ -754,12 +913,96 @@ fn an_unmeasured_record_state_keeps_mains_refusal() {
     assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
 }
 
+/// A handle copied by a variable assignment between the cells' steps reaches the same buffer by the same builtins: served as
+/// the fresh Open's cell (FvcTemporalIntoNumberPlaces.al:707-723), flagged.
+#[test]
+fn a_handle_copied_by_an_assignment_between_the_steps_is_served_as_the_fresh_open() {
+    for state in INERT_STATES {
+        for call in ["value", "assign"] {
+            clear_hits();
+            assert_eq!(
+                al_testkit::text(rec_state(state, call, 1, true)),
+                format!("{} | after ", date_error("1")),
+                "{state} {call}"
+            );
+            assert_eq!(
+                take_hits(),
+                vec![Assumption::FieldRefValueIntegerIntoDate],
+                "{state} {call}"
+            );
+        }
+    }
+}
+
+/// `Row.N := 5` on the Record a GetTable copied is a field assignment on another buffer: 1979's `gettable_new` state
+/// (FvcIntegerIntoDateRecordStates.al:70-115), flagged.
+#[test]
+fn a_field_assignment_on_the_record_after_gettable_is_served_as_the_never_used_record() {
+    clear_hits();
+    assert_eq!(
+        al_testkit::text(al_testkit::run_with(SRC, "C", "Between", between_args("row_assigned", true)).map(|r| r.0)),
+        date_error("1")
+    );
+    assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate]);
+}
+
+fn between_args(shape: &str, via_gettable: bool) -> Vec<Value> {
+    vec![Value::Text(shape.into()), Value::Boolean(via_gettable)]
+}
+
+/// Between `RR.Field` and the write the cells run `ClearLastError` only, and call one TryFunction of the same codeunit
+/// whose result they use (FvcIntegerIntoDateRecordStates.al:39-47, :116-119): a Commit, a call of another codeunit, an
+/// asserterror, an insert an asserterror rolled back, GlobalLanguage set and set back, a call inside the TryFunction, a
+/// TryFunction whose result is not used or that another codeunit declares, and the steps in a table trigger keep main's
+/// refusal.
+#[test]
+fn a_builtin_a_call_or_a_rollback_between_the_steps_keeps_mains_refusal() {
+    let mut not_refused = Vec::new();
+    for via_gettable in [false, true] {
+        for shape in [
+            "commit",
+            "other_codeunit_call",
+            "asserterror",
+            "rollback",
+            "global_language",
+            "call_in_try",
+            "try_unused",
+            "try_other_codeunit",
+        ] {
+            match al_testkit::run_with(SRC, "C", "Between", between_args(shape, via_gettable)).map(|r| r.0) {
+                Err(al_builtins::native::Signal::Unsupported(why))
+                    if why.contains("conversion of Integer 1 to Date") => {}
+                other => not_refused.push(format!("{shape} gettable={via_gettable}: {other:?}")),
+            }
+        }
+    }
+    match al_testkit::run_with(SRC, "C", "Between", between_args("inserted_then_commit", true)).map(|r| r.0) {
+        Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
+        other => not_refused.push(format!("inserted_then_commit: {other:?}")),
+    }
+    match al_testkit::run_in(SRC, "C", "InTrigger") {
+        Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
+        other => not_refused.push(format!("table trigger: {other:?}")),
+    }
+    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
+}
+
+/// The issue's statements (`FR := RR.Field(n); asserterror FR.Value(I)` and `asserterror FR.Value := I` in the frame that
+/// opened the RecordRef) are no cell of corpus PR 1979 or 1629: they keep main's refusal until corpus PR 1984 reads them.
+#[test]
+fn the_issues_asserterror_write_in_the_opening_frame_keeps_mains_refusal() {
+    for call in ["value", "assign"] {
+        let why = refusal(al_testkit::run_with(SRC, "C", "IssueRepro", vec![Value::Text(call.into())]).map(|r| r.0));
+        assert!(why.contains("conversion of Integer 1 to Date"), "{call}: {why}");
+    }
+}
+
 /// Corpus PR 1629 measured the Integer in a Variant on a fresh `RecordRef.Open` only, and 0 and 31 there only: in the other
-/// eight states of corpus PR 1979 they keep main's refusal.
+/// seven states of corpus PR 1979 they keep main's refusal.
 #[test]
 fn a_variant_or_0_or_31_outside_a_fresh_open_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
-    for state in &MEASURED_STATES[1..9] {
+    for state in &MEASURED_STATES[1..8] {
         for (x, typed) in [(1, false), (0, true), (31, true)] {
             match rec_state(state, "assign", x, typed) {
                 Err(al_builtins::native::Signal::Unsupported(why))
@@ -801,8 +1044,8 @@ fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refus
 
 /// The cells write in a [TryFunction] the frame that built the state passed the FieldRef to by `var`
 /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119): a write in that frame, through a FieldRef passed by value, in a callee
-/// that is no TryFunction, two calls deep, through a global, after `RR.Field` or `RR.Open` ran in a callee, or a second time
-/// keeps main's refusal.
+/// that is no TryFunction, two calls deep, through a global or a local copy instead of the `var` parameter, after `RR.Field`
+/// or `RR.Open` ran in a callee, or a second time keeps main's refusal.
 #[test]
 fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
@@ -812,6 +1055,8 @@ fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
         "not_try",
         "two_deep",
         "global_fieldref",
+        "global_in_var_try",
+        "local_copy_in_try",
         "field_in_callee",
         "open_in_callee",
         "second_try",

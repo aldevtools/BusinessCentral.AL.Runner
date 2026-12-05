@@ -1853,8 +1853,6 @@ fn stream_local<'t>(
     (stream && receiver_reg == Some(r) && n_args <= 2 && al_builtins::stream::keeps_receiver(id)).then_some(r)
 }
 
-/// A registered native whose receiver and arguments are all values and that `run_builtin` does not handle itself
-/// (`BuiltinSite::plain`).
 /// The receiver's register and operand, taken off the front of `regs` and `kept` (`has`: the builtin has a receiver). The
 /// first argument of a `RecordRef.GetTable` stays as written when it names a local (`fieldref_reach::gettable_operand`).
 fn split_receiver(
@@ -1871,6 +1869,8 @@ fn split_receiver(
     (receiver.as_ref().map(|r| r.0), receiver.map(|r| r.1))
 }
 
+/// A registered native whose receiver and arguments are all values and that `run_builtin` does not handle itself
+/// (`BuiltinSite::plain`).
 fn plain_builtin(
     id: al_builtins::builtin_id::BuiltinId,
     vm: bool,

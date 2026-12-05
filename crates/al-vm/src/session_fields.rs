@@ -391,7 +391,7 @@ macro_rules! session_fields {
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
-                gettable_source_local => |s: &Session| !s.gettable_source_local,
+                reach_operand => |s: &Session| !s.reach_operand,
                 host_new_running => |s: &Session| s.host_new_running.is_none(),
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),

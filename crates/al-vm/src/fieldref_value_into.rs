@@ -5,18 +5,15 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 impl Session {
     /// The value `v` for the field at `pos` of type `ty`: a Variant of a kind the field does not take converts or raises as
     /// `fieldref_variant_cells` says (`variant_into_field_cells`); a text that is no number raises its Evaluate error; a value into
     /// a Text or Code field is its Format text; anything else converts as an assignment does. An Integer into a Date field of
-    /// a record in a measured state, written through handle `lib` (`fieldref_reach.rs`), raises the date-format error of
+    /// a record in a measured state (`fieldref_reach.rs`) raises the date-format error of
     /// `fieldref_variant_cells::integer_into_date_field` (issue 9264).
     pub(crate) fn fieldref_value_into(
-        &self,
-        lib: &Rc<RefCell<al_builtins::value::LibraryValue>>,
+        &mut self,
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
@@ -29,7 +26,7 @@ impl Session {
         let write = al_builtins::fieldref_variant_cells::FieldWrite {
             written: self.written_arg,
             normal_field: normal,
-            reach: self.measured_reach(lib, rec, t, pos),
+            reach: self.measured_reach(rec, t, pos),
         };
         if let Some(e) = al_builtins::fieldref_variant_cells::integer_into_date_field(
             v,

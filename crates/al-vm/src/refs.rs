@@ -318,10 +318,11 @@ impl Session {
                 }
             }
             "FieldRef" => {
-                let reach = self.reach_fieldref_plan(&sig.name, &lib, args);
-                let r = self.fieldref_ref_op(&sig.name, &lib, args, setrange);
-                self.reach_fieldref_after(reach, &lib, &r);
-                r
+                self.fieldref_arg_values(&sig.name, &lib, args)?;
+                if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
+                    self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
+                }
+                self.fieldref_op(&sig.name, &lib, args)
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -361,21 +362,6 @@ impl Session {
             },
             other => unsupported(format!("{other} methods")),
         }
-    }
-
-    /// A FieldRef method of AL code: its FieldRef arguments read, a SetRange or SetFilter value converted, then the method.
-    fn fieldref_ref_op(
-        &mut self,
-        method: &str,
-        lib: &Lib,
-        args: &mut [Value],
-        setrange: Option<crate::setrange_convert::Written>,
-    ) -> Result<Value, Signal> {
-        self.fieldref_arg_values(method, lib, args)?;
-        if matches!(method, "SetRange" | "SetFilter") {
-            self.fieldref_setrange_convert(method, lib, args, setrange)?;
-        }
-        self.fieldref_op(method, lib, args)
     }
 
     /// The text of a `SetFilter` on a RecordId field, `<table name>: <key values>` as `Format(RecordId)` writes it, alone or after
@@ -1086,9 +1072,11 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        let reach = self.reach_recordref_plan(method, lib, args);
+        let reach = self.recordref_reach(method, lib, args);
         let r = self.recordref_op_counted(method, lib, args);
-        self.reach_recordref_after(reach, lib, &r);
+        if let (Some(reach), Ok(_)) = (reach, &r) {
+            self.set_fieldref_reach(reach, lib);
+        }
         r
     }
 
@@ -1660,7 +1648,6 @@ impl Session {
     }
 
     fn keyref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        self.end_fieldref_reach();
         let (rec, k) = match &*lib.borrow() {
             LibraryValue::KeyRef(r, k) => (r.clone(), *k),
             other => {
@@ -1822,7 +1809,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(lib, &rec, &t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }

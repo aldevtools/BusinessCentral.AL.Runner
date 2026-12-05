@@ -2488,7 +2488,6 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
-        self.end_fieldref_reach();
         self.appended_key_record_op(method, rec)?;
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);

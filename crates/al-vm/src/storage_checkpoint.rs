@@ -169,10 +169,13 @@ impl Session {
         }
     }
 
-    /// AL code ran builtin `id` ([`runner_rollback::Log::op`]), or an operation that is no builtin call (`None`: a DotNet
-    /// call, an event subscriber).
+    /// AL code ran builtin `id` ([`runner_rollback::Log::op`], `fieldref_reach.rs`), or an operation that is no builtin call
+    /// (`None`: a DotNet call, an event subscriber).
     #[inline]
     pub(crate) fn runner_log_op(&mut self, id: Option<al_builtins::builtin_id::BuiltinId>) {
+        if self.fieldref_reach.is_some() {
+            self.fieldref_reach_step(id);
+        }
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.op(id);
         }
