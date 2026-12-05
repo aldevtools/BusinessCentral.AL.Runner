@@ -1,5 +1,6 @@
-// Neighbors of al-runner issue 10370: objects whose sections are in their kind's order, each before the code members,
-// which BC compiles (the controls of corpus PR 1982) and the section-order check must keep compiling. One test per shape.
+// Neighbors of al-runner issue 10375: objects whose sections are in their kind's order, each before the code members,
+// and whose properties come first in every body, which BC compiles (the controls of corpus PRs 1982 and 1992) and the
+// member-order check must keep compiling. One test per shape.
 
 table 50300 "NB SO Row"
 {
@@ -42,7 +43,45 @@ table 50301 "NB SO Fields Only"
     fields
     {
         field(1; Id; Integer) { }
+        // Properties before the trigger in a nested body (the right order of case 4373).
+        field(2; Qty; Integer)
+        {
+            MinValue = 0;
+            Caption = 'Qty';
+
+            trigger OnValidate()
+            begin
+                if Qty > 100 then
+                    Qty := 100;
+            end;
+        }
     }
+}
+
+// Properties before the values, and in each value's body (the right order of case 4364).
+enum 50314 "NB SO Kind"
+{
+    Extensible = true;
+    Caption = 'Kind';
+
+    value(0; None) { Caption = 'None'; }
+    value(1; Some) { Caption = 'Some'; }
+}
+
+// Properties before the var section and the procedures (the right order of cases 4361 and 4412).
+codeunit 50315 "NB SO Counter"
+{
+    SingleInstance = true;
+    Access = Public;
+
+    var
+        N: Integer;
+
+    procedure Bump(): Integer
+    begin
+        N += 1;
+        exit(N);
+    end;
 }
 
 tableextension 50302 "NB SO Row Keys Only" extends "NB SO Row"
@@ -449,6 +488,37 @@ codeunit 50320 "NB SO Tests"
         Only.Insert();
         if Only.Count() <> 1 then
             Error('Count is %1', Only.Count());
+    end;
+
+    [Test]
+    procedure FieldPropertiesBeforeTrigger()
+    var
+        Only: Record "NB SO Fields Only";
+    begin
+        Only.Validate(Qty, 150);
+        if Only.Qty <> 100 then
+            Error('Qty is %1', Only.Qty);
+    end;
+
+    [Test]
+    procedure EnumPropertiesBeforeValues()
+    var
+        Kind: Enum "NB SO Kind";
+    begin
+        Kind := Kind::Some;
+        if Format(Kind) <> 'Some' then
+            Error('Kind is %1', Format(Kind));
+    end;
+
+    [Test]
+    procedure CodeunitPropertiesBeforeVar()
+    var
+        First: Codeunit "NB SO Counter";
+        Second: Codeunit "NB SO Counter";
+    begin
+        First.Bump();
+        if Second.Bump() <> 2 then
+            Error('SingleInstance did not hold');
     end;
 
     [Test]

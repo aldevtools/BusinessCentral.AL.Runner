@@ -1,16 +1,18 @@
 //! al-runner issue 10375: a metadata section out of its object kind's order is AL0926 at its keyword, and a table body
-//! that does not start with `fields` gives three AL0104 (alcodes/section_order.rs, assumption `section-order`). The
-//! shapes are cut from must-not-compile cases 4200-4310 of corpus pull request 1982, not pinned yet; each test names its
-//! cases, and each pairs a rejected shape with the same object in its right order.
+//! that does not start with `fields` gives three AL0104 (alcodes/member_order.rs, assumption `section-order`); a
+//! property after a member that is not a property is AL0104 and AL0198 at its name, or, right after a var section,
+//! AL0104, AL0107 and AL0104 at its `=` (assumption `property-after-section`). The shapes are cut from must-not-compile
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4420 of corpus pull request 1992, not pinned yet; each test
+//! names its cases, and each pairs a rejected shape with the same object in its right order.
 
 use super::*;
 
-/// The AL0926 and AL0104 of `src`, each as its code and the offset it names.
+/// The AL0926, AL0198, AL0107 and AL0104 of `src`, each as its code and the offset it names.
 fn order(src: &str) -> Vec<(String, usize)> {
     let ws = load(&[src]);
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| d.code == "AL0926" || d.code == "AL0104")
+        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104"].contains(&d.code))
         .map(|d| (d.code.to_string(), d.offset))
         .collect()
 }
@@ -215,4 +217,102 @@ fn table_extension_keys_before_fields() {
     let bad = "tableextension 50000 E extends T { keys { } fields { } }";
     assert_eq!(order(bad), vec![al0926(bad, "fields", 0)]);
     assert!(order("tableextension 50000 E extends T { keys { } procedure A() begin end; }").is_empty());
+}
+
+/// AL0104 `'}' expected` and AL0198 at `offset`.
+fn pair(offset: usize) -> Vec<(String, usize)> {
+    vec![("AL0104".to_string(), offset), ("AL0198".to_string(), offset)]
+}
+
+/// AL0104, AL0107 and AL0104 at `offset`, a property read as a variable declaration.
+fn trio(offset: usize) -> Vec<(String, usize)> {
+    ["AL0104", "AL0107", "AL0104"].map(|c| (c.to_string(), offset)).to_vec()
+}
+
+// Cases 4330, 4333, 4334, 4337, 4361, 4364 and 4420: a property after a section, trigger, procedure or enum value is the
+// pair at its name, nothing after it in the object is judged, and the next object is judged as usual.
+#[test]
+fn property_after_a_member_ends_the_object() {
+    let bad = "page 50000 P { layout { } Caption = 'A'; Editable = false; actions { } layout { } }";
+    assert_eq!(order(bad), pair(at(bad, "Caption", 0)));
+    for (src, name) in [
+        (
+            "page 50000 P { trigger OnOpenPage() begin end; Caption = 'A'; }",
+            "Caption",
+        ),
+        (
+            "codeunit 50000 C { procedure A() begin end; Subtype = Normal; }",
+            "Subtype",
+        ),
+        ("enum 50000 E { value(0; A) { } Extensible = true; }", "Extensible"),
+    ] {
+        assert_eq!(order(src), pair(at(src, name, 0)), "{src}");
+    }
+    let next =
+        "page 50000 P { layout { } Caption = 'A'; }\ncodeunit 50001 C { procedure A() begin end; Subtype = Normal; }";
+    assert_eq!(
+        order(next),
+        [pair(at(next, "Caption", 0)), pair(at(next, "Subtype", 0))].concat()
+    );
+    assert!(order("page 50000 P { Caption = 'A'; Editable = false; layout { } actions { } }").is_empty());
+}
+
+// Cases 4369, 4371 and 4344: a property after a trigger or a control in a nested body is the pair, and the object's own
+// members after it are not judged.
+#[test]
+fn property_after_a_member_in_a_nested_body() {
+    let bad = "page 50000 P { layout { area(Content) { field(A; B) { trigger OnValidate() begin end; Caption = 'A'; } } } Caption = 'B'; }";
+    assert_eq!(order(bad), pair(at(bad, "Caption", 0)));
+    let area = "page 50000 P { layout { area(Content) { field(A; B) { } Caption = 'A'; } } }";
+    assert_eq!(order(area), pair(at(area, "Caption", 0)));
+    assert!(order("page 50000 P { layout { area(Content) { Caption = 'A'; field(A; B) { Caption = 'B'; trigger OnValidate() begin end; } } } }").is_empty());
+}
+
+// Cases 4396, 4402, 4405, 4408 and 4409: a property right after a var section is the trio at its `=`, and the body goes
+// on: a later AL0926 (which silences the properties after it), or the pair after a procedure, is still given.
+#[test]
+fn property_after_var_reads_as_a_variable() {
+    let two = "page 50000 P { var X: Integer; Caption = 'A'; Editable = false; }";
+    assert_eq!(order(two), [trio(at(two, "=", 0)), trio(at(two, "=", 1))].concat());
+    let protected = "page 50000 P { protected var X: Integer; Caption = 'A'; }";
+    assert_eq!(order(protected), trio(at(protected, "=", 0)));
+    let section = "page 50000 P { var X: Integer; Caption = 'A'; actions { } Editable = false; }";
+    assert_eq!(
+        order(section),
+        [trio(at(section, "=", 0)), vec![al0926(section, "actions", 0)]].concat()
+    );
+    let routine = "page 50000 P { var X: Integer; Caption = 'A'; procedure A() begin end; Editable = false; }";
+    assert_eq!(
+        order(routine),
+        [trio(at(routine, "=", 0)), pair(at(routine, "Editable", 0))].concat()
+    );
+}
+
+// Cases 4381, 4385, 4388 and 4395: after an AL0926 no property in the rest of that body or a body nested there is judged,
+// a property right after var included.
+#[test]
+fn properties_after_an_al0926_are_not_judged() {
+    let bad = "page 50000 P { actions { } layout { area(Content) { field(A; B) { trigger OnValidate() begin end; Caption = 'A'; } } } Caption = 'B'; var X: Integer; Editable = false; }";
+    assert_eq!(order(bad), vec![al0926(bad, "layout", 0)]);
+}
+
+// Cases 4393 and 4394: an AL0926 in a request page leaves the report's own members judged.
+#[test]
+fn al0926_in_a_request_page_leaves_the_report_judged() {
+    let bad = "report 50000 R { dataset { } requestpage { actions { } layout { } Caption = 'A'; } Caption = 'B'; }";
+    assert_eq!(
+        order(bad),
+        [vec![al0926(bad, "layout", 0)], pair(at(bad, "Caption", 1))].concat()
+    );
+}
+
+// Case 4356: the three AL0104 of a table without fields first leave the later properties judged.
+#[test]
+fn table_without_fields_first_then_a_property() {
+    let bad = "table 50000 T { keys { } Caption = 'A'; }";
+    let keys = at(bad, "keys", 0);
+    assert_eq!(
+        order(bad),
+        [vec![("AL0104".to_string(), keys); 3], pair(at(bad, "Caption", 0))].concat()
+    );
 }

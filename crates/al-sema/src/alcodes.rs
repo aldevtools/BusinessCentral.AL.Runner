@@ -70,11 +70,15 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/section_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property after a member that is not a property, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name or its `=`; cases 4330-4380, 4394 and 4396-4420, assumption `property-after-section`)",
+    ),
+    (
+        "AL0198",
+        "a property after a section, trigger, procedure, control add-in event or enum value, in the object's body or a body nested in it, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411 and 4420, assumption `property-after-section`)",
     ),
     (
         "AL0926",
-        "a metadata section out of the order of its object kind's list, or after a var section, trigger or procedure, in a page, page extension, page customization, report, report extension, request page, xmlport, query, table or table extension (alcodes/section_order.rs; cases 1376, 1500, 4200-4244, 4247-4254, 4257-4306 and 4308-4310, assumption `section-order`)",
+        "a metadata section out of the order of its object kind's list, or after a var section, trigger or procedure, in a page, page extension, page customization, report, report extension, request page, xmlport, query, table or table extension (alcodes/member_order.rs; cases 1376, 1500, 4200-4244, 4247-4254, 4257-4306 and 4308-4310, assumption `section-order`); after it, no property in the rest of its body is judged (cases 4381-4395, assumption `property-after-section`)",
     ),
     (
         "AL0726",
@@ -86,7 +90,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0107",
-        "a parameter named by one of 24 keywords after `var` (the first diagnostic, at the name); alc's full list for the two-codeunit keyword-parameter file (cases 2016-2039); two commas after the text of a Label declaration (case 2332); a variable named by one of the same 24 keywords after a comma, or named `event` (alcodes/keyword_variable_names.rs; the first diagnostic; issue 8539); a section named, unquoted, by one of the same 24 keywords: a table or table extension field (issue 8630), and the page, page extension, enum, enum extension, report, report extension, query, xmlport, table and table extension sections alcodes/keyword_section_names.rs lists (issue 8634; the first diagnostic, at the name); one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger and in the property and source expressions alcodes/keyword_member_names.rs lists (`EXPRESSIONS`; issues 8635, 8649, 8650 and, for `::In`, 7803; the first diagnostic, at the word)",
+        "a parameter named by one of 24 keywords after `var` (the first diagnostic, at the name); alc's full list for the two-codeunit keyword-parameter file (cases 2016-2039); two commas after the text of a Label declaration (case 2332); a variable named by one of the same 24 keywords after a comma, or named `event` (alcodes/keyword_variable_names.rs; the first diagnostic; issue 8539); a section named, unquoted, by one of the same 24 keywords: a table or table extension field (issue 8630), and the page, page extension, enum, enum extension, report, report extension, query, xmlport, table and table extension sections alcodes/keyword_section_names.rs lists (issue 8634; the first diagnostic, at the name); one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger and in the property and source expressions alcodes/keyword_member_names.rs lists (`EXPRESSIONS`; issues 8635, 8649, 8650 and, for `::In`, 7803; the first diagnostic, at the word); a property right after a var section, read as a variable declaration, beside two AL0104 (alcodes/member_order.rs; at its `=`; cases 4396-4419, assumption `property-after-section`)",
     ),
     (
         "AL0301",
@@ -648,7 +652,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             parameter_names(ws, o.file, obj.syntax(), &mut out);
         }
         keyword_section_names::check(ws, oi, &obj, &mut out);
-        section_order::check(ws, oi, &obj, &mut out);
+        member_order::check(ws, oi, &obj, &mut out);
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
@@ -708,10 +712,7 @@ fn label_trailing_commas(ws: &Workspace, file: usize, types: &[SyntaxNode], out:
             continue;
         }
         // The `;` that ends the declaration follows the type.
-        let mut next = n.last_token().and_then(|t| t.next_token());
-        while let Some(t) = next.clone().filter(|t| t.kind().is_trivia()) {
-            next = t.next_token();
-        }
+        let next = n.last_token().and_then(|t| al_syntax::ast::next_significant_token(&t));
         let Some(end) = next.filter(|t| t.kind() == SyntaxKind::Semicolon) else {
             continue;
         };
@@ -2643,10 +2644,10 @@ mod keyword_member_names;
 mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
+mod member_order;
 mod moved_stub_variables;
 mod permissions_property;
 mod scope_verbatim;
-mod section_order;
 mod subscriber_var_param;
 #[cfg(test)]
 mod tests;

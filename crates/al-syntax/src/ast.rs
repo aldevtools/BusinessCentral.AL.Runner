@@ -338,6 +338,11 @@ pub fn first_significant_green_token(node: &SyntaxNode) -> Option<GreenTok<'_>> 
     first(green_of(node), usize::from(node.text_range().start()))
 }
 
+/// The first token after `t` that is not trivia.
+pub fn next_significant_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    std::iter::successors(t.next_token(), |n| n.next_token()).find(|n| !n.kind().is_trivia())
+}
+
 fn children<T>(node: &SyntaxNode, cast: fn(SyntaxNode) -> Option<T>) -> impl Iterator<Item = T> {
     node.children().filter_map(cast)
 }
@@ -600,7 +605,8 @@ impl Object {
     fn header(&self) -> Vec<GreenTok<'_>> {
         significant_green_tokens(&self.0).collect()
     }
-    fn body(&self) -> Option<SyntaxNode> {
+    /// The `{ ... }` of the object.
+    pub fn body(&self) -> Option<SyntaxNode> {
         self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
@@ -801,6 +807,10 @@ impl Property {
 }
 
 impl Section {
+    /// The `{ ... }` of the section, when it has one.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+    }
     pub fn name(&self) -> String {
         significant_green_tokens(&self.0)
             .next()
