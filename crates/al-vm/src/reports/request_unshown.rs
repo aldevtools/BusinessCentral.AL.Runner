@@ -17,7 +17,7 @@ fn refuse_ext_on_init(page: &ir::Page, report: &str, when: &str) -> Result<(), S
 impl Session {
     /// The request page's OnInit of a report that a procedure uses first (see `first_use`): it runs right after OnInitReport and
     /// before the procedure's body, and the run does not run it again, with or without the request page
-    /// (reports/request-page/RequestPageOnInitFirstUse.al:104-185). Refused: an OnInit a reportextension adds, also when no
+    /// (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler). Refused: an OnInit a reportextension adds, also when no
     /// run follows the call.
     pub(super) fn request_page_init_at_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
@@ -46,11 +46,11 @@ impl Session {
     }
 
     /// The request page's `OnInit` runs although the page is not shown, after OnInitReport and before OnPreReport, and
-    /// OnOpenPage does not: a SaveAs (text/PnBReportSaveAs.al:348 TriggerOrder, :262 Rows_SkipAndBreak),
-    /// an Execute and a Run with UseRequestPage(false) (reports/reporthandler/AeReportHandler.al:85, :121). The values of
+    /// OnOpenPage does not: a SaveAs (corpus:"LT PnB SaveAs Xml"/TriggerOrder TriggerOrder, corpus:"LT PnB SaveAs Xml"/Rows_SkipAndBreak Rows_SkipAndBreak),
+    /// an Execute and a Run with UseRequestPage(false) (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler). The values of
     /// an Execute's or a SaveAs's parameters land after it (`report_body`). Not pinned, and refused: an OnInit a reportextension
     /// adds to the page. The values of a SaveAs's parameters landing after it: reports/runtime/
-    /// Y68SelfClosingParams.al:420-444 (Q1_SaveAs_SelfClosing_DataReport, a control they do not name keeps OnInit's value).
+    /// corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_DataReport, corpus:"LT Y68 SC Tests"/Q1_RunRequestPage_WithSelfClosing_AndRoundTrip (Q1_SaveAs_SelfClosing_DataReport, a control they do not name keeps OnInit's value).
     /// Returns whether the trigger ran here.
     pub(crate) fn request_page_init_unshown(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let engine = self.engine.clone();
@@ -71,7 +71,7 @@ impl Session {
             return Ok(false);
         }
         // It ran at the procedure that used the variable first and does not run again
-        // (reports/request-page/RequestPageOnInitFirstUse.al:104-185).
+        // (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler).
         if self.request_page_init_done(inst) {
             return Ok(false);
         }
@@ -79,7 +79,7 @@ impl Session {
     }
 
     /// The request page's OnOpenPage, then its OnClosePage, for the parameters of an Execute whose page's OnInit ran without
-    /// the page (`report_body`). A SaveAs with parameters runs OnOpenPage too (reports/runtime/ExecuteParametersWithRecordRef.al:
+    /// the page (`report_body`). A SaveAs with parameters runs OnOpenPage too (corpus:"RPT ExecRef Tests":
     /// 556-617 `request page opened;pre opt=8;..`, static and variable SaveAs, BC 27, 28 and 29); its OnClosePage there is not
     /// pinned and refused. Refused as well: the triggers a reportextension adds to the page (not pinned).
     pub(super) fn request_page_open_close_unshown(

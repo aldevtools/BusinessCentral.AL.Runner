@@ -2,7 +2,7 @@
 //! texts (al-runner issue 8197, shape 3).
 //!
 //! the error of a Boolean filter word the session language rejects, and the Danish filter texts of
-//! the measured shape (`danish_boolean_filter`, FilterGlobalLanguageDateBool.al:380-434). Entry
+//! the measured shape (`danish_boolean_filter`, corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030, corpus:"LT GL Filter Language"/BoolFilter_Words_Norwegian1044, corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053, corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Danish1030). Entry
 //! points: `boolean_filter_error` (by the SetFilter arm of `records/op_inner.rs`),
 //! `danish_boolean_filter` (by `records/measured_setfilter.rs`).
 
@@ -10,7 +10,7 @@ use super::*;
 
 impl Session {
     /// A Boolean filter under GlobalLanguage 1030 in the measured shape whose whole text as written is `Ja` (the true rows), `Nej`
-    /// (the false rows) or `Yes` (the Danish error) (record/filters/FilterGlobalLanguageDateBool.al:380, :382, :434). `Ok(None)` for
+    /// (the false rows) or `Yes` (the Danish error) (corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030, corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Danish1030). `Ok(None)` for
     /// every other field, language and text: the parser reads them as on main.
     pub(super) fn danish_boolean_filter(
         &self,
@@ -32,10 +32,10 @@ impl Session {
 
     /// `SetFilter` on a Boolean field with `text`, of which `word` is not a word of the session language.
     ///
-    /// English: record/TestFilterTextBooleanFindContracts.al:130 (SetFilter_BooleanField_UnknownWord_Throws); a leading blank stays
-    /// in the quoted filter (format-evaluate/EvalLastError.al:501-539, BT_Evaluate_Boolean_LeadingBlank `filter [ Da]`); a
+    /// English: corpus:"Probe Filter Text Bool Find"/SetFilter_BooleanField_UnknownWord_Throws (SetFilter_BooleanField_UnknownWord_Throws); a leading blank stays
+    /// in the quoted filter (corpus:"LT SyT Evaluate"/BT_Evaluate_Boolean_LeadingBlank, BT_Evaluate_Boolean_LeadingBlank `filter [ Da]`); a
     /// trailing one is not pinned. German and French: the platform's words, the quotes and the table name differ
-    /// (record/filters/BooleanFilterByLanguage.al:164-174 WF3_Words_German, :184-194 WF3_Words_French, the French quotes hold
+    /// (corpus:"LT WF3 Bool Filter"/WF3_Words_German WF3_Words_German, corpus:"LT WF3 Bool Filter"/WF3_Words_French WF3_Words_French, the French quotes hold
     /// no-break spaces). A blank around the word under another language is not pinned there.
     pub(crate) fn boolean_filter_error(&self, t: &TableDef, pos: usize, text: &str, word: &str) -> Signal {
         let language = al_builtins::format::FormatCtx::language(self);
@@ -49,7 +49,7 @@ impl Session {
             1031 => format!(
                 "Der Filter '{text}' ist für das Feld '{field}' der Tabelle '{table}' nicht gültig. Der Wert „{word}“ kann nicht in Typ Boolean ausgewertet werden."
             ),
-            // record/filters/FilterGlobalLanguageDateBool.al:434, reached only from `danish_boolean_filter`.
+            // corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Danish1030, reached only from `danish_boolean_filter`.
             1030 => format!(
                 "Filteret \"{text}\" er ikke gyldigt for feltet {field} i tabellen {table}. V\u{e6}rdien \"{word}\" kan ikke evalueres til typen Boolean."
             ),

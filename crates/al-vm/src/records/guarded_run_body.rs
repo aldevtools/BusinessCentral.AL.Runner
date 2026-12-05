@@ -2,14 +2,14 @@
 //!
 //! The corpus measures a write through the caller's buffer after one failed guarded run only: a static
 //! `Codeunit.Run(Id, Rec)` of a TableNo codeunit whose OnRun changes fields of Rec, calls `Rec.Modify()`, then `Commit()`,
-//! then `Error('literal')` (record/crud/CodeunitRunTableNoWrites.al:69 CRT Runner, :205 Guarded_ModifyCommitError_ThenHandler,
-//! :267 Guarded_ModifyCommitError_ThenModify; BC 27.5, 28.5, 29.0). Each guarded run that is running holds a `GuardedBody`
+//! then `Error('literal')` (corpus:"CRT Runner"/OnRun CRT Runner, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler Guarded_ModifyCommitError_ThenHandler,
+//! corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify Guarded_ModifyCommitError_ThenModify; BC 27.5, 28.5, 29.0). Each guarded run that is running holds a `GuardedBody`
 //! (`TxState::guarded_bodies`) that follows these steps. A record method, a Commit, a `Codeunit.Run` or an asserterror that is
 //! not the next pinned step makes the body `Other`, and the rollback of such a run is one the stale-buffer rule does not
 //! know (`stale_rule.rs` refuses a write through a stale buffer after it, as before the pin).
 //!
 //! what the body of a running guarded `Codeunit.Run` did (al-runner issue 7795;
-//! record/crud/CodeunitRunTableNoWrites.al:69, :205, :267): only a static `Codeunit.Run(Id, Rec)`
+//! corpus:"CRT Runner"/OnRun, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify): only a static `Codeunit.Run(Id, Rec)`
 //! whose run did `Rec.Modify()`, `Commit()` and `Error('literal')` is a rollback the stale rule
 //! knows; any other step or form is refused after it. Entry points: `guarded_body_begin`,
 //! `guarded_run_rollback` (by `codeunit_run`), `guarded_body_record_op` (after each record operation,
@@ -120,7 +120,7 @@ impl Session {
         let Some(body) = self.tx.guarded_bodies.last_mut() else {
             return;
         };
-        // `Rec.Modify()` (CodeunitRunTableNoWrites.al:75): no RunTrigger argument, on the record the run got, written.
+        // `Rec.Modify()` (corpus:"CRT Runner"/OnRun): no RunTrigger argument, on the record the run got, written.
         let pinned_modify = method == RecordOp::Modify
             && args.is_empty()
             && result.is_ok()
@@ -129,7 +129,7 @@ impl Session {
         body.step = if pinned_modify { Step::Modified } else { Step::Other };
     }
 
-    /// `Commit` (`commit_transaction`): the pinned step after the Modify (CodeunitRunTableNoWrites.al:77).
+    /// `Commit` (`commit_transaction`): the pinned step after the Modify (corpus:"CRT Runner"/OnRun).
     pub(crate) fn guarded_body_commit(&mut self) {
         if let Some(body) = self.tx.guarded_bodies.last_mut() {
             body.step = if body.step == Step::Modified {

@@ -5,11 +5,11 @@ use super::{Ident, blank, pos};
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
-/// The Time Zone table lists the host's zones, `No.` from 1 (record/TestTimeZoneVirtualTable.al:
+/// The Time Zone table lists the host's zones, `No.` from 1 (corpus:"Test Time Zone Virtual Table":
 /// more than one row, `No.` running 1 to N without gaps, a non-blank `ID`, `Get(1)` the first row of
 /// a scan, `Get` past the end finds nothing). The default host serves the 144 rows of the corpus CI
-/// (record/table-properties/UvTimeZoneRows.al:42-240; `al_host::time_zone_table`). The real table depends
-/// on the host Windows version (UvTimeZoneRows.al:7-11: a Windows SaaS sandbox lists 141 rows); the corpus CI
+/// (corpus:"LT UV Time Zone Rows"; `al_host::time_zone_table`). The real table depends
+/// on the host Windows version (the file header of corpus:"LT UV Time Zone Rows": a Windows SaaS sandbox lists 141 rows); the corpus CI
 /// answer is served.
 pub(super) fn time_zone_rows(t: &TableDef, i: &Ident) -> Vec<Entry> {
     i.time_zones
@@ -26,7 +26,7 @@ pub(super) fn time_zone_rows(t: &TableDef, i: &Ident) -> Vec<Entry> {
 }
 
 /// (ID, Description and "Description In English", "Learn More Link") of a Feature Key (metadata/platform-tables/
-/// BaFeatureKeyTexts.al:14-76).
+/// corpus:"LT BA Feature Key Texts"/BaFeatureKey_FinancialReportDefaults, corpus:"LT BA Feature Key Texts"/BaFeatureKey_DisableSoapWebServices, corpus:"LT BA Feature Key Texts"/BaFeatureKey_SalesPrices, corpus:"LT BA Feature Key Texts"/BaFeatureKey_FullTextSearch, corpus:"LT BA Feature Key Texts"/BaFeatureKey_ConcurrentJobPosting, corpus:"LT BA Feature Key Texts"/ObserveKey).
 const FEATURE_KEY_TEXTS: &[(&str, &str, &str)] = &[
     (
         "FinancialReportDefaults",
@@ -91,9 +91,9 @@ const FEATURE_KEY_DESCRIPTIONS_291: &[(&str, &str)] = &[
 ];
 
 /// The Feature Key table: ID, `Enabled` (None or All Users per row), `Mandatory By` (the wave the mandatory-by version falls in),
-/// `Mandatory By Version`, `Can Try`, `Is One Way` and `Data Update Required`, per major from record/PFFeatureKeyColumns.al
+/// `Mandatory By Version`, `Can Try`, `Is One Way` and `Data Update Required`, per major from corpus:"PF Feature Key Probe"
 /// (FeatureKey_RowsPerId_PerMeasuredVersion; the state is per tenant); `Enabled` and `Data Update Required` of the first major
-/// also record/TestFieldLenAndFeatureKeyContracts.al:83-125. The three lists are the newest minor of each major; 27.0 and
+/// also corpus:"Probe Field Len Feature Key"/FieldLen_OfEveryType, corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform. The three lists are the newest minor of each major; 27.0 and
 /// 28.0 differ in one row. The fourth list, the 29.0 list and NewNotificationBar, is served on an assumption
 /// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The Description columns are pinned for
 /// the keys of `FEATURE_KEY_TEXTS` only.
@@ -195,7 +195,7 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
         FeatureKeyRows::Bc29NotificationBar => (ROWS_THIRD, NEW_NOTIFICATION_BAR),
     };
     // 27.0 and 28.0 differ from the newest minor of their major in one row: SemanticMetadataSearch is None on 27.0 (RowsA)
-    // and All Users on 28.0 (RowsC), record/PFFeatureKeyColumns.al:96-160.
+    // and All Users on 28.0 (RowsC), corpus:"PF Feature Key Probe"/RowsA, corpus:"PF Feature Key Probe"/RowsB, corpus:"PF Feature Key Probe"/RowsC, corpus:"PF Feature Key Probe"/RowsD.
     let flipped = matches!(which, FeatureKeyRows::Bc27_0 | FeatureKeyRows::Bc28_0);
     rows.iter()
         .chain(added)
@@ -217,7 +217,7 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
             r[pos(t, 8)] = Value::Boolean(data_update);
             r[pos(t, 9)] = Value::Text(format!("{version}.0").into());
             // Description (3), "Learn More Link" (4) and "Description In English" (10) of the keys
-            // FEATURE_KEY_TEXTS names (metadata/platform-tables/BaFeatureKeyTexts.al pins them on 27.5, 28.5 and 29.0, and
+            // FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
             // record/FeatureKeyRowsReads291.al:81-104 measured the same texts with the fourth list); the Description of the other keys of
             // the fourth list from FEATURE_KEY_DESCRIPTIONS_291; unknown for any other column and key.
             let texts = FEATURE_KEY_TEXTS.iter().find(|(k, _, _)| *k == id);
@@ -283,7 +283,7 @@ use al_data::{Row, Scan, StoreError};
 
 /// The languages the corpus pins, as (LCID, name, abbreviated name, primary code page, tag). The table lists every
 /// language of the host (212 rows on BC 29, 208 before: metadata/platform-tables/AgWindowsLanguage.al:61-68), of which these
-/// are pinned: 1031, 1033 and 2057 (record/TestWindowsLanguageTable.al:19-60), 1025, the first row
+/// are pinned: 1031, 1033 and 2057 (corpus:"Test Windows Language Table"), 1025, the first row
 /// (AgWindowsLanguage.al:65), and the row of each of the DemoTool's 54 codes (AgWindowsLanguage.al:167-184, 209-226,
 /// 251-268, QX_WindowsLanguage_ByAbbreviatedName_Part1-3, the same on every version). A read that would have to answer
 /// for any other language of the Windows range is refused.
@@ -345,14 +345,14 @@ const LANGUAGES: &[(i32, &str, &str, &str, &str)] = &[
     (13321, "English (Philippines)", "ENP", "437", "en-PH"),
 ];
 /// Rows the corpus pins without their code page and tag (a read of either is refused), as (LCID, name, abbreviated name):
-/// 12297 English (Zimbabwe), ENW, Globally Enabled, no STX file (errors/WcUnpinnedSingles.al:148-173). They are not in
+/// 12297 English (Zimbabwe), ENW, Globally Enabled, no STX file (corpus:"LT WC Unpinned Singles"/WC_WindowsLanguage_12297). They are not in
 /// [`LANGUAGES`], so a filter on their abbreviated name alone is not taken as naming one row.
 const NAME_ONLY_LANGUAGES: &[(i32, &str, &str)] = &[(12297, "English (Zimbabwe)", "ENW")];
 /// Rows pinned with their tag but not their code page (a read of it is refused), as (LCID, name, abbreviated name, tag):
-/// 1078 Afrikaans (South Africa), AFK, af-ZA (corpus master, corpus PR 871: format-evaluate/Np4Misc.al
+/// 1078 Afrikaans (South Africa), AFK, af-ZA (corpus master, corpus PR 871: corpus:"LT NP4 Misc Tests"
 /// NP4_WindowsLanguage_Get1078). Not in [`LANGUAGES`] either.
 const TAG_ONLY_LANGUAGES: &[(i32, &str, &str, &str)] = &[(1078, "Afrikaans (South Africa)", "AFK", "af-ZA")];
-/// "STX File Exist" is pinned false for these rows (WcUnpinnedSingles.al:160, :169).
+/// "STX File Exist" is pinned false for these rows (corpus:"LT WC Unpinned Singles"/WC_WindowsLanguage_12297).
 const STX_FILE_ABSENT: [i32; 1] = [12297];
 /// The abbreviated names a filter may name alone: the table holds exactly one row with each (`count=1` at
 /// AgWindowsLanguage.al:167-268), so a filter on one of them takes in no language beyond the row listed.
@@ -363,21 +363,21 @@ fn unique_abbreviation(abbr: &str) -> Option<i64> {
         .find(|l| l.2 == abbr && l.0 != 1025)
         .map(|l| i64::from(l.0))
 }
-/// "STX File Exist" is pinned true for these rows (AgWindowsLanguage.al:110-114); for every other row it is not known.
+/// "STX File Exist" is pinned true for these rows (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist); for every other row it is not known.
 const STX_FILE_EXISTS: [i32; 5] = [1030, 1031, 1033, 1036, 2057];
-/// "Localization Exist" is pinned true for these rows (record/P128WindowsLanguage.al:46-50); for every
+/// "Localization Exist" is pinned true for these rows (corpus:"LT P128 Win Lang"/P128_WindowsLanguage_FlagsPerRow); for every
 /// other row it is not known.
 const LOCALIZATION_EXISTS: [i32; 5] = [1031, 1033, 1036, 1040, 2057];
 /// Ids of the Windows range that are no row: 1, 127 and 4096 (record/P129WindowsLanguage.al:63-96),
 /// 1, 2, 7, 9, 10 and 12 (record/P137WindowsLanguage.al:24-54, every version). Every other id that is
 /// not listed above stays unknown.
 const NO_ROW: [i64; 8] = [1, 2, 7, 9, 10, 12, 127, 4096];
-/// The ids a culture can have: a number above this is no language (TestWindowsLanguageTable.al:63-70
+/// The ids a culture can have: a number above this is no language (corpus:"Test Windows Language Table"/Record_WindowsLanguage_PrimaryLanguageId_GroupsSublanguagesTogether
 /// asks for 999999 and expects no row).
 const MAX_LCID: i64 = 0xFFFF;
 const LANGUAGE_ID: u32 = 1;
 const ABBREVIATED_NAME: u32 = 11;
-/// "Globally Enabled" is true on every row: a filter on it keeps the whole table (AgWindowsLanguage.al:116-118).
+/// "Globally Enabled" is true on every row: a filter on it keeps the whole table (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist).
 const GLOBALLY_ENABLED: u32 = 21;
 const STX_FILE_EXIST: u32 = 31;
 const LOCALIZATION_EXIST: u32 = 34;
@@ -390,7 +390,7 @@ fn num(v: &Value) -> Option<i64> {
 }
 
 /// The columns of a Windows Language row the corpus pins: Language ID, Primary Language ID, Name, Abbreviated Name,
-/// Primary CodePage and Language Tag (record/TestWindowsLanguageTable.al:9-13), "Globally Enabled" and, for some rows,
+/// Primary CodePage and Language Tag (the file header of corpus:"Test Windows Language Table"), "Globally Enabled" and, for some rows,
 /// "STX File Exist" and "Localization Exist" (see above). Every other license and translation column depends on the installation and is not
 /// known: a read of it, or a filter on it, is refused.
 const LANGUAGE_PINNED: [u32; 9] = [1, 2, 10, 11, 21, 30, 31, 34, 35];
@@ -411,7 +411,7 @@ fn language_filter_refusal(t: &TableDef, filters: &[FieldFilter]) -> Result<(), 
 }
 
 /// Windows Language."Primary Language ID" per LCID, as measured on real BC (writer Y11, corpus branch
-/// al-runtime-rs-staging-y11, record/table-properties/Y11WindowsLanguagePrimary.al; al-runner #6410). It is the
+/// al-runtime-rs-staging-y11, corpus:"LT Y11 WinLang Primary"; al-runner #6410). It is the
 /// LCID of a culture family, not a rule on the LCID's bits (2052 zh-CN answers 1028, 9242 sr-Latn-RS answers 1050):
 /// only these ids are answered, and the column of any other row is unknown. Runs on assumption
 /// windows-language-primary-language-id until the probe is in the pinned corpus.
@@ -989,7 +989,7 @@ pub(super) fn language_selection_rows(t: &TableDef) -> Vec<Entry> {
 // ---- License Permission ---------------------------------------------------------------------------
 
 /// The rows the corpus pins: the first row of the table, `TableData` 0 with every permission blank, and `Table` 99999 with
-/// Read, Insert, Modify, Delete and Execute `Yes` and Limited Usage blank (metadata/platform-tables/PtCloudTables.al:60-76,
+/// Read, Insert, Modify, Delete and Execute `Yes` and Limited Usage blank (corpus:"LT PT Cloud Tables"/LicensePermission_InsertModifyDelete,
 /// LicensePermission_InsertModifyDelete); and, read by key, the rows of metadata/platform-tables/AgLicensePermission.al:43-67
 /// (LicensePermission_CodeunitRows_ByKey), every one with the same permissions: Codeunit 410 "Update Analysis View"
 /// (:43, :55; Cash Flow Wksh.-Register Batch reads it while the Contoso company is built), Codeunit 1, 80 and 99999999,
@@ -1027,7 +1027,7 @@ fn license_row(t: &TableDef, object_type: i32, number: i32, permission: i32) -> 
     r
 }
 
-/// The rows of an app's own objects read by key, pinned on corpus master since PR 809: metadata/platform-tables/AgLicensePermission.al LicensePermission_ByKey_CustomerAndIsvRanges reads
+/// The rows of an app's own objects read by key, pinned on corpus master since PR 809: corpus:"LT AG License Permission" LicensePermission_ByKey_CustomerAndIsvRanges reads
 /// Codeunit 50000, 50123, 99999, 70000123 and 2000000000, Table 50000 and 70000123, TableData 70000123, Page 50100 and Report
 /// 70000001, each with every permission `Yes`, and Codeunit 0 with every permission blank.
 const LICENSE_ROWS_UQ: &[(i32, i32, i32)] = &[
@@ -1155,7 +1155,7 @@ fn license_list(t: &TableDef, object_type: i64) -> Result<&'static str, StoreErr
         ("Page", "Page"),
         ("Query", "Query"),
         ("System", "System"),
-        // FieldNumber from FieldNo: the rows LicensePermissionRows.al:522-548 pins (FieldNumber 1 and the system numbers)
+        // FieldNumber from FieldNo: the rows corpus:"LT Y4 LicPerm System"/SystemRange_FieldNumber, corpus:"LT Y4 LicPerm System"/SystemRange_Bounds pins (FieldNumber 1 and the system numbers)
         // are those of the FieldNo list.
         ("FieldNumber", "FieldNo"),
     ];
@@ -1223,7 +1223,7 @@ fn license_system_point(object_type: i64, number: i64) -> bool {
 /// BC's own narrowings of the license in the system range (ADR-060 decision 3); the license (Cronus) grants all five
 /// permissions on 2000000000..2000000300 for every list.
 /// - Table 2000000001 to 2000000200: Delete blank (`LPR`:316-338, :135-160; permissions/permission-sets/SsLicensePermissionObjects.al:118).
-///   Table 2000000000 keeps Delete (SsLicensePermissionObjects.al:104-110).
+///   Table 2000000000 keeps Delete (corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers).
 /// - Page 2000000000, 2000000001, 2000000002 and 2000000004: Execute only from BC 28, all five before (`LPR`:438-457,
 ///   `#if BC28PLUS`; SsLicensePermissionObjects.al:106-109, :114-117; gate `LicensePermissionTopRangePageFrom28`).
 /// - Page 2000000100: Execute only on every major (`LPR`:458).
@@ -1587,9 +1587,9 @@ pub(super) fn license_permission_count(
 
 /// A read of the Time Zone table filtered to one Windows time zone id that is not among the host rows: one row with that
 /// ID, whose `No.` and `Display Name` are unknown (refused when read). The default host lists every Windows id of CLDR's
-/// list (record/table-properties/UvTimeZoneRows.al), so this only matters for a host that lists fewer zones. BC on Windows lists every Windows zone, the runtime
+/// list (corpus:"LT UV Time Zone Rows"), so this only matters for a host that lists fewer zones. BC on Windows lists every Windows zone, the runtime
 /// a few host zones; Pacific, UTC, Arabian, GMT, Eastern and Tokyo each find one row and an unknown id none (corpus branch
-/// al-runtime-rs-staging-uq at d651ec93, bump PR 809: record/AtTimeZoneNumbering.al
+/// al-runtime-rs-staging-uq at d651ec93, bump PR 809: corpus:"LT AT Time Zone Numbering"
 /// UQ_TimeZone_LookupById). That every other Windows id of CLDR's list is a row is assumed (`time-zone-windows-id-is-a-row`,
 /// al-runner issue 6218). `None` leaves the read to the host rows: no such filter, an id among the host rows, or one that
 /// is no Windows id (absent, as an unknown id is). An id that differs from a Windows id only in case is refused: whether
@@ -1652,9 +1652,9 @@ mod tests {
     use super::LANGUAGE_SELECTION;
 
     /// Language Selection has the 248 rows of a Windows container (PlatformRowsLanguageSelection.al:567, Count_LanguageSelection),
-    /// one per Language ID, and hashed as metadata/platform-tables/Y21EnvColumns.al:121 hashes the Windows Language ids
-    /// (`Format(Id) + ';'` in key order, Y21RowDump.al:97-109) they give its digest 1118756386. The Enabled rows are the 50
-    /// of flag 6 (Y21EnvColumns.al:126).
+    /// one per Language ID, and hashed as corpus:"LT Y21 Env Columns"/Y21_WindowsLanguage_Flags hashes the Windows Language ids
+    /// (`Format(Id) + ';'` in key order, corpus:"LT Y21 Row Dump"/Hash) they give its digest 1118756386. The Enabled rows are the 50
+    /// of flag 6 (corpus:"LT Y21 Env Columns"/Y21_WindowsLanguage_Flags).
     #[test]
     fn language_selection_ids_are_the_248_the_corpus_counts_and_hashes() {
         let mut ids: Vec<i32> = LANGUAGE_SELECTION.iter().map(|r| r.2).collect();

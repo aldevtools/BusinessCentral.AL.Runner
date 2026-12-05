@@ -25,7 +25,7 @@ impl Session {
     /// A page an extension extends is decided here only when its app does not translate into the language and no
     /// extension's file leaves the culture in doubt (`only_foreign_translating_extensions`).
     ///
-    /// localization/app-xliff/lt-r7144-ext-caption/R7187PageCaption.al:56-72 (own `Caption` 'Row id' with a unit: `Rij-id`;
+    /// corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch, corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_English (own `Caption` 'Row id' with a unit: `Rij-id`;
     /// the field control of "LT R7144 Row"."No.": `Rijnummer`, the field's unit) under 1043 with an nl-NL file.
     /// localization/app-xliff/BaseAppPageExtCaption.al:205-219 (Base Application's Payment Methods under 1043, extended by an
     /// app with an nl-NL file, al-runner issue 7327): its field controls keep the Base Application captions, a `modify`

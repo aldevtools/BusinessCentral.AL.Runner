@@ -4,15 +4,15 @@
 //! Each call gets the caller's buffer as output space and the bytes the stream read so far as input, so what is kept
 //! follows from the deflate block layout and the buffer sizes, never from the kind of corruption.
 //!
-//! Pinned by tests/al-language/types/PZGzip.al (round trips, an empty stream, text that is not gzip, a stream cut in half),
-//! tests/al-language/streams/blob-tempblob/GZipShortAndJoined.al (streams of 1 to 10 bytes, a corrupt first block, method
-//! 99, a flipped byte, two members, bytes after a member) and GZipTrailerMismatch.al, GZipTrailerText1MB.al,
-//! GZipTrailerSizes.al (the same folder): a wrong CRC32 or ISIZE keeps nothing up to 131072 decoded bytes, 131072 for
-//! 131073 to 262143 (GZipTrailerSizes.al:191-205, :219-236), 917504 for 1 MB (GZipTrailerText1MB.al:189); stored blocks keep
-//! the plain bytes inside the first 131072 or 1048576 input bytes (GZipTrailerSizes.al:269-270, GZipTrailerMismatch.al:318);
-//! a corrupt byte in the middle (GZipTrailerText1MB.al:211, GZipTrailerMismatch.al:319); header fields and header errors
-//! (GZipTrailerMismatch.al:440-446, :553-555, :604-607, :650-656); cut trailers (:507-511); two members (:360-362,
-//! GZipTrailerSizes.al:303-304).
+//! Pinned by corpus:"PZ Gzip Probe" (round trips, an empty stream, text that is not gzip, a stream cut in half),
+//! corpus:"LT P170 GZip Edges" (streams of 1 to 10 bytes, a corrupt first block, method
+//! 99, a flipped byte, two members, bytes after a member) and corpus:"GZZ GZip Trailer", corpus:"GZZ GZip Trailer Text 1MB",
+//! corpus:"GZZ GZip Trailer Sizes" (the same folder): a wrong CRC32 or ISIZE keeps nothing up to 131072 decoded bytes, 131072 for
+//! 131073 to 262143 (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_Size163840, corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes, corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes2), 917504 for 1 MB (corpus:"GZZ GZip Trailer Text 1MB"/GZipDecompress_TrailerWrong_Size1MB); stored blocks keep
+//! the plain bytes inside the first 131072 or 1048576 input bytes (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_NoiseSizes_CrcWrong, corpus:"GZZ GZip Trailer"/GZipDecompress_Noise1MB_TrailerAndMiddle);
+//! a corrupt byte in the middle (corpus:"GZZ GZip Trailer Text 1MB"/GZipDecompress_Pattern1MB_MiddleCorrupt, corpus:"GZZ GZip Trailer"/GZipDecompress_Noise1MB_TrailerAndMiddle); header fields and header errors
+//! (corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer, corpus:"GZZ GZip Trailer"/GZipDecompress_Method99_HeaderShapes, corpus:"GZZ GZip Trailer"/GZipDecompress_CorruptFirstBlock_Shapes, corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams); cut trailers (corpus:"GZZ GZip Trailer"/GZipDecompress_CutInsideTrailer); two members (corpus:"GZZ GZip Trailer"/GZipDecompress_TwoMembers_SecondCrcWrong,
+//! corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TwoMembers_LargeFirst_SecondCrcWrong).
 //!
 //! The assumption `gzip-decompress-shapes` (corpus PR 1888 at e63eee813, GZipHeaderShapes.al and
 //! GZipDotNetHeaderShapes.al) marks what only that probe measures: the streams of 1 to 9 bytes it lists by kind
@@ -43,8 +43,8 @@ pub(super) struct Decoded {
     pub(super) raised: bool,
 }
 
-/// The error of `GZipStream.CopyTo` over data zlib rejects (PZGzip.al:201-205, GZipShortAndJoined.al:174, :234-236,
-/// GZipTrailerMismatch.al:240).
+/// The error of `GZipStream.CopyTo` over data zlib rejects (corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput, corpus:"LT P170 GZip Edges"/P170_GZip_ShortStreams, corpus:"LT P170 GZip Edges"/P170_GZip_ValidHeaderThenGarbage,
+/// corpus:"GZZ GZip Trailer"/GZipDecompress_TrailerWrong_Size0).
 pub(super) fn invalid_data<T>() -> Result<T, Signal> {
     al_builtins::native::raise(
         "A call to System.IO.Compression.GZipStream.CopyTo failed with this message: The archive entry was compressed using an unsupported compression method.",
@@ -158,8 +158,8 @@ enum Run {
     UnmeasuredHeader { start: usize, kept: Vec<u8> },
 }
 
-/// The streams shorter than a gzip header that the pinned corpus measures: GZipShortAndJoined.al:115-175 and
-/// GZipTrailerMismatch.al:612-656.
+/// The streams shorter than a gzip header that the pinned corpus measures: corpus:"LT P170 GZip Edges"/P170_GZip_ShortStreams and
+/// corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams.
 const PINNED_SHORT: [&[u8]; 13] = [
     &[0x1f],
     &[0x41],
@@ -176,7 +176,7 @@ const PINNED_SHORT: [&[u8]; 13] = [
     &[0x1f, 0x8b, 8, 0xe0],
 ];
 
-/// The flag bytes of the members with one named field whose wrong trailer GZipTrailerMismatch.al:410-446 measures in an
+/// The flag bytes of the members with one named field whose wrong trailer corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer measures in an
 /// 83-byte member: FEXTRA, FNAME, FCOMMENT.
 const ONE_FIELD_FLAGS: [u8; 3] = [0x04, 0x08, 0x10];
 
@@ -313,7 +313,7 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
     let quiet = inf.out_before == 0;
     let one_chunk = stream.len() <= buffer;
     match (inf.member, quiet) {
-        // A plain first member at any size and layout: GZipTrailerMismatch.al, GZipTrailerText1MB.al, GZipTrailerSizes.al,
+        // A plain first member at any size and layout: corpus:"GZZ GZip Trailer", corpus:"GZZ GZip Trailer Text 1MB", GZipTrailerSizes.al,
         // a bad first block :583-607 (FF, 07, stored lengths). A first block of type 3 that is not the last (FE, 06):
         // GZipHeaderShapes.al:115-126.
         (1, _) if plain_header(member) => {
@@ -326,13 +326,13 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
         (1, true) => match header_fault(member) {
             Fault::Measured(pin) => Cover::Served(pin),
             Fault::Unmeasured => Cover::UnmeasuredHeader,
-            // GZipTrailerMismatch.al:410-446: a wrong trailer after one named field, in the first call over one chunk.
+            // corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer: a wrong trailer after one named field, in the first call over one chunk.
             Fault::None if inf.calls_in_member == 1 && one_chunk && ONE_FIELD_FLAGS.contains(&member[3]) => {
                 Cover::Served(Pin::Corpus)
             }
             Fault::None => Cover::Unmeasured,
         },
-        // GZipTrailerMismatch.al:360-362, GZipTrailerSizes.al:303-304: a plain second member raises in one input chunk.
+        // corpus:"GZZ GZip Trailer"/GZipDecompress_TwoMembers_SecondCrcWrong, corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TwoMembers_LargeFirst_SecondCrcWrong: a plain second member raises in one input chunk.
         // After a first member longer than one chunk, or as a third member: GZipHeaderShapes.al:277-305.
         (m, true) if plain_header(member) => Cover::Served(if m == 2 && one_chunk { Pin::Corpus } else { Pin::Probe }),
         // A header error in a second or later member, also a tail of 4 to 9 bytes: GZipHeaderShapes.al:196-239, :260-321,
@@ -360,11 +360,11 @@ enum Fault {
 /// The header error at the start of `member` that zlib rejects, by the header byte it reads.
 fn header_fault(member: &[u8]) -> Fault {
     match member {
-        // Method 99: GZipShortAndJoined.al:220-236, GZipTrailerMismatch.al:540-555.
+        // Method 99: corpus:"LT P170 GZip Edges"/P170_GZip_ValidHeaderThenGarbage, corpus:"GZZ GZip Trailer"/GZipDecompress_Method99_HeaderShapes.
         [0x1f, 0x8b, 99, ..] => Fault::Measured(Pin::Corpus),
         // Methods 00, 07, 09: GZipHeaderShapes.al:512-573.
         [0x1f, 0x8b, method, ..] if REJECTED_METHODS.contains(method) => Fault::Measured(Pin::Probe),
-        // Reserved flags E0: GZipTrailerMismatch.al:650-656.
+        // Reserved flags E0: corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams.
         [0x1f, 0x8b, 8, 0xe0, ..] => Fault::Measured(Pin::Corpus),
         // Any other flag byte with reserved bits, alone, together and with other flags: GZipHeaderShapes.al:67-113,
         // :371-445, :560-573, :591-605.
@@ -376,7 +376,7 @@ fn header_fault(member: &[u8]) -> Fault {
             match member.get(at..at + 2) {
                 // The right header CRC decodes, also after one named field: GZipHeaderShapes.al:447-510.
                 Some(stored) if stored == header_crc(&member[..at]) => Fault::None,
-                // FHCRC with a header CRC of 00 00: GZipTrailerMismatch.al:437-446 (over 131072 bytes, GZipHeaderShapes.al:78).
+                // FHCRC with a header CRC of 00 00: corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer (over 131072 bytes, GZipHeaderShapes.al:78).
                 Some([0, 0]) if *flags == 0x02 => Fault::Measured(Pin::Corpus),
                 // A wrong header CRC (00 00, 12 34, FF FF, 26 1D, 1D 00) after none or one named field:
                 // GZipHeaderShapes.al:447-510.
@@ -387,7 +387,7 @@ fn header_fault(member: &[u8]) -> Fault {
         }
         [0x1f, 0x8b, 8, ..] => Fault::None,
         [0x1f, 0x8b, ..] => Fault::Unmeasured,
-        // Text that is not gzip (PZGzip.al:201-205).
+        // Text that is not gzip (corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput).
         _ => Fault::Measured(Pin::Corpus),
     }
 }

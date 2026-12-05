@@ -42,7 +42,7 @@ impl Session {
     }
 
     /// The value a `Get` with fewer values than the primary key has fields searches for in an omitted key field `field`.
-    /// Only the shapes the corpus pins run; every other shape refuses (record/crud/GetFewerKeyValues.al, BC 27.5, 28.5, 29.0).
+    /// Only the shapes the corpus pins run; every other shape refuses (corpus:"REC GetFewer Key Values", BC 27.5, 28.5, 29.0).
     fn omitted_key_value(
         &mut self,
         rec: &Rec,
@@ -54,7 +54,7 @@ impl Session {
         let ty = t.fields[field].ty.clone();
         match (self.key_field_has_init_value(t, field), &ty) {
             // An omitted Integer field with InitValue = 5 is searched with 5, on a cleared record variable and after Init: the row
-            // with 5 is found, the row with 0 is not (GetFewerKeyValues.al:740-776, Get_OneValue_OmittedFieldHasInitValue). That
+            // with 5 is found, the row with 0 is not (corpus:"REC GetFewer Key Values"/Get_OneValue_OmittedFieldHasInitValue, Get_OneValue_OmittedFieldHasInitValue). That
             // case gives one plain value to a record that is not temporary and holds the InitValue in the omitted field; every other
             // shape refuses (a RecordId, a temporary record, no value, a record that holds another value there).
             (true, RtType::Integer) => {
@@ -81,9 +81,9 @@ impl Session {
             )),
             // Without an InitValue an omitted field is searched with the blank value of its type, whatever the record variable
             // holds there, whatever filters are set (any filter group) and whatever the current key is
-            // (GetFewerKeyValues.al Get_NoValues_AllBlankRowPresent, Get_OneValue_OnlyRowsWithNonBlankRest,
+            // (corpus:"REC GetFewer Key Values" Get_NoValues_AllBlankRowPresent, Get_OneValue_OnlyRowsWithNonBlankRest,
             // Get_OneValue_RecordHoldsValueInOmittedField, Get_OneValue_FilterOnOmittedField, Get_OneValue_FilterOnAnotherField,
-            // Get_OneValue_SecondaryKeyIsCurrent; record/crud/RcAGetFind.al:532-577 Get_Fewer_Values_Than_Key_Fields_BQ). Types pinned:
+            // Get_OneValue_SecondaryKeyIsCurrent; corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ Get_Fewer_Values_Than_Key_Fields_BQ). Types pinned:
             // Code, Integer, Option, Guid (Get_FewerValues_IntegerOptionGuidOmitted_Found), Boolean, Decimal, BigInteger, DateTime,
             // Time, Text, Duration (Get_OneValue_SevenTypesOmitted), DateFormula and Date (Get_OneValue_DateFormulaOmitted), an
             // Option whose first member has a name (Get_OneValue_OptionWithNamedFirstMemberOmitted), and an Enum, with ordinal 0 even
@@ -141,8 +141,8 @@ impl Session {
     }
 
     /// The key field values the not-found error of `Get(args)` names, in the record's field slots: `fields` (the record
-    /// variable's values) with each key field replaced. Error text and code: RcAGetFind.al:532-577 Get_Fewer_Values_Than_Key_Fields_BQ
-    /// and GetRecordId.al P98_Get_RecordId_Missing_*.
+    /// variable's values) with each key field replaced. Error text and code: corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ Get_Fewer_Values_Than_Key_Fields_BQ
+    /// and corpus:"LT P98 GetRecordId" P98_Get_RecordId_Missing_*.
     pub(crate) fn get_not_found_ident(
         &self,
         t: &TableDef,
@@ -153,9 +153,9 @@ impl Session {
         for (n, &field) in t.keys[0].iter().enumerate() {
             fields[field] = match (args.get(n), &t.fields[field].ty) {
                 // An omitted key field is named with the value searched for: its blank value
-                // (GetFewerKeyValues.al Get_FewerValues_NoRow_ErrorTexts, Get_FewerValues_IntegerOptionGuidOmitted_Missing,
+                // (corpus:"REC GetFewer Key Values" Get_FewerValues_NoRow_ErrorTexts, Get_FewerValues_IntegerOptionGuidOmitted_Missing,
                 // Get_AssignmentForm_OneValueOfTwo). For one with an InitValue the error is not pinned.
-                // A Get whose result is used answers false on a miss and names nothing, so it runs (GetFewerKeyValues.al:740-776
+                // A Get whose result is used answers false on a miss and names nothing, so it runs (corpus:"REC GetFewer Key Values"/Get_OneValue_OmittedFieldHasInitValue
                 // finds its rows; the used miss raises no error).
                 (None, _) if !self.ret_used && self.key_field_has_init_value(t, field) => {
                     return unsupported(
@@ -165,14 +165,14 @@ impl Session {
                 }
                 // The message names the key as the caller gave it: an Option for an Enum key
                 // reads 'Three', not the ordinal the enum lacks
-                // (corpus types/PEOptionEnumBigText.al:225-259, probed on BC 27.5).
+                // (corpus:"PE Option Enum Probe"/OptionToEnum_InPrimaryKeyGet, probed on BC 27.5).
                 (Some(o @ Value::Option(..)), RtType::Enum(_)) => o.clone(),
                 // An enum of another type is named by the caller's value, its caption in its own enum, also
-                // for an ordinal the key's enum lacks (errors/P138EnumGetNotFound.al:82-86,
-                // :103, :178-180).
+                // for an ordinal the key's enum lacks (corpus:"LT P138 Enum Get Tests"/P138_Get_OtherEnum_MissingRow_DeclaredOrdinal,
+                // corpus:"LT P138 Enum Get Tests"/P138_Get_OtherEnum_MissingRow_LackingOrdinal, corpus:"LT P138 Enum Get Tests"/P138_Get_OtherEnum_MissingFirstKeyPart).
                 (Some(e @ Value::Enum(from, _)), RtType::Enum(to)) if from != to => e.clone(),
                 // An Integer is named as the key's enum value: its caption, or the number for an ordinal the
-                // enum lacks (P138EnumGetNotFound.al:126-130, :153-155).
+                // enum lacks (corpus:"LT P138 Enum Get Tests"/P138_Get_Integer_MissingRow, corpus:"LT P138 Enum Get Tests"/P138_Get_IntegerLiteral_And_FromInteger_MissingRow).
                 (Some(Value::Integer(n)), RtType::Enum(to)) => Value::Enum(*to, *n),
                 _ => key.pk[n].clone(),
             };
@@ -184,7 +184,7 @@ impl Session {
     pub(crate) fn get_key_value(&self, v: &Value, ty: &RtType) -> Result<Value, Signal> {
         Ok(match v {
             // A text for an Integer or BigInteger key reads as Evaluate reads it: surrounding spaces and a sign are fine, anything
-            // else raises (GetWithTextArgument.al:Get_TextForIntegerKey, Get_TextVariableDirect; record/Y70Probes.al
+            // else raises (corpus:"LT GT Get Text"/Get_TextForIntegerKey, Get_TextVariableDirect; corpus:"LT Y70 Probes"
             // RecordGet_TextOnIntegerKey `int_text5`, `int_padded`, `int_plus`, `int_x`, `int_empty`, `int_decimal_text`, and
             // RecordGet_TextOnBigIntegerKey; BC 27 names the type unknown, BC 28 and later say the value can't be evaluated). A one-character
             // literal is a Char in a Variant and reads as the text of that character (`int_text5` passes '5', `int_x` passes 'x').
@@ -219,7 +219,7 @@ impl Session {
                 }
             }
             // A non-negative Integer for a Text key is its digits: Get(1) finds the row '1', Get(0) the row '0'
-            // (record/Y70Probes.al RecordGet_BooleanOnTextKey `text_int1`, `text_int0`). A negative one and one longer
+            // (corpus:"LT Y70 Probes" RecordGet_BooleanOnTextKey `text_int1`, `text_int0`). A negative one and one longer
             // than the field are not pinned.
             Value::Integer(i) if matches!(ty, RtType::Text(_)) => {
                 let digits = i.to_string();
@@ -245,7 +245,7 @@ impl Session {
                 Value::Code(digits.into())
             }
             // An Option or Enum value for a Code key looks for the member's name: `ClientType::Web`, an own Option variable and an
-            // Enum value find the row `WEB`, not the row of the ordinal (types/operators-expressions/Y71ValueConversions.al:
+            // Enum value find the row `WEB`, not the row of the ordinal (corpus:"LT Y71 Value Conversions":
             // 218-328). An Enum member with a caption of its own, a name longer than the field and a Text key are not pinned.
             Value::Option(..) | Value::Enum(..) if matches!(ty, RtType::Code(_)) => {
                 let name = self.member_name_for_key(v)?;

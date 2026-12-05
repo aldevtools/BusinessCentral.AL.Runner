@@ -1,7 +1,7 @@
 //! The read that a system table's own FlowField makes of an internal table when the session's permission sets do not grant
 //! that table (ADR-062). Only "Published Application"."Tenant Visible" over "NAV App Extra", in the two shapes Microsoft's
 //! Guided Experience tests reach under `Guided Exp Edit`, runs (al-runner issue 8038): shape 1 as
-//! permissions/SysFlowFieldPermFilter.al pins it, shape 2 as permissions/SysFlowFieldPerm.al pins it. When the sets grant
+//! corpus:"SFF Filter Perm" pins it, shape 2 as corpus:"SFP SysFlow Perm" pins it. When the sets grant
 //! nothing on Published Application, the CalcFields of shape 2's FlowFields raises the `IndirectRead` denial of Published
 //! Application (`Session::published_app_calc_denied`). Every other shape keeps the refusal of
 //! `Session::permission_gate_flowfield_decided`.
@@ -79,7 +79,7 @@ impl Session {
 
     /// `CalcFields`, `CalcSums` and `SetAutoCalcFields` on a Record method call: [`Self::flow_op_asked`] with the caller from
     /// [`Self::asked_by_calc_fields`]. Shape 2 is pinned for a CalcFields of one FlowField called by codeunit code
-    /// (permissions/SysFlowFieldPerm.al:494-540, `Op` of the test codeunit): CalcFields of two or more fields, or with a page,
+    /// (corpus:"SFP SysFlow Perm"/Op, `Op` of the test codeunit): CalcFields of two or more fields, or with a page,
     /// a table or another object on the call stack, asks as [`Asked::Other`], so shape 2 does not take it.
     pub(crate) fn flow_op(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let asked = match self.asked_by_calc_fields(method, rec) {
@@ -186,7 +186,7 @@ impl Session {
     }
 
     /// Whether the denied read of Published Application (`table`, object index) for the FlowField alone on `stack` raises the
-    /// `IndirectRead` denial (permissions/SysFlowFieldPerm.al:221-340, NoPA_Found_CalcNamePublisher, NoPA_Found_CalcExistCount,
+    /// `IndirectRead` denial (corpus:"SFP SysFlow Perm"/NoPA_Found_CalcNamePublisher, corpus:"SFP SysFlow Perm"/NoPA_Found_CalcExistCount, corpus:"SFP SysFlow Perm"/NoPA_Found_AutoCalcAndFilter, corpus:"SFP SysFlow Perm"/NoPA_NotFound_CalcNamePublisher, corpus:"SFP SysFlow Perm"/NoPA_NotFound_CalcExistCount, corpus:"SFP SysFlow Perm"/NoPA_NotFound_AutoCalcAndFilter, NoPA_Found_CalcNamePublisher, NoPA_Found_CalcExistCount,
     /// NoPA_NotFound_CalcNamePublisher, NoPA_NotFound_CalcExistCount; row found or not): the AL call `Record.CalcFields` of one
     /// FlowField of an app table by codeunit code, on a record that is not temporary, the session level blank on Published
     /// Application and on NAV App Extra (the set `SFP NO PA`), and the FlowField one of the probe's
@@ -222,7 +222,7 @@ impl Session {
     /// The formula of the FlowField `outer`, of an app table (id below 2000000000), over Published Application (`pa`, object
     /// index), when it has the probe's form: not negated, the condition ID = field(F) with F a stored Guid field of the outer
     /// table, and either no other condition or "Tenant Visible" = const(true) (the bool); a Lookup of Name or Publisher, an
-    /// Exist or a Count (SysFlowFieldPerm.al:22-66, table "SFP Item").
+    /// Exist or a Count (corpus:table:"SFP Item", table "SFP Item").
     fn published_app_formula(&self, outer: &CalcFrame, pa: usize) -> Option<(PaFormula, bool)> {
         let outer_is_app_table = self.engine.program.objects.heads()[outer.table]
             .id

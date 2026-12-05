@@ -1,5 +1,5 @@
 //! The .NET types and texts of the column types of a TestRequestPage.SaveAsXml data file beyond those of
-//! al-language-onprem/reports/AqSaveAsXml.al:247 (gap G5-13), pinned by
+//! corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile (gap G5-13), pinned by
 //! al-language-onprem/reports/layouts-saveas/Y51SaveAsXmlTime.al (BC 27.5, 28.5, 29.0):
 //! - a Time is `xs:dateTime` (`msdata:DateTimeMode="Local"`) on 1899-12-30, whole seconds, `+00:00`
 //!   (`1899-12-30T14:30:15+00:00` for 14:30:15.123), the element left out for 0T (:257-258, :276-277);
@@ -45,9 +45,9 @@ pub(crate) fn declared(ty: &RtType, target: Option<&al_version::Target>) -> Opti
         RtType::Duration => Some("xs:string"),
         RtType::BigInteger => Some("xs:long"),
         RtType::Guid => Some(guid_type(target)),
-        // An Option or Enum field: the member name (Y60SaveAsXmlNoRow.al Columns_TableFields_NoRow `KindC`, `CatC`).
+        // An Option or Enum field: the member name (corpus:"LT Y60 OP SaveAsXml NoRow" Columns_TableFields_NoRow `KindC`, `CatC`).
         RtType::Option(_) | RtType::Enum(_) => Some("xs:string"),
-        // A Media or MediaSet field: the Guid type (al-language-onprem/reports/dataset/Y67SaveAsXmlColumns.al:388
+        // A Media or MediaSet field: the Guid type (corpus:"LT Y67 RC Tests"/Columns_MediaAndMediaSet
         // Columns_MediaAndMediaSet `PicC`, `PicsC`, with no row and with a row).
         RtType::Library(LibraryKind::Media | LibraryKind::MediaSet) => Some(guid_type(target)),
         _ => None,
@@ -56,7 +56,7 @@ pub(crate) fn declared(ty: &RtType, target: Option<&al_version::Target>) -> Opti
 
 /// The type tag of an expression column (a global, an array element, a field read through a record variable) of static type
 /// `ty` when no row is written: the type of its AL type, pinned for Code, Text, Integer, Decimal, Boolean, Date, Option and Enum
-/// (al-language-onprem/reports/layouts-saveas/Y60SaveAsXmlNoRow.al Columns_Expressions_NoRow, the same as with rows:
+/// (corpus:"LT Y60 OP SaveAsXml NoRow" Columns_Expressions_NoRow, the same as with rows:
 /// Columns_Expressions_WithRow). Other types are not pinned for an expression.
 pub(crate) fn expression(ty: &RtType) -> Option<&'static str> {
     match ty {
@@ -69,7 +69,7 @@ pub(crate) fn expression(ty: &RtType) -> Option<&'static str> {
     }
 }
 
-/// The type tag of a written Option or Enum value whose text is its member name: `xs:string` (Y60SaveAsXmlNoRow.al
+/// The type tag of a written Option or Enum value whose text is its member name: `xs:string` (corpus:"LT Y60 OP SaveAsXml NoRow"
 /// Columns_Expressions_WithRow `<VarOpt>Second</VarOpt>`, `<VarEnum>Y</VarEnum>`, `<RecOpt>C</RecOpt>`; Columns_OptionEnum_BlankAndNonBlank
 /// `<KindC>A</KindC>`, `<CatC>X</CatC>`: the first member too). A caption other than the name is not pinned. `enum_members` are
 /// the ordinals and names of the Enum's type.
@@ -118,7 +118,7 @@ pub(crate) fn column(
 }
 
 /// The type tag of the source expression `e` of a column of `object` when no row is written. Pinned shapes:
-/// - a place (`expression` of its static type, Y60SaveAsXmlNoRow.al Columns_Expressions_NoRow);
+/// - a place (`expression` of its static type, corpus:"LT Y60 OP SaveAsXml NoRow" Columns_Expressions_NoRow);
 /// - a Label global, plain, Locked or with a Comment, a Label plus a text, `Format(..)` in its one- and three-argument forms,
 ///   `Rec.FieldCaption(..)` and `Rec.TableCaption()`, a text literal and a procedure that answers a Text: `xs:string`; a number
 ///   literal: `xs:int` (Y67SaveAsXmlColumns.al:326 Columns_LabelsAndFormat_NoRow, :352 Columns_FieldCaptionFormat_RowItem `HdrCap`,
@@ -228,7 +228,7 @@ fn hms(seconds: i64) -> String {
 pub(crate) fn element_attributes(ty: &str) -> String {
     match ty.split_once(';') {
         Some((xs, data_type)) => format!("msdata:DataType=\"{data_type}\" type=\"{xs}\""),
-        // AqSaveAsXml.al:247 `<xs:element name="DayC" msdata:DateTimeMode="Local" type="xs:dateTime"`.
+        // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<xs:element name="DayC" msdata:DateTimeMode="Local" type="xs:dateTime"`.
         None if ty == "xs:dateTime" => format!("msdata:DateTimeMode=\"Local\" type=\"{ty}\""),
         None => format!("type=\"{ty}\""),
     }
@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(text(&Value::Duration(5)), "<same>");
     }
 
-    // al-language-onprem/reports/layouts-saveas/Y60SaveAsXmlNoRow.al Columns_TableFields_NoRow,
+    // corpus:"LT Y60 OP SaveAsXml NoRow" Columns_TableFields_NoRow,
     // Columns_Expressions_NoRow: Option and Enum fields are xs:string; an expression column has the type of its AL type.
     #[test]
     fn option_enum_fields_and_expression_columns_have_their_type_without_a_row() {

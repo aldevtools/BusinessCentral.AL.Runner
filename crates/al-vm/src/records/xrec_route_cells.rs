@@ -112,7 +112,7 @@ pub(super) fn measured_cell(
     use RecordSince::*;
     use Subscribers::{One, TwoMeasured};
     match (chain, since, callers, nest) {
-        // The cells of record/validate/XRecTableProcThroughSubscriber.al and XRecTableProcThroughCodeunit.al.
+        // The cells of corpus:"XRS Tests" and XRecTableProcThroughCodeunit.al.
         (_, Untouched, Test, _) => Some((false, false)),
         (_, Untouched, Assumed | CodeunitProcedure, _) => Some((true, false)),
         // `Codeunit_TriggerAssigns_TableProc` :622, `IntegrationEvent_TriggerAssigns` :608 and their neighbors (one

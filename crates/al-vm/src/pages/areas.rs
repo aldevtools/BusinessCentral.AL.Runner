@@ -1,6 +1,6 @@
 //! Application areas on the test client: a control whose `ApplicationArea` the session does not
 //! enable is not on the page at all, so a TestPage cannot reach it (corpus
-//! pages/application-area/TestPageApplicationAreaControlRemoval.al, ...ActionRemoval.al,
+//! corpus:"PAA Area Control Tests", ...ActionRemoval.al,
 //! ...PartRemoval.al, ...ExtensionControlRemoval.al, ...ExtensionActionPartRemoval.al).
 //!
 //! The areas are read when the page opens (`PageState::areas`): the page is built then. Every
@@ -85,10 +85,10 @@ impl Session {
     pub(super) fn check_areas_pinned(&self, st: &St, idx: usize) -> Result<(), Signal> {
         // A change of the session's areas while the page is open does not reach it: the page keeps the controls it opened with
         // (the areas it read then, `st.areas`) until it is closed and opened again (corpus branch al-runtime-rs-staging-r6962,
-        // pages/application-area/AreasChangedWhilePageOpen.al AreasSetInPageTrigger_FewerTags_FieldsRead `after` `a;b;s;`,
+        // corpus:"LT ACW Tests" AreasSetInPageTrigger_FewerTags_FieldsRead `after` `a;b;s;`,
         // `reopened` `a;b;ERR(...)`, _OtherTags_, _FromEmpty_, AreasSetInTest_FewerTags_; issue 7001). Pinned on master as well by
-        // pages/application-area/W2AppAreas.al:393 ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
-        // testpage/AnAreaTests.al:51 An06_AreaRemovedAfterOpen_SetValue, :83 An06_AreaAddedAfterOpen_SetValue.
+        // corpus:"W2 Area Tests"/ChangeAfterOpen_OpenedBasic_ThenSuite ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
+        // corpus:"LT AN Area Tests"/An06_AreaRemovedAfterOpen_SetValue An06_AreaRemovedAfterOpen_SetValue, corpus:"LT AN Area Tests"/An06_AreaAddedAfterOpen_SetValue An06_AreaAddedAfterOpen_SetValue.
         let Some(areas) = enabled(&st.borrow().areas) else {
             return Ok(());
         };

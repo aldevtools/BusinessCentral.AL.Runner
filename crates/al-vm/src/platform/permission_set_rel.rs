@@ -1,6 +1,6 @@
 //! The Metadata Permission Set Rel. table (2000000252): one row per include and per exclude of a permission set object.
 //!
-//! Pinned by corpus permissions/permission-sets/Y59PermissionSetRel.al (corpus master 9cf26907) and
+//! Pinned by corpus:"LT Y59 Perm Set Rel" (corpus master 9cf26907) and
 //! codeunits/procedures/XObjectProps.al:335-360:
 //! - a row per `IncludedPermissionSets` entry (Type Include) and per `ExcludedPermissionSets` entry (Type Exclude), keyed
 //!   (App ID, Role ID, Related App ID, Related Role ID), Role IDs upper case (:192-197);
@@ -33,7 +33,7 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
         .iter()
         .filter(|o| o.kind == ObjKind::PermissionSet && o.id.is_some())
         .collect();
-    // SUPER and SECURITY carry the null App ID (permissions.rs, TestMetadataPermissionSet.al).
+    // SUPER and SECURITY carry the null App ID (permissions.rs, corpus:"Test Metadata Perm. Set").
     let app_of = |o: &ObjectHead| {
         let role = o.name.to_uppercase();
         if role == "SUPER" || role == "SECURITY" {

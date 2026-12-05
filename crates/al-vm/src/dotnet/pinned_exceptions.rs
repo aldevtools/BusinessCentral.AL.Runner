@@ -21,8 +21,8 @@ pub(super) fn signal(
     e: &DotNetException,
 ) -> Result<(), Signal> {
     // Pinned for the MailAddress constructor only, exactly these two exception types:
-    // corpus tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:77 (Format),
-    // :88 and :99 (Argument, Format). Any other exception stays a refusal (not pinned).
+    // corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_NoAt (Format),
+    // corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_Empty, corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_TwoAt (Argument, Format). Any other exception stays a refusal (not pinned).
     if kind == MemberKind::Construct && clr_type.eq_ignore_ascii_case("System.Net.Mail.MailAddress") {
         let code = match e.clr_type.as_str() {
             "System.FormatException" => Some("DotNetInvoke:Format"),
@@ -39,9 +39,9 @@ pub(super) fn signal(
     // `new System.Uri(text)` of a text that is no URI (UriFormatException, as System Application Uri.IsValidUri meets
     // it), and XmlDocument.LoadXml of a text with no root element (XmlException): the error AL sees is `A call to
     // <type>[.<member>] failed with this message: <.NET message>`, code `DotNetInvoke:UriFormat` / `DotNetInvoke:Xml`,
-    // caught by a TryFunction and by Codeunit.Run (onprem-dotnet dotnet/dotnet/WdTryFunctionDotNetException.al:50-102,
+    // caught by a TryFunction and by Codeunit.Run (onprem-dotnet corpus:"LT WD TryFunction DotNet Error",
     // corpus branch al-runtime-rs-staging-1030c, al-runner issue 6305). XmlDocument.Load and LoadXml raise any XmlException
-    // in the same form (dotnet/dotnet/AeXmlDocumentLoadErrors.al:112-128 LoadXml_NotXml, :149-166 Load_EmptyStream). Other
+    // in the same form (corpus:"LT AE XmlDocument Load Errors"/LoadXml_NotXml LoadXml_NotXml, corpus:"LT AE XmlDocument Load Errors"/Load_EmptyStream Load_EmptyStream). Other
     // exceptions of these members stay refused.
     let pinned = match (kind, e.clr_type.as_str()) {
         (MemberKind::Construct, "System.UriFormatException") if clr_type.eq_ignore_ascii_case("System.Uri") => {
@@ -52,13 +52,13 @@ pub(super) fn signal(
         }
         // XML Buffer.LoadFromText of text that is not well formed, or of an empty text: the XmlException of
         // `XmlTextReaderImpl.Read` reaches AL as `A call to System.Xml.XmlTextReaderImpl.Read failed with this message: ...`
-        // (xml/xml-buffer/XmlBufferLoad.al:123-139 XmlBuffer_LoadFromText_Invalid_Raises; BC 27.5, 28.5, 29.0).
+        // (corpus:"XB Load Tests"/XmlBuffer_LoadFromText_Invalid_Raises XmlBuffer_LoadFromText_Invalid_Raises; BC 27.5, 28.5, 29.0).
         (MemberKind::Call, "System.Xml.XmlException")
             if clr_type.eq_ignore_ascii_case("System.Xml.XmlTextReaderImpl") && member.eq_ignore_ascii_case("Read") =>
         {
             Some((format!("{clr_type}.Read"), "DotNetInvoke:Xml"))
         }
-        // The Position of a MemoryStream JsonObject.ReadFrom closed (dotnet/dotnet-builtin-args/Y51DotNetBuiltinArgs.al:
+        // The Position of a MemoryStream JsonObject.ReadFrom closed (corpus:"LT Y51 DotNet Builtin Args":
         // DotNetMemoryStream_JsonObjectReadFrom `pos_after_json`).
         (MemberKind::Get, "System.ObjectDisposedException")
             if clr_type.eq_ignore_ascii_case("System.IO.MemoryStream") && member.eq_ignore_ascii_case("Position") =>
@@ -74,7 +74,7 @@ pub(super) fn signal(
         );
     }
     // System.Enum.Parse(type, name) of a name that is not a member (also one in another case): writer TV, corpus
-    // branch al-runtime-rs-staging-tv 8ae7ac0b, dotnet/dotnet/BbGetDotNetType.al
+    // branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT BB GetDotNetType"
     // TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (assumption dotnet-type-unassigned-enum).
     if kind == MemberKind::Call
         && is_static
@@ -84,7 +84,7 @@ pub(super) fn signal(
         && e.clr_type == "System.ArgumentException"
         && e.message.starts_with("Requested value '")
     {
-        // Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/BbGetDotNetType.al TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
+        // Pinned by corpus:"LT BB GetDotNetType" TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
         return al_builtins::native::raise(
             format!("A call to System.Enum.Parse failed with this message: {}", e.message),
             "DotNetInvoke:Argument",
@@ -113,10 +113,10 @@ pub(super) fn signal(
     zip_archive(kind, clr_type, member, e)
 }
 
-/// System.IO.Compression.ZipArchive in Create mode (al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al, corpus PR
-/// 962): a CreateEntry while an entry stream is still open (IOException, Zip_OpenKeptInVariable_SecondCreate :276-277), Entries
-/// in Create mode, also after Dispose (NotSupportedException, Zip_EntriesInCreateMode :323-337), and a CreateEntry after
-/// Dispose (ObjectDisposedException, Zip_CreateEntry_AfterDispose :389-390). Other exceptions of these members stay refused.
+/// System.IO.Compression.ZipArchive in Create mode (corpus:"LT Y44 Zip Create Mode", corpus PR
+/// 962): a CreateEntry while an entry stream is still open (IOException, Zip_OpenKeptInVariable_SecondCreate corpus:"LT Y44 Zip Create Mode"/Zip_OpenKeptInVariable_SecondCreate), Entries
+/// in Create mode, also after Dispose (NotSupportedException, Zip_EntriesInCreateMode corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode), and a CreateEntry after
+/// Dispose (ObjectDisposedException, Zip_CreateEntry_AfterDispose corpus:"LT Y44 Zip Create Mode"/Zip_CreateEntry_AfterDispose). Other exceptions of these members stay refused.
 fn zip_archive(kind: MemberKind, clr_type: &str, member: &str, e: &DotNetException) -> Result<(), Signal> {
     if !clr_type.eq_ignore_ascii_case("System.IO.Compression.ZipArchive") {
         return Ok(());

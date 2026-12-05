@@ -1,9 +1,9 @@
 //! Reads past the client's window of 20 rows that run to the end of a long view: `Last` past a full window, the `New` of a
 //! list longer than a window (`draft.rs`), and the open of a tree whose view is longer than the window
-//! (corpus pages/long-list-open/LastOnLongList.al, al-runner issues 7475 and 7421).
+//! (corpus:"PNL Last On Long List", al-runner issues 7475 and 7421).
 //!
 //! Reads past the window of 20 rows that run to the end of a long view: `Last` past a full window
-//! (one block, or the whole view on the scenario LastOnLongList.al pins,
+//! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
 //! `last_reads_long_view_pinned`), the read `New` makes on a long list, and the open of a collapsed
 //! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
 //! `read_block_past_the_window`, `tree_open_reads_on`.
@@ -16,13 +16,13 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// `Last` on a list whose window of 20 rows is full: the client reads the last row it holds again, then the rows after it in
     /// one block, and settles on the last of them (a page with OnFindRecord asks `=` for it). Pinned for 25 rows by
-    /// testpage/PnF06FindListMoves.al:FindList_Ascending_25Rows `asc25_last`
+    /// corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows `asc25_last`
     /// (`R20;N(1);R21;...;N(1);R25;N(1);F(=);R25;C`) and FindList_PlainDescending `plain25_last` (`R6;R5;R4;R3;R2;R1;R1;C`). A
     /// block of 20 new rows, a descending view of a page with OnFindRecord, and a list with the blank line are not pinned.
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
         let whole = self.last_reads_long_view_pinned(st, find_page)?;
-        // On the pinned page an OpenEdit reads the same (LastOnLongList.al:306 OpenEdit_100Rows_Last `81: 20..100`): that page
+        // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
         if (st.borrow().new_line && whole.is_none()) || st.borrow().window_eof || (find_page && !rec.borrow().ascending)
@@ -40,7 +40,7 @@ impl Session {
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
-        // In a key other than the primary key the row is read once more (SgListKeyMovesTests.al SG_Key_ThirtyRows_Moves `last`:
+        // In a key other than the primary key the row is read once more (corpus:"LT SG List Key Moves" SG_Key_ThirtyRows_Moves `last`:
         // the block, then R01 three times; corpus bump PR 738).
         if self.still_reads_once_more(st) {
             self.populate_current(st)?;
@@ -51,7 +51,7 @@ impl Session {
 
     /// The client reads the last row it holds again, then the rows after it in one block (up to 20, the failing last call of
     /// OnNextRecord included) and ends on the last of them with the window holding the whole view. Used by `Last` and by `New` on a
-    /// list longer than a window (testpage/ListRowsActionNew.al:NewRowThenAction_Ping30Rows_ReadsLogged: 12 reads
+    /// list longer than a window (corpus:"LT ListRows ActionNew"/NewRowThenAction_Ping30Rows_ReadsLogged: 12 reads
     /// after `New()` on 30 rows, the last row of the window, the ten rows after it, and the blank line). A second full block, and a view
     /// of exactly one window, are refused. With `pinned_rows` (the rows a pinned long view holds past the window, see
     /// `last_reads_long_view_pinned` and `tree_open_reads_on_pinned`) the reads go on to the end of the view in one go; a view
@@ -206,7 +206,7 @@ impl Session {
 
     /// The open of a collapsed tree over a temporary source whose view is longer than the window: after the window and the row
     /// it opens on, the client reads the last row of the window again and then every row after it, and opens on the row it
-    /// stood on (LastOnLongList.al:482 Tree_TempSource_60Rows_OpenView_Walk `reads of the open` `62: 1..20,1,20..60`,
+    /// stood on (corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk#'reads of the open' Tree_TempSource_60Rows_OpenView_Walk `reads of the open` `62: 1..20,1,20..60`,
     /// `opened on` 1; the walk then goes over the 12 rows without a parent and reads nothing). Only on that scenario
     /// (`tree_open_reads_on_pinned`); every other tree keeps the open window only, as before.
     pub(super) fn tree_open_reads_on(&mut self, st: &St) -> Result<(), Signal> {
@@ -221,13 +221,13 @@ impl Session {
     }
 
     /// The entry condition of the tree rule: the rows the view holds past the window on the pinned scenario, else `None`.
-    /// Every fact is what LastOnLongList.al:482 Tree_TempSource_60Rows_OpenView_Walk has, and all of them are required:
-    /// - the page (page 63433, :120): PageType List, Editable = false, a temporary source without code, in its primary key,
+    /// Every fact is what corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk Tree_TempSource_60Rows_OpenView_Walk has, and all of them are required:
+    /// - the page (page 63433, corpus:page:"PNL LL Tree"): PageType List, Editable = false, a temporary source without code, in its primary key,
     ///   ascending, no filter, no marks; ShowAsTree over an Integer field of Rec; its only code the page triggers OnOpenPage
     ///   and OnAfterGetRecord; a repeater of fields of Rec; no part, no action, no page extension, no subscriber
     ///   (`page_code_is`); on its own;
     /// - how it opened: `TestPage.OpenView`, no call of the test since;
-    /// - the rows: 60, every fifth one from the first at level 0 and the four after each at level 1 (:153), so the tree shows 12;
+    /// - the rows: 60, every fifth one from the first at level 0 and the four after each at level 1 (corpus:page:"PNL LL Tree"/OnOpenPage), so the tree shows 12;
     /// - where it stands: OnOpenPage left Rec on the first row of the view (:159), and the window is the first 20 rows.
     fn tree_open_reads_on_pinned(&mut self, st: &St) -> Result<Option<usize>, Signal> {
         const CODE: PinnedCode = PinnedCode {

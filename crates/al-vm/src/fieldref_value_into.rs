@@ -31,13 +31,13 @@ impl Session {
                 RtType::Integer => ("Integer", "NavInteger", true),
                 RtType::BigInteger => ("BigInteger", "NavBigInteger", false),
                 RtType::Decimal => ("Decimal", "NavDecimal", false),
-                // `abc` and `true` into a Boolean field (TestFieldRefValue.al:282
+                // `abc` and `true` into a Boolean field (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
                 // FieldRef_Value_TextIntoBooleanDateGuidOption).
                 RtType::Boolean => ("Boolean", "NavBoolean", false),
                 // `abc` into an Option field that has no such member (same test; the split by version is
-                // record/table-properties/UTableCdsOrdinals.al:170,175).
+                // corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters).
                 // Any text that is not all digits fails, a member name and a blank one too (format-evaluate/format-matrix/
-                // FMOptionBlankField.al `fr_empty`, `fr_sp`, `fr_A` in every OptionBlank_*_Field_Evaluate; UTableCdsOrdinals.al
+                // corpus:"LT OB Field" `fr_empty`, `fr_sp`, `fr_A` in every OptionBlank_*_Field_Evaluate; corpus:"LT U Cds Option Tests"
                 // `fieldref_set_alpha` names a member as well).
                 RtType::Option(_) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
                     return unsupported(format!(
@@ -48,7 +48,7 @@ impl Session {
                 _ => ("", "", false),
             };
             // A text of letters into a Date field: the date format error with code Evaluate:Conversion from BC 28,
-            // a conversion error before (TestFieldRefValue.al:282 FieldRef_Value_TextIntoBooleanDateGuidOption,
+            // a conversion error before (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption FieldRef_Value_TextIntoBooleanDateGuidOption,
             // `Date Field := abc`); the field keeps its value.
             if letters && matches!(fty, RtType::Date) {
                 let (message, code) = if self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28) {

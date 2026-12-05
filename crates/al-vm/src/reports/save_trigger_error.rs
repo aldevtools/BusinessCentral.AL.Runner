@@ -90,7 +90,7 @@ fn literal_error(e: &AlError) -> bool {
 /// What measures the error of a SaveAs.
 #[derive(PartialEq)]
 enum Cover {
-    /// text/PnBReportSaveAs.al:698 PW_TriggerError_InPreReport_LastError.
+    /// corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError PW_TriggerError_InPreReport_LastError.
     Pinned,
     /// The cells of corpus pull request 1579 (`saveas-trigger-error-reaches-caller`).
     Assumed,
@@ -528,11 +528,11 @@ impl Session {
         let report = schema.report();
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller
-            // (reportextension/TestReportExtensionTriggers.al:SaveAsXml_ExtPreReportError_FailsTheSave).
+            // (corpus:"RXT Report Extension Tests"/SaveAsXml_ExtPreReportError_FailsTheSave).
             (ir::ReportLayout::None, _) if !call.result_used => Err(Signal::Error(e)),
             // With the answer used, a report without a layout answers false and raises nothing
-            // (text/PnBReportSaveAs.al:412-413, TriggerError_InPreReport). The error of a DataItemTableView `const(0D)`
-            // stays the last error (streams/CjDataset.al:190-211: `save err|code` Evaluate), and so does the error of
+            // (corpus:"LT PnB SaveAs Xml"/TriggerError_InPreReport, TriggerError_InPreReport). The error of a DataItemTableView `const(0D)`
+            // stays the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml: `save err|code` Evaluate), and so does the error of
             // the shape `Cover::Pinned` names. For any other error what the last error holds is not pinned:
             // GetLastErrorText and GetLastErrorCode are refused.
             (ir::ReportLayout::None, false) => {
@@ -546,10 +546,10 @@ impl Session {
                 Ok(Value::Boolean(false))
             }
             // An error of a trigger reaches a SaveAs whose result is not used, also with a layout
-            // (streams/TestReportCurrReportLanguage.al:TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid:
+            // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid:
             // `asserterror Probe.SaveAs(..)` on a report with an RDLC layout). With the result used SaveAs answers false
             // and leaves the stream alone
-            // (streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered). That
+            // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered). That
             // the last error then holds the error is measured by corpus pull request 1579 (the SaveAs_Rdlc_* tests): the
             // shapes of those cells mark the assumption, every other shape keeps this answer unmarked.
             (ir::ReportLayout::Rdlc, false) => {
@@ -603,7 +603,7 @@ impl Session {
     ///   layout of its own and one report extension that only adds a Word layout ("SAE No Layout Rpt",
     ///   SaveAs_NoLayoutExtWord_*).
     ///
-    /// Pinned: text/PnBReportSaveAs.al:698 PW_TriggerError_InPreReport_LastError, `Error('literal')` in OnPreReport of "LT PnB
+    /// Pinned: corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError PW_TriggerError_InPreReport_LastError, `Error('literal')` in OnPreReport of "LT PnB
     /// Rep" (errors/PnBObjects.al): no layout and no extension, two top-level data items and one inside the first, the used
     /// `Rep.SaveAs('', Xml, OutStream)` on a variable, no row written. Not read: the pinned report's OnInitReport and request
     /// page, and writes before the report body (the write mark starts at the run); none of them changes what the last

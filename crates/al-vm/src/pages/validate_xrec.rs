@@ -5,15 +5,15 @@
 //! - Every page trigger of the step sees one xRec, taken when the step starts: Rec as it was before the new value when the value
 //!   changes the field, else the xRec the page held. A `CurrPage.Update()`, `Update(true)` or `SaveRecord()` inside the step
 //!   stores the row but leaves that xRec as it is, so a page extension's OnAfterValidate sees the same xRec as the base OnValidate
-//!   (pages/currpage/Y7403XRecAfterCurrPageUpdate.al:355-526, list and card, F0-F5; XRecAfterUpdateInPart.al:432-482 a stored
-//!   line of a ListPart, :484-534 and :536-586 new lines; XRecAfterUpdateNewRow.al:454-683 new rows of a list and a card).
+//!   (corpus:"LT K12 Upd XRec Tests", list and card, F0-F5; corpus:"PAG XRec Part Tests"/Part_StoredLine_F1, corpus:"PAG XRec Part Tests"/Part_StoredLine_F2, corpus:"PAG XRec Part Tests"/Part_StoredLine_F3, corpus:"PAG XRec Part Tests"/Part_StoredLine_F4 a stored
+//!   line of a ListPart, corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F0, corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F1, corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F2, corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F3, corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F4, corpus:"PAG XRec Part Tests"/Part_NewLine_AfterF1Update_F0, corpus:"PAG XRec Part Tests"/Part_NewLine_AfterF1Update_F2, corpus:"PAG XRec Part Tests"/Part_NewLine_AfterF1Update_F3 new lines; corpus:"PAG XRec New Row Tests" new rows of a list and a card).
 //! - After the step the page holds the row the step stored as xRec, or the xRec it held when nothing was stored. A second value
-//!   then sees Rec before it as xRec (Y7403XRecAfterCurrPageUpdate.al:529-543 F0 `second set 5 -> 6` `xrec=5`), and the same value
-//!   again the held xRec (:542 `set to the held value 6` `xrec=1`).
+//!   then sees Rec before it as xRec (corpus:"LT K12 Upd XRec Tests"/Y7403_List_F0_SetTwice_And_SameValue, corpus:"LT K12 Upd XRec Tests"/Y7403_List_F1_SetTwice_And_SameValue F0 `second set 5 -> 6` `xrec=5`), and the same value
+//!   again the held xRec (corpus:"LT K12 Upd XRec Tests"/Y7403_List_F1_SetTwice_And_SameValue `set to the held value 6` `xrec=1`).
 //! - `CurrPage.Update(false)` stores nothing and the edit of the step does not stay: once the step ends Rec is the stored row
-//!   again, or the row before the step on a new row nothing stored (Y7403XRecAfterCurrPageUpdate.al:590-604 F3 `xrec=1` and
+//!   again, or the row before the step on a new row nothing stored (corpus:"LT K12 Upd XRec Tests"/Y7403_List_F3_SetTwice_And_SameValue F3 `xrec=1` and
 //!   `equal=Yes`; XRecAfterUpdateInPart.al:624-636 `Part_EmptyDocument_F3_Then_F2`: the 7 of F3 is not in `10000: 0 0 5 0 0`;
-//!   XRecAfterUpdateNewRow.al:493-501 and :649-657).
+//!   corpus:"PAG XRec New Row Tests"/List_NewRow_KeyTyped_F3, corpus:"PAG XRec New Row Tests"/Card_OpenNew_KeyTyped_F3).
 //!
 //! Pinned pages (`validate_xrec_pinned_page`), matched by the shape the probes have: a List or a Card opened on its own with no
 //! page trigger (its own or an extension's), no part, no DelayedInsert and a stored source table, and a ListPart with AutoSplitKey
@@ -26,9 +26,9 @@
 //! holds its former xRec again, so an earlier unsaved edit is still saved.
 //! On every other page the step keeps the former behavior: the page triggers see the xRec the page holds, a save inside the step
 //! makes the stored row xRec at once, and `CurrPage.Update(false)` keeps the edit. The passing corpus cases of those pages run
-//! through it (pages/parts/QjPartPropagation.al QJ_*, QL_*, QN_*, QT_*: a part's Update(false) whose edit stays;
-//! pages/actions/Y45SaveBeforeAction.al NextField_*, pages/modify-denied/Y80ModifyDenied.al and pages/extensions/
-//! Y65CodeChangeNextField.al: a second value on a row of a Worksheet or a Document). Only a row stored inside the step
+//! through it (corpus:"LT QJ Part Propagation Tests" QJ_*, QL_*, QN_*, QT_*: a part's Update(false) whose edit stays;
+//! corpus:"LT Y45 Save Before Action" NextField_*, corpus:"LT Y80 Modify Denied Tests" and pages/extensions/
+//! corpus:"LT Y65 Code Change Next Field": a second value on a row of a Worksheet or a Document). Only a row stored inside the step
 //! whose xRec a page extension's OnAfterValidate reads is refused there, the shape of al-runner issue 7403.
 //!
 //! The page's xRec while a TestPage SetValue validates a control bound to a field of Rec and after it
@@ -59,8 +59,8 @@ pub(crate) struct ValidateStep {
     /// `CurrPage.Update(false)` ran in the step.
     update_false: bool,
     /// The step is the pinned edit of a temporary Worksheet whose rows a procedure set before the open
-    /// (`temp_ws_edit_begin`): `CurrPage.Update(false)` in it drops the edit (pages/run-modal/PageVarOpenRow.al:946
-    /// TempWs_SecondaryKeyView_FilledBeforeRun_Run `row edited` `B|name B`, :974 run modally, :1002). The xRec rules of a
+    /// (`temp_ws_edit_begin`): `CurrPage.Update(false)` in it drops the edit (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run
+    /// TempWs_SecondaryKeyView_FilledBeforeRun_Run `row edited` `B|name B`, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal#'row edited' run modally, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run#'row edited'). The xRec rules of a
     /// pinned page do not apply to it.
     temp_ws_preloaded: bool,
 }
@@ -85,7 +85,7 @@ impl Session {
         };
         let page = page_of(&engine, st);
         // A ListPart of a Document whose page triggers are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord
-        // (pages/currpage/XRecPartWithTriggersSaveRecord.al:363-506, al-runner issue 7403): its extensions' OnAfterValidate
+        // (corpus:"PXT Part Triggers Save Tests", al-runner issue 7403): its extensions' OnAfterValidate
         // sees the base trigger's xRec too. A part with only some of them is not measured.
         const PART_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onnewrecord", "onaftergetcurrrecord"];
         let part_triggers_measured = page.ext_triggers.is_empty()
@@ -107,7 +107,7 @@ impl Session {
                 }
                 Ok(match host {
                     None => quiet(page, object)?,
-                    // With UpdatePropagation = Both the typed new row stays after Update(false) (pages/parts/QjPartPropagation.al
+                    // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
                     // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the probe's part has the default.
                     Some(Some((h, c))) => {
                         let host_page = page_of(&engine, &h);
@@ -204,7 +204,7 @@ impl Session {
         if let Some(step) = s.validate_step.as_mut() {
             // On a row that held an unsaved edit before the step the edit stays, as before this rule: what real BC keeps of the
             // earlier edit is not pinned (a probe is queued), and the passing case that reaches it observes neither
-            // (pages/currpage/TestPageUpdateGoneRow.al:538 UnsavedKeyedRow_OnValidateUpdateFalse_Trace).
+            // (corpus:"ALT Page Update Gone Test"/UnsavedKeyedRow_OnValidateUpdateFalse_Trace UnsavedKeyedRow_OnValidateUpdateFalse_Trace).
             step.update_false = (step.pinned || step.temp_ws_preloaded) && !step.was_dirty;
         }
     }
@@ -235,7 +235,7 @@ impl Session {
     }
 
     /// After a SetValue validated without an error: the row as typed is the current row the next OnAfterGetCurrRecord sees as
-    /// xRec (corpus bump 41 pages/parts/QjPartPropagation.al QJ_Both_PartModifiesHost_ThenHostSave `L.Qty.V(5 x=1) ...
+    /// xRec (corpus bump 41 corpus:"LT QJ Part Propagation Tests" QJ_Both_PartModifiesHost_ThenHostSave `L.Qty.V(5 x=1) ...
     /// L.AGCR(10000 q=1 x.q=5)`); then Rec goes back to `discard` after `CurrPage.Update(false)` (`validate_step_discard`).
     pub(super) fn validated_row_typed(
         &mut self,
@@ -270,9 +270,9 @@ impl Session {
     }
 
     /// After `CurrPage.Update(false)` in the step, once the typed row was taken as the next OnAfterGetCurrRecord's xRec
-    /// (pages/parts/QjPartPropagation.al QJ_Default_PartModifiesHost_ThenHostSave `L.AGCR(10000 q=1 x.q=5)`): Rec is `row` again.
+    /// (corpus:"LT QJ Part Propagation Tests" QJ_Default_PartModifiesHost_ThenHostSave `L.AGCR(10000 q=1 x.q=5)`): Rec is `row` again.
     /// A stored row holds no edit any more; a new row nothing stored keeps the page on it, as typed before
-    /// (XRecAfterUpdateNewRow.al:571-579 `List_NewRow_FieldFirst_F3`, XRecAfterUpdateInPart.al:624-636
+    /// (corpus:"PAG XRec New Row Tests"/List_NewRow_FieldFirst_F3 `List_NewRow_FieldFirst_F3`, corpus:"PAG XRec Part Tests"/Part_EmptyDocument_F2_Then_F1, corpus:"PAG XRec Part Tests"/Part_EmptyDocument_F0_Then_F2
     /// `Part_EmptyDocument_F3_Then_F2`).
     fn validate_step_discard(&mut self, st: &St, row: Vec<Value>) -> Result<(), Signal> {
         let rec = self.page_rec(st);

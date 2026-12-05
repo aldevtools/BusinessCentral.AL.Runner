@@ -1,10 +1,10 @@
 //! Whether an action left changes in Rec for the page to save. `same_values` gives no answer for two Blobs, so a Blob never
-//! compares equal; a Blob no stream wrote is no change for Modify (corpus record/PnASystemFields.al:110
+//! compares equal; a Blob no stream wrote is no change for Modify (corpus:"LT PnA SF Tests"/Modify_StampsOnlyWhenStoredFieldDiffers
 //! Modify_StampsOnlyWhenStoredFieldDiffers), and an action that changes nothing else in Rec saves nothing on a List with
-//! Editable = false and ModifyAllowed = false (testpage/RmReadOnlyBlob.al:316-470). Those pages keep the paths of `save_row`.
+//! Editable = false and ModifyAllowed = false (corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack, corpus:"LT RM Read Only Blob Tests"/KeepMessageHandler). Those pages keep the paths of `save_row`.
 //! An editable page (Editable and ModifyAllowed left true) saves nothing there either, with and without a Commit in the action's
 //! code, on a List and a Card: the action's own store stays and no OnModifyRecord runs (corpus
-//! pages/actions/R7114EditableBlobAction.al:272-345 PG7114_EditableList_ActionModifiesOwnVar_NoCommit and _Commit,
+//! corpus:"PG R7114 Probe" PG7114_EditableList_ActionModifiesOwnVar_NoCommit and _Commit,
 //! PG7114_EditableCard_ActionModifiesOwnVar_NoCommit and _Commit, BC 27.5, 28.5, 29.0; al-runner issue 7114). A Blob a stream wrote is
 //! a change and is saved after the action (_ActionWritesBlobOfRec `P.MODR(Open/);T.MOD(Open/)`).
 
@@ -28,15 +28,15 @@ impl Session {
         }
         // A Document action that only calculated a FlowField of Rec and committed its write through another buffer saves
         // nothing (`document_view_action_only_changed_flowfields`). On the pinned Card and List of
-        // pages/actions/WfFlowFieldActionRec.al the FlowField is a control, filled when the row is read, so CalcFields leaves
+        // corpus:"LT WF3 Flowfield Action" the FlowField is a control, filled when the row is read, so CalcFields leaves
         // Rec as it was and the first check above already answers; the Document repro shows no such control.
         if !was_dirty && !deleted && self.document_view_action_only_changed_flowfields(st, &rec, before)? {
             return Ok(false);
         }
         // A row the action changed and then deleted (a codeunit that modifies and deletes Rec: Make Order, Post) is not
         // written again on a card: the card closes (`settle_after_action`) and nothing is re-inserted (corpus master 97c29f86,
-        // pages/save-deleted-row/Y17SaveRowGone.al:632 PgSave_ActionDeletesEditedRow_Card `stored` `B/b/No;`, :638
-        // without the edit). A list then moves on with reads the gone-row path does not model yet (:711
+        // corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card PgSave_ActionDeletesEditedRow_Card `stored` `B/b/No;`, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesRow_NoEdit_Card
+        // without the edit). A list then moves on with reads the gone-row path does not model yet (corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_List_Next
         // PgSave_ActionDeletesEditedRow_List_Next `P.AGR:B;P.AGR:B;P.AGCR:B/b;` twice, the row edited before the action):
         // refused. Without an edit before the action a list keeps the path it had (no corpus test pins its reads; Microsoft's
         // Sales and Purchase Batch Document Posting tests post a row of a list this way).
@@ -51,14 +51,14 @@ impl Session {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         if flag_denied(&engine, object, "ModifyAllowed")? || flag_denied(&engine, object, "Editable")? {
-            // `save_row` decides these (RmReadOnlyBlob.al; page-unwritten-blob-no-change-not-editable).
+            // `save_row` decides these (corpus:"LT RM Read Only Blob Tests"; page-unwritten-blob-no-change-not-editable).
             return Ok(true);
         }
         Ok(false)
     }
 
-    /// The measured shape (pages/currpage/TestDocumentFlowFieldSave.al:12-26, action
-    /// TestDocumentFlowFieldSave1Fixture51722.al:16-34, page ...51721.al:7-23): a top-level Document without parts, opened by the test with OpenView
+    /// The measured shape (corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument, action
+    /// corpus:pageextension:"Action Header Ext"/WriteCommittedDescription, page ...51721.al:7-23): a top-level Document without parts, opened by the test with OpenView
     /// (not switched by the View action, not trapped, not modal), not edited, and no OnModifyRecord in the page or an
     /// extension and no subscriber to it. The action changed only FlowFields of Rec, with CalcFields (not by assignment),
     /// left no uncommitted write, and the stored row differs from the one the page read. The test's calls on the page are

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 /// The formatter of a Decimal column from its own `DecimalPlaces`, `AutoFormatType` and `AutoFormatExpression`, else the
 /// `DecimalPlaces` of its field (`field_places`). Pinned by al-language-onprem/reports/dataset/
-/// Y67SaveAsXmlColumns.al:370 Columns_DecimalFormatters (BC 27.5, 28.5, 29.0):
+/// corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters Columns_DecimalFormatters (BC 27.5, 28.5, 29.0):
 /// - DecimalPlaces of the column or the field (`dataset::decimal_formatter`): `0 : 0` `#,##0`, `1` `#,##0.0`, `2 : 4`
 ///   `#,##0.00##`, `0 : 5` `#,##0.#####`, `3` on an expression `#,##0.000`;
 /// - AutoFormatType 0 and 1 without an expression: `#,##0.00`; 2 (a unit amount) without one: `#,##0.00###`;
@@ -139,7 +139,7 @@ impl Session {
                 return column_formatter(None, field_type.as_deref(), expr.as_deref(), None);
             }
             // AutoFormatType 1 beside DecimalPlaces: the AutoFormatType decides from BC 28, the DecimalPlaces before
-            // (reports/dataset/ReportColumnFormatsHeaderRest.al:123, :125).
+            // (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
             al_ir::MeasuredField::AmountOverPlaces { assumed } => {
                 if assumed {
                     assume(Assumption::ReportColumnFieldAmountPlacesFormat);

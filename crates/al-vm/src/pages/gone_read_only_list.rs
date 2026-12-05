@@ -1,8 +1,8 @@
 //! A List with Editable = false over a temporary source, without the new-row line, that lost its only row to an action
-//! (al-runner issue 6664). Real BC values from corpus writer Y66 (pages/temp-list-deleted-row/Y66TempListGoneRow.al, not on
+//! (al-runner issue 6664). Real BC values from corpus writer Y66 (corpus:"LT Y66 Temp List Gone Row", not on
 //! corpus master yet): run modally (Page.RunModal, also in lookup mode) it stands on a blank Rec and raises OnNewRecord and
-//! OnAfterGetCurrRecord once (:235 `action log R:10;N:0;C:0;`, :263 with CurrPage.Update(false), :291 two rows, :319 LookupMode,
-//! :350 ascending); opened by a TestPage for view or edit it raises nothing (:371 OpenView, :400 OpenEdit `R:10;`). Either way no
+//! OnAfterGetCurrRecord once (corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_RunModal_Filter0 `action log R:10;N:0;C:0;`, corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_RunModal_Filter0Update with CurrPage.Update(false), corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_RunModal_TwoRows_Filter0 two rows, corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_LookupMode_Filter0 LookupMode,
+//! corpus:"LT Y66 Temp List Gone Row"/Y66_Asc_RunModal_Filter0 ascending); opened by a TestPage for view or edit it raises nothing (corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_OpenView_Filter0 OpenView, corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_OpenEdit_Filter0 OpenEdit `R:10;`). Either way no
 //! row is shown and First, Last, Next and Previous find none. A later action is built in `settle_gone_view_list_again`.
 
 use super::*;
@@ -23,7 +23,7 @@ impl Session {
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none();
         // Opened for view without being modal, the page takes the pinned path of `read_only_view_list_shows_nothing`
-        // (RmWorksheetGoneRow.al:465), which Y66's OpenView agrees with.
+        // (corpus:"LT RM Ws Gone Row Tests"/SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate), which Y66's OpenView agrees with.
         let pinned_elsewhere = !st.borrow().modal && st.borrow().mode == PageMode::View;
         if shape && pinned_elsewhere {
             // A later action is pinned for this page too (`settle_gone_view_list_again`; Y66_Desc_OpenView_Filter0).
@@ -54,14 +54,14 @@ impl Session {
 }
 
 impl Session {
-    /// A later action on that list (corpus Y66TempListGoneRow.al, the `second action log` and `refill log` of every test): one
-    /// that leaves the table empty again raises OnNewRecord and OnAfterGetCurrRecord once more on a modal page (:243 `N:0;C:0;`)
-    /// and nothing on a page a TestPage opened (:421 `second action log` empty); one that refills it shows the rows with the
+    /// A later action on that list (corpus:"LT Y66 Temp List Gone Row", the `second action log` and `refill log` of every test): one
+    /// that leaves the table empty again raises OnNewRecord and OnAfterGetCurrRecord once more on a modal page (corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_RunModal_Filter0 `N:0;C:0;`)
+    /// and nothing on a page a TestPage opened (corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_OpenEdit_Filter0 `second action log` empty); one that refills it shows the rows with the
     /// cursor on the last inserted one, as an action on a list with rows does.
     pub(super) fn settle_gone_view_list_again(&mut self, st: &St) -> Result<(), Signal> {
         if !st.borrow().gone_temp_list {
             // A list over a stored table: a second action that leaves the table empty again raises nothing and shows no row, for
-            // the lists of `read_only_view_list_shows_nothing` (corpus master pages/deleted-rows/Y80GoneRows.al:
+            // the lists of `read_only_view_list_shows_nothing` (corpus master corpus:"LT Y80 Gone Row Tests":
             // Y80_Gone_ReadOnly_OpenEdit_DeleteAllUpdate `second action log` empty, also Y80_Gone_NoNew_OpenView_*). One that put
             // rows back, or a modal page, is not pinned.
             let rec = self.page_rec(st);
@@ -155,8 +155,8 @@ impl Session {
 
 impl Session {
     /// A List with Editable = false opened for view, without the new-row line, that lost its only row to an action raises nothing
-    /// and shows no row, as a List with the line opened for view does (pages/W1Update.al:534;
-    /// testpage/RmWorksheetGoneRow.al:465 SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate `R:10000;`, shown
+    /// and shows no row, as a List with the line opened for view does (corpus:"W1 Update Tests"/List_ActionDeletesTheOnlyRow_WithoutUpdate;
+    /// corpus:"LT RM Ws Gone Row Tests"/SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate `R:10000;`, shown
     /// blank, First No). A List opened for view that is editable, and a non-editable one opened for edit, are not pinned.
     pub(super) fn read_only_view_list_shows_nothing(&mut self, st: &St) -> bool {
         let engine = self.engine();
@@ -173,13 +173,13 @@ impl Session {
                 .any(|(k, v)| k.eq_ignore_ascii_case(p) && v.trim().eq_ignore_ascii_case("false"))
         };
         // An editable List with InsertAllowed, ModifyAllowed and DeleteAllowed false does the same (pages/lt-uj-outside-leads/
-        // UjTempList.al UJ_Temp_List_EmptyAll `view no update` and `view update`: `invoke;R:1;`, shown blank, First No; corpus
+        // corpus:"LT UJ Temp List Tests" UJ_Temp_List_EmptyAll `view no update` and `view update`: `invoke;R:1;`, shown blank, First No; corpus
         // branch al-runtime-rs-staging-uj 1dc037a8, former assumption `list-action-rebuilds-rows` (pinned on corpus master since bump 1030) until the bump).
         let all_denied_editable = !read_only
             && ["InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
                 .iter()
                 .all(|p| denied(p));
-        // Pinned by corpus master pages/deleted-rows/Y80GoneRows.al (codeunit 94230, the Y80_Gone_ReadOnly_*, _NoNew_OpenView_*
+        // Pinned by corpus master corpus:"LT Y80 Gone Row Tests" (codeunit 94230, the Y80_Gone_ReadOnly_*, _NoNew_OpenView_*
         // and _NoInsMod_OpenView_* tests, a list whose Insert, Modify and Delete are allowed unless the page denies them): an
         // Editable = false list opened for view or for edit, and an editable list without the new-row line (InsertAllowed = false)
         // opened for view, raise nothing and show no row after an action deleted its only row, with or without

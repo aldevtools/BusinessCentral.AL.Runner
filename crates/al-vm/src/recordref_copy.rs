@@ -1,9 +1,9 @@
 //! `RecordRef.Copy(Record)`: a Record as the source of the copy. Pinned for a non-temporary record into an opened non-temporary
 //! RecordRef: the target takes the record's filters, key, view and first row as from a RecordRef
-//! (recordref-fieldref/PnF27RecordRefCopy.al:117-136 Copy_FromRecord, :138-158 Copy_FromRecord_WithView). Into a RecordRef
+//! (corpus:"LT PnF RecRef Copy"/Copy_FromRecord Copy_FromRecord, corpus:"LT PnF RecRef Copy"/Copy_FromRecord_WithView Copy_FromRecord_WithView). Into a RecordRef
 //! opened as temporary, from a non-temporary or a temporary Record, the shared Copy runs as from a RecordRef: the ref stays temporary
 //! and takes filters, marks and MarkedOnly; ShareTable true needs two temporary records
-//! (record/temporary/Y51RecRefCopyTemp.al:RecRefCopy_RecordIntoTemporary_LoopInsert,
+//! (corpus:"LT Y51 RecRef Copy Temp"/RecRefCopy_RecordIntoTemporary_LoopInsert,
 //! RecRefCopy_MarkedTemporaryRecordIntoTemporary, RecRefCopy_RecordIntoTemporary_NoArgument, RecRefCopy_RecordIntoTemporary_ShareTableTrue).
 //! A temporary Record into a non-temporary RecordRef is not pinned and is refused.
 

@@ -1935,7 +1935,7 @@ fn text_global(program: &ir::Program, object: usize, g: usize) -> bool {
 // 9655: the repro :826 and one literal each :840, :854, :868); a page that does runs under
 // `list-new-line-extra-code-coded-literal-properties` from its open on (`coded_literal_control_props`). A control whose
 // Visible is the literal false is not on the test page: a read of it raises BC's error (`controls.rs`,
-// testpage/TestPageFieldVisibleGroup_Tests.al:171).
+// corpus:"Test Page Field Visible Tests"/FieldWithOwnLiteralFalseVisible_IsNotOnThePageEvenInsideAVisibleGroup).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PropertyKinds {

@@ -1,11 +1,11 @@
 //! Text elements nested in each other below a table element, written as the plain tree (al-runner issue 7130; corpus PR 1158,
-//! xmlports/shapes-properties/XpTableRootNestedText.al, BC 27.5, 28.5 and 29.0 alike).
+//! corpus:"LT XNT Table Root Tests", BC 27.5, 28.5 and 29.0 alike).
 
 use super::*;
 
 /// A text element without triggers whose child nodes are leaf field elements, leaf text elements and table elements, or text elements
 /// of the same kind (at least one child, no attributes, no triggers on the text elements): BC writes it once per row of the table
-/// element above it, around its content (XpTableRootNestedText.al XNT_TxtField_Export, XNT_TxtTbl_Export, XNT_TxtTxtField_Export,
+/// element above it, around its content (corpus:"LT XNT Table Root Tests" XNT_TxtField_Export, XNT_TxtTbl_Export, XNT_TxtTxtField_Export,
 /// XNT_TxtTxtTbl_Export, XNT_NsTxtField_Export, XNT_NsTxtTbl_Export).
 pub(super) fn plain_text_tree(schema: &Schema, c: usize) -> bool {
     let n = schema.node(c);
@@ -61,7 +61,7 @@ fn table_in_text_above(schema: &Schema, c: usize) -> bool {
 
 /// A leaf text element whose only export trigger is OnBeforePassVariable: the value it sets is written, once. An
 /// OnAfterAssignVariable next to it never runs on export and changes nothing it writes (al-runner issue 7355;
-/// xmlports/shapes-properties/XpTextValueNestedTable.al:1439 XTT_BothValueTable_Export, :1463 XTT_BothTableValue_Export
+/// corpus:"LT X63 Tests"/XTT_BothValueTable_Export XTT_BothValueTable_Export, corpus:"LT X63 Tests"/XTT_BothTableValue_Export XTT_BothTableValue_Export
 /// `Pre;T1.BeforePass;Post;` with `<T1>x</T1>` for 0, 1 and 2 rows, before and after the table element).
 pub(super) fn valued_leaf(schema: &Schema, k: usize) -> bool {
     let m = schema.node(k);
@@ -74,7 +74,7 @@ pub(super) fn valued_leaf(schema: &Schema, k: usize) -> bool {
 }
 
 /// The import trigger of a text element. On export it never runs: a leaf text element with it alone writes its variable as it
-/// is (al-runner issue 7355; XpTextValueNestedTable.al:1427 XTT_AfterOnly_Export `<T1 />` with the log `Pre;Post;`, :1591
+/// is (al-runner issue 7355; corpus:"LT X63 Tests"/XTT_AfterOnly_Export XTT_AfterOnly_Export `<T1 />` with the log `Pre;Post;`, corpus:"LT X63 Tests"/XTT_AfterOnlyPreset_Export
 /// XTT_AfterOnlyPreset_Export `<T1>pre</T1>`).
 const IMPORT_ONLY: &str = "onafterassignvariable";
 
@@ -84,7 +84,7 @@ fn no_export_trigger(m: &ir::XmlNode) -> bool {
 }
 
 /// Whether text element `c` or a text element below it has an OnAfterAssignVariable. The import of a plain tree with one is not
-/// pinned (XpTextValueNestedTable.al pins the export of those ports only) and stays refused.
+/// pinned (corpus:"LT X63 Tests" pins the export of those ports only) and stays refused.
 fn import_trigger_in(schema: &Schema, c: usize) -> bool {
     let m = schema.node(c);
     (m.kind == ir::XmlNodeKind::Text && m.triggers.iter().any(|(name, _)| name == IMPORT_ONLY))
@@ -97,7 +97,7 @@ fn is_root_table(schema: &Schema, node: Option<usize>) -> bool {
 
 /// Where a text element `c` may hold `valued_leaf`s next to a table element (written in schema order, each value once): below a
 /// table element through text elements only, at any depth, in the root table element or in the row of another table element:
-/// - right below the root table element (XpTableRootNestedText.al XNT_NsTblText_Export, XNT_NsDfltTblText_Export, XNT_TblText_*,
+/// - right below the root table element (corpus:"LT XNT Table Root Tests" XNT_NsTblText_Export, XNT_NsDfltTblText_Export, XNT_TblText_*,
 ///   XNT_TextTbl_*);
 /// - two text levels below it (al-runner issue 7263; xmlports/shapes-properties/XpTextValueNestedTable.al:954
 ///   XTV_RootTextsTableThenValue_Export, :969 XTV_RootTextsValueThenTable_Export, :984 XTV_RootTextsNamespaces_Export);
@@ -136,7 +136,7 @@ pub(super) fn plain_valued_leaf(schema: &Schema, k: usize) -> bool {
 
 /// A table element root of an Xml port without triggers, LinkTable or MinOccurs = Zero, whose nodes are leaf field elements, leaf
 /// text elements without triggers and `plain_text_tree`s (at least one): written once per row, one root after the other, and once
-/// with the record as it stands when there is none; MaxOccurs = Once writes the first row only (XpTableRootNestedText.al
+/// with the record as it stands when there is none; MaxOccurs = Once writes the first row only (corpus:"LT XNT Table Root Tests"
 /// XNT_TxtField_Export, XNT_TxtTxtTbl_Export, XNT_FieldTxt_Export, XNT_Rows_Export).
 pub(super) fn plain_tree_root(schema: &Schema, top: usize) -> bool {
     schema.node(top).triggers.is_empty() && plain_tree_shape(schema, top)
@@ -145,7 +145,7 @@ pub(super) fn plain_tree_root(schema: &Schema, top: usize) -> bool {
 /// A `plain_tree_root` as an export takes it: the root may also have triggers, and it may be a `value_then_table_root`. Its
 /// OnPreXmlItem and OnAfterGetRecord run in document order around the triggers below it, the import triggers (OnAfterInitRecord,
 /// OnBeforeInsertRecord, OnAfterInsertRecord, OnBeforeModifyRecord, OnAfterModifyRecord) never run (al-runner issue 7355;
-/// xmlports/shapes-properties/XpTextValueNestedTable.al:1499 XTT_TableTriggers_Export
+/// corpus:"LT X63 Tests"/XTT_TableTriggers_Export XTT_TableTriggers_Export
 /// `Pre;orders.OnPreXmlItem;orders.OnAfterGetRecord;T1.BeforePass;r.OnPreXmlItem;r.OnAfterGetRecord;Post;`).
 pub(super) fn plain_export_root(schema: &Schema, top: usize) -> bool {
     value_then_table_root(schema, top) || plain_tree_shape(schema, top)
@@ -206,7 +206,7 @@ pub(super) fn value_then_table_root(schema: &Schema, top: usize) -> bool {
 
 /// A `plain_tree_root` whose import is pinned: MaxOccurs = Once and no field element of its own (XNT_TxtField_Import,
 /// XNT_TxtTbl_Import, XNT_TxtTxtField_Import, XNT_TxtTxtTbl_Import, XNT_PlainLeaf_Import, XNT_TblText_Import, XNT_TextTbl_Import),
-/// no `valued_leaf` on the second text level or deeper and at most one in a text element (XpTextValueNestedTable.al pins those
+/// no `valued_leaf` on the second text level or deeper and at most one in a text element (corpus:"LT X63 Tests" pins those
 /// shapes' export only). Other roots are exported only.
 pub(super) fn plain_import_root(schema: &Schema, top: usize) -> bool {
     plain_tree_root(schema, top)
@@ -240,7 +240,7 @@ pub(super) fn plain_import_leaf(schema: &Schema, table: usize, c: usize) -> bool
 impl Session {
     /// The import of a `plain_text_tree` below the root table element: its field elements assign the root's record (`assigned`), its
     /// table elements insert their rows, its leaf text elements are read as any text element; the root's row is saved by the caller
-    /// after all of it (XpTableRootNestedText.al XNT_TxtField_Import, XNT_TxtTbl_Import, XNT_TxtTxtField_Import, XNT_TxtTxtTbl_Import,
+    /// after all of it (corpus:"LT XNT Table Root Tests" XNT_TxtField_Import, XNT_TxtTbl_Import, XNT_TxtTxtField_Import, XNT_TxtTxtTbl_Import,
     /// XNT_TblText_Import, XNT_TextTbl_Import: a root without fields of its own inserts a blank row 0). Triggers on the table
     /// elements and a LinkTable are not pinned there.
     pub(super) fn xp_import_plain_tree(
@@ -288,7 +288,7 @@ impl Session {
 }
 
 impl Session {
-    /// A `plain_valued_leaf`: its OnBeforePassVariable sets the text, written once where the schema has it (XpTableRootNestedText.al
+    /// A `plain_valued_leaf`: its OnBeforePassVariable sets the text, written once where the schema has it (corpus:"LT XNT Table Root Tests"
     /// XNT_NsTblText_Export, XNT_TblText_Export, XNT_TextTbl_Export, XNT_PlainLeaf_Export). Skip, Break and Quit in that trigger
     /// are not pinned there.
     pub(super) fn xp_export_valued_leaf(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<Elem, Signal> {

@@ -1,13 +1,13 @@
 //! The Field table's RelationTableNo and RelationFieldNo columns (columns 21 and 22) of one field row.
 //!
-//! Pinned by corpus record/TestFieldDataClassificationVirtualTable.al:50-72,
-//! record/TestPlatformMetadataDeclarationContracts.al:240-264, metadata/platform-tables/ProbeObjectMetadataTables.al and
-//! tableextension/TestTableExtFieldTableRelation.al. A relation that names no field: metadata/platform-tables/
-//! FieldRelationFieldNo.al (`no_field_measured`).
+//! Pinned by corpus:"Test Field Classification VTbl"/Field_DataClassification_UndeclaredField_InheritsTheTableDefault, corpus:"Test Field Classification VTbl"/Field_RelationTableNo_DeclaredTableRelation_NamesTheTargetTable,
+//! corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration, corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration, corpus:"Probe Object Metadata Tables" and
+//! corpus:"Test TableExt Field Relation". A relation that names no field: metadata/platform-tables/
+//! corpus:"RFN Relation Field No Tests" (`no_field_measured`).
 //!
 //! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a
 //! relation without a field reads RelationFieldNo 0 in the shapes `no_field_measured` allows
-//! (metadata/platform-tables/FieldRelationFieldNo.al), in the key shapes of issue 8592 through the
+//! (corpus:"RFN Relation Field No Tests"), in the key shapes of issue 8592 through the
 //! assumption `relation-field-no-key-shapes` (`ASSUMED_SHAPES`), in the source-field lengths of issue 9803 through
 //! `relation-field-no-source-lengths` (`source_lengths_shape`), and refuses a read of it in every other.
 
@@ -35,8 +35,8 @@ pub(super) fn relation_columns(
     // with a `filter(...)` condition, from the tables and fields the compile kept (`relation_meta`).
     // A relation a tableextension's `modify(..) { TableRelation }` extended (one property per object, the base's
     // first): a conditional base relation reads 0 whatever the extension adds (tableextension/
-    // TestTableExtFieldTableRelation.al:368, :409, :450, :491). An unconditional base relation keeps its table when
-    // the extension's relation ends in an unconditional arm (an unconditional relation :266, an else arm :532); an
+    // corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY). An unconditional base relation keeps its table when
+    // the extension's relation ends in an unconditional arm (an unconditional relation corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, an else arm corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY); an
     // extension relation that ends in a condition is not pinned.
     let relations: Vec<&str> = f.relation_texts.iter().map(String::as_str).collect();
     if relations.len() > 1 {
@@ -62,17 +62,17 @@ pub(super) fn relation_columns(
             ([], []) if f.relation => return Err(format!("{}: the TableRelation is not understood", what())),
             ([], []) => None,
             // A relation whose only arm has an `if` condition is conditional too: 0 and 0
-            // (metadata/platform-tables/ProbeObjectMetadataTables.al:FieldTable_RelationTableNo_OfConditionalRelations,
+            // (corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations,
             // EnumConditionRef; a `where(...)` clause does not make a relation conditional, :FilterConditionRef).
             ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
             ([], [m]) => Some((Some(m.table), m.field, c.objects[m.table].name.clone())),
             // A conditional relation (if ... else if ...) reads 0 and 0 (record/
-            // TestPlatformMetadataDeclarationContracts.al:262-264).
+            // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
             _ => return Ok(None),
         };
     // Created By and Modified By relate to the User table's field 0 (record/
-    // TestPlatformMetadataDeclarationContracts.al:240-241).
+    // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
     if matches!(f.id, 2_000_000_002 | 2_000_000_004) {
         r[pos(t, 21)] = Value::Integer(USER_TABLE as i32);
         r[pos(t, 22)] = Value::Integer(0);
@@ -91,7 +91,7 @@ pub(super) fn relation_columns(
             r[pos(t, 22)] = Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32);
             return Ok(None);
         }
-        // No field written: 0 in the shapes FieldRelationFieldNo.al measured, refused in every other.
+        // No field written: 0 in the shapes corpus:"RFN Relation Field No Tests" measured, refused in every other.
         let measured = match f.relation_arms.as_slice() {
             // `relation_texts` is empty when no tableextension `modify` extended the relation.
             [arm] if relations.is_empty() => no_field_measured(c, table, f, arm, related, related_schema),
@@ -243,8 +243,8 @@ const ASSUMED_SHAPES: [Shape; 23] = [
     shape(CODE, Some(0), Measured::Code20, Some(false), INT_CODE),
     // 1745 :221 FieldTable_KeyField_Code_NoField_ToCodeIntegerKey
     shape(CODE, Some(0), Measured::Code20, Some(false), CODE_INT),
-    // 1745 :201 FieldTable_KeyField_Integer_NoField_ControlKeyFive, onto 75921 "RFN Target Key Five", keyed by one Integer
-    // field, the key on field 5 (FieldRelationFieldNo.al:39-53; field 1 is Desc, Text[30]).
+    // 1745 corpus:"RFN Relation Field No Tests"/FieldTable_ConditionalRelations FieldTable_KeyField_Integer_NoField_ControlKeyFive, onto 75921 "RFN Target Key Five", keyed by one Integer
+    // field, the key on field 5 (corpus:table:"RFN Target Key Five"; field 1 is Desc, Text[30]).
     Shape {
         target_key_ids: Some(&[5]),
         ..shape(INT, Some(0), Measured::Integer, Some(false), INT)
@@ -332,12 +332,12 @@ fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -
 }
 
 /// The shapes of a relation that names a table and no field whose RelationFieldNo BC gives as 0, the target table staying
-/// RelationTableNo (metadata/platform-tables/FieldRelationFieldNo.al:161-180 FieldTable_RelationWithoutField, :217-233
-/// FieldTable_FlowFilterExtensionPlatformBaseApp, :236-260 FieldTable_FilterOnRelationFieldNo; fields :88-124 and :137).
+/// RelationTableNo (corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField FieldTable_RelationWithoutField, corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp
+/// FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo FieldTable_FilterOnRelationFieldNo; fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext").
 /// Each fact is required by equality, as the probe has it:
 /// - one arm, no condition (the caller), the target named alone, also after a namespace (`table_name`; a relation onto
 ///   SystemRowVersion is lowered to no field and names the field after the table);
-/// - a Normal (:88) or FlowFilter (:113-117) field, declared by the table or a table extension of the table's app (:137);
+/// - a Normal (corpus:table:"RFN Source") or FlowFilter (corpus:table:"RFN Source") field, declared by the table or a table extension of the table's app (corpus:tableextension:"RFN Source Ext");
 /// - the field has no ObsoleteState, Enabled or TestTableRelation other than the default (none in the probe;
 ///   ValidateTableRelation = false is measured, :120-124);
 /// - source and target tables of TableType Normal, two different tables, the field outside the source's primary key

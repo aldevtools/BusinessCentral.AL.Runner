@@ -1,12 +1,12 @@
 //! The platform page events of a page without a source table (al-runner issue 7430; corpus
-//! events/page-events/NoSourcePageEvents.al with its fixtures NoSourcePageFixtures.al). Such a page raises only OnOpenPageEvent,
+//! corpus:"LT PNS Events" with its fixtures NoSourcePageFixtures.al). Such a page raises only OnOpenPageEvent,
 //! OnAfterGetCurrRecordEvent, OnQueryClosePageEvent and OnClosePageEvent, each after the page's own trigger of that name; the
 //! record events never fire (there is no record), and a subscriber cannot take Rec or xRec (AL0441). Pinned for these page
 //! types: Card, List, Worksheet, ListPlus, StandardDialog, NavigatePage, CardPart and ListPart; every other page type (a Role
 //! Center among them) is refused at the open. Each further rule below names the page types and the shape its pins cover; a
 //! neighbor keeps the earlier behavior or is refused.
 //!
-//! Pages without a source table as events/page-events/NoSourcePageEvents.al pins them (al-runner
+//! Pages without a source table as corpus:"LT PNS Events" pins them (al-runner
 //! issue 7430): the four platform events such a page raises, OpenNew by page type, the refresh after
 //! an action, New/Next/Previous/First/Last, Cancel in lookup mode, the close after a handler error,
 //! CurrPage.Close in OnOpenPage, the part close order of a host Card, Processing actions of a
@@ -18,8 +18,8 @@
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The page types whose open and close NoSourcePageEvents.al pins (`""` is a page without a PageType, a Card). A Role Center
-/// is not one: its parts open and close in their own order there (NoSourcePageEvents.al:1628), which the client does not build.
+/// The page types whose open and close corpus:"LT PNS Events" pins (`""` is a page without a PageType, a Card). A Role Center
+/// is not one: its parts open and close in their own order there (corpus:"LT PNS Events"/NoSourceRoleCenter_OpenView_EventLog), which the client does not build.
 const PINNED_TYPES: [&str; 9] = [
     "",
     "card",
@@ -33,24 +33,24 @@ const PINNED_TYPES: [&str; 9] = [
 ];
 
 /// The page types on which an action is pinned to run OnAfterGetCurrRecord once after it, also after CurrPage.Update(true) and
-/// Update(false) (NoSourcePageEvents.al:1734 NoSourceCard_Action_UpdateTrue_EventLog, :1768 UpdateFalse, :1838-:1906 List,
-/// :1942-:2010 Worksheet, :2046-:2114 ListPlus, :2258-:2326 NavigatePage; the card also testpage/P146PageExprSetValue.al:351).
+/// Update(false) (corpus:"LT PNS Events"/NoSourceCard_Action_UpdateTrue_EventLog NoSourceCard_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceCard_Action_UpdateFalse_EventLog UpdateFalse, corpus:"LT PNS Events"/NoSourceList_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceList_Action_UpdateFalse_EventLog, corpus:"LT PNS Events"/NoSourceList_Action_CloseSelf_EventLog List,
+/// corpus:"LT PNS Events"/NoSourceWorksheet_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Action_UpdateFalse_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Action_CloseSelf_EventLog Worksheet, corpus:"LT PNS Events"/NoSourceListPlus_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceListPlus_Action_UpdateFalse_EventLog, corpus:"LT PNS Events"/NoSourceListPlus_Action_CloseSelf_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceNavPage_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceNavPage_Action_UpdateFalse_EventLog, corpus:"LT PNS Events"/NoSourceNavPage_Action_CloseSelf_EventLog NavigatePage; the card also corpus:"LT P146 Page Expr SetValue"/P146_NoSourceTable_SetValue_And_Action).
 const ACTION_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "navigatepage"];
 
-/// The page types on which New, Next, Previous, First and Last are pinned, each after OpenEdit (NoSourcePageEvents.al:3062-:3363).
+/// The page types on which New, Next, Previous, First and Last are pinned, each after OpenEdit (corpus:"LT PNS Events"/NoSourceCard_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Last_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Last_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Last_EventLog).
 const NAVIGATE_TYPES: [&str; 4] = ["", "card", "list", "worksheet"];
 
 /// The page types on which an action after a SetValue on an expression control is pinned: the page refreshes after the action
-/// and the expression controls read as they are now (pages/W1Controls.al:424 TempRecordControl_SetValue on a Card,
+/// and the expression controls read as they are now (corpus:"W1 Controls Tests"/TempRecordControl_SetValue TempRecordControl_SetValue on a Card,
 /// testpage/no-source-controls/NoSourceArrayAndWizard.al:302 Wizard_SetValues_ThenNextAction_EnabledAndVisible on a NavigatePage).
 const EXPR_SET_ACTION_TYPES: [&str; 3] = ["", "card", "navigatepage"];
 
-/// The page types on which a ModalPageHandler error closes the page with its close triggers (NoSourcePageEvents.al:1149
-/// NavigatePage, :1349 CardPart, :1549 ListPart).
+/// The page types on which a ModalPageHandler error closes the page with its close triggers (corpus:"LT PNS Events"/NoSourceNavPage_RunModal_Cancel_EventLog
+/// NavigatePage, corpus:"LT PNS Events"/NoSourceCardPart_RunModal_Cancel_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_RunModal_Cancel_EventLog ListPart).
 const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listpart"];
 
 /// The page types on which Cancel of a modal run in lookup mode runs OnAfterGetCurrRecord before it closes
-/// (NoSourcePageEvents.al:163 NoSourceCard_RunModal_Cancel_EventLog, :361 List, :559 Worksheet, :757 ListPlus, :954 StandardDialog).
+/// (corpus:"LT PNS Events"/NoSourceCard_RunModal_Cancel_EventLog NoSourceCard_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_RunModal_Cancel_EventLog Worksheet, corpus:"LT PNS Events"/NoSourceListPlus_RunModal_Cancel_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceStdDialog_RunModal_Cancel_EventLog StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
 /// What OpenNew does on a page over no table.
@@ -79,7 +79,7 @@ impl Session {
             && types.contains(&self.engine.object_facts[object].page_type_lower())
     }
 
-    /// A page over no table of a page type NoSourcePageEvents.al pins for open and close.
+    /// A page over no table of a page type corpus:"LT PNS Events" pins for open and close.
     pub(in crate::pages) fn no_source_type_pinned(&self, st: &St) -> bool {
         self.no_source_of(st, &PINNED_TYPES)
     }
@@ -103,25 +103,25 @@ impl Session {
     /// OpenNew, a page a Page variable or Page.Run ran that the test trapped, a modal page in its handler, a part, another page
     /// type) is refused as before.
     fn no_source_navigate_pinned(&self, st: &St) -> bool {
-        // The page type: a Card, a List or a Worksheet over no table (NoSourcePageEvents.al:3062-:3144 Card, :3164-:3246 List,
-        // :3266-:3348 Worksheet).
+        // The page type: a Card, a List or a Worksheet over no table (corpus:"LT PNS Events"/NoSourceCard_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Last_EventLog Card, corpus:"LT PNS Events"/NoSourceList_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Last_EventLog List,
+        // corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Last_EventLog Worksheet).
         self.no_source_of(st, &NAVIGATE_TYPES)
-            // The open: the test's own `P.OpenEdit()` on the top-level page (:3069 NoSourceCard_Navigate_New_EventLog, :3091
-            // Next, :3111 Previous, :3131 First, :3151 Last; :3171-:3253 List, :3273-:3355 Worksheet).
+            // The open: the test's own `P.OpenEdit()` on the top-level page (corpus:"LT PNS Events"/NoSourceCard_Navigate_New_EventLog NoSourceCard_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Next_EventLog
+            // Next, corpus:"LT PNS Events"/NoSourceCard_Navigate_Previous_EventLog Previous, corpus:"LT PNS Events"/NoSourceCard_Navigate_First_EventLog First, corpus:"LT PNS Events"/NoSourceCard_Navigate_Last_EventLog Last; corpus:"LT PNS Events"/NoSourceList_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Last_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Last_EventLog Worksheet).
             && st.borrow().test_open_edit()
     }
 
     /// TestPage.New() on a page over no table is denied as InsertAllowed = false denies it, with the same text and code
-    /// (NoSourcePageEvents.al:3062 NoSourceCard_Navigate_New_EventLog `New method failed because Insert is not allowed. Page = LT
-    /// PNS Card, Id = 97610.`, DB:ClientInsertDenied, nothing runs; :3164 List, :3266 Worksheet; all after OpenEdit).
+    /// (corpus:"LT PNS Events"/NoSourceCard_Navigate_New_EventLog NoSourceCard_Navigate_New_EventLog `New method failed because Insert is not allowed. Page = LT
+    /// PNS Card, Id = 97610.`, DB:ClientInsertDenied, nothing runs; corpus:"LT PNS Events"/NoSourceList_Navigate_New_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_New_EventLog Worksheet; all after OpenEdit).
     pub(in crate::pages) fn no_source_new_denied(&self, st: &St) -> bool {
         self.no_source_navigate_pinned(st)
     }
 
     /// Next, Previous, First and Last on a page over no table (`page_move` sends such a page here, `result_used` the use of the
     /// answer). Next, Previous and First run OnAfterGetCurrRecord and its event, Last runs nothing, and none fails
-    /// (NoSourcePageEvents.al:3084 NoSourceCard_Navigate_Next_EventLog, :3104 Previous, :3124 First, :3144 Last `log after Last`
-    /// empty; the same for a List, :3186-:3246, and a Worksheet, :3288-:3348; all after OpenEdit). The Boolean they answer is not
+    /// (corpus:"LT PNS Events"/NoSourceCard_Navigate_Next_EventLog NoSourceCard_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Previous_EventLog Previous, corpus:"LT PNS Events"/NoSourceCard_Navigate_First_EventLog First, corpus:"LT PNS Events"/NoSourceCard_Navigate_Last_EventLog Last `log after Last`
+    /// empty; the same for a List, corpus:"LT PNS Events"/NoSourceList_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Last_EventLog, and a Worksheet, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Last_EventLog; all after OpenEdit). The Boolean they answer is not
     /// observed there: a call that uses it is refused, as is another page type or open mode.
     pub(in crate::pages) fn no_source_move(
         &mut self,
@@ -144,7 +144,7 @@ impl Session {
     }
 
     /// Cancel of a modal run in lookup mode of a page over no table runs OnAfterGetCurrRecord and its event before the page
-    /// closes (`LOOKUP_CANCEL_TYPES`); a non-modal StandardDialog runs nothing there (NoSourcePageEvents.al:1002
+    /// closes (`LOOKUP_CANCEL_TYPES`); a non-modal StandardDialog runs nothing there (corpus:"LT PNS Events"/NoSourceStdDialog_OpenView_ThenCancelAction_EventLog
     /// NoSourceStdDialog_OpenView_ThenCancelAction_EventLog).
     pub(in crate::pages) fn no_source_lookup_cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
@@ -159,10 +159,10 @@ impl Session {
     }
 
     /// What OpenNew does on a page over no table. A Card fails with DB:ClientInsertDenied after OnOpenPage, and no other trigger
-    /// runs (testpage/P146PageExprSetValue.al:460 QG_NoSource_OpenNew_StepLog `qg open;`); so do a List, a ListPlus, a CardPart
-    /// and a ListPart, after OnOpenPage and OnOpenPageEvent (events/page-events/NoSourcePageEvents.al:90 NoSourceCard_OpenNew_EventLog,
-    /// :288 List, :684 ListPlus, :1276 CardPart, :1476 ListPart). A StandardDialog and a NavigatePage open as with OpenView (:882,
-    /// :1077). A Worksheet fails before (`open_page_as`); another page type is not pinned.
+    /// runs (corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenNew_StepLog QG_NoSource_OpenNew_StepLog `qg open;`); so do a List, a ListPlus, a CardPart
+    /// and a ListPart, after OnOpenPage and OnOpenPageEvent (corpus:"LT PNS Events"/NoSourceCard_OpenNew_EventLog NoSourceCard_OpenNew_EventLog,
+    /// corpus:"LT PNS Events"/NoSourceList_OpenNew_EventLog List, corpus:"LT PNS Events"/NoSourceListPlus_OpenNew_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceCardPart_OpenNew_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_OpenNew_EventLog ListPart). A StandardDialog and a NavigatePage open as with OpenView (corpus:"LT PNS Events"/NoSourceStdDialog_OpenNew_EventLog,
+    /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A Worksheet fails before (`open_page_as`); another page type is not pinned.
     pub(in crate::pages) fn no_source_open_new(&self, st: &St) -> Result<NoSourceNew, Signal> {
         let object = st.borrow().object as usize;
         match self.engine.object_facts[object].page_type_lower() {
@@ -202,7 +202,7 @@ impl Session {
     }
 
     /// The reason to refuse the open of a page without a source table that a subscriber of a platform page event listens to: a
-    /// page type NoSourcePageEvents.al does not pin.
+    /// page type corpus:"LT PNS Events" does not pin.
     pub(super) fn no_source_event_refusal(&self, engine: &Engine, st: &St, o: usize, ev: &str) -> Option<String> {
         let object = st.borrow().object as usize;
         let is_platform_event = al_ir::RAISED_PAGE_EVENTS.contains(&ev) || ev == "ondeleterecordevent";
@@ -220,9 +220,9 @@ impl Session {
     }
 
     /// A ModalPageHandler that raised an error left a page over no table open (it has no parts): the platform closes it with its
-    /// close triggers and their events, and RunModal raises the handler's error (NoSourcePageEvents.al:1149
+    /// close triggers and their events, and RunModal raises the handler's error (corpus:"LT PNS Events"/NoSourceNavPage_RunModal_Cancel_EventLog
     /// NoSourceNavPage_RunModal_Cancel_EventLog `handler NavPage;NavPage.page.OnQueryClosePage;NavPage.OnQueryClosePageEvent;
-    /// NavPage.page.OnClosePage;NavPage.OnClosePageEvent;`, TestActionNotFound; :1349 CardPart, :1549 ListPart). A close the page
+    /// NavPage.page.OnClosePage;NavPage.OnClosePageEvent;`, TestActionNotFound; corpus:"LT PNS Events"/NoSourceCardPart_RunModal_Cancel_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_RunModal_Cancel_EventLog ListPart). A close the page
     /// refuses is not pinned.
     pub(in crate::pages) fn close_no_source_modal_after_handler_error(&mut self, st: &St) -> Result<(), Signal> {
         let a = self.unattended_action(st);
@@ -236,8 +236,8 @@ impl Session {
     }
 
     /// An action in `area(Processing)` of a StandardDialog over no table is not on the page: invoking it raises
-    /// `The action with ID = n is not found on the page.` (TestActionNotFound) and runs nothing (NoSourcePageEvents.al:2150
-    /// NoSourceStdDialog_Action_UpdateTrue_EventLog, :2186 UpdateFalse, :2222 CloseSelf). Another area is not pinned and runs
+    /// `The action with ID = n is not found on the page.` (TestActionNotFound) and runs nothing (corpus:"LT PNS Events"/NoSourceStdDialog_Action_UpdateTrue_EventLog
+    /// NoSourceStdDialog_Action_UpdateTrue_EventLog, corpus:"LT PNS Events"/NoSourceStdDialog_Action_UpdateFalse_EventLog UpdateFalse, corpus:"LT PNS Events"/NoSourceStdDialog_Action_CloseSelf_EventLog CloseSelf). Another area is not pinned and runs
     /// as before.
     pub(in crate::pages) fn no_source_dialog_action_absent(&self, st: &St, idx: usize) -> bool {
         let object = st.borrow().object as usize;
@@ -263,11 +263,11 @@ impl Session {
 
     /// `CurrPage.Close()` in OnOpenPage of a Card over no table that the test opened with OpenEdit does nothing: the open goes
     /// on (OnOpenPageEvent, OnAfterGetCurrRecord and its event) and a later TestPage.Close runs the close triggers once
-    /// (NoSourcePageEvents.al:2781 NoSourceCard_CurrPage_CloseInOpen_EventLog). Another page type, open mode or run is not pinned
+    /// (corpus:"LT PNS Events"/NoSourceCard_CurrPage_CloseInOpen_EventLog NoSourceCard_CurrPage_CloseInOpen_EventLog). Another page type, open mode or run is not pinned
     /// and closes as before.
     pub(in crate::pages) fn no_source_close_in_open_ignored(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
-        // The open: the test's own OpenEdit (:2790 through TryOpenEditCard, :3607), while OnOpenPage runs.
+        // The open: the test's own OpenEdit (corpus:"LT PNS Events"/NoSourceCard_CurrPage_CloseInOpen_EventLog through TryOpenEditCard, corpus:"LT PNS Events"/TryOpenEditCard), while OnOpenPage runs.
         let shape = {
             let s = st.borrow();
             s.opening && s.test_open_edit()
@@ -278,7 +278,7 @@ impl Session {
     }
 
     /// OnAfterGetCurrRecordEvent of the one row a page over no table shows when it opens. An error a subscriber raises there at
-    /// OpenEdit of a Card keeps its text and gets `:TargetInvocation` added to its code (NoSourcePageEvents.al:2518
+    /// OpenEdit of a Card keeps its text and gets `:TargetInvocation` added to its code (corpus:"LT PNS Events"/NoSourceCard_SubscriberError_OnAfterGetCurrRecordEvent
     /// NoSourceCard_SubscriberError_OnAfterGetCurrRecordEvent `Dialog:TargetInvocation`). Another page type or open mode is not
     /// pinned: refused.
     pub(in crate::pages) fn no_source_open_current_record_event(&mut self, st: &St) -> Result<(), Signal> {
@@ -302,7 +302,7 @@ impl Session {
     }
 
     /// The order the parts of a Card over no table are asked and closed in: the last declared first, in both rounds
-    /// (NoSourcePageEvents.al:2964 NoSourceHostCard_OpenView_PartsAndHostLog, a CardPart then a ListPart declared: `ListPart.page.
+    /// (corpus:"LT PNS Events"/NoSourceHostCard_OpenView_PartsAndHostLog NoSourceHostCard_OpenView_PartsAndHostLog, a CardPart then a ListPart declared: `ListPart.page.
     /// OnQueryClosePage;...;CardPart.page.OnQueryClosePage;...;Host.OnQueryClosePageEvent;ListPart.page.OnClosePage;...;CardPart.
     /// page.OnClosePage;...`). Pinned for two parts over no table that run close code; more of them is refused, and a host with
     /// a source table or a part with one keeps the declared order.

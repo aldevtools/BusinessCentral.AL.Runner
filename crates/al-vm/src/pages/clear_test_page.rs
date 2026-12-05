@@ -5,7 +5,7 @@ use super::*;
 
 impl Session {
     /// `Clear` of a TestPage or Page variable that holds `page`: the fresh, closed page of the same object the variable holds
-    /// afterwards (corpus testpage/TestPageEditable_Tests.al:93 EditableBoundToPageVariable_FollowsTheRow). A page that is
+    /// afterwards (corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow EditableBoundToPageVariable_FollowsTheRow). A page that is
     /// open, waits for Trap() or is a part of a host goes through `clear_test_page` first. `al_builtins::native::values::
     /// clear` did the first and last step itself before the page state moved to this crate (ADR-072 decision 3).
     pub(crate) fn cleared_test_page(
@@ -27,10 +27,10 @@ impl Session {
     /// Closes an open TestPage without running anything and drops its trap, before `Clear` gives the variable a fresh page.
     ///
     /// Pinned: an open card cleared runs nothing, reading or closing the variable then raises TestPageNotOpened and OpenEdit
-    /// runs OnInit again (pages/controls/W2PageVariableInit.al:234-264 Clear_OpenTestPage, pages/lifecycle/
-    /// PageVariableLifecycle.al:154-195 TestPageVar_ClearClosedOpenAndReopen, testpage/AnTestPageTests.al:309-337
+    /// runs OnInit again (corpus:"W2 Init Tests"/Clear_OpenTestPage Clear_OpenTestPage, pages/lifecycle/
+    /// corpus:"LT PgVar Tests"/TestPageVar_ClearClosedOpenAndReopen TestPageVar_ClearClosedOpenAndReopen, corpus:"LT AN TestPage Tests"/An10_ClearPartTestPage
     /// An10_ClearPartTestPage for a ListPart opened by OpenView); a trapping one cleared does not catch the next Page.Run, which
-    /// then has no handler (W2PageVariableInit.al:266-291 Clear_TrappingTestPage).
+    /// then has no handler (corpus:"W2 Init Tests"/Clear_OpenTestPage, corpus:"W2 Init Tests"/Clear_TrappingTestPage Clear_TrappingTestPage).
     ///
     /// Not pinned, refused: a page that declares OnQueryClosePage or OnClosePage (none of those pages does), one with an unsaved
     /// value, a modal or trapped page, a page with parts, and a part of a host.

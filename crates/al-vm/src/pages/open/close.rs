@@ -5,8 +5,8 @@ impl Session {
     /// `TestPage.Close()`: the page closes the way a Cancel does (corpus
     /// testpage/lifecycle/TestPageClosingActions.al:Dialog arms, `qcp:Cancel` after Close()).
     pub(in crate::pages) fn page_close(&mut self, st: &St) -> Result<Value, Signal> {
-        // Card, List, Document, Worksheet and ListPlus report OK (testpage/TestPageCloseActionByPageTypeContracts.al:
-        // TestPageClose_IsOk_ForEveryPageType; a Card also in testpage/TestPageCloseTriggersSelectionCardPageContracts.al:
+        // Card, List, Document, Worksheet and ListPlus report OK (corpus:"Probe Close Action Types":
+        // TestPageClose_IsOk_ForEveryPageType; a Card also in corpus:"Probe Page Close Selection":
         // OnQueryClosePage_PageAndExtension_BothRun_AndBothMustAgreeToClose); the dialogs report Cancel.
         // Other page types are not pinned and keep Cancel.
         let object = st.borrow().object as usize;
@@ -22,7 +22,7 @@ impl Session {
         };
         // A NavigatePage (temporary or real source, after a footer action, OpenEdit or OpenView), a CardPart and a ListPart
         // not run modally report OK too (corpus branch al-runtime-rs-staging-y65,
-        // testpage/lifecycle/Y65ClosePageTypes.al:505-558 and :636-660; al-runner issue 6670). Not on the
+        // corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate, corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate_AfterFooterAction, corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate_OpenView, corpus:"LT Y65 QC Page Types"/Y65_Close_NavigateRealTable, corpus:"LT Y65 QC Page Types"/Y65_Close_CardPart, corpus:"LT Y65 QC Page Types"/Y65_Close_ListPart; al-runner issue 6670). Not on the
         // pinned corpus yet: assumption close-action-ok-navigate-and-parts.
         let navigate_or_part = !st.borrow().modal
             && matches!(
@@ -38,7 +38,7 @@ impl Session {
             return r;
         }
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
-        // second Close succeeds (Y80SetValueTypes.al Y80_ST_Card_ShortCtl_Integers `close`, as Y67CloseSaveError.al:239).
+        // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
         if let Some((_, _, message)) = deferred {
             return Err(error_code(message, "TestWrapped"));
@@ -53,7 +53,7 @@ impl Session {
             return r;
         }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
-        // testpage/TestPageCloseVeto_Tests.al: PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
+        // corpus:"QCV Close Veto Tests": PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
         // shown as an unhandled message (testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage).
         let r = match r {
             Err(Signal::Error(e)) if st.borrow().close.error() => {
@@ -62,20 +62,20 @@ impl Session {
             }
             // An error of OnClosePage comes wrapped, with the code TestWrapped, and the page is closed (CcPageLeads.al:624-633
             // TriggerError_OnClosePage `One or more errors occurred while closing the page.\\<text>`: the two CR LF between
-            // the parts show as one backslash each in the error text, as `Error` shows a CR LF, CcPageLeads.al:634,
-            // ChReportLeads.al:82, ACControlAddIn.al:250). Pinned for an AL
-            // Error (code Dialog) and for a control add-in call (testpage/ACControlAddIn.al TZ_CallInOnClosePage_TestPageClose,
+            // the parts show as one backslash each in the error text, as `Error` shows a CR LF, corpus:"LT CC Page Leads"/TriggerError_OnClosePage,
+            // corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT AC ControlAddIn"/TZ_CallInOnClosePage_TestPageClose). Pinned for an AL
+            // Error (code Dialog) and for a control add-in call (corpus:"LT AC ControlAddIn" TZ_CallInOnClosePage_TestPageClose,
             // BC28PLUS); another error's text and code cannot be read.
             Err(Signal::Error(e)) if origin.as_deref() == Some("onclosepage") => {
                 self.mark_closed(st);
-                // A Confirm no handler took, in a relation lookup (CemLookupTests.al) or a pinned Page.Run page closed in its
+                // A Confirm no handler took, in a relation lookup (corpus:"CEM Lookup Tests") or a pinned Page.Run page closed in its
                 // handler (`page_run_test_close_confirm`).
                 let confirm = (e.code == "MissingUIHandler" && self.relation_closed_in_handler(st))
                     || self.page_run_test_close_confirm(page_run, st, &e);
                 if e.code != "Dialog" && e.code != crate::control_add_in::NOT_CREATED && !confirm {
                     return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())));
                 }
-                // Pinned by testpage/ACControlAddIn.al TZ_CallInOnAfterGetRecord_TestPageOpen, TZ_CallInOnAfterGetCurrRecord_TestPageOpen, TZ_CallInOnClosePage_TestPageClose, TZ_TwoProceduresFromActions_PageStaysUsable (was assumption `control-add-in-call-trigger-contexts`).
+                // Pinned by corpus:"LT AC ControlAddIn" TZ_CallInOnAfterGetRecord_TestPageOpen, TZ_CallInOnAfterGetCurrRecord_TestPageOpen, TZ_CallInOnClosePage_TestPageClose, TZ_TwoProceduresFromActions_PageStaysUsable (was assumption `control-add-in-call-trigger-contexts`).
                 Err(crate::pages::relation_lookup_close::closing_error(&e.message))
             }
             other => other,
@@ -162,14 +162,14 @@ impl Session {
     }
 
     /// OK on a request page with a changed row writes the row, and the report reads it through Rec (corpus
-    /// reports/request-page/YRequestPageTests.al:471 RS_RequestPageRec_ReadInReportTriggers: `typed` set on a control bound to
+    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers RS_RequestPageRec_ReadInReportTriggers: `typed` set on a control bound to
     /// Rec, then `rows` `A/20000/typed` and `pre_rec` `[A/20000/typed]`). Pinned for a row of a table that runs no code when it is
     /// written (no trigger, extension trigger, event subscriber or global trigger) on a page without OnModifyRecord, whose
     /// ModifyAllowed is not false; whether such code runs, and any other shape, are not pinned and stay refused.
     pub(super) fn request_ok_writes_changed_row(&mut self, st: &St, action: &str) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         // Cancel writes it too, when ModifyAllowed is not false, before the row is read again (reports/request-page/
-        // Y80ReportExtRequestPage.al Y80_RX_SetTxt_Cancel `rows` = `[10|typed|1]...`); OnModifyRecord of the page and of its
+        // corpus:"LT Y80 RX Tests" Y80_RX_SetTxt_Cancel `rows` = `[10|typed|1]...`); OnModifyRecord of the page and of its
         // extension run first (`base modify typed | ext modify -`, Y80_RX_SetTxt_OK).
         if !matches!(action, "OK" | "Cancel")
             || st.borrow().draft
@@ -198,9 +198,9 @@ impl Session {
 
     /// Closes the page with `action`. The client first saves what was typed; a save the table
     /// refuses raises at Close() but not at an OK, which counts one validation error and leaves the
-    /// page open (corpus testpage/lifecycle/TestPageClosingActions.al, Card_OK_AfterATableRefusedDuplicateKey_*,
-    /// testpage/TestPageFailedInsert_Tests.al). Then OnQueryClosePage(action) decides, then
-    /// OnClosePage runs (TestPageClosingActions.al:Card_OK_RaisesTheCloseTriggersOnce).
+    /// page open (corpus:"TPC Closing Action Tests", Card_OK_AfterATableRefusedDuplicateKey_*,
+    /// corpus:"IPF Tests"). Then OnQueryClosePage(action) decides, then
+    /// OnClosePage runs (corpus:"TPC Closing Action Tests"/Card_OK_RaisesTheCloseTriggersOnce).
     pub(in crate::pages) fn close_with(
         &mut self,
         st: &St,
@@ -253,7 +253,7 @@ impl Session {
             s.draft = false;
             s.dirty = false;
         }
-        // A page that still holds a refused entry drops its unsaved row when it closes (pages/controls/AaFieldProps.al:
+        // A page that still holds a refused entry drops its unsaved row when it closes (corpus:"LT AA Field Tests":
         // AA_CharAllowed_PageField `stored` and AA_CharAllowed_TableField `stored-after-page`: entries accepted before the refused one
         // are not stored either).
         // The same for a refused MinValue, MaxValue or number conversion (testpage/AhPageTests.al:73, :94, :116, :137:
@@ -261,7 +261,7 @@ impl Session {
         // at Close (:155-159): Close answers Yes, stores nothing, and leaves that error as the last error with the code
         // ClientValidateField:NSValidateField. The trigger is not run again here: whether its other effects happen again at
         // Close is not pinned (docs/probes-needed.md). With two such refusals which error is left last is not pinned: the last
-        // error then refuses to be read (testpage/F3ValidationAddinFilter.al:253 closes such a page and reads nothing).
+        // error then refuses to be read (corpus:"LT F3 Validation Error"/GetValidationError_TwoErrors closes such a page and reads nothing).
         // A list drops its row the same way after a refusal of an OnValidate trigger, a new row included (testpage/
         // PwCloseRevalidate.al:247 PW_List_RefusedOnValidate_ThenClose, :303 PW_List_NewRow_RefusedOnValidate_ThenClose: Close
         // answers ok, runs no OnModify, stores nothing); the last error it leaves is not pinned. After other refusals a list keeps
@@ -288,7 +288,7 @@ impl Session {
             s.dirty = false;
         }
         // BC's client saves the child forms before the form's own record on a saving close
-        // (corpus testpage/parts/TestOkPartRow.al:OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
+        // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
         let saved = self.save_parts(st);
         if let Some(e) = self.document_part_save_error(st, &saved, via_action)? {
             return Err(e);
@@ -332,11 +332,11 @@ impl Session {
             .position(|m| *m == action)
             .unwrap_or(0) as i32;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows
-        // (testpage/parts/TestPartCloseLinkEditableContracts.al:
+        // (corpus:"Probe Part Close Link":
         // Parts_CloseTriggers_AllPartsQueryClose_ThenHost_ThenPartsClose_ThenHost).
         // A part hidden by a Visible expression opened with the host and closes with it; one a literal `Visible = false` left
-        // out never opened (pages/W1Parts.al:408-411). When no shown part runs close code, a hidden part's close triggers run
-        // as with no shown part (testpage/parts/HiddenPartExtensionVariable.al:535 Hidden_OpenEdit_HostActions `closed`
+        // out never opened (corpus:"W1 Parts Tests"/Part_HiddenByExpressionOrStatically_OnInit). When no shown part runs close code, a hidden part's close triggers run
+        // as with no shown part (corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_HostActions#'closed' Hidden_OpenEdit_HostActions `closed`
         // `[fb-query fb-close]`, its shown part Lines has none). Their order among shown parts that do run close code is not
         // pinned: refused.
         let open_parts = {
@@ -389,14 +389,14 @@ impl Session {
             }
         }
         // Cancelling a report's request page runs OnAfterGetCurrRecord once more before OnQueryClosePage; OK does not
-        // (reports/request-page/RequestPageOnAfterGetCurrRecord.al:P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order).
+        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order).
         if via_action
             && action == "Cancel"
             && !st.borrow().request_new_blank
             && self.engine.program.objects[st.borrow().object as usize].is_kind(al_ir::ObjKind::Report)
         {
             // With a source table the row is read again first (OnAfterGetRecord; reports/request-page/
-            // Y80ReportExtRequestPage.al Y80_RX_ReadOnly_Cancel `after run log`).
+            // corpus:"LT Y80 RX Tests" Y80_RX_ReadOnly_Cancel `after run log`).
             if self.has_source(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
@@ -404,7 +404,7 @@ impl Session {
         }
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
-        // (corpus text/TestPageQueryCloseError_Tests.al:1-25).
+        // (corpus:"QCE Query Close Error Tests").
         let veto = match self.query_close_answer(st, vec![Value::Option(ordinal, members)]) {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
@@ -418,13 +418,13 @@ impl Session {
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 st.borrow_mut().close.refused_by_error();
                 // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
-                // its code (corpus master text/TestPageQueryCloseErrorMessageHandler_Tests.al: clean row, row dirty from another
+                // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
                 // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
                 self.hold_error((*e).clone())?;
                 self.ui_message(e.message)?;
-                // With a MessageHandler, Close() returns and the variable is not open (testpage/TestPageCloseVeto_Tests.al:170
-                // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, TestPageQueryCloseMessageHandler_Tests.al:193
-                // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, TestPageNeverOpened_Tests.al:155
+                // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
+                // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
+                // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
                 // ErrorConsumedClose_VariableOpensAgain).
                 return Ok(Value::Null);
             }
@@ -471,24 +471,24 @@ impl Session {
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
         refuse_error(r, "an OnClosePageEvent subscriber")?;
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
-        // action closed it (corpus pages/properties/TestPageSaveValues.al, testpage/lifecycle/TestPageClosingActions.al:937-977;
+        // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
-        // A Cancel keeps what the earlier OK stored, filters included (reports/request-page/Y86RequestFilters.al Y86_CancelKeeps_*).
+        // A Cancel keeps what the earlier OK stored, filters included (corpus:"LT Y86 Filter Tests" Y86_CancelKeeps_*).
         if !(via_action && matches!(action, "Cancel" | "LookupCancel" | "No")) {
             self.store_page_values(st, via_action && action == "OK")?;
         }
         // Not on the blank new-line row of a page: corpus misc/lt-page-run-overloads RunModal_NonTempRecord_ShowsDbRows keeps
         // `Row.Code` = D1 after a handler that read the page down to its new line and pressed OK.
         // A line started with New() is the row the page ends on, blank or typed (pages/run-modal/
-        // PageRunModalRecAfterClose.al:P174_NonTemp_StartA_HandlerNewRowThenOk, _NewRowTypedKeyThenOk, _NewRowThenCancel), and
+        // corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerNewRowThenOk, corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerNewRowTypedKeyThenOk, corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerNewRowThenCancel), and
         // Cancel leaves the row the cursor stood on in Rec as OK does (:P174_NonTemp_StartA_HandlerNextThenCancel).
         let on_row = st.borrow().cursor == Cursor::Row && !st.borrow().draft;
         let on_new = st.borrow().draft && st.borrow().new_by_call;
         // A page the platform closes after the handler returned hands back nothing on Cancel (handlers/
-        // TestPageActionRunObjectPageRec_Tests.al:PageRunModalTargetMovingItsRecAndTheCallersRecord).
+        // corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord).
         // `Page.RunModal(Id, Rec)` called as a statement closes with OK and Cancel. When the handler invoked one, the row is kept
         // to tell whether Rec would change (`hand_back_selection` refuses a later use of Rec then). A page the platform closes
-        // leaves Rec as it was (testpage/TestPageActionRunObjectPageRec_Tests.al:296
+        // leaves Rec as it was (corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord
         // PageRunModalTargetMovingItsRecAndTheCallersRecord, called as a statement: `Row` stays on B).
         let statement = st.borrow().statement_run;
         let hands_back = action == "LookupOK"
@@ -510,12 +510,12 @@ impl Session {
         Ok(Value::Null)
     }
 
-    /// The built-in actions a page type offers (corpus ui-handlers/TestPageBuiltInActions_Tests.al:1-30,
-    /// testpage/lifecycle/TestPageClosingActions.al:25-30: a card or a list offers OK and no Cancel; a
+    /// The built-in actions a page type offers (corpus:"TBA Tests",
+    /// the file header of corpus:"TPC Closing Action Tests": a card or a list offers OK and no Cancel; a
     /// StandardDialog both; a NavigatePage only OK; a PromptDialog Cancel, and OK unless it declares
     /// systemaction(OK); a ConfirmationDialog neither).
     /// Whether `OK` of a lookup-mode modal page that shows no row is missing. Pinned for a list page variable with
-    /// LookupMode(true) (testpage/P129PageMisc.al:726 TV_GetRecord_AfterLookupOk_FilteredToNoRow, :772
+    /// LookupMode(true) (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
     /// TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow): the action is not found. The lookup of `Page.RunModal(Id, Rec)`
     /// and other page types are not pinned and are refused.
     pub(in crate::pages) fn lookup_ok_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
@@ -550,9 +550,9 @@ impl Session {
             }
         }
         // A Card that the static Page.RunModal(Id, Rec) opened on a record filtered to no row is the same (pages/lt-y61-page-probes/
-        // Y61StoredRecToTempCard.al:499 G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
+        // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
-        // Y68LookupGetRecord.al:425 Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
+        // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
         if !self.is_list_page(st) && page_type != "card" {
             return Err(Signal::unsupported(format!(
                 "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
@@ -560,7 +560,7 @@ impl Session {
         }
         // The static Page.RunModal(Id, Rec) on a list that shows no row is the same: an empty table with Rec cleared or holding
         // values, a list with Editable = false, a table with rows and Rec filtered to none (corpus PR 896,
-        // pages/run-modal/Y9LookupNoRow.al Y9_Lookup_RunModalIdRec_EmptyTable_Ok, _PrefilledRec_Ok, _ReadOnlyList_Ok,
+        // corpus:"LT Y9 Lookup No Row" Y9_Lookup_RunModalIdRec_EmptyTable_Ok, _PrefilledRec_Ok, _ReadOnlyList_Ok,
         // _FilteredToNoRow_Ok).
         if static_lookup {
             // Pinned for a page that showed no row from the start; one whose row left the view while it was open (the handler
@@ -594,7 +594,7 @@ impl Session {
     }
 
     /// `Page.RunModal(Id, Rec)` leaves the row the lookup was closed on in `Rec` (Gen. Journal Management's template
-    /// selection reads it). Pinned by pages/run-modal/PageRunModalRecAfterClose.al:P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
+    /// selection reads it). Pinned by corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
     pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
         let statement = st.borrow().statement_run;
         let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
@@ -603,8 +603,8 @@ impl Session {
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
         let picked = picked.or_else(|| self.empty_open_hand_back(st));
         // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
-        // ui-handlers/TestPageModalNewRowLine_Tests.al:164 NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
-        // pinned (only GetRecord of a page variable after OK on an empty table is, testpage/P129PageMisc.al:633
+        // corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
+        // pinned (only GetRecord of a page variable after OK on an empty table is, corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalOkOnEmptyTable
         // `id=0`), so a later use of Rec refuses. A partner test reached it.
         let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));
         if closed_on_row && !statement && Self::empty_open_line_rec_unpinned(st, handed) {
@@ -620,8 +620,8 @@ impl Session {
         }
         if let (true, Some(r), Some(fields)) = (closed_on_row, handed, picked) {
             if r.borrow().fields.len() == fields.len() {
-                // Called as a statement, Rec keeps its values after OK (ui-handlers/Y41RunModalStatementRec.al:195, :283,
-                // :298); after Cancel on another row that is not pinned, a later use of Rec refuses (docs/probes-needed.md:679).
+                // Called as a statement, Rec keeps its values after OK (corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_PageEdits_Ok,
+                // corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok); after Cancel on another row that is not pinned, a later use of Rec refuses (docs/probes-needed.md:679).
                 if statement {
                     if !lookup_ok && !Self::same_values(&r.borrow().fields, &fields) {
                         r.borrow_mut().unpinned_buffer = Some(
@@ -670,7 +670,7 @@ impl Session {
             "confirmationdialog" | "standarddialog" | "promptdialog" | "navigatepage"
         );
         // A lookup-mode modal offers OK and Cancel whatever its type (corpus
-        // ui-handlers/TestPageModalQueryClose_Tests.al (b2) and (d)).
+        // corpus:"MQC Tests" (b2) and (d)).
         if !dialog && matches!(which, "OK" | "Cancel") && st.borrow().modal && st.borrow().lookup {
             return !(which == "Cancel" && self.lookup_part_without_cancel(st));
         }
