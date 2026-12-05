@@ -1,4 +1,4 @@
-//! al-runner issue 10370: a metadata section out of its object kind's order is AL0926 at its keyword, and a table body
+//! al-runner issue 10375: a metadata section out of its object kind's order is AL0926 at its keyword, and a table body
 //! that does not start with `fields` gives three AL0104 (alcodes/section_order.rs, assumption `section-order`). The
 //! shapes are cut from must-not-compile cases 4200-4310 of corpus pull request 1982, not pinned yet; each test names its
 //! cases, and each pairs a rejected shape with the same object in its right order.

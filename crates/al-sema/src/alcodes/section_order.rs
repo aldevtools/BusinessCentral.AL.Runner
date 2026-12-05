@@ -1,4 +1,4 @@
-//! AL0926 for a metadata section out of its place in an object body (al-runner issue 10370), and the three AL0104 of a
+//! AL0926 for a metadata section out of its place in an object body (al-runner issue 10375), and the three AL0104 of a
 //! table whose body does not start with `fields`. The AL compiler 30.0 gives the same on every supported major (pinned
 //! must-not-compile 1376, and 1500, whose `@expect` stops before the message's last sentence; corpus PR 1982 cases
 //! 4200-4320, every pair of a kind's list in the wrong order and every section twice in 4257-4305):
