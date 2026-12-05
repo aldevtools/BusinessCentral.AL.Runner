@@ -428,6 +428,19 @@ impl Lowerer<'_> {
             }
             Some(Res::Proc { object, offset }) => {
                 self.proc_call_refusal(node, object, offset)?;
+                // The checker named the returned record in the declaring object's namespace (`Checker::qualify_ret`).
+                if let (Some(Ty::Record { table: declared, .. }), Ty::Record { table, .. }) = (
+                    self.members[object]
+                        .procedures
+                        .iter()
+                        .find(|p| p.offset == offset)
+                        .and_then(|p| p.ret.as_ref()),
+                    self.ty_of(node),
+                ) {
+                    if *declared != table {
+                        self.assume(al_builtins::assumptions::Assumption::ReturnTypeDeclaringNamespace);
+                    }
+                }
                 let routine = self.routine_at.get(&(object, offset)).ok_or("procedure not found")?;
                 let sig = self.request_proc_refusal(object, offset)?;
                 let instance = match &receiver_node {

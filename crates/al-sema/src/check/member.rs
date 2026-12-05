@@ -217,6 +217,11 @@ impl<'a> Checker<'a> {
                     .filter(|p| !(builtin_named && p.local && p.declared_in == oi))
                     .map(|p| proc_cand(p))
                     .collect();
+                if outside {
+                    for c in &mut procs {
+                        self.qualify_ret(sc, c);
+                    }
+                }
                 // An interface also has the procedures of the interfaces it extends
                 // (codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
                 // A base overload of a name the derived interface declares again with other parameters is a candidate too,
@@ -343,6 +348,38 @@ impl<'a> Checker<'a> {
             }
         }
         None
+    }
+
+    /// The record a procedure returns is named in the namespace of the object that declares it: a caller in another
+    /// namespace whose own reading of the name finds another table reads the members of the declaring file's table
+    /// (assumption `return-type-declaring-namespace`). The name is then made fully qualified. Other return types, and a
+    /// caller that finds no table by the name, keep the caller's reading of it.
+    fn qualify_ret(&self, sc: &Scope, c: &mut Cand) {
+        let Res::Proc { object, .. } = c.target else { return };
+        let Ty::Record { table: name, .. } = &c.ret else { return };
+        let file = self.ws.objects[object].file;
+        let crate::workspace::Resolution::Found(ti) =
+            self.ws
+                .resolve_ref(file, ObjKind::Table, &crate::types::qualified_parts(name))
+        else {
+            return;
+        };
+        // Only when the caller finds another table by the name; else the name is kept as written (overloads compare the
+        // names, `fits`).
+        if self.resolve(sc, ObjKind::Table, name).is_none_or(|o| o == ti) {
+            return;
+        }
+        let t = &self.ws.objects[ti];
+        let Some(ns) = &t.namespace else { return };
+        let q: crate::types::Name = ns
+            .split('.')
+            .chain(std::iter::once(t.name.as_str()))
+            .collect::<Vec<_>>()
+            .join(crate::types::QUAL_SEP)
+            .into();
+        if let Ty::Record { table, .. } = &mut c.ret {
+            *table = q;
+        }
     }
 
     /// The type of field `name` of the table behind `t` (a record, a test
