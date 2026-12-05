@@ -54,10 +54,10 @@ impl ParamsCall {
     /// What the call does with a Field that names no shown variable. Execute skips it (corpus:"LT WD Report Execute Params"/WD_ReportExecute_OptionsFields
     /// WD_ReportExecute_UnknownField; under a root without name and id corpus:"LT RPB Bare Root"/RPB_Execute_BareRoot_FieldSelfClosingUnknown `bare unknown`).
     /// SaveAs under a root without name and id skips an unknown name, a global no control shows, a name that differs from a
-    /// shown variable only in letter case and the name of a control (ReportParametersBareRoot.al:222-259 `bare unknown`,
+    /// shown variable only in letter case and the name of a control (corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_FieldSelfClosingUnknown, corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_NamesTheReportHasOtherwise `bare unknown`,
     /// `hidden global`, `letter case`, `control name`: the option keeps its value); a name of a report extension is not
-    /// measured there. SaveAs under a named root (`named unknown`, :239-240) and RunRequestPage under a root without name and
-    /// id (:343-360 `bare unknown`: the returned text has no such Field) skip a name the report has nowhere. RunRequestPage
+    /// measured there. SaveAs under a named root (`named unknown`, corpus:"LT RPB Bare Root"/RPB_SaveAs_BareRoot_FieldSelfClosingUnknown) and RunRequestPage under a root without name and
+    /// id (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_BareRoot_FieldSelfClosingUnknown `bare unknown`: the returned text has no such Field) skip a name the report has nowhere. RunRequestPage
     /// under a named root: not pinned, refused.
     pub(crate) fn unknown_field(self, root_without_name: bool) -> UnknownField {
         match (self, root_without_name) {

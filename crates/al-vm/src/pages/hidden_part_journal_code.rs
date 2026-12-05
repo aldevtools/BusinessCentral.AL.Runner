@@ -30,7 +30,19 @@ const FILL_RECORD_METHODS: [al_builtins::builtin_id::BuiltinId; 8] = [
 /// The global of host page `host` that the Visible expression of its part `control` returns, when that expression is one
 /// Boolean variable of the page (`Visible = ShowStatus`, corpus:page:"PG6 HJ Worksheet").
 pub(super) fn visible_variable(program: &ir::Program, host: usize, control: &ir::Control) -> Option<usize> {
-    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case("visible"))?;
+    boolean_variable_prop(program, host, control, "visible")
+}
+
+/// The global of page `host` that property `name` of its control `control` returns, when that expression is one Boolean
+/// variable of the page (`visible_variable`; `Editable = ValueEditable`,
+/// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331, in `Session::relation_six_page`).
+pub(super) fn boolean_variable_prop(
+    program: &ir::Program,
+    host: usize,
+    control: &ir::Control,
+    name: &str,
+) -> Option<usize> {
+    let (_, value) = control.props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
     let ir::PropVal::Routine(r) = value else {
         return None;
     };

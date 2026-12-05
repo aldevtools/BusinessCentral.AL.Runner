@@ -522,6 +522,17 @@ impl Session {
     /// (ListNewLineExtraCodeCodedTaskError.al:578, :589). A worker's run-time error and an error the trigger raises itself are
     /// not measured, and refused (deferred by the review of al-runner PR 8840, 07:30Z; docs/probes-needed.md).
     fn coded_extra_error(&mut self, st: &St, id: i32, e: &AlError, asked: bool, next_id: i32) -> Result<bool, Signal> {
+        // No task fails in the cells of the pages beside the joined Visible: their error trigger is measured only declared
+        // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, the corpus follow-up of pull
+        // request 1908, corpus pull request 1935, merged at e577c0578, not pinned yet, :29-:30 "Not measured").
+        let (root, _) = Self::tree_root(st);
+        if self.coded_joined_beside(&root)?.is_some() {
+            return self.coded_extra_refused(
+                st,
+                "a page background task that failed on a List page of corpus pull request 1908 or its follow-up, beside an \
+                 action Visible joined (not measured)",
+            );
+        }
         if !super::page_run_close::error_with_text(e) {
             return self.coded_extra_refused(
                 st,

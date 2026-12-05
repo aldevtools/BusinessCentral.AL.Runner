@@ -1,10 +1,10 @@
 //! The .NET types and texts of the column types of a TestRequestPage.SaveAsXml data file beyond those of
 //! corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile (gap G5-13), pinned by
-//! al-language-onprem/reports/layouts-saveas/Y51SaveAsXmlTime.al (BC 27.5, 28.5, 29.0):
+//! corpus:"LT Y51 OP SaveAsXml Time" (BC 27.5, 28.5, 29.0):
 //! - a Time is `xs:dateTime` (`msdata:DateTimeMode="Local"`) on 1899-12-30, whole seconds, `+00:00`
-//!   (`1899-12-30T14:30:15+00:00` for 14:30:15.123), the element left out for 0T (:257-258, :276-277);
-//! - a DateTime the same type, with its milliseconds (`2024-03-15T14:30:15.123+00:00`), left out for 0DT (:277);
-//! - a Duration `xs:string`, the text of Format (`20 minutes 34 seconds 567 milliseconds`), `<DurC />` for 0 (:277);
+//!   (`1899-12-30T14:30:15+00:00` for 14:30:15.123), the element left out for 0T (corpus:"LT Y51 OP SaveAsXml Time"/SaveAsXml_TimeColumn_Global, corpus:"LT Y51 OP SaveAsXml Time"/SaveAsXml_TimeColumn_Field);
+//! - a DateTime the same type, with its milliseconds (`2024-03-15T14:30:15.123+00:00`), left out for 0DT (corpus:"LT Y51 OP SaveAsXml Time"/SaveAsXml_TimeColumn_Field);
+//! - a Duration `xs:string`, the text of Format (`20 minutes 34 seconds 567 milliseconds`), `<DurC />` for 0 (corpus:"LT Y51 OP SaveAsXml Time"/SaveAsXml_TimeColumn_Field);
 //! - a BigInteger `xs:long` (`0` written);
 //! - a Guid `xs:string` with `msdata:DataType` naming System.Guid of the .NET of the BC major (8.0.0.0 for BC 27 and 28,
 //!   10.0.0.0 for BC 29), lower case without braces, the null Guid as zeros (:276, `#if BC29PLUS`).
@@ -121,10 +121,10 @@ pub(crate) fn column(
 /// - a place (`expression` of its static type, corpus:"LT Y60 OP SaveAsXml NoRow" Columns_Expressions_NoRow);
 /// - a Label global, plain, Locked or with a Comment, a Label plus a text, `Format(..)` in its one- and three-argument forms,
 ///   `Rec.FieldCaption(..)` and `Rec.TableCaption()`, a text literal and a procedure that answers a Text: `xs:string`; a number
-///   literal: `xs:int` (Y67SaveAsXmlColumns.al:326 Columns_LabelsAndFormat_NoRow, :352 Columns_FieldCaptionFormat_RowItem `HdrCap`,
+///   literal: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_LabelsAndFormat_NoRow Columns_LabelsAndFormat_NoRow, corpus:"LT Y67 RC Tests"/Columns_FieldCaptionFormat_RowItem Columns_FieldCaptionFormat_RowItem `HdrCap`,
 ///   `TblCap`, `LabelRow`, `FmtAmt`);
-/// - a Decimal field times an Integer literal: `xs:decimal` (:370 Columns_DecimalFormatters `ExprDp`, `ExprAf`);
-/// - `Media.HasValue()`: `xs:boolean`, `MediaSet.Count()`: `xs:int` (:388 Columns_MediaAndMediaSet `PicHas`, `PicsCount`).
+/// - a Decimal field times an Integer literal: `xs:decimal` (corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters Columns_DecimalFormatters `ExprDp`, `ExprAf`);
+/// - `Media.HasValue()`: `xs:boolean`, `MediaSet.Count()`: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_MediaAndMediaSet Columns_MediaAndMediaSet `PicHas`, `PicsCount`).
 ///
 /// Other shapes give `None` (refused by the caller).
 fn expr_tag(vm: &crate::Session, object: usize, e: &al_ir::Expr) -> Option<&'static str> {

@@ -6,13 +6,13 @@
 //!
 //! Pinned by corpus:"Test All Profile Table" and corpus:"Test Copy Profile":
 //! - an app's profile is a row of Scope `Tenant` under the app's id (Scope `System` is empty:
-//!   TestAllProfileTable.al:81-92), with the declared `Caption`, the declared `ProfileDescription`
-//!   as "Description" (a profile that declares only `Description` has an empty one: :52-66), the page
+//!   corpus:"Test All Profile Table"/AllProfile_ScopeSystem_IsEmpty, corpus:"Test All Profile Table"/AllProfile_GetOnUndeclaredProfileId_Fails), with the declared `Caption`, the declared `ProfileDescription`
+//!   as "Description" (a profile that declares only `Description` has an empty one: corpus:"Test All Profile Table"/AllProfile_ProfileDeclaringLegacyDescription_HasEmptyDescription), the page
 //!   id of its `RoleCenter`, `Enabled`, `Promoted` and the app's name;
 //! - a row of an installed app cannot be deleted (`Cannot delete '<id>' profile from an Installed
-//!   Application.`, :96-107), and a rename that changes the key of such a row, or moves a tenant
+//!   Application.`, corpus:"Test All Profile Table"/AllProfile_GetOnUndeclaredProfileId_Fails, corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication), and a rename that changes the key of such a row, or moves a tenant
 //!   row onto an installed app's id, is refused with `Cannot modify the Scope, Profile ID, or
-//!   RoleCenter fields on the <new id> profile because it is part of an installed app.` (:109-148);
+//!   RoleCenter fields on the <new id> profile because it is part of an installed app.` (corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfile_IsRefused, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfileToItsOwnKey_Succeeds);
 //!   a rename onto the row's own key succeeds (:150-166);
 //! - a tenant-owned row (empty App ID) can be inserted, read back and deleted (:200-232).
 //!

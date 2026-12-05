@@ -303,9 +303,9 @@ impl Session {
     }
 
     /// The first List host shape with the triggers of probe 1378 (corpus:"PG EPT Tests" pages 76865-76867): the part is
-    /// page 76863 "PG EPT Part" (as EmptyPartRecLinkList.al page 76842: InsertAllowed = false and no DeleteAllowed, DelayedInsert
+    /// page 76863 "PG EPT Part" (as corpus:"PG EPL Tests" page 76842: InsertAllowed = false and no DeleteAllowed, DelayedInsert
     /// or Caption, OnAfterGetCurrRecord and an action's OnAction only), in area(FactBoxes), linked by a `const(..)` then a field
-    /// link (:247 `"Table ID" = const(76860), "No." = field("No.")`), at a landing of `FIRST_FORM_TRIGGER_LANDINGS`.
+    /// link (corpus:page:"PG EPL List FilterRange" `"Table ID" = const(76860), "No." = field("No.")`), at a landing of `FIRST_FORM_TRIGGER_LANDINGS`.
     fn first_form_trigger_cell(
         &mut self,
         st: &St,

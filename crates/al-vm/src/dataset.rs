@@ -758,13 +758,13 @@ impl Dataset {
     /// mark (corpus:"Probe RP SaveAsXml":
     /// SaveAs_ReportDataFile_IsADataSet, one data item with Integer and Text columns).
     ///
-    /// The file is one flat table `Result` (al-language-onprem/reports/Y17SaveAsXmlTrees.al, BC 27, 28 and 29 alike):
+    /// The file is one flat table `Result` (corpus:"LT Y17 RP SaveAsXml Trees", BC 27, 28 and 29 alike):
     /// - The schema lists the columns of every declared data item, depth first in run order, also of an item that wrote no row
-    ///   (:521 A3, :562 B2, :644 C1 `TTotal` after the nested items, :685 D1 no row at all, :726 D2, :767 B3).
-    /// - A row of an item with no nested items gives one Result with the columns of the rows above it and its own (:544 A3).
+    ///   (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Schema A3, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Schema B2, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_C1_Schema C1 `TTotal` after the nested items, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D1_Schema D1 no row at all, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D2_Schema D2, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Schema B3).
+    /// - A row of an item with no nested items gives one Result with the columns of the rows above it and its own (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows A3).
     /// - Under a row, its nested items in run order: each row of a nested item gives its Results; a nested item that ran and read
-    ///   no row gives one Result with the columns down to the row (:544 A3 C 1/20 and P 2; :585 B2 P 2 before its D row, P 3
-    ///   after its C row); one that broke in OnPreDataItem gives none (:790 B3).
+    ///   no row gives one Result with the columns down to the row (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows A3 C 1/20 and P 2; corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows B2 P 2 before its D row, P 3
+    ///   after its C row); one that broke in OnPreDataItem gives none (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Rows B3).
     /// - A Result with no column is not written (:626 B0, column-less items over an Integer loop).
     ///
     /// A Decimal column is `xs:decimal` with its value as it is and a `<Name>Format` column after it, the column's

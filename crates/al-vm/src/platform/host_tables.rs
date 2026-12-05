@@ -990,9 +990,9 @@ pub(super) fn language_selection_rows(t: &TableDef) -> Vec<Entry> {
 
 /// The rows the corpus pins: the first row of the table, `TableData` 0 with every permission blank, and `Table` 99999 with
 /// Read, Insert, Modify, Delete and Execute `Yes` and Limited Usage blank (corpus:"LT PT Cloud Tables"/LicensePermission_InsertModifyDelete,
-/// LicensePermission_InsertModifyDelete); and, read by key, the rows of metadata/platform-tables/AgLicensePermission.al:43-67
+/// LicensePermission_InsertModifyDelete); and, read by key, the rows of corpus:"LT AG License Permission"/LicensePermission_CodeunitRows_ByKey
 /// (LicensePermission_CodeunitRows_ByKey), every one with the same permissions: Codeunit 410 "Update Analysis View"
-/// (:43, :55; Cash Flow Wksh.-Register Batch reads it while the Contoso company is built), Codeunit 1, 80 and 99999999,
+/// (corpus:"LT AG License Permission"/LicensePermission_CodeunitRows_ByKey; Cash Flow Wksh.-Register Batch reads it while the Contoso company is built), Codeunit 1, 80 and 99999999,
 /// the probe app's own Codeunit 78401, Table 18, TableData 18, Page 21, Report 1, XMLport 1, Query 1 and System 1. The
 /// table lists the permissions of the license, which no test pins beyond these rows: a read that would have to answer for
 /// any other object is refused. (object type ordinal: TableData 0, Table 1, Report 3, Codeunit 5, XMLport 6, Page 8,

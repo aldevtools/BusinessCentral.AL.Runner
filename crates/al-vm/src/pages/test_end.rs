@@ -67,11 +67,11 @@ impl Session {
     /// OpenEdit or OpenView does (corpus:"LT Y47 QC Left Open"). A Card does too, with or without OnQueryClosePage, opened with
     /// OpenEdit or OpenNew (on a new key, or then moved to a stored row with GoToRecord): the value set on it is saved as
     /// `Close()` saves it, and OnQueryClosePage runs with CloseAction OK after the value is set (corpus
-    /// pages/lifecycle/Y7345SaveOnLeftOpen.al:153 Y7345_Write1_EditValid_NoQuery, :172 _Write2_EditValid_Query, :217
-    /// _Write6_OpenNewNewKey_NoQuery, :227 _Write7, :237 _Write8_OpenNewGoToExisting_NoQuery, :248 _Write9, read by :291
+    /// corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery Y7345_Write1_EditValid_NoQuery, corpus:"LT SC Tests"/Y7345_Write2_EditValid_Query _Write2_EditValid_Query, corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery
+    /// _Write6_OpenNewNewKey_NoQuery, corpus:"LT SC Tests"/Y7345_Write7_OpenNewNewKey_Query _Write7, corpus:"LT SC Tests"/Y7345_Write8_OpenNewGoToExisting_NoQuery _Write8_OpenNewGoToExisting_NoQuery, corpus:"LT SC Tests"/Y7345_Write9_OpenNewGoToExisting_Query _Write9, read by corpus:"LT SC Tests"/Y7345_Read2_RowsAfterAllCards
     /// Y7345_Read2_RowsAfterAllCards; al-runner issue 7345). A Card whose last SetValue failed in OnValidate does not close:
-    /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (:183
-    /// _Write3_EditInvalid_NoQuery, :194 _Write4, :205 _Write5_EditValidThenInvalid_Query, :271 _Write11, :281 _Write12).
+    /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery
+    /// _Write3_EditInvalid_NoQuery, corpus:"LT SC Tests"/Y7345_Write4_EditInvalid_Query _Write4, corpus:"LT SC Tests"/Y7345_Write5_EditValidThenInvalid_Query _Write5_EditValidThenInvalid_Query, corpus:"LT SC Tests"/Y7345_Write11_OpenNewNewKeyInvalid_NoQuery _Write11, corpus:"LT SC Tests"/Y7345_Write12_OpenNewNewKeyInvalid_Query _Write12).
     ///
     /// The probe measured a Card that stands on a stored row and may modify it. A Card without a close trigger, or opened with
     /// OpenNew, in another state (its row is no longer stored or changed its key, ModifyAllowed is false, a save already

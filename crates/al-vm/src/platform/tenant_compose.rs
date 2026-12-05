@@ -3,12 +3,12 @@
 //! corpus:"Test Metadata Expanded Perm"/ExpandedPermission_TenantPermissionSet_IsListedUnderTenantScope:
 //! - a set lists its own Tenant Permission rows of Type Include under Scope Tenant (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_TenantPermissionSet_IsListedUnderTenantScope);
 //! - an included tenant set (relation Type Include) adds its rights, level by level, also through a further include and a
-//!   diamond (Y67PermCompose.al:88 Compose_OwnAndIncluded, :161 Compose_OverlapAndDiamond);
+//!   diamond (corpus:"LT Y67 Perm Compose"/Compose_OwnAndIncluded Compose_OwnAndIncluded, corpus:"LT Y67 Perm Compose"/Compose_OverlapAndDiamond Compose_OverlapAndDiamond);
 //! - an excluded tenant set (relation Type Exclude) and the set's own Tenant Permission rows of Type Exclude remove the rights
-//!   they grant from the composed set, after the includes; an object left with no right has no row (:110
-//!   Compose_ExcludedSet, :139 Compose_ExcludePermissionRow);
+//!   they grant from the composed set, after the includes; an object left with no right has no row (corpus:"LT Y67 Perm Compose"/Compose_ExcludedSet
+//!   Compose_ExcludedSet, corpus:"LT Y67 Perm Compose"/Compose_ExcludePermissionRow Compose_ExcludePermissionRow);
 //! - an included set that does not exist adds nothing, and a cycle of includes gives each set the rights of all of them
-//!   (:191 Compose_IncludedSetMissing_And_Cycle).
+//!   (corpus:"LT Y67 Perm Compose"/Compose_IncludedSetMissing_And_Cycle Compose_IncludedSetMissing_And_Cycle).
 //!
 //! - own rows of other object types are listed as stored (tests/al-language/permissions/testpermissions/
 //!   corpus:"LT PC Probes"/PC_D_ExpandedPermissionOfTenantObjectGrants PC_D_ExpandedPermissionOfTenantObjectGrants), in the shape

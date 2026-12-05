@@ -406,10 +406,10 @@ impl Session {
     /// table's field OnValidate calls a procedure of the table or of one of its table extensions: the trigger's xRec, the
     /// Validate being the one `Record.Validate` AL code called on the record, whose trigger is that
     /// frame, on a buffer of `straight_chain_buffer` (corpus:"XTC XRec Through Cu Tests"
-    /// `CodeunitFromTriggerDirectly_AfterGet`, `BaseField_Codeunit_ExtProc`; record/validate/XRecTableProcThroughSubscriber.al:647,
-    /// :764, :780). Which facts are
+    /// `CodeunitFromTriggerDirectly_AfterGet`, `BaseField_Codeunit_ExtProc`; corpus:"XRS Tests"/Codeunit_ExtProc_BufferDiffersFromRow,
+    /// corpus:"XRS Tests"/Codeunit_BaseProc_AfterInsert, corpus:"XRS Tests"/Codeunit_ExtProcAssignsXRec_TriggerReadsAfter). Which facts are
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
-    /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
+    /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, `ValidateExtAndObserve` corpus:"XRS Tests"/Codeunit_ExtProc_BufferDiffersFromRow): the
     /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (an OnRun, from a base field only), and
     /// how many TryFunction frames run above the trigger; a TryFunction under assumed callers is composed too (corpus PR 1885
     /// record/validate/XRecFramesToRaise.al:369, :391: the pinned TryFunction cell :1176 runs from the test). The object whose

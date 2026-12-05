@@ -191,6 +191,27 @@ impl Session {
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
     }
 
+    /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
+    /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`).
+    fn refresh_after_validate(&mut self, st: &St, rec_bound: bool, own_onvalidate: bool) -> Result<(), Signal> {
+        let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
+        let update_asked = st.borrow().refresh.asked();
+        if update_asked && st.borrow().lookup_setting_value {
+            self.defer_lookup_refresh(st);
+        }
+        if !(update_asked && self.host_after_part_update(st)?) {
+            self.run_refresh(st)?;
+        }
+        if own_onvalidate {
+            self.link_again_after_host_validate(st)?;
+        }
+        if saved && !update_asked && rec_bound {
+            self.reread_parts_after_host_save_record(st)?;
+        }
+        self.refresh_caption_classes(st)
+    }
+
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
@@ -1021,18 +1042,7 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
-                let update_asked = st.borrow().refresh.asked();
-                if update_asked && st.borrow().lookup_setting_value {
-                    self.defer_lookup_refresh(st);
-                }
-                if !(update_asked && self.host_after_part_update(st)?) {
-                    self.run_refresh(st)?;
-                }
-                if saved && !update_asked && rec_bound {
-                    self.reread_parts_after_host_save_record(st)?;
-                }
-                self.refresh_caption_classes(st)?;
+                self.refresh_after_validate(st, rec_bound, ctl.trigger("onvalidate").is_some())?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {

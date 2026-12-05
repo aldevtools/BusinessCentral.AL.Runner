@@ -754,9 +754,9 @@ impl Session {
     ///   raises NotInitialized (corpus:"LT P105 LytRdlc Tests"/Failed, corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_Instance, corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_Static, corpus:"LT P105 LytWord Tests",
     ///   corpus:"LT P105 LytXls Tests": instance and static).
     /// - As a statement on a processing-only report: ReportNoLayout for each kind (reports/request-page/
-    ///   P91Static.al:126, :139, :152 `proconly`).
+    ///   corpus:"LT P91 Static Tests"/RdlcLayout_Reports, corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports `proconly`).
     /// - As a statement on a report that is not processing-only and names `DefaultLayout = RDLC`: RdlcLayout gives an empty
-    ///   stream (:125 `nolayout eos=Yes`), WordLayout and ExcelLayout raise ReportNoLayout (:138, :151).
+    ///   stream (corpus:"LT P91 Static Tests"/RdlcLayout_Reports `nolayout eos=Yes`), WordLayout and ExcelLayout raise ReportNoLayout (corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports).
     ///
     /// Everything else (a report with a layout file, a stream that was created, another shape) is not pinned and refused.
     fn report_layout_stream(

@@ -3,13 +3,13 @@
 //! record writes, so this runtime does too.
 //!
 //! What the corpus pins (corpus:"Test Trigger Dispatch Order", with the fixture
-//! `_fixtures/events/ALTGlobalTriggerSubscriber.al`):
+//! `corpus:"ALT Global Trigger Sub"`):
 //!
 //! - The database events come between the table's own trigger (with its extension's) and the After
 //!   event: `OnInsert, TableExtOnInsert, OnDatabaseInsert, TableExtOnAfterInsert, After event`
-//!   (:44-100). The same for Modify and Delete.
+//!   (corpus:"ALT Global Trigger Sub"/OnGlobalRename, corpus:"ALT Global Trigger Sub"/EnableDatabaseTableTriggers, corpus:"ALT Global Trigger Sub"/OnDatabaseInsert, corpus:"ALT Global Trigger Sub"/OnDatabaseModify, corpus:"ALT Global Trigger Sub"/OnDatabaseDelete, corpus:"ALT Global Trigger Sub"/OnDatabaseRename, corpus:"ALT Global Trigger Sub"/LogInsert). The same for Modify and Delete.
 //! - Rename raises `OnGlobalRename` and then `OnDatabaseRename`, between the extension's `OnRename`
-//!   and its `OnAfterRename` (:102-123).
+//!   and its `OnAfterRename` (corpus:"ALT Global Trigger Sub"/LogInsert, corpus:"ALT Global Trigger Sub"/LogModify).
 //! - A database event is raised only when `GetDatabaseTableTriggerSetup` enabled it for the table
 //!   ("when database triggers are enabled", :125-165).
 //! - `OnGlobalInsert`, `OnGlobalModify` and `OnGlobalDelete` are not published in BC 27.5 and 28.1,

@@ -619,9 +619,9 @@ impl Session {
     /// (corpus:"Probe Notification Send"/Recall_RunsTheRecallHandlerWithTheCurrentNotification, corpus:"Probe Notification Send"/Recall_AfterSendWithNoRecallHandler_ReturnsTrue, corpus:"Probe Notification Send"/Recall_NeverSent_ReturnsFalse, corpus:"Probe Notification Edges",
     /// BC 27.5).
     ///
-    /// A notification never sent (al-runner issue 6924 item 3.3; ui-handlers/NotificationRecallNeverSent.al,
+    /// A notification never sent (al-runner issue 6924 item 3.3; corpus:"LT RN Recall Never Sent",
     /// BC 27.5): one given an Id answers true and runs the bound handler at every Recall
-    /// (Recall_IdSetNeverSent_HandlerBound :41, _IdOnlyNeverSent_HandlerBound :62, _IdSetNeverSent_NoHandler :93); one with no Id
+    /// (Recall_IdSetNeverSent_HandlerBound corpus:"LT RN Recall Never Sent"/Recall_IdSetNeverSent_HandlerBound, _IdOnlyNeverSent_HandlerBound corpus:"LT RN Recall Never Sent"/Recall_IdOnlyNeverSent_HandlerBound, _IdSetNeverSent_NoHandler corpus:"LT RN Recall Never Sent"/Recall_IdSetNeverSent_NoHandler); one with no Id
     /// answers false and does not run it (Recall_NoIdNeverSent_HandlerBound). Microsoft's Tests-SCM "SCM Orders IV"
     /// PurchaseLineBlankTypeDifferentPayToVendorNo relies on it (Purchase Header.RecallModifyAddressNotification).
     pub(crate) fn ui_recall_notification(&mut self, notification: Value, id: [u8; 16]) -> Result<bool, Signal> {

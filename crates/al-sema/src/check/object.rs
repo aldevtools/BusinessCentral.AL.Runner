@@ -2,6 +2,7 @@
 //!
 //! Entry points: `object_ctx`, `check_object`, `check_routine_in`, `walk`.
 use super::*;
+use crate::members::FieldClass;
 
 impl<'a> Checker<'a> {
     pub(crate) fn new(
@@ -92,7 +93,43 @@ impl<'a> Checker<'a> {
             return None;
         };
         let ti = self.resolve(sc, ObjKind::Table, table)?;
-        self.members[ti].field(name).map(|f| Res::Field { table: ti, id: f.id })
+        self.members[ti].field(name).map(|f| self.table_field(ti, f.id))
+    }
+
+    /// `Res::Field` for field `id` of table `ti`, or [`Self::moved_stub_field`] when `ti` is a Moved stub a name bound.
+    pub(crate) fn table_field(&self, ti: usize, id: u32) -> Res {
+        match self.ws.moved_table_of_dependency(ti) {
+            Some(live) => self.moved_stub_field(ti, live, id),
+            None => Res::Field { table: ti, id },
+        }
+    }
+
+    /// Field `id` of the Moved stub `stub` that a name resolved to: only a name that binds the stub finds it
+    /// (`Workspace::binds_moved_stub`; every other name finds the live table). At run time the Record is the live table
+    /// `live` (corpus PR 1939, MvMovedStubShapes.al StubOnlyAppNsRecord_InsertThenCount_LiveTableHoldsRows and
+    /// _GetRowOfLiveTable_Found, assumption `moved-table-stub-of-dependency`), so the field is the live field of the
+    /// same id. The cells measure a stub field and a live field with the same id, name and type, of class Normal, with no
+    /// InitValue, CalcFormula or TableRelation on the stub's field (MvXbNsStub.al fields 1 and 2). Any other field is
+    /// [`Res::MovedStubField`].
+    fn moved_stub_field(&self, stub: usize, live: usize, id: u32) -> Res {
+        let of = |t: usize| self.members[t].fields.iter().find(|f| f.id == id);
+        let served = match (of(stub), of(live)) {
+            (Some(s), Some(l)) => {
+                s.name.eq_ignore_ascii_case(&l.name)
+                    && s.ty == l.ty
+                    && s.class == FieldClass::Normal
+                    && l.class == FieldClass::Normal
+                    && s.init_value.is_none()
+                    && s.calc_formula.is_none()
+                    && !s.table_relation
+            }
+            _ => false,
+        };
+        if served {
+            Res::Field { table: live, id }
+        } else {
+            Res::MovedStubField { stub, id }
+        }
     }
 
     pub(crate) fn resolve(&self, sc: &Scope, kind: ObjKind, name: &str) -> Option<usize> {

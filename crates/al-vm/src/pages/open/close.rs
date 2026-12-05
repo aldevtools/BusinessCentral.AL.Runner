@@ -256,9 +256,9 @@ impl Session {
         // A page that still holds a refused entry drops its unsaved row when it closes (corpus:"LT AA Field Tests":
         // AA_CharAllowed_PageField `stored` and AA_CharAllowed_TableField `stored-after-page`: entries accepted before the refused one
         // are not stored either).
-        // The same for a refused MinValue, MaxValue or number conversion (testpage/AhPageTests.al:73, :94, :116, :137:
+        // The same for a refused MinValue, MaxValue or number conversion (corpus:"LT AH Card Tests"/Close_AfterRefusedMaxValue_KeepsValidEdits, corpus:"LT AH Card Tests"/Close_AfterRefusedMinValueDecimal, corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion:
         // `stored` as seeded, Close answers Yes). A refusal raised by the table's or the control's OnValidate is validated again
-        // at Close (:155-159): Close answers Yes, stores nothing, and leaves that error as the last error with the code
+        // at Close (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate): Close answers Yes, stores nothing, and leaves that error as the last error with the code
         // ClientValidateField:NSValidateField. The trigger is not run again here: whether its other effects happen again at
         // Close is not pinned (docs/probes-needed.md). With two such refusals which error is left last is not pinned: the last
         // error then refuses to be read (corpus:"LT F3 Validation Error"/GetValidationError_TwoErrors closes such a page and reads nothing).

@@ -199,9 +199,9 @@ impl Session {
     /// as for a duplicate key: main's shape, without a Blob or AutoIncrement field, the result not used, no after-insert
     /// table extension trigger or subscriber; a value only corpus:"LT SD Floor 1753" measured (`InsertEvidence::ProbeHour`,
     /// `ProbePlain`, `ProbeOutside`) only by the Insert statement into the tables it measured. Pinned
-    /// (record/filters/SqlDateFloor1753.al:2254 Subscriber_Date_1, :2300 Subscriber_DateTime_1): with the
+    /// (corpus:"LT SD Floor 1753"/Subscriber_Date_1 Subscriber_Date_1, corpus:"LT SD Floor 1753"/Subscriber_DateTime_1 Subscriber_DateTime_1): with the
     /// measured Before and After insert subscribers and Insert(true), the After event still fires, then the next access
-    /// fails; :1468 Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
+    /// fails; corpus:"LT SD Floor 1753"/Extra_SubscriberReadsDate Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
     /// value. Pinned (`blob_insert_measured`): an Insert into a table with a Blob field and no insert code raises the error at the
     /// Insert. A CRM table has no SQL column: what its table connection does with such a value is not pinned. Every other
     /// shape is refused.
