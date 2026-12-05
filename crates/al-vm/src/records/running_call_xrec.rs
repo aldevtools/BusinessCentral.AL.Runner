@@ -370,8 +370,8 @@ impl Session {
 
     /// The chain corpus:"XTC XRec Through Cu Tests" pins (`Way3_*` and `Way4_*`, corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterInsert, corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterGet, corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterInsert, corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterGet): `object` is the table
     /// itself; below the codeunit procedure (plain or reached through an interface, as on main also a subscriber of a table event
-    /// the procedure raised; `XTC Mover.corpus:"XTC Mover"/Handle, `XTC Iface Mover.corpus:"XTC Iface Mover"/Handle), a procedure of the table that is no
-    /// trigger (corpus:table:"XTC Item"/CallPlain, corpus:table:"XTC Item"/CallIface), then the table's field (corpus:table:"XTC Item"/OnValidate); the Validate is
+    /// the procedure raised; `XTC Mover.Handle` :294-296, `XTC Iface Mover.Handle` :322-324), a procedure of the table that is no
+    /// trigger (`CallPlain` :141-145, `CallIface` :148-154), then the table's field OnValidate (:46-58); the Validate is
     /// `validate_of_own_procedure_chain`.
     fn through_own_procedure(&self, object: usize, table: usize, rc: &Rec) -> bool {
         let n = self.frames.len();

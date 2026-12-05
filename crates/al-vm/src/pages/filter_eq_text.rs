@@ -248,7 +248,7 @@ impl Session {
     }
 
     /// Whether page `st` with Rec `rec` is a page of corpus:"WOE Tests", and `Some(true)` when it has the Fill action:
-    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, corpus:page:"WEQ Temp Worksheet"/OnAction;
+    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, WorksheetEnumEqFilter.al:79-125;
     ///   WOE Temp WS Act and WOE Temp WS Shown, :20-59, :90-129), or OnOpenPage and no action (WOE Temp WS Open, :61-88);
     /// - no property but the plain ones, SourceTableTemporary = true and Editable = false or not set (:24;
     ///   corpus:page:"WEQ Temp Worksheet"); no extension, no subscriber (`page_declares_within`);
