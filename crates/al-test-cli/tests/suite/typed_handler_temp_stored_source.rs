@@ -1,6 +1,6 @@
 //! A Page-typed PageHandler or ModalPageHandler for `Page.Run(Id, TempRec)` / `Page.RunModal(Id, TempRec)` on a list whose source
 //! table is not temporary (al-runner issue 7018): the page's Rec becomes temporary and shares the caller's rows, filters and current
-//! row; the stored rows stay out (corpus branch al-runtime-rs-staging-r6962, ui-handlers/TypedHandlerTempRecordStoredSource.al).
+//! row; the stored rows stay out (corpus branch al-runtime-rs-staging-r6962, corpus:"LT THS Tests").
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -76,7 +76,7 @@ codeunit 50753 T
 }
 "#;
 
-/// TypedHandlerTempRecordStoredSource.al: `got=2/b pagecount=2 cur=2 temp=Yes`, caller `2`/`2`, stored `1` (_Filtered);
+/// corpus:"LT THS Tests": `got=2/b pagecount=2 cur=2 temp=Yes`, caller `2`/`2`, stored `1` (_Filtered);
 /// `pagecount=3` on row 2 (_OnRowTwo); `got=0/ pagecount=0 cur=0 temp=Yes` (_Empty); LookupOK for RunModal.
 #[test]
 fn page_rec_becomes_temporary_and_shares_the_callers_rows() {

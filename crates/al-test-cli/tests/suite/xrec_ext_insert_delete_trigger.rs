@@ -3,7 +3,7 @@
 //! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
 //! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
 //! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
-//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
+//! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
 //! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
 //! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
 use al_testrun::Outcome;
