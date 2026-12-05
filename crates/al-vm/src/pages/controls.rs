@@ -191,6 +191,34 @@ impl Session {
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
     }
 
+    /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
+    /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
+    /// (`refresh_after_control_validate`).
+    fn refresh_after_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        rec_bound: bool,
+        own_onvalidate: bool,
+        empty_view: bool,
+    ) -> Result<(), Signal> {
+        let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
+        let update_asked = st.borrow().refresh.asked();
+        if update_asked && st.borrow().lookup_setting_value {
+            self.defer_lookup_refresh(st);
+        }
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        if own_onvalidate {
+            self.link_again_after_host_validate(st)?;
+        }
+        if saved && !update_asked && rec_bound {
+            self.reread_parts_after_host_save_record(st)?;
+        }
+        self.refresh_caption_classes(st)
+    }
+
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
@@ -938,9 +966,7 @@ impl Session {
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        if rec_bound {
-            st.borrow_mut().dirty = true;
-        }
+        st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -1023,16 +1049,7 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
-                let update_asked = st.borrow().refresh.asked();
-                if update_asked && st.borrow().lookup_setting_value {
-                    self.defer_lookup_refresh(st);
-                }
-                self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
-                if saved && !update_asked && rec_bound {
-                    self.reread_parts_after_host_save_record(st)?;
-                }
-                self.refresh_caption_classes(st)?;
+                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {

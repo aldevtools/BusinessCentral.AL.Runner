@@ -297,7 +297,7 @@ impl Session {
         self.refuse_after_pinned_end(st, call, None)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
-        self.refuse_off_factbox_row(st, call)?;
+        self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
@@ -396,13 +396,13 @@ impl Session {
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
-        self.refuse_off_factbox_row(st, call)?;
-        self.coded_typed_begins(st, call, args)?;
-        self.coded_line_before_set_value(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
         };
+        self.refuse_off_factbox_row(st, call, control)?;
+        self.coded_typed_begins(st, call, args)?;
+        self.coded_line_before_set_value(st, call)?;
         self.coded_expressions_true(st, control, call)?;
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
