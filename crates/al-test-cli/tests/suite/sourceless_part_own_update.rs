@@ -214,17 +214,19 @@ codeunit {id} "{name}"
     )
 }
 
-/// The reporter's pages on the other routes the probe measures on its own List only: OpenNew, a Page variable's Run()
-/// trapped by the test, and Page.RunModal answered by a ModalPageHandler.
-#[test]
-fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
-    const HANDLER: &str = r#"
+/// The ModalPageHandler of the reporter's host: its one action on the first row.
+const REPORTER_MODAL_HANDLER: &str = r#"
     [ModalPageHandler]
     procedure RowListHandler(var RowList: TestPage "NSP Row List")
     begin
         RowList.First();
         RowList.ShowMessage.Invoke();
     end;"#;
+
+/// The reporter's pages on the other routes the probe measures on its own List only: OpenNew, a Page variable's Run()
+/// trapped by the test, and Page.RunModal answered by a ModalPageHandler.
+#[test]
+fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
     let routes = [
         reporter_route(
             79923,
@@ -248,7 +250,7 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
             "",
             "Page.RunModal(Page::\"NSP Row List\");",
             "[HandlerFunctions('RowListHandler')]",
-            HANDLER,
+            REPORTER_MODAL_HANDLER,
         ),
     ];
     for (extra, name) in routes
@@ -259,39 +261,30 @@ fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
     }
 }
 
-/// The reporter's host run modally in lookup mode by a Page variable, answered by a ModalPageHandler: a Page variable's
-/// RunModal is a route no cell measures, so it is refused whatever its lookup mode. The lookup itself (`still_as_opened`)
+/// The reporter's host run modally by a Page variable, without and with LookupMode(true), answered by a ModalPageHandler:
+/// a Page variable's RunModal is a route no cell measures, so it is refused in both. The lookup itself (`still_as_opened`)
 /// is pinned on a measured route by `the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused`; a switch by
 /// the built-in Edit or View action, the other way out of it, is refused before it on a List with a part (corpus PR 1467).
 #[test]
-fn a_page_variables_run_modal_in_lookup_mode_on_the_reporters_pages_is_refused() {
-    const LOOKUP: &str = r#"
-codeunit 79921 "NSP Lookup Refused"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    [HandlerFunctions('RowListHandler')]
-    procedure LookupListHost_Action_UpdateFalse()
-    var
-        Check: Codeunit "NSP Check";
-        RowListPage: Page "NSP Row List";
-    begin
-        Check.SeedRows();
-        RowListPage.LookupMode(true);
-        RowListPage.RunModal();
-    end;
-
-    [ModalPageHandler]
-    procedure RowListHandler(var RowList: TestPage "NSP Row List")
-    begin
-        RowList.First();
-        RowList.ShowMessage.Invoke();
-    end;
-}
-"#;
-    assert_refused_in(PAGES, LOOKUP, "NSP Lookup Refused");
+fn a_page_variables_run_modal_on_the_reporters_pages_is_refused_with_or_without_lookup_mode() {
+    for (id, name, lookup) in [
+        (79921, "NSP Var Modal Refused", ""),
+        (
+            79927,
+            "NSP Var Lookup Refused",
+            "RowListPage.LookupMode(true);\n        ",
+        ),
+    ] {
+        let extra = reporter_route(
+            id,
+            name,
+            "RowListPage: Page \"NSP Row List\";",
+            &format!("{lookup}RowListPage.RunModal();"),
+            "[HandlerFunctions('RowListHandler')]",
+            REPORTER_MODAL_HANDLER,
+        );
+        assert_refused_in(PAGES, &extra, name);
+    }
 }
 
 /// The reporter's part on a Card host with OnAfterGetCurrRecord and a part over a table: pages no cell measures.
