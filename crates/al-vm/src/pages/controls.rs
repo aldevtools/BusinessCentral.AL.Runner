@@ -1028,10 +1028,7 @@ impl Session {
                 if update_asked && st.borrow().lookup_setting_value {
                     self.defer_lookup_refresh(st);
                 }
-                let filled = empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))?;
-                if !filled && !(update_asked && self.host_after_part_update(st)?) {
-                    self.run_refresh(st)?;
-                }
+                self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
                 if saved && !update_asked && rec_bound {
                     self.reread_parts_after_host_save_record(st)?;
                 }

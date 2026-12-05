@@ -131,6 +131,25 @@ impl Session {
         Ok(true)
     }
 
+    /// The refresh after the OnValidate of control `idx` that the test's SetValue ran (`control_set_value_now`): the fill of a
+    /// list that showed no row before it (`empty_view`, `update_on_empty_list_view`), else the host's answer to its part's
+    /// `CurrPage.Update` (`host_after_part_update`), else `run_refresh`.
+    pub(super) fn refresh_after_control_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        empty_view: bool,
+        update_asked: bool,
+    ) -> Result<(), Signal> {
+        if empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))? {
+            return Ok(());
+        }
+        if !(update_asked && self.host_after_part_update(st)?) {
+            self.run_refresh(st)?;
+        }
+        Ok(())
+    }
+
     /// The move from a control's OnValidate that `update_on_empty_list_view` serves, every fact by equality with the cells of
     /// open corpus pull request 1962 (pages/list-order/AiListOrderTests.al QV_View_G0_Curr_Four, _Two, _One, QV_View_G0_Curr_Save_Two,
     /// QV_View_G2_Curr_Two; page 76873 in QvUpdateEmptyValidate.al), assumption `empty-view-header-validate-update`:
