@@ -780,6 +780,22 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// `RecordRef.Open` built this record (see [`RecordRefOpened`]).
+    pub recordref_opened: RecordRefOpened,
+}
+
+/// `RecordRef.Open(Table)` built this record: al-vm `Session::rr_open` sets it, the one place an Open builds a RecordRef's
+/// record. Read only by `fieldref_variant_cells::fresh_open_buffer`.
+///
+/// `Clone` gives `false`: a copy of a record state (`RecordRef.GetTable` of a Record, of a Variant or of another RecordRef,
+/// `RecordRef.Duplicate`, `:=`, a record passed by value) is not the record the Open built, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct RecordRefOpened(pub bool);
+
+impl Clone for RecordRefOpened {
+    fn clone(&self) -> Self {
+        RecordRefOpened(false)
+    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
