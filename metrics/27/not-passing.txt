@@ -2609,7 +2609,6 @@
 97733 Assign_Old_OtherVarClearsBlob_ThenCalcFields
 97733 Assign_ThenOutStreamWrite_ThenCalcFields
 97733 Control_OutStreamWrite_GetEmpty_ThenCalcFields
-97733 Control_OutStreamWrite_OldCalc_ThenCalcFields
 97733 FieldRefValueSet_ThenCalcField
 97764 Validate_IntoComp_Calc
 97764 Validate_IntoComp_Empty

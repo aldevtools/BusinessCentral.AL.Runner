@@ -2058,6 +2058,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // BlobCalcFieldsLength.al:BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (types/ProbeTypeFormsAndFilters.al:228-250 FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
@@ -2095,7 +2096,7 @@ impl Session {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            (Some(base), true) => src.bytes != *base && src.bytes != buf.bytes,
+                            (Some(_), true) => al_builtins::stream_self_copy::write_is_gone(&src, &buf),
                             (None, true) => false,
                         }
                     }
@@ -2161,6 +2162,8 @@ impl Session {
             b.render_pending = pending;
             b.loaded = true;
             b.refetch = false;
+            drop(b);
+            al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())
     }

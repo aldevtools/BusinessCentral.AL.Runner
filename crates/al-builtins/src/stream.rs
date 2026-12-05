@@ -137,6 +137,9 @@ pub struct BlobBuf {
     /// and each `CreateOutStream` on it: an `InStream` remembers it at its creation, so `line_break_source` sees a buffer
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
+    /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
+    /// measured writers. Any other change of the bytes leaves it behind.
+    pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
 }
@@ -399,7 +402,7 @@ impl BlobBuf {
     }
 
     /// The bytes a stream on the buffer sees when no render is pending: none while the content was not loaded.
-    fn visible(&self) -> &[u8] {
+    pub(crate) fn visible(&self) -> &[u8] {
         if self.loaded { &self.bytes } else { &[] }
     }
 }
@@ -440,6 +443,7 @@ pub fn new_blob() -> BlobRef {
     std::sync::Arc::new(BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -511,6 +515,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
+    copy.shared_pos = None;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     std::sync::Arc::new(BlobCell::new(copy))
 }
@@ -556,7 +561,7 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// [`write_bytes`]; answers whether the write started at the end of what the buffer held (an append). A write that is no
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
-fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
+pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -877,6 +882,21 @@ impl Encoding {
     }
 }
 
+/// What made a snapshot stream. The ImageHandler constructor reads only the kinds corpus PR 1978 measured
+/// (ImageHandlerResourceStreams.al, ImageHandlerStreamStates.al GetImageSize_HttpContentReadAs); a snapshot of another maker is
+/// refused there ([`peek_whole`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// Any other maker: a report dataset, a .NET stream argument, a platform call, a rendered state.
+    Other,
+    /// `NavApp.GetResource(Name, InStream [, TextEncoding::UTF8])`.
+    Resource,
+    /// `Report.RdlcLayout` and `Report.WordLayout` of a report with a layout file.
+    ReportLayout,
+    /// `HttpContent.ReadAs(InStream)`.
+    HttpContent,
+}
+
 /// Where an `InStream` reads from.
 #[derive(Debug)]
 enum Source {
@@ -925,6 +945,10 @@ pub struct InState {
     pub uses: u32,
     /// A `:=` gave the stream to another variable, which shares it (al-vm `exec/run.rs` `mark_assigned_stream`).
     pub shared_by_assign: bool,
+    /// What made a snapshot stream ([`Made`]); a stream on a Blob keeps `Other`.
+    pub made: Made,
+    /// What the ImageHandler constructor and the next whole copy did to a snapshot stream ([`crate::stream_ctor_read`]).
+    pub ctor_read: crate::stream_ctor_read::CtorRead,
 }
 
 impl InState {
@@ -946,7 +970,15 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
+            ctor_read: Default::default(),
         }
+    }
+
+    /// The same stream, made by `made`.
+    pub fn made_by(mut self, made: Made) -> InState {
+        self.made = made;
+        self
     }
 
     /// The stream `Blob.CreateInStream` makes on a record's Blob field.
@@ -977,6 +1009,8 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
+            ctor_read: Default::default(),
         }
     }
 
@@ -1173,6 +1207,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             buf.first_write_truncates = true;
             buf.write_pos = 0;
             buf.refetch = false;
+            crate::stream_self_copy::open(&mut buf);
             drop(buf);
             set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
             return Ok(Value::Null);
@@ -1195,6 +1230,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
+        crate::stream_self_copy::open(&mut buf);
         edits
     };
     set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
@@ -1215,7 +1251,11 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder {
         b.borrow().observe()?;
     }
-    b.borrow_mut().line_breaks.in_creates += 1;
+    {
+        let mut buf = b.borrow_mut();
+        buf.line_breaks.in_creates += 1;
+        crate::stream_self_copy::in_created(&mut buf);
+    }
     set_stream(&a[0], LibraryValue::InStream(InState::of_blob_field(b, enc)))?;
     Ok(Value::Null)
 }
@@ -1226,6 +1266,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
     let b = BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -1436,7 +1477,7 @@ fn is_y57_three_mb(b: &[u8]) -> bool {
     b.len() == X + 7 && b[..X].iter().all(|c| *c == b'x') && b[X..].iter().all(|c| *c == b'y')
 }
 
-fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {
+pub(crate) fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {
     match r {
         Some(Value::Library(_, h)) => Ok(h.borrow_mut()),
         other => unsupported(format!("InStream method on {}", other.describe())),
@@ -1446,6 +1487,47 @@ fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, Librar
 /// Refuses a stream that looks at the output of a report that was never produced (ADR-040), without reading it.
 pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
     with_in(Some(v), |_| Ok(()))
+}
+
+/// The whole content of an `InStream` for the constructor of the server class `ImageHandler` (al-vm `dotnet/image_handler.rs`,
+/// assumption `image-handler-measured-images`), whatever the stream's position, with the stream left as it was (position, EOS and
+/// the later readers of it are unchanged: ImageHandlerGetSize.al GetImageSize_Png_StreamNotAtStart, GetImageSize_ThenNextReader).
+/// So this is no use of the stream: it counts none (`uses`, `in_uses`). The refusals of [`with_in`] apply that the probe does
+/// not lift: a pending render. The states the probe measured are served: an InStream after `HttpContent.WriteFrom` and after
+/// `ToBase64(InStream, true)` (ImageHandlerStreamStates.al GetImageSize_AfterHttpContentWriteFrom, GetImageSize_AfterToBase64: 8x4),
+/// and a stream a Report layout call left uncreated raises NotInitialized like a never created one (GetImageSize_AfterRdlcLayout...,
+/// GetImageSize_AfterWordLayout...). A stream whose owner went out of scope, and a Blob a stored row did not load, stay refused.
+pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
+    let g = in_state(Some(v))?;
+    match &*g {
+        LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
+        LibraryValue::InStream(s) => {
+            if s.not_initialized {
+                return Err(crate::xml::uninitialized("InStream"));
+            }
+            if let Source::Live(b) = &s.source {
+                let buf = b.borrow();
+                if let Some(report) = &buf.render_pending {
+                    return Err(render_pending_error(report));
+                }
+                if !buf.loaded {
+                    return unsupported(
+                        "DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)",
+                    );
+                }
+            }
+            if s.owner_gone {
+                return unsupported("DotNet ImageHandler of an InStream whose owner went out of scope (not measured)");
+            }
+            if matches!(&s.source, Source::Snapshot(_)) && s.made == Made::Other {
+                return unsupported(
+                    "DotNet ImageHandler of a snapshot stream other than a resource, a report layout or HttpContent.ReadAs (not measured)",
+                );
+            }
+            Ok((s.with_data(<[u8]>::to_vec), s.made))
+        }
+        _ => unsupported("DotNet ImageHandler of a stream that is not open (not measured)"),
+    }
 }
 
 /// Reads the rest of an `InStream` value and moves its position to the end.
@@ -1465,7 +1547,10 @@ pub fn drain_in(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| Ok(s.drain()))
 }
 
-fn with_in<T>(r: Option<&mut Value>, f: impl FnOnce(&mut InState) -> Result<T, Signal>) -> Result<T, Signal> {
+pub(crate) fn with_in<T>(
+    r: Option<&mut Value>,
+    f: impl FnOnce(&mut InState) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     with_in_of(r, false, f)
 }
 
@@ -1502,9 +1587,9 @@ pub fn mark_not_initialized(v: &Value) -> bool {
     true
 }
 
-/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file).
-/// Answers false, and changes nothing, for a stream that was created.
-pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
+/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file), made
+/// by `made`. Answers false, and changes nothing, for a stream that was created.
+pub fn create_in_of(v: &Value, bytes: Vec<u8>, made: Made) -> bool {
     let Value::Library(_, h) = v else {
         return false;
     };
@@ -1512,7 +1597,7 @@ pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
     if !crate::stream_cleared::holds_no_stream(&g) {
         return false;
     }
-    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()));
+    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()).made_by(made));
     true
 }
 
@@ -1613,6 +1698,7 @@ fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Sign
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
+    crate::stream_ctor_read::refuse_later_use(s)?;
     if !unknown_ok && s.after_line_break_call {
         return unsupported(
             "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",
@@ -1746,6 +1832,9 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     // did not move.
     with_in_of(r, true, |s| {
         crate::stream_call_stack::refuse_position(s, "EOS")?;
+        if let Some(at_end) = crate::stream_ctor_read::eos_after_copy(s) {
+            return Ok(Value::Boolean(at_end));
+        }
         Ok(Value::Boolean(s.pos >= s.len()))
     })
 }
@@ -2260,9 +2349,11 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
     }
-    write_bytes(&b, text.as_bytes());
-    b.borrow_mut().write_pos = 0;
-    Ok(())
+    crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+        write_bytes(&b, text.as_bytes());
+        b.borrow_mut().write_pos = 0;
+        Ok(())
+    })
 }
 
 /// `BigText.Write(OutStream)`: the text in the stream's encoding, appended at the stream's position like `WriteText`, so a stream
@@ -2447,9 +2538,15 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         enc.encode(&text)
     };
-    write_text_bytes(&b, &bytes, &text);
     if a.len() == 1 {
+        // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
+            write_text_bytes(&b, &bytes, &text);
+            Ok(())
+        })?;
         b.borrow_mut().line_breaks.note_text_write(enc);
+    } else {
+        write_text_bytes(&b, &bytes, &text);
     }
     Ok(Value::Integer(bytes.len() as i32))
 }
@@ -2697,118 +2794,12 @@ fn is_default_fixed(v: &Value) -> bool {
 
 /// "An invalid length 1 was specified in stream function. 4 was expected." (InvalidStreamLength,
 /// corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_2 `w1_w`).
-fn invalid_stream_length(given: i32, width: usize) -> Signal {
+pub(crate) fn invalid_stream_length(given: i32, width: usize) -> Signal {
     Signal::Error(Box::new(crate::native::AlError {
         message: format!("An invalid length {given} was specified in stream function. {width} was expected."),
         code: "InvalidStreamLength".into(),
         ..Default::default()
     }))
-}
-
-/// `CopyStream(OutStream, InStream [, BytesToRead])`: copies what remains of the source.
-fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // One side is a .NET stream: the context copies the bytes through its host (ADR-024).
-    if matches!(&a[0], Value::DotNet(_)) || matches!(&a[1], Value::DotNet(_)) {
-        let count = match a.get(2) {
-            None => None,
-            Some(Value::Integer(n)) if *n >= 0 => Some(i64::from(*n)),
-            Some(other) => return unsupported(format!("CopyStream with a byte count of {}", other.describe())),
-        };
-        return match ctx.copy_stream_dotnet(&a[0], &a[1], count) {
-            Some(r) => r.map(|()| Value::Boolean(true)),
-            None => unsupported("CopyStream with a DotNet stream needs a .NET host"),
-        };
-    }
-    if a.len() > 2 {
-        return copy_stream_count(ctx, a);
-    }
-    match (
-        crate::stream_cleared::never_created(Some(&a[0])),
-        crate::stream_cleared::never_created(Some(&a[1])),
-    ) {
-        (true, true) => return crate::stream_cleared::copy_both_uncreated(ctx.ret_used()),
-        (true, false) => {
-            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "OutStream", Value::Boolean(false));
-        }
-        (false, true) => {
-            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "InStream", Value::Boolean(false));
-        }
-        (false, false) => {}
-    }
-    // Content carried unread in the company build (owner decision 2026-10-23 "Carry bytes unread", `is_carried_mark`): the
-    // target becomes an opaque copy; the source has no bytes to drain.
-    if ctx.company_build()
-        && let Some(mark) = carried_mark_of_in(&a[1])
-    {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
-        mark_carried(&out, mark);
-        return Ok(Value::Boolean(true));
-    }
-    // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
-    if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
-        let bytes = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => s.drain_placeholder(),
-            _ => unreachable!("of_in found an InStream"),
-        };
-        let appended = write_bytes_at(&out, &bytes);
-        // Another mark the target holds refuses more than this one and stays.
-        let mut buf = out.borrow_mut();
-        if crate::rendered_text::is_written(&mark) {
-            // A copy of a text with rendered content is that text only when it was appended (`rendered_text::mark_written`).
-            crate::rendered_text::mark_written(&mut buf, mark, appended);
-        } else if buf.render_pending.is_none() {
-            buf.render_pending = Some(mark);
-        }
-        return Ok(Value::Boolean(true));
-    }
-    let (out, _) = out_buf(Some(&mut a[0]))?;
-    let bytes = with_in(Some(&mut a[1]), |s| Ok(s.drain()))?;
-    write_bytes(&out, &bytes);
-    Ok(Value::Boolean(true))
-}
-
-/// `CopyStream(OutStream, InStream, BytesToRead)` (corpus:"LT StT CopyStream"): a count the source still holds copies that many
-/// bytes, moves the source on and answers true (corpus:"LT StT CopyStream"/CopyWithLength `copied` Yes, `source-pos` 5; corpus:"LT StT CopyStream"/CopyFromMidPosition copies `ab`); 0 copies nothing and
-/// answers true (corpus:"LT StT CopyStream"/CopyZeroAndNegativeLength `copied0`, `pos0` 1); from an empty source it answers false and writes nothing (corpus:"LT StT CopyStream"/CopyFromEmpty, corpus:"LT StT CopyStream"/CopyFromMidPosition). A count
-/// beyond what is left of a source with data (corpus:"LT StT CopyStream"/CopyWithLength answers false but leaves EOS No), a negative count and a false answer in
-/// statement form are not pinned.
-fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
-    let Value::Integer(n) = a[2] else {
-        return unsupported("CopyStream with a byte count that is not an Integer (not pinned)");
-    };
-    let Ok(n) = usize::try_from(n) else {
-        return unsupported("CopyStream with a negative byte count (not pinned)");
-    };
-    if ctx.company_build() && carried_mark_of_in(&a[1]).is_some() {
-        return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
-    }
-    let used = ctx.ret_used();
-    let (out, _) = out_buf(Some(&mut a[0]))?;
-    let bytes = with_in(Some(&mut a[1]), |s| {
-        let left = s.len().saturating_sub(s.pos);
-        if s.is_empty() && n > 0 {
-            if !used {
-                return unsupported("CopyStream with a byte count from an empty stream, result unused (not pinned)");
-            }
-            return Ok(None);
-        }
-        if s.is_empty() || n > left {
-            return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
-        }
-        let taken = s.rest()[..n].to_vec();
-        s.pos += n;
-        Ok(Some(taken))
-    })?;
-    match bytes {
-        Some(b) => {
-            if !b.is_empty() {
-                write_bytes(&out, &b);
-            }
-            Ok(Value::Boolean(true))
-        }
-        None => Ok(Value::Boolean(false)),
-    }
 }
 
 // ------------------------------------------------------- arrays and strings
@@ -2900,7 +2891,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("InStream", "Read", _) => in_read,
         ("OutStream", "WriteText", _) => out_write_text,
         ("OutStream", "Write", _) => out_write,
-        ("System", "CopyStream", _) => copy_stream,
+        ("System", "CopyStream", _) => crate::stream_copy::copy_stream,
         ("System", "CompressArray", _) => compress_array,
         ("System", "CopyArray", _) => copy_array,
         _ => return None,
