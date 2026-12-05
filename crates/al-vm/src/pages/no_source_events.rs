@@ -53,13 +53,26 @@ const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listp
 /// (NoSourcePageEvents.al:163 NoSourceCard_RunModal_Cancel_EventLog, :361 List, :559 Worksheet, :757 ListPlus, :954 StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
-/// The row triggers whose run at a part's own CurrPage.Update over no table is not measured (`no_source_part_own_update`).
-const ROW_TRIGGERS: [&str; 4] = [
-    "onaftergetcurrrecord",
-    "onaftergetrecord",
-    "onfindrecord",
-    "onnextrecord",
-];
+/// The probe of a part's own CurrPage.Update over no table (`no_source_part_own_update`): corpus PR CORPUS_PR_10340,
+/// testpage/TestPageNoSrcPartOwnUpdate.al with its fixtures TestPageNoSrcPartOwnUpdate_Pages.al.
+const OWN_UPDATE_PROBE: &str = "testpage/TestPageNoSrcPartOwnUpdate.al";
+
+/// The part page types measured there: a CardPart (:89 ListHost_ActionPartUpdateFalse_PartShowsText) and a ListPart (:490
+/// ListHostSourcelessListPart_ActionPartUpdateFalse_PartShowsText).
+const OWN_UPDATE_PART_TYPES: [&str; 2] = ["cardpart", "listpart"];
+
+/// The host page types over a table measured there: a List (:89), a Card (:372 CardHostNoTrigger_ActionPartUpdateFalse_PartShowsText),
+/// a Document (:726), a ListPlus (:745) and a Worksheet (:764). `""` is a page without a PageType, a Card.
+const OWN_UPDATE_HOST_TYPES: [&str; 6] = ["", "card", "list", "document", "listplus", "worksheet"];
+
+/// The host page types over no table measured there: a Card (:616 NoSrcCardHost_ActionPartUpdateFalse_PartShowsText) and a
+/// List (:845 NoSrcListHost_ActionPartUpdateFalse_PartText).
+const OWN_UPDATE_NO_SOURCE_HOST_TYPES: [&str; 3] = ["", "card", "list"];
+
+/// The triggers no fixture of the probe declares, on the part or on the host: a page with one of them serves its rows from
+/// its own code, which the probe does not measure. OnAfterGetCurrRecord and OnAfterGetRecord are measured on both
+/// (:512, :538, :394, :678, :861).
+const OWN_UPDATE_UNMEASURED_TRIGGERS: [&str; 2] = ["onfindrecord", "onnextrecord"];
 
 /// What OpenNew does on a page over no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,52 +194,67 @@ impl Session {
     }
 
     /// `CurrPage.Update(save)` of part `part` over no table, asked from an action or a control's OnValidate of its top-level host
-    /// `host` (`keep_part_view` sends it here: the part has no Rec, so no view to keep). On BC the part then shows the globals
-    /// its procedure set (al-runner issue 10340, the reporter's repro on BC 29.1), under assumption
-    /// `sourceless-part-own-update`, only in that shape (`no_source_part_update_measured`); every other one is refused.
-    pub(in crate::pages) fn no_source_part_own_update(&self, part: &St, host: &St, save: bool) -> Result<(), Signal> {
-        if !self.no_source_part_update_measured(part, host, save) {
-            return unsupported(
+    /// `host` (`keep_part_view` sends it here: the part has no Rec, so no view to keep). On BC the Update runs no trigger of the
+    /// part or the host, and the part shows the globals its procedure set; a part's OnAfterGetCurrRecord runs once after the
+    /// action, as after any action (`OWN_UPDATE_PROBE`:512 PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). Served under
+    /// assumption `sourceless-part-own-update`, only in the shapes the probe measures (`no_source_part_update_measured`);
+    /// every other one is refused.
+    pub(in crate::pages) fn no_source_part_own_update(&self, part: &St, host: &St) -> Result<(), Signal> {
+        if !self.no_source_part_update_measured(part, host) {
+            return unsupported(format!(
                 "CurrPage.Update of a part without a source table, asked from an action or a control's OnValidate of its host, \
-                 in a shape not measured (al-runner issue 10340)",
-            );
+                 in a shape {OWN_UPDATE_PROBE} does not measure (al-runner issue 10340)"
+            ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate);
         Ok(())
     }
 
-    /// The reporter's shape of al-runner issue 10340: a CardPart over no table, without row triggers, page extensions,
-    /// subscribers or parts of its own, shown in the FactBoxes area of a List over a table without row triggers, opened by the
-    /// test's OpenView, whose action asked for `Update(false)`.
-    fn no_source_part_update_measured(&self, part: &St, host: &St, save: bool) -> bool {
-        let engine = self.engine();
-        let quiet = |st: &St, triggers: &[&str]| triggers.iter().all(|t| !self.declares(st, t));
-        let part_object = part.borrow().object as usize;
-        let part_shape = self.no_source_of(part, &["cardpart"])
-            && quiet(part, &ROW_TRIGGERS)
-            && page_of(&engine, part).extensions.is_empty()
-            && !engine.events.any_subscriber_of(part_object)
+    /// The shapes `OWN_UPDATE_PROBE` measures. Any save argument (:89 Update(false), :111 Update(true), :133 Update()), from
+    /// an action or a host control's OnValidate (:199). The part control in the FactBoxes or the content area (:436), hidden
+    /// (:458), with UpdatePropagation Both (:656), editable (:704): none is checked.
+    fn no_source_part_update_measured(&self, part: &St, host: &St) -> bool {
+        let rows_from_code = |st: &St| {
+            OWN_UPDATE_UNMEASURED_TRIGGERS
+                .iter()
+                .any(|t| self.declares_or_ext_declares(st, t))
+        };
+        // The part: over no table, of a measured type, with no part of its own; its OnAfterGetCurrRecord, own (:512) or from a
+        // page extension (:861), and its subscribers (:564, :590) are measured.
+        let part_shape = self.no_source_of(part, &OWN_UPDATE_PART_TYPES)
+            && !rows_from_code(part)
             && part.borrow().parts.is_empty()
             && part.borrow().hidden_parts.is_empty();
-        let Some(idx) = part
+        // The part is a part of the host itself, not of one of its parts.
+        let direct = part
             .borrow()
             .host
             .as_ref()
-            .and_then(|(h, i)| h.upgrade().filter(|h| Rc::ptr_eq(h, host)).map(|_| *i))
-        else {
-            return false;
+            .and_then(|(h, _)| h.upgrade())
+            .is_some_and(|h| Rc::ptr_eq(&h, host));
+        // The host: of a measured type over a table or over no table; its OnAfterGetCurrRecord, own (:394) or from a page
+        // extension (:678), its OnAfterGetRecord (:394) and its subscribers (:825) are measured.
+        let host_type = if self.has_source(host) {
+            self.has_page_type(host, &OWN_UPDATE_HOST_TYPES)
+        } else {
+            self.no_source_of(host, &OWN_UPDATE_NO_SOURCE_HOST_TYPES)
         };
-        let host_object = host.borrow().object as usize;
-        let h = host.borrow();
-        let host_shape = self.has_source(host)
-            && engine.object_facts[host_object].page_type_lower() == "list"
-            && quiet(host, &ROW_TRIGGERS[..2])
-            && h.test_open_view()
-            && h.in_action
-            && h.control_onvalidate.is_none()
-            && page_of(&engine, host).controls[idx].factbox
-            && h.parts.iter().any(|(_, c)| Rc::ptr_eq(c, part));
-        !save && part_shape && host_shape
+        part_shape && direct && host_type && !rows_from_code(host) && Self::own_update_route(&host.borrow())
+    }
+
+    /// The host opened on a route `OWN_UPDATE_PROBE` measures and is still as it opened: the test's own OpenView (:89) or
+    /// OpenEdit (:177), or AL code's static `Page.Run` caught by `TestPage.Trap`, without a record (:783) or with one (:803).
+    fn own_update_route(h: &super::state::PageState) -> bool {
+        use super::page_run_close::PageRunCall::{StaticWithRecord, StaticWithoutRecord};
+        let trapped =
+            h.caught_by_trap && !h.modal && matches!(h.trapped_run, Some(StaticWithRecord | StaticWithoutRecord));
+        h.still_as_opened() && (h.test_open_view() || h.test_open_edit() || trapped)
+    }
+
+    /// Whether `st` is of a page type in `types`.
+    fn has_page_type(&self, st: &St, types: &[&str]) -> bool {
+        let object = st.borrow().object as usize;
+        types.contains(&self.engine.object_facts[object].page_type_lower())
     }
 
     /// Raises `event` of a page without a source table (`page_event` sends such a page here). OnQueryClosePageEvent hands
