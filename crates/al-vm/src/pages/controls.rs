@@ -197,6 +197,31 @@ impl Session {
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
     }
 
+    /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
+    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let writes = self.write_mark();
+        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
+        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
+        if inserted_by_trigger {
+            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
+        }
+        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
+            return Err(self.insert_trigger_error(st, e, writes)?);
+        }
+        match activated {
+            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
+                Some(signal) => {
+                    self.pages.set_value_insert_error = Some(signal);
+                    Ok(())
+                }
+                None => Err(Signal::Error(e)),
+            },
+            other => other,
+        }
+    }
+
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
@@ -278,26 +303,7 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        let writes = self.write_mark();
-        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
-        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
-        if inserted_by_trigger {
-            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
-        }
-        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
-            return Err(self.insert_trigger_error(st, e, writes)?);
-        }
-        let activated = match activated {
-            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
-                Some(signal) => {
-                    self.pages.set_value_insert_error = Some(signal);
-                    Ok(())
-                }
-                None => Err(Signal::Error(e)),
-            },
-            other => other,
-        };
-        activated?;
+        self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();
