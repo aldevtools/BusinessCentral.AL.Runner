@@ -7,21 +7,57 @@ NB10021 Image Handler::ScaleDown_Quality101_Error	ASSUMED image-handler-measured
 NB10021 Image Handler::ScaleDown_Resize_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler.ResizeImage: the bytes of a resized image are not measured
 NB10021 Image Handler::ScaleDown_WithinLimit_Copies	ASSUMED image-handler-measured-images (corpus PR 1848)
 NB10021 Image Handler::ScaleDown_ZeroLimit_Error	ASSUMED image-handler-measured-images (corpus PR 1848)
-NB10021 Self Copy::CopyCountPastEnd_Error	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::CopyTwice	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InAtStart_ThenOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InAtStart_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InAtStart_ThenOut_SizeBetween_Copy	ASSUMED copystream-same-blob-doubles,image-handler-measured-images (corpus PR 1978, corpus PR 1848)
-NB10021 Self Copy::InCopiedElsewhere_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InCreatedAfterWrite_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InEosAfterOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InReadAfterOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InReadPartly_ThenOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::InReadPartly_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::JsonWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::OutFirst_ThenIn_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::OutWrittenTwice_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::OutWritten_CopyCountPastEnd	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::OutWritten_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::OutWritten_ThenCopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
-NB10021 Self Copy::XmlWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)
+NB10021 Self Copy::CopyCountPastEnd_Error	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::CopyCountPastEnd_Error	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::CopyCountPastEnd_Error	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::CopyTwice	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::CopyTwice	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::CopyTwice	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InAtStart_ThenOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InAtStart_ThenOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InAtStart_ThenOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InAtStart_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InAtStart_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InAtStart_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InAtStart_ThenOut_SizeBetween_Copy	ASSUMED copystream-same-blob-doubles,image-handler-measured-images (corpus PR 1978, corpus PR 1848)	28
+NB10021 Self Copy::InAtStart_ThenOut_SizeBetween_Copy	ASSUMED copystream-same-blob-doubles,image-handler-measured-images,version-inherits-nearest-measured (corpus PR 1978, corpus PR 1848), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InAtStart_ThenOut_SizeBetween_Copy	ASSUMED copystream-same-blob-doubles,image-handler-measured-images,version-inherits-nearest-measured (corpus PR 1978, corpus PR 1848), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InCopiedElsewhere_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InCopiedElsewhere_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InCopiedElsewhere_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InCreatedAfterWrite_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InCreatedAfterWrite_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InCreatedAfterWrite_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InEosAfterOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InEosAfterOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InEosAfterOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InReadAfterOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InReadAfterOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InReadAfterOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InReadPartly_ThenOut_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InReadPartly_ThenOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InReadPartly_ThenOut_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::InReadPartly_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::InReadPartly_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::InReadPartly_ThenOut_CopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::JsonWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::JsonWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::JsonWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::OutFirst_ThenIn_Copy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::OutFirst_ThenIn_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::OutFirst_ThenIn_Copy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::OutWrittenTwice_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::OutWrittenTwice_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::OutWrittenTwice_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::OutWritten_CopyCountPastEnd	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::OutWritten_CopyCountPastEnd	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::OutWritten_CopyCountPastEnd	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::OutWritten_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::OutWritten_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::OutWritten_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::OutWritten_ThenCopyCount	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::OutWritten_ThenCopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::OutWritten_ThenCopyCount	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
+NB10021 Self Copy::XmlWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles (corpus PR 1978)	28
+NB10021 Self Copy::XmlWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	27
+NB10021 Self Copy::XmlWriteTo_ThenCopy	ASSUMED copystream-same-blob-doubles,version-inherits-nearest-measured (corpus PR 1978), inherits BC 28 (al-version copystream_self_copy_measured)	29
