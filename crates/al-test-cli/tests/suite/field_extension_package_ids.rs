@@ -1,6 +1,6 @@
 //! al-runner issue 8051: Field."App Package ID" and "App Runtime Package ID" of a field a table extension adds are the ids of
-//! the extension's app, not the table's: tests/al-language/metadata/platform-tables/PlatformMetadataColumnValues.al:360-376
-//! and :388-405 pin it.
+//! the extension's app, not the table's: corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_OfTableExtensionField_AreTheExtensionApps
+//! and corpus:"LT PM Values Tests"/FieldTable_FilterAppPackageIdNotTheTables_KeepsOnlyExtensionFields pin it.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -389,7 +389,7 @@ codeunit 50120 T
 }
 
 /// A table extension in the table's own app makes a key lookup of the table's Field rows give the table's ids
-/// (PlatformMetadataColumnValues.al:569-605; :516-532 for an extension field of the table's own app on Base
+/// (corpus:"LT PM Values Tests"; corpus:"LT PM Values Tests"/OwnFieldGetPackageIds, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfOwnField_NullForSystemApplicationAndFixtureTables for an extension field of the table's own app on Base
 /// Application's 6502). The field's row gets no extension ids
 /// (`extension_packages` takes only another app's extension), and a `<>` filter on the table's id finds no row.
 #[test]
@@ -446,7 +446,7 @@ table 50100 "Plain Line"
 
 /// A key lookup (Get, or a FindFirst or FindSet with TableNo and No. set to one value each) of a declared field of a table no
 /// extension of its own app extends gives null ids, whichever app owns the table; a range of No. and a system field give the
-/// table's ids (PlatformMetadataColumnValues.al:569-605 and :618-646; :516-532 for System Application's tables).
+/// table's ids (corpus:"LT PM Values Tests"; corpus:"LT PM Values Tests"/OwnFieldGetPackageIds, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfOwnField_NullForSystemApplicationAndFixtureTables for System Application's tables).
 #[test]
 fn issue_8051_key_lookup_of_a_dependency_table_without_same_app_extension_is_null() {
     let test = r#"
@@ -491,8 +491,8 @@ codeunit 50120 T
     assert!(o[0].2.is_empty(), "{:?}", o[0].2);
 }
 
-/// A system field of a table of the app under test gives the table's ids on a Get (:618-646). A Get of its
-/// declared field keeps the pinned null (PlatformMetadataColumnValues.al:287-311) and marks nothing.
+/// A system field of a table of the app under test gives the table's ids on a Get (corpus:"LT PM Values Tests"/SystemFieldGet, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfSystemField_IsTheTablesWithoutSameAppTableExtension). A Get of its
+/// declared field keeps the pinned null (corpus:"LT PM Values Tests") and marks nothing.
 #[test]
 fn issue_8051_get_of_a_system_field_gives_the_tables_ids() {
     let src = format!(
@@ -536,8 +536,8 @@ codeunit 50120 T
     assert!(by("SystemId").2.is_empty(), "{:?}", by("SystemId").2);
 }
 
-/// A key read with a filter on App Package ID too (TableNo, No. and the package filter in group 0; PlatformMetadataColumnValues.al
-/// :844-868): on a table whose key lookup gives null ids, FindFirst and FindSet test the filter against the null
+/// A key read with a filter on App Package ID too (TableNo, No. and the package filter in group 0; corpus:"LT PM Values Tests"
+/// corpus:"LT PM Values Tests"/ObservePackageFilters, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupWithPackageFilter_FindReadsNullCountReadsTable): on a table whose key lookup gives null ids, FindFirst and FindSet test the filter against the null
 /// ids, while IsEmpty and Count test it against the table's ids.
 #[test]
 fn issue_8051_key_lookup_with_a_package_filter_finds_by_the_null_ids() {
@@ -654,7 +654,7 @@ codeunit 50120 T
 /// Every other read of field 1 whose filters set TableNo and No. to one value each answers as a Get does (null here: a dependency
 /// table no extension of its own app extends): FindLast, Find('-'), Find('+'), Find('='), a descending FindFirst, Next from a
 /// blank record, a third filter on Class, both filters in FilterGroup 2, TableNo in group 2 and No. in 0, RecordRef.FindFirst and
-/// RecordRef.Find('=') (PlatformMetadataColumnValues.al:753-772).
+/// RecordRef.Find('=') (corpus:"LT PM Values Tests"/ExpectReadForms, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_OtherKeyReadForms_AnswerAsGet).
 #[test]
 fn issue_8051_other_key_read_forms_answer_as_get() {
     let test = r#"
@@ -748,7 +748,7 @@ codeunit 50120 T
 }
 
 /// A table extension of the table's own app that declares no field, only a `modify`, makes a key lookup give the table's ids
-/// (PlatformMetadataColumnValues.al:784-815).
+/// (corpus:"LT PM Values Tests"/GetKind, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfFieldKinds_TemporaryTable_AndSameAppExtensionWithoutField).
 #[test]
 fn issue_8051_a_modify_only_same_app_extension_gives_the_tables_ids() {
     let src = r#"
@@ -789,7 +789,7 @@ codeunit 50120 T
 }
 
 /// Every kind of declared field, and a field of a TableType = Temporary table, gives null ids on a Get of a dependency table no
-/// extension of its own app extends (PlatformMetadataColumnValues.al:784-815).
+/// extension of its own app extends (corpus:"LT PM Values Tests"/GetKind, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfFieldKinds_TemporaryTable_AndSameAppExtensionWithoutField).
 #[test]
 fn issue_8051_get_of_every_field_kind_and_a_temporary_table_is_null() {
     let tables = r#"
@@ -843,7 +843,7 @@ codeunit 50120 T
     assert_eq!(o[0].1, Outcome::Pass, "{:?}", o[0].1);
 }
 
-/// A key read with a package filter is measured as a FindFirst or FindSet only (PlatformMetadataColumnValues.al:827-842,
+/// A key read with a package filter is measured as a FindFirst or FindSet only (corpus:"LT PM Values Tests"/ObservePackageFilters,
 /// ObservePackageFilters). Next from a blank record is refused, as on main.
 #[test]
 fn issue_8051_key_lookup_with_a_package_filter_and_next_from_blank_is_refused() {
@@ -878,7 +878,7 @@ codeunit 50120 T
 }
 
 /// On a table that a modify-only extension of its own app extends, a key FindFirst with a package filter tests the filter
-/// against the table's ids (PlatformMetadataColumnValues.al:784-815 and :844-868).
+/// against the table's ids (corpus:"LT PM Values Tests"/GetKind, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_GetOfFieldKinds_TemporaryTable_AndSameAppExtensionWithoutField, corpus:"LT PM Values Tests"/ObservePackageFilters, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupWithPackageFilter_FindReadsNullCountReadsTable).
 #[test]
 fn issue_8051_package_filtered_key_read_on_a_modify_only_same_app_extension_tests_the_tables_ids() {
     let src = r#"
@@ -1157,7 +1157,7 @@ codeunit 50120 T
     );
 }
 
-/// A key read with a package filter outside the measured shape (PlatformMetadataColumnValues.al:827-842, ObservePackageFilters:
+/// A key read with a package filter outside the measured shape (corpus:"LT PM Values Tests"/ObservePackageFilters, ObservePackageFilters:
 /// FindFirst or FindSet, an = or <> filter on App Package ID of the table's id or the empty id, all in group 0) is refused: on a
 /// null row a filter of another id; on a table a modify-only extension of its own app extends, FindLast, and a filter of two ids.
 #[test]

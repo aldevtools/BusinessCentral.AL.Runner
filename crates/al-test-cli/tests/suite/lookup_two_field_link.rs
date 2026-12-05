@@ -1,7 +1,7 @@
 //! TestField.Lookup through OnLookup on a page whose ListPart has a SubPageLink of two `field(..)` entries shows the picked
 //! value (corpus:"LT WB Lookup Link Tests"/OnePartWithTwoLinkedFieldsShowsThePickedResource OnePartWithTwoLinkedFieldsShowsThePickedResource; one entry:
 //! corpus:"LT SC Lookup Global Rec Tests"; al-runner issue 6290). Three entries on a host without row triggers:
-//! al-runner issue 6466 (corpus writer Y15, testpage/Y15LookupThreeFieldLink.al:194).
+//! al-runner issue 6466 (corpus writer Y15, corpus:"LT Y15 Lookup Three Link Tests").
 
 use al_testkit::outcomes_in;
 

@@ -662,9 +662,9 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
         ("OnModify_ValidateInProc_TriggerReadsXRec_Refused", XREC_REFUSED, false),
         ("DirectFromTrigger_CopyOfXRec_Runs", PASS, false),
         // A record never inserted, or temporary: the trigger's xRec, pinned
-        // (record/validate/XRecTableProcThroughCodeunit.al:430 `Way3_FreshRecord`, :743 `Way3_TemporaryRecord`, each
+        // (corpus:"XTC XRec Through Cu Tests"/Way3_FreshRecord, corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord, corpus:"XTC XRec Through Cu Tests"/Way3_FindFirst, each
         // `T x=10;C x=10;`). FindFirst after an Insert with no DeleteAll before it is not the write sequence of
-        // `Way3_FindFirst` (:337-345, :759): main's refusal.
+        // `Way3_FindFirst` (corpus:"XTC XRec Through Cu Tests"/AfterInsert, corpus:"XTC XRec Through Cu Tests"/Way3_FindFirst): main's refusal.
         ("MeasuredChain_FreshRecord_Runs", PASS, false),
         ("MeasuredChain_FieldRefValidate_Refused", XREC_REFUSED, false),
         ("MeasuredChain_ReadByFindFirst_Refused", XREC_REFUSED, false),
@@ -883,20 +883,20 @@ fn issue_8189_get_of_a_written_row_and_extension_triggers() {
             false,
         ),
         // A Get of a row the open transaction inserted with no DeleteAll before it, then another variable modified: the
-        // writes are not those of :810 (`DeleteAll`, `Insert`, `Modify(false)`), not measured.
+        // writes are not those of corpus:"XTC XRec Through Cu Tests"/Way3_GetOfInsertedRowModifiedByOther (`DeleteAll`, `Insert`, `Modify(false)`), not measured.
         (
             "MeasuredChain_GetOfRowInsertedThenModified_Refused",
             XREC_REFUSED,
             false,
         ),
-        // The Get before another variable's Modify: the buffer is older than a write, not measured (:790 reads after it).
+        // The Get before another variable's Modify: the buffer is older than a write, not measured (corpus:"XTC XRec Through Cu Tests"/Way3_GetOfCommittedRowModifiedByOther reads after it).
         (
             "MeasuredChain_GetOfCommittedRowThenModifiedByOther_Refused",
             XREC_REFUSED,
             false,
         ),
         // A table extension's field OnValidate calls the codeunit, which calls a procedure of the table: pinned on the buffer
-        // `AfterGet` only (XRecTableProcThroughCodeunit.al:669 `ExtField_Codeunit_BaseProc`); here the buffer of an own Insert.
+        // `AfterGet` only (corpus:"XTC XRec Through Cu Tests" `ExtField_Codeunit_BaseProc`); here the buffer of an own Insert.
         ("ExtTrigger_Codeunit_BaseProc_ReadsXRec_Refused", XREC_REFUSED, false),
         // The called procedure is one of a table extension: the base trigger's xRec, pinned (al-runner issue 8284,
         // corpus:"XTC XRec Through Cu Tests" BaseField_Codeunit_ExtProc, record/validate/

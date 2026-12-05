@@ -52,7 +52,7 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
     // The app has 49 test methods per runner since writer SD's runners 61304-61320 (corpus PR 735, al-runner issues
     // 5607/5609), 85 since the ADR-066 runner-trigger probes P1-P8 and P5b (corpus PRs 1146 and 1148, 36 `[Test]` methods),
     // 90 since corpus PR 1221 (a failing P4 method, two P4 reader tests, probe P8b and its reader test), 97 since corpus PR 1222
-    // (SwOnRunRunner.al: four OnRun probe methods and three reader tests), 101 since corpus PR 1314 (SwOnRunRunner.al:
+    // (corpus:"LT SW OnRun Writes"/Writes_AfterOnRun, corpus:"LT SW OnRun Raises Discovery"/RaisesDiscovery_AfterOnRun, corpus:"LT SW OnRun Reader"/OnRunWrites_DiscoveryRowAndRollback, corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows: four OnRun probe methods and three reader tests), 101 since corpus PR 1314 (:
     // Writes_AfterOnRun, RaisesDiscovery_AfterOnRun and the reader tests OnRunWrites_DiscoveryRowAndRollback and
     // OnRunRaisesInDiscovery_Rows); BC's isolation oracle covers the eleven of the first probe codeunits. Under
     // BcContainerHelper (ADR-074) RaisesDiscovery_AfterOnRun gets no row: its OnRun raised in the discovery pass
@@ -109,7 +109,7 @@ fn under_codeunit_isolation_t5_fails_with_bcs_message_and_every_method_ends_as_i
     assert!(matches!(t5, Outcome::Fail(_)), "{t5:?}");
 }
 
-/// ADR-074: the reader of SwOnRunRunner.al (:282-286) under BcContainerHelper with BC's order: the discovery pass wrote
+/// ADR-074: the reader of SwOnRunRunner.al (corpus:"LT SW OnRun Reader"/OnRunWrites_DiscoveryRowAndRollback) under BcContainerHelper with BC's order: the discovery pass wrote
 /// row 1 and the run's OnRun row 2, which the codeunit's rollback takes back. Under bc-linux OnRun runs once. The probe
 /// app's own Windows oracle for runner 130450 is not an oracle file of this repository; the reader's expectation is.
 #[test]

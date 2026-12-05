@@ -1,5 +1,5 @@
 //! A reportextension that changes the run and binds request page controls to fields of its own record variable (al-runner issue
-//! 6924). Mirrors corpus reports/extensions/W3RpExtRequestPage.al:1043-1430 (corpus PR 1202): the value a handler sets reaches
+//! 6924). Mirrors corpus:"W3 RpExt Probe", corpus:"LT W9 RpExt Controls", corpus:"LT OR RpExt Own Record" (corpus PR 1202): the value a handler sets reaches
 //! the extension's trigger; the parameters text lists the base's controls first and names the extension's by their source as
 //! written (quotes kept); a parameters text sets them by that name only.
 

@@ -1,10 +1,10 @@
 //! A record handed by value to a procedure of a report (al-runner issue 8386): the copy gets the view of a fresh record,
-//! flagged under `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al, the
-//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, :1252-1703). Measured callers: the report itself (a data item trigger, a local procedure), a
+//! flagged under `by-value-report-procedure` (corpus PR 1450, corpus:"BVV By Value View Tests", the
+//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter). Measured callers: the report itself (a data item trigger, a local procedure), a
 //! codeunit and a page. Every other caller (also with no filter on the record, when it has a secondary key or a SetLoadFields
 //! before a read) and a report extension procedure refuse a read of the copy's view. A data item that still holds its
 //! DataItemTableView filters, handed from its OnAfterGetRecord to a codeunit's or its report's procedure, gets the fresh view
-//! (`_DataItemView` :1675, `_DataItemViewToCodeunit` :1690; al-runner issue 8838, corpus PR 1544).
+//! (`_DataItemView` corpus:report:"BVV Rows Report", `_DataItemViewToCodeunit`; al-runner issue 8838, corpus PR 1544).
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -999,7 +999,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         ("FromAnotherReport_Refused", VIEW_REFUSED, false),
         // The same callers with no filter on the record: main kept their view with no flag (`key=Id amount loaded=No` for a
         // SetLoadFields with or without a FlowField key, `key=Name` for a secondary key), where the measured callers' cells show BC
-        // drops both (record/filters/ByValueRecordView.al:1378, :1586, :1603).
+        // drops both (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter).
         ("FromTable_FlowFieldKeyLoadFieldsNoFilter_Refused", VIEW_REFUSED, false),
         (
             "FromAnotherReport_FlowFieldKeyLoadFieldsNoFilter_Refused",

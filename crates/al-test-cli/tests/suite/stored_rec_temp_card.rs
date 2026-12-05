@@ -224,7 +224,7 @@ fn run(proc_name: &str) -> Vec<String> {
     }
 }
 
-/// Y61StoredRecToTempCard.al:160 G617b_SetRecord_RunModal_Agree: SetRecord keeps the page temporary and empty; OnOpenPage reads the
+/// corpus:"LT Y61 Stored Rec To Temp Card" G617b_SetRecord_RunModal_Agree: SetRecord keeps the page temporary and empty; OnOpenPage reads the
 /// record's fields, the page shows a blank row, and an action's Modify does not find it.
 #[test]
 fn set_record_of_a_stored_row_opens_the_temporary_card_empty() {
@@ -245,7 +245,7 @@ fn set_record_of_a_stored_row_opens_the_temporary_card_empty() {
     );
 }
 
-/// Y61StoredRecToTempCard.al:244 G617b_SetRecord_StoredRow_Delete.
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_StoredRow_Delete.
 #[test]
 fn set_record_then_delete_does_not_find_the_row() {
     let out = run("SetRecordDelete");
@@ -264,7 +264,7 @@ fn set_record_then_delete_does_not_find_the_row() {
     );
 }
 
-/// Y61StoredRecToTempCard.al:216 G617b_PageRunModalIdRec_Rename: Page.RunModal(Id, Rec) makes Rec a database record.
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_PageRunModalIdRec_Rename G617b_PageRunModalIdRec_Rename: Page.RunModal(Id, Rec) makes Rec a database record.
 #[test]
 fn run_modal_with_a_stored_record_writes_to_the_database() {
     let out = run("RunModalIdRecRename");
@@ -285,7 +285,7 @@ fn run_modal_with_a_stored_record_writes_to_the_database() {
     );
 }
 
-/// Y61StoredRecToTempCard.al:276 G617b_PageRunIdRec_TrapTestPage_CountAndStep: Page.Run(Id, Rec) walks the database table.
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_PageRunIdRec_TrapTestPage_CountAndStep G617b_PageRunIdRec_TrapTestPage_CountAndStep: Page.Run(Id, Rec) walks the database table.
 #[test]
 fn run_with_a_stored_record_walks_the_table() {
     let out = run("RunIdRecTrap");
@@ -303,7 +303,7 @@ fn run_with_a_stored_record_walks_the_table() {
     );
 }
 
-/// Y61StoredRecToTempCard.al:340 G617b_RecordFilteredToNoRow: a record filtered to no row opens on no row, OK is not found.
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow G617b_RecordFilteredToNoRow: a record filtered to no row opens on no row, OK is not found.
 #[test]
 fn run_modal_with_a_record_filtered_to_no_row() {
     let out = run("FilteredToNoRow");

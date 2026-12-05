@@ -2,8 +2,8 @@
 //! codeunit, then the handlers its `TestHandlers` property names, around the codeunit, each procedure and each case of a
 //! data-driven procedure.
 //!
-//! Pins: corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerDefault.al (header items
-//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), BiTestHandler.al:94-127 (Skip in OnBeforeTestProcedureRun) and
+//! Pins: corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (header items
+//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun (Skip in OnBeforeTestProcedureRun) and
 //! BiTestHandlerBehavior.al:382-420 (an error in a callback of a TestHandlers handler, two handlers).
 
 use al_test_cli::report::Outcome;
@@ -167,8 +167,8 @@ fn assert_all_pass(got: &[(String, Outcome)], names: &[&str]) {
     }
 }
 
-// Issue 7179, BiTestHandlerDefault.al:12-13, :264 and :274: `Codeunit::"Name"` and the numeric id name the same data source.
-// Issue 7180, :257-291: a test codeunit with only data-driven procedures runs, in alphabetical order.
+// Issue 7179, corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo": `Codeunit::"Name"` and the numeric id name the same data source.
+// Issue 7180, corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo": a test codeunit with only data-driven procedures runs, in alphabetical order.
 #[test]
 fn a_codeunit_with_only_data_driven_procedures_runs_both_attribute_forms() {
     let got = outcomes(
@@ -193,7 +193,7 @@ codeunit 50120 "TH DD Only"
     assert_all_pass(&got, &["Rows1[alpha]", "Rows1[beta]", "Rows2[alpha]", "Rows2[beta]"]);
 }
 
-// BiTestHandlerDefault.al:259-291 (codeunit 81624): the default handler reaches a codeunit with only data-driven procedures;
+// corpus:"LT BI DD Only"/Rows1, corpus:"LT BI DD Only"/Rows2 (codeunit 81624): the default handler reaches a codeunit with only data-driven procedures;
 // order bCU, then per procedure bP, (bC, body, aC) per case, aP; one handler instance for the codeunit (n grows); Success Yes;
 // the marker the default handler set in bP is what the body sees.
 #[test]
@@ -242,7 +242,7 @@ codeunit 50121 "TH DD Default"
     assert_all_pass(&got, &["Rows1[alpha]", "Rows1[beta]", "Rows2[alpha]", "Rows2[beta]"]);
 }
 
-// BiTestHandlerDefault.al:293-332 (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
+// corpus:"LT BI DD Only"/Rows1, corpus:"LT BI DD Only"/Rows2 (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
 // after bCU and before the first bP.
 #[test]
 fn the_default_handler_runs_for_a_codeunit_without_test_handlers_and_onrun_follows_bcu() {
@@ -286,7 +286,7 @@ codeunit 50122 "TH Default Only"
     assert_all_pass(&got, &["A_Plain", "Z_Observe"]);
 }
 
-// BiTestHandlerDefault.al:334-371 (codeunit 81645): default handlers run before the TestHandlers handlers in every callback,
+// corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (codeunit 81645): default handlers run before the TestHandlers handlers in every callback,
 // After callbacks too; each handler counts its own calls; the later handler's marker wins.
 #[test]
 fn default_handlers_run_before_own_handlers_in_every_callback() {
@@ -357,7 +357,7 @@ enumextension 50115 "TH Skip" extends TestHandler
 }
 "#;
 
-// BiTestHandler.al:52-57, :108-125: Skip in OnBeforeTestProcedureRun skips the body and OnAfterTestProcedureRun (BC reports the
+// corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun, corpus:"LT BI TF Handler"/OnAfterTestProcedureRun: Skip in OnBeforeTestProcedureRun skips the body and OnAfterTestProcedureRun (BC reports the
 // test as skipped). BiTestHandlerBehavior.al:206-213, :382-420: an error in OnBeforeTestProcedureRun of a TestHandlers handler
 // does not stop the test, which passes. A handler that implements only some callbacks (System.app's ITestHandler declares
 // empty bodies for all six).
@@ -560,7 +560,7 @@ fn default_handlers_of_two_apps_whose_order_rules_disagree_are_refused() {
     );
 }
 
-// Two default handlers of one app: their order is not pinned either (BiTestHandlerCrossApp.al has one per app).
+// Two default handlers of one app: their order is not pinned either (corpus:"LT BI XH Plain", corpus:"LT BI XH Own", corpus:"LT BI XH Reader" has one per app).
 #[test]
 fn two_default_handlers_in_one_app_are_refused() {
     let both = format!(

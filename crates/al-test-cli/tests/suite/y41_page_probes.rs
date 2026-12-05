@@ -55,7 +55,7 @@ fn run_modal_as_a_statement_leaves_rec_as_it_was() {
 // G4-03: GoToKey / GoToRecord on a list with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord, 30 rows: the
 // client walks from the first row one move at a time (`R:x;F:==Yes;R:x;C:x`); on the last row of the first window it first reads
 // the rest of the view (`R:R020;N:1=1;R:R021;...;N:1=0`). A miss walks every row and goes back to the first row
-// (Y41GoToKeyFindListCurr.al:157 _PastWindow_GoToRecord, :199 _LastRow, :213 _Missing, :227 _FromOtherRow, :253 _ThenNext).
+// (corpus:page:"LT Y41 GK List"/OnFindRecord, corpus:page:"LT Y41 GK List"/OnNextRecord, corpus:page:"LT Y41 GK List"/OnAfterGetRecord, corpus:page:"LT Y41 GK List"/OnAfterGetCurrRecord _PastWindow_GoToRecord, :199 _LastRow, :213 _Missing, :227 _FromOtherRow, :253 _ThenNext).
 fn gk_step(i: u32) -> String {
     format!("R:R{i:03};F:==Yes;R:R{i:03};C:R{i:03}")
 }
@@ -194,7 +194,7 @@ fn a_page_variable_takes_the_marks_through_set_table_view_and_not_through_set_re
 // G4-01: after a Page-typed ModalPageHandler closed a Page variable, SetSelectionFilter hands the key filter on the row the
 // handler gave SetRecord (also after LookupCancel; Sel's filters, group 2 too, are replaced), `Id: 0` with count 0 without
 // SetRecord; a TestPage handler that moved with GoToKey(3) gives `Id: 3`. OpenNew on a list that is not editable opens on its first
-// row without OnNewRecord; on an editable list it runs OnNewRecord and the selection is `Id: 0` (Y41SelectionAfterClose.al:198
+// row without OnNewRecord; on an editable list it runs OnNewRecord and the selection is `Id: 0` (corpus:"LT Y41 Sel After Close"
 // _HandlerSetRecord_LookupOK, :221 _FilterGroup2View, :251 _NoSetRecord, :272 _Cancel, :295 OpenNew_List_SourceTableView, :309
 // _NoView, :323 _TestPageHandler_GoToKeyOk).
 const SEL: &str = r#"
@@ -264,7 +264,7 @@ fn selection_filter_of_a_page_closed_by_a_typed_handler_and_of_open_new() {
 
 // G4-04: Rec in the OnOpenPage of a page an action opens through RunPageLink, for a ListPlus, Document and Worksheet target, an
 // Option, Date and filter('P1') link, a FlowFilter link (no field filled, CalcFields uses it) and a temporary List that inserts in
-// OnOpenPage (Y41RunPageLinkOnOpen.al:440 RPL_ListPlus_FieldLinks, :458 _List_FlowFilterLink, :476 _TempList_InsertInOpen, :499
+// OnOpenPage (corpus:"LT Y41 RunPageLink Open" RPL_ListPlus_FieldLinks, :458 _List_FlowFilterLink, :476 _TempList_InsertInOpen, :499
 // _Card_OptionLink, :517 _Card_DateLink, :535 _Card_FilterEntry, :571 _Document_FieldLink, :589 _Worksheet_FieldLink).
 fn rpl_target(id: u32, name: &str, page_type: &str, tag: &str, extra: &str) -> String {
     format!(

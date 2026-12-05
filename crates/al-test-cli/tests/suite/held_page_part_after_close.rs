@@ -2,7 +2,7 @@
 //! the sender of a host page's event in a global `Page` variable. The TestPage that opened that host closes, and later code
 //! calls a procedure of the held page that reaches `CurrPage.<part>.Page`. BC raises no error: the call reaches the held
 //! page's OWN part instance (its row, its globals as they were), not the part of a page that is open now. Measured on the
-//! three supported BC majors (corpus probe pages/parts/HeldSenderPartAccess.al, staging branch
+//! three supported BC majors (corpus probe corpus:"LT HS Shape Subs"/Check, staging branch
 //! al-runtime-rs-staging-probe-train-1110b; assumption `held-page-part-after-testpage-close`). The objects are the probe's,
 //! the Probe Observer replaced by a text check.
 //!

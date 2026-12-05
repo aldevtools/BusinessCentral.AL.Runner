@@ -59,7 +59,7 @@ fn passes(tests: &str) {
 
 const VETOED: &str = "The page cannot be closed at this time.|FormCloseNotAllowed";
 
-// PageModalQueryCloseVeto.al:275 Modal_HandlerDoesNothing_VetoAlways, :129 Modal_HandlerOk_VetoAlways,
+// corpus:"LT Modal Close Veto" Modal_HandlerDoesNothing_VetoAlways, :129 Modal_HandlerOk_VetoAlways,
 // :148 Modal_HandlerCancel_VetoAlways, :255 Modal_Lookup_HandlerLookupOk_VetoAlways, :309 Modal_AfterVetoedRun_NextRunIsClean.
 #[test]
 fn a_vetoed_close_of_a_modal_page_answers_none_and_leaves_the_last_error() {
@@ -78,7 +78,7 @@ fn a_vetoed_close_of_a_modal_page_answers_none_and_leaves_the_last_error() {
     ));
 }
 
-// PageModalQueryCloseVeto.al:167 Modal_HandlerClose_VetoAlways, :236 Modal_HandlerOkThenClose_VetoAlways: a TestPage.Close()
+// corpus:"LT Modal Close Veto"/Modal_HandlerClose_VetoAlways, corpus:"LT Modal Close Veto"/Modal_HandlerOkThenClose_VetoAlways Modal_HandlerOkThenClose_VetoAlways: a TestPage.Close()
 // the page refuses closes the TestPage all the same, and RunModal then raises.
 #[test]
 fn a_vetoed_test_page_close_in_the_handler_makes_run_modal_raise() {

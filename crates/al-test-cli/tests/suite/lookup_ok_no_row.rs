@@ -83,7 +83,7 @@ fn ok_of_a_lookup_mode_list_variable_that_shows_no_row_is_not_found() {
     assert_eq!(o[0].1, Outcome::Pass, "{:?}", o[0]);
 }
 
-// testpage/P129PageMisc.al:675-818 (writer TV, corpus master 44b64f47): a Page variable of a list with no Editable
+// corpus:"LT P129 Page Misc"/Outcome (writer TV, corpus master 44b64f47): a Page variable of a list with no Editable
 // property, filtered with SetTableView to no row of a table that has rows. In lookup mode the handler's OK is not found
 // (TestActionNotFound) and RunModal answers LookupCancel; GetRecord afterwards hands back the blank record whatever the record held,
 // also after SetRecord of a row, after a plain OK and after Cancel.

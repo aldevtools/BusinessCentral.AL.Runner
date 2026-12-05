@@ -1,5 +1,5 @@
 //! Where a table procedure called on Rec from a field trigger shares the trigger's xRec (review of runner PR 7800).
-//! record/validate/XRecTableProcCalls.al:186-339 pins a procedure of the base table called in a `Record.Validate(Field, Value)`
+//! corpus:"XTP XRec Table Proc Tests" pins a procedure of the base table called in a `Record.Validate(Field, Value)`
 //! that AL code calls, alone on its record. Every other Validate call site (a TestPage SetValue, FieldRef.Validate, a Variant
 //! value, an XmlPort field, a Validate nested in another of the record) is as before the pin: from the table's own OnValidate an
 //! assumption (`xrec-table-proc-from-field-validate`, a flagged pass), from a table extension's trigger the blank xRec of a plain
