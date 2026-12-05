@@ -377,10 +377,6 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
-    fn copystream_self_copy_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::copystream_self_copy_measured(target))
-    }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
         let o = &self.engine.program.objects[obj];

@@ -19,7 +19,6 @@
 //! Entry points: [`shared_start`], [`open`], [`carry`].
 
 use crate::assumptions::{Assumption, hit};
-use crate::native::Ctx;
 use crate::stream::{BlobBuf, BlobRef, InState};
 
 /// The position the streams of one Blob share, valid while the Blob is at the content edit and byte count it was set at.
@@ -60,13 +59,35 @@ fn set(buf: &mut BlobBuf, at: usize) {
 
 fn current(buf: &BlobBuf) -> Option<usize> {
     let p = buf.shared_pos?;
-    ((p.edits, p.len) == (buf.content_edits, buf.bytes.len())).then_some(p.at)
+    ((p.edits, p.len) == (buf.content_edits, buf.bytes.len()) && p.at != AFTER_TEMP_CALC).then_some(p.at)
 }
 
 /// `CreateOutStream`: the streams of the Blob share the new stream's write position.
 pub(crate) fn open(buf: &mut BlobBuf) {
+    if buf.shared_pos.is_some_and(|p| p.at == AFTER_TEMP_CALC) {
+        buf.shared_pos = None;
+        return;
+    }
     let at = buf.write_pos;
     set(buf, at);
+}
+
+/// The place of a shared position that says: a `CalcFields` of a temporary record's Blob ran since the last `CreateInStream`, so
+/// the next `CreateOutStream` shares no position (CalcFieldsBetween_Copy, the temporary row: 6 bytes, as main, where the stored
+/// rows hold their bytes twice). `current` never answers it.
+const AFTER_TEMP_CALC: usize = usize::MAX;
+
+/// `CalcFields` of a temporary record's Blob: the streams of the Blob share no position from the next `CreateOutStream` on, unless a
+/// `CreateInStream` comes first ([`in_created`]).
+pub fn forget(b: &BlobRef) {
+    set(&mut b.borrow_mut(), AFTER_TEMP_CALC);
+}
+
+/// `Blob.CreateInStream`: the `CalcFields` of a temporary record's Blob before it no longer matters.
+pub(crate) fn in_created(buf: &mut BlobBuf) {
+    if buf.shared_pos.is_some_and(|p| p.at == AFTER_TEMP_CALC) {
+        buf.shared_pos = None;
+    }
 }
 
 /// Runs a measured writer on `b` and carries the shared position past it, when the Blob had one before.
@@ -100,19 +121,24 @@ pub(crate) fn carry<T>(
 /// OutCreated_InEos_ThenCopy, OutCreated_InCopiedElsewhere_ThenCopy), the InStream created after a write
 /// (OutWritten_ThenInCreated_Copy), position 0 again after a JSON WriteTo (OutJsonWriteTo_ThenCopy) and an XML document WriteTo
 /// (OutXmlWriteTo_ThenCopy), and the end after a full copy (OutCreated_CopyTwice).
-/// The Blob holds bytes, all of them loaded and none of them a mark: an empty Blob copies nothing either way.
-pub(crate) fn shared_start(ctx: &dyn Ctx, out: &BlobRef, src: &InState) -> Option<usize> {
+/// The Blob is one of the holders the probe measured, in the state it measured: its bytes loaded and not empty (a Temp Blob, a
+/// temporary record's Blob, a stored row written, read with CalcFields or Modified: ImageHandlerSelfCopyHolders.al), or the
+/// unloaded Blob of a stored row read without CalcFields, which holds no bytes in memory (StoredRows_Copy, StoredRowGet_CopyCount3_Error:
+/// the copy writes nothing and a count of 3 raises 'An invalid length 3 was specified in stream function. 0 was expected.'). Any
+/// other state keeps the copy from the InStream's own position.
+pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<usize> {
     let src_blob = src.live_blob()?;
     if !std::sync::Arc::ptr_eq(src_blob, out) {
         return None;
     }
     let buf = out.borrow();
     let at = current(&buf)?;
-    if !(buf.loaded && buf.render_pending.is_none() && !buf.bytes.is_empty()) {
+    // A stream sees no bytes of a Blob a stored row did not load (`BlobBuf::visible`): StoredRows_Copy, StoredRowGet_CopyCount3_Error.
+    let loaded_with_bytes = (buf.loaded, buf.bytes.is_empty()) == (true, false);
+    let unread_row = (buf.loaded, buf.db_row) == (false, true);
+    if !(buf.render_pending.is_none() && (loaded_with_bytes || unread_row)) {
         return None;
     }
-    let start = at.min(buf.bytes.len());
-    // The version last: a major that inherits the answer marks the read only for the measured shape; a target with no measured
-    // or inherited major keeps the copy from the InStream's own position.
-    (ctx.copystream_self_copy_measured() && hit(Assumption::CopystreamSameBlobDoubles)).then_some(start)
+    let start = at.min(buf.visible().len());
+    hit(Assumption::CopystreamSameBlobDoubles).then_some(start)
 }

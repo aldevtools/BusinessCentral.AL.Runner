@@ -402,7 +402,7 @@ impl BlobBuf {
     }
 
     /// The bytes a stream on the buffer sees when no render is pending: none while the content was not loaded.
-    fn visible(&self) -> &[u8] {
+    pub(crate) fn visible(&self) -> &[u8] {
         if self.loaded { &self.bytes } else { &[] }
     }
 }
@@ -1222,7 +1222,11 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder {
         b.borrow().observe()?;
     }
-    b.borrow_mut().line_breaks.in_creates += 1;
+    {
+        let mut buf = b.borrow_mut();
+        buf.line_breaks.in_creates += 1;
+        crate::stream_self_copy::in_created(&mut buf);
+    }
     set_stream(&a[0], LibraryValue::InStream(InState::of_blob_field(b, enc)))?;
     Ok(Value::Null)
 }
@@ -1454,6 +1458,40 @@ fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, Librar
 /// Refuses a stream that looks at the output of a report that was never produced (ADR-040), without reading it.
 pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
     with_in(Some(v), |_| Ok(()))
+}
+
+/// The whole content of an `InStream` for the constructor of the server class `ImageHandler` (al-vm `dotnet/image_handler.rs`,
+/// assumption `image-handler-measured-images`), whatever the stream's position, with the stream left as it was (position, EOS and
+/// the later readers of it are unchanged: ImageHandlerGetSize.al GetImageSize_Png_StreamNotAtStart, GetImageSize_ThenNextReader).
+/// So this is no use of the stream: it counts none (`uses`, `in_uses`). The refusals of [`with_in`] apply that the probe does
+/// not lift: a pending render. The states the probe measured are served: an InStream after `HttpContent.WriteFrom` and after
+/// `ToBase64(InStream, true)` (ImageHandlerStreamStates.al GetImageSize_AfterHttpContentWriteFrom, GetImageSize_AfterToBase64: 8x4),
+/// and a stream a Report layout call left uncreated raises NotInitialized like a never created one (GetImageSize_AfterRdlcLayout...,
+/// GetImageSize_AfterWordLayout...). A stream whose owner went out of scope, and a Blob a stored row did not load, stay refused.
+pub fn peek_whole(v: &mut Value) -> Result<Vec<u8>, Signal> {
+    let g = in_state(Some(v))?;
+    match &*g {
+        LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
+        LibraryValue::InStream(s) => {
+            if s.not_initialized {
+                return Err(crate::xml::uninitialized("InStream"));
+            }
+            if let Source::Live(b) = &s.source {
+                let buf = b.borrow();
+                if let Some(report) = &buf.render_pending {
+                    return Err(render_pending_error(report));
+                }
+                if !buf.loaded {
+                    return unsupported("DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)");
+                }
+            }
+            if s.owner_gone {
+                return unsupported("DotNet ImageHandler of an InStream whose owner went out of scope (not measured)");
+            }
+            Ok(s.with_data(<[u8]>::to_vec))
+        }
+        _ => unsupported("DotNet ImageHandler of a stream that is not open (not measured)"),
+    }
 }
 
 /// Reads the rest of an `InStream` value and moves its position to the end.
@@ -2780,25 +2818,33 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
-        let start = crate::stream_self_copy::shared_start(&*ctx, &out, s);
+        let start = crate::stream_self_copy::shared_start(&out, s);
         let rest = s.drain();
         let bytes = match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
             // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
             Some(p) => {
                 let mut buf = out.borrow_mut();
-                buf.write_pos = buf.bytes.len();
-                buf.bytes[p..].to_vec()
+                buf.write_pos = buf.visible().len();
+                buf.visible()[p..].to_vec()
             }
             None => rest,
         };
         Ok((start, bytes))
     })?;
     match start {
-        Some(_) => crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
-            write_bytes(&out, &bytes);
-            Ok(())
-        })?,
+        Some(_) => {
+            crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
+                write_bytes(&out, &bytes);
+                Ok(())
+            })?;
+            // The copy-from InStream stands at the end of the Blob it grew (InStreamAfter_FullCopy_*: EOS Yes, Position one
+            // past the 12 bytes, no text, nothing to copy elsewhere).
+            let end = out.borrow().visible().len();
+            if let LibraryValue::InStream(s) = &mut *in_state(Some(&mut a[1]))? {
+                s.pos = end;
+            }
+        }
         None => write_bytes(&out, &bytes),
     }
     Ok(Value::Boolean(true))
@@ -2825,13 +2871,15 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
-            crate::stream_self_copy::shared_start(&*ctx, &out, s)
+            crate::stream_self_copy::shared_start(&out, s)
         } else {
             None
         };
         let from = shared.unwrap_or(s.pos);
         let left = s.len().saturating_sub(from);
-        if s.is_empty() && n > 0 {
+        // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
+        // error below), so the empty-stream answers of main apply only without one.
+        if shared.is_none() && s.is_empty() && n > 0 {
             if !used {
                 return unsupported("CopyStream with a byte count from an empty stream, result unused (not pinned)");
             }
@@ -2843,10 +2891,12 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
             let held = {
                 let mut buf = out.borrow_mut();
-                buf.write_pos = buf.bytes.len();
-                buf.bytes[p..].to_vec()
+                buf.write_pos = buf.visible().len();
+                buf.visible()[p..].to_vec()
             };
-            write_bytes(&out, &held);
+            if !held.is_empty() {
+                write_bytes(&out, &held);
+            }
             return Err(invalid_stream_length(given, held.len()));
         }
         if s.is_empty() || n > left {
@@ -2856,11 +2906,18 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             Some(p) => {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = p + n;
-                buf.bytes[p..p + n].to_vec()
+                // The copy-from InStream stands at the end of the Blob afterwards when the copy wrote up to it (DC and DM
+                // holders, 'abcdef' and a count of 3: Position 7, EOS Yes, no text; InStreamAfter_CopyCount3_*). Where it
+                // stands after a copy that ends inside the Blob is not measured: it moves on by the count as on main.
+                let len = buf.visible().len();
+                s.pos = if p + 2 * n == len { len } else { s.pos + n };
+                buf.visible()[p..p + n].to_vec()
             }
-            None => s.rest()[..n].to_vec(),
+            None => {
+                s.pos = from + n;
+                s.rest()[..n].to_vec()
+            }
         };
-        s.pos = from + n;
         Ok(Some(taken))
     })?;
     match bytes {
