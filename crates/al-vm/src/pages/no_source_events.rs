@@ -57,10 +57,14 @@ const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listpl
 /// testpage/parts/NoSrcPartOwnUpdate.al with its fixtures NoSrcPartOwnUpdatePages.al.
 const OWN_UPDATE_PROBE: &str = "testpage/parts/NoSrcPartOwnUpdate.al";
 
-/// The part page types measured there: a CardPart (:110 ListHost_ActionPartUpdateFalse_PartShowsText) and a ListPart (:511
-/// ListHostSourcelessListPart_ActionPartUpdateFalse_PartShowsText). A part with PageType = Card is not: a TestPage does not find
-/// its field (:1021 CardTypePart_ActionPartUpdateFalse_PartFieldNotFound).
-const OWN_UPDATE_PART_TYPES: [&str; 2] = ["cardpart", "listpart"];
+/// The part page type measured there in every shape: a CardPart (:110 ListHost_ActionPartUpdateFalse_PartShowsText). A part
+/// with PageType = Card is observed but not asserted yet (:1022 CardTypePart_ActionPartUpdateFalse_PartFieldRead), so it is
+/// refused.
+const OWN_UPDATE_PART_TYPES: [&str; 1] = ["cardpart"];
+
+/// The part page type measured there in one shape only (`own_update_list_part_shape`): a ListPart (:511
+/// ListHostSourcelessListPart_ActionPartUpdateFalse_PartShowsText).
+const OWN_UPDATE_LIST_PART_TYPES: [&str; 1] = ["listpart"];
 
 /// The host page types over a table measured there: a page without a PageType (:931
 /// NoPageTypeHost_ActionPartUpdateFalse_PartShowsText), a List (:110), a Card (:393
@@ -73,7 +77,7 @@ const OWN_UPDATE_HOST_TYPES: [&str; 6] = ["", "card", "list", "document", "listp
 const OWN_UPDATE_NO_SOURCE_HOST_TYPES: [&str; 3] = ["", "card", "list"];
 
 /// The host page types over a table on which the probe measures the routes other than OpenView (`own_update_route`): the List
-/// over a table of its base fixture (:198 OpenEdit, :813 and :837 a trapped Page.Run, :971 OpenNew, :993 a modal run, :1044 a
+/// over a table of its base fixture (:198 OpenEdit, :813 and :837 a trapped Page.Run, :971 OpenNew, :993 a modal run, :1048 a
 /// trapped Page variable's Run).
 const OWN_UPDATE_ROUTE_HOST_TYPES: [&str; 1] = ["list"];
 
@@ -224,9 +228,12 @@ impl Session {
                 .iter()
                 .any(|t| self.declares_or_ext_declares(st, t))
         };
-        // The part: over no table, of a measured type, with no part of its own; its OnAfterGetCurrRecord, own (:533) or from a
-        // page extension (:906), and its subscribers (:585, :611) are measured.
-        let part_shape = self.no_source_of(part, &OWN_UPDATE_PART_TYPES)
+        // The part: over no table, a CardPart, or a ListPart in the one shape measured for it, with no part of its own; a
+        // CardPart's OnAfterGetCurrRecord, own (:533) or from a page extension (:906), and its subscribers (:585, :611) are
+        // measured.
+        let part_type = self.no_source_of(part, &OWN_UPDATE_PART_TYPES)
+            || (self.no_source_of(part, &OWN_UPDATE_LIST_PART_TYPES) && self.own_update_list_part_shape(part, host));
+        let part_shape = part_type
             && !rows_from_code(part)
             && part.borrow().parts.is_empty()
             && part.borrow().hidden_parts.is_empty();
@@ -243,7 +250,7 @@ impl Session {
     /// The host opened on a route `OWN_UPDATE_PROBE` measures and is still as it opened: the test's own OpenView on every
     /// measured host (:110, :393, :747); on a host of `OWN_UPDATE_ROUTE_HOST_TYPES` over a table also the test's own OpenEdit
     /// (:198) or OpenNew (:971), AL code's static `Page.Run` caught by `TestPage.Trap`, without a record (:813) or with one
-    /// (:837), a Page variable's `Run()` caught so (:1044), or the static `Page.RunModal` without a record answered by a
+    /// (:837), a Page variable's `Run()` caught so (:1048), or the static `Page.RunModal` without a record answered by a
     /// ModalPageHandler (:993).
     fn own_update_route(&self, host: &St) -> bool {
         use super::page_run_close::PageRunCall::{StaticWithRecord, StaticWithoutRecord, VariableRunOnly};
@@ -266,6 +273,16 @@ impl Session {
             );
         let modal = h.modal && !h.caught_by_trap && !h.static_run_record && h.modal_run == ModalRun::Static;
         h.test_open_edit() || test_new || trapped || modal
+    }
+
+    /// The one shape `OWN_UPDATE_PROBE` measures a ListPart in (:511): its field outside any repeater, no trigger, page
+    /// extension or subscriber of its own, a direct part of a List over a table the test opened with OpenView.
+    fn own_update_list_part_shape(&self, part: &St, host: &St) -> bool {
+        let bare = page_of(&self.engine(), part).triggers.is_empty() && self.unextended_unsubscribed(part);
+        bare && !self.has_repeater(part)
+            && self.has_source(host)
+            && self.has_page_type(host, &["list"])
+            && host.borrow().test_open_view()
     }
 
     /// Whether `st` is of a page type in `types`.
