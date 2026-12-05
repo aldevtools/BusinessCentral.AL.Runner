@@ -1,8 +1,8 @@
 //! `Database.MinimumActiveRowVersion` under TestIsolation = Codeunit: the isolation keeps one transaction open across
 //! `Commit()`, so the value stays at what it was when the codeunit began, through Insert, Modify and Commit
-//! (corpus metadata/platform-tables/PlTRowVersionValue.al: TV_MinimumActiveRowVersion_AcrossInsertModifyCommit and
+//! (corpus:"LT RV Tests": TV_MinimumActiveRowVersion_AcrossInsertModifyCommit and
 //! TV_MinimumActiveRowVersion_ReadOnlyAfterCommittedWrite). `LastUsedRowVersion` stays put after an Insert alone, covers the
-//! row after a read of its table and grows after a Modify (the same file, and PlTDatabase.al:220-245). Where it is not pinned
+//! row after a read of its table and grows after a Modify (the same file, and corpus:"LT PlT Database"/LastUsedRowVersion_Relations). Where it is not pinned
 //! (an Insert left in one table while another was read or modified, a Delete or bulk write meeting inserted rows), both are
 //! refused.
 
@@ -114,7 +114,7 @@ fn minimum_active_row_version_stays_at_the_codeunit_start_under_codeunit_isolati
         of("LaterTestKeepsIt")
     );
     // A Modify while another table holds unsent inserted rows: corpus branch al-runtime-rs-staging-pub-uk beab119c,
-    // PlTRowVersionValue.al UK_InsertThenModifyOtherTable.
+    // corpus:"LT RV Tests" UK_InsertThenModifyOtherTable.
     for t in ["AfterInsertAndRead", "AfterModify", "InsertHereModifyThere"] {
         assert!(matches!(of(t), Outcome::Pass), "{t}: {:?}", of(t));
     }

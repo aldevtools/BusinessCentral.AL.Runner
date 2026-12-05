@@ -6,16 +6,16 @@
 //! - `pages_p4_main.txt`: how the test ended before the rules, read with the runner of main at ca0c74808 (one codeunit per
 //!   test). A test that is not in the second list must still end like this.
 //! - `pages_p4_pinned.txt`: the tests that reach a rule on its pinned scenario, and how they end:
-//!   - `Last` past a full window reads to the end of the view (`long_view.rs`, LastOnLongList.al:253-411): the pin's page,
+//!   - `Last` past a full window reads to the end of the view (`long_view.rs`, corpus:"PNL Last On Long List"/OpenView_41Rows_Last, corpus:"PNL Last On Long List"/OpenView_61Rows_Last, corpus:"PNL Last On Long List"/OpenView_100Rows_Last, corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last, corpus:"PNL Last On Long List"/LookupVariableLast, corpus:"PNL Last On Long List"/LookupVariable_41Rows_Last_GetRecord, corpus:"PNL Last On Long List"/LookupVariable_61Rows_Last_GetRecord, corpus:"PNL Last On Long List"/LookupVariable_100Rows_Last_GetRecord, corpus:"PNL Last On Long List"/StaticRunModal_100Rows_Last_RecAfter): the pin's page,
 //!     opened by OpenView or as a lookup variable with 41 to 100 rows, by OpenEdit or the static RunModal with 100, `Last`
 //!     the first move (View45_T, View61_T, NView41_T, NView100_T, NLastTwice45_T, Edit100_T, LookupVar45_T, StaticModal100_T).
-//!   - The open of the 60-row tree reads on (LastOnLongList.al:482: Tree60View_T, Tree60Last_T).
-//!   - The preloaded temporary Worksheet (`temp_ws_preloaded.rs`, PageVarOpenRow.al:942-998) opens on Rec with 2 to 4 rows
+//!   - The open of the 60-row tree reads on (corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk: Tree60View_T, Tree60Last_T).
+//!   - The preloaded temporary Worksheet (`temp_ws_preloaded.rs`, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) opens on Rec with 2 to 4 rows
 //!     (CWs2Rows2_T, CWs2Pin_T, CWs2MPin_T, CWs2NoteNext_T); its first typed value with `Update(false)` on the first row
 //!     drops the edit and reads the view again; on another row that is refused (CWs2SecondRow_T, WsUpdOffFirstRow_T); a row
 //!     that was dirty before, and a second value, keep the earlier behavior (CWs2DirtyThenUpd_T, CWs2MDirtyThenUpd_T,
 //!     CWs2MDirtyThenUpdNext_T, CWs2EditTwice_T, CWs2EditThenWalk_T).
-//!   - A key typed on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, PageVarOpenRow.al:788: PinKeyNext_T,
+//!   - A key typed on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
 //!     NPick2Pin_T); a later call of the test is refused (NPick2After_T).
 //!
 //! Everything else keeps main's outcome: a filter, a descending view, a part, an action, a function source, another property,

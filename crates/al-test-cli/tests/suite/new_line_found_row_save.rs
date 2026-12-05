@@ -471,7 +471,7 @@ fn saverecord_whose_onaftergetcurrrecord_writes_is_refused() {
     }
 }
 
-/// `CurrPage.Update(true)` outside the cell keeps main's save of the found row (Y50UpdateFromNewLine.al:610): on the Worksheet without
+/// `CurrPage.Update(true)` outside the cell keeps main's save of the found row (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue): on the Worksheet without
 /// the first SaveRecord, after Update(false), on a page with another trigger, and with a table OnModify that writes elsewhere.
 #[test]
 fn update_true_outside_the_cell_keeps_mains_save() {
