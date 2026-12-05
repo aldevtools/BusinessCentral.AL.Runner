@@ -4,7 +4,8 @@
 //! writes what it read right after it. Corpus PR 1848 (merged, not in the pin yet) measured ImageHandlerScale.al:555 (Image
 //! Handler Management.ScaleDownFromBlob within its limits: the Blob then holds its bytes twice) on BC 27.5, 28.5 and 29.0. The
 //! corpus probe ImageHandlerSelfCopy.al (al-runner issue 10021) measured the orders: the InStream created before or after the
-//! OutStream, read from first, one or two writes first, and the byte-count form.
+//! OutStream, read from first, one or two writes first, the byte-count form, InStream uses after the CreateOutStream, an InStream
+//! created after a write and a JSON WriteTo before the copy. A use of the InStream does not move the shared position.
 //!
 //! A typed read of the InStream keeps its own position: corpus:"Probe Streams Contracts"/InStream_CreatedBeforeAWrite_SeesTheWrite
 //! reads from 0 after a write moved the shared position to 5. So the shared position is read only here.
@@ -21,7 +22,10 @@ use crate::stream::{BlobRef, InState};
 /// with the InStream created before it, at its start or 2 characters on (InAtStart_ThenOut_Copy, InRead_ThenOut_Copy, also with
 /// an ImageHandler constructor between: InAtStart_ThenOut_SizeBetween_Copy, InAtStart_SizeBefore_Out_Copy and their InRead_
 /// forms), created after it (OutFirst_ThenIn_Copy), after one or two writes (OutWritten_ThenCopy, OutWrittenTwice_ThenCopy), and
-/// the byte-count form from 0, after a read and after a write (CopyCount3, InRead_CopyCount3, OutWritten_ThenCopyCount3).
+/// the byte-count form from 0, after a read and after a write (CopyCount3, InRead_CopyCount3, OutWritten_ThenCopyCount3); after
+/// a read, an EOS or a copy elsewhere of the InStream following the CreateOutStream (OutCreated_InRead_ThenCopy,
+/// OutCreated_InEos_ThenCopy, OutCreated_InCopiedElsewhere_ThenCopy), the InStream created after a write
+/// (OutWritten_ThenInCreated_Copy) and position 0 again after a JSON WriteTo (OutJsonWriteTo_ThenCopy).
 /// The Blob holds bytes, all of them loaded and none of them a mark: an empty Blob copies nothing either way.
 pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<usize> {
     let src_blob = src.live_blob()?;

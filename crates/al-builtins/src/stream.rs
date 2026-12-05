@@ -139,8 +139,8 @@ pub struct BlobBuf {
     pub content_edits: u32,
     /// The [`BlobBuf::content_edits`] up to which the streams of this Blob share one position and it is
     /// [`BlobBuf::write_pos`] (`stream_self_copy`): set by `CreateOutStream`, carried on by each stream write. Any other change
-    /// of the bytes leaves it behind; an InStream use, an InStream created after a write and a write that puts the position
-    /// back clear it (what they do to the shared position is not measured).
+    /// of the bytes leaves it behind. A JSON WriteTo keeps it (the position goes back to 0); a self copy, an XML WriteTo and the
+    /// buffer's copies clear it (what follows them is not measured).
     pub shared_pos_edits: Option<u32>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
@@ -554,12 +554,15 @@ pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
     buf.shared_pos_edits = None;
 }
 
-/// Puts the write position back to 0 after a write that does not move the stream. What that does to the position the Blob's
-/// streams share is not measured (`stream_self_copy`).
-fn rewind(b: &BlobRef) {
+/// Puts the write position back to 0 after a write that does not move the stream. The position the Blob's streams share
+/// goes back with it after a JSON WriteTo (`shared_follows`; `stream_self_copy`, OutJsonWriteTo_ThenCopy); after any other
+/// rewinding write it is not measured.
+fn rewind(b: &BlobRef, shared_follows: bool) {
     let mut buf = b.borrow_mut();
     buf.write_pos = 0;
-    buf.shared_pos_edits = None;
+    if !shared_follows {
+        buf.shared_pos_edits = None;
+    }
 }
 
 /// Every write into a buffer, AL's or .NET's, after a served .NET rewrite ([`BlobBuf::dotnet_rewritten`]): what the buffer then
@@ -1240,10 +1243,6 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     {
         let mut buf = b.borrow_mut();
         buf.line_breaks.in_creates += 1;
-        // Measured on a position of 0 only (`stream_self_copy`, OutFirst_ThenIn_Copy).
-        if buf.write_pos > 0 {
-            buf.shared_pos_edits = None;
-        }
     }
     set_stream(&a[0], LibraryValue::InStream(InState::of_blob_field(b, enc)))?;
     Ok(Value::Null)
@@ -1629,18 +1628,9 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok)?;
-            let r = f(s);
-            note_in_use(s);
-            r
+            f(s)
         }
         _ => unsupported("use of an InStream that was never created"),
-    }
-}
-
-/// After a use of an InStream: what it did to the position the streams of its Blob share is not measured (`stream_self_copy`).
-pub(crate) fn note_in_use(s: &InState) {
-    if let Some(b) = s.live_blob() {
-        b.borrow_mut().shared_pos_edits = None;
     }
 }
 
@@ -1680,7 +1670,6 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     let count_use = |live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>, uses: &mut u32| {
         if let Some(buf) = live {
             buf.line_breaks.in_uses += 1;
-            buf.shared_pos_edits = None;
         }
         *uses += 1;
     };
@@ -2301,7 +2290,7 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
         );
     }
     write_bytes(&b, text.as_bytes());
-    rewind(&b);
+    rewind(&b, true);
     Ok(())
 }
 
@@ -2344,7 +2333,7 @@ pub fn write_raw_bytes_rewinding(stream: &mut Value, bytes: &[u8]) -> Result<(),
         );
     }
     write_bytes(&b, bytes);
-    rewind(&b);
+    rewind(&b, false);
     Ok(())
 }
 
@@ -2808,9 +2797,11 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
         let rest = s.drain();
         Ok(match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
+            // What a second copy reads is not measured: the copy ends the served run.
             Some(p) => {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = buf.bytes.len();
+                buf.shared_pos_edits = None;
                 buf.bytes[p..].to_vec()
             }
             None => rest,
@@ -2829,6 +2820,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let Value::Integer(n) = a[2] else {
         return unsupported("CopyStream with a byte count that is not an Integer (not pinned)");
     };
+    let given = n;
     let Ok(n) = usize::try_from(n) else {
         return unsupported("CopyStream with a negative byte count (not pinned)");
     };
@@ -2848,6 +2840,18 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             }
             return Ok(None);
         }
+        if shared == Some(0) && n > left {
+            // From position 0 the copy writes what the Blob holds after it, then errors (`stream_self_copy`,
+            // CopyCount40_MoreThanHeld: 40 of 33 bytes, the Blob then holds 66).
+            let held = {
+                let mut buf = out.borrow_mut();
+                buf.write_pos = buf.bytes.len();
+                buf.shared_pos_edits = None;
+                buf.bytes.clone()
+            };
+            write_bytes(&out, &held);
+            return Err(invalid_stream_length(given, held.len()));
+        }
         if s.is_empty() || n > left {
             return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
         }
@@ -2855,6 +2859,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             Some(p) => {
                 let mut buf = out.borrow_mut();
                 buf.write_pos = p + n;
+                buf.shared_pos_edits = None;
                 buf.bytes[p..p + n].to_vec()
             }
             None => s.rest()[..n].to_vec(),

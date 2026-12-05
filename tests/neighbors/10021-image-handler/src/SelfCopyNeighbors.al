@@ -143,7 +143,7 @@ codeunit 72991 "NB10021 Self Copy"
         Report(Target);
     end;
 
-    // Neighbor, main's result: the InStream read from after the CreateOutStream.
+    // Measured (ImageHandlerSelfCopy.al OutCreated_InRead_ThenCopy): a read of the InStream does not move the shared position.
     [Test]
     procedure InReadAfterOut_Copy()
     var
@@ -157,7 +157,7 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateOutStream(OutStr);
         InStr.ReadText(Part, 2);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, 'abcdefabcdef');
     end;
 
     // Measured (ImageHandlerSelfCopy.al InAtStart_ThenOut_SizeBetween_Copy): an ImageHandler constructor between the
@@ -231,7 +231,7 @@ codeunit 72991 "NB10021 Self Copy"
         Check(Holder, 'abcabc');
     end;
 
-    // Neighbor, main's result: the InStream created after a write to the new OutStream (measured only on position 0).
+    // Measured (ImageHandlerSelfCopy.al OutWritten_ThenInCreated_Copy): the InStream created after a write to the new OutStream.
     [Test]
     procedure InCreatedAfterWrite_Copy()
     var
@@ -244,10 +244,10 @@ codeunit 72991 "NB10021 Self Copy"
         OutStr.WriteText('X');
         Holder.Data.CreateInStream(InStr);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, 'Xbcdefbcdef');
     end;
 
-    // Neighbor, main's result: a JSON WriteTo, a write that puts the stream back at its start, before the copy.
+    // Measured (ImageHandlerSelfCopy.al OutJsonWriteTo_ThenCopy): a JSON WriteTo puts the shared position back at the start.
     [Test]
     procedure JsonWriteTo_ThenCopy()
     var
@@ -261,10 +261,10 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateOutStream(OutStr);
         Json.WriteTo(OutStr);
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, '{}cdef{}cdef');
     end;
 
-    // Neighbor, main's result: an EOS check of the InStream after the CreateOutStream, a use that does not read.
+    // Measured (ImageHandlerSelfCopy.al OutCreated_InEos_ThenCopy): an EOS check of the InStream after the CreateOutStream.
     [Test]
     procedure InEosAfterOut_Copy()
     var
@@ -278,7 +278,7 @@ codeunit 72991 "NB10021 Self Copy"
         if InStr.EOS() then
             Error('at the end');
         CopyStream(OutStr, InStr);
-        Report(Holder);
+        Check(Holder, 'abcdefabcdef');
     end;
 
     // Neighbor, main's result: a second copy into the same Blob.
@@ -293,6 +293,80 @@ codeunit 72991 "NB10021 Self Copy"
         Holder.Data.CreateInStream(InStr);
         Holder.Data.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
+        CopyStream(OutStr, InStr);
+        Report(Holder);
+    end;
+
+    // Measured (ImageHandlerSelfCopy.al OutCreated_InCopiedElsewhere_ThenCopy): a copy of the InStream into another Blob first.
+    [Test]
+    procedure InCopiedElsewhere_ThenCopy()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        Other: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        OtherOut: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        Other.Data.CreateOutStream(OtherOut);
+        CopyStream(OtherOut, InStr);
+        if Other.Data.Length() <> 6 then
+            Error('other length %1', Other.Data.Length());
+        CopyStream(OutStr, InStr);
+        Check(Holder, 'abcdefabcdef');
+    end;
+
+    // Measured (ImageHandlerSelfCopy.al CopyCount40_MoreThanHeld): a count past what the Blob holds, from position 0, writes the
+    // bytes after them, then errors.
+    [Test]
+    procedure CopyCountPastEnd_Error()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        asserterror CopyStream(OutStr, InStr, 10);
+        if GetLastErrorText() <> 'An invalid length 10 was specified in stream function. 6 was expected.' then
+            Error('error: %1', GetLastErrorText());
+        Check(Holder, 'abcdefabcdef');
+    end;
+
+    // Neighbor, main's result: a count past what the Blob holds after a write (position 1).
+    [Test]
+    procedure OutWritten_CopyCountPastEnd()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdef');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('X');
+        asserterror CopyStream(OutStr, InStr, 10);
+        Error('error: %1', GetLastErrorText());
+    end;
+
+    // Neighbor, main's result: an XML WriteTo, another write that puts the stream back at its start, before the copy.
+    [Test]
+    procedure XmlWriteTo_ThenCopy()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        Doc: XmlDocument;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Fill(Holder, 'abcdefghijklmnop');
+        Holder.Data.CreateInStream(InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlElement.Create('a'));
+        Doc.WriteTo(OutStr);
         CopyStream(OutStr, InStr);
         Report(Holder);
     end;
