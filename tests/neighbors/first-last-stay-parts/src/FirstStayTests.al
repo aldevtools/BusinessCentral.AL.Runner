@@ -80,6 +80,19 @@ codeunit 62553 "NB FS Tests"
             Error('the part left its row: %1', Host.Lines.ChildNo.Value);
     end;
 
+    [Test]
+    procedure Card_ChangedNameFirst()
+    var
+        Host: TestPage "NB FS Code Card";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
     // Refused: the stays the probe does not measure.
 
     [Test]
@@ -155,6 +168,121 @@ codeunit 62553 "NB FS Tests"
         Log.Take();
         Host.First();
         NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure Card_ChangedLinkFirst()
+    var
+        Host: TestPage "NB FS Code Card";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.ParentCode.SetValue('C11');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure NewRow_FirstStays()
+    var
+        Parent: Record "NB FS Parent";
+        Host: TestPage "NB FS List Type Part Host";
+    begin
+        // A new line whose blank key equals that of the first stored row.
+        Data.Seed();
+        Parent.Init();
+        Parent."Entry No." := 0;
+        Parent.Insert();
+        Host.OpenEdit();
+        Host.New();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure PartListType_FirstStays()
+    var
+        Host: TestPage "NB FS List Type Part Host";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure PartChangedValue_FirstStays()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.ChildCode.SetValue('X');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure PartNewLine_FirstStays()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure Provider_FirstStays()
+    var
+        Host: TestPage "NB FS Provider List";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickSecondParent')]
+    procedure HostFollowedPart_FirstStays()
+    var
+        Host: TestPage "NB FS Follow List";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.PickedNo.Lookup();
+        Host.Other.Next();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure PartWaitsRefresh_FirstStays()
+    var
+        Host: TestPage "NB FS Ping Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure PickSecondParent(var Lookup: TestPage "NB FS Parent Lookup")
+    begin
+        Lookup.GoToKey(2);
+        Lookup.OK().Invoke();
     end;
 }
 

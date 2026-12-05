@@ -11,16 +11,31 @@ use al_builtins::page_op::PageMethod;
 /// The host's row before a First, Last, GoToKey or GoToRecord, to tell a move from a stay, and what a stay is measured on.
 pub(super) struct RowBefore {
     pub(super) key: Vec<Value>,
-    dirty: bool,
+    change: RowChange,
     on_new: bool,
     /// The host values the parts' links read (`link_values`).
     links: Vec<Value>,
 }
 
+/// What the client changed on the host's row before the call.
+#[derive(PartialEq)]
+enum RowChange {
+    Unchanged,
+    /// A First on a Card host whose change leaves the key and every value a part's link reads as stored.
+    CardOutsideKeyAndLinks,
+    /// Any other change.
+    Other,
+}
+
+/// The page stands on a row that is not stored yet, or on the new line.
+fn on_new_row(s: &PageState) -> bool {
+    s.draft || s.cursor == Cursor::NewLine
+}
+
 impl Session {
     /// The row top-level `st` stands on before `name`, when `name` is First, Last, GoToKey or GoToRecord on an open page with
     /// a source table and parts.
-    pub(super) fn host_row_before(&self, st: &St, name: PageMethod) -> Result<Option<RowBefore>, Signal> {
+    pub(super) fn host_row_before(&mut self, st: &St, name: PageMethod) -> Result<Option<RowBefore>, Signal> {
         let candidate = matches!(
             name,
             PageMethod::First | PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord
@@ -33,14 +48,48 @@ impl Session {
         let key = self.row_key(&self.page_rec(st))?;
         let (dirty, on_new) = {
             let s = st.borrow();
-            (s.dirty, s.draft || s.cursor == Cursor::NewLine)
+            (s.dirty, on_new_row(&s))
+        };
+        let change = if !dirty {
+            RowChange::Unchanged
+        } else if name == PageMethod::First
+            && !on_new
+            && self.host_is_card(st)
+            && self.change_outside_key_and_links(st, &key)?
+        {
+            RowChange::CardOutsideKeyAndLinks
+        } else {
+            RowChange::Other
         };
         Ok(Some(RowBefore {
             key,
-            dirty,
+            change,
             on_new,
             links: self.link_values(st),
         }))
+    }
+
+    /// No PageType is a Card.
+    fn host_is_card(&self, st: &St) -> bool {
+        matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type_lower(),
+            "" | "card"
+        )
+    }
+
+    /// The changed row of `st` keeps the key `key` of the row as read (xRec), and the stored row with that key holds the values
+    /// the parts' links read: the change reached neither.
+    fn change_outside_key_and_links(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let read = Rc::new(RefCell::new(rec.borrow().clone()));
+        read.borrow_mut().fields = self.page_xrec_fields(st).into();
+        if !Self::same_key(&self.row_key(&read)?, key) {
+            return Ok(false);
+        }
+        let Some(stored) = self.stored_row(&rec)? else {
+            return Ok(false);
+        };
+        Ok(Self::same_key(&self.link_values_of(st, &stored), &self.link_values(st)))
     }
 
     /// A First or Last of top-level `st` stayed on the row it stood on (`before`); `waiting` are the parts whose refresh
@@ -50,13 +99,18 @@ impl Session {
     /// sourced CardPart a page extension adds; and each part keeps its row (testpage/parts/FirstStayParts.al:93-283
     /// FSP_*_OpenViewFirst, FSP_*_OpenEditFirst `first log`; :633 FSP_List_PartNextFirst, :666 FSP_Card_PartNextFirst
     /// `first linked` 12, `first free` 2; :811 FSP_ListInfo_First; :831 FSP_CardLinked_First; :853 FSP_ListWide_FirstStays,
-    /// :899 FSP_CardWide_FirstStays; :1012, :1038 FSP_*_EmptyFirst). Last that stays: on a List or Worksheet host (:305
-    /// FSP_List_LastStays `last2 log`, :699 FSP_List_SingleRow, :944 FSP_ListWide_LastStays, :1064 FSP_Wks_LastStays,
-    /// :1163 FSP_Wks_SingleRow); on the Card, Document and ListPlus host a second Last answers No (:340 FSP_Card_LastStays,
+    /// :899 FSP_CardWide_FirstStays; :1012, :1038 FSP_*_EmptyFirst). What the host did before does not matter: a GoToKey, a
+    /// filter, an action or a Next and Previous that came back (:375 FSP_List_GoToKeyFirst, :412 FSP_Card_GoToKeyFirst, :449
+    /// FSP_List_FilterFirst, :490 FSP_Card_FilterFirst, :531 FSP_List_ActionFirst, :553 FSP_Card_ActionFirst, :575
+    /// FSP_List_NextPrevFirst, :604 FSP_Card_NextPrevFirst, :977 FSP_CardWide_NextFirst `first log`). Last that stays: on a
+    /// List or Worksheet host (:305 FSP_List_LastStays `last2 log`, :699 FSP_List_SingleRow, :944 FSP_ListWide_LastStays,
+    /// :1064 FSP_Wks_LastStays, :1163 FSP_Wks_SingleRow; on the Worksheet the host's pass through its new line is not built,
+    /// on a move either); on the Card, Document and ListPlus host a second Last answers No (:340 FSP_Card_LastStays,
     /// :1097 FSP_Doc_LastStays, :1130 FSP_ListPlus_LastStays `last2 ok`) while after First it answers Yes (:727
     /// FSP_Card_SingleRow), so it refuses.
-    /// A First after a SetValue on the host: the Card host saves the row (:755 FSP_Card_DirtyFirst `stored code` NEW), the List
-    /// host does not (:783 FSP_List_DirtyFirst `stored code` P1), which is not built, so it refuses.
+    /// A First after a SetValue on the host: the Card host saves the row (:755 FSP_Card_DirtyFirst `stored code` NEW, a field
+    /// outside the key that no link reads, so a change of the key or of a value a link reads refuses), the List host does not
+    /// (:783 FSP_List_DirtyFirst `stored code` P1), which is not built, so it refuses.
     pub(super) fn first_last_stayed(
         &mut self,
         st: &St,
@@ -82,11 +136,11 @@ impl Session {
         before: &RowBefore,
         waiting: &[(usize, St)],
     ) -> Option<&'static str> {
-        // No PageType is a Card.
         let host_type = self.engine.object_facts[st.borrow().object as usize].page_type_lower();
-        let card = matches!(host_type, "" | "card");
         let measured_host = match name {
-            PageMethod::First => card || matches!(host_type, "list" | "document" | "listplus" | "worksheet"),
+            PageMethod::First => {
+                self.host_is_card(st) || matches!(host_type, "list" | "document" | "listplus" | "worksheet")
+            }
             _ => matches!(host_type, "list" | "worksheet"),
         };
         if !measured_host {
@@ -95,7 +149,7 @@ impl Session {
         if before.on_new {
             return Some("from a new row");
         }
-        if before.dirty && !card {
+        if before.change == RowChange::Other {
             return Some("after a change of the row");
         }
         if !waiting.is_empty() || !self.parts_waiting_refresh(st).is_empty() {
@@ -135,7 +189,7 @@ impl Session {
             if !c.open || c.dirty || !c.parts.is_empty() || !c.hidden_parts.is_empty() {
                 return Some("with a part that is closed, changed or holds parts");
             }
-            if (c.draft || c.cursor == Cursor::NewLine) && !c.window.is_empty() {
+            if on_new_row(&c) && !c.window.is_empty() {
                 return Some("with a part on a new line");
             }
             // Moves and reads of a part are measured (FSP_*_PartNextFirst); a write, a filter, an action or its own Update not.
@@ -160,16 +214,20 @@ impl Session {
 
     /// The host values the `field(...)` entries of the parts' links read, in control order (provider links read no host value).
     fn link_values(&self, st: &St) -> Vec<Value> {
+        let fields = self.page_rec(st).borrow().fields.to_vec();
+        self.link_values_of(st, &fields)
+    }
+
+    /// `link_values` read from the host row `fields`.
+    fn link_values_of(&self, st: &St, fields: &[Value]) -> Vec<Value> {
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let rec = self.page_rec(st);
-        let r = rec.borrow();
         page.controls
             .iter()
             .filter_map(|c| c.part_link.as_ref())
             .filter(|l| l.provider.is_none())
             .flat_map(|l| l.entries.iter().filter_map(|e| e.host_field()))
-            .filter_map(|hf| r.fields.get(hf).cloned())
+            .filter_map(|hf| fields.get(hf).cloned())
             .collect()
     }
 }

@@ -24,6 +24,7 @@ table 62541 "NB FS Child"
         field(1; "Entry No."; Integer) { }
         field(2; "Parent Entry No."; Integer) { }
         field(3; "Code"; Code[20]) { }
+        field(4; Name; Text[50]) { }
     }
 
     keys
@@ -130,6 +131,7 @@ page 62544 "NB FS Lines"
             repeater(Rows)
             {
                 field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ChildCode; Rec."Code") { ApplicationArea = All; }
             }
         }
     }
@@ -382,5 +384,306 @@ page 62552 "NB FS Plain List"
     trigger OnAfterGetCurrRecord()
     begin
         Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+table 62556 "NB FS Setting"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Primary Key"; Code[10]) { }
+        field(2; "Parent No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Primary Key") { Clustered = true; }
+    }
+}
+
+page 62557 "NB FS Parent Lookup"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 62558 "NB FS Other Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Parent";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(OtherNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('O.AGR' + Format(Rec."Entry No."));
+    end;
+}
+
+// A field whose lookup updates the page, an unlinked ListPart and a linked one: Next on the unlinked part after the lookup makes
+// the host read the row of that part.
+page 62559 "NB FS Follow List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Filters)
+            {
+                field(PickedNo; Setting."Parent No.")
+                {
+                    ApplicationArea = All;
+
+                    trigger OnLookup(var Text: Text): Boolean
+                    var
+                        Parent: Record "NB FS Parent";
+                    begin
+                        if Page.RunModal(Page::"NB FS Parent Lookup", Parent) <> Action::LookupOK then
+                            exit(false);
+                        Text := Format(Parent."Entry No.");
+                        exit(true);
+                    end;
+
+                    trigger OnValidate()
+                    begin
+                        Setting.Modify();
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(HostFn; HostNo()) { ApplicationArea = All; }
+            }
+            part(Other; "NB FS Other Part") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No."), "Code" = field("Code"), Name = field(Name);
+            }
+        }
+    }
+
+    var
+        Setting: Record "NB FS Setting";
+        Log: Codeunit "NB FS Log";
+
+    local procedure HostNo(): Integer
+    begin
+        Log.Add('H.FN' + Format(Rec."Entry No."));
+        exit(Rec."Entry No.");
+    end;
+
+    trigger OnOpenPage()
+    begin
+        if not Setting.Get() then
+            Setting.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62560 "NB FS List Type Part Host"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Plain; "NB FS List Type Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 62565 "NB FS List Type Part"
+{
+    PageType = List;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('L.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62561 "NB FS Provider List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(LineDetail; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                Provider = Lines;
+                SubPageLink = "Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+page 62562 "NB FS Code Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62563 "NB FS Ping Info"
+{
+    PageType = CardPart;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; Shown) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Shown: Text;
+
+    procedure Ping()
+    begin
+        CurrPage.Update(false);
+    end;
+}
+
+// The host's OnAfterGetCurrRecord updates its hidden part, so that part waits for its refresh after each read of the host.
+page 62564 "NB FS Ping Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Info; "NB FS Info") { ApplicationArea = All; }
+            part(Ping; "NB FS Ping Info")
+            {
+                ApplicationArea = All;
+                Visible = ShowPing;
+            }
+        }
+    }
+
+    var
+        ShowPing: Boolean;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Ping.Page.Ping();
     end;
 }
