@@ -168,12 +168,7 @@ impl Session {
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
-        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .unwrap_or(&table);
+        let base = Self::declared_table(&engine, &table);
         // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
         // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
         // ListNewLineExtraCodeCodedSortedView.al :976):
@@ -193,7 +188,7 @@ impl Session {
         // it (review of al-runner PR 9617), each in the value form the cells give it; the neighbor
         // NewLine_SortedViewControlPropertiesLandingWithOnlyAToolTip (BC 29.1, 3 runs of 3) runs so. A view on two
         // fields keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
-        let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
+        let wide_sorting = |p: &(String, String)| Self::sorts_on_one_field(p, base);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
         let page_set: Vec<String> = {
             let mut set: Vec<String> = properties
@@ -1336,23 +1331,34 @@ impl Session {
         }
     }
 
+    /// Whether page property `p` is a SourceTableView `coded_sorting_view` takes that sorts on one field of `base`, the
+    /// table as declared (`declared_table`): the sorted view of the `PropertyKinds::Wide` cells and of the literal page
+    /// (`literal_relation_page`).
+    fn sorts_on_one_field(p: &(String, String), base: &al_data::TableDef) -> bool {
+        Self::coded_sorting_view_fields(p, base) == Some(1)
+    }
+
+    /// `table` as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+    fn declared_table<'a>(engine: &'a crate::Engine, table: &'a al_data::TableDef) -> &'a al_data::TableDef {
+        engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .map_or(table, |t| &**t)
+    }
+
     /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair: a SourceTableView that
-    /// sorts on one field (`coded_sorting_view_fields`), a control with a TableRelation and a control with the literals
+    /// sorts on one field (`sorts_on_one_field`), a control with a TableRelation and a control with the literals
     /// (`carries_literal`). `coded_extra_shape_as` takes it as `literal_page` under `PropertyKinds::Wide`; on such a page
     /// alone the related field may be a Code field (`coded_landing_related_field`, `later_relation_exact`), and a page
     /// `coded_extra_shape_as` did not take never reaches the other callers.
     fn literal_relation_page(engine: &crate::Engine, st: &St, table: &al_data::TableDef) -> bool {
-        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .map_or(table, |t| &**t);
+        let base = Self::declared_table(engine, table);
         let page = page_of(engine, st);
         engine.program.objects[st.borrow().object as usize]
             .properties
             .iter()
-            .any(|p| Self::coded_sorting_view_fields(p, base) == Some(1))
+            .any(|p| Self::sorts_on_one_field(p, base))
             && page.controls.iter().any(|c| c.prop("tablerelation").is_some())
             && page.controls.iter().any(Self::carries_literal)
     }

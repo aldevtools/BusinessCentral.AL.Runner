@@ -668,8 +668,9 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 }
 
 /// Whether property value `v` of a control of object `object` is `exit` of a Boolean variable of the page
-/// (`page_variable_of`) that OnOpenPage sets to true, as the Value control's `Editable = ValueEditable` (1901 :1095 and
-/// :1170, 1923 :13264). The variable set false there is the neighbor
+/// (`page_variable_of`) whose last assignment at the top level of OnOpenPage assigns true, as the Value control's
+/// `Editable = ValueEditable` (1901 :1095 and :1170, 1923 :13264). Assignments inside other statements or other routines
+/// are not looked at. The variable set false there is the neighbor
 /// NewLine_SortedLiteralRelationValueEditableBooleanSetFalse_KeepsMainsWay.
 fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
@@ -684,10 +685,12 @@ fn boolean_variable(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> b
             .filter(|(n, _)| n == "onopenpage")
             .filter_map(|&(_, r)| o.routines.get(r))
             .any(|r| {
-                r.body.stmts().iter().any(|s| {
-                    matches!(s, ir::Stmt::Assign(ir::Place::Global(x), e)
-                        if *x == g && matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
-                })
+                r.body.stmts().iter().rev().find_map(|s| match s {
+                    ir::Stmt::Assign(ir::Place::Global(x), e) if *x == g => {
+                        Some(matches!(unconverted(e), ir::Expr::Const(ir::Const::Boolean(true))))
+                    }
+                    _ => None,
+                }) == Some(true)
             })
     });
     matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Boolean)) && opened_true

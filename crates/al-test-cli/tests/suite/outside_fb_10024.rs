@@ -318,8 +318,8 @@ const KIND_SET_UNITS: [(&str, usize); 12] = [
 /// the later control (LT QT0), a StyleExpr on the Note control (LT QU0), the later control's Editable as an `=` comparison
 /// (LT QV0), the Mark control without ApplicationArea (LT QW0), the Note control without it alone (LT QX0), the Sort No.
 /// control without a Caption alone (LT QY0), a ToolTip on Mark (LT QZ0) and on the later page's Name (LT XA0), StyleExpr
-/// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), the Editable variable set false (LT XE0), Rec.Mark compared with
-/// another constant (LT XF0), Remark a Code[20] (LT XG0) or a Decimal (LT XJ0).
+/// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), Rec.Mark compared with another constant (LT XF0), Remark a
+/// Code[20] (LT XG0) or a Decimal (LT XJ0).
 #[test]
 fn issue_10040_shape_neighbors_keep_main() {
     let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}");
@@ -336,7 +336,6 @@ fn issue_10040_shape_neighbors_keep_main() {
         "LT XA0 Tests",
         "LT XB0 Tests",
         "LT XD0 Tests",
-        "LT XE0 Tests",
         "LT XF0 Tests",
         "LT XG0 Tests",
         "LT XJ0 Tests",
@@ -352,6 +351,16 @@ fn issue_10040_shape_neighbors_keep_main() {
             o[0].1
         );
     }
+}
+
+/// The Value control's Editable a Boolean variable OnOpenPage sets false, on LT NH8 (LT XE0), with BC's answer (BC 29.1, 3
+/// runs of 3: the first cell of LT NH8, the SetValue accepted). Main runs the page and refuses the call on the Value control
+/// whose Editable is false; the head refuses the page before it runs (`boolean_variable`), with main's text for the
+/// landing's refresh (differences.tsv).
+#[test]
+fn issue_10040_editable_variable_set_false_is_refused_at_the_landing() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
+    refused(&source, "LT XE0 Tests", 1, MAIN_REFUSAL);
 }
 
 /// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).

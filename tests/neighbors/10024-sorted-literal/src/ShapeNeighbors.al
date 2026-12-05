@@ -1,9 +1,10 @@
 // Shapes beside the literal pair on the sorted later-relation pages (LT NT9, and LT NH8 with the page properties) that no
-// cell of corpus pull requests 1901, 1909, 1915, 1923 or 1964 to 1968 measures: the head keeps main's way on each, which
-// refuses the page (`sorted_literal_relation_served`), but for the part without ApplicationArea, which main serves and the
-// head serves as main does. Each test is the first cell of LT NT9 or LT NH8
-// (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, corpus pull request 1901) over its fixtures, with the readings
-// BC 29.1 gives, 3 runs of 3.
+// cell of corpus pull requests 1901, 1909, 1915, 1923 or 1964 to 1968 measures. The head refuses each page
+// (`sorted_literal_relation_served`) with main's refusal of the landing's refresh. Main refuses it the same way, with two
+// exceptions: main serves the part without ApplicationArea (LT XC0), and the head serves it as main does; main runs the
+// page with the Editable variable set false (LT XE0) and refuses only the later call on the Value control. Each test is the
+// first cell of LT NT9 or LT NH8 (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, corpus pull request 1901) over its
+// fixtures, with the readings BC 29.1 gives, 3 runs of 3.
 
 // The later-relation page of 1901 (LT NT9), with its relation, with two changes 1964 measures each alone on it: a Caption
 // on the Mark control (:6825) and StyleExpr = Kind on the Name control (:6095). No cell measures two changes on one page
@@ -3529,7 +3530,8 @@ codeunit 87550 "LT XD0 Tests"
 
 // The sorted later-relation page with the page properties of 1901 (LT NH8), with its relation, with the Value control's Editable variable set false in OnOpenPage. The cells measure it set true only
 // (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al:1170, corpus pull request 1901, merged at b1b2cfab, not pinned
-// yet), so the head keeps main's way (`boolean_variable`).
+// yet). Main runs the page and refuses the call on the Value control whose Editable is false; the head refuses the page
+// earlier (`boolean_variable`), with main's refusal of the landing's refresh.
 page 87551 "LT XE0 Lines"
 {
     PageType = List;
