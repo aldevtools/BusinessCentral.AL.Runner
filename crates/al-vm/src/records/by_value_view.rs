@@ -1600,7 +1600,7 @@ impl Session {
     /// of `rec`'s view marks or refuses; `rec` holds no other mark here (`record_op_inner` sent it to `unpinned_buffer_op`).
     /// Another method with a record as its first argument is handed it (`by_value_view_handed`), except TransferFields, which
     /// reads its fields only. Else a read of `rec`'s own view marks the assumption (`by_value_view_read`).
-    pub(crate) fn by_value_view_marks(method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+    pub(crate) fn by_value_view_marks(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         match (method, args.first()) {
             (RecordOp::TransferFields, _) => {}
             (RecordOp::Copy | RecordOp::CopyFilters, Some(Value::Record(src))) if !Rc::ptr_eq(src, rec) => {
@@ -1629,7 +1629,7 @@ impl Session {
                 return Ok(());
             }
             (_, Some(Value::Record(src))) if !Rc::ptr_eq(src, rec) => {
-                Self::by_value_view_handed(src, || format!("Record.{}() from a record", method.name()))?;
+                self.by_value_view_handed(src, || format!("Record.{}() from a record", method.name()))?;
             }
             _ => {}
         }
@@ -1646,8 +1646,8 @@ impl Session {
     /// `page_record_refusal`: Page.Run, RunModal, SetRecord or SetTableView), the view of a report (`reports.rs`
     /// `report_set_view` and `custom_layout_filter_views`, `reports/execute_args.rs`) and of an XmlPort (`xmlports/mod.rs`
     /// `xp_set_view`), FilterPageBuilder.AddRecord and AddRecordRef (`filterpage.rs`) and GetUrl (`geturl.rs`).
-    pub(crate) fn by_value_view_handed(rec: &Rec, to: impl FnOnce() -> String) -> Result<(), Signal> {
-        Self::by_value_view_into_ref(rec);
+    pub(crate) fn by_value_view_handed(&self, rec: &Rec, to: impl FnOnce() -> String) -> Result<(), Signal> {
+        self.by_value_view_into_ref(rec);
         match rec.borrow().unpinned_buffer {
             Some(why) if by_value_mark(why) => unsupported(format!("{}: {why}", to())),
             _ => Ok(()),
@@ -1658,8 +1658,10 @@ impl Session {
     /// takes the record's buffer (from a Record: recordref-fieldref/AsGetTableIsDirty.al:19-32; from a Variant:
     /// recordref-fieldref/recordref/TestRecordRefVariantGetTable.al:78-96), and a copy marked [`BY_VALUE_VIEW`] or [`BY_VALUE_EVENT_READS`] hands
     /// it its mark: the RecordRef answers what reads no view ([`Session::by_value_ref_runs`]) and refuses the rest, as the
-    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view).
-    pub(crate) fn by_value_view_into_ref(rec: &Rec) {
+    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view). An xRec
+    /// of a running call takes Rec's view first (`write_call_xrec.rs` `Session::pull_xrec_view`).
+    pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
+        self.pull_xrec_view(rec);
         if let Some(a) = rec.borrow().view_assumption {
             assumptions::assume(a);
         }
