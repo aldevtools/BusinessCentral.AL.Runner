@@ -1,7 +1,7 @@
 //! StrSubstNo, Message and Error `%n` of a Decimal table field that declares its format (DecimalPlaces, AutoFormatType or
 //! AutoFormatExpression) substitute `Format(Rec.Field)` (al-runner issue 5791; corpus misc/lt-outside-format-json-list/
-//! RwDecimalFieldPlaces.al:83 RW_StrSubstNo_DecimalField_TempRecord, :293 RW_MessageError_DecimalField). The places are lost
-//! through any other carrier of the value (:242 RW_StrSubstNo_DecimalField_Carriers, `(Rec.F)` gives `70`). Field shapes the
+//! corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord RW_StrSubstNo_DecimalField_TempRecord, corpus:"LT RW Decimal Field Places"/RW_MessageError_DecimalField RW_MessageError_DecimalField). The places are lost
+//! through any other carrier of the value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_Carriers RW_StrSubstNo_DecimalField_Carriers, `(Rec.F)` gives `70`). Field shapes the
 //! corpus does not measure stay refused when they run.
 
 use al_builtins::native::Signal;
@@ -184,7 +184,7 @@ fn field_shapes_the_corpus_does_not_measure_are_refused() {
 }
 
 // A unit amount with a blank AutoFormatExpression takes 2:5 places, DecimalPlaces beside it or not (format-evaluate/format-matrix/
-// FMFields.al StrSubstNo_Format_DecimalField_DecAf2Expr, corpus PR 1256; al-runner issue 7404).
+// corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf2Expr, corpus PR 1256; al-runner issue 7404).
 #[test]
 fn a_unit_amount_with_a_blank_expression_wins_over_decimal_places() {
     assert_eq!(text(run_in(SRC, "C", "SubstDp33Amt2")), "70.00");

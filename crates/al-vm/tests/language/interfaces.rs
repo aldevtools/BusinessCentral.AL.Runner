@@ -32,7 +32,7 @@ codeunit 60012 ALTSquare implements IALTCompute
 }
 "#;
 
-/// corpus types/TestEnumDefaultImplGreeter.Interface.al, ...Impls.Codeunit.al, ...Kind.Enum.al
+/// corpus:interface:"EDI Greeter", ...Impls.Codeunit.al, ...Kind.Enum.al
 const EDI: &str = r#"
 interface "EDI Greeter"
 {
@@ -149,7 +149,7 @@ fn run_with(fixtures: &str, body: &str, routine: &str, enums: &[(&str, i32)]) ->
     s.call(oi, ri, inst, args).map(|(v, _)| v)
 }
 
-// corpus codeunits/TestCodeunitInterface.al:14-26 (Interface_Assign_DoubleImpl_ComputesDouble)
+// corpus:"Test Codeunit Interface"/Interface_Assign_DoubleImpl_ComputesDouble (Interface_Assign_DoubleImpl_ComputesDouble)
 #[test]
 fn a_codeunit_variable_assigns_to_an_interface_and_dispatches() {
     let r = run(
@@ -160,7 +160,7 @@ fn a_codeunit_variable_assigns_to_an_interface_and_dispatches() {
     assert_eq!(int(r), 20);
 }
 
-// corpus codeunits/TestCodeunitInterface.al:40-60 (Interface_Reassign_ChangesImpl)
+// corpus:"Test Codeunit Interface"/Interface_Reassign_ChangesImpl, corpus:"Test Codeunit Interface"/Interface_Double_EdgeCase_Zero (Interface_Reassign_ChangesImpl)
 #[test]
 fn reassigning_an_interface_switches_the_implementation() {
     let r = run(
@@ -171,7 +171,7 @@ fn reassigning_an_interface_switches_the_implementation() {
     assert_eq!(int(r), 8 * 100 + 16);
 }
 
-// corpus codeunits/TestCodeunitInterface.al:85-96 (negative input)
+// corpus:"Test Codeunit Interface"/Interface_Double_NegativeInput (negative input)
 #[test]
 fn dispatch_passes_arguments_through() {
     let r = run(
@@ -182,7 +182,7 @@ fn dispatch_passes_arguments_through() {
     assert_eq!(int(r), -6);
 }
 
-// corpus types/TestEnumDefaultImplTests.Codeunit.al:30-42
+// corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithoutOwnImplementation_UsesDefaultImplementation
 #[test]
 fn an_enum_value_without_its_own_implementation_uses_the_default() {
     let r = run(
@@ -193,7 +193,7 @@ fn an_enum_value_without_its_own_implementation_uses_the_default() {
     assert_eq!(text(r), "DEFAULT");
 }
 
-// corpus types/TestEnumDefaultImplTests.Codeunit.al:44-56
+// corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithOwnImplementation_PrefersItOverTheDefault
 #[test]
 fn an_enum_value_with_its_own_implementation_prefers_it() {
     let r = run(
@@ -204,7 +204,7 @@ fn an_enum_value_with_its_own_implementation_prefers_it() {
     assert_eq!(text(r), "OWN");
 }
 
-// corpus types/TestEnumDefaultImplTests.Codeunit.al:58-78 (the enum value built with FromInteger)
+// corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithOwnImplementation_PrefersItOverTheDefault, corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation (the enum value built with FromInteger)
 #[test]
 fn an_undeclared_ordinal_uses_the_unknown_value_implementation() {
     let r = run_with(
@@ -216,7 +216,7 @@ fn an_undeclared_ordinal_uses_the_unknown_value_implementation() {
     assert_eq!(text(r), "UNKNOWN");
 }
 
-// corpus types/TestEnumDefaultImplTests.Codeunit.al:80-100
+// corpus:"EDI Default Impl Tests"/EnumInterface_DeclaredOrdinalThroughFromInteger_StillUsesTheDeclaredChain
 #[test]
 fn declared_ordinals_through_from_integer_keep_the_declared_chain() {
     let r = run_with(
@@ -235,7 +235,7 @@ fn declared_ordinals_through_from_integer_keep_the_declared_chain() {
     assert_eq!(text(r), "OWN");
 }
 
-// corpus types/TestEnumExtImplTests.Codeunit.al:33-76
+// corpus:"EEI Enum Ext Impl Tests"
 #[test]
 fn enum_extension_values_carry_their_own_and_the_base_default_implementation() {
     let r = run(
@@ -249,7 +249,7 @@ fn enum_extension_values_carry_their_own_and_the_base_default_implementation() {
     assert_eq!(text(r), "EXTENSION/DEFAULT/BASE");
 }
 
-// corpus types/TestInterfaceCodeunitStateField.al:11-27: the implementation keeps its own
+// corpus:"Test Interface CU StateField"/InterfaceMethod_ReadsInstanceVarRecordField_NoNre: the implementation keeps its own
 // global state across the cast.
 #[test]
 fn the_implementation_keeps_its_instance_state() {
@@ -270,7 +270,7 @@ enum 60370 StateKind implements IState { value(0; V) { Implementation = IState =
     assert_eq!(int(r), 2);
 }
 
-// codeunits/TestInterfaceRuntimeContracts.al:76
+// corpus:"Probe Interface Contracts"/Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized
 // (Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized)
 #[test]
 fn a_call_on_an_unassigned_interface_raises_interface_not_initialized() {
@@ -351,7 +351,7 @@ fn an_extended_interface_converts_to_its_base_and_answers_is_and_as() {
     assert_eq!(text(r), "10YesYes20b");
 }
 
-// codeunits/TestInterfaceIsAsContracts.al:61-102: `is` is false, not an error, for an interface the
+// corpus:"Probe Interface Is As"/Is_ReportsWhetherTheInstanceImplementsTheInterface, corpus:"Probe Interface Is As"/As_ToAnImplementedInterface_Works_ToAnotherOne_Throws, corpus:"Probe Interface Is As"/UnassignedInterface_Is_IsFalse_As_Throws: `is` is false, not an error, for an interface the
 // instance does not implement and for an unassigned variable; `as` to such an interface, or on an
 // unassigned variable, raises "The expression cannot be the target interface." / UnableToCast.
 #[test]
@@ -385,8 +385,8 @@ fn is_is_false_and_as_raises_unable_to_cast_for_a_missing_implementation() {
 }
 
 // An enum value made by FromInteger goes straight into an interface variable. The two halves are
-// pinned apart: FromInteger carries any ordinal (types/TestEnumDefaultImplTests.Codeunit.al:70) and
-// an enum value converts to the interface its enum implements (:75, :96-98); a real project writes
+// pinned apart: FromInteger carries any ordinal (corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation) and
+// an enum value converts to the interface its enum implements (corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation, corpus:"EDI Default Impl Tests"/EnumInterface_DeclaredOrdinalThroughFromInteger_StillUsesTheDeclaredChain); a real project writes
 // `Workflow := Enum::"X".FromInteger(n)`, which was refused as "an unknown type into interface".
 #[test]
 fn an_enum_value_from_frominteger_converts_to_the_interface_directly() {
@@ -407,7 +407,7 @@ fn an_enum_value_from_frominteger_converts_to_the_interface_directly() {
 // al-runner issue 6249: an interface that extends another and declares a method of the same name with other parameters. A
 // call of the base interface's overload through the derived interface resolves to the base overload, as alc compiles it (the
 // reporter's run). That base procedures are callable through the derived interface is pinned by
-// codeunits/TestInterfaceRuntimeContracts.al (Interface_ExtendedInterface_IsAndAs).
+// corpus:"Probe Interface Contracts" (Interface_ExtendedInterface_IsAndAs).
 #[test]
 fn a_base_overload_is_called_through_a_derived_interface_that_declares_the_name_again() {
     let fixtures = "interface IEBase { procedure SetValue(Value: Text; Count: Integer); procedure GetValue(): Text; } \
@@ -434,8 +434,8 @@ fn a_base_overload_is_called_through_a_derived_interface_that_declares_the_name_
 // An interface that no codeunit in the workspace implements still lowers its calls (al-runner
 // issue 6299: alc accepts the code, so the runner must not refuse the procedure). With no
 // implementer the variable can only be unassigned when the call runs, so the call raises
-// "Interface not initialized" (codeunits/TestInterfaceRuntimeContracts.al:76), and an `is` guard
-// on an instance that does not implement it is false (codeunits/TestInterfaceIsAsContracts.al:61-102).
+// "Interface not initialized" (corpus:"Probe Interface Contracts"/Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized), and an `is` guard
+// on an instance that does not implement it is false (corpus:"Probe Interface Is As"/Is_ReportsWhetherTheInstanceImplementsTheInterface, corpus:"Probe Interface Is As"/As_ToAnImplementedInterface_Works_ToAnotherOne_Throws, corpus:"Probe Interface Is As"/UnassignedInterface_Is_IsFalse_As_Throws).
 #[test]
 fn a_call_on_an_interface_without_implementer_lowers_and_runs_behind_an_is_guard() {
     let fixtures = "interface IA { procedure A(): Text; } interface IV extends IA { procedure V(): Boolean; } \
@@ -532,7 +532,7 @@ codeunit 85432 "LT CW Impl68 Internal" implements "LT CW I68"
 
 // A codeunit that does not declare an interface member with a body runs the default body, and a
 // default body calls the implementor's own members; one that declares it runs its own; internal
-// procedures still implement (corpus codeunits/CwDefaultInterfaceMethods.al:114-158,
+// procedures still implement (corpus:"LT CW Default Methods"/CW_Default_InheritAndOverride, corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations, corpus:"LT CW Default Methods"/CW_Default_ThroughEnum,
 // CW_Default_InheritAndOverride and CW_Default_NonPublicImplementations).
 #[test]
 fn a_codeunit_without_a_member_that_has_a_default_body_runs_the_default() {
@@ -565,8 +565,8 @@ fn a_codeunit_without_a_member_that_has_a_default_body_runs_the_default() {
 }
 
 // A local procedure of the member's name next to a default body: calling through the interface is
-// not pinned (codeunits/CwDefaultInterfaceMethods.al:6-9, not asserted), so the call on that
-// instance refuses when it runs; the codeunit's own call runs its local procedure (:150).
+// not pinned (the file header of corpus:"LT CW Default Methods", not asserted), so the call on that
+// instance refuses when it runs; the codeunit's own call runs its local procedure (corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations).
 #[test]
 fn a_local_procedure_of_a_member_with_a_default_body_refuses_the_interface_call() {
     let fixtures = format!(
@@ -595,7 +595,7 @@ fn a_local_procedure_of_a_member_with_a_default_body_refuses_the_interface_call(
 
 // `this.Member(..)` in a default body calls the implementor's member, overloads chosen by arity, as
 // Microsoft's PEPPOL Tax Info Provider (BC 29) does in GetTaxExemptionReason (codeunits/interfaces/
-// R6924dThisInDefaultBody.al:93 R6924d_This_Overload). The pass is clean: no assumption is marked.
+// corpus:"LT R6924d This Default"/R6924d_This_Overload R6924d_This_Overload). The pass is clean: no assumption is marked.
 #[test]
 fn this_in_a_default_body_calls_the_member_of_the_implementing_codeunit() {
     let fixtures = "interface IT { procedure Get(A: Text): Text; \

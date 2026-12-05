@@ -1,5 +1,5 @@
 //! A Byte into a Char maps through a fixed table (code page 437 read as Windows-1252), and a Char into a Byte maps back
-//! (types/text-code-char/ByteCharHigh.al, writer Y57).
+//! (corpus:"LT Byte Char High", writer Y57).
 
 use al_testkit::text;
 
@@ -104,14 +104,14 @@ fn bytes_from_128_map_through_the_table_and_back() {
 
 #[test]
 fn three_bytes_below_128_differ_and_the_euro_goes_back_to_177() {
-    // ByteCharHigh.al:163-180 (ByteChar_Codes_0_127), :236-256 (ByteChar_CharAbove255_ToByte `char8364`).
+    // corpus:"LT Byte Char High"/ByteChar_Codes_0_127, corpus:"LT Byte Char High"/ByteChar_139_Details (ByteChar_Codes_0_127), corpus:"LT Byte Char High"/ByteChar_CharAbove255_ToByte (ByteChar_CharAbove255_ToByte `char8364`).
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Low")), "15:164,20:182,21:167,");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Back")), "177");
 }
 
 #[test]
 fn a_char_of_the_table_is_written_as_its_byte() {
-    // ByteCharHigh.al:213-228 (ByteChar_139_Details `stream_write_char*`, `stream_writetext_char*`).
+    // corpus:"LT Byte Char High"/ByteChar_139_Details, corpus:"LT Byte Char High"/TryCharToByte (ByteChar_139_Details `stream_write_char*`, `stream_writetext_char*`).
     for n in [139, 200, 255] {
         let mut b = al_testkit::Built::from_source(SRC);
         let (o, r) = b.routine_in("C", "Written");

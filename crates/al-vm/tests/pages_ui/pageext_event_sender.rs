@@ -1,6 +1,6 @@
 //! al-runner issue 6924 (waldo, 156 tests): an event a page extension publishes with IncludeSender, whose subscriber asks for
 //! the sender as a `Page` parameter, was handed the extension's Rec and failed with "conversion of Record of table object N to
-//! Page". The sender is the page instance (events/extension-events/PageExtensionSender.al).
+//! Page". The sender is the page instance (corpus:"LT PES Page Extension Sender").
 
 use al_testkit::Built;
 

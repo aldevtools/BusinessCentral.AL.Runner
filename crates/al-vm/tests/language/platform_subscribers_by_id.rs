@@ -159,7 +159,7 @@ fn a_substitute_report_subscriber_written_with_the_codeunit_id_runs_flagged() {
     assert!(take_hits().is_empty());
 }
 
-/// A Date filter text with a word no filter reads, handed to `MakeDateFilter` (events/platform-triggers/PtObserve.al:157).
+/// A Date filter text with a word no filter reads, handed to `MakeDateFilter` (corpus:"LT W Pt Observe"/Filter_Date).
 const DATE_FILTER: &str = r#"
 table 50220 DRow
 {
