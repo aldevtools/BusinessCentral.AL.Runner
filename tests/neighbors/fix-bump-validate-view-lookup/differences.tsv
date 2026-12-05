@@ -1,0 +1,4 @@
+# key	entry
+LLM Neighbor Tests::ProbeHost_SaveWorks	ASSUMED lookup-move-error-drops-refresh (corpus PR 1467)
+LLM Neighbor Tests::ProbeHost_SaveDenied	ASSUMED lookup-move-error-drops-refresh (corpus PR 1467)
+LLM Neighbor Refused Tests::ProbeHost_SaveFails	REFUSED a TestField.Lookup whose save of the typed host row raises an error

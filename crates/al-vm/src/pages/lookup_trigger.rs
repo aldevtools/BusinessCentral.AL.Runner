@@ -32,6 +32,7 @@ impl Session {
                 // leaves a Code field in the case it wrote (`Text := 'FromExt'` reads back FromExt), the page's
                 // own trigger does not (FROMCTL) (pages/lookups/W2Lookups.al:
                 // ModifyBlockOnLookup_ReturnsTrue, BC 27.5 and 29.0).
+                self.save_typed_row_before_lookup_value(st, idx, owner)?;
                 st.borrow_mut().lookup_setting_value = true;
                 let r = self.control_set_value(st, idx, &mut [Value::Text(t.clone())]);
                 st.borrow_mut().lookup_setting_value = false;
@@ -50,6 +51,75 @@ impl Session {
             }
             _ => Ok(Value::Null),
         })
+    }
+
+    /// Before the picked text of a control's own OnLookup reaches the control, BC saves the host row the test typed into: the
+    /// page's OnModifyRecord runs, then the table's OnModify when it answered true, then the control's OnValidate
+    /// (testpage/LookupLeftMoveStops.al:613 Next_SaveWorks `lookup log` `lookup;M R1 typed;T-mod R1 typed;validate R2`; :582
+    /// Next_SaveDenied `lookup;M R1 DENY;validate R2`, the denied row is not saved, then or later; corpus pull request 1467, assumption
+    /// `lookup-move-error-drops-refresh`). Measured on the probe's host only (`typed_row_lookup_host`); every other page keeps
+    /// main's path. A save that raises an error is refused: BC then runs the OnValidate, saves again and raises a validation
+    /// error (:513 Lookup_SaveFails), which is not built.
+    fn save_typed_row_before_lookup_value(&mut self, st: &St, idx: usize, owner: Option<usize>) -> Result<(), Signal> {
+        if !self.typed_row_lookup_host(st, idx, owner) {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LookupMoveErrorDropsRefresh);
+        match self.save_row(st) {
+            Err(Signal::Error(_)) => unsupported(
+                "a TestField.Lookup whose save of the typed host row raises an error (BC validates, saves again and raises a validation error; not built)",
+            ),
+            Err(other) => Err(other),
+            // A row OnModifyRecord denied is not saved again by the next move (:582 `move log` `agcr R2;agcr R2`).
+            Ok(()) => {
+                st.borrow_mut().dirty = false;
+                Ok(())
+            }
+        }
+    }
+
+    /// The probe's host page 75654 of LookupLeftMoveStops.al, each fact by equality: a top-level open List page whose cursor is on
+    /// a stored row the test typed into (not a new line), with OnModifyRecord and OnAfterGetCurrRecord and without
+    /// OnAfterGetRecord, one part that is a ListPart linked by three fields; the control is the page's own, bound to a field of
+    /// a page's global record (a writable expression, `__sourceset`) outside the repeater, with an OnValidate.
+    fn typed_row_lookup_host(&self, st: &St, idx: usize, owner: Option<usize>) -> bool {
+        let part = {
+            let s = st.borrow();
+            let row = s.host.is_none() && s.open && s.dirty && !s.draft && s.cursor == Cursor::Row;
+            match (row, s.parts.as_slice()) {
+                (true, [(i, q)]) => Some((*i, q.clone())),
+                _ => None,
+            }
+        };
+        let Some((part_idx, part)) = part else {
+            return false;
+        };
+        if owner.is_some()
+            || self.in_repeater(st, idx)
+            || !self.declares(st, "onmodifyrecord")
+            || !self.declares(st, "onaftergetcurrrecord")
+            || self.declares(st, "onaftergetrecord")
+            || !part.borrow().parts.is_empty()
+        {
+            return false;
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let control = &page.controls[idx];
+        let list_part = matches!(&engine.object_facts[part.borrow().object as usize].page_type,
+            Some(ir::PageType::Other(o)) if o == "listpart");
+        let three_fields = page.controls[part_idx].part_link.as_ref().is_some_and(|l| {
+            l.view.is_none()
+                && l.provider.is_none()
+                && l.entries.len() == 3
+                && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+        });
+        engine.object_facts[st.borrow().object as usize].page_type == Some(ir::PageType::List)
+            && matches!(control.binding, ir::Binding::Expr(_))
+            && control.trigger("__sourceset").is_some()
+            && control.trigger("onvalidate").is_some()
+            && list_part
+            && three_fields
     }
 
     /// The table field's OnLookup that `TestPage.<control>.Lookup()` starts on the page's record.
