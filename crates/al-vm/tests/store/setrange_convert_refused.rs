@@ -261,6 +261,16 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
+    procedure GuidSetFilterHexNoHyphensPadded(): Text
+    var R: RecordRef; F: FieldRef; T: Text;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(7);
+        T := ' ABCDEFABCDEFABCDEFABCDEFABCDEFAB';
+        F.SetFilter('%1', T);
+        exit(F.GetFilter());
+    end;
+
     procedure FalseIntoCode(): Text
     var R: RecordRef; F: FieldRef; B: Boolean;
     begin
@@ -443,9 +453,16 @@ fn a_typed_text_that_is_no_guid_in_setfilter_raises_the_guid_format_error() {
         }
     }
     // A text of another form than letters or digits (here: hex digits and a hyphen) is not measured, nor are 32 hexadecimal
-    // digits without hyphens (letters only, main's Guid for an assignment).
+    // characters without hyphens with a blank around them. Exactly 32 are a Guid (corpus PR 1985 GuidSetFilterMixedCells.al
+    // Fr_Hex32Letters_Txt, line 2052; assumption setrange-guid-text-setfilter).
     refused("GuidSetFilterMixed");
-    refused("GuidSetFilterHexNoHyphens");
+    refused("GuidSetFilterHexNoHyphensPadded");
+    clear_hits();
+    assert_eq!(
+        filter("GuidSetFilterHexNoHyphens"),
+        "{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB}"
+    );
+    assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
 }
 
 /// The cells that pass on the earlier conversion are measured on a table that is not temporary only.
