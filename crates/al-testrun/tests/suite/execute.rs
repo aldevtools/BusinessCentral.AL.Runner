@@ -153,3 +153,52 @@ fn a_message_in_a_test_run_outside_a_test_method_is_a_refused_step() {
         r[0].assumptions
     );
 }
+
+/// Al-runner issue 10210: a warm compile is reused only by a request with the runs it was made with. Serve compiles a
+/// statement list once with no runs (`settle_wrapper`) and then runs it with the inline app's run; that run compiles
+/// again and its `OnRun` runs. A request with the same runs as the kept compile reuses it.
+#[test]
+fn a_kept_compile_is_reused_only_for_the_runs_it_was_made_with() {
+    use al_testrun::runtime::{FileChange, Warm, WarmUse};
+    let text = "codeunit 50100 Scratch { trigger OnRun() begin Message('hi'); end; }";
+    let opts = RunOptions {
+        execute: true,
+        ..Default::default()
+    };
+    let inline_app = SuiteRun {
+        name: "inline".into(),
+        app: Some(0),
+        runner: None,
+        driver: None,
+    };
+    let mut warm = Warm::new();
+    let mut run = |suites: &[SuiteRun]| {
+        let files = [FileChange {
+            app: 0,
+            path: "a.al",
+            text,
+        }];
+        let build = || {
+            let apps = vec![app("a", &[("a.al", text)])];
+            (apps, vec![al_sema::AppKind::Workspace], Vec::new())
+        };
+        let (rt, used) = (warm.run(
+            "k",
+            &files,
+            build,
+            &Default::default(),
+            None,
+            Default::default(),
+            suites,
+            &opts,
+        ))
+        .unwrap();
+        let ran: Vec<(u32, Vec<String>)> = rt.results().iter().map(|r| (r.codeunit, r.messages.clone())).collect();
+        (used, ran)
+    };
+    assert_eq!(run(&[]), (WarmUse::Compiled, vec![]));
+    assert_eq!(run(&[]), (WarmUse::Reused, vec![]));
+    let ran = vec![(50100, vec!["hi".to_string()])];
+    assert_eq!(run(std::slice::from_ref(&inline_app)), (WarmUse::Compiled, ran.clone()));
+    assert_eq!(run(std::slice::from_ref(&inline_app)), (WarmUse::Reused, ran));
+}
