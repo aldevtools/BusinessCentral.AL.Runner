@@ -1,7 +1,7 @@
 // The order of the page areas on the sorted literal relation pages (review of al-runner PR 10341, Spec axis of the r12
 // delta). Main takes these pages only with the repeater as the first control, then the field controls, then only parts
 // and actions (`sorted_literal_slot_measured` at
-// main d73417e6fe, crates/al-vm/src/pages/code_inserted_coded.rs), so a FactBoxes area before the Content area keeps
+// main d73417e6fe, crates/al-vm/src/pages/code_inserted_coded.rs:1127), so a FactBoxes area before the Content area keeps
 // main's way on every base page, alone or beside any change. Inside a page only the areas of the layout can change order:
 // an actions section before the layout does not compile (AL0926, AL compiler 30.0). Each test is the first cell of its
 // base page of 1901 (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, corpus pull request 1901, merged at b1b2cfab)

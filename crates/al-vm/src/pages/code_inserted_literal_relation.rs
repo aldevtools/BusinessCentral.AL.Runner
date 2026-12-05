@@ -4,7 +4,7 @@
 //! NT8 Lines (:1676, the landing control Name carries the TableRelation), LT NT9 Lines (:2427, the later control Value
 //! carries it), and the same two with the page properties, LT NH7 Lines (:298) and LT NH8 Lines (:1059).
 //! Entry point: `Session::sorted_literal_relation_page_served`, which `coded_extra_shape` asks after main's gate
-//! (`coded_extra_shape_as`, crates/al-vm/src/pages/code_inserted_coded.rs:140 at main d73417e6fe, unchanged): a page either
+//! (`coded_extra_shape_as`, crates/al-vm/src/pages/code_inserted_coded.rs:139 at main d73417e6fe, unchanged): a page either
 //! takes is served, so a page main's gate serves keeps its result, and this module serves only the measured pages beyond
 //! it. Every difference it does not list is refused here, and keeps main's gate's result.
 //!
@@ -34,7 +34,9 @@
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
-use super::code_inserted_coded::{LaterRelation, PartsFit, PropertyKinds, global_type, lit, text_global, unconverted};
+use super::code_inserted_coded::{
+    LaterRelation, PartsFit, PropertyKinds, SORTED_WIDE_PAGE, global_type, lit, text_global, unconverted,
+};
 use super::*;
 
 /// A field id from which on a table field is a system field (SystemId, SystemCreatedAt, ...).
@@ -376,9 +378,42 @@ struct Base {
 }
 
 impl Session {
+    /// Whether host `st` is served by `sorted_literal_relation_page_served` alone, main's gate (`coded_extra_shape_as`)
+    /// not taking it. On such a page alone the related field may be a Code field (`coded_landing_related_field_as`,
+    /// `later_relation_exact_as`; 1965 LT UL0 :22561, 1967 LT WL0 :19308, 1964 LT TJ0 :12488, 1966 LT VJ0 :12927), and
+    /// only the Value control takes the later SetValue (`extra_value_control`): the cells type into Value alone (1901 LT
+    /// NT8 :1676), and typing into Shown with an OnValidate of its own is refused on all four pages, as on main
+    /// (MainParityNeighbors.al LT ZT1 to LT ZW1). The gate and its readers ask this one question, so a page main's gate
+    /// serves reads as on main. An error of either answers false: the gate raised it already, before a reader asks.
+    pub(super) fn literal_relation_walk_only(&self, st: &St) -> bool {
+        let main = |kinds| self.coded_extra_shape_as(st, kinds).unwrap_or(false);
+        self.sorted_literal_relation_page_served(st).unwrap_or(false)
+            && !main(PropertyKinds::Plain)
+            && !main(PropertyKinds::Wide)
+    }
+
+    /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair of 1901 and its
+    /// follow-ups: a SourceTableView that sorts on one field of the table as declared, the page properties of
+    /// `SORTED_WIDE_PAGE` whole or none (LT NT8 :1676, LT NH7 :298), a control with a TableRelation and a control with the
+    /// literals (`carries_literal`). The walk compares the rest.
+    fn literal_relation_page(engine: &crate::Engine, st: &St, table: &Arc<al_data::TableDef>) -> bool {
+        let declared = Self::declared_table(engine, table);
+        let page = page_of(engine, st);
+        let properties = &engine.program.objects[st.borrow().object as usize].properties;
+        let page_set = Self::coded_wide_page_set(properties);
+        properties
+            .iter()
+            .any(|p| Self::coded_sorting_view_fields(p, declared) == Some(1))
+            && (page_set.is_empty() || page_set == SORTED_WIDE_PAGE)
+            && page.controls.iter().any(|c| c.prop("tablerelation").is_some())
+            && page.controls.iter().any(Self::carries_literal)
+    }
+
     /// Whether host `st` is a `literal_relation_page` the cells measure: one of the four base pages of 1901, or one of them
-    /// with changes `measured_together` takes. Asked only when main's gate does not serve the page. The frame is the one
-    /// main's gate gives these pages under `PropertyKinds::Wide`: a list page without an extension or a bound subscriber, a
+    /// with changes `measured_together` takes. Asked only when main's gate does not serve the page. The frame is main's
+    /// gate's for these pages (`PropertyKinds::Wide` for the page properties, and `coded_extra_parts` as `PropertyKinds::Plain`
+    /// with `PartsFit::PageCaption` for the parts: 1901's parts with a Caption allowed on each part's page, which the walk
+    /// then counts as `Change::PartCaption`): a list page without an extension or a bound subscriber, a
     /// table without OnModify and OnRename (`no_save_trigger`), AutoSplitKey = true, page properties of `pinned_property`,
     /// `coded_wide_page_property` and the sort on one field, exactly the triggers OnOpenPage, OnAfterGetRecord and
     /// OnDeleteRecord, no control from another object or with a RunObject, and none of `coded_beside_unmeasured`, a FactBox
@@ -468,8 +503,8 @@ impl Session {
 /// Whether the controls of `page` stand as on 1901's four pages (ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, LT
 /// NT8 Lines :1676-1775): the repeater first, without properties or triggers, then the field controls, then only parts,
 /// actions and an action group (`action_changes` takes the group only as `Change::ActionGroup`). A FactBoxes
-/// area before the Content area is no cell's (AreaOrderNeighbors.al:166 and :426, which main's gate serves). An actions
-/// section before the layout does not compile (AL0926).
+/// area before the Content area is no cell's, and main refuses it too (AreaOrderNeighbors.al:166 and :426). An actions
+/// section before the layout does not compile (AL0926; al-runner issue 10370).
 fn controls_in_base_order(page: &ir::Page) -> bool {
     let rank = |c: &ir::Control| match c.kind {
         ir::ControlKind::Field => Some(1),
@@ -549,7 +584,7 @@ fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
-fn name_is(name: &str, want: &str) -> bool {
+pub(super) fn name_is(name: &str, want: &str) -> bool {
     name.trim().trim_matches('"').eq_ignore_ascii_case(want)
 }
 

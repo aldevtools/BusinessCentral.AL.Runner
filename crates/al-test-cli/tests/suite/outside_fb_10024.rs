@@ -484,7 +484,8 @@ fn issue_10040_action_shapes_answer_as_main() {
 /// Sort No., and the Name control's field named Title. Each answers as main at 2a234052c4: BC's row, flagged, but LT NT9
 /// beside a Caption on Remark with ApplicationArea = Basic on Note (LT YK1) or the extra field (LT ZG1), which main refuses
 /// at the landing's refresh. Typing into Shown with its own OnValidate, after Name, on the SC and the CA layout of each
-/// page (LT ZT1 to LT ZW1) is refused, as main refuses it.
+/// page (LT ZT1 to LT ZW1) is refused at that SetValue, as main refuses the test (BC shows the row with Shown typed and
+/// Value blank, 3 runs of 3; no cell types into Shown).
 const MAIN_PARITY_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/MainParityNeighbors.al");
 
@@ -525,8 +526,9 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
     }
 }
 
-/// The runtime's refusal of a SetValue whose landing or save the probes do not measure.
-const TYPING_REFUSAL: &str = "a SetValue on a List page with code and FactBoxes";
+/// The runtime's refusal of a step after the landing that is no measured later SetValue: on the measured sorted literal
+/// pages only the Value control takes it (`literal_relation_walk_only`).
+const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
 const AREA_ORDER_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al");

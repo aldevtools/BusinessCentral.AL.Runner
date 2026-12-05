@@ -1368,13 +1368,14 @@ LT WL0 Tests::NewLine_SortedLiteralRelationNameCodeWithUnfilteredRelation_ShowsA
 LT WL0 Tests::NewLine_SortedLiteralRelationNameCode_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al:19319)
 # LT ZT1 to LT ZW1 (MainParityNeighbors.al: a SetValue into the Shown control with an OnValidate of its own, after the one
 # into Name, on the SC and CA pages of 1964 and 1966 on each of 1901's four pages): BC 29.1 shows and saves the row with
-# Shown typed and Value blank (3 runs of 3). No cell types into Shown. Main refuses the landing's refresh; the head runs the
-# measured page and refuses the SetValue into Shown, so both refuse the test.
-LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
-LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a SetValue on a List page with code and FactBoxes
+# Shown typed and Value blank (3 runs of 3). No cell types into Shown. Both refuse the test, at different steps: main at the
+# landing's refresh (`CurrPage.Update on a page that shows no row`), the head after serving the landing of the measured page,
+# at the SetValue into Shown, which only the Value control takes on these pages (`literal_relation_walk_only`).
+LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZT1 Tests::NewLine_SortedLiteralLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZU1 Tests::NewLine_SortedLiteralWideLaterTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZV1 Tests::NewLine_SortedLiteralLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateSC_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox
+LT ZW1 Tests::NewLine_SortedLiteralWideLandingTypingIntoShownWithItsOwnOnValidateCA_AnswersAsBC	REFUSED a call on a List page with a CardPart FactBox

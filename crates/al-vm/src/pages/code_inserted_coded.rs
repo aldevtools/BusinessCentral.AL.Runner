@@ -131,7 +131,8 @@ impl Session {
     ///   ApplicationArea and no trigger but OnAction; three part controls (`coded_extra_parts`).
     ///
     /// Beside these, the sorted page with a TableRelation and the literal pair whose differences from its corpus page are all
-    /// measured (`sorted_literal_relation_page_served`). A page either takes keeps its result.
+    /// measured (`sorted_literal_relation_page_served`). A page either one takes is served, so a page main's gate serves
+    /// keeps its result.
     pub(super) fn coded_extra_shape(&self, st: &St) -> Result<bool, Signal> {
         Ok(self.coded_extra_shape_as(st, PropertyKinds::Plain)?
             || self.coded_extra_shape_as(st, PropertyKinds::Wide)?
@@ -924,8 +925,8 @@ impl Session {
         // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
         let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
             Ok(table) if extra => {
+                let code_ok = self.literal_relation_walk_only(st);
                 let engine = self.engine();
-                let code_ok = Self::literal_relation_page(&engine, st, &table);
                 let relations: Vec<LaterRelation> = page_of(&engine, st)
                     .controls
                     .iter()
@@ -1327,9 +1328,9 @@ impl Session {
         // Into a control of `coded_later_related_with_code` BC takes the typed value whatever the related table holds
         // (ListNewLineExtraCodeCodedLaterRelationCode.al :430 no row, :444 the line's row, :460 an inactive row, :475 another
         // line's row, :491 the line's row in another case, :507 a row that starts with the typed value).
+        let code_ok = self.literal_relation_walk_only(&root);
         let with_code = self.table(&self.page_rec(&root)).is_ok_and(|table| {
             let engine = self.engine();
-            let code_ok = Self::literal_relation_page(&engine, &root, &table);
             page_of(&engine, &root)
                 .controls
                 .get(idx)
@@ -1454,7 +1455,7 @@ impl Session {
     /// Whether control `idx` of host `st`, a page of the page-with-code shape with other code, takes the later SetValue
     /// ListNewLineExtraCodeCodedSecondSetValue.al measures: a control the later SetValue may write, other than the control
     /// whose SetValue landed: either the own-OnValidate shape without a TableRelation (`later_value_field`), or the measured
-    /// relation shape (`coded_related_value_field`).
+    /// relation shape (`coded_related_value_field`). On a `literal_relation_walk_only` page only the Value control.
     fn extra_value_control(&self, st: &St, idx: usize) -> bool {
         let landing = match Self::test_calls(st).as_deref() {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
@@ -1463,16 +1464,17 @@ impl Session {
         let Ok(table) = self.table(&self.page_rec(st)) else {
             return false;
         };
+        let walk_only = self.literal_relation_walk_only(st);
         let engine = self.engine();
-        let code_ok = Self::literal_relation_page(&engine, st, &table);
         idx != landing
             && page_of(&engine, st)
                 .controls
                 .get(idx)
+                .filter(|c| !walk_only || super::code_inserted_literal_relation::name_is(&c.name, "Value"))
                 .is_some_and(|c| match c.prop("tablerelation") {
                     Some(_) => {
                         Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_later_related_with_code(&engine, c, &table, code_ok)
+                            || Self::coded_later_related_with_code(&engine, c, &table, walk_only)
                     }
                     None => Self::later_value_field(&engine, c, &table),
                 })
@@ -1496,8 +1498,8 @@ impl Session {
         let Ok(table) = self.table(&self.page_rec(st)) else {
             return Vec::new();
         };
+        let code_ok = self.literal_relation_walk_only(st);
         let engine = self.engine();
-        let code_ok = Self::literal_relation_page(&engine, st, &table);
         page_of(&engine, st)
             .controls
             .iter()
@@ -1540,7 +1542,7 @@ impl Session {
     /// `coded_landing_related_field`, and when `code_ok` over a Code field too, as the cells of
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, open, LT UL0, :22561) and
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, open, LT WL0, :19308)
-    /// measure it beside the literal pair (`literal_relation_page`).
+    /// measure it beside the literal pair (`literal_relation_walk_only`).
     pub(super) fn coded_landing_related_field_as(
         engine: &crate::Engine,
         control: &ir::Control,
@@ -1622,7 +1624,7 @@ impl Session {
     /// was typed). When `code_ok` a Code field too, as the cells of
     /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, open, LT TJ0, :12488)
     /// and ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, open, LT VJ0,
-    /// :12927) measure it beside the literal pair (`literal_relation_page`).
+    /// :12927) measure it beside the literal pair (`literal_relation_walk_only`).
     fn coded_later_related_with_code(
         engine: &crate::Engine,
         control: &ir::Control,
@@ -1635,30 +1637,6 @@ impl Session {
     /// Whether field `f` of `table` is a Text field, or a Code field when `code_ok`.
     fn text_or_code(table: &al_data::TableDef, f: usize, code_ok: bool) -> bool {
         text_field(table, f) || (code_ok && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Code(_))))
-    }
-
-    /// Whether host `st`, over `table`, is the sorted page with a TableRelation and the literal pair the cells of
-    /// ListNewLineExtraCodeCodedSortedViewLiteralRelation.al (corpus pull request 1901) and its follow-ups measure: a
-    /// SourceTableView that sorts on one field of the table as declared, the page properties of `SORTED_WIDE_PAGE` whole or
-    /// none, a control with a TableRelation and a control with the literals (`carries_literal`). On such a page alone the
-    /// related field may be a Code field (`coded_landing_related_field_as`, `later_relation_exact_as`): the gate and its
-    /// readers ask this one question. Main's gate (`coded_extra_shape_as`) never takes a Code field there, so on a page it
-    /// serves the answer changes no reading.
-    pub(super) fn literal_relation_page(engine: &crate::Engine, st: &St, table: &al_data::TableDef) -> bool {
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .map_or(table, |t| &**t);
-        let page = page_of(engine, st);
-        let properties = &engine.program.objects[st.borrow().object as usize].properties;
-        let page_set = Self::coded_wide_page_set(properties);
-        properties
-            .iter()
-            .any(|p| Self::coded_sorting_view_fields(p, base) == Some(1))
-            && (page_set.is_empty() || page_set == SORTED_WIDE_PAGE)
-            && page.controls.iter().any(|c| c.prop("tablerelation").is_some())
-            && page.controls.iter().any(Self::carries_literal)
     }
 
     /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus
@@ -2084,7 +2062,7 @@ const THIRTY_SHOWN: std::ops::RangeInclusive<i32> = 1..=19;
 
 /// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
 /// none (`coded_extra_shape_as`).
-const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
+pub(super) const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
@@ -2163,7 +2141,7 @@ impl Session {
 
     /// The names of the host page properties of `properties` that `coded_wide_page_property` takes, lowercased and sorted,
     /// to compare with `SORTED_WIDE_PAGE`.
-    fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
+    pub(super) fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
         let mut set: Vec<String> = properties
             .iter()
             .filter(|p| Self::coded_wide_page_property(p))
