@@ -12,6 +12,7 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
+pub mod reach;
 mod run;
 mod types;
 
@@ -696,6 +697,33 @@ pub(crate) struct Chunk {
     /// The slots of the report variables the routine declares (not its parameters), for `Frame::declared_reports`. Empty
     /// for almost every routine.
     pub report_locals: Vec<usize>,
+}
+
+impl Chunk {
+    /// A chunk with no code yet, for a routine with `nlocals` locals.
+    pub(crate) fn empty(nlocals: u16, report_locals: Vec<usize>) -> Chunk {
+        Chunk {
+            code: Vec::new(),
+            cap_sites: Vec::new(),
+            consts: Vec::new(),
+            places: Vec::new(),
+            types: Vec::new(),
+            calls: Vec::new(),
+            builtins: Vec::new(),
+            fors: Vec::new(),
+            appends: Vec::new(),
+            dotnets: Vec::new(),
+            aux: Vec::new(),
+            foreachs: Vec::new(),
+            specials: Vec::new(),
+            faults: Vec::new(),
+            ifaces: Vec::new(),
+            variant_copies: Vec::new(),
+            nlocals,
+            temps: 0,
+            report_locals,
+        }
+    }
 }
 
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no

@@ -12,6 +12,7 @@ use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
+use al_builtins::assumptions::every_use_flags as every_use;
 
 /// Outcomes of every `[Test]` procedure of test codeunit `object`, in order.
 pub fn run_codeunit(engine: &Arc<Engine>, lowered: &Lowered, object: usize) -> Vec<(String, Outcome)> {
@@ -240,7 +241,7 @@ pub fn run_codeunit_full(
 /// What the test session does when it opens the company, before the codeunit's OnRun and first test: the login code that
 /// sets WorkDate, then the Company Triggers subscribers and the login (`install::test_session_company_open`, under
 /// RequiredTestIsolation = Disabled), committed; then the `workDate.offset` of a stability run. With it, the marks of the
-/// assumptions this step relied on: they count for every test of the session (`mark_test_start_assumptions`). A session
+/// assumptions this step relied on: they count for every test of the session (`start_test_unit`). A session
 /// whose login inputs an earlier session of the engine had takes what that login left in place of running it
 /// (`login_start.rs`, al-runner issue 8211), unless the gate keeps it from the start (`login_start::run_gate`,
 /// `login_start::target_gate`, each reason counted). A scratch run (`execute`) is not a test session: it opens nothing.
@@ -429,10 +430,24 @@ fn run_login(
             // Base Application's login code sets WorkDate when the session opens the company (`install::login_work_date`).
             // It runs before the workspace's own Company Triggers subscribers: the order of the two is not pinned
             // (docs/probes-needed.md, WorkDate row).
-            crate::install::login_work_date(&engine, lowered, session)?;
-            let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
-            session.commit_transaction();
+            // The marked values the login used become marks of the values it left (ADR-086 stage 1, al-vm
+            // login_marks.rs): kept with what it wrote, and handed to the session on every path (`carried_marks`).
+            let (wrote, used) = al_builtins::assumptions::value_scope(|| {
+                crate::install::login_work_date(&engine, lowered, session)?;
+                let wrote = crate::install::test_session_company_open(
+                    lowered,
+                    session,
+                    disabled,
+                    skipped_installs,
+                    after_refusal,
+                )?;
+                session.commit_transaction();
+                Ok::<_, crate::install::NotOpened>(wrote)
+            });
+            let wrote = crate::install::CompanyOpenWrites {
+                value_marks: used | session.setup_marks(),
+                ..wrote?
+            };
             let hits = al_builtins::assumptions::take_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);
@@ -884,18 +899,19 @@ fn run_codeunit_inner(
                 // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
                 // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
                 // AL code observes.
-                session.clear_stop();
-                let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
-                session.start_sleep_budget(limit);
+                let watchdog = start_on_run_limit(session, limit);
                 // What OnRun runs through does not count for the first test.
                 al_builtins::assumptions::clear_hits();
-                if let Err(why) = runner.before_on_run(session, obj) {
+                // Every use of a marked value in the OnRun step flags every test of the codeunit (ADR-086 stage 1).
+                if let Err(why) = every_use(|| runner.before_on_run(session, obj)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
-                if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
+                let ran = every_use(|| {
+                    session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()))
+                });
+                if let Err(why) = every_use(|| runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran))) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
@@ -1115,7 +1131,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        let _unit = start_test_unit(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1914,7 +1930,7 @@ impl Start<'_> {
         let skipped = self.steps.before_login(session, scratch);
         // Company Triggers when the test session opens the company, before the codeunit's OnRun and first test (ADR-046
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
-        // (`mark_test_start_assumptions`).
+        // (`start_test_unit`).
         let opened = open_company(self, session, &skipped, perturb, scratch, after_refusal)?;
         // From here on the codeunit's own run: its OnRun, its tests and their handlers (`Scratch::storage_calls`).
         session.start_counting_storage_calls();
@@ -2448,6 +2464,15 @@ fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
     }
 }
 
+/// Starts OnRun's time limit (al-runner issue 5698): a paused watchdog over the session's stop flag and a Sleep budget of
+/// its own.
+pub(super) fn start_on_run_limit(session: &mut Session, limit: Option<std::time::Duration>) -> Option<Watchdog> {
+    session.clear_stop();
+    let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
+    session.start_sleep_budget(limit);
+    watchdog
+}
+
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
 /// that neither reaches the tests that run after it.
 fn end_on_run_limit(session: &mut Session, watchdog: Option<Watchdog>) {
@@ -2514,19 +2539,23 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
 /// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
 /// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
-fn mark_test_start_assumptions(
+/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left). The marks the values of
+/// earlier tests carry (al-vm `exec/reach.rs`) are dropped, and the test is its own unit of marks until the returned guard
+/// drops (after the runner's step after the method).
+fn start_test_unit(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
     company_open: al_builtins::assumptions::HitBits,
-) {
+) -> al_vm::reach::TestUnit {
     al_builtins::assumptions::add_hit_bits(company_open);
+    let unit = al_vm::reach::start_test();
     if on_run_shape_assumed {
         al_builtins::assumptions::assume(Assumption::TestCodeunitOnRunRows);
     }
     for &a in &lowered.program.assumes {
         al_builtins::assumptions::assume(a);
     }
+    unit
 }
 
 /// The assumptions the install of the app of test codeunit `object` rests on, in the install order `order`

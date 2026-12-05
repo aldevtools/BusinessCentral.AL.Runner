@@ -52,6 +52,13 @@
 //!   state_render.rs ErrorInfo line.
 //! - `crates/al-builtins/src/assumptions.rs` `static HITS`: checked, the check keeps the login's marks next to its state
 //!   (`LoginState::of`); a login that is not run again must raise them again.
+//! - `crates/al-builtins/src/assumptions.rs` `static CARRYING`, `static VALUE_SCOPES`: transient, set and taken within
+//!   one install routine (`carrying`) or one value scope (`value_scope`). `static HIT_SETS`: run, the interned mark sets.
+//!   `static COLLECT`, `static REACHED`, `static WRITE`, `static EVERY_USE`: transient, set while AL routines run (al-vm `exec/reach.rs`)
+//!   or the OnRun step runs (`every_use_flags`),
+//!   taken per instruction; none is left when the outermost routine returns.
+//! - `crates/al-vm/src/exec/reach.rs` `static STATE`: transient, the marks of the running routines' values (ADR-086 step
+//!   3); its frames end with their routines, its globals' marks are dropped at every test start (`start_test`).
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
@@ -224,6 +231,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Given again after every path a session gets its login by (al-testrun `open_company`,
+                // `Session::mark_login_values`), so an image or a new session starts without.
+                login_marks,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,

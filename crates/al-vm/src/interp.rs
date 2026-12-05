@@ -1239,6 +1239,7 @@ impl Session {
             self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
+        self.single_login_read(f.object);
         Ok(f.instance.borrow().globals[i].clone())
     }
 
@@ -2022,6 +2023,7 @@ impl Session {
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,
                                             utf16_binary: b.utf16_binary,
+                                            marks: b.marks,
                                             // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
                                         },
@@ -2045,7 +2047,7 @@ impl Session {
                         self.replace_record_fields(
                             &dst,
                             &mut d,
-                            fields.into(),
+                            (fields.into(), src),
                             crate::records::WholeWriter::Assignment,
                         );
                         d.row_origin = row_origin;
@@ -2059,7 +2061,6 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
-                        drop(d);
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);
