@@ -1,0 +1,386 @@
+table 62540 "NB FS Parent"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Name; Text[50]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 62541 "NB FS Child"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; "Parent Entry No."; Integer) { }
+        field(3; "Code"; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+codeunit 62542 "NB FS Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+        Counter: Integer;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take(): Text
+    var
+        Result: Text;
+    begin
+        Result := Entries;
+        Entries := '';
+        exit(Result);
+    end;
+
+    procedure Reset()
+    begin
+        Entries := '';
+        Counter := 0;
+    end;
+
+    procedure Tick(): Integer
+    begin
+        Counter += 1;
+        exit(Counter);
+    end;
+}
+
+codeunit 62555 "NB FS Data"
+{
+    procedure Seed()
+    var
+        Parent: Record "NB FS Parent";
+        Child: Record "NB FS Child";
+        Log: Codeunit "NB FS Log";
+        I: Integer;
+        J: Integer;
+    begin
+        Parent.DeleteAll();
+        Child.DeleteAll();
+        Log.Reset();
+        for I := 1 to 3 do begin
+            Parent.Init();
+            Parent."Entry No." := I;
+            Parent."Code" := 'P' + Format(I);
+            Parent.Insert();
+            for J := 1 to 2 do begin
+                Child.Init();
+                Child."Entry No." := 10 * I + J;
+                Child."Parent Entry No." := I;
+                Child."Code" := 'C' + Format(10 * I + J);
+                Child.Insert();
+            end;
+        end;
+    end;
+}
+
+page 62543 "NB FS Info"
+{
+    PageType = CardPart;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; Shown) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+        Shown: Text;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('S.AGCR');
+    end;
+}
+
+page 62544 "NB FS Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('L.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62545 "NB FS Find Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB FS Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F.Find');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('F.AGR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62546 "NB FS List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB FS Info") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62547 "NB FS Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB FS Info") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
+
+page 62548 "NB FS Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB FS Info") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+page 62549 "NB FS Filter Link List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No."), "Code" = filter('C*');
+            }
+        }
+    }
+}
+
+page 62550 "NB FS Find Part List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Found; "NB FS Find Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+page 62551 "NB FS Link Change Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        // Each read gives the row another Code, a value the part's link reads.
+        Rec."Code" := 'R' + Format(Log.Tick());
+    end;
+}
+
+page 62552 "NB FS Plain List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}
