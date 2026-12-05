@@ -31,7 +31,7 @@
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
-use super::code_inserted_coded::{PartsFit, PropertyKinds, global_type, lit, unconverted};
+use super::code_inserted_coded::{PartsFit, PropertyKinds, global_type, lit, text_global, unconverted};
 use super::*;
 
 /// A field id from which on a table field is a system field (SystemId, SystemCreatedAt, ...).
@@ -352,7 +352,7 @@ enum Change {
     PartControls(usize),
 }
 
-/// Whether `change` is a difference the gate of the sorted literal relation pages of main at 47b2601914 does not compare
+/// Whether `change` is a difference main's gate of the sorted literal relation pages does not compare
 /// with 1901's pages: a Text field of any length, any property of a table field and any control of a part page. Main
 /// serves a page with one of them where it serves the page without it, except that a part without ApplicationArea takes
 /// the landing page from LT NT8 and with it the facts of 1909. A page with one is served exactly where main serves it
@@ -451,7 +451,7 @@ impl Session {
                 changes.push(Change::PartControls(i));
             }
         }
-        Ok(measured_together(&mut changes, base))
+        Ok(measured_together(changes, base))
     }
 }
 
@@ -479,17 +479,19 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
     let Some(page) = object.page.as_ref() else {
         return false;
     };
-    let want = PART_CONTROLS.get(i).copied().unwrap_or_default();
+    let Some(want) = PART_CONTROLS.get(i) else {
+        return false;
+    };
     page.controls.len() == want.len()
-        && page.controls.iter().zip(want).all(|(c, (kind, name))| {
+        && page.controls.iter().zip(*want).all(|(c, (kind, name))| {
             let bound = match (kind, &c.binding) {
                 (ir::ControlKind::Field, ir::Binding::Field(f)) => {
                     table.fields.get(*f).is_some_and(|d| name_is(&d.name, name))
                 }
-                (ir::ControlKind::Field, ir::Binding::Var(g)) => object
-                    .globals
-                    .get(*g)
-                    .is_some_and(|g| name_is(&g.name, name) && matches!(g.ty, RtType::Text(None))),
+                (ir::ControlKind::Field, ir::Binding::Var(g)) => {
+                    text_global(&engine.program, part_object, *g)
+                        && object.globals.get(*g).is_some_and(|g| name_is(&g.name, name))
+                }
                 (ir::ControlKind::Action, _) => true,
                 _ => false,
             };
@@ -500,18 +502,18 @@ fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_
 /// Whether `changes` are measured on one page of `base`: none, one alone, or a set of `SETS_1909`, a pair of
 /// `BESIDE_NOTE_CAPTION` with the Caption on Note, or the Sort No. control without a Caption beside the Info Caption, all on
 /// LT NT8. Note without ApplicationArea and the Sort No. control without a Caption are measured only in their pairs. With
-/// a change of `served_unmeasured` the page is served where main at 47b2601914 serves it: when the other changes are none, or a
-/// set of `SETS_1909` on LT NT8 with every part control declaring ApplicationArea. A part without it leaves the page no
-/// landing page to main, which then refuses every fact of 1909
+/// a change of `served_unmeasured` the page is served where main serves it: when the other changes are none, or a set of
+/// `SETS_1909` on LT NT8 with every part control declaring ApplicationArea. A part without it leaves the page no landing
+/// page to main, which then refuses every fact of 1909
 /// (NewLine_SortedLiteralRelationInfoPartWithoutApplicationAreaBesideACaptionOnMark_KeepsMainsWay).
-fn measured_together(changes: &mut Vec<Change>, base: Base) -> bool {
+fn measured_together(mut changes: Vec<Change>, base: Base) -> bool {
     changes.sort_unstable();
     let nt8 = base.landing && !base.wide;
     let in_1909 = |set: &[Change]| nt8 && set.iter().all(|c| SETS_1909.contains(c));
     if changes.iter().any(served_unmeasured) {
         let part_without_area = changes.iter().any(|c| matches!(c, Change::PartNoArea(_)));
         changes.retain(|c| !served_unmeasured(c));
-        return changes.is_empty() || (!part_without_area && in_1909(changes));
+        return changes.is_empty() || (!part_without_area && in_1909(&changes));
     }
     match changes.as_slice() {
         [] => true,
@@ -538,8 +540,8 @@ fn column(name: &str) -> Option<&'static str> {
 /// Whether `table` has the fields of the line table of 1901 (LT NT8 Line; the later pages' tables have Checked after Status,
 /// LT NT9 Line), in their order, with their types and the OnValidate of its own on Name, and on Value on the later pages:
 /// "Group Code" Code[10], "Entry No." Integer, Name, Note, Mark, Value, Shown, Status, Checked and Remark a Text (1901 has
-/// Text[30], Status and Checked Text[10]; another length adds `Change::TextLength`), "Sort No." Integer; no
-/// TableRelation and no extension trigger on any field.
+/// Text[30], Status and Checked Text[10]: LT NT8 Line :1422-:1439, LT NH8 Line :819; another length adds
+/// `Change::TextLength`), "Sort No." Integer; no TableRelation and no extension trigger on any field.
 /// Another type is refused: Remark a Code[20] or a Decimal (NewLine_SortedLiteralRelationRemarkACode20_KeepsMainsWay,
 /// NewLine_SortedLiteralRelationRemarkADecimal_KeepsMainsWay). Adds the measured changes of
 /// Name, Value or Remark a Code[30] and of an OnValidate of its own on Remark, or on Value on the landing pages.
@@ -727,9 +729,9 @@ fn control_changes(
             "Remark" => lit(v, "true"),
             "Kind" | "KindAgain" => lit(v, "false"),
             "Note" => lit(v, "false") && push(changes, Change::NoteReadOnly),
-            // On LT NH8 any page variable, as main at 47b2601914 takes it: the runtime
-            // refuses a call on the Value control while the variable is false (review of al-runner PR 10341,
-            // 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and LT XQ0 to LT XS0).
+            // On LT NH8 any page variable, as main takes it: the runtime refuses a call on the Value control while the
+            // variable is false (review of al-runner PR 10341, 2026-12-05 07:48Z; the neighbors of LT XE0 to LT XN0 and
+            // LT XQ0 to LT XS0).
             "Value" if later_wide && Session::page_variable_of(engine, object, v).is_some() => true,
             "Value" => {
                 (variable_set_true_on_open(engine, object, v) || mark_compared(engine, object, v))

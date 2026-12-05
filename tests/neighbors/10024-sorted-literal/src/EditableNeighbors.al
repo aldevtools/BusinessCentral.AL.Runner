@@ -1,4 +1,4 @@
-// The Value control's Editable variable on the sorted later wide page (LT NH8), which main at 47b2601914 takes as any
+// The Value control's Editable variable on the sorted later wide page (LT NH8), which main takes as any
 // page variable: without a call on Value, or with the variable true at the call (review of al-runner PR 10341,
 // 2026-12-05 07:48Z); and on the later page without the page properties (LT NT9), where the head serves only the form
 // the cells measure. Each reuses the fixtures of its page; the readings are those BC 29.1 gives, 3 runs of 3.
@@ -253,7 +253,7 @@ codeunit 87570 "LT XR0 Tests"
 
 // The page of LT XE0 (ShapeNeighbors.al) with the Value control's Editable variable set true at the top of
 // OnAfterGetRecord only, never in OnOpenPage, LT XS0 here, and the full cell with the Value call. The variable is
-// true at the call, so main at 47b2601914 runs it (any page variable) and the head keeps
+// true at the call, so main runs it (any page variable) and the head keeps
 // main's way (review of al-runner PR 10341, 2026-12-05 07:48Z). BC 29.1, 3 runs of 3.
 page 87571 "LT XS0 Lines"
 {

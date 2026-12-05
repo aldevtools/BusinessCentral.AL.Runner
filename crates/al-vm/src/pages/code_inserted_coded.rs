@@ -396,8 +396,8 @@ impl Session {
         // as main serves them (no slot is checked, issue 10348). Two or more slots together, and the pair split over two
         // slots other than the first and the last, are not measured (1968 :26-:28); they stay served as main serves them,
         // a gap issue 10348 tracks (two slots together and the split pair on the 16 pages, all six cells). The cells with
-        // a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other
-        // compositions are the neighbors NewLine_TwoLiteralControlsInAnotherPairing,
+        // a TableRelation (`sorted_literal_relation_served`) measure their own layouts. Other compositions are the
+        // neighbors NewLine_TwoLiteralControlsInAnotherPairing,
         // NewLine_LiteralVisibleFalseAndEditableTrueAloneOnOneControl,
         // NewLine_LiteralControlBesideAnArrayElementControl, NewLine_LiteralControlBesideACueGroupPart,
         // NewLine_LiteralControlBesideAFactBoxEnqueuingThroughAProcedure, NewLine_LiteralControlBesideAFactBoxWithATaskErrorTrigger
@@ -1339,11 +1339,7 @@ impl Session {
 
     /// Whether field `f` of `table` is a Text field, or a Code field when `code_ok`.
     fn text_or_code(table: &al_data::TableDef, f: usize, code_ok: bool) -> bool {
-        match table.fields.get(f).map(|d| &d.ty) {
-            Some(RtType::Text(_)) => true,
-            Some(RtType::Code(_)) => code_ok,
-            _ => false,
-        }
+        text_field(table, f) || (code_ok && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Code(_))))
     }
 
     /// Whether page property `p` is a SourceTableView `coded_sorting_view` takes that sorts on one field of `base`, the
