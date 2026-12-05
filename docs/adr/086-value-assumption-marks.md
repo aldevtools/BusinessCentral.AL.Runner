@@ -183,7 +183,13 @@ The owner chose the middle path: step 3 with a coarse step 4.
 - Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turned from clean to flagged on BC 27 / 28 / 29 at
   the first head, none lost, against 1239 / 1236 / 1385 from the columns above. After the review fixes (the same
   measurement at the round-3 head): 1278 / 1274 / 1465, none lost; 10 more tests flagged per version (the owner's
-  exception, step 6; `docs/parked/c3/flag-ratchet/`) and 11 fewer (each test is its own unit). The rest of the first
+  exception, step 6; `docs/parked/c3/flag-ratchet/`) and 11 fewer (each test is its own unit). Measured directly
+  against main 89cbe18aec, the round-3 head gives 1299 / 1295 / 1486 (the subtraction above assumed a main that
+  already served the Relation tests before those 11). With every write joining (round 4): 1305 / 1301 / 1495, none
+  lost, the NP suite 0 clean -> flagged and 0 lost; owner limit 1343 / 1339 / 1539. The 6 / 6 / 9 more than the
+  round-3 head (`docs/parked/c3/flag-ratchet/bc*-writes-join-clean-to-flagged.txt`) are one false flag by design: a
+  test codeunit's global Probe Observer or SingleInstance log keeps an earlier test's marks through its reset
+  (`Pairs := ''`, `Clear(Ignored)`, `Calls := ''`), and the next test's checks jump on it. The rest of the first
   head's count: read-only tests that still reach a real sink
   (43 / 42 / 84; for example an Assert, a `foreach` over a marked list, a character loop), and on BC 29 the report
   dataset tests that assert the dataset text (BdRegionTests.al and others). Their source is the Company Information
