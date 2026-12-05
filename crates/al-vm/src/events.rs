@@ -119,11 +119,14 @@ pub struct Registry {
     by_publisher: std::sync::OnceLock<HashMap<usize, Vec<(usize, usize)>>>,
     /// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to, sorted:
     /// `subscribers` turned around, built at the first [`Registry::subscriptions_of`].
-    by_subscriber: std::sync::OnceLock<HashMap<(usize, usize), Vec<(usize, String)>>>,
+    by_subscriber: std::sync::OnceLock<SubscriptionIndex>,
     /// Which app of the program depends on which (`app_graph.rs`). The subscriber order across apps reads it
     /// (`dispatch.rs`).
     pub apps: crate::app_graph::AppGraph,
 }
+
+/// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to.
+type SubscriptionIndex = HashMap<(usize, usize), Vec<(usize, String)>>;
 
 /// A subscriber of a platform event the runtime does not raise.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -986,7 +989,7 @@ impl Registry {
     /// Write-call shape checks ask this for every frame of every write statement, so it reads an index, not all subscribers.
     pub fn subscriptions_of(&self, object: usize, routine: usize) -> Vec<(usize, &str)> {
         let index = self.by_subscriber.get_or_init(|| {
-            let mut index: HashMap<(usize, usize), Vec<(usize, String)>> = HashMap::new();
+            let mut index = SubscriptionIndex::new();
             for ((p, e), list) in &self.subscribers {
                 for s in list {
                     let events = index.entry((s.object, s.routine)).or_default();
