@@ -52,6 +52,7 @@ mod filterpage;
 mod filterpage_view_dates;
 mod find_list_first_above_held_rows;
 mod find_list_full_window_rows_before;
+mod find_list_previous_on_top_held_row;
 mod findlist_desc_window;
 mod findlist_update_first;
 mod findrecord_view;
