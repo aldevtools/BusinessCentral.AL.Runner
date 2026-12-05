@@ -13,7 +13,15 @@ codeunit 62553 "NB FS Tests"
             Error('a part ran: %1', Entries);
     end;
 
-    // Served: the shapes the probe measures. No part runs a trigger.
+    local procedure ExpectRan(Entries: Text; Expected: Text)
+    begin
+        NoPartRan(Entries);
+        if Entries <> Expected then
+            Error('ran %1, expected %2', Entries, Expected);
+    end;
+
+    // Served: the shapes the probe measures. No part runs a trigger; the List host runs nothing, the Card host its own
+    // OnAfterGetRecord and OnAfterGetCurrRecord.
 
     [Test]
     procedure List_FirstStays()
@@ -24,7 +32,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenView();
         Log.Take();
         Host.First();
-        NoPartRan(Log.Take());
+        ExpectRan(Log.Take(), '');
     end;
 
     [Test]
@@ -36,7 +44,7 @@ codeunit 62553 "NB FS Tests"
         Host.OpenView();
         Log.Take();
         Host.First();
-        NoPartRan(Log.Take());
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
     end;
 
     [Test]
@@ -49,20 +57,7 @@ codeunit 62553 "NB FS Tests"
         Host.Last();
         Log.Take();
         Host.Last();
-        NoPartRan(Log.Take());
-    end;
-
-    [Test]
-    procedure Worksheet_LastStays()
-    var
-        Host: TestPage "NB FS Worksheet";
-    begin
-        Data.Seed();
-        Host.OpenView();
-        Host.Last();
-        Log.Take();
-        Host.Last();
-        NoPartRan(Log.Take());
+        ExpectRan(Log.Take(), '');
     end;
 
     [Test]
@@ -83,6 +78,7 @@ codeunit 62553 "NB FS Tests"
     [Test]
     procedure Card_ChangedNameFirst()
     var
+        Parent: Record "NB FS Parent";
         Host: TestPage "NB FS Code Card";
     begin
         Data.Seed();
@@ -90,10 +86,39 @@ codeunit 62553 "NB FS Tests"
         Host.Name.SetValue('Changed');
         Log.Take();
         Host.First();
-        NoPartRan(Log.Take());
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+        Parent.Get(1);
+        if Parent.Name <> 'Changed' then
+            Error('the First did not save the row: %1', Parent.Name);
     end;
 
     // Refused: the stays the probe does not measure.
+
+    [Test]
+    procedure Worksheet_LastStays()
+    var
+        Host: TestPage "NB FS Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure ClosedWorksheet_LastStays()
+    var
+        Host: TestPage "NB FS Closed Worksheet";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        NoPartRan(Log.Take());
+    end;
 
     [Test]
     procedure Card_LastStays()
@@ -178,6 +203,34 @@ codeunit 62553 "NB FS Tests"
         Data.Seed();
         Host.OpenEdit();
         Host.ParentCode.SetValue('C11');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure Card_ChangedKeyFirst()
+    var
+        Host: TestPage "NB FS Code Card";
+    begin
+        // Row 2 retyped to the key of row 1, where First lands.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Next();
+        Host.ParentNo.SetValue(1);
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure HostUpdates_FirstStays()
+    var
+        Host: TestPage "NB FS Update Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Arm();
         Log.Take();
         Host.First();
         NoPartRan(Log.Take());

@@ -2,12 +2,15 @@
 NB FS Tests::List_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed; BC runs none)
 NB FS Tests::Card_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed; BC runs none)
 NB FS Tests::List_LastStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a Last that stayed; BC runs none)
-NB FS Tests::Worksheet_LastStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a Last that stayed; BC runs none)
+NB FS Tests::Worksheet_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on this page type
+NB FS Tests::ClosedWorksheet_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on this page type
 NB FS Tests::List_PartMovedThenFirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-read the moved part back to its first row; BC keeps its row)
 NB FS Tests::Card_ChangedNameFirst	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed after a change outside the key and the links; BC saves the row and runs no part)
 NB FS Tests::Card_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts on this page type
 NB FS Tests::List_ChangedRowFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a change of the row
 NB FS Tests::Card_ChangedLinkFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a change of the row
+NB FS Tests::Card_ChangedKeyFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a change of the row
+NB FS Tests::HostUpdates_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts after its triggers asked for a refresh
 NB FS Tests::NewRow_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts from a new row
 NB FS Tests::PartListType_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts with a part of this page type
 NB FS Tests::PartChangedValue_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts with a part that is closed, changed or holds parts

@@ -623,11 +623,17 @@ impl Session {
                 // stays on the row reads no part (`first_last_stays.rs`). What GoToKey, GoToRecord, the Find*Field
                 // methods and New do to a part without a link is not pinned: they keep re-reading every part as before.
                 let stayed = match &before {
-                    Some(b) => self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key),
-                    None => false,
+                    Some(b) if self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => {
+                        Some(b)
+                    }
+                    _ => None,
                 };
-                let skipped_unlinked = match name {
-                    PageMethod::Next | PageMethod::Previous => {
+                let skipped_unlinked = match (name, stayed) {
+                    (PageMethod::First | PageMethod::Last, Some(b)) => {
+                        self.first_last_stayed(st, name, b, &waiting)?;
+                        false
+                    }
+                    (PageMethod::Next | PageMethod::Previous, _) => {
                         if name == PageMethod::Next {
                             self.restore_held_xrec_of_empty_parts(st);
                         }
@@ -635,27 +641,21 @@ impl Session {
                         self.journal_part_after_host_move(st, name, journal_before.as_ref())?;
                         true
                     }
-                    PageMethod::First | PageMethod::Last if before.is_some() && !stayed => {
+                    (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
                         self.sync_parts_after_move(st, name == PageMethod::First)?;
                         true
                     }
-                    PageMethod::First | PageMethod::Last if stayed => {
-                        if let Some(b) = &before {
-                            self.first_last_stayed(st, name, b, &waiting)?;
-                        }
-                        false
-                    }
-                    PageMethod::GoToKey | PageMethod::GoToRecord if stayed && !st.borrow().walk_synced_parts => {
+                    (PageMethod::GoToKey | PageMethod::GoToRecord, Some(_)) if !st.borrow().walk_synced_parts => {
                         self.during_host_move(HostMove::stayed(name), |s| s.sync_parts_stayed(st))?;
                         false
                     }
-                    PageMethod::New => {
+                    (PageMethod::New, _) => {
                         self.sync_parts_after_new(st, new_from_row)?;
                         false
                     }
                     _ => {
                         self.during_host_move(HostMove::moved(name), |s| {
-                            s.sync_parts_after_other_move(st, name, before.is_some() && !stayed)
+                            s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
                         })?;
                         false
                     }

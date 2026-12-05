@@ -40,6 +40,21 @@ codeunit 62542 "NB FS Log"
     var
         Entries: Text;
         Counter: Integer;
+        Armed: Boolean;
+
+    procedure Arm()
+    begin
+        Armed := true;
+    end;
+
+    procedure TakeArmed(): Boolean
+    var
+        Result: Boolean;
+    begin
+        Result := Armed;
+        Armed := false;
+        exit(Result);
+    end;
 
     procedure Add(Entry: Text)
     begin
@@ -59,6 +74,7 @@ codeunit 62542 "NB FS Log"
     begin
         Entries := '';
         Counter := 0;
+        Armed := false;
     end;
 
     procedure Tick(): Integer
@@ -275,6 +291,33 @@ page 62548 "NB FS Worksheet"
         area(FactBoxes)
         {
             part(Info; "NB FS Info") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+}
+
+// A Worksheet that allows no insert, so it shows no new line, over parts that run code.
+page 62567 "NB FS Closed Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB FS Parent";
+    InsertAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
             part(Lines; "NB FS Lines")
             {
                 ApplicationArea = All;
@@ -685,5 +728,35 @@ page 62564 "NB FS Ping Card"
     trigger OnAfterGetCurrRecord()
     begin
         CurrPage.Ping.Page.Ping();
+    end;
+}
+
+// The host's OnAfterGetCurrRecord updates the page once the test armed it.
+page 62566 "NB FS Update Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+        if Log.TakeArmed() then
+            CurrPage.Update(false);
     end;
 }
