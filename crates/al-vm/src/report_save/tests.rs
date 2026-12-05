@@ -133,9 +133,8 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
         why.contains(
-            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one breaks as \
-             measured; one inside one inside one, the top one empty as measured; one inside one, the top one breaks as \
-             measured; one inside one, the top one empty as measured; three top-level; two top-level)"
+            "Never measured: data items = another tree (measured: one; a tree whose top-level items all break as measured; \
+             a tree whose top-level items are all empty as measured; three top-level; two top-level)"
         ),
         "{why}"
     );
@@ -469,7 +468,7 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
     // The empty-parent value applies only to a run that wrote no dataset row: a run with rows keeps main's value, so the
     // Html render of a nested tree keeps the rgba column of its row (al-runner PR 9737 review).
-    let tree = Some(DataItems::ParentAndChildTopEmpty);
+    let tree = Some(DataItems::TreeTopsEmpty);
     let pre = Facts {
         data_items: DataItems::ParentAndChild,
         named: Some(false),
@@ -481,14 +480,14 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
     assert_eq!(
         pre.with_rows(Rows::Zero, tree).data_items,
-        DataItems::ParentAndChildTopEmpty
+        DataItems::TreeTopsEmpty
     );
     assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
-    let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
+    let two = after(DataItems::TreeTopsEmpty, AnswerForm::Used);
     // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,
     // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
-    let breaks = [DataItems::ParentAndChildTopBreaks, DataItems::ThreeLevelsTopBreaks];
-    let empties = [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty];
+    let breaks = [DataItems::TreeTopsBreak];
+    let empties = [DataItems::TreeTopsEmpty];
     for items in breaks.into_iter().chain(empties) {
         let formats: &[Format] = if breaks.contains(&items) {
             &[Format::Pdf, Format::Word, Format::Html]
@@ -515,8 +514,8 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
     // An RDLC copy of the two-level tree whose parent breaks answers true and writes nothing, as Pdf and as Word, in both forms
-    // (al-runner issue 9798; corpus pull request 1717, "RPT SaveNest Rdlc Tests"). Html of RDLC, the three-level tree and the
-    // empty view or table with RDLC are not measured: none answers with these rows.
+    // (al-runner issues 9798 and 10378; corpus pull requests 1717 "RPT SaveNest Rdlc Tests" and 1991 "RPT SaveBr Rdlc Tests"; the
+    // tree is not a shape). Html of RDLC and the empty view or table with RDLC are not measured: none answers with these rows.
     let rdlc = |items, format, form| Facts {
         kind: Kind::Rdlc,
         layout: Layout::Rdlc,
@@ -525,16 +524,15 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     };
     for format in [Format::Pdf, Format::Word] {
         for form in [AnswerForm::Used, AnswerForm::Statement] {
-            let f = rdlc(DataItems::ParentAndChildTopBreaks, format, form);
+            let f = rdlc(DataItems::TreeTopsBreak, format, form);
             assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
             assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
         }
     }
     for f in [
-        rdlc(DataItems::ThreeLevelsTopBreaks, Format::Pdf, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopEmpty, Format::Pdf, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopBreaks, Format::Html, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopBreaks, Format::Excel, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsEmpty, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Excel, AnswerForm::Used),
     ] {
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
