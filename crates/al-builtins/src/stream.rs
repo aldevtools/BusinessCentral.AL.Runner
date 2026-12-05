@@ -137,6 +137,9 @@ pub struct BlobBuf {
     /// and each `CreateOutStream` on it: an `InStream` remembers it at its creation, so `line_break_source` sees a buffer
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
+    /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
+    /// measured writers. Any other change of the bytes leaves it behind.
+    pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
 }
@@ -440,6 +443,7 @@ pub fn new_blob() -> BlobRef {
     std::sync::Arc::new(BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -511,6 +515,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
+    copy.shared_pos = None;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     std::sync::Arc::new(BlobCell::new(copy))
 }
@@ -1173,6 +1178,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             buf.first_write_truncates = true;
             buf.write_pos = 0;
             buf.refetch = false;
+            crate::stream_self_copy::open(&mut buf);
             drop(buf);
             set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
             return Ok(Value::Null);
@@ -1195,6 +1201,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
+        crate::stream_self_copy::open(&mut buf);
         edits
     };
     set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
@@ -1226,6 +1233,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
     let b = BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -2260,9 +2268,11 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
     }
-    write_bytes(&b, text.as_bytes());
-    b.borrow_mut().write_pos = 0;
-    Ok(())
+    crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+        write_bytes(&b, text.as_bytes());
+        b.borrow_mut().write_pos = 0;
+        Ok(())
+    })
 }
 
 /// `BigText.Write(OutStream)`: the text in the stream's encoding, appended at the stream's position like `WriteText`, so a stream
@@ -2447,9 +2457,15 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         enc.encode(&text)
     };
-    write_text_bytes(&b, &bytes, &text);
     if a.len() == 1 {
+        // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
+            write_text_bytes(&b, &bytes, &text);
+            Ok(())
+        })?;
         b.borrow_mut().line_breaks.note_text_write(enc);
+    } else {
+        write_text_bytes(&b, &bytes, &text);
     }
     Ok(Value::Integer(bytes.len() as i32))
 }
@@ -2763,8 +2779,28 @@ fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NRe
         return Ok(Value::Boolean(true));
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
-    let bytes = with_in(Some(&mut a[1]), |s| Ok(s.drain()))?;
-    write_bytes(&out, &bytes);
+    let (start, bytes) = with_in(Some(&mut a[1]), |s| {
+        let start = crate::stream_self_copy::shared_start(&*ctx, &out, s);
+        let rest = s.drain();
+        let bytes = match start {
+            // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
+            // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
+            Some(p) => {
+                let mut buf = out.borrow_mut();
+                buf.write_pos = buf.bytes.len();
+                buf.bytes[p..].to_vec()
+            }
+            None => rest,
+        };
+        Ok((start, bytes))
+    })?;
+    match start {
+        Some(_) => crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
+            write_bytes(&out, &bytes);
+            Ok(())
+        })?,
+        None => write_bytes(&out, &bytes),
+    }
     Ok(Value::Boolean(true))
 }
 
@@ -2777,6 +2813,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let Value::Integer(n) = a[2] else {
         return unsupported("CopyStream with a byte count that is not an Integer (not pinned)");
     };
+    let given = n;
     let Ok(n) = usize::try_from(n) else {
         return unsupported("CopyStream with a negative byte count (not pinned)");
     };
@@ -2786,18 +2823,44 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let used = ctx.ret_used();
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let bytes = with_in(Some(&mut a[1]), |s| {
-        let left = s.len().saturating_sub(s.pos);
+        // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
+        let shared = if n > 0 {
+            crate::stream_self_copy::shared_start(&*ctx, &out, s)
+        } else {
+            None
+        };
+        let from = shared.unwrap_or(s.pos);
+        let left = s.len().saturating_sub(from);
         if s.is_empty() && n > 0 {
             if !used {
                 return unsupported("CopyStream with a byte count from an empty stream, result unused (not pinned)");
             }
             return Ok(None);
         }
+        if let Some(p) = shared.filter(|_| n > left) {
+            // The copy writes what the Blob holds from the shared position after its end, then errors with that count
+            // (`stream_self_copy`, CopyCount40_MoreThanHeld: 40 of 33 bytes from 0, the Blob then holds 66;
+            // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
+            let held = {
+                let mut buf = out.borrow_mut();
+                buf.write_pos = buf.bytes.len();
+                buf.bytes[p..].to_vec()
+            };
+            write_bytes(&out, &held);
+            return Err(invalid_stream_length(given, held.len()));
+        }
         if s.is_empty() || n > left {
             return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
         }
-        let taken = s.rest()[..n].to_vec();
-        s.pos += n;
+        let taken = match shared {
+            Some(p) => {
+                let mut buf = out.borrow_mut();
+                buf.write_pos = p + n;
+                buf.bytes[p..p + n].to_vec()
+            }
+            None => s.rest()[..n].to_vec(),
+        };
+        s.pos = from + n;
         Ok(Some(taken))
     })?;
     match bytes {

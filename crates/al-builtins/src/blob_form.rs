@@ -14,6 +14,7 @@
 
 use crate::stream::{AssignedWrite, BlobBuf, Encoding};
 use crate::stream_line_breaks::LineBreakHistory;
+use crate::stream_self_copy::SharedPos;
 use crate::value_codec::{Reader, put_bytes, put_str, put_u8, put_u32, put_u64};
 
 /// The bits of the Boolean fields, in this order.
@@ -65,6 +66,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         utf16_binary,
         unicode_read,
         content_edits,
+        shared_pos,
         line_breaks,
     } = b;
     put_bytes(out, bytes);
@@ -108,6 +110,15 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
     put_u8(out, assigned_write_byte(*assigned_write));
     put_u8(out, unicode_read.map_or(0, |e| 1 + encoding_byte(e)));
     put_u32(out, *content_edits);
+    match shared_pos.map(SharedPos::parts) {
+        None => put_u8(out, 0),
+        Some((edits, len, at)) => {
+            put_u8(out, 1);
+            put_u32(out, edits);
+            put_u64(out, len as u64);
+            put_u64(out, at as u64);
+        }
+    }
     line_breaks.put(out);
 }
 
@@ -160,6 +171,15 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
         content_edits: r.u32()?,
+        shared_pos: match r.u8()? {
+            0 => None,
+            1 => Some(SharedPos::from_parts(
+                r.u32()?,
+                usize::try_from(r.u64()?).ok()?,
+                usize::try_from(r.u64()?).ok()?,
+            )),
+            _ => return None,
+        },
         line_breaks: LineBreakHistory::read(r)?,
     })
 }
@@ -230,6 +250,7 @@ impl BlobBuf {
             utf16_binary,
             unicode_read,
             content_edits,
+            shared_pos,
             line_breaks,
         } = self;
         let same = [
@@ -262,6 +283,7 @@ impl BlobBuf {
             ("utf16_binary", *utf16_binary == other.utf16_binary),
             ("unicode_read", *unicode_read == other.unicode_read),
             ("content_edits", *content_edits == other.content_edits),
+            ("shared_pos", *shared_pos == other.shared_pos),
             ("line_breaks", *line_breaks == other.line_breaks),
         ];
         same.into_iter().filter(|(_, s)| !s).map(|(name, _)| name).collect()
@@ -315,6 +337,7 @@ mod tests {
             utf16_binary: true,
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
+            shared_pos: Some(SharedPos::from_parts(7, 3, 2)),
             line_breaks,
         }
     }
@@ -366,6 +389,7 @@ mod tests {
                 "temp_read",
                 "unicode_read",
                 "content_edits",
+                "shared_pos",
                 "line_breaks",
             ]
         );
@@ -383,7 +407,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            27,
+            28,
             "every field of the set buffer is apart from a new one's: {all:?}"
         );
     }

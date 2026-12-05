@@ -101,6 +101,15 @@ pub fn runner_function_storage_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ())], target)
 }
 
+/// Whether a `CopyStream` that reads the Blob it writes is measured on the target's major: open corpus PR 1978
+/// (tests/al-language/session-system/system-application/lt-image-handler/ImageHandlerSelfCopy.al) on a local BC 28.5, on a
+/// Temp Blob, a temporary record's Blob field and a database record's Blob field. The scale shape (corpus PR 1848,
+/// ImageHandlerScale.al) is measured by its CI on 27, 28 and 29. Measured on 28; another major inherits the nearest one
+/// ([`measured_on`]); no target is `None` (assumption `copystream-same-blob-doubles`, al-builtins `stream_self_copy.rs`).
+pub fn copystream_self_copy_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ())], target)
+}
+
 /// Whether `target` is a minor the HTTP probe of corpus PR 1424 measured: `HttpHeaders.Contains('')`
 /// (tests/al-language/http/HttpHeaders.al:531, :558, :579) and `HttpContent.WriteFrom(InStream)` after the Content-Type
 /// changed (tests/al-language/http/content/HttpContent.al:717-793). The writer ran it on local 27.5, 28.5 and 29.1 hosts
@@ -281,10 +290,11 @@ mod tests {
     #[test]
     fn the_reporter_measured_majors_inherit_to_the_others() {
         type Measured = fn(Option<&Target>) -> Option<Resolved<()>>;
-        let tables: [(Measured, &str); 3] = [
+        let tables: [(Measured, &str); 4] = [
             (web_service_session_measured, "web service"),
             (temporary_table_blob_line_breaks_measured, "line breaks"),
             (runner_function_storage_measured, "runner storage"),
+            (copystream_self_copy_measured, "copystream self copy"),
         ];
         for (f, name) in tables {
             assert_eq!(is(f(Some(&target("28.4")))), Some(false), "{name}");

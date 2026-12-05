@@ -22,6 +22,7 @@ pub mod stream_cleared;
 pub mod stream_line_breaks;
 mod stream_read_len;
 mod stream_read_typed;
+mod stream_self_copy;
 pub mod testcontexts;
 pub mod text;
 pub mod textfns;

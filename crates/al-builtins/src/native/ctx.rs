@@ -663,6 +663,11 @@ pub trait Ctx: FormatCtx {
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
     }
+    /// `al_version::copystream_self_copy_measured` for the run's target (`crate::assumptions::measured_in`: a major that
+    /// inherits the answer marks this read). Without a target nothing is measured.
+    fn copystream_self_copy_measured(&self) -> bool {
+        false
+    }
     /// The app name and object name of the AL routine that made the current call.
     fn calling_object(&self) -> Option<(String, String)> {
         None
