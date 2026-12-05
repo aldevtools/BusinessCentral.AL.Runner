@@ -22,7 +22,7 @@ fn a_variable_text_record_splits_into_its_values() {
     );
 }
 
-// metadata/session-system/P94XpDelim.al:Getters_* (escaped alike); corpus:"LT Y88 XmlPort Probes"/Y88_VariableText_DeclaredSeparatorGetters (real characters);
+// corpus:"LT P94 Xp Delim":Getters_* (escaped alike); corpus:"LT Y88 XmlPort Probes"/Y88_VariableText_DeclaredSeparatorGetters (real characters);
 // corpus:"XP SepG Tests"/SepG_FieldDelimiterAndSeparatorTokens (lower-case tokens and <> are text, tokens inside a longer text are read)
 #[test]
 fn a_declared_separator_reads_back_as_its_characters() {

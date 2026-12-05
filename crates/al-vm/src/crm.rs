@@ -8,8 +8,8 @@
 //! - Modify, Delete and Rename change the rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename); a missing key raises `DB:RecordNotFound` and a duplicate Insert
 //!   `DB:RecordExists` with the table's usual texts (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection);
 //! - a registered connection that is not the default is not used: the "must be registered" error (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault);
-//! - UnregisterTableConnection drops the connection's rows, and a second connection starts empty (:281-310);
-//! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (session-system/TestDatabaseTableConnectionCrm.al:128-170).
+//! - UnregisterTableConnection drops the connection's rows, and a second connection starts empty (tests/al-language-onprem/session-system/Y16CrmTableConnectionOps.al:281-310);
+//! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
 //!
 //! What is not pinned is refused: a method that reads or writes the rows other than those above, a table or table extension
 //! trigger, a table event subscriber or a database trigger on a write, a Rename of a key other fields relate to, a primary key

@@ -1,6 +1,6 @@
 //! `Filter Helper Triggers.MakeDateFilter`: the platform asks subscribers to repair a Date filter text it cannot read.
 //!
-//! Pinned by corpus:"LT W Pt Observe" (`Filter_Date`, `Bad_Date`), against PtFixtures.al (the subscriber)
+//! Pinned by corpus:"LT W Pt Observe" (`Filter_Date`, `Bad_Date`), against corpus:"LT W Pt Log", corpus:"LT W Pt Subs" (the subscriber)
 //! and PtObjects.al (`datefiltertext`, `baddate`):
 //! - The event fires once for each piece of the text that does not read as a date, with that piece (`311220` of
 //!   `010120..311220`), before any error is raised.

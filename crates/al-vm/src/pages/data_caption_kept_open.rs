@@ -7,8 +7,8 @@
 //!   Text field of Rec when that field is not empty, else ''.
 //! - `ModalVariableAfterView`: a Page variable's procedure, then `SetTableView` of a fresh temporary record whose only filter is
 //!   `SetRange("Entry No.", 1)` on its one-field primary key, and `RunModal()` as a statement, for a ModalPageHandler
-//!   (:659-666, `KeptModalCalls`); its expression returns, through a codeunit variable of the page, a Text variable of that
-//!   codeunit, which states no property (:73-95).
+//!   (al-language/pages/properties/DataCaptionKeptOpen.al:659-666, `KeptModalCalls`); its expression returns, through a codeunit variable of the page, a Text variable of that
+//!   codeunit, which states no property (al-language/pages/properties/DataCaptionKeptOpen.al:73-95).
 //!
 //! Both pages are temporary Worksheets with InsertAllowed = false (`kept_page` lists every page fact). Neither expression can
 //! raise an error or write anything, so skipping its run at the open changes only the caption; a TestPage's Caption() on such

@@ -209,7 +209,7 @@ impl Session {
     /// request page or its TransactionType differs from the session's (`UpdateNoLocks` excepted), and a test under
     /// `TransactionModel::AutoRollback` is exempt (the file header of corpus:"Test TxModel Report Run", the file header of corpus:"Test TxModel Report Exec").
     /// Entering one is refused while the caller holds an uncommitted write (corpus:"Test TxModel Report Exec"/TxReportExec_Test04_RunRequestPageWithoutPendingWriteShowsTheRequestPage, corpus:"Test TxModel Report Exec"/TxReportExec_Test05_AutoRollbackRunRequestPageWithPendingWriteRuns, corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused Test04/05/08;
-    /// TestTxModelReportExec.al:77-102, 138-150, 214-239). An Update report without its request page runs only at a moment a
+    /// corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused). An Update report without its request page runs only at a moment a
     /// cell measures ([`Self::update_report_cell`]); `call` says which call runs it (the cells after a Commit or a set run a
     /// report variable). Returns whether a world is entered.
     pub(super) fn report_enter_world(
@@ -223,8 +223,8 @@ impl Session {
         let (differs, update_report) = match schema.report().transaction_type.as_deref() {
             None => (false, false),
             Some("update") => (true, true),
-            // Snapshot runs when no write is pending (corpus:"Probe Report Contracts":
-            // 509-525); with a pending write what BC does is not pinned.
+            // Snapshot runs when no write is pending (
+            // corpus:"Probe Report Contracts"/Report_ErrorAfterAWrite_RollsTheWriteBack_AndSnapshotTypeRuns); with a pending write what BC does is not pinned.
             Some("snapshot") => {
                 if self.in_write_transaction()? {
                     return unsupported(format!(

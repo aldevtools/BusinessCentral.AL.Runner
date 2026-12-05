@@ -74,7 +74,7 @@ impl Session {
 
     /// The open read of `st` follows the rules of a part: a part, unless it opens on the row the host's code left its Rec on,
     /// which reads as a list opened on the row its OnOpenPage left Rec on (corpus:"LT Y15 Part Refresh Tests"/Y15_PartRefresh_TwoRowsPartOnFirst `AGR2;AGR1;AGR2;AGR2;
-    /// AGCR2`, as QrMovedTests.al:331 QR_List_OpenView_SetRangeFindLast `O:D;R:D;R:C;R:B;R:D;R:D;C:D;`).
+    /// AGCR2`, as corpus:"LT QR Moved Tests"/QR_List_OpenView_SetRangeFindLast `O:D;R:D;R:C;R:B;R:D;R:D;C:D;`).
     pub(in crate::pages) fn reads_as_part(&self, st: &St) -> bool {
         st.borrow().host.is_some() && !st.borrow().part_on_host_row
     }

@@ -1,7 +1,7 @@
 //! A data item's `DataItemTableView`: the filters it gives the item's record in filter group [`ITEM_VIEW_GROUP`], and the
 //! one question about them another module asks. A record handed by value from its data item's `OnAfterGetRecord` while
 //! it still holds exactly those filters (`Session::own_item_view_handed`, by `records/by_value_view.rs`) is the shape
-//! corpus PR 1450 measured: BC hands the copy none of them (record/filters/ByValueRecordView.al codeunit 78731
+//! corpus PR 1450 measured: BC hands the copy none of them (corpus:"BVV By Value View Tests" codeunit 78731
 //! `ByValue_ReportProcedure_DataItemView` :1675 and `_DataItemViewToCodeunit` :1690), also read descending, on a child data
 //! item that also holds its DataItemLink, and to another instance of the report (corpus PR 1544,
 //! record/filters/ByValueDataItemView.al:220-261 and :476-517, al-runner issue 8838). A filter

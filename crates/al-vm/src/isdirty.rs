@@ -5,7 +5,7 @@
 //! What the corpus pins, and so what is implemented:
 //! - a declared variable is compared with a fresh buffer: not dirty, also after Init and DeleteAll; dirty after a field
 //!   assignment (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle);
-//! - Get, FindFirst, FindLast, Insert, Modify and Rename take a snapshot (ACRecordIsDirty.al:44-51, 59-60, 103-110);
+//! - Get, FindFirst, FindLast, Insert, Modify and Rename take a snapshot (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle, corpus:"LT AC Record Is Dirty"/AC_IsDirty_FindAndRename);
 //! - values are compared, not writes: assigning the value a field holds, or setting a field back, is not dirty
 //!   (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle); Validate is a write like any other (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle);
 //! - Init and Reset keep the snapshot (corpus:"LT AC Record Is Dirty"/AC_IsDirty_FindAndRename);
@@ -86,7 +86,7 @@ fn effect(method: RecordOp) -> Effect {
         O::Copy => Effect::Copy,
         O::Clear => Effect::Clear,
         O::CalcFields => Effect::CalcFields,
-        // Init and Reset are pinned (ACRecordIsDirty.al:39-40, 111-115); the rest neither read nor write the buffer.
+        // Init and Reset are pinned (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle, corpus:"LT AC Record Is Dirty"/AC_IsDirty_FindAndRename); the rest neither read nor write the buffer.
         O::Init
         | O::Reset
         | O::IsDirty

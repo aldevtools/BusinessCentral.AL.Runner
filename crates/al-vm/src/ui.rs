@@ -192,7 +192,7 @@ impl Session {
                     || (typed_modal(kind, r.params, &r.by_var, ty(0), ty(1)))
                     || typed_page(kind, r.params, &r.by_var, ty(0))
             }
-            // ReportHandler(var R: Report "X") (reports/reporthandler/AeReportHandler.al:43; must-not-compile 0985 rejects
+            // ReportHandler(var R: Report "X") (corpus:"LT AE Report Handler"/Run_StaticCall; must-not-compile 0985 rejects
             // any other shape).
             UiKind::Report => r.params == 1 && r.by_var == [true] && self.is_report_type(ty(0)),
             // SessionSettingsHandler(var SessionSettings: SessionSettings): Boolean

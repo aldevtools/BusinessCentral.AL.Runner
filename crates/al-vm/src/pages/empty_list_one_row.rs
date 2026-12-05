@@ -49,11 +49,11 @@ impl Session {
     /// Whether `name` on `st`, right after the action that left one row behind the new-row line, is a pinned call, every fact
     /// required; a pinned call sets what may follow it (`PinnedEnd`):
     /// - the cell: OK, Next, Previous, Last, or GoToKey of the row's key on the List with DelayedInsert = true (page 62387 of
-    ///   ActionReportInsertsRowsOnEmptyList.al:133-:199; :43-:58 `TryCallDelayed`), or OK on the List without DelayedInsert
-    ///   (page 62388, :201; :62-:66 `TryOkPlain`);
+    ///   corpus:page:"PAG AddRows Delayed"-:199; corpus:report:"PAG AddRows Report"-:58 `TryCallDelayed`), or OK on the List without DelayedInsert
+    ///   (page 62388, corpus:page:"PAG AddRows Plain"; :62-:66 `TryOkPlain`);
     /// - the page: opened by the test with OpenEdit (:78 `Pg.OpenEdit()`), no trigger, no property but the plain ones (and
     ///   DelayedInsert), no extension and no subscriber; its controls are a repeater of fields of Rec without a trigger and
-    ///   actions whose only trigger is OnAction (:144-:195); its table runs no code (:22-:37);
+    ///   actions whose only trigger is OnAction (:144-:195); its table runs no code (corpus:table:"PAG AddRows Line"-corpus:table:"PAG AddRows Line");
     /// - the calls the test made since the open, each answered Yes or nothing: the filter, the action's Invoke, then this call,
     ///   with only control value reads between (:79-:84);
     /// - the test's filter is the one filter of Rec: one value of letters and digits on the first key field (:79

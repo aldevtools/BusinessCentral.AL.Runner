@@ -92,7 +92,7 @@ impl Session {
         }
         let mut a = vec![Value::Integer(pos as i32)];
         // A number, Enum, Option, Date or Boolean into a Text or Code field goes in as its Format text
-        // (recordref-fieldref/recordref/Y47ValidateFieldRef.al:461-492, Y57_ValidateVariantValue_IntoText).
+        // (corpus:"LT Y47 Validate FieldRef"/Y57_ValidateVariantValue_IntoText, Y57_ValidateVariantValue_IntoText).
         let first = args
             .first()
             .and_then(|v| al_builtins::fieldref_value_text::variant_into_text_field(v, &t.fields[pos].ty, &*self))

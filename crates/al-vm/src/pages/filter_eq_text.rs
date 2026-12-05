@@ -58,7 +58,7 @@ const DATABASE_WORKSHEET_ENUM_POSITIONS: [usize; 2] = [0, 1];
 /// The position of the Option member corpus:"WEQ Tests" measured on the database Worksheet: Order (corpus:"WEQ Tests"/PhysWorksheet_Texts).
 const DATABASE_WORKSHEET_OPTION_POSITION: usize = 1;
 
-/// The member count of the Enum and the Option WorksheetEnumEqFilter.al measured (:25-46: Quote, Order, Invoice); the Enum has no
+/// The member count of the Enum and the Option corpus:"WEQ Tests" measured (:25-46: Quote, Order, Invoice); the Enum has no
 /// enumextension member. An Enum or Option of another size is not measured.
 const PROBE_MEMBER_COUNT: usize = 3;
 
@@ -205,7 +205,7 @@ impl Session {
 
     /// The one cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`, every
     /// fact required as the probe has it:
-    /// - a Worksheet (corpus:page:"WOE Temp WS Act", corpus:page:"WOE Temp WS Open", corpus:page:"WOE Temp WS Shown"; WEQ Temp Worksheet of WorksheetEnumEqFilter.al) over a temporary table (:24, :65, :94), the
+    /// - a Worksheet (corpus:page:"WOE Temp WS Act", corpus:page:"WOE Temp WS Open", corpus:page:"WOE Temp WS Shown"; WEQ Temp Worksheet of corpus:"WEQ Tests") over a temporary table (:24, :65, :94), the
     ///   Boolean field IsHist with or without a control (:106; :35-37), no earlier filter on the field, and the text `=0` or `=1`
     ///   (:499-504, :516-519, :529-536 and the same steps at :593, :606, :619, :687, :700, :713, :781, :794);
     /// - the page (`eq_text_open_edit_page`) and the test's calls on it before the SetFilter (`eq_text_open_edit_calls`).
@@ -248,7 +248,7 @@ impl Session {
     }
 
     /// Whether page `st` with Rec `rec` is a page of corpus:"WOE Tests", and `Some(true)` when it has the Fill action:
-    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, WorksheetEnumEqFilter.al:79-125;
+    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, corpus:page:"WEQ Temp Worksheet"/OnAction;
     ///   WOE Temp WS Act and WOE Temp WS Shown, :20-59, :90-129), or OnOpenPage and no action (WOE Temp WS Open, :61-88);
     /// - no property but the plain ones, SourceTableTemporary = true and Editable = false or not set (:24;
     ///   corpus:page:"WEQ Temp Worksheet"); no extension, no subscriber (`page_declares_within`);
@@ -294,9 +294,9 @@ impl Session {
         (props && normal && self.table_runs_no_trigger(table)).then_some(shape)
     }
 
-    /// The test's calls on page `st` before this SetFilter, as WorksheetOpenEditTemp.al makes them, read with their outcomes
-    /// (`test_calls_all_succeeded`): none (BeforeEq :198-203, and the page that fills in OnOpenPage), or one `Invoke` of the
-    /// Fill action (`action`; AfterEq :179-184, GoToEq :219-225). `Some(true)`: the Invoke came before.
+    /// The test's calls on page `st` before this SetFilter, as corpus:"WOE Tests" makes them, read with their outcomes
+    /// (`test_calls_all_succeeded`): none (corpus:"WOE Tests"/BeforeEq, and the page that fills in OnOpenPage), or one `Invoke` of the
+    /// Fill action (`action`; corpus:"WOE Tests"/AfterEq, corpus:"WOE Tests"/GoToEq). `Some(true)`: the Invoke came before.
     fn eq_text_open_edit_calls(st: &St, action: bool) -> Option<bool> {
         // `P.Filter` is a call of the page, then `SetFilter` one of the filter.
         let filter_set = |filter: &TestCall, set: &TestCall| {

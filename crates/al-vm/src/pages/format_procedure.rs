@@ -4,13 +4,13 @@
 //!
 //! Pinned, for the shape of [`Session::format_procedure_open_pinned`] only (corpus:"PG6 AF Procedure Control"/RunBase):
 //! - The open runs it on a blank record of the table, then on the row (corpus:"LT Y17 AF Procedure"/AF_Proc_Control_Card `hdr();hdr();hdr(H1);hdr(H1);` for
-//!   types 1 and 2, corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls `fmt();fmt(A);` for type 10): 2 runs at OpenView (AutoFormatProcedureControl.al:264).
-//! - The GoToRecord after the open runs it once on the row (:265). After an OpenEdit only the sum of the open and the
-//!   GoToRecord is measured (:269, 3), so an OpenEdit runs its fill only when its next statement is that GoToRecord and no AL
+//!   types 1 and 2, corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls `fmt();fmt(A);` for type 10): 2 runs at OpenView (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert).
+//! - The GoToRecord after the open runs it once on the row (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert). After an OpenEdit only the sum of the open and the
+//!   GoToRecord is measured (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert, 3), so an OpenEdit runs its fill only when its next statement is that GoToRecord and no AL
 //!   code runs between them ([`Session::open_edit_then_go_to_record`]).
-//! - `Value()`, `AsDecimal()`, `SetValue` and `AssertEquals` run nothing (:266-273; QiTableFieldAutoFormat.al:432-437 reads
+//! - `Value()`, `AsDecimal()`, `SetValue` and `AssertEquals` run nothing (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert; corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls reads
 //!   after the open); a read takes the precision of what the last run gave.
-//! - A `Close()` in mode View runs nothing (:268). A `Close()` in mode Edit that saves a changed row runs it once (:274
+//! - A `Close()` in mode View runs nothing (:268). A `Close()` in mode Edit that saves a changed row runs it once (corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever
 //!   `calls=2`: the Close and the test's `Format(Amount, 0, 9)`, which runs it once, corpus:"LT Y17 AF Procedure"/AF_Proc_StrSubstNo for types 1 and 2,
 //!   corpus:"LT Y43 AF11 Tests"/Y43_G412_Ext11_CallCount for the format of a type 11 field at number 0).
 //!
@@ -140,7 +140,7 @@ impl Session {
         Ok((self.on_the_one_row(st)? && edit_then_go_to).then_some(control))
     }
 
-    /// The page and its controls are the probe's cards (AutoFormatProcedureControl.al:97-145): a Card that declares PageType,
+    /// The page and its controls are the probe's cards (corpus:page:"PG6 AF Card", corpus:page:"PG6 AF Ext Card", corpus:pageextension:"PG6 AF Ext Card Ext"): a Card that declares PageType,
     /// SourceTable, ApplicationArea = All and UsageCategory = None and nothing else, no trigger and no subscriber, page
     /// extensions without properties; one group without properties holding every field control, each bound to a field of Rec
     /// with ApplicationArea = All as its only property and no trigger.
@@ -194,10 +194,10 @@ impl Session {
         })
     }
 
-    /// The source table and the format field are the probe's (AutoFormatProcedureControl.al:42-95): the table declares
+    /// The source table and the format field are the probe's (corpus:table:"PG6 AF Thing", corpus:table:"PG6 AF Thing Ext Base", corpus:tableextension:"PG6 AF Thing Ext"): the table declares
     /// DataClassification only, its extensions nothing; no trigger in the table or an extension, no subscriber; every field
     /// declares DataClassification only, but the field under control `idx`, a Decimal that adds AutoFormatType = 11 and the
-    /// AutoFormatExpression `<global>.<procedure>(<global>.FieldNo(<field>))` (:53, :89), the one field of the table whose
+    /// AutoFormatExpression `<global>.<procedure>(<global>.FieldNo(<field>))` (corpus:table:"PG6 AF Thing", corpus:tableextension:"PG6 AF Thing Ext"), the one field of the table whose
     /// expression calls a procedure. `<global>` is a Record global (not temporary) of the object that declares the field, and the
     /// procedure is the probe's: it hands its parameter to a procedure of a codeunit local and returns what that gives (:34-39).
     fn format_procedure_table_pinned(&self, st: &St, idx: usize) -> Option<ProcedureControl> {

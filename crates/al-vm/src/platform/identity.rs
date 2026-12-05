@@ -8,7 +8,7 @@
 //! that belongs to no session finds nothing (corpus:"Test Session Virtual Table" "GetOnAConnectionIdThat
 //! IsNoSession", corpus:"Test Active Session Table" "GetOnASessionIdThatIsNoSession").
 //!
-//! Server Instance: one row (al-language-onprem metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301), whose instance
+//! Server Instance: one row (al-language-onprem corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow), whose instance
 //! and computer names are those of the Active Session row.
 //!
 //! "Client Computer Name" is not in `PINNED_COLUMNS`: the row holds it
@@ -93,7 +93,7 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
 }
 
 /// The one row of Server Instance, the instance the session runs on (al-language-onprem
-/// metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301 Y21_ServerInstance_OwnRow, BC 27, 28, 29): keyed by
+/// corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow, BC 27, 28, 29): keyed by
 /// `ServiceInstanceId()`, service `MicrosoftDynamicsNavServer`, instance name and computer name those of the session's
 /// Active Session row, server port 7085, management port 7086, Status 0 (Started), "Last Tenant Config Version" 0 and
 /// a "Last Active" that is set and not after the current time. Its value is the session's start here: only that rule is

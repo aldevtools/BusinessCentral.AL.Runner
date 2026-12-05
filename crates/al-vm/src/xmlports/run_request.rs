@@ -43,7 +43,7 @@ impl Session {
     }
 
     /// The instance `Run()` of an export port with a request page with content opens the page after OnInitXmlPort and no
-    /// handler can take it (Y40XmlPortRequestPage.al:398, Y40_Run_Instance_DefaultRequestPage_NoHandler). Without a
+    /// handler can take it (corpus:"LT Y40 XRP Tests"/Y40_Run_Instance_DefaultRequestPage_NoHandler, Y40_Run_Instance_DefaultRequestPage_NoHandler). Without a
     /// request page it is not pinned.
     pub(super) fn xp_run_instance(&mut self, receiver: Option<Value>) -> Result<Value, Signal> {
         let inst = self.xp_instance(receiver)?;

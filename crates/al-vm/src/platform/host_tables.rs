@@ -284,7 +284,7 @@ use al_data::{Row, Scan, StoreError};
 /// The languages the corpus pins, as (LCID, name, abbreviated name, primary code page, tag). The table lists every
 /// language of the host (212 rows on BC 29, 208 before: metadata/platform-tables/AgWindowsLanguage.al:61-68), of which these
 /// are pinned: 1031, 1033 and 2057 (corpus:"Test Windows Language Table"), 1025, the first row
-/// (AgWindowsLanguage.al:65), and the row of each of the DemoTool's 54 codes (AgWindowsLanguage.al:167-184, 209-226,
+/// (corpus:"LT AG Win Lang"/WindowsLanguage_AllRows_CountAndDigest), and the row of each of the DemoTool's 54 codes (corpus:"LT AG Win Lang"/QX_WindowsLanguage_ByAbbreviatedName_Part1, corpus:"LT AG Win Lang"/QX_WindowsLanguage_ByAbbreviatedName_Part2,
 /// 251-268, QX_WindowsLanguage_ByAbbreviatedName_Part1-3, the same on every version). A read that would have to answer
 /// for any other language of the Windows range is refused.
 const LANGUAGES: &[(i32, &str, &str, &str, &str)] = &[
@@ -714,9 +714,9 @@ pub(super) fn windows_language_count(
 // ---- Language Selection --------------------------------------------------------------------------
 
 /// Every row of Language Selection on a fresh tenant, with every column (metadata/platform-tables/
-/// PlatformRowsLanguageSelection.al:572-918, Rows_LanguageSelection_All_01..10): (Name, Language Tag, Language ID, Primary
+/// corpus:"LT AD Plat Rows Language"/Rows_LanguageSelection_All_01, Rows_LanguageSelection_All_01..10): (Name, Language Tag, Language ID, Primary
 /// Language ID, Abbreviated Name, Enabled). The corpus pins the rows of a Windows container (bc-linux image cf9d0239 serves
-/// the same, bc-linux PR 225): 248 rows (:567), the same on BC 27, 28 and 29. Sorted by Language ID.
+/// the same, bc-linux PR 225): 248 rows (corpus:"LT AD Plat Rows Language"/Rows_LanguageSelection_30), the same on BC 27, 28 and 29. Sorted by Language ID.
 #[rustfmt::skip]
 const LANGUAGE_SELECTION: &[(&str, &str, i32, i32, &str, bool)] = &[
     ("Arabic (Saudi Arabia)", "ar-SA", 1025, 1025, "ARA", false),
@@ -1044,19 +1044,19 @@ const LICENSE_ROWS_UQ: &[(i32, i32, i32)] = &[
     (5, 0, 0),
 ];
 
-/// The object types pinned by permissions/permission-sets/SsLicensePermissionObjects.al (corpus branch al-runtime-rs-staging-ss1030 at
+/// The object types pinned by corpus:"LT SS License Permission", corpus:"LT SS License Permission Top" (corpus branch al-runtime-rs-staging-ss1030 at
 /// c36d14ea, not yet on corpus master): TableData, Table, Report, Codeunit, XMLport, Page and Query.
 const LICENSE_TYPES_SS: &[i64] = &[0, 1, 3, 5, 6, 8, 9];
 
-/// The Read, Insert, Modify, Delete and Execute permissions permissions/permission-sets/SsLicensePermissionObjects.al pins for an object of
+/// The Read, Insert, Modify, Delete and Execute permissions corpus:"LT SS License Permission", corpus:"LT SS License Permission Top" pins for an object of
 /// [`LICENSE_TYPES_SS`] that no app declares, and whether it pins Limited Usage (blank) too:
 /// - 50123, 99999 and 70000456: every permission `Yes`, Limited Usage blank (:22-33, the `UnusedNumbers` tests).
 /// - TableData and Table at 50001, 60000, 70000000, 70000500, 74999999, 80000, 99999998 and 99999999: every permission `Yes`,
-///   Limited Usage blank (:56-87, LicensePermission_Table_IsvRangeNumbers and _TableData_IsvRangeNumbers; al-runner issue 6214).
+///   Limited Usage blank (corpus:"LT SS License Permission"/LicensePermission_Table_IsvRangeNumbers, LicensePermission_Table_IsvRangeNumbers and _TableData_IsvRangeNumbers; al-runner issue 6214).
 /// - 100000: every permission `Yes`; 1999999999 and 2147483647: every permission blank (:99-103, the `Top` tests, which
 ///   do not read Limited Usage).
 /// - 2000000000: every permission `Yes`; 2000000001: every permission `Yes`, but Table has Delete blank (:104-120). Page
-///   at these two numbers has only Execute from the second major on (:106-108, :114-116): not modelled, refused.
+///   at these two numbers has only Execute from the second major on (corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers, corpus:"LT SS License Permission Top"): not modelled, refused.
 fn license_pinned_ss(object_type: i64, number: i64) -> Option<([i32; 5], bool)> {
     if !LICENSE_TYPES_SS.contains(&object_type) {
         return None;
@@ -1178,10 +1178,10 @@ fn license_list(t: &TableDef, object_type: i64) -> Result<&'static str, StoreErr
 }
 
 /// Where corpus PR 900 pins License Permission rows of the system range (2000000000 and up), Cronus license of the CI
-/// containers, metadata/platform-tables/LicensePermissionRows.al (cited as `LPR` below):
+/// containers, corpus:"LT Y4 LicPerm Rows", corpus:"LT Y4 LicPerm System" (cited as `LPR` below):
 /// - every object type with a list at 2000000002, 4, 6, 20, 38, 43, 58, 100, 150, 200, 500, 1000, 2000100000, 2099999999
 ///   and 2100000000 (`LPR`:280-290, the `SystemRange_*` tests :292-548; Table and TableData at 2000000001, 4, 43 also
-///   :135-160), System at 2000000000 and 2000000001 (:494-520);
+///   corpus:"LT Y4 LicPerm Rows"/LicensePermission_TableVsTableData), System at 2000000000 and 2000000001 (corpus:"LT Y4 LicPerm System"/SystemRange_System);
 /// - the types of [`LICENSE_TYPES_SS`] at 2000000000, 2000000001 and 2147483647 (permissions/permission-sets/SsLicensePermissionObjects.al:99-120).
 const LICENSE_SYSTEM_POINTS: &[i64] = &[
     2_000_000_002,
@@ -1222,7 +1222,7 @@ fn license_system_point(object_type: i64, number: i64) -> bool {
 
 /// BC's own narrowings of the license in the system range (ADR-060 decision 3); the license (Cronus) grants all five
 /// permissions on 2000000000..2000000300 for every list.
-/// - Table 2000000001 to 2000000200: Delete blank (`LPR`:316-338, :135-160; permissions/permission-sets/SsLicensePermissionObjects.al:118).
+/// - Table 2000000001 to 2000000200: Delete blank (`LPR`:316-338, :135-160; corpus:"LT SS License Permission Top").
 ///   Table 2000000000 keeps Delete (corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers).
 /// - Page 2000000000, 2000000001, 2000000002 and 2000000004: Execute only from BC 28, all five before (`LPR`:438-457,
 ///   `#if BC28PLUS`; SsLicensePermissionObjects.al:106-109, :114-117; gate `LicensePermissionTopRangePageFrom28`).
@@ -1440,7 +1440,7 @@ fn license_exact(t: &TableDef, filters: &[FieldFilter]) -> Result<Option<(i64, i
 /// With a license: the object type a read covers, its numbers (0 and up: a negative number has no row, `LPR`:164-190),
 /// and the filters on the permission columns, which are answered from the rows (`LPR`:108-133, :195-262, :550-591).
 /// Served: filters on the two key fields naming one object type, plus filters on the permission columns; or no filter at
-/// all, which starts at TableData 0, the first row of the table (metadata/platform-tables/PlatformRowsLicensePermission.al:66-73).
+/// all, which starts at TableData 0, the first row of the table (corpus:"LT AD Plat Rows License"/Rows_LicensePermission).
 fn license_domain<'f>(
     t: &TableDef,
     filters: &'f [FieldFilter],
@@ -1651,7 +1651,7 @@ pub(crate) fn culture_name(id: i32) -> Option<&'static str> {
 mod tests {
     use super::LANGUAGE_SELECTION;
 
-    /// Language Selection has the 248 rows of a Windows container (PlatformRowsLanguageSelection.al:567, Count_LanguageSelection),
+    /// Language Selection has the 248 rows of a Windows container (corpus:"LT AD Plat Rows Language"/Count_LanguageSelection, Count_LanguageSelection),
     /// one per Language ID, and hashed as corpus:"LT Y21 Env Columns"/Y21_WindowsLanguage_Flags hashes the Windows Language ids
     /// (`Format(Id) + ';'` in key order, corpus:"LT Y21 Row Dump"/Hash) they give its digest 1118756386. The Enabled rows are the 50
     /// of flag 6 (corpus:"LT Y21 Env Columns"/Y21_WindowsLanguage_Flags).

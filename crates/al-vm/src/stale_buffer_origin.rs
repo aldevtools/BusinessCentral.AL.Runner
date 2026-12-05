@@ -15,7 +15,7 @@ type Rec = std::rc::Rc<std::cell::RefCell<al_builtins::value::RecordState>>;
 impl Session {
     /// The origin after the variable's own Modify (false or true, the first or a later one) of `rec` was written.
     /// `before`: the SystemRowVersion field's position, its version before the Modify and the origin then. After its own
-    /// Insert or Get in the same transaction the buffer's new version is its own write (record/crud/SbStaleOwnModify.al:
+    /// Insert or Get in the same transaction the buffer's new version is its own write (corpus:"LT SB Stale Own Modify":
     /// 132-264, :410-448); an own Modify in a later transaction leaves the origin behind, as before.
     pub(crate) fn set_own_modify_origin(&self, rec: &Rec, before: Option<(usize, i64, Option<RowOrigin>)>) {
         let Some((i, was, Some(o))) = before else {

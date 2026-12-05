@@ -42,7 +42,7 @@ impl Session {
         for n in ["OnBeforeModify", "OnModify", "OnAfterModify"] {
             hooks |= !self.ext_triggers(t, n).is_empty();
         }
-        // An OnAfterModify subscriber does not matter: the refused write never reaches it (Y27StaleOwnInsertMore.al:754
+        // An OnAfterModify subscriber does not matter: the refused write never reaches it (corpus:"LT Y27B Stale Insert More"/Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused
         // Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused, `log` 1 from the helper's own Modify only).
         hooks = hooks || self.listened(t, "onbeforemodifyevent", None)? || self.global_enabled(t, GlobalOp::Modify)?;
         let runs_first = match origin {
@@ -96,7 +96,7 @@ impl Session {
     }
 
     /// A buffer whose Insert failed on the existing key and whose row another writer changed since it was read cannot be saved,
-    /// with no Commit in between (Y71FailedInsertModify.al:FailedInsert_ThenModify_*). A buffer never read (version 0) writes.
+    /// with no Commit in between (corpus:"LT Y71 Failed Insert Modify":FailedInsert_ThenModify_*). A buffer never read (version 0) writes.
     /// So does one whose version came from its own Modify of another row, or reached it after the open transaction had
     /// written or locked the table (`version_entry.rs` `version_after_table_write`).
     pub(crate) fn check_failed_insert_stale(
@@ -135,7 +135,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let after_failed_insert = rec.borrow().failed_insert.is_some_and(|v| v != 0 && v == versions.0);
         // A committed-read buffer refused with OnModify first is measured for a Get buffer only (corpus:"REC StaleMx Probe" CommittedRead_*
-        // `get_committed`); Y89StaleFind.al writes Find buffers with Modify(false) and Delete only (docs/probes-needed.md).
+        // `get_committed`); corpus:"LT Y89 Stale Find", corpus:"LT Y89 Stale Own Insert 3", corpus:"LT Y89 Stale Own Insert 45" writes Find buffers with Modify(false) and Delete only (docs/probes-needed.md).
         let find_buffer = rec
             .borrow()
             .row_origin

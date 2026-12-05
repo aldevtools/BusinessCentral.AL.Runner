@@ -135,7 +135,7 @@ impl Session {
         // (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' `G/L entries exist` Yes); the runtime has
         // only what install code wrote (ADR-047 rejected). A test that writes its own rows is answered, and so is the
         // pinned `IsEmpty` of G/L Entry (`demo_gl_entry_is_empty`). Media Resources holds
-        // 46 rows there (metadata/platform-tables/PtCloudTables.al:269 QX_MediaResources_FreshTenantCodes, read with FindSet),
+        // 46 rows there (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes, read with FindSet),
         // so every read of it is refused before the session wrote to it.
         if !rec.borrow().temporary && self.engine.demo_tables.contains(&(t.object as usize)) {
             if method.writes() {
@@ -350,8 +350,8 @@ impl Session {
             // What LastUsedRowVersion reports after a read of a table the open transaction inserted into.
             let company = rec.borrow().company.clone();
             // GetBySystemId, Find('='), Find('-'), Find('+') and a CalcFields of a record whose own table holds inserted rows
-            // send those rows too (metadata/platform-tables/PlTRowVersionValue.al:917-980
-            // NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction, _InsertThenFind_OpenTransaction, :1009-1040
+            // send those rows too (corpus:"LT RV Tests"/NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction
+            // NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction, _InsertThenFind_OpenTransaction, corpus:"LT RV Tests"/NP3_RowVersions_InsertThenCalcFields_OpenTransaction
             // _InsertThenCalcFields_OpenTransaction). corpus:"LT RV Tests" NP4_RowVersions_InsertA_FindSetNextOfB and
             // _InsertA_FindFormsOfB: Next() and Find('='/'>'/'<'/'-'/'+') of another table send nothing;
             // _InsertA_FindSetNextAndFindGreaterOfA: Find('>') of the inserted table sends its rows. A CalcFields whose own
@@ -700,11 +700,11 @@ impl Session {
                         // Without a Blob field the platform defers the failure of an unguarded
                         // Insert to the next access of the table or Commit; a guarded Insert
                         // answers false at once, and a Blob field makes it fail at once (corpus
-                        // record/TestRecordRuntimeTextsAndViews.al:Record_Insert_DuplicateKey_*).
+                        // corpus:"Probe Record Texts":Record_Insert_DuplicateKey_*).
                         // A temporary table's behaviour is not pinned: it fails at once.
                         let has_blob = self.has_blob_field(&t);
                         // A table with an AutoIncrement field needs the platform's answer at once
-                        // (record/TestAutoIncrementContracts.al:AutoIncrement_SecondInsert_...).
+                        // (corpus:"Test AutoIncrement Contracts":AutoIncrement_SecondInsert_...).
                         // A CRM table's duplicate fails at once, through its table connection
                         // (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, `insert duplicate`).
                         if !self.ret_used
@@ -734,8 +734,8 @@ impl Session {
                             return Ok(Value::Boolean(true));
                         }
                         // A guarded Insert that fails on an existing key leaves the variable's SystemId null: the id it was given
-                        // and one the code set before are both dropped (corpus:"LT UF Failed Insert SystemId":
-                        // 52-60 `entry sysid null after failed insert` Yes, corpus:"LT UF Failed Insert SystemId"/FailedInsert_Variants Insert(true) and an explicit SystemId; al-runner
+                        // and one the code set before are both dropped (
+                        // corpus:"LT UF Failed Insert SystemId"/FailedInsert_ThenModify_SystemIdOfVariable `entry sysid null after failed insert` Yes, corpus:"LT UF Failed Insert SystemId"/FailedInsert_Variants Insert(true) and an explicit SystemId; al-runner
                         // issue 6153). A temporary record and InsertWithSystemId are not pinned and keep what they held.
                         if self.ret_used && !keep_id && !rec.borrow().temporary {
                             // Pinned by corpus:"LT UF Failed Insert SystemId" (was assumption `failed-insert-null-system-id`).
@@ -814,7 +814,7 @@ impl Session {
                 let (audit, kept) = self.modify_audit(&t, rec, stored.as_deref(), run);
                 // One xRec handle for the events, the triggers and the global trigger, so a change a
                 // subscriber makes to it reaches the rest. When code drives the Modify, xRec equals
-                // Rec (record/TestXRecContracts.al:69-87 OnModify_xRec_MirrorsRecValues_WhenCalledFromCode;
+                // Rec (corpus:"Test xRec Contracts"/OnModify_xRec_MirrorsRecValues_WhenCalledFromCode;
                 // corpus:"Probe Table Events"/ModifyRenameDelete_EventsAndTrigger pins the
                 // same for the events). A row a page saves carries the page's own previous row
                 // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue Record_Modify_FromPage_xRecHoldsPreviousValue).
@@ -838,7 +838,7 @@ impl Session {
                 // and stays as it is.
                 // What it writes: the loaded and the assigned fields; a field never loaded or assigned keeps the stored value
                 // (corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_LoadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldSetHere_LoadedChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadBeforeOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere, al-runner issue 5764).
-                // A row that is gone fails below as RecordNotFound, partial or not (P170JitLoadGone.al:550-600 PG_Modify_*).
+                // A row that is gone fails below as RecordNotFound, partial or not (corpus:"LT PG Jit Load Gone"/PG_Modify_UnloadedFieldAssigned, corpus:"LT PG Jit Load Gone"/PG_Modify_NothingAssigned, corpus:"LT PG Jit Load Gone"/PG_Modify_LoadedFieldAssigned).
                 if !rec.borrow().temporary && stored.is_some() {
                     self.load_missing_fields(rec, None)?;
                 }
@@ -879,7 +879,7 @@ impl Session {
                     row[i] = v;
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
-                // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
+                // corpus:"Probe CalcFields Truncate":UniqueIndex_Violation_..., Modify).
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
@@ -1131,7 +1131,7 @@ impl Session {
                     // previous row even when the key exists, and `=<>` takes the previous row before the next one
                     // (corpus:"PY LoadFields Probe"/Find_DirectionCharacters_Orders, all eleven orders on BC 27.5 and 29.0;
                     // the neighbour search of a row that is gone: corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_MiddleRow,
-                    // events/TestProbeEventContracts.al:Find_NeighbourSearch_*).
+                    // corpus:"PA Event Contracts":Find_NeighbourSearch_*).
                     w if w.len() >= 2 && w.chars().all(|c| matches!(c, '<' | '=' | '>')) => {
                         let key = rec.borrow().key;
                         let pos = position(&t, key, &rec.borrow().fields);
@@ -1718,8 +1718,8 @@ impl Session {
                             ));
                         }
                         // A FlowField whose value depends on the row (a `field()` condition) is reported as the key, alone and
-                        // after a normal field (corpus:"LT Y8 SetCurrentKey Not Stored"/Y8_SetCurrentKey_NotStoredFields; corpus:"LT P166 Key Flow Order":
-                        // 109-113 also pins the order of the rows, not built: [`FLOWFIELD_KEY`]), against the FlowField without
+                        // after a normal field (corpus:"LT Y8 SetCurrentKey Not Stored"/Y8_SetCurrentKey_NotStoredFields;
+                        // corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder also pins the order of the rows, not built: [`FLOWFIELD_KEY`]), against the FlowField without
                         // conditions below (corpus:"W4 Key Tests"/SetCurrentKey_NotStoredFields). Together with a Media field or a FlowField without conditions:
                         // not pinned.
                         if wanted.iter().any(|&p| row_dependent(p)) {
@@ -1843,7 +1843,7 @@ impl Session {
                     flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
-                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
+                // (corpus:"Test xRec Contracts"/OnDelete_xRec_ReflectsPreDeleteRecord): in the measured nest the outer Validate's own xRec handle
                 // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
@@ -1874,7 +1874,7 @@ impl Session {
                     None => None,
                 };
                 // The relation is checked before the value goes in and before OnValidate runs; a
-                // refused value is never stored (corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:253).
+                // refused value is never stored (corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion).
                 self.validate_relation(
                     rec,
                     &t,
@@ -2097,9 +2097,9 @@ impl Session {
                         }
                         self.note_own_rename(&t, rec, rename_note);
                         // The record itself shows no Blob value after a Rename of a temporary record; the row keeps one only when a write came
-                        // after the last Insert or Modify (record/PnABlobAssignRename.al:RenameTemporary_* `A..E-rec-content`).
+                        // after the last Insert or Modify (corpus:"LT PnA Blob AssignRename":RenameTemporary_* `A..E-rec-content`).
                         // So does a database record for every Blob field, while the renamed row keeps the bytes
-                        // (BwCrossAppTests.al:89-115: `blob in variable after rename = <none>`, `NEW blob = blob of OLD`;
+                        // (corpus:"LT BW Cross App Tests"/Rename_BlobOnlyExtensionOfAnotherApp_BlobAndOldKey: `blob in variable after rename = <none>`, `NEW blob = blob of OLD`;
                         // :234-309: `variable = <none>;<none>;<none>;`, own field and both extension fields).
                         // CalcFields on the variable then reads the renamed row (corpus:"LT BW Cross App Tests"/Rename_UnsavedBlobWrites_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobsWrittenBeforeInsert_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_UnsavedOverwriteOfInsertedBlobs_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobOfTableOfThisApp_VariableAfterRename, `variable
                         // after CalcFields`), as for a row read with Get.

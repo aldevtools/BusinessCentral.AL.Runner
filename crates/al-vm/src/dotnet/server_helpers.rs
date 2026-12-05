@@ -1,7 +1,7 @@
 //! Three BC server classes with no state of their own, served here (ADR-014 section 1; owner 2026-10-29: pure BC server
-//! classes are registered natively). Pinned by tests/al-language-onprem-dotnet/dotnet/server-helpers/Y58ServerHelpers.al
+//! classes are registered natively). Pinned by corpus:"LT Y58 PasswordGenerator", corpus:"LT Y58 VSCodeRequestHelper", corpus:"LT Y58 ALSearch"
 //! (corpus master 7330f181, PR 1019; real BC 27.5, 28.5 and 29.0) and, through System Application's "Password Handler",
-//! tests/al-language/session-system/system-application/Y58PasswordHandler.al:
+//! corpus:"LT Y58 Password Handler":
 //!
 //! - `PasswordGenerator.GeneratePassword(Length, MinNonAlphanumeric)` (:207 PasswordGenerator_Arguments, :112-205 the
 //!   shapes): a length from 1 to 128 ("Password length incorrect" otherwise) and a minimum from 0 to the length ("Number of

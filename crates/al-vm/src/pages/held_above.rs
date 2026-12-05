@@ -66,7 +66,7 @@ impl Session {
     /// corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne `first` =
     /// `Yes|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=-1:1;R1;N(-1)=0:1;`, after Next and after Previous `R31;R10;...` and `R29;R10;...`;
     /// the part of a ListPlus host, WD_DayHost_RunModal_PartFirst_StepsUpToDayOne and WD_DayHost_Trap_PartFirst_StepsUpToDayOne;
-    /// a table's rows by two routes, pages/list-order/AiListOrderTests.al PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
+    /// a table's rows by two routes, corpus:"LT AI List Update Order", corpus:"LT AI List Navigation Order", corpus:"LT AI List Paging Order" PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
     /// and PageVarTrap_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow; assumption list-first-above-held-rows). The rows it then
     /// holds start at the first row of the view; Close reads nothing then (`close` empty in each of those tests). From a row a
     /// read-on read it reads the same (corpus PR 1911 WD_DayList_TwentyNextThenFirst_FromARowTheReadOnRead `FYes:1[R50;R10;...]`,
@@ -125,7 +125,7 @@ impl Session {
     /// reads no row (corpus PR 1916 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay `NYes:69[R68;R69;N(1)=0:69;],NNo:69[],`;
     /// after an open whose first window ends there, WD_DayList_OfFortyNine_NextOntoTheLastDayHeld; the part reads the same). The
     /// same on the list opened by OpenEdit, on a descending view whose triggers serve the rows, on the part of a ListPlus host (by
-    /// Page.Run behind TestPage.Trap and by Page.RunModal) and on a list of a table's rows (pages/list-order/AiListOrderTests.al
+    /// Page.Run behind TestPage.Trap and by Page.RunModal) and on a list of a table's rows (corpus:"LT AI List Update Order", corpus:"LT AI List Navigation Order", corpus:"LT AI List Paging Order"
     /// PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep): WD_DayList_OpenEdit_NextStepByStep,
     /// WD_DayListDesc_NextStepByStep, WD_DayHost_Trap_PartOfHundred_NextOntoTheLastRowHeldTwice,
     /// WD_DayHost_RunModal_PartNextStepByStep. Close then reads the cursor row on BC (`close` = `R51;`), which is not modeled

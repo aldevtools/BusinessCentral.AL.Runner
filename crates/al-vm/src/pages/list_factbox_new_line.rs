@@ -1,13 +1,13 @@
 //! A top-level List page's CardPart FactBox, linked to the list's key, around the list's new line (al-runner issue 8188).
 //!
 //! Pinned by pages/parts/ListHostFactBoxNewLine.al:158-202 (the same on every supported major). On its List page (:28-62) with one CardPart FactBox (:64-90), BC:
-//! - opens an empty view with the part's OnAfterGetCurrRecord on the blank record (:162 `open=F.AGCR();`);
-//! - runs nothing at `New()` below the view's one row: the part keeps showing that row (:181 `new=`, `partnew=Alpha`);
+//! - opens an empty view with the part's OnAfterGetCurrRecord on the blank record (corpus:"LT FB Tests"/ListHostFactBox_EmptyView_PartRunsOnAfterGetCurrRecordOnTheBlankLine `open=F.AGCR();`);
+//! - runs nothing at `New()` below the view's one row: the part keeps showing that row (corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue `new=`, `partnew=Alpha`);
 //! - on the SetValue of the key of the new line runs the part's OnAfterGetCurrRecord on the blank record, twice after such a
-//!   `New()`, the first for the line the part had not read yet (:162 `setno=F.AGCR();`, :181 `setno=F.AGCR();F.AGCR();`);
+//!   `New()`, the first for the line the part had not read yet (corpus:"LT FB Tests"/ListHostFactBox_EmptyView_PartRunsOnAfterGetCurrRecordOnTheBlankLine `setno=F.AGCR();`, corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue `setno=F.AGCR();F.AGCR();`);
 //! - on `Next()` back from the row before onto the row the line saved runs no OnAfterGetRecord of the host, which holds that
-//!   row (:183 `nextlog=F.AGR(B);F.AGCR(B);`);
-//! - on the `Next()` after it, onto the new line, runs the part's OnAfterGetCurrRecord on the blank record (:183
+//!   row (corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue `nextlog=F.AGR(B);F.AGCR(B);`);
+//! - on the `Next()` after it, onto the new line, runs the part's OnAfterGetCurrRecord on the blank record (corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue
 //!   `next2log=F.AGCR();`).
 //!
 //! corpus:"LT NI Tests" shows the same at the
@@ -72,7 +72,7 @@ impl Session {
     /// The part control and the part page of host `host` when both are the probe's pages, every fact required
     /// (ListHostFactBoxNewLine.al:12-112):
     /// - the host: a top-level List page (:30) the test opened with OpenEdit (:163, :184), over a stored table in its primary
-    ///   key with no filter; its only trigger OnAfterGetRecord (:55-58), its controls a repeater without a property (:39-40),
+    ///   key with no filter; its only trigger (corpus:page:"LT FB Rows"/OnAfterGetRecord), its controls a repeater without a property (:39-40),
     ///   its fields of Rec without a trigger and with no property but ApplicationArea (:41-42) and one part in its FactBoxes
     ///   (:45-52), no other page property, no page extension, no subscriber;
     /// - the part control: no property but ApplicationArea, a SubPageLink of one `field(..)` entry that links the one field of
