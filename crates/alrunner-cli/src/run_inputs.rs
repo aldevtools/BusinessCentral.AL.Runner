@@ -176,10 +176,10 @@ impl RunInputs {
             include_failing: _,
             strict_environment: _,
             execute,
-            // Whose `OnRun` a scratch run runs: the runs of the request (`run::scratch_suites`), not what the compile
-            // reads. A kept compile is reused only for the runs it was made with: `al_testrun::runtime::Warm` compares
-            // them with the compile it keeps (issue 10210). Serve's `execute` only, which keeps no stored result or
-            // index.
+            // Whose `OnRun` a scratch run runs: the runs of the request (`run::scratch_suites`). The compile reads the
+            // runs too; they are not an option here because `al_testrun::runtime::Warm` compares them, as the caller
+            // numbers them, with the runs of the compile it keeps (issue 10210). Serve's `execute` only, which keeps
+            // no stored result or index.
             scratch_runs: _,
             dotnet_sidecar,
             dotnet_assembly_dirs,

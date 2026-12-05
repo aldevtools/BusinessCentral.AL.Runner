@@ -1077,9 +1077,9 @@ fn execute_runs_inline_code_against_the_apps_under_source_paths() {
 }
 
 /// Issue 10210: a statement list whose wrapper keeps its id (the app under `sourcePaths` has no codeunit 50100) runs
-/// its `OnRun`, also when the same request comes again on the kept compile. The path is spelled several ways (a
-/// trailing separator, `.` and `..` segments, and on Windows a `\\?\` prefix), as the issue's review asked: the
-/// answer does not depend on the spelling.
+/// its `OnRun` each time it is sent, the same request twice in a row first. The path is also spelled several ways (a
+/// trailing separator, `.` and `..` segments, and on Windows a `\\?\` prefix), as the maintainer's comment on the
+/// issue asked: the answer does not depend on the spelling.
 #[test]
 fn a_statement_list_whose_wrapper_keeps_its_id_runs_each_time_it_is_sent() {
     let d = tempfile::tempdir().unwrap();
@@ -1090,6 +1090,7 @@ fn a_statement_list_whose_wrapper_keeps_its_id_runs_each_time_it_is_sent() {
     );
     let sep = std::path::MAIN_SEPARATOR;
     let mut spellings = vec![
+        lib.display().to_string(),
         lib.display().to_string(),
         format!("{}{sep}", lib.display()),
         format!("{}{sep}.{sep}lib", d.path().display()),

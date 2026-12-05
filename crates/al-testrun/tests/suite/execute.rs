@@ -201,4 +201,6 @@ fn a_kept_compile_is_reused_only_for_the_runs_it_was_made_with() {
     let ran = vec![(50100, vec!["hi".to_string()])];
     assert_eq!(run(std::slice::from_ref(&inline_app)), (WarmUse::Compiled, ran.clone()));
     assert_eq!(run(std::slice::from_ref(&inline_app)), (WarmUse::Reused, ran));
+    // Back to no runs: compiled again, and the kept compile's `OnRun` does not run.
+    assert_eq!(run(&[]), (WarmUse::Compiled, vec![]));
 }

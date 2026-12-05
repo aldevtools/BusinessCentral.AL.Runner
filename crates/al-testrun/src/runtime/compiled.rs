@@ -911,12 +911,13 @@ impl Warm {
         let mut used = WarmUse::Reused;
         let mut reusable = false;
         let mut broken = false;
-        // The kept compile holds the runs it was made with (`Compiled::suites`), and its run phase runs those. So it is
-        // reused only by a request with the same runs (al-runner issue 10210: serve's `settle_wrapper` compiles a
-        // statement list with no runs, and the run that followed reused that compile and ran nothing). `key` leaves
-        // the runs out because the caller builds it from what the compile reads; the runs are this call's `suites`,
-        // so they are compared here, with the compile they were made with. The selection (`opts.only`) is not a run:
-        // another selection still reuses the compile (issue 7978).
+        // The kept compile is made for its runs: it reads them (the baseline decision, `may_skip_baseline`; the
+        // selected tests, `selected_tests`; the key of the workspace layer) and its run phase runs them
+        // (`Compiled::suites`). So it is reused only by a request with the same runs (al-runner issue 10210: serve's
+        // `settle_wrapper` compiles a statement list with no runs, and the run that followed reused that compile and
+        // ran nothing). The runs are compared here, not put in `key`: they are this call's `suites`, numbered by the
+        // caller, and the slot keeps them as given (the compile renumbers its copy). The selection (`opts.only`) is
+        // not a run: another selection still reuses the compile (issue 7978).
         if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key && s.suites == suites) {
             let same_files = slot.files.len() == hashes.len()
                 && slot.files.iter().zip(&hashes).all(|(a, b)| a.0 == b.0 && a.1 == b.1);

@@ -1060,8 +1060,9 @@ fn inline_app(
 /// A statement list with apps under `sourcePaths` (issue 9987, review): the request is compiled once with no `OnRun`
 /// to run (`ScratchRuns::Nothing`), and when a codeunit of another app of that compile, a dependency package included,
 /// has [`WRAPPER_ID`], the wrapper is written again with the id [`wrapper_id`] gives. The run that follows compiles
-/// again: a kept compile is reused only for the runs it was made with (issue 10210). A compile that fails or panics
-/// here is left to that run to report.
+/// again: a kept compile is reused only for the runs it was made with (issue 10210), so each such request compiles
+/// twice (issue 10393: a settle compile with the request's runs). A compile that fails or panics here is left to that
+/// run to report.
 fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut WarmCtx) -> Result<(), String> {
     let mut compile = a.clone();
     compile.scratch_runs = crate::args::ScratchRuns::Nothing;
