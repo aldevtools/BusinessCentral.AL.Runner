@@ -311,20 +311,35 @@ const KIND_SET_UNITS: [(&str, usize); 12] = [
     ("No Or Every", 7),
 ];
 
-/// Two measured single changes on one page, and the refused boundaries of the single changes (ShapeNeighbors.al), with
-/// BC's answer (BC 29.1, 3 runs of 3: each shows and saves the row as the first cell of LT NT9); the head keeps main's
-/// refusal at the landing's refresh: a Caption on Mark with a StyleExpr on Name (LT QR0), an action group with a Caption
-/// (LT QS0), Lookup = false on the later control (LT QT0), a StyleExpr on the Note control (LT QU0) and the later control's
-/// Editable as an `=` comparison (LT QV0).
+/// Two measured single changes on one page, and the refused boundaries of the single changes (ShapeNeighbors.al,
+/// TypeNeighbors.al), with BC's answer (BC 29.1, 3 runs of 3: each shows and saves the row as the first cell of LT NT9 or
+/// LT NH8, the Kind variable a Code in capitals, Remark a Decimal as 0.00); the head keeps main's refusal at the landing's
+/// refresh: a Caption on Mark with a StyleExpr on Name (LT QR0), an action group with a Caption (LT QS0), Lookup = false on
+/// the later control (LT QT0), a StyleExpr on the Note control (LT QU0), the later control's Editable as an `=` comparison
+/// (LT QV0), the Mark control without ApplicationArea (LT QW0), the Note control without it alone (LT QX0), the Sort No.
+/// control without a Caption alone (LT QY0), a ToolTip on Mark (LT QZ0) and on the later page's Name (LT XA0), StyleExpr
+/// = Rec.Note (LT XB0), the Kind variable a Code (LT XD0), the Editable variable set false (LT XE0), Rec.Mark compared with
+/// another constant (LT XF0), Remark a Code[20] (LT XG0) or a Decimal (LT XJ0).
 #[test]
 fn issue_10040_shape_neighbors_keep_main() {
-    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}");
     let codeunits = [
         "LT QR0 Tests",
         "LT QS0 Tests",
         "LT QT0 Tests",
         "LT QU0 Tests",
         "LT QV0 Tests",
+        "LT QW0 Tests",
+        "LT QX0 Tests",
+        "LT QY0 Tests",
+        "LT QZ0 Tests",
+        "LT XA0 Tests",
+        "LT XB0 Tests",
+        "LT XD0 Tests",
+        "LT XE0 Tests",
+        "LT XF0 Tests",
+        "LT XG0 Tests",
+        "LT XJ0 Tests",
     ];
     for (codeunit, o) in codeunits
         .iter()
@@ -339,5 +354,18 @@ fn issue_10040_shape_neighbors_keep_main() {
     }
 }
 
-/// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
+/// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).
 const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ShapeNeighbors.al");
+
+/// Remark of another type, each with its own copy of 1901's LT NT9 fixtures.
+const TYPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/TypeNeighbors.al");
+
+/// What main serves beside the literal pair and the later relation, and the head serves as main does, with BC's answer
+/// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0) and Remark a Text[50]
+/// (LT XH0).
+#[test]
+fn issue_10040_shapes_main_serves_stay_served() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}\n{TYPE_NEIGHBORS}");
+    passes_flagged(&source, "LT XC0 Tests", 1);
+    passes_flagged(&source, "LT XH0 Tests", 1);
+}
