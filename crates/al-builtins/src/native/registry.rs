@@ -49,13 +49,25 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
-    // `FieldRef.Value(V)` and `FieldRef.Value := V` with a Variant argument (lowering picks it): the value is written as
-    // `FieldRef.Value#1` writes it; `fieldref_variant_cells::integer_into_date_field` reads the flag.
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` of static type Integer or Variant (lowering picks them): the call
+    // runs as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`, al-vm `fieldref_reach`).
+    ("FieldRef.ValueInteger#1", |c, r, a| {
+        written(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
     ("FieldRef.ValueVariant#1", |c, r, a| {
-        c.fieldref_value_from_variant(true);
-        let out = c.ref_op("FieldRef.Value#1", r, a);
-        c.fieldref_value_from_variant(false);
-        out
+        written(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefValueVariant,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
     }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
@@ -566,6 +578,20 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         _ => Ok(Value::Boolean(false)),
     }),
 ];
+
+/// `id` with `w` set while it runs and cleared after, whatever it returns (the `FieldRef.Value*` entries above).
+fn written(
+    c: &mut dyn Ctx,
+    w: crate::fieldref_variant_cells::WrittenArg,
+    id: &str,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
+    c.written_arg(Some(w));
+    let out = c.ref_op(id, r, a);
+    c.written_arg(None);
+    out
+}
 
 pub(super) fn all() -> impl Iterator<Item = &'static (&'static str, NativeFn)> {
     REGISTRY

@@ -675,8 +675,7 @@ impl<'a> Compiler<'a> {
                     regs.push(r);
                     kept.push(arg);
                 }
-                let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
-                let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
+                let (receiver_reg, receiver_arg) = split_receiver(receiver.is_some(), &mut regs, &mut kept, *id, args);
                 let plain = plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
                 let stream_local = native.and(stream_local(
                     *id,
@@ -1856,6 +1855,22 @@ fn stream_local<'t>(
 
 /// A registered native whose receiver and arguments are all values and that `run_builtin` does not handle itself
 /// (`BuiltinSite::plain`).
+/// The receiver's register and operand, taken off the front of `regs` and `kept` (`has`: the builtin has a receiver). The
+/// first argument of a `RecordRef.GetTable` stays as written when it names a local (`fieldref_reach::gettable_operand`).
+fn split_receiver(
+    has: bool,
+    regs: &mut Vec<u16>,
+    kept: &mut Vec<ir::Arg>,
+    id: al_builtins::builtin_id::BuiltinId,
+    args: &[ir::Arg],
+) -> (Option<u16>, Option<ir::Arg>) {
+    let receiver = has.then(|| (regs.remove(0), kept.remove(0)));
+    if let (Some(k), Some(a)) = (kept.first_mut(), crate::fieldref_reach::gettable_operand(id, args)) {
+        *k = a;
+    }
+    (receiver.as_ref().map(|r| r.0), receiver.map(|r| r.1))
+}
+
 fn plain_builtin(
     id: al_builtins::builtin_id::BuiltinId,
     vm: bool,

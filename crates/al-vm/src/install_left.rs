@@ -78,6 +78,7 @@ impl Session {
             // Spare allocations, no AL value.
             spare_vecs: _,
             xrec_operation: _,
+            fieldref_reach: _,
             xp_pass_views: _,
             frames: _,
             runner_steps: _,
@@ -270,7 +271,8 @@ impl Session {
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,
-            fieldref_value_from_variant: _,
+            written_arg: _,
+            gettable_source_local: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,

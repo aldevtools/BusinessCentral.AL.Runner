@@ -5,7 +5,7 @@ FieldRefValueTemporalIntoNumber => {
     probe: "Pin corpus PRs 1629 and 1641 with the next corpus bumps. Not measured: other values of each kind (taken by the rule); every other place, such as List.Contains, IndexOf and Insert, Dictionary.Add and ContainsKey, an argument of a codeunit or record variable's procedure, a global procedure, a publisher, a TryFunction or an interface method, and CurrFieldNo := (refused); another session language or format region, and a major the corpus does not cover (refused); I += FR.Value() (does not compile).",
     awaiting: Awaiting {
         issues: &[9265, 9305],
-        cases: &[r#"corpus-pr1629:"LT FVR Value Tests""#, r#"corpus-pr1641:"LT FTM Value Tests""#],
+        cases: &[r#"corpus-pr1629:"LT FVR Value Tests""#, r#"corpus-pr1629:"LT FVR Date Tests""#, r#"corpus-pr1641:"LT FTM Value Tests""#],
         since: "2026-11-27",
     },
 }

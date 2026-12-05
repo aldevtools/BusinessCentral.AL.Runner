@@ -1651,7 +1651,10 @@ impl Lowerer<'_> {
                     None
                 };
                 let rhs = self.expr(&kids[1])?;
-                let id = self.fieldref_value_variant_id(&id, &kids[1]).map_or(id, str::to_string);
+                let id = match id.as_str() {
+                    "FieldRef.Value#1" => self.fieldref_value_written_id(&kids[1]).map_or(id, str::to_string),
+                    _ => id,
+                };
                 return Ok(ir::Stmt::Expr(ir::Expr::Builtin {
                     id: super::call::builtin_id(&id)?,
                     receiver,

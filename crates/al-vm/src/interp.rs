@@ -114,6 +114,15 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = self.keyref_receiver_measured(receiver, f);
         }
+        // Whether `RecordRef.GetTable` copies a declared local, for `fieldref_reach`; cleared once the native returns.
+        let get_table_call = matches!(
+            id,
+            al_builtins::builtin_id::ids::RECORDREF_GETTABLE_1
+                | al_builtins::builtin_id::ids::RECORDREF_GETTABLEVARIANT_1
+        );
+        if get_table_call {
+            self.gettable_source_local = self.gettable_source_measured(args.first(), f);
+        }
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
@@ -123,6 +132,9 @@ impl Session {
         }
         if keyref_call {
             self.keyref_receiver_local = false;
+        }
+        if get_table_call {
+            self.gettable_source_local = false;
         }
         let ret = ret?;
         let back = match (receiver, recv) {
@@ -1914,6 +1926,7 @@ impl Session {
                 "storing the formatted value in a record field",
             ));
         }
+        self.reach_on_ref_store(&v, assign);
         // `:=` between FilterPageBuilders copies the control collection and shares the records
         // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
         let v = match v {

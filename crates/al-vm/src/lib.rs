@@ -101,6 +101,7 @@ mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
 mod fieldref_option_text;
+mod fieldref_reach;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -1248,8 +1249,12 @@ pub struct Session {
     pub(crate) variant_refs: recordref_variant::VariantRefs,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
-    /// Set while a `FieldRef.Value` written with a Variant argument runs (`FieldRef.ValueVariant#1`).
-    pub(crate) fieldref_value_from_variant: bool,
+    /// Set while a call lowering picked by the written type of its argument runs (`Ctx::written_arg`).
+    pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
+    /// Set while a `RecordRef.GetTable` of a declared local of a codeunit procedure runs (`fieldref_reach.rs`).
+    pub(crate) gettable_source_local: bool,
+    /// The record a measured `RecordRef.Open` or `RecordRef.GetTable` reached, until the next method (`fieldref_reach.rs`).
+    pub(crate) fieldref_reach: Option<fieldref_reach::ReachSlot>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1662,7 +1667,9 @@ impl Session {
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
-            fieldref_value_from_variant: false,
+            written_arg: None,
+            gettable_source_local: false,
+            fieldref_reach: None,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,
@@ -2472,6 +2479,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            self.reach_on_param(&a, by_var, facts.is_try);
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
