@@ -17,7 +17,10 @@
 //! marked runs with those marks on every value it reads (its context), so any jump in it flags; what it gives back (its
 //! returned value, its parameters, its object's globals) joins the instruction's result. A row written while the running
 //! instruction's operands or its routine's context are marked stores them (`assumptions::set_write_marks`, read by
-//! `assumptions::carried`), and a later read of the row is a use again.
+//! `assumptions::carried`), and a later read of the row is a use again. A Blob buffer works the same way ([`touch`]): a
+//! builtin or .NET call that takes a Blob, or a stream of one, as its receiver or an argument reads the marks of the buffer's
+//! content as an operand and writes its own into the buffer (`BlobBuf::marks`), so an OutStream write reaches the Blob and
+//! every InStream, `CopyStream`, assignment and row copy of it.
 //!
 //! The marks flow as an over-approximation. An instruction's target gets the union of its operand registers, the
 //! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
@@ -29,7 +32,9 @@
 
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
-use al_builtins::value::Instance;
+use al_builtins::library_kind::LibraryKind;
+use al_builtins::stream::BlobRef;
+use al_builtins::value::{Instance, LibraryValue, Value};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -67,6 +72,8 @@ struct FrameMarks {
     check: bool,
     /// Uses, and what routines it started gave back, while the instruction ran.
     inner: HitSet,
+    /// The Blob buffers a builtin or .NET call reads or writes ([`touch`]).
+    blobs: Vec<BlobRef>,
 }
 
 #[derive(Default)]
@@ -140,6 +147,40 @@ pub(crate) fn caught() {
 #[inline]
 pub(crate) fn step(chunk: &Chunk, op: &Op) {
     STATE.with(|s| s.borrow_mut().step(chunk, op));
+}
+
+/// The builtin or .NET call about to run takes `operands` (its receiver and arguments): the content of every Blob buffer
+/// one of them is, or a stream of it reads or writes, is an operand too, and the call's written marks go into the buffer.
+#[inline]
+pub(crate) fn touch<'a>(operands: impl Iterator<Item = &'a Value>) {
+    let mut blobs = operands.filter_map(blob_of).peekable();
+    if blobs.peek().is_none() {
+        return;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(f) = s.frames.last_mut() else {
+            return;
+        };
+        for b in blobs {
+            f.operands = f.operands | b.borrow().marks;
+            f.blobs.push(b);
+        }
+        assumptions::set_write_marks(f.write_marks());
+    });
+}
+
+/// The Blob buffer `v` is, or that the stream `v` reads or writes.
+fn blob_of(v: &Value) -> Option<BlobRef> {
+    match v {
+        Value::Blob(b) => Some(b.clone()),
+        Value::Library(LibraryKind::InStream | LibraryKind::OutStream, h) => match &*h.try_borrow().ok()? {
+            LibraryValue::OutStream(b, ..) => Some(b.clone()),
+            LibraryValue::InStream(s) => s.live_blob().cloned(),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// A test starts: the marks the globals hold from earlier code are dropped, as the thread's are.
@@ -228,6 +269,7 @@ impl Reach {
             call: false,
             check: false,
             inner: HitSet::NONE,
+            blobs: Vec::new(),
         });
         assumptions::set_write_marks(ctx);
     }
@@ -294,6 +336,13 @@ impl Reach {
         for &(root, replace) in &targets {
             set(f, &mut self.globals, root, v, replace);
         }
+        if !v.is_none() {
+            for b in &f.blobs {
+                let mut buf = b.borrow_mut();
+                buf.marks = buf.marks | v;
+            }
+        }
+        f.blobs.clear();
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
                 let m = params.get(k).copied().unwrap_or_default() | inner | f.ctx;

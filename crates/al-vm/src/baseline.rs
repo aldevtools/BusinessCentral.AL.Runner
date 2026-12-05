@@ -624,31 +624,22 @@ impl Session {
 mod blob_tests;
 
 /// The rows of a table that rest on install assumptions (al-data `ExportedTable::assumed`): their count, then per row its
-/// position and its assumption ids as text (the registry's order is not stable across builds).
+/// position and its marks (`value_codec::put_marks`).
 fn put_assumed(out: &mut Vec<u8>, assumed: &[(u32, al_builtins::assumptions::HitSet)]) {
-    use al_builtins::value_codec::{put_str, put_u32};
+    use al_builtins::value_codec::{put_marks, put_u32};
     put_u32(out, assumed.len() as u32);
     for (at, set) in assumed {
         put_u32(out, *at);
-        let ids: Vec<_> = set.bits().assumptions().collect();
-        put_u32(out, ids.len() as u32);
-        for a in ids {
-            put_str(out, a.info().id);
-        }
+        put_marks(out, *set);
     }
 }
 
 /// [`put_assumed`] read back; `None` for an id this build does not know (the baseline is built again).
 fn read_assumed(r: &mut al_builtins::value_codec::Reader) -> Option<Vec<(u32, al_builtins::assumptions::HitSet)>> {
-    use al_builtins::assumptions::{HitBits, HitSet, by_id};
     let mut assumed = Vec::new();
     for _ in 0..r.u32()? {
         let at = r.u32()?;
-        let mut bits = HitBits::EMPTY;
-        for _ in 0..r.u32()? {
-            bits = bits.with(by_id(&r.str()?)?);
-        }
-        assumed.push((at, HitSet::of(bits)));
+        assumed.push((at, r.marks()?));
     }
     Some(assumed)
 }

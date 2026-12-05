@@ -141,7 +141,16 @@ The owner chose the middle path: step 3 with a coarse step 4.
   marked operands stores them (row marks), so a later read is a use again.
 - Uses outside every routine, in install code and in value scopes, and the marks the codeunit's OnRun left, flag as in
   stage 1. Absence marks and OnRun scoping are a later slice.
+- A Blob buffer carries the marks of its content (owner, 2026-12-05): a builtin or .NET call that takes a Blob, or a
+  stream over one, reads the buffer's marks as an operand and writes its own into the buffer. An OutStream write, an
+  InStream read, `CopyStream`, a Blob assignment, a stored row and a TempBlob-style holder are one transfer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
+
+Known gap (owner, 2026-12-05): a Global Triggers setup answer that enables no trigger drops its marks
+(`globaltriggers.rs` `take`), so a marked login that only decides "no global trigger here" leaves no mark on the run.
+Example: 79100 `CodeKey_FromBlank_NoRelatedRow` asks the setup of every RBK table in `Runner.DeleteAllRows`. Every ask
+carries login marks; all of them but one answer all-false and are dropped, so the test stays clean. Step 3 keeps this
+gap; a later slice gives the all-false answer its marks as an absence mark.
 
 Step 4 (precise implicit flow: mark only what a branch on a marked value computes, instead of flagging at the branch)
 was not built. It could release at most part of the jump column (989 / 986 / 1121), only where the jump decides nothing

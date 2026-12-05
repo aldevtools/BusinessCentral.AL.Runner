@@ -3,6 +3,7 @@
 //! stored row (a RecordId of plain key values, a TableFilter) have a form: a handle (`Rc`) cannot
 //! leave its thread; a RecordId or TableFilter is read back as one of its own.
 
+use crate::assumptions::{self, HitBits, HitSet};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use std::sync::Arc;
@@ -68,6 +69,24 @@ impl<'a> Reader<'a> {
     }
     pub fn rest(&self) -> &'a [u8] {
         self.b
+    }
+    /// The marks [`put_marks`] wrote; `None` for an id this build does not know (the baseline is built again).
+    pub fn marks(&mut self) -> Option<HitSet> {
+        let mut bits = HitBits::EMPTY;
+        for _ in 0..self.u32()? {
+            bits = bits.with(assumptions::by_id(&self.str()?)?);
+        }
+        Some(HitSet::of(bits))
+    }
+}
+
+/// Appends a set of assumption marks: their count, then each id as text (the registry's order is not stable across
+/// builds, and a `HitSet` number is interned per process).
+pub fn put_marks(out: &mut Vec<u8>, set: HitSet) {
+    let ids: Vec<_> = set.bits().assumptions().collect();
+    put_u32(out, ids.len() as u32);
+    for a in ids {
+        put_str(out, a.info().id);
     }
 }
 

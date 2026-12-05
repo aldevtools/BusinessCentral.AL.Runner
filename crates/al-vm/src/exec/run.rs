@@ -789,6 +789,7 @@ impl Session {
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
         self.runner_log_op(None);
+        super::reach::touch(site.recv.iter().chain(&site.arg_regs).map(|&r| &f.locals[r as usize]));
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1399,6 +1400,12 @@ impl Session {
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         self.runner_log_op(Some(site.id));
+        super::reach::touch(
+            site.receiver
+                .iter()
+                .chain(&site.arg_regs)
+                .map(|&r| &f.locals[r as usize]),
+        );
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
