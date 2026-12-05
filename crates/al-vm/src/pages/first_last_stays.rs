@@ -1,7 +1,8 @@
 //! TestPage `First()` and `Last()` of a top-level host with parts that land on the row the host already stands on (al-runner
 //! issue 10369). No part runs a trigger and each part keeps the row it stands on; the host runs what its move runs for it
 //! (`page_move`). Served through the assumption `first-last-stay-parts` (corpus probe testpage/parts/FirstStayParts.al) on the
-//! measured hosts, opens, parts and states when a part runs code or the test moved a part. Any other stay re-reads every part
+//! measured hosts, opens, parts and states when a part runs code or the test moved a part; a measured stay whose result is
+//! not built (a Last on a host other than a List, a First after a SetValue on a List host) refuses. Any other stay re-reads every part
 //! as before, as main did, unless the test moved a part: the re-read would take it back to its first row where BC keeps it
 //! (FSP_List_PartNextFirst `first linked` 12), so that stay refuses. A stay over parts that run no code and that the test did
 //! not move re-reads them too, which shows neither in a trigger nor in a row (testpage/Y15ReapplyMarksSecondaryKey.al:269
@@ -33,10 +34,20 @@ pub(super) struct StayBefore {
 #[derive(PartialEq)]
 enum RowChange {
     Unchanged,
-    /// A First on a Card host whose change leaves the key and every value a part's link reads as stored.
-    CardOutsideKeyAndLinks,
+    /// A First on a Card or List host whose change leaves the key and every value a part's link reads as stored.
+    OutsideKeyAndLinks,
     /// Any other change.
     Other,
+}
+
+/// What the probe measures of a stay.
+enum StayShape {
+    /// Measured and served.
+    Measured,
+    /// Measured, with a result that is not built: it refuses.
+    NotBuilt(&'static str),
+    /// Not measured: it re-reads the parts as main did, or refuses when that would move a part the test moved.
+    Unmeasured(&'static str),
 }
 
 /// How the test moved a part since it opened.
@@ -124,10 +135,10 @@ impl Session {
             RowChange::Unchanged
         } else if name == PageMethod::First
             && !on_new
-            && self.host_type(st) == PageType::Card
+            && matches!(self.host_type(st), PageType::Card | PageType::List)
             && self.change_outside_key_and_links(st, key)?
         {
-            RowChange::CardOutsideKeyAndLinks
+            RowChange::OutsideKeyAndLinks
         } else {
             RowChange::Other
         };
@@ -168,16 +179,16 @@ impl Session {
     /// GoToKey or a filter too on BC (FSP_*_GoToKeyFirst, FSP_*_FilterFirst), though here those fail before the First, as on
     /// main (al-runner issue 10391). Last that stays: on a List host (FSP_List_LastStays
     /// `last2 log`, FSP_List_SingleRow, FSP_ListWide_LastStays); the Worksheet host runs its own triggers through a new line
-    /// there (FSP_Wks_LastStays `last2 log`, FSP_Wks_SingleRow `last log`), which is not built; on the Card,
+    /// there (FSP_Wks_LastStays `last2 log`, FSP_Wks_SingleRow `last log`), which is not built and refuses; on the Card,
     /// Document and ListPlus host a second Last answers No (FSP_Card_LastStays, FSP_Doc_LastStays, FSP_ListPlus_LastStays
-    /// `last2 ok`) while after First it answers Yes (FSP_Card_SingleRow), which is not built either. Every cell opens its host with the
+    /// `last2 ok`) while after First it answers Yes (FSP_Card_SingleRow), which is not built either and refuses. Every cell opens its host with the
     /// test's own OpenView but for First on the List and Card host opened with OpenEdit (FSP_List_OpenEditFirst,
     /// FSP_Card_OpenEditFirst). A First after a SetValue on the host: the Card host (PageType = Card, as
     /// measured) saves the row (FSP_Card_DirtyFirst `stored code` NEW, a field outside the key that no link reads, so a change
     /// of the key or of a value a link reads is not measured), the List host does not (FSP_List_DirtyFirst `stored code` P1),
-    /// which is not built. A page without a PageType is a Card page.
+    /// which is not built and refuses. A page without a PageType is a Card page.
     ///
-    /// Returns whether the stay was served. Any other stay re-reads the parts as main did (`false`), unless the test moved a
+    /// Returns whether the stay was served. A measured stay whose result is not built refuses. Any other stay re-reads the parts as main did (`false`), unless the test moved a
     /// part, which the re-read would take back to its first row where BC keeps it: that stay refuses.
     pub(super) fn first_last_stayed(
         &mut self,
@@ -189,17 +200,62 @@ impl Session {
         let Some(before) = &before.stay else {
             return Ok(false);
         };
-        let Some(why) = self.stay_unmeasured(st, name, before, waiting) else {
-            assume(Assumption::FirstLastStayParts);
-            return Ok(true);
-        };
-        if self.parts_moved(st) {
-            return unsupported(format!(
+        match self.stay_shape(st, name, before, waiting)? {
+            StayShape::Measured => {
+                assume(Assumption::FirstLastStayParts);
+                Ok(true)
+            }
+            StayShape::NotBuilt(why) => unsupported(format!(
+                "TestPage.{}() that stays on the row of a host with parts {why} (measured, not built)",
+                name.name()
+            )),
+            StayShape::Unmeasured(why) if self.parts_moved(st) => unsupported(format!(
                 "TestPage.{}() that stays on the row of a host with parts {why} (not measured), where a re-read would move a part the test moved",
                 name.name()
-            ));
+            )),
+            StayShape::Unmeasured(_) => Ok(false),
         }
-        Ok(false)
+    }
+
+    /// Whether the stay is measured, measured with a result that is not built (main's re-read gives another one, so it
+    /// refuses), or not measured.
+    fn stay_shape(
+        &self,
+        st: &St,
+        name: PageMethod,
+        before: &StayBefore,
+        waiting: &[(usize, St)],
+    ) -> Result<StayShape, Signal> {
+        if let Some(why) = self.stay_unmeasured(st, name, before, waiting) {
+            return Ok(StayShape::Unmeasured(why));
+        }
+        Ok(match (name, self.host_type(st)) {
+            // The probe's Worksheet host offers a new line; one that cannot insert or edit is not measured.
+            (PageMethod::Last, PageType::Worksheet) if self.denies_new_line(st)? => {
+                StayShape::Unmeasured("on a Worksheet host that cannot insert or edit")
+            }
+            (PageMethod::Last, PageType::Worksheet) => {
+                StayShape::NotBuilt("on a Worksheet host, which runs its own triggers through a new line")
+            }
+            (PageMethod::Last, PageType::Card | PageType::Document | PageType::ListPlus) => StayShape::NotBuilt(
+                "on this page type, where Last answers No after a Last and runs the host after a First",
+            ),
+            (PageMethod::First, PageType::List) if before.change == RowChange::OutsideKeyAndLinks => {
+                StayShape::NotBuilt("after a SetValue on a List host, which does not save the row")
+            }
+            _ => StayShape::Measured,
+        })
+    }
+
+    /// Top-level `st` cannot show a new line: its page denies InsertAllowed or Editable.
+    fn denies_new_line(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let not_editable = engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
+        Ok(not_editable || flag_denied(&engine, object, "InsertAllowed")?)
     }
 
     /// The PageType of `st`; a page without one is a Card page.
@@ -221,7 +277,10 @@ impl Session {
                 &[PageState::test_open_view, PageState::test_open_edit]
             }
             (PageMethod::First, PageType::Document | PageType::ListPlus | PageType::Worksheet)
-            | (PageMethod::Last, PageType::List) => &[PageState::test_open_view],
+            | (
+                PageMethod::Last,
+                PageType::List | PageType::Card | PageType::Document | PageType::ListPlus | PageType::Worksheet,
+            ) => &[PageState::test_open_view],
             _ => return Some("on this page type"),
         };
         {

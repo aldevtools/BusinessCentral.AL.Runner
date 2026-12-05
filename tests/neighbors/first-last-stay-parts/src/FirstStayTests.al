@@ -144,18 +144,6 @@ codeunit 62553 "NB FS Tests"
     // Not measured: these stays run main's way, and read nothing the parts ran.
 
     [Test]
-    procedure Worksheet_LastStays()
-    var
-        Host: TestPage "NB FS Worksheet";
-    begin
-        Data.Seed();
-        Host.OpenView();
-        Host.Last();
-        Log.Take();
-        Host.Last();
-    end;
-
-    [Test]
     procedure ClosedWorksheet_LastStays()
     var
         Host: TestPage "NB FS Closed Worksheet";
@@ -165,30 +153,6 @@ codeunit 62553 "NB FS Tests"
         Host.Last();
         Log.Take();
         Host.Last();
-    end;
-
-    [Test]
-    procedure Card_LastStays()
-    var
-        Host: TestPage "NB FS Card";
-    begin
-        Data.Seed();
-        Host.OpenView();
-        Host.Last();
-        Log.Take();
-        Host.Last();
-    end;
-
-    [Test]
-    procedure List_ChangedRowFirst()
-    var
-        Host: TestPage "NB FS List";
-    begin
-        Data.Seed();
-        Host.OpenEdit();
-        Host.Name.SetValue('Changed');
-        Log.Take();
-        Host.First();
     end;
 
     [Test]
@@ -395,8 +359,55 @@ codeunit 62553 "NB FS Tests"
         Host.First();
     end;
 
-    // Refused: a stay the probe does not measure after the test moved a part, which main's re-read would take back to its
-    // first row. They come last, so no other test runs after a refusal.
+    // Refused: a stay the probe measures with a result not built here (a Last on a Card or Worksheet host, a First after a
+    // SetValue on a List host), and a stay it does not measure after the test moved a part, which main's re-read would take
+    // back to its first row. Each asserts BC's result, which main does not give either. They come last, so no other test
+    // runs after a refusal.
+
+    [Test]
+    procedure Card_LastStays()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_Card_LastStays `last2 ok` No.
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        if Host.Last() then
+            Error('a second Last answered Yes');
+    end;
+
+    [Test]
+    procedure Worksheet_LastStays()
+    var
+        Host: TestPage "NB FS Worksheet";
+    begin
+        // FirstStayParts.al FSP_Wks_LastStays `last2 log`: only host triggers.
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure List_ChangedRowFirst()
+    var
+        Parent: Record "NB FS Parent";
+        Host: TestPage "NB FS List";
+    begin
+        // FirstStayParts.al FSP_List_DirtyFirst `first log` empty, `stored code` P1: the List host does not save the row.
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+        Parent.Get(1);
+        if Parent.Name = 'Changed' then
+            Error('the First saved the row');
+    end;
 
     [Test]
     procedure CodelessPartLast_FirstStays()
