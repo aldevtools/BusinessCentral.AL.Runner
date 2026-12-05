@@ -291,6 +291,14 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
             .all(|f| (f.group == 0 || f.group == 2) && form(&f.expr))
 }
 
+/// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
+/// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
+pub(crate) fn note_buffer_read(rec: &Rec) {
+    if let Some(a) = rec.borrow().buffer_assumption {
+        al_builtins::assumptions::assume(a);
+    }
+}
+
 impl Session {
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a

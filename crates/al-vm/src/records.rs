@@ -172,7 +172,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
-    note_buffer_read(rec);
+    write_call_xrec::note_buffer_read(rec);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -225,22 +225,13 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    note_buffer_read(rec);
+    write_call_xrec::note_buffer_read(rec);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
         return None;
     }
     why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
-}
-
-/// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
-/// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `write_call_xrec.rs`
-/// `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
-fn note_buffer_read(rec: &Rec) {
-    if let Some(a) = rec.borrow().buffer_assumption {
-        al_builtins::assumptions::assume(a);
-    }
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -2517,7 +2508,7 @@ impl Session {
         }
         self.appended_key_record_op(method, rec)?;
         if !reads_table_metadata(method) {
-            note_buffer_read(rec);
+            write_call_xrec::note_buffer_read(rec);
         }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);

@@ -941,7 +941,7 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 /// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which that
 /// file does not measure: the copy of Rec at the call, Value 15 (assumption `xrec-copy-at-call`, corpus PR 1912
 /// XRecRecMethodsSTests.al:2614 `S_Mod_TM_Proc` and :1437 `S_Del_TD_Proc`, xRec holds the buffer `buf`), through the same
-/// unqualified procedure as the pinned chain. Only a read of that copy flags the test (`records.rs` `note_buffer_read`): a
+/// unqualified procedure as the pinned chain. Only a read of that copy flags the test (`records/write_call_xrec.rs` `note_buffer_read`): a
 /// procedure or an OnValidate that never reads xRec passes clean, as on main.
 const XREC_OWN_TRIGGERS: &str = r##"
 table 50140 "XT Item"
