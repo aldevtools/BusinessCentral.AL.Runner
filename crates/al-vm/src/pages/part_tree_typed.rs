@@ -1,8 +1,8 @@
 //! A ListPart whose repeater is a tree keeps the value typed on a row after the part's `CurrPage.Update(false)`; any other
-//! part drops it. Pinned by pages/parts/R6889RealShape.al (objects 96130-96147, identical on BC 27.5, 28.5 and 29.0, al-runner
+//! part drops it. Pinned by corpus:"PG R6889 RS Probe" (objects 96130-96147, identical on BC 27.5, 28.5 and 29.0, al-runner
 //! issue 6889): the tree parts of steps 2, 2b, 3 and 4 show the typed Type and store it (the Type SetValue writes the row, log
-//! `M30:Resource/N30`, before the part reads its rows), steps 0, 1, 2a and 2c without a tree drop it (:1364 PG6889RS_Step2_,
-//! :1438 _Step2b_TreeOnly, :1420 _Step2a_, :1456 _Step2c_). What the file does not split (ShowAsTree alone, another
+//! `M30:Resource/N30`, before the part reads its rows), steps 0, 1, 2a and 2c without a tree drop it (corpus:"PG R6889 RS Probe"/PG6889RS_Step2_OrderKeyTreeAutoSplitKeyInlineRenumber PG6889RS_Step2_,
+//! corpus:"PG R6889 RS Probe"/PG6889RS_Step2b_TreeOnly _Step2b_TreeOnly, corpus:"PG R6889 RS Probe"/PG6889RS_Step2a_OrderKeySortOnly _Step2a_, corpus:"PG R6889 RS Probe"/PG6889RS_Step2c_AutoSplitKeyOnly _Step2c_). What the file does not split (ShowAsTree alone, another
 //! IndentationColumn or TreeInitialState, a part without UpdatePropagation Both on its host) is refused.
 
 use super::*;
@@ -10,7 +10,7 @@ use super::*;
 impl Session {
     /// A part over a table, standing on no row, whose repeater is a tree and whose view is sorted by another key than the primary
     /// key. Its action that leaves rows is read by `land_empty_tree_part_after_action` in the one shape
-    /// pages/parts/R6889RealShape.al:1213 RunStep4, :1400 PG6889RS_Step4_ pin; any other is refused.
+    /// corpus:"PG R6889 RS Probe"/RunStep4 RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ pin; any other is refused.
     pub(super) fn empty_tree_part_in_key(&self, st: &St) -> bool {
         if st.borrow().host.is_none() || st.borrow().cursor != Cursor::None || !self.has_source(st) {
             return false;
@@ -98,7 +98,7 @@ impl Session {
 
     /// A tree part in another key than the primary key that saved its typed row on the first of the two rows of its view
     /// (`save_typed_tree_row`): it reads the row twice, the row after it, the row three times, then OnAfterGetCurrRecord
-    /// (pages/parts/R6889RealShape.al:1400 PG6889RS_Step4_ `log type` `...;SE;M10:Resource/N10;R10;R10;R20;R10;R10;R10;C10`,
+    /// (corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `log type` `...;SE;M10:Resource/N10;R10;R10;R20;R10;R10;R10;C10`,
     /// `after type` `10000 Resource`). Another view, host, open mode or tree (`on_pinned_tree_host`) is refused.
     pub(super) fn read_typed_tree_first_row(&mut self, st: &St, rows: &[Vec<Value>]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -130,9 +130,9 @@ impl Session {
         self.current_record_trigger(st, before)
     }
 
-    /// Whether part `st` has the host and the tree of pages/parts/R6889RealShape.al step 4 (Part4 at :370, Host4 at :605), the
+    /// Whether part `st` has the host and the tree of corpus:"PG R6889 RS Probe" step 4 (Part4 at corpus:page:"PG R6889 RS Part4", Host4 at corpus:page:"PG R6889 RS Host4"), the
     /// only ones the reads of an empty tree part's action and of a typed first row are pinned on: a ListPlus host opened for
-    /// edit (:1220 `P.OpenEdit()`) whose part control says UpdatePropagation = Both, and a tree with IndentationColumn = Rec.Level
+    /// edit (corpus:"PG R6889 RS Probe"/RunStep4 `P.OpenEdit()`) whose part control says UpdatePropagation = Both, and a tree with IndentationColumn = Rec.Level
     /// and TreeInitialState = ExpandAll. A Card or Document host, a host opened for view, a part without Both and another tree
     /// are not pinned.
     fn on_pinned_tree_host(&self, st: &St) -> bool {
@@ -155,7 +155,7 @@ impl Session {
     }
 
     /// Whether the tree of page `st` says IndentationColumn = Rec.Level and TreeInitialState = ExpandAll, the properties of the
-    /// pinned parts (R6889RealShape.al:277, :386, :768). `None`: the page's repeater is no tree.
+    /// pinned parts (corpus:page:"PG R6889 RS Part2", corpus:page:"PG R6889 RS Part4", corpus:page:"PG R6889 RS Part2b"). `None`: the page's repeater is no tree.
     fn pinned_tree_properties(&self, st: &St) -> Option<bool> {
         let engine = self.engine();
         let tree = page_of(&engine, st).controls.iter().find(|c| {

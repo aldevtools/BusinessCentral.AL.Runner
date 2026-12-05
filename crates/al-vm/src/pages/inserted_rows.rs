@@ -1,6 +1,6 @@
 //! Rows inserted while a list is open: what the client holds after an action stored them, and what a GoToKey finds of a row the
 //! test stored itself (corpus branch al-runtime-rs-staging-y65 eefaf01b, pages/actions/
-//! Y65GoToRecordActionInsert.al, al-runner issue 6671).
+//! corpus:"LT Y65 GTR Tests", al-runner issue 6671).
 
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -19,15 +19,15 @@ impl Session {
     /// After an action, the client holds the rows of the view as they are now: a row the action inserted, before the row the list
     /// stands on or after it, is among them, with `CurrPage.Update()`, `Update(false)` and without an update, so GoToRecord
     /// finds it on a Worksheet with both row triggers, with neither, with only one of them and on a List with both
-    /// (Y65GoToRecordActionInsert.al:593-657, `insert A, Update()`, `insert A, Update(false)`, `insert A, no Update`, `insert C,
+    /// (corpus:"LT Y65 GTR Tests", `insert A, Update()`, `insert A, Update(false)`, `insert A, no Update`, `insert C,
     /// Update()` all `ok:on B Inserted A|C`).
     ///
     /// Pinned for a top-level list that held its whole view and whose view only gained rows; the rows it gains are held as
     /// stored, without a read (what the client reads for them is not pinned). A list that held a full first window of a longer
     /// view holds the first window of the new view the same way: a row inserted before every row or among the rows it held is
     /// found by GoToKey and GoToRecord, with 20, 21 and 60 rows, with and without `CurrPage.Update()`, on a Worksheet with both
-    /// row triggers (corpus pages/long-list-open/Y7344ListFirstWindow.al:311 Y7344_Both_InsertBeforeAll_Update, :337
-    /// _NoUpdate, :381 Y7344_Both_InsertMiddle_Update `found=Yes now=A|R1010A`; al-runner issue 7344); the rows it held that
+    /// row triggers (corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_Update Y7344_Both_InsertBeforeAll_Update, corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_NoUpdate
+    /// _NoUpdate, corpus:"LT FW Tests"/Y7344_Both_InsertMiddle_Update Y7344_Both_InsertMiddle_Update `found=Yes now=A|R1010A`; al-runner issue 7344); the rows it held that
     /// the new row pushes past the window are dropped, as a block read past the window reads them again. A row the action
     /// deleted, a tree and a list that serves its rows from OnFindRecord or OnNextRecord keep the rows as they were.
     pub(super) fn hold_rows_an_action_inserted(&mut self, st: &St) -> Result<(), Signal> {
@@ -116,8 +116,8 @@ impl Session {
 
     /// A GoToKey on a list without OnAfterGetCurrRecord walks the view from its first row (`page_go_to_key`). When the test stored
     /// a row before the first row the client holds, the rows it holds no longer start at the view's start: the walk finds the new
-    /// row as any other, on a Worksheet with neither row trigger and with OnAfterGetRecord only (Y65GoToRecordActionInsert.al:609,
-    /// :625 `test inserts A, no action` `ok:on B Inserted A`). Which rows it reads on the way is not pinned.
+    /// row as any other, on a Worksheet with neither row trigger and with OnAfterGetRecord only (corpus:"LT Y65 GTR Tests"/Y65_GoToRecord_None,
+    /// corpus:"LT Y65 GTR Tests"/Y65_GoToRecord_GetRecord `test inserts A, no action` `ok:on B Inserted A`). Which rows it reads on the way is not pinned.
     pub(super) fn forget_rows_held_behind_a_new_first_row(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();

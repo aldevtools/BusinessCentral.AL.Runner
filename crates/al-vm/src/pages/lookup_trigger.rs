@@ -12,8 +12,8 @@ impl Session {
     ) -> Result<Value, Signal> {
         // OnLookup(var Text): Boolean. The text it writes back replaces the field's value, and
         // the Boolean says whether the user picked anything (corpus
-        // testpage/TestPageFieldTableLookup.al:72 Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup,
-        // testpage/TestPageModalHandler_Tests.al:132). The text the trigger starts with is the
+        // corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup,
+        // corpus:"Test Page Modal Handler Tests"/LookupModeModalClosesWithLookupOkAndValueReachesTheField). The text the trigger starts with is the
         // control's current text (assumed, docs/probes-needed.md).
         let object = owner.unwrap_or(st.borrow().object as usize);
         let inst = self.owner_instance(st, owner);
@@ -30,7 +30,7 @@ impl Session {
             (Value::Boolean(true), Some(Value::Text(t))) => {
                 // Written back as the client would type it. The OnLookup of a page extension's modify block
                 // leaves a Code field in the case it wrote (`Text := 'FromExt'` reads back FromExt), the page's
-                // own trigger does not (FROMCTL) (pages/lookups/W2Lookups.al:
+                // own trigger does not (FROMCTL) (corpus:"W2 Lookup Tests":
                 // ModifyBlockOnLookup_ReturnsTrue, BC 27.5 and 29.0).
                 st.borrow_mut().lookup_setting_value = true;
                 let r = self.control_set_value(st, idx, &mut [Value::Text(t.clone())]);
@@ -69,7 +69,7 @@ impl Session {
 
     /// What an error out of an OnLookup that `TestPage.<control>.Lookup()` started does. An error with an empty text (`Error('')`) ends
     /// the call quietly: the test goes on, the error becomes the last error (empty text, code Dialog) and the rows the trigger wrote
-    /// before it stay (pages/empty-error-text/WcLookupEmptyError.al WcTableFieldLookup_CancelEmptyError_NoAsserterror,
+    /// before it stay (corpus:"LT WC Lookup Empty Error" WcTableFieldLookup_CancelEmptyError_NoAsserterror,
     /// WcControlLookup_CancelEmptyError_NoAsserterror, WcControlLookup_DirectEmptyError_NoAsserterror; BC 27.5). An error with a text
     /// comes out with the code `TestWrapped:Dialog` (WcTableFieldLookup_CancelTextError_Asserterror; pinned for the table field's
     /// trigger, the control's own trigger is assumed to match, docs/probes-needed.md). Returns None for a result that is not an error.

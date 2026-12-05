@@ -2,8 +2,8 @@
 //! shows the caption (`views::with_option_captions`).
 //!
 //! Pinned: Record.SetFilter in the measured shape (`MeasuredSetFilter`), members and captions that are not blank, the caption
-//! as written, alone or in a `|` list, under GlobalLanguage 1033 and 1030 (record/filters/FilterNonMemberOptionEnum.al:172-174,
-//! :186-188: `Small`, `Medium|L`). Assumed (`option-caption-filter`, corpus PR 1861, format-evaluate/
+//! as written, alone or in a `|` list, under GlobalLanguage 1033 and 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033,
+//! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Assumed (`option-caption-filter`, corpus PR 1861, format-evaluate/
 //! OptionEnumTextConversion.al:943-1021) under 1033: a blank first member, a caption in another case, a `..` range and a
 //! `<>` of captions, and FieldRef.SetFilter without placeholder arguments. Every other shape parses as main did (a caption is
 //! then no member). Entry point: `option_caption_parse`.

@@ -21,10 +21,10 @@ pub(super) enum LookupLock {
 
 impl Session {
     /// What lookup mode locks on this page. Pinned per page type, run modally from a Page variable with `LookupMode(true)`:
-    /// a List locks everything (testpage/TestPageControlEditableRoutes.al:446 List_RunModal_LookupMode); a Card, a Worksheet, a
-    /// Document and a ListPlus lock nothing (:460, :474, :488, :502); a ListPart locks everything, a CardPart the page and its Rec
-    /// controls, a StandardDialog, a NavigatePage and a ConfirmationDialog nothing (testpage/LookupModeEditablePageTypes.al:174
-    /// ListPart, :204 CardPart, :234 StandardDialog, :264 NavigatePage, :294 ConfirmationDialog). `None`: another page type,
+    /// a List locks everything (corpus:"CER Tests"/List_RunModal_LookupMode List_RunModal_LookupMode); a Card, a Worksheet, a
+    /// Document and a ListPlus lock nothing (corpus:"CER Tests"/Card_RunModal_LookupMode, corpus:"CER Tests"/Worksheet_RunModal_LookupMode, corpus:"CER Tests"/Document_RunModal_LookupMode, corpus:"CER Tests"/ListPlus_RunModal_LookupMode); a ListPart locks everything, a CardPart the page and its Rec
+    /// controls, a StandardDialog, a NavigatePage and a ConfirmationDialog nothing (corpus:"PNL Lookup Editable Types"/ListPart_LookupModeTrueAndFalse_Editable
+    /// ListPart, corpus:"PNL Lookup Editable Types"/CardPart_LookupModeTrueAndFalse_Editable CardPart, corpus:"PNL Lookup Editable Types"/StandardDialog_LookupModeTrueAndFalse_Editable StandardDialog, corpus:"PNL Lookup Editable Types"/NavigatePage_LookupModeTrueAndFalse_Editable NavigatePage, corpus:"PNL Lookup Editable Types"/ConfirmationDialog_LookupModeTrueAndFalse_Editable ConfirmationDialog). `None`: another page type,
     /// whose answer is not pinned (`refuse_unpinned_lookup_editable`).
     pub(super) fn lookup_lock(&self, st: &St) -> Option<LookupLock> {
         if !st.borrow().lookup {
@@ -53,9 +53,9 @@ impl Session {
     }
 
     /// A ListPart, a CardPart and a NavigatePage in lookup mode report OK, not LookupOK: when the handler invokes OK
-    /// (events/page-events/NoSourcePageEvents.al:1327 NoSourceCardPart_RunModal_OK_EventLog, :1527 ListPart, :1127 NavigatePage,
-    /// a static Page.RunModal) and when it invokes nothing (testpage/LookupModeEditablePageTypes.al:174 `lookup action` = OK,
-    /// :204, :264, LookupMode(true) on a Page variable).
+    /// (corpus:"LT PNS Events"/NoSourceCardPart_RunModal_OK_EventLog NoSourceCardPart_RunModal_OK_EventLog, corpus:"LT PNS Events"/NoSourceListPart_RunModal_OK_EventLog ListPart, corpus:"LT PNS Events"/NoSourceNavPage_RunModal_OK_EventLog NavigatePage,
+    /// a static Page.RunModal) and when it invokes nothing (corpus:"PNL Lookup Editable Types"/ListPart_LookupModeTrueAndFalse_Editable `lookup action` = OK,
+    /// corpus:"PNL Lookup Editable Types"/CardPart_LookupModeTrueAndFalse_Editable, corpus:"PNL Lookup Editable Types"/NavigatePage_LookupModeTrueAndFalse_Editable, LookupMode(true) on a Page variable).
     pub(super) fn lookup_reads_plain_ok(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         matches!(
@@ -64,8 +64,8 @@ impl Session {
         )
     }
 
-    /// A ListPart and a CardPart in lookup mode offer no built-in Cancel (NoSourcePageEvents.al:1349
-    /// NoSourceCardPart_RunModal_Cancel_EventLog `The built-in action = Cancel is not found on the page.`, :1549 ListPart).
+    /// A ListPart and a CardPart in lookup mode offer no built-in Cancel (corpus:"LT PNS Events"/NoSourceCardPart_RunModal_Cancel_EventLog
+    /// NoSourceCardPart_RunModal_Cancel_EventLog `The built-in action = Cancel is not found on the page.`, corpus:"LT PNS Events"/NoSourceListPart_RunModal_Cancel_EventLog ListPart).
     pub(super) fn lookup_part_without_cancel(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         matches!(

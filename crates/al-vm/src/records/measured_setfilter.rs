@@ -7,13 +7,13 @@
 //! argument), built once in the SetFilter arm of `records/op_inner.rs`; the entries that read a
 //! filter text only in that shape take it as an argument. `measured_language_filter` runs before the
 //! parser: the Danish Boolean texts and the closing-date letter of a Date filter
-//! (FilterGlobalLanguageDateBool.al). Entry points: `MeasuredSetFilter::of`,
+//! (corpus:"LT GL Filter Language"). Entry points: `MeasuredSetFilter::of`,
 //! `measured_language_filter`.
 
 use super::*;
 
-/// The caller and shape of every GlobalLanguage filter cell (record/filters/FilterGlobalLanguageDateBool.al:40-46 TrySetFilter,
-/// record/filters/FilterNonMemberOptionEnum.al:47-57): `Record.SetFilter` called in AL code with the field and the filter text
+/// The caller and shape of every GlobalLanguage filter cell (corpus:"LT GL Filter Language"/TrySetFilter TrySetFilter,
+/// corpus:"LT GL Filter NonMember"/TrySetFilter): `Record.SetFilter` called in AL code with the field and the filter text
 /// only (no placeholder argument), on a record that is not temporary, in filter group 0. The same caller with the text exactly
 /// `<>%1` and one Text argument is the shape of the placeholder cells of corpus PR 1503 (open; record/filters/
 /// PlaceholderWildcardSuffix.al TrySet, `placeholder_wildcard_edge`). A rule pinned in a shape takes it as an argument, so no
@@ -72,8 +72,8 @@ impl Session {
     }
 
     /// A Date filter whose whole text is a closing-date text of `format::closing_letter_text` (the letter and mm/dd/yy) under
-    /// 1030, 1031, 1036, 1044 or 1053 (record/filters/FilterGlobalLanguageDateBool.al:239, :255, :271, :287, :303 for
-    /// `C12/31/23`, :325-326, :336-337, :347-348, :358-359, :369-370 for `U12/31/23` and `S12/31/23`, upper-case letters
+    /// 1030, 1031, 1036, 1044 or 1053 (corpus:"LT GL Filter Language"/DateFilter_RegionForms_Danish1030, corpus:"LT GL Filter Language"/DateFilter_RegionForms_German1031, corpus:"LT GL Filter Language"/DateFilter_RegionForms_French1036, corpus:"LT GL Filter Language"/DateFilter_RegionForms_Norwegian1044, corpus:"LT GL Filter Language"/DateFilter_RegionForms_Swedish1053 for
+    /// `C12/31/23`, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Danish1030, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_German1031, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_French1036, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Norwegian1044, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Swedish1053 for `U12/31/23` and `S12/31/23`, upper-case letters
     /// measured): the letter of the language filters to the closing date, another language's letter raises the language's date
     /// error. A lower-case letter and a date part that does not read keep the parser's reading.
     fn closing_letter_date_filter(

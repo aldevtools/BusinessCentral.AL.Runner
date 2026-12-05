@@ -7,9 +7,9 @@
 //! The chains a field OnValidate of the record starts, ending in a codeunit procedure that has the record as a `var` parameter
 //! and calls the procedure on it (al-runner issues 8189 and 8284), the trigger's xRec shared:
 //! - through a procedure of the table that is no trigger (`through_own_procedure`), on the buffers and Validate call sites
-//!   `validate_of_own_procedure_chain` lists (record/validate/XRecTableProcThroughCodeunit.al);
+//!   `validate_of_own_procedure_chain` lists (corpus:"XTC XRec Through Cu Tests");
 //! - straight from the trigger (`straight_from_trigger`), or from the subscriber of an integration event the trigger raises
-//!   (`through_subscriber`), record/validate/XRecTableProcThroughSubscriber.al. Under a Validate the table's own code nested,
+//!   (`through_subscriber`), corpus:"XRS Tests". Under a Validate the table's own code nested,
 //!   BC keeps one xRec for both Validates; this runner does too in the nests `nested_validate_xrec` shares. Where the inner
 //!   Validate kept its own copy, the xRec is shared only while neither was assigned or filtered (`nested_xrecs_untouched`),
 //!   and for reading only (`ProcXrec::SharedReadOnly`, `XREC_CHANGED_UNDER_NESTED_VALIDATE`).
@@ -21,7 +21,7 @@
 //! record state and callers `xrec_route_cells.rs` lists (al-runner issue 9498).
 //!
 //! Under a write trigger of `write_trigger_below` (the table's OnInsert, OnModify or OnDelete, or a table extension's
-//! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al), through a codeunit (`through_write_trigger`) and as
+//! OnBeforeModify, corpus:"XTC XRec Through Cu Tests"), through a codeunit (`through_write_trigger`) and as
 //! `Rec.Proc()` from the table's own code (`write_trigger_own_call_xrec`): a copy of the trigger's xRec values
 //! (`ProcXrec::PlainWith`), so an assignment or a filter stays in the procedure as on a plain call, and the trigger keeps its
 //! own xRec. Only while the trigger and the code it called ran no record method on the record and left its fields as the
@@ -37,10 +37,10 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
-/// How many procedures of the table record/validate/XRecTableProcThroughSubscriber.al measured between the trigger that nests a
-/// Validate and the Validate (none, one, two and three: `Subscriber_VarRec_NestedValidateInTrigger` :663,
-/// `..._NestedValidateInFirstTableProcedure` :691, `..._NestedValidateInTableProcedure` :590,
-/// `..._NestedValidateInThirdTableProcedure` :677).
+/// How many procedures of the table corpus:"XRS Tests" measured between the trigger that nests a
+/// Validate and the Validate (none, one, two and three: `Subscriber_VarRec_NestedValidateInTrigger` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger,
+/// `..._NestedValidateInFirstTableProcedure` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInFirstTableProcedure, `..._NestedValidateInTableProcedure` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure,
+/// `..._NestedValidateInThirdTableProcedure` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure).
 pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 
 /// The refusal when a procedure that shared the trigger's xRec under a Validate the table's own code nested (`nested_by_own_code`)
@@ -54,7 +54,7 @@ pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (a
 /// committed version, the read.
 pub(super) type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
 
-/// The origin of a Get of a row the open transaction wrote (`AfterGet`, record/validate/XRecTableProcThroughCodeunit.al:348-353).
+/// The origin of a Get of a row the open transaction wrote (`AfterGet`, corpus:"XTC XRec Through Cu Tests"/AfterGet).
 pub(super) const AFTER_GET: OriginFacts = (true, true, false, false, false, al_builtins::value::ReadBy::Get);
 
 /// The chain of calls `measured_chain` found below a procedure call: the object whose running trigger's xRec the procedure
@@ -167,7 +167,7 @@ impl Session {
     /// A procedure of table `object` (or of one of its table extensions) called on `rc` by code that holds no xRec of it (frame
     /// `f`, no case of `frame_xrec`).
     /// - Called from the code of the record's table or of one of its table extensions (a trigger or procedure of any of them): a
-    ///   plain call, as `table_proc_xrec` lists (record/PWTableGlobals.al:196-260; al-test-cli suite `xrec_proc_call_scope.rs`),
+    ///   plain call, as `table_proc_xrec` lists (corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals; al-test-cli suite `xrec_proc_call_scope.rs`),
     ///   unless the caller shares a running call's xRec (`shared_xrec_of_own_procedure`).
     /// - Called from other code while triggers or procedures on the same record run further up: the instances of the record
     ///   variable (ADR-021) of its table and of its table extensions that hold `rc` as Rec, and those calls' xRecs
@@ -175,11 +175,11 @@ impl Session {
     ///   (`raised_validate_event_xrec`, records/validate_event_xrec.rs).
     /// - A chain the corpus measured (`measured_chain`): the xRec of the call running on the table's own instance (the field
     ///   trigger's), shared, so an assignment to it shows in the trigger after the call
-    ///   (record/validate/XRecTableProcThroughCodeunit.al `Way3_ProcAssignsXRec_TriggerReadsAfter`,
-    ///   record/validate/XRecTableProcThroughSubscriber.al:736, :750, :780).
+    ///   (corpus:"XTC XRec Through Cu Tests" `Way3_ProcAssignsXRec_TriggerReadsAfter`,
+    ///   corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_TriggerReadsAfter, corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Codeunit_ExtProcAssignsXRec_TriggerReadsAfter).
     /// - Any other shape, when one of those xRecs holds other values than the blank record a plain call gets: the blank xRec
     ///   marked `XREC_OF_RUNNING_CALL`, so a read of it refuses.
-    /// - Else, and when no call on the record runs: a plain call (record/PWTableGlobals.al:196-260 XRecPlainProc_*).
+    /// - Else, and when no call on the record runs: a plain call (corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals XRecPlainProc_*).
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
@@ -326,7 +326,7 @@ impl Session {
             return None;
         }
         // The pinned cells call a plain codeunit procedure or, from the test, a TryFunction with the record by `var`
-        // (record/validate/XRecTableProcThroughSubscriber.al:1176); the OnRun of `Codeunit.Run(Rec)` is a transfer corpus PR
+        // (corpus:"XRS Tests"/Codeunit_TryFunctionCallsTableExtensionProcedure); the OnRun of `Codeunit.Run(Rec)` is a transfer corpus PR
         // 1885 measured (`measured_transfers_between`), composed.
         let try_function = Self::has_attribute(callee, "TryFunction");
         let frame = (on_run, usize::from(try_function));
@@ -405,11 +405,11 @@ impl Session {
     /// The codeunit procedure, no event subscriber and not reached through an interface (`iface_frames`), called straight from the
     /// table's field OnValidate calls a procedure of the table or of one of its table extensions: the trigger's xRec, the
     /// Validate being the one `Record.Validate` AL code called on the record, whose trigger is that
-    /// frame, on a buffer of `straight_chain_buffer` (record/validate/XRecTableProcThroughCodeunit.al
-    /// `CodeunitFromTriggerDirectly_AfterGet`, `BaseField_Codeunit_ExtProc`; record/validate/XRecTableProcThroughSubscriber.al:647,
-    /// :764, :780). Which facts are
+    /// frame, on a buffer of `straight_chain_buffer` (corpus:"XTC XRec Through Cu Tests"
+    /// `CodeunitFromTriggerDirectly_AfterGet`, `BaseField_Codeunit_ExtProc`; corpus:"XRS Tests"/Codeunit_ExtProc_BufferDiffersFromRow,
+    /// corpus:"XRS Tests"/Codeunit_BaseProc_AfterInsert, corpus:"XRS Tests"/Codeunit_ExtProcAssignsXRec_TriggerReadsAfter). Which facts are
     /// only assumed (`cell_facts`). Or the OnValidate of a field of a table extension calls the codeunit, which calls a
-    /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657): the
+    /// procedure of the table, the facts all pinned (`ExtField_Codeunit_BaseProc` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, `ValidateExtAndObserve` corpus:"XRS Tests"/Codeunit_ExtProc_BufferDiffersFromRow): the
     /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (an OnRun, from a base field only), and
     /// how many TryFunction frames run above the trigger; a TryFunction under assumed callers is composed too (corpus PR 1885
     /// record/validate/XRecFramesToRaise.al:369, :391: the pinned TryFunction cell :1176 runs from the test). The object whose
@@ -667,7 +667,7 @@ impl Session {
     /// The subscriber of an event calls a procedure of the table or of one of its table extensions on a record the event hands it
     /// by `var` while a Validate runs on that record: the Validate's xRec. Composed of measured steps, the call stack not read:
     /// - the source, a call into a table procedure from other code on a record whose field OnValidate runs, shares that
-    ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
+    ///   trigger's xRec (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_AfterGet, corpus:"XRS Tests"/Subscriber_VarRec_FreshRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord, corpus:"XRS Tests"/Subscriber_TwoVarParams_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindLast, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindFirst, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindSet, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindEqual, corpus:"XRS Tests"/Subscriber_VarRec_ReadByNext);
     /// - the transfer that brings the record to the subscriber: the raise of an `[IntegrationEvent(false, false)]` procedure of
     ///   the table (a platform event, such as a table event of a Modify, is a source of its own), handled by a subscriber of a
     ///   codeunit not bound manually that declares the publisher's parameters with their `var` marks, its first parameter `rc`
@@ -679,12 +679,12 @@ impl Session {
     ///   `manual_binding_measured` reads, as the one subscriber that runs (`sole_running_subscriber`);
     /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
     ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
-    ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
+    ///   (corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterEarlierValidate, corpus:"XRS Tests"/Subscriber_ByValueRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInFirstTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterGet, corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Subscriber_VarRec_NestedReadByFindLast, corpus:"XRS Tests"/Subscriber_VarRec_NestedFoundThenInitNewLine, corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedOneArgumentValidate, corpus:"XRS Tests"/Subscriber_VarRec_NestedOnTemporaryRecord, corpus:"XRS Tests"/Subscriber_VarRec_NestedOnFreshRecord) with
     ///   `nested_xrecs_untouched`.
     ///
     /// Whatever the buffer: the xRec is the record before the Validate, not the stored row, on every buffer the probes tried
     /// (here: after Insert, Get, FindFirst, FindLast, FindSet, Find('='), Next, FindLast then Init with a new key, on a fresh and
-    /// on a temporary record, also never inserted; record/validate/XRecTableProcThroughCodeunit.al, for the codeunit chain: Get
+    /// on a temporary record, also never inserted; corpus:"XTC XRec Through Cu Tests", for the codeunit chain: Get
     /// of a committed row and of a row the open transaction modified).
     ///
     /// The chain, with the nested Validate's xRec in the second case.
@@ -879,7 +879,7 @@ impl Session {
     }
 
     /// Whether the parameters of event `publisher` of table `table` are the ones the cells measured
-    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722): one or two, all `var`, the
+    /// (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_AfterGet, corpus:"XRS Tests"/Subscriber_VarRec_FreshRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord, corpus:"XRS Tests"/Subscriber_TwoVarParams_AfterInsert): one or two, all `var`, the
     /// second a record of another table.
     fn pinned_event_params(publisher: &Routine, table: usize) -> bool {
         let second_is_other_table = publisher.params < 2
@@ -903,7 +903,7 @@ impl Session {
     }
 
     /// Whether the event `publisher` of object `publisher_o` has the subscribers the cells measured: one (each event of
-    /// record/validate/XRecTableProcThroughSubscriber.al, `Some(false)`), or two, each of a codeunit neither bound manually nor
+    /// corpus:"XRS Tests", `Some(false)`), or two, each of a codeunit neither bound manually nor
     /// SingleInstance, all its parameters `var`, declaring all of the publisher's parameters (the reading one, checked by
     /// `through_subscriber`, and the other in `TwoSubscribers_*`) or only one, a record of the table (`Wide_*`); parameters
     /// bind by name, so a subscriber that declares only another parameter is not measured (review of PR 8304, 2026-11-22).
@@ -947,7 +947,7 @@ impl Session {
     }
 
     /// Whether `publisher` is marked exactly `[IntegrationEvent(false, false)]` (no sender, not global, not isolated): the
-    /// publisher record/validate/XRecTableProcThroughSubscriber.al measured, and the one of probe Subscriber_Codeunit
+    /// publisher corpus:"XRS Tests" measured, and the one of probe Subscriber_Codeunit
     /// (`missing_object.rs`). Each caller decides what the form means for it.
     pub(crate) fn integration_event_measured(publisher: &Routine) -> bool {
         use al_ir::Const::Boolean;
@@ -974,12 +974,12 @@ impl Session {
 
     /// The outer and the inner Validate when the Validate of the record at `handle` whose trigger runs in frame
     /// `inner` was nested by the table's own code in one other Validate of the record, the shape
-    /// record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718 measured: two Validates of the record run, both
-    /// `Record.Validate` from AL code (:1098 with one argument); the outer one's trigger is a field OnValidate of the table, of
+    /// corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterEarlierValidate, corpus:"XRS Tests"/Subscriber_ByValueRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInFirstTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterGet measured: two Validates of the record run, both
+    /// `Record.Validate` from AL code (corpus:"XRS Tests"/Subscriber_VarRec_NestedOneArgumentValidate with one argument); the outer one's trigger is a field OnValidate of the table, of
     /// another field; between the two triggers run at most [`NESTING_PROCEDURES_MEASURED`] procedures of the table that are no
-    /// triggers, each called on the outer trigger's own record: unqualified (:591), as `Rec.Proc()` (:1084) or as
+    /// triggers, each called on the outer trigger's own record: unqualified (corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure), as `Rec.Proc()` (corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure) or as
     /// `this.Proc()`, which the runner does not tell apart from the two (BC gives all three forms the trigger's xRec,
-    /// record/validate/XRecTableProcCalls.al:66; `plain_proc_xrec` notes a call on another record).
+    /// corpus:table:"XTP Row"; `plain_proc_xrec` notes a call on another record).
     fn nested_by_own_code(&self, table: usize, handle: usize, inner: usize) -> Option<(&ValidateRun, &ValidateRun)> {
         let mut running = self.validate_sites.iter().filter(|v| v.handle == handle);
         let (Some(outer), Some(inner_run), None) = (running.next(), running.next(), running.next()) else {
@@ -1053,13 +1053,13 @@ impl Session {
         }
     }
 
-    /// The buffer `AfterGet` (record/validate/XRecTableProcThroughCodeunit.al:348-353): not temporary, a Get of the row the
+    /// The buffer `AfterGet` (corpus:"XTC XRec Through Cu Tests"/AfterGet): not temporary, a Get of the row the
     /// open transaction inserted and wrote nothing to since (`write_notes::inserted_unwritten`).
     fn buffer_after_get(&self, r: &RecordState) -> bool {
         self.read_of_unwritten_insert(r, AFTER_GET)
     }
 
-    /// The page's record of `Way3_TestPageSetValue` (record/validate/XRecTableProcThroughCodeunit.al:447-467): not temporary,
+    /// The page's record of `Way3_TestPageSetValue` (corpus:"XTC XRec Through Cu Tests"/Way3_TestPageSetValue): not temporary,
     /// the row the open transaction inserted and wrote nothing to since, read by the page (`GoToKey`).
     fn buffer_of_test_page(&self, r: &RecordState) -> bool {
         use al_builtins::value::ReadBy::OtherRead;
@@ -1121,7 +1121,7 @@ impl Session {
         })
     }
 
-    /// The buffer `AfterInsert` (record/validate/XRecTableProcThroughCodeunit.al:337-344, XRecTableProcThroughSubscriber.al:498-507):
+    /// The buffer `AfterInsert` (corpus:"XTC XRec Through Cu Tests"/AfterInsert, corpus:"XRS Tests"/AfterInsert):
     /// a record that is not temporary, whose buffer came from its own `Insert`, with no Modify, Rename or read after it.
     pub(super) fn buffer_of_own_insert(r: &RecordState) -> bool {
         use al_builtins::value::ReadBy::NoRead;

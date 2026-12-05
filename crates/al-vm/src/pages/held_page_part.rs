@@ -2,9 +2,9 @@
 //! which its state keeps after the close (`PageState::closed_parts` for the shown parts, `hidden_parts` for the ones a
 //! Visible expression hid). What closed the page (`PageState::closed_by`, set where the close happens) decides whether the
 //! part answers or the call is refused:
-//! - a modal run closed by an action (OK, Cancel) or by the platform after its handler: pages/parts/WdPartAfterRunModal.al,
-//!   Y37PartAfterClose.al, NeverRanReadRec.al;
-//! - the page's own `CurrPage.Close`: Y37PartAfterClose.al;
+//! - a modal run closed by an action (OK, Cancel) or by the platform after its handler: corpus:"LT WD Part After RunModal",
+//!   corpus:"LT Y37 PC Tests", corpus:"LT NeverRan ReadRec";
+//! - the page's own `CurrPage.Close`: corpus:"LT Y37 PC Tests";
 //! - `TestPage.Close()` of a page the test opened: pages/parts/HeldSenderPartAccess.al (al-runner issue 6924).
 //!
 //! Every other close is refused: the close at the end of the test, a refused or failed `TestPage.Close()`, the built-in OK
@@ -76,8 +76,8 @@ impl Session {
             // subscriber kept): BC raises no error and the call reaches the page's own part instance, its row and its globals
             // as they were, in the same test and in a later test of the codeunit, also from a factbox event while another
             // TestPage of the same page opens; a part a Visible expression hid answers the same (pages/parts/
-            // HeldSenderPartAccess.al:286-307 HS01 `closed.touch` 2, `closed.read`, `closed.mark`; :311-323 HS02; :328-346
-            // HS03; :762-789 HS08 and :881-908 HS12, hidden and shown part).
+            // corpus:"LT HS Tests"/HS01_HeldSender_WhileOpenAndAfterClose HS01 `closed.touch` 2, `closed.read`, `closed.mark`; corpus:"LT HS Tests"/HS02_HeldSender_NextTest_BeforeAnyOpen HS02; corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches
+            // HS03; corpus:"LT HS Shape Hidden Try"/HS08_ShapeHiddenTry_OpenEditThenClose HS08 and corpus:"LT HS Shape Visible Try"/HS12_ShapeVisibleTry_OpenEditThenClose HS12, hidden and shown part).
             Some(ClosedBy::TestClose) => {
                 let found = shown.or_else(hidden);
                 if let Some(c) = &found {
@@ -91,14 +91,14 @@ impl Session {
             // corpus branch al-runtime-rs-staging-1030c, al-runner issue 6321). Posted Purchase Document Lines.CopyLineToDoc
             // reads `CurrPage.PostedRcpts.PAGE` after its RunModal returned.
             // A part a Visible expression hid while the page was open (it opened with the page) hands out its row at close
-            // too (pages/parts/Y37PartAfterClose.al:376-395 LT_C314_AfterRunModalOK_OtherPartShown: part A, hidden when an
+            // too (corpus:"LT Y37 PC Tests"/LT_C314_AfterRunModalOK_OtherPartShown LT_C314_AfterRunModalOK_OtherPartShown: part A, hidden when an
             // option switched to part B, gives its row 10000). A handler that does nothing leaves the close to the platform,
-            // and the part answers the same (pages/parts/NeverRanReadRec.al:101 P182b_HostRanAndClosed_PartReadRec
+            // and the part answers the same (corpus:"LT NeverRan ReadRec"/P182b_HostRanAndClosed_PartReadRec P182b_HostRanAndClosed_PartReadRec
             // `id=1 name=one`).
             Some(ClosedBy::Action | ClosedBy::PageCode | ClosedBy::Platform) if modal_run => shown.or_else(hidden),
             // A page that closed itself with CurrPage.Close in a trigger or an action, opened by a TestPage, and whose code goes
             // on to call a procedure of a part it showed: the part answers, its globals as its OnClosePage left them
-            // (pages/parts/Y37PartAfterClose.al:652 CLP_AGCR_CloseAllowed_PartAccess_Observe, :668
+            // (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseAllowed_PartAccess_Observe CLP_AGCR_CloseAllowed_PartAccess_Observe, corpus:"LT Y37 PC Tests"/CLP_Action_CloseAllowed_PartAccess_Observe
             // CLP_Action_CloseAllowed_PartAccess_Observe: `PART.CLOSE;PARENT.CLOSE;AFTER.CLOSE;BEFORE.PART;PART.TOUCH:1042:1`,
             // corpus PR 1205).
             Some(ClosedBy::PageCode) => shown,
@@ -152,8 +152,8 @@ impl Session {
 
     /// TestPage.OpenEdit, OpenView or OpenNew on a variable whose page a Page variable of a SingleInstance codeunit still
     /// holds (a subscriber kept the page's sender) after TestPage.Close(): BC opens a new page instance for the variable and
-    /// the holder keeps the old one with its parts (HeldSenderPartAccess.al:734-752 HS07 and :793-818 HS09 measure it with
-    /// another TestPage variable: `h1.upd;f2.refresh(id=1,n=2)` while `h3` is open; :328-346 HS03 reopens the same variable
+    /// the holder keeps the old one with its parts (corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction HS07 and corpus:"LT HS Shape Hidden Try"/HS09_ShapeHiddenTry_OpenNewSetKeyInvokeAction HS09 measure it with
+    /// another TestPage variable: `h1.upd;f2.refresh(id=1,n=2)` while `h3` is open; corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches HS03 reopens the same variable
     /// but does not tell the two pages apart). For the same variable this is the assumption
     /// `held-page-part-after-testpage-close`. The variable gets a fresh page, as `Clear` gives it.
     /// Only such a holder counts: a copy of the TestPage value (a by-value parameter of a helper that opens it, as

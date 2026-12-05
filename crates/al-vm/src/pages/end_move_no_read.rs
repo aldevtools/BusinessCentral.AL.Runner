@@ -27,11 +27,11 @@ impl Session {
     }
 
     /// `First()` on a ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord (`find_list_part`) that stands on the first row of a window that starts at the view's start
-    /// (`PageState::find_window_at_view_start`): it reads nothing and answers Yes (PartFilterExpressionControl.al:356
-    /// Periods_FilterOneDay_First_Read `row log` `[]`, :414 Periods_FilterThreeDays_FirstNextNextNext `row 1 log`, :676
-    /// EntriesFind_FilterOneDay_First_Read `row log` `[]`, :710 EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst `after First log`
-    /// `[]`, :758 EntriesFind_FilterOneDay_HostMovesToNextItem `I3 after First log` `[]`). `Last()` on the last row of such a
-    /// window that holds the view to its end does the same (:414 `last row log` `[]` after Next answered No). Only after the
+    /// (`PageState::find_window_at_view_start`): it reads nothing and answers Yes (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read
+    /// Periods_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext Periods_FilterThreeDays_FirstNextNextNext `row 1 log`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read
+    /// EntriesFind_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst `after First log`
+    /// `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_HostMovesToNextItem EntriesFind_FilterOneDay_HostMovesToNextItem `I3 after First log` `[]`). `Last()` on the last row of such a
+    /// window that holds the view to its end does the same (corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext `last row log` `[]` after Next answered No). Only after the
     /// calls of those tests (`find_part_calls`): `Last()` after a `Next` that moved, or `First()` after `Next` and `Previous`,
     /// reads as before. The window
     /// is the one of the last landing (`PageState::find_window_at_view_start`, set by `part_window_read_starts`, `open_read_steps_back`
@@ -54,7 +54,7 @@ impl Session {
         if !at_start || draft || dirty || !Self::find_part_calls(st, at) || !self.find_list_part(st)? {
             return Ok(None);
         }
-        // The filter left no row: First answers No and reads nothing (PartFilterExpressionControl.al:785
+        // The filter left no row: First answers No and reads nothing (corpus:"TP PF Part Filter Expression"/EntriesFind_FilterAdmitsNoRow_First
         // EntriesFind_FilterAdmitsNoRow_First `First` `No`, `First log` `[]`). Last there is not pinned.
         if cursor != Cursor::Row {
             let empty = st.borrow().window.is_empty();

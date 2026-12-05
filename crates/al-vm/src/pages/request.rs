@@ -3,8 +3,8 @@
 //! A report whose request page opens (`Report.Run`, `RunModal`, `RunRequestPage`) opens it for the
 //! test's `[RequestPageHandler]`, which receives a `TestRequestPage` for the report. The page's
 //! controls bind to the report's global variables, so what a handler writes is what the report
-//! reads (corpus reports/TestReportRequestPageControl.al); its data items are controls whose
-//! filters a handler sets (`RequestPage.Rows.SetFilter`, reports/TestReportRunRequestPage.al).
+//! reads (corpus:"Test Report ReqPage Control"); its data items are controls whose
+//! filters a handler sets (`RequestPage.Rows.SetFilter`, corpus:"Test Report RunRequestPage").
 //!
 //! Every rule cites the corpus test that pins it; the rest is refused.
 //!
@@ -26,7 +26,7 @@ pub(crate) enum RequestClosed {
     /// The handler confirmed with OK.
     Ok,
     /// The handler cancelled: no parameters, and a run stops
-    /// (reports/TestReportRunWithRequestPage.al:Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
+    /// (corpus:"Test Report Run RequestPage"/Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
     Cancel,
     /// The handler called `SaveAsXml`: the report ran there, and the page is closed.
     SavedAsXml,
@@ -45,7 +45,7 @@ impl Session {
 
     /// The built-in actions of a request page. Plain OK is the confirmation of a processing-only
     /// report and is not offered otherwise; Cancel is always offered
-    /// (reports/TestReportRunWithRequestPage.al:Report_Run_NonProcessingOnlyRequestPageHasNoOKAction).
+    /// (corpus:"Test Report Run RequestPage"/Report_Run_NonProcessingOnlyRequestPageHasNoOKAction).
     /// The page `RunRequestPage` opens has OK whatever the report renders: it confirms the
     /// parameters (reports/TestReportRunRequestPage.al:TestReport_CapturedParameters_ReplayThroughSaveAs_
     /// FilterTheDataset, a report with an RDLC layout).
@@ -63,9 +63,9 @@ impl Session {
         }
     }
 
-    /// `Visible` of a built-in action the page offers. OK and Cancel are visible (reports/TestProbeReportContracts.al:
+    /// `Visible` of a built-in action the page offers. OK and Cancel are visible (corpus:"PA Report Contracts":
     /// RequestPage_InvokeActionNotFound). On the request page `Report.Run` opens for a report that renders, Preview is not
-    /// visible when the report has no layout and Print is (reports/W3ReportRequestPageRun.al:388
+    /// visible when the report has no layout and Print is (corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage
     /// Run_NonProcessingOnly_ActionsOfThePage); Preview of a report with a layout is not pinned and refused.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
         if name != "Preview" || !self.is_request_page(st) {
@@ -123,8 +123,8 @@ impl Session {
 
     /// The moves and searches of a `TestRequestPage` whose request page has no SourceTable: it shows one set of
     /// controls and no rows. `None` hands the call on to the page client.
-    /// reports/request-page/P105RpNav.al:105-235: First is Yes; Last, Next and Previous are No;
-    /// GoToKey() is Yes; GoToKey(1) and GoToRecord(Row) raise. P105RpFind.al:121-252: FindFirstField of the value the
+    /// corpus:"LT P105 RpNav Tests"/P105_First, corpus:"LT P105 RpNav Tests"/FirstHandler, corpus:"LT P105 RpNav Tests"/P105_Last, corpus:"LT P105 RpNav Tests"/LastHandler, corpus:"LT P105 RpNav Tests"/P105_Next, corpus:"LT P105 RpNav Tests"/NextHandler, corpus:"LT P105 RpNav Tests"/P105_Previous, corpus:"LT P105 RpNav Tests"/PreviousHandler, corpus:"LT P105 RpNav Tests"/P105_New, corpus:"LT P105 RpNav Tests"/NewHandler, corpus:"LT P105 RpNav Tests"/P105_GoToKey, corpus:"LT P105 RpNav Tests"/GoToKeyHandler, corpus:"LT P105 RpNav Tests"/P105_GoToRecord, corpus:"LT P105 RpNav Tests"/GoToRecordHandler, corpus:"LT P105 RpNav Tests"/P105_GoToKeyNoArg, corpus:"LT P105 RpNav Tests"/GoToKeyNoArgHandler: First is Yes; Last, Next and Previous are No;
+    /// GoToKey() is Yes; GoToKey(1) and GoToRecord(Row) raise. corpus:"LT P105 RpFind Tests"/Exp, corpus:"LT P105 RpFind Tests"/P105_FindFirstText, corpus:"LT P105 RpFind Tests"/FindFirstTextHandler, corpus:"LT P105 RpFind Tests"/P105_FindNextText, corpus:"LT P105 RpFind Tests"/FindNextTextHandler, corpus:"LT P105 RpFind Tests"/P105_FindPrevText, corpus:"LT P105 RpFind Tests"/FindPrevTextHandler, corpus:"LT P105 RpFind Tests"/P105_FindFirstInt, corpus:"LT P105 RpFind Tests"/FindFirstIntHandler, corpus:"LT P105 RpFind Tests"/P105_FindNextInt, corpus:"LT P105 RpFind Tests"/FindNextIntHandler, corpus:"LT P105 RpFind Tests"/P105_FindPrevInt, corpus:"LT P105 RpFind Tests"/FindPrevIntHandler, corpus:"LT P105 RpFind Tests"/P105_FindFirstNoMatch, corpus:"LT P105 RpFind Tests"/FindFirstNoMatchHandler, corpus:"LT P105 RpFind Tests"/P105_FindFirstIntOther: FindFirstField of the value the
     /// control holds is Yes, of another value No; FindNextField and FindPreviousField of the value it holds are No.
     /// Not pinned and refused: a Find*Field whose result is not used, a FindNext/PreviousField of another value, a text
     /// value with filter characters or one that differs from the control's only in case, GoToKey with more than one value.
@@ -222,7 +222,7 @@ impl Session {
     }
 
     /// Whether the request page's SourceTableView is the one shape the corpus pins: a SORTING that names the primary key and a
-    /// WHERE of CONST conditions only (reports/request-page/YRequestPageTests.al:72-87, the request page's `Rec` then has
+    /// WHERE of CONST conditions only (corpus:"LT Y Request Page Tests"/SourceTableView_RequestPageRecord_HasTheView, the request page's `Rec` then has
     /// neither the filter nor another key). Anything else is refused.
     pub(super) fn request_source_view_pinned(&mut self, st: &St, view: &str) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -287,7 +287,7 @@ impl Session {
     /// Opens the request page of the report `inst` is an instance of, hands it to the bound
     /// `[RequestPageHandler]` and reports how the handler closed it. The page's `OnInit` and
     /// `OnOpenPage` run before the handler sees it, and write the report's own variables
-    /// (reports/TestRequestPageOnInit.al, reports/TestReportRunRequestPage.al: `rp-open`).
+    /// (corpus:"RPI OnInit Tests", corpus:"Test Report RunRequestPage": `rp-open`).
     /// The page that two reportextensions of independent apps extend with triggers opens only as `request_ok_only_open` lets it,
     /// one with triggers on its run-changing extensions' request pages only as `request_ext_triggers_open` lets it.
     pub(crate) fn run_request_page(
@@ -327,7 +327,7 @@ impl Session {
             return unsupported(format!("the request page of report \"{name}\": {why}"));
         }
         // A parameters string without the XML declaration fails before the page opens: no handler is needed, and a bound one
-        // does not run (reports/request-page/ReportParametersBareRoot.al:362-376 RPB_RunRequestPage_NoDeclaration).
+        // does not run (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_NoDeclaration RPB_RunRequestPage_NoDeclaration).
         if let Some(xml) = seed.filter(|x| !x.is_empty() && !x.starts_with(PARAMETERS_DECLARATION)) {
             let call = super::request_options::ParamsCall::RunRequestPage;
             return Err(super::request_options::no_declaration_error(xml, call).unwrap_or_else(Signal::unsupported));
@@ -350,7 +350,7 @@ impl Session {
             s.parameters_wanted = want_parameters;
         }
         // The OnInit ran at the procedure that used the variable first and does not run again when the page opens
-        // (reports/request-page/RequestPageOnInitFirstUse.al:104-185).
+        // (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler).
         if self.request_page_init_done(inst) {
             st.borrow_mut().inited = true;
         }
@@ -367,7 +367,7 @@ impl Session {
             exts.push((e, ext));
         }
         // A parameters string is loaded after the page's OnInit and before its OnOpenPage: OnInit sets a variable,
-        // OnOpenPage and the handler read the seeded value (reports/AqTests.al:362-381,
+        // OnOpenPage and the handler read the seeded value (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads,
         // Seeded_OnInitSetsControl_HandlerReads: `OnInit int=5 opt=Alpha;OnOpenPage int=9 opt=Gamma;`).
         st.borrow_mut().request_seed = seed.map(str::to_string);
         st.borrow_mut().ext_instances = exts.clone();
@@ -380,7 +380,7 @@ impl Session {
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
         // The handler of a `RunRequestPage` finds no transaction, while the page's own triggers write as ever
-        // (reports/TestProbeReportContracts.al:RequestPage_TableWriteInsideHandler; reports/TestReportInstanceRunReqPage.al
+        // (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler; corpus:"Test Report Inst RunReqPage"
         // writes a log row from OnOpenPage).
         let outer = std::mem::replace(&mut self.report.request_only_page, want_parameters);
         let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
@@ -425,11 +425,11 @@ impl Session {
 
     /// A handler that returns without OK, Cancel or another close action: the page closes with Cancel, OnQueryClosePage(Cancel)
     /// seeing what the handler set, then OnClosePage; the report does not run, `RunRequestPage` returns '' and a SaveValues page
-    /// stores nothing (reports/W3ReportRequestPageRun.al:322 Run_HandlerLeavesThePageOpen, :351
-    /// RunRequestPage_HandlerLeavesThePageOpen; reports/request-page/RptRequestPage.al:750 Handler_DoesNotClosePage;
-    /// reports/request-page/Y42RequestLeftOpen.al:671-830, al-runner issue 6996). Those pins hold no source table, parts, refused
+    /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
+    /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage Handler_DoesNotClosePage;
+    /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
     /// entries, OnAfterGetCurrRecord, close triggers of an extension or close event subscribers: such a page is refused. An
-    /// OnQueryClosePage that answers false is pinned (Y42RequestLeftOpen.al:753, the report then runs) but not implemented: refused.
+    /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| {
@@ -473,11 +473,11 @@ impl Session {
 
     /// An AL error the handler does not catch closes the still open request page with Cancel before it leaves the run:
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
-    /// (reports/request-page/RptRequestPage.al:304, :413, :453). The corpus pins this for a page without a
+    /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
     /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer or an error of
     /// those triggers, and the page events are not pinned and are refused. With SaveValues the values are not stored,
-    /// as after a Cancel action (pages/properties/TestPageSaveValues.al); whether BC stores them here is not pinned, and the
-    /// earlier behavior is kept for reports/TestReportMultiLineDataItemView.al:GetDemandToReserve_HandlerError_ReachesTheTest.
+    /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the
+    /// earlier behavior is kept for corpus:"Rpt Multi-Line DataItem View"/GetDemandToReserve_HandlerError_ReachesTheTest.
     fn close_after_handler_error(&mut self, st: &St, err: &al_builtins::native::AlError) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| unsupported(format!("a request page handler error with {what} (close not pinned)"));
@@ -497,8 +497,8 @@ impl Session {
         }
         // One refused entry whose own TestValidation error is the one leaving the handler (the handler did not catch its
         // SetValue) closes the page the same way: OnQueryClosePage(Cancel) sees the variable's old value, then OnClosePage
-        // (reports/request-page/RptRequestPage.al:1243 RI_HandlerSetValue_OnValidateError_ReachesRun, an OnValidate
-        // error; :1264 RI_HandlerSetValue_NotEvaluable_ReachesRun, a value that cannot be evaluated). Two refused entries,
+        // (corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun RI_HandlerSetValue_OnValidateError_ReachesRun, an OnValidate
+        // error; corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun RI_HandlerSetValue_NotEvaluable_ReachesRun, a value that cannot be evaluated). Two refused entries,
         // an unsaved entry, or another error leaving the handler are not pinned.
         let refused_entry_left = {
             let s = st.borrow();
@@ -549,7 +549,7 @@ impl Session {
 
     /// `TestRequestPage.SaveAsXml(ParametersFileName, ReportDataFileName)` from a request page handler: runs the
     /// report there and then with the page's values, writes the parameters file and the .NET DataSet of the
-    /// rows, and closes the page. Pinned by al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al
+    /// rows, and closes the page. Pinned by corpus:"Probe RP SaveAsXml"
     /// (a Target = OnPrem app): one run with the request page's filters applied, two files, every later use
     /// of the handler's page raises "The TestPage is not open.". What the parameters file holds between the
     /// parts the corpus asserts is assumed (docs/probes-needed.md).
@@ -584,7 +584,7 @@ impl Session {
         self.host.files.write(&data_file, &data).map_err(Signal::unsupported)?;
         st.borrow_mut().result = Some("SaveAsXml".into());
         // SaveValues: the close stores the values of the page and of its extensions; the next run opens with them (al-language-onprem/
-        // reports/layouts-saveas/Y60ReportExtSaveAsXml.al ReportExt_SaveValues_SaveAsXml_NextRun).
+        // corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun).
         self.store_page_values(st, false)?;
         self.mark_closed(st);
         Ok(Value::Null)
@@ -761,7 +761,7 @@ impl Session {
 
     /// The methods of a data item of the request page (`TestFilter`): they read and write the
     /// filters of the item's record, in the user filter group 0, as the page's `Filter` does
-    /// (reports/TestReportRunRequestPage.al: `RequestPage.Rows.SetFilter("Entry No.", '1')` reaches
+    /// (corpus:"Test Report RunRequestPage": `RequestPage.Rows.SetFilter("Entry No.", '1')` reaches
     /// the parameters). Nothing here moves a row: a request page has none.
     pub(super) fn request_item_op(
         &mut self,
@@ -786,13 +786,13 @@ impl Session {
                 };
                 let ty = table.fields[pos].ty.clone();
                 // An empty text takes the filter off the field: GetFilter reads empty and the report runs unfiltered
-                // (testpage/AoTests.al:734-742, RequestPage_SetFilterEmpty).
+                // (corpus:"LT AO TestPage Probes"/RequestPage_SetFilterEmpty, RequestPage_SetFilterEmpty).
                 if text.is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     return Ok(Value::Null);
                 }
                 // A text of spaces leaves GetFilter on the request page at the old filter while the report runs unfiltered
-                // (AoTests.al:722-731 RequestPage_SetFilterSpace, :918-928 SF_RequestPage_SetFilterTwoSpaces): the page does not
+                // (corpus:"LT AO TestPage Probes"/RequestPage_SetFilterSpace RequestPage_SetFilterSpace, corpus:"LT AO TestPage Probes"/SF_RequestPage_SetFilterTwoSpaces SF_RequestPage_SetFilterTwoSpaces): the page does not
                 // keep a filter apart from the one the report gets, so it is refused.
                 if text.trim().is_empty() {
                     return unsupported(
@@ -819,7 +819,7 @@ impl Session {
             PageOp::TestFilterGetFilter => {
                 let pos = field_arg(0)?;
                 // A field the caller's SetTableView filtered keeps showing that filter on the page, also after the handler's
-                // SetFilter on it; the run reads the handler's filter (report/lt-report-requestpage/lt-report-requestpage/RptFilters.al:594
+                // SetFilter on it; the run reads the handler's filter (corpus:"LT RpT Filters"/SetTableView_AndRequestFilter_Combined
                 // SetTableView_AndRequestFilter_Combined: `handler after grp=[2] id=[1..3]`, then `pre filters=[Id: >=3, ...]`).
                 // Pinned for a group 0 range filter on a field of the item's RequestFilterFields; nothing else is generalized.
                 let view_text = self.report.view_filters_of(&rec).and_then(|v| {
@@ -878,9 +878,9 @@ impl Session {
 
     /// `Invoke` of an action of the request page. BC's test client does not find it: the error
     /// names the action by an id the compiler derives from the report id and the action name
-    /// (reports/TestReportRequestPageAction.al:RequestPageAction_Invoke_IsNotFoundOnThePage_AndOnActionDoesNotRun
+    /// (corpus:"Test Report ReqPage Action"/RequestPageAction_Invoke_IsNotFoundOnThePage_AndOnActionDoesNotRun
     /// and the two tests after it), and no trigger runs. `Visible` and `Enabled` raise the same error
-    /// (reports/W3ReportActions.al:186).
+    /// (corpus:"W3 Action Probe"/Actions_InvokeVisibleEnabled_AndTheRunAfterwards).
     pub(super) fn request_action_not_found(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -893,8 +893,8 @@ impl Session {
             "The action with ID = {} is not found on the page.",
             action_id(id, &c.name)
         );
-        // The code is TestActionNotFound for an action declared `Enabled = false` or `Visible = false` (reports/AqTests.al:334-358,
-        // Actions_DisabledAndHidden_Invoke) and for a visible, enabled one (reports/request-page/Y86RequestCaption.al
+        // The code is TestActionNotFound for an action declared `Enabled = false` or `Visible = false` (corpus:"LT AQ Req Page Tests"/Actions_DisabledAndHidden_Invoke, corpus:"LT AQ Req Page Tests"/ActionsHandler,
+        // Actions_DisabledAndHidden_Invoke) and for a visible, enabled one (corpus:"LT Y86 Caption Tests"
         // Y86_Caption_OnActionSets `invoke=TestActionNotFound`).
         let code = "TestActionNotFound".to_string();
         Err(Signal::Error(Box::new(al_builtins::native::AlError {
@@ -905,7 +905,7 @@ impl Session {
     }
 
     /// The text of a value in a parameters text: a Boolean as `true`/`false`, an Option or Enum as its ordinal, anything
-    /// else formatted (reports/W3ReportParametersText.al:255, :272).
+    /// else formatted (corpus:"W3 Params Probe"/RunRequestPage_Defaults_OptionsAndDataItems, corpus:"W3 Params Probe"/RunRequestPage_Values_OptionsOfEveryType).
     fn request_option_text(&self, v: &Value) -> Result<String, Signal> {
         Ok(match v {
             Value::Boolean(b) => b.to_string(),
@@ -931,8 +931,8 @@ impl Session {
         let mut options = String::new();
         let mut items = String::new();
         // The base report's controls come first, then each report extension's, whatever place the extension gave them on the
-        // page: an `addfirst(Content)` control is written after the base's (reports/extensions/W3RpExtRequestPage.al:1281
-        // `BaseVal` before `Params."Per Zone"`, corpus PR 1202; :289 `OwnVal` of the first extension before `Own2` of the second).
+        // page: an `addfirst(Content)` control is written after the base's (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText
+        // `BaseVal` before `Params."Per Zone"`, corpus PR 1202; corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls `OwnVal` of the first extension before `Own2` of the second).
         let mut ordered: Vec<&ir::Control> = page.controls.iter().collect();
         ordered.sort_by_key(|c| {
             c.owner
@@ -965,7 +965,7 @@ impl Session {
                     let owner = owner_inst(inst, exts, who);
                     let v = owner.borrow().globals[slot].clone();
                     let text = self.request_option_text(&v)?;
-                    // The parameter carries the name of the variable, not of the control (reports/TestProbeReportContracts.al:
+                    // The parameter carries the name of the variable, not of the control (corpus:"PA Report Contracts":
                     // RunRequestPage_ParametersText: control OptName shows variable NameValue).
                     let var_name = engine.program.objects[who.unwrap_or(object)]
                         .globals
@@ -974,7 +974,7 @@ impl Session {
                     options.push_str(&option_field(&var_name, &text));
                 }
                 (ir::ControlKind::DataItem, ir::Binding::Var(slot)) => {
-                    // ShowFilter = false still writes the data item with its view (reports/TestProbeReportContracts.al:
+                    // ShowFilter = false still writes the data item with its view (corpus:"PA Report Contracts":
                     // RequestPage_ShowFilterFalse); only the item's filter methods stay refused.
                     let rec = match inst.borrow().globals[*slot].clone() {
                         Value::Record(r) => r,
@@ -994,7 +994,7 @@ impl Session {
                     ));
                 }
                 // A field of the request page's SourceTable is not in the text
-                // (reports/TestReportRequestPageSourceTableCompiledContracts.al:221).
+                // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
                 (ir::ControlKind::Field, ir::Binding::Field(_)) => {}
                 // A field bound to a place written as an expression (`BufArr[1].Name`): named by its source as written
                 // (`request_expr_params`).
@@ -1020,7 +1020,7 @@ impl Session {
         }
         let id = o.id.map_or(String::new(), |i| i.to_string());
         // A page with no option control has no `Options` element
-        // (reports/TestReportRequestPageSourceTableCompiledContracts.al:RunRequestPage_RequestPageRecIsUnfiltered).
+        // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
         let options = if options.is_empty() {
             String::new()
         } else {
@@ -1046,7 +1046,7 @@ impl Session {
     /// the view of every data item. Understood: the text this runtime hands out (its own `RunRequestPage` result), a root
     /// without name and id holding Options (`request_options::bare_root_options`), and the error of a string without the XML
     /// declaration (`request_options::no_declaration_error`). A string in another form is refused
-    /// (reports/TestReportInstanceRunReqPage.al:TestReport_InstanceRunRequestPage_SeededWithParameters_StillRunsTheHandler
+    /// (corpus:"Test Report Inst RunReqPage"/TestReport_InstanceRunRequestPage_SeededWithParameters_StillRunsTheHandler
     /// pins only that the handler still runs and its own filter comes back).
     pub(crate) fn apply_request_parameters(
         &mut self,
@@ -1068,7 +1068,7 @@ impl Session {
         );
         // The parameters of another report (a SubstituteReport subscriber swapped the report the call named): nothing of them
         // reaches this page, its values stay as they are (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap
-        // `execute xmlA` -> `B-pre()`, corpus master; reports/W3ReportParametersText.al:431
+        // `execute xmlA` -> `B-pre()`, corpus master; corpus:"W3 Params Probe"/RunRequestPage_SeededWithTextOfAnotherReport
         // RunRequestPage_SeededWithTextOfAnotherReport `opt=Alpha`).
         if xml.ends_with("</ReportParameters>") && !xml.starts_with(&head) {
             let other = xml
@@ -1090,7 +1090,7 @@ impl Session {
                 }
             }
         }
-        // A root element with no content keeps every value (Y68SelfClosingParams.al:373-405 `root self-closing`).
+        // A root element with no content keeps every value (corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OptionsAndRoot, corpus:"LT Y68 SC Tests"/DataXml `root self-closing`).
         if head.strip_suffix("\">").is_some_and(|h| xml == format!("{h}\" />")) {
             return Ok(());
         }
@@ -1189,7 +1189,7 @@ impl Session {
                 .find(|c| c.kind == ir::ControlKind::DataItem && c.name == name)
             else {
                 // An Execute skips a data item name the report does not have (corpus master, corpus PR 886:
-                // ExecuteParamsTwiceAndViews.al:217 `unknown data item name`).
+                // corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_DataItemView_Forms `unknown data item name`).
                 if call.skips_unknown_data_item() {
                     continue;
                 }
@@ -1210,7 +1210,7 @@ impl Session {
     }
 
     /// `Report.RunRequestPage(Id, Parameters)` loads the parameters string after the request page's OnInit
-    /// (reports/AqTests.al:362-381 pins it for a control value only). On a report with an OnInit or OnInitReport
+    /// (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads pins it for a control value only). On a report with an OnInit or OnInitReport
     /// trigger, a data item view in the string that differs from the view the item has at that point is refused: whether
     /// it replaces or adds to a view those triggers set, and what they read of it, is not pinned.
     pub(crate) fn refuse_seeded_view_after_init(
@@ -1340,10 +1340,10 @@ impl Session {
 
     /// A record's view the way the parameters spell it: field numbers, not captions, and each
     /// filter as `<n>(<filter>)` (the corpus pins `WHERE(Field1=1(1))` for `SetFilter("Entry No.",
-    /// '1')`: reports/TestReportRunRequestPage.al:81-86). A descending view is `ORDER(1)` and a Boolean
-    /// filter on Yes is `1` (reports/W3ReportParametersText.al:256, :306). Only the filters the page holds
+    /// '1')`: corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_RunsTheHandlerAndReturnsTheFilterItSet). A descending view is `ORDER(1)` and a Boolean
+    /// filter on Yes is `1` (corpus:"W3 Params Probe"/RunRequestPage_Defaults_OptionsAndDataItems, corpus:"W3 Params Probe"/RunRequestPage_FilterForms_DataItems). Only the filters the page holds
     /// in filter group 0 are written: those of the item's DataItemTableView are not
-    /// (reports/W3ReportSaveAsExecute.al:209). The leading `VERSION(1)` and the key clause are docs/probes-needed.md.
+    /// (corpus:"W3 SaveRun Probe"/SaveAs_ParametersFromRequestPage_AgainstTheTableView). The leading `VERSION(1)` and the key clause are docs/probes-needed.md.
     /// Not pinned, and refused: a filter in another group, a Boolean filter on No, a direction per key field.
     pub(crate) fn parameter_view(&mut self, rec: &Rec) -> Result<String, Signal> {
         let t = self.table(rec)?;
@@ -1383,7 +1383,7 @@ impl Session {
     }
 }
 
-/// `e` with a Boolean Yes written as `1` (reports/W3ReportParametersText.al:306 `Field4=1(1)` for `SetFilter(Flag, 'Yes')`).
+/// `e` with a Boolean Yes written as `1` (corpus:"W3 Params Probe"/RunRequestPage_FilterForms_DataItems `Field4=1(1)` for `SetFilter(Flag, 'Yes')`).
 /// No is not pinned and refused.
 fn boolean_as_number(e: &FilterExpr) -> Result<FilterExpr, Signal> {
     let map = |v: &Value| -> Result<Value, Signal> {
@@ -1508,7 +1508,7 @@ fn split_conditions(s: &str) -> Vec<&str> {
 /// The id BC's test client names an action of a request page by: FNV-1a over the UTF-16 text of
 /// the report id followed by the action name, read as a signed 32-bit number and made positive.
 /// Derived from the three ids the corpus pins, for report 60398
-/// (reports/TestReportRequestPageAction.al:31-33: StampText 727081671, AppendText 622821794,
+/// (corpus:"Test Report ReqPage Action": StampText 727081671, AppendText 622821794,
 /// RefuseAction 1188892507, which is the negation of the signed hash).
 pub(crate) fn action_id(report_id: u32, name: &str) -> i64 {
     let mut h: u32 = 0x811c_9dc5;
@@ -1521,8 +1521,8 @@ pub(crate) fn action_id(report_id: u32, name: &str) -> i64 {
     i64::from(h as i32).abs()
 }
 
-/// Element text as BC writes it: `&`, `<` and `>` escaped, a double quote kept (reports/W3ReportParametersText.al:272
-/// `a&lt;b&amp;"c"`, :306 `Field3=1(&gt;10)`).
+/// Element text as BC writes it: `&`, `<` and `>` escaped, a double quote kept (corpus:"W3 Params Probe"/RunRequestPage_Values_OptionsOfEveryType
+/// `a&lt;b&amp;"c"`, corpus:"W3 Params Probe"/RunRequestPage_FilterForms_DataItems `Field3=1(&gt;10)`).
 fn xml_text(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
@@ -1535,7 +1535,7 @@ fn xml_escape(s: &str) -> String {
 }
 
 /// One `Field` element of `<Options>`. An empty value is an empty element, `<Field name="TxtVal" />`, for Text, Code, Date, Time
-/// and DateTime alike (reports/W3ReportParametersText.al:255).
+/// and DateTime alike (corpus:"W3 Params Probe"/RunRequestPage_Defaults_OptionsAndDataItems).
 fn option_field(name: &str, text: &str) -> String {
     if text.is_empty() {
         format!("<Field name=\"{}\" />", xml_escape(name))
@@ -1592,7 +1592,7 @@ fn dead_ext_control_named(page: &ir::Page, name: &str) -> bool {
 mod tests {
     use super::action_id;
 
-    // reports/TestReportRequestPageAction.al:31-33
+    // corpus:"Test Report ReqPage Action"
     #[test]
     fn action_ids_are_the_ones_the_corpus_pins() {
         assert_eq!(action_id(60398, "StampText"), 727_081_671);
@@ -1600,7 +1600,7 @@ mod tests {
         assert_eq!(action_id(60398, "RefuseAction"), 1_188_892_507);
     }
 
-    // testpage/parts/TestTestPart.al:233 and pages/application-area/TestPageApplicationAreaPrecompiledControlRemoval.al:57,92,124
+    // corpus:"Test TestPart"/TestPart_Visible_AnswersTrueForAReachablePart and corpus:"PAA Precompiled Area Tests"/PrecompiledExtControl_OwnAreaNotEnabled_IsNotFound, corpus:"PAA Precompiled Area Tests"/PrecompiledPageControl_PageAreaNotEnabled_IsNotFound, corpus:"PAA Precompiled Area Tests"/PrecompiledPageControl_NoAreaAnywhere_IsNotFoundWhenAreasAreSet
     #[test]
     fn control_ids_are_the_ones_the_corpus_pins() {
         assert_eq!(action_id(60344, "Hidden"), 1_318_487_454);

@@ -24,7 +24,7 @@ impl Session {
     /// A list run with Page.Run(Id, Rec), whose OnOpenPage moved Rec (Get, directly or through a table procedure that hands Rec to a
     /// codeunit), opens on the row OnOpenPage left Rec on, as a list opened without a record does (`rec_moved_by_onopenpage`),
     /// and on the nearest row of the view when that row is outside the view (corpus
-    /// pages/onopenpage-moves-rec/OnOpenPageGetChain.al:376 Og_List_PageRun_Mode1 `open log F:;O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`,
+    /// corpus:"LT OG Get Chain Tests"/Og_List_PageRun_Mode1 Og_List_PageRun_Mode1 `open log F:;O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`,
     /// Og_List_PageRunNoBD_Mode1 No. B..D, Og_List_PageRunNoAB_Mode1 `B` for C outside A..B, Og_List_PageRunNameNotBravo_Mode1 `D`
     /// for C outside Name <> bravo, the same with Mode2 and for the extended and the sorted list). Not
     /// run modally, not in lookup mode, without OnNextRecord, over a database table; anything else keeps the open it had.

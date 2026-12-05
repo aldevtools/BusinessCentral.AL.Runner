@@ -17,7 +17,7 @@ use al_builtins::page_op::PageMethod;
 impl Session {
     /// A move on a list whose open read stepped back from a full first window over the rows above it, with the client holding
     /// `held` rows. `None`: Next and Previous inside the rows held go on as a move between rows the client holds, which reads
-    /// nothing (pages/list-order/AiListOrderTests.al:1132, :1169 `next_log` empty; testpage/PnF06FindListMoves.al:1947
+    /// nothing (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos `next_log` empty; corpus:"LT PnF Find List Moves"/SF_DayList_OpensOnDayTen_Next_Previous
     /// SF_DayList_OpensOnDayTen_Next_Previous `previous` `10|`), also over the rows a read-on read and Previous after it (corpus
     /// PR 1911 WD_DayList_NineteenNext_ThenPreviousStepByStep_ReadsNothing `PYes:48[],PYes:47[],PYes:46[],`,
     /// WD_DayHost_Trap_PartNineteenNext_ThenPreviousStepByStep). Next onto the last row held reads on
@@ -55,7 +55,7 @@ impl Session {
     /// First on a list whose open read stopped its step back at a window of rows above, the cursor on row `at` of the rows it
     /// holds: the client reads the row the cursor stands on, reads the top row it holds, then steps up with OnNextRecord(-1),
     /// reading each row, until that answers 0, and stands on the first row; it asks nothing else. With the cursor on the top row
-    /// held it reads neither and steps up at once, on a list and on a part (corpus PR 1899 testpage/PnF06FindListMoves.al
+    /// held it reads neither and steps up at once, on a list and on a part (corpus PR 1899 corpus:"LT PnF Find List Moves"
     /// WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld, WD_DayHost_Trap_PartTwentyPreviousThenFirst_FromTheTopRowHeld `first` =
     /// `Yes|1|N(-1)=-1:9;R9;...`; from the row below it, WD_DayList_NineteenPreviousThenFirst_FromTheRowBelowTheTopRowHeld
     /// `R11;R10;...`). The walk has no length of its own: 1, 2, 9, 39 and 579 rows above the top row held read the same way (corpus
@@ -63,7 +63,7 @@ impl Session {
     /// PR 1823 below; a local run walked 9,979 rows the same way). With no row above, First reads the same, but Close then reads the
     /// cursor row (WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`), which is not modeled: refused
     /// (corpus PR 1823,
-    /// testpage/PnF06FindListMoves.al WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne `first` =
+    /// corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne `first` =
     /// `Yes|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=-1:1;R1;N(-1)=0:1;`, after Next and after Previous `R31;R10;...` and `R29;R10;...`;
     /// the part of a ListPlus host, WD_DayHost_RunModal_PartFirst_StepsUpToDayOne and WD_DayHost_Trap_PartFirst_StepsUpToDayOne;
     /// a table's rows by two routes, pages/list-order/AiListOrderTests.al PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
@@ -116,7 +116,7 @@ impl Session {
     /// Next onto `last`, the last row a list holds after its open read stepped back over the rows above it: the client reads the
     /// row above it and that row again, then reads on with OnNextRecord(1), reading each row, until that answers 0 or it has read
     /// a window of new rows; the cursor stands on `last`, and the Next steps before and after read nothing (corpus PR 1899
-    /// testpage/PnF06FindListMoves.al WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep `49[R48;R49;N(1)=1:50;R50;...;R60;
+    /// corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirtyOfSixty_NextStepByStep `49[R48;R49;N(1)=1:50;R50;...;R60;
     /// N(1)=0:60;]`, WD_DayList_OpensOnDayThirtyOfHundred_NextStepByStep `49[R48;R49;N(1)=1:50;...;R69;]`; First from there,
     /// WD_DayList_NineteenNextThenFirst_FromTheLastRowHeld; assumption list-next-onto-last-held-row-reads-on). After a full window
     /// the Next onto the new last row held reads on again (corpus PR 1911

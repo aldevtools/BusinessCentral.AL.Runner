@@ -1,5 +1,5 @@
 //! The table name of the text `Evaluate(RecordId, Text)` reads, beyond the exact name (`Session::evaluate_record_id_text`):
-//! the name in double quotes and a prefix of a table name (recordref-fieldref/N582EvalFieldRefUnused.al:143-169
+//! the name in double quotes and a prefix of a table name (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_Others, corpus:"LT N582 Eval FieldRef"/P6924_TryEvalUsed, corpus:"LT N582 Eval FieldRef"/P6924_TryEval9, corpus:"LT N582 Eval FieldRef"/P6924_Field
 //! WA_Evaluate_FieldRef_RecordId_Statement_TableNamePrefix, waldo run 2 of al-runner issue 6924, corpus master 176baa02).
 //!
 //! the table a RecordId text names beyond the exact name: quoted, a prefix, and the bracketed
@@ -118,7 +118,7 @@ enum BracketedName<'a> {
     },
     /// A form BC reads as no table: the whole text in quotes around a name with a dot (`["LT.R7003.Data.R7003Row"]`,
     /// `["R7003.Dot"]`) or a quoted namespace before a quoted name (`["LT.R7003.Data"."R7003Row"]`)
-    /// (language/namespaces/RecordIdFormat9Evaluate.al:282-283, :311, `No 0 []` on every version).
+    /// (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_QuotesAddedOrLeftOut, corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_NamespacePart, `No 0 []` on every version).
     NoTable,
 }
 
@@ -173,10 +173,10 @@ fn split_bracketed(q: &str) -> Result<BracketedName<'_>, Signal> {
 
 impl Session {
     /// The tables a bracketed table name `[q]` of a RecordId text names; empty when it names none (Evaluate answers false).
-    /// Corpus language/namespaces/RecordIdFormat9Evaluate.al (al-runner issue 7326):
+    /// corpus:"R7326 RecordId Evaluate 9" (al-runner issue 7326):
     /// - `[NS.Name]` and `[NS."Name"]` name the table `Name` of namespace `NS`, letter case as declared: the text
-    ///   Format(RecordId, 0, 9) writes for own tables (:95, one word, `_`, `-`, `"."`, `/`, spaces) and Base Application
-    ///   tables (:164, :207), and the name quoted by hand (:279-280); P69NsConsumers.al:214 (a name with spaces).
+    ///   Format(RecordId, 0, 9) writes for own tables (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_NamespacedOwnTables, one word, `_`, `-`, `"."`, `/`, spaces) and Base Application
+    ///   tables (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_OneFieldKeys, corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_CompositeKeys), and the name quoted by hand (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_QuotesAddedOrLeftOut); P69NsConsumers.al:214 (a name with spaces).
     /// - A namespace and name that name no table: another or a partial namespace (:309-310, :312), an unquoted name with a dot
     ///   (:281), a table without a namespace given one (:315), no such table (:353), and the whole text in lower case (:313).
     ///   Any other text that differs from a table only in letter case is not pinned and refused.

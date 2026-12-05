@@ -10,10 +10,10 @@ impl Session {
     /// as the refresh after an action reads them from Rec's row (`read_list_again_from_row_as`): in a key other than the primary
     /// key that row once more, then the row, the rows above it from the nearest up, and the row read as a move onto it (three times
     /// in such a key, twice in the primary key) with OnAfterGetCurrRecord. Then:
-    /// - a GoToRecord of Rec's row answers true on it (corpus pages/onopenpage-moves-rec/SuRefillKey.al:269
+    /// - a GoToRecord of Rec's row answers true on it (corpus:"LT SU Refill Key Tests"/Name_DrillDown_GoToRecord
     ///   Name_DrillDown_GoToRecord `goto 3` `Yes/3:R3;R3;R5;R2;R3;R3;R3;C3;`, in the key ByName);
     /// - a GoToRecord of another row walks the marked rows from the first, finds none and answers false, on the row the walk
-    ///   ended on (SuRefillKey.al:379 Id_DrillDown_GoToRecord `goto 3` `No/5:R5;R3;R2;R5;R5;C5;R2;R2;C2;R3;R3;C3;R5;R5;C5;`, in
+    ///   ended on (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord Id_DrillDown_GoToRecord `goto 3` `No/5:R5;R3;R2;R5;R5;C5;R2;R2;C2;R3;R3;C3;R5;R5;C5;`, in
     ///   the primary key; al-runner issue 6008).
     ///
     /// Each answer is pinned in one key only: the other key's, Rec on a row with marked rows after it and more marked rows than
@@ -43,7 +43,7 @@ impl Session {
         // `No/1:R3;R1;R3;R3;C3;R1;R1;C1;`). Both are pinned with two marked rows, Rec's row the last.
         let with_parts = !st.borrow().parts.is_empty();
         if with_parts {
-            // Pinned by pages/onopenpage-moves-rec/SuRefillKey.al TW_NameKeyWithPart_GoToRecordOfUnmarkedRow, TW_IdKeyWithPart_GoToRecordOfUnmarkedRow, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `drilldown-marked-walk-with-part`).
+            // Pinned by corpus:"LT SU Refill Key Tests" TW_NameKeyWithPart_GoToRecordOfUnmarkedRow, TW_IdKeyWithPart_GoToRecordOfUnmarkedRow, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `drilldown-marked-walk-with-part`).
         } else if of_recs_row != in_key {
             return refuse(if in_key {
                 "in a key other than the primary key, of a row other than the row Rec was left on"
@@ -124,7 +124,7 @@ impl Session {
         if of_recs_row {
             return Ok(Value::Boolean(true));
         }
-        // The walk over the marked rows from the first one, a move onto each (SuRefillKey.al:379 `goto 3`: `R2;R2;C2;R3;R3;C3;
+        // The walk over the marked rows from the first one, a move onto each (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord `goto 3`: `R2;R2;C2;R3;R3;C3;
         // R5;R5;C5;` after the refill); it ends on Rec's row, the last, so there is no move back.
         let last = if with_parts && !in_key && outside.is_none() {
             0
@@ -147,10 +147,10 @@ impl Session {
     /// The drilldown left Rec on a row the marked rows do not hold (al-runner issue 6946: the marking loop walked Rec itself and
     /// ended on the last row of the view, which is not marked). The refill settles on the nearest marked row before it and goes
     /// on as if Rec stood there; in a key other than the primary key the first read is still the row Rec was left on
-    /// (pages/onopenpage-moves-rec/DrillDownMarkedRecLeft.al:408 Name_LeaveUnmarked_GoToMarkedThenUnmarked `goto 3`
-    /// `Yes[3]:R4;R3;R2;R3;R3;R3;C3`, :646 Pk_LeaveUnmarked_GoToMarkedThenUnmarked `Yes[3]:R3;R2;R3;R3;C3`). Any other row then walks
-    /// the marked rows from the first and answers false on that row, in either key (:452 Name_LeaveUnmarked_GoToUnmarked,
-    /// :669 Pk_LeaveUnmarked_GoToFirstMarked `No[3]:R3;R2;R3;R3;C3;R2;R2;C2;R3;R3;C3`). Pinned with a part, the row Rec was left on the
+    /// (corpus:"PAG DdMark Rec Left Tests"/Name_LeaveUnmarked_GoToMarkedThenUnmarked Name_LeaveUnmarked_GoToMarkedThenUnmarked `goto 3`
+    /// `Yes[3]:R4;R3;R2;R3;R3;R3;C3`, corpus:"PAG DdMark Rec Left Tests"/Pk_LeaveUnmarked_GoToMarkedThenUnmarked Pk_LeaveUnmarked_GoToMarkedThenUnmarked `Yes[3]:R3;R2;R3;R3;C3`). Any other row then walks
+    /// the marked rows from the first and answers false on that row, in either key (corpus:"PAG DdMark Rec Left Tests"/Name_LeaveUnmarked_GoToUnmarked Name_LeaveUnmarked_GoToUnmarked,
+    /// corpus:"PAG DdMark Rec Left Tests"/Pk_LeaveUnmarked_GoToFirstMarked Pk_LeaveUnmarked_GoToFirstMarked `No[3]:R3;R2;R3;R3;C3;R2;R2;C2;R3;R3;C3`). Pinned with a part, the row Rec was left on the
     /// last of the view; marked rows after it, no marked row before it or no part are refused. `None` when Rec is on a marked row;
     /// else Rec is moved to that row and the row it was left on is answered.
     fn marked_refill_outside(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {

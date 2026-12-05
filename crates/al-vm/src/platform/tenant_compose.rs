@@ -1,24 +1,24 @@
 //! The Expanded Permission rows of TENANT permission sets: the stored Tenant Permission Set, Tenant Permission and Tenant
-//! Permission Set Rel. rows, composed. Pinned by corpus permissions/permission-sets/Y67PermCompose.al and
-//! permissions/TestMetadataExpandedPermission.al:150-180:
-//! - a set lists its own Tenant Permission rows of Type Include under Scope Tenant (TestMetadataExpandedPermission.al:150-180);
+//! Permission Set Rel. rows, composed. Pinned by corpus:"LT Y67 Perm Compose" and
+//! corpus:"Test Metadata Expanded Perm"/ExpandedPermission_TenantPermissionSet_IsListedUnderTenantScope:
+//! - a set lists its own Tenant Permission rows of Type Include under Scope Tenant (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_TenantPermissionSet_IsListedUnderTenantScope);
 //! - an included tenant set (relation Type Include) adds its rights, level by level, also through a further include and a
-//!   diamond (Y67PermCompose.al:88 Compose_OwnAndIncluded, :161 Compose_OverlapAndDiamond);
+//!   diamond (corpus:"LT Y67 Perm Compose"/Compose_OwnAndIncluded Compose_OwnAndIncluded, corpus:"LT Y67 Perm Compose"/Compose_OverlapAndDiamond Compose_OverlapAndDiamond);
 //! - an excluded tenant set (relation Type Exclude) and the set's own Tenant Permission rows of Type Exclude remove the rights
-//!   they grant from the composed set, after the includes; an object left with no right has no row (:110
-//!   Compose_ExcludedSet, :139 Compose_ExcludePermissionRow);
+//!   they grant from the composed set, after the includes; an object left with no right has no row (corpus:"LT Y67 Perm Compose"/Compose_ExcludedSet
+//!   Compose_ExcludedSet, corpus:"LT Y67 Perm Compose"/Compose_ExcludePermissionRow Compose_ExcludePermissionRow);
 //! - an included set that does not exist adds nothing, and a cycle of includes gives each set the rights of all of them
-//!   (:191 Compose_IncludedSetMissing_And_Cycle).
+//!   (corpus:"LT Y67 Perm Compose"/Compose_IncludedSetMissing_And_Cycle Compose_IncludedSetMissing_And_Cycle).
 //!
 //! - own rows of other object types are listed as stored (tests/al-language/permissions/testpermissions/
-//!   Y19PermExtAndCompose.al:432-453 PC_D_ExpandedPermissionOfTenantObjectGrants), in the shape
+//!   corpus:"LT PC Probes"/PC_D_ExpandedPermissionOfTenantObjectGrants PC_D_ExpandedPermissionOfTenantObjectGrants), in the shape
 //!   [`measured_object_grant`] allows, for a set that includes and excludes nothing and that no other set names.
 //!
 //! Only the shapes the corpus measured are served; a set that uses another is refused when a read can reach it: a right of
 //! Indirect, a Security Filter, any other row of an object type other than Table Data, a row with no right, a relation to a System set, an
 //! included set that excludes, an excluded set that is missing or composes itself, and Tenant Permission rows of a role
 //! without a set. A set composed again after its rows changed is refused: the platform keeps the last composed set
-//! (TestMetadataExpandedPermission.al:196-207), which is not modelled.
+//! (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_OpenVariable_SeesATenantSetInsertedAfterItsFirstRead), which is not modelled.
 
 use super::mat::Entry;
 use super::{Providers, blank, pos};
@@ -283,7 +283,7 @@ fn included(
         return Err("an included tenant set that excludes rights".into());
     }
     // The measured set with grants of other object types has only its own rows, and no other set names it
-    // (Y19PermExtAndCompose.al:455-477).
+    // (corpus:"LT PC Probes"/SeedTenantSet).
     let named = || {
         sets.values()
             .any(|s| s.includes.contains(key) || s.excludes.contains(key))
@@ -400,10 +400,10 @@ pub(super) fn tenant_expanded_entries(
 }
 
 /// Whether a Tenant Permission row of object type `kind` (the "Object Type" ordinal) for object `id` with levels `level` is in
-/// the shape tests/al-language/permissions/testpermissions/Y19PermExtAndCompose.al:432-453 pins (rows :455-478, test
+/// the shape corpus:"LT PC Probes"/PC_D_ExpandedPermissionOfTenantObjectGrants pins (rows corpus:"LT PC Probes"/SeedTenantSet, test
 /// PC_D_ExpandedPermissionOfTenantObjectGrants): a row of Type Include,
 /// no Security Filter, every permission column Yes (its InitValue), for a Table, Report, Codeunit, XMLport, Page or Query object
-/// of the program, or System object 1350; "Expanded Permission" lists it as it is stored (:450-451).
+/// of the program, or System object 1350; "Expanded Permission" lists it as it is stored (corpus:"LT PC Probes"/PC_D_ExpandedPermissionOfTenantObjectGrants).
 fn measured_object_grant(engine: &crate::Engine, kind: i32, id: i32, level: [u8; 5]) -> bool {
     let object_kind = match kind {
         1 => al_ir::ObjKind::Table,

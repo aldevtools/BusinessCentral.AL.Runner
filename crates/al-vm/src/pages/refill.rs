@@ -1,5 +1,5 @@
 //! A Worksheet over a temporary source that empties and refills Rec from a filter field's OnValidate or from an action, the
-//! shape of page 5530 "Item Availability by Event" (corpus testpage/RmTempRefill.al, al-runner issues 5779
+//! shape of page 5530 "Item Availability by Event" (corpus:"LT RM Refill Tests", al-runner issues 5779
 //! and 5780): what the client reads afterwards and which row it shows.
 
 use super::*;
@@ -148,7 +148,7 @@ impl Session {
         let rec = self.page_rec(st);
         // A collapsed tree: the client reads every row of the tree as the flat page reads its view, keeps the row it stood on
         // when its key came back (else Rec's row), keeps the rows it had expanded by key, shows the parent of a kept row below the
-        // top level expanded, and holds the rows the cut shows (al-runner issue 6550; testpage/RmTempRefill.al
+        // top level expanded, and holds the rows the cut shows (al-runner issue 6550; corpus:"LT RM Refill Tests"
         // Y34_Tree_Fewer_AB_To_B `R:B;R:B-1;R:B-2;R:B;R:B;C:B;` rows `B`, Y34_Tree_SameKeys_AB_To_CD_FromSecondRoot
         // `R:D;R:D;R:D-1;R:D-2;R:D;R:C-2;R:C-1;R:C;R:D;R:D;C:D;` rows `C D`, Y34_Tree_ExpandedBefore_AB_To_B rows `B B-1 B-2`,
         // Y34_Tree_EndOnLastRow_A_To_AB rows `A A-1 A-2 B` (Rec's own row, B-2, does not expand B),
@@ -202,8 +202,8 @@ impl Session {
 
     /// After an action that refilled the rows (or moved Rec) and left Rec on another row: after the read of the row the client
     /// stood on that comes before every action, the client reads Rec's row, then reads as from the first row of the view
-    /// (RmTempRefill.al:323 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, :367 with
-    /// CurrPage.Update(false) the same, :388 from row 2 `R:A2;R:A1;...`, :407 after filter B `R:B2;R:B1;R:B1;R:B2;R:B1;R:B1;C:B1;`).
+    /// (corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow23 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, corpus:"LT RM Refill Tests"/RM_Action_RecalculateAndUpdate_FromRow23 with
+    /// CurrPage.Update(false) the same, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow2 from row 2 `R:A2;R:A1;...`, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_AfterFilterB after filter B `R:B2;R:B1;R:B1;R:B2;R:B1;R:B1;C:B1;`).
     /// It shows Rec's row. Rec on a row other than the first of the view, and a row the client stood on that the table no longer
     /// has, are not pinned.
     pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
@@ -246,16 +246,16 @@ impl Session {
     /// An action that refilled the rows of a temporary Worksheet, a row the client held being gone, Rec left on the first row of
     /// the view. With one row: after the read of the row the client stood on that comes before every action, the client reads the
     /// row three times and runs OnAfterGetCurrRecord, or, without that trigger, reads it twice; it then holds that one row
-    /// (testpage/RmTempRefill.al SH_RefillFewer_WithCurrRecord_3To1 `R:R1;R:R1;R:R1;R:R1;C:R1;`, _25To1, _25To1_FromRow23 `R:R23;R:R1;R:R1;R:R1;C:R1;`,
+    /// (corpus:"LT RM Refill Tests" SH_RefillFewer_WithCurrRecord_3To1 `R:R1;R:R1;R:R1;R:R1;C:R1;`, _25To1, _25To1_FromRow23 `R:R23;R:R1;R:R1;R:R1;C:R1;`,
     /// SH_RefillFewer_NoCurrRecord_3To1 and _25To1 `R:R1;R:R1;R:R1;`). With two rows up to a window it holds only those rows
-    /// (al-runner issue 6029; RmTempRefill.al TD_RefillFewer_WithCurrRecord_*, the reads below). Without OnAfterGetCurrRecord,
+    /// (al-runner issue 6029; corpus:"LT RM Refill Tests" TD_RefillFewer_WithCurrRecord_*, the reads below). Without OnAfterGetCurrRecord,
     /// Rec on another row of the view, and more rows than a window, are refused.
     /// Returns whether it handled the action.
     pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
             return Ok(false);
         }
-        // On the List shape a held row the action replaced under the same key counts as gone (UjTempList.al
+        // On the List shape a held row the action replaced under the same key counts as gone (corpus:"LT UJ Temp List Tests"
         // UJ_Temp_List_OneRowRebuilt `same key`: `invoke;R:1;R:1;R:1;R:1;C:1;`).
         let list = self.temp_list_without_writes(st);
         let gone = if list {
@@ -271,11 +271,11 @@ impl Session {
         if rows.is_empty() {
             return Ok(false);
         }
-        // Pinned by testpage/UjTempList.al (was assumption `list-action-rebuilds-rows`).
+        // Pinned by corpus:"LT UJ Temp List Tests" (was assumption `list-action-rebuilds-rows`).
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
         // On the List shape Rec left on a later row of a view the window holds whole: the client reads the row, the rows from it
-        // on, the rows before it, then the row twice and OnAfterGetCurrRecord, and shows it (UjTempList.al UJ_Temp_List_ThreeNewRows
+        // on, the rows before it, then the row twice and OnAfterGetCurrRecord, and shows it (corpus:"LT UJ Temp List Tests" UJ_Temp_List_ThreeNewRows
         // `no find` `invoke;R:1;R:23;R:23;R:22;R:21;R:23;R:23;C:23;`, cur 23).
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now));
         if list && rows.len() <= Self::WINDOW && self.declares(st, "onaftergetcurrrecord") {
@@ -339,7 +339,7 @@ impl Session {
     }
 
     /// A List with InsertAllowed, ModifyAllowed and DeleteAllowed false: an action that rebuilds its temporary rows is read as on a
-    /// temporary Worksheet (testpage/UjTempList.al UJ_Temp_List_ThreeNewRows, UJ_Temp_List_OneRowRebuilt, corpus
+    /// temporary Worksheet (corpus:"LT UJ Temp List Tests" UJ_Temp_List_ThreeNewRows, UJ_Temp_List_OneRowRebuilt, corpus
     /// branch al-runtime-rs-staging-uj 1dc037a8; former assumption `list-action-rebuilds-rows` (pinned on corpus master since bump 1030) until the bump).
     fn temp_list_without_writes(&mut self, st: &St) -> bool {
         let engine = self.engine();
@@ -378,8 +378,8 @@ impl Session {
     /// A ListPart whose control's OnValidate ran `CurrPage.Update` (with or without `false`) on a Document host whose row did not
     /// change, standing on a later row of its view than the first: it stays on that row. It reads from the row to the end of the
     /// view, the row again when it moved, the rows before it back to the first, then the row twice and OnAfterGetCurrRecord
-    /// (writer TH, pages/parts/ThPartUpdateCursor.al:357 TH_Line2_UpdateTrue `R2 R3 R2 R1 R2 R2 C2`, :373
-    /// TH_Line2_UpdateFalse, :437 TH_Line3_UpdateFalse `R3 R2 R1 R3 R3 C3`, :453 TH_Walk_*; on branch al-runtime-rs-staging-pub-th,
+    /// (writer TH, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateTrue TH_Line2_UpdateTrue `R2 R3 R2 R1 R2 R2 C2`, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateFalse
+    /// TH_Line2_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_Line3_UpdateFalse TH_Line3_UpdateFalse `R3 R2 R1 R3 R3 C3`, corpus:"LT TH Part Update Cursor"/TH_Walk_UpdateTrue TH_Walk_*; on branch al-runtime-rs-staging-pub-th,
     /// assumption part-keeps-row-after-update-in-validate). `rows` is the view from its start, up to a window.
     pub(super) fn read_part_rows_around(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
         self.read_refilled_rows_as(st, rows, at, Walk::Part)
@@ -398,9 +398,9 @@ impl Session {
 
     /// A ListPart without OnAfterGetCurrRecord on the last row of a view of two, after its control's OnValidate ran
     /// `CurrPage.Update()` on a Document host whose row did not change: it reads the row and the row before it, nothing more; it
-    /// reads its row once more when the host closes, before it saves (`part_unsettled.rs`; pages/parts/PartNewRowPageVariable.al:1218
-    /// Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`, `closed` `[AGR 20000]`; :1248 the line inserted
-    /// by the update, `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; :1470, :1500, :1722, :1752 with DelayedInsert).
+    /// reads its row once more when the host closes, before it saves (`part_unsettled.rs`; corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate
+    /// Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst the line inserted
+    /// by the update, `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst with DelayedInsert).
     pub(super) fn read_part_rows_unsettled_walk(
         &mut self,
         st: &St,
@@ -418,7 +418,7 @@ impl Session {
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
         let window_end = rows.len().min(at + Self::WINDOW);
-        // A part with OnFindRecord runs it with '=>' before its first read and with '=' before its last (R7099PartFindRecordBoth.al
+        // A part with OnFindRecord runs it with '=>' before its first read and with '=' before its last (corpus:"PG R7099 Probe"
         // PG7099_Doc_Line2_Note `F(=>);R2;R3;R2;R1;R2;F(=);R2;C2`, _Line3_ `F(=>);R3;R2;R1;R3;F(=);R3;C3`, on Document, Card and
         // ListPlus hosts; `both_later_row` and the exact issue 7820 later-cursor cell call it with such a part).
         let find = part && self.declares(st, "onfindrecord");
@@ -488,8 +488,8 @@ impl Session {
 
     /// A part sorted by a key other than the primary key reads its row once more (see `read_refilled_rows_as`): pinned for a view
     /// of three rows on its second row and one of two rows on its first, on a part with both row triggers and without OnFindRecord
-    /// or OnNextRecord (pages/parts/R6889RealShape.al:1364 PG6889RS_Step2_ and :1420 _Step2a_, rows 10000, 30000, 20000 in key
-    /// order, standing on 30000: `R30;R30;R20;R30;R10;R30;R30;R30;C30` after the action's own read; :1400 _Step4_, rows 10000,
+    /// or OnNextRecord (corpus:"PG R6889 RS Probe"/PG6889RS_Step2_OrderKeyTreeAutoSplitKeyInlineRenumber PG6889RS_Step2_ and corpus:"PG R6889 RS Probe"/PG6889RS_Step2a_OrderKeySortOnly _Step2a_, rows 10000, 30000, 20000 in key
+    /// order, standing on 30000: `R30;R30;R20;R30;R10;R30;R30;R30;C30` after the action's own read; corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields _Step4_, rows 10000,
     /// 20000 standing on 10000: `R10;R10;R20;R10;R10;R10;C10`). Another place keeps the reads of the primary key (not pinned).
     pub(super) fn part_reads_once_more_at(&self, st: &St, rec: &Rec, len: usize, at: usize) -> bool {
         let other_key = {
@@ -515,8 +515,8 @@ impl Session {
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
         let once_more = at.is_some_and(|at| self.part_reads_once_more_at(st, rec, rows.len(), at));
-        // A tree part in another key whose action leaves it on another place of its view (or on none: R6889RealShape.al:1213
-        // RunStep4 starts on an empty part and the reads of :1406 `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
+        // A tree part in another key whose action leaves it on another place of its view (or on none: corpus:"PG R6889 RS Probe"/RunStep4
+        // RunStep4 starts on an empty part and the reads of corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
         // walk) is not pinned.
         if !once_more && at.is_some() && self.part_is_tree(st) {
             return unsupported(
@@ -527,7 +527,7 @@ impl Session {
     }
 
     /// OnFindRecord(`which`) of part `st` with Rec on `row`. Pinned for a trigger that finds the row it stands on
-    /// (R7099PartFindRecordBoth.al: `exit(Rec.Find(Which))`); one that answers false or moves Rec to another row is refused.
+    /// (corpus:"PG R7099 Probe": `exit(Rec.Find(Which))`); one that answers false or moves Rec to another row is refused.
     fn part_find_on_row(&mut self, st: &St, rec: &Rec, row: &[Value], which: &str) -> Result<(), Signal> {
         rec.borrow_mut().fields = row.to_vec().into();
         let held = self.row_key(rec)?;

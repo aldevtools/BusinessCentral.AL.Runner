@@ -797,7 +797,7 @@ impl Session {
                 && (!all_fields || r.load.request.is_none())
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
-        // test session's transaction (testpage/TestPageBgTaskTx_Tests.al).
+        // test session's transaction (corpus:"Test Page BgTask Tx Tests").
         if !plain || self.tx.open.locked_tables.contains(&t.object) {
             return Ok(false);
         }

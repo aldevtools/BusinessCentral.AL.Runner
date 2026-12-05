@@ -82,13 +82,13 @@ impl Session {
         let parts: Vec<(usize, St)> = st.borrow().parts.iter().map(|(i, q)| (*i, q.clone())).collect();
         let parts_ok = match parts.as_slice() {
             [(i, q)] => part(*i, q, "listpart", 2) || part(*i, q, "listpart", 3),
-            // A second part (corpus writer Y63, SaaS, Y15LookupThreeFieldLink.al Y63_TwoPart_LookupReadEachControl,
+            // A second part (corpus writer Y63, SaaS, corpus:"LT Y15 Lookup Three Link Tests" Y63_TwoPart_LookupReadEachControl,
             // Y63_CardPart_LookupReadEachControl, al-runner issue 6639): `lookup log` `lookup;h-fn R1;validate R2;h-fn R1`, `read log`
             // and `close log` empty, every part `R1|R1/|R1/` as before. Measured with an unlinked ListPart declared before the
             // linked one, with it declared after (Y63_PartThenOther_LookupReadEachControl: the first read of a part that no call
             // reached before runs the refresh, `lookup_refresh_deferred_call`), and with a CardPart in the FactBoxes area linked
             // by one field.
-            // Three and four parts (corpus writer R6806, al-runner issue 6806, R6806LookupParts.al R6806_*_LookupReadEachControl):
+            // Three and four parts (corpus writer R6806, al-runner issue 6806, corpus:"LT R6806 Lookup Part Tests" R6806_*_LookupReadEachControl):
             // the same, with the layouts in `many_parts_pinned`.
             _ => {
                 let kinds: Option<String> = parts
@@ -113,7 +113,7 @@ impl Session {
                 s.refresh.cancel();
                 s.lookup_left.refresh_deferred();
             }
-            // The host's function controls run once more within the Lookup, after the OnValidate (Y15LookupThreeFieldLink.al:373
+            // The host's function controls run once more within the Lookup, after the OnValidate (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh
             // Y26_ThreeLinkCurr_LookupRefresh `lookup log` `lookup;h-fn R1;validate R2;h-fn R1`); a part's stay as they were
             // (`part fn` `R1/`).
             let _ = self.run_fn_controls(st, false);
@@ -122,8 +122,8 @@ impl Session {
 
     /// The layouts of a host's parts (in layout order: `L` the ListPart linked by three fields, `O` an unlinked ListPart, `K` a
     /// CardPart in the FactBoxes area linked by one field) on which the Lookup is measured to leave the refresh for later:
-    /// two parts (Y63: `OL`, `LO`, `LK`), three (R6806, R6806LookupParts.al: `OOL`, `LOO`, `OLO`, with a card `OOLK`), four with the
-    /// linked part last (`OOOL`), and (writer Y87, testpage/Y87LookupParts.al Y87_{ALBC,ABLC,ABLKM,LKM}_ReadEach and _ReadReverse:
+    /// two parts (Y63: `OL`, `LO`, `LK`), three (R6806, corpus:"LT R6806 Lookup Part Tests": `OOL`, `LOO`, `OLO`, with a card `OOLK`), four with the
+    /// linked part last (`OOOL`), and (writer Y87, corpus:"LT Y87 Lookup Part Tests" Y87_{ALBC,ABLC,ABLKM,LKM}_ReadEach and _ReadReverse:
     /// `lookup log` `lookup;hfR1;validate R2;hfR1`, every read log empty) four with the linked part second or third (`OLOO`,
     /// `OOLO`), two cards (`LKK`) and three ListParts with two cards (`OOLKK`). Five or six ListParts with the linked one last
     /// (Y87_ABCDL_*, Y87_ABCDEL_*) open with another order of triggers, which is not built: not pinned here.
@@ -203,11 +203,11 @@ impl Session {
             };
             if read_ok {
                 // The first read of a part's control after the Lookup, a part no TestPage call reached before: BC runs the refresh
-                // then, with the open's reads again (Y15LookupThreeFieldLink.al:1509 Y63_CardPart_CardReadAfterLookup `card no log`,
-                // :1224 Y63_PartThenOther_LookupReadEachControl `part no log`, :1422 Y63_TwoPart_FirstPartReadAfterLookup `other no
-                // log`, :1478 Y63_PartThenOther_PartReadBeforeLookup `other no log`: the part read before the Lookup shows
-                // `R1|R1/` with no log). A part a call reached before the Lookup runs nothing (:1041 Y63_TwoPart_LookupReadEachControl,
-                // :1287 Y63_CardPart_LookupReadEachControl: `before` read every control, `read log` empty). Pinned with a second
+                // then, with the open's reads again (corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_CardReadAfterLookup Y63_CardPart_CardReadAfterLookup `card no log`,
+                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LookupReadEachControl Y63_PartThenOther_LookupReadEachControl `part no log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_FirstPartReadAfterLookup Y63_TwoPart_FirstPartReadAfterLookup `other no
+                // log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_PartReadBeforeLookup Y63_PartThenOther_PartReadBeforeLookup `other no log`: the part read before the Lookup shows
+                // `R1|R1/` with no log). A part a call reached before the Lookup runs nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LookupReadEachControl Y63_TwoPart_LookupReadEachControl,
+                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_LookupReadEachControl Y63_CardPart_LookupReadEachControl: `before` read every control, `read log` empty). Pinned with a second
                 // part; with one part the reads run nothing (Y26).
                 if !Rc::ptr_eq(st, &root) && root.borrow().parts.len() > 1 && !st.borrow().lookup_left.part_touched() {
                     root.borrow_mut().lookup_left.refresh_taken();
@@ -236,7 +236,7 @@ impl Session {
             && target.is_none();
         if part_move && !self.fn_log_controls(&root).is_empty() {
             // On a host with function controls the first TestPart move runs the refresh as the open's reads again, then moves the
-            // part (Y15LookupThreeFieldLink.al:736 Y54_ThreeLinkCurr_PartNextAfterLookup `part next log` = `open log`, :1451
+            // part (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup Y54_ThreeLinkCurr_PartNextAfterLookup `part next log` = `open log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_PartsReadBeforeThenNext
             // Y63_TwoPart_PartsReadBeforeThenNext); every control then shows the values as they are now.
             root.borrow_mut().lookup_left.refresh_taken();
             self.replay_open_reads(&root)?;
@@ -276,7 +276,7 @@ impl Session {
             )
             && Rc::ptr_eq(st, &root)
         {
-            // The host's own move as the first call after the Lookup (testpage/Y15LookupThreeFieldLink.al:1585-1740
+            // The host's own move as the first call after the Lookup (corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Next_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Previous_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Last_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_First_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_GoToKey_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Next_Regions
             // Y80_Y15_Host_*_NoRegions; the _Regions variants log the same). Next, Previous, First and Last move as usual, then the
             // refresh reads the row they moved to (`agcr R2;agcr R2`, `agcr R1;agcr R1`, `agcr R1;agcr R1`, `agcr ;agcr R3;agcr R3`);
             // the part follows. GoToKey runs the refresh on the row it stood on first, then scans (`agcr R1;agcr R2;agcr R3`).
@@ -316,9 +316,9 @@ impl Session {
     }
 
     /// First or Last on a part of one row, after the refresh a Lookup left for later ran as the open's reads again
-    /// (`replay_open_reads`): the part stays on its row and reads nothing (Y15LookupThreeFieldLink.al:774
-    /// Y54_ThreeLinkCurr_PartFirstAfterLookup, :838 _PartLastAfterLookup `part first log` and `part last log`: only the refresh's
-    /// reads; :806 _PartPreviousAfterLookup `part last log` empty).
+    /// (`replay_open_reads`): the part stays on its row and reads nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartFirstAfterLookup
+    /// Y54_ThreeLinkCurr_PartFirstAfterLookup, corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartLastAfterLookup _PartLastAfterLookup `part first log` and `part last log`: only the refresh's
+    /// reads; corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartPreviousAfterLookup _PartPreviousAfterLookup `part last log` empty).
     pub(super) fn part_stays_after_lookup_refresh(&self, st: &St) -> bool {
         let Some(root) = st.borrow().host.as_ref().map(|_| shown_root(st)) else {
             return false;
@@ -441,7 +441,7 @@ impl Session {
         clean: bool,
     ) -> Option<Effect> {
         // The host's move that carries the refresh a Lookup left (`LookupLeft::move_refresh`): every control shows the values as they are
-        // now (Y15LookupThreeFieldLink.al:1585-1740 Y80_Y15_Host_*_NoRegions `after move`).
+        // now (corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Next_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Previous_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Last_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_First_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_GoToKey_NoRegions, corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_Next_Regions Y80_Y15_Host_*_NoRegions `after move`).
         if clean && root.borrow().lookup_left.move_refresh() && Rc::ptr_eq(st, root) && target.is_none() {
             return Some(Effect::Refresh);
         }

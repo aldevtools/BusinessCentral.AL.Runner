@@ -1,15 +1,15 @@
 //! A copy of a RecordRef (al-runner issue 6924).
 //!
-//! `V := RecRef` gives a Variant that holds a RecordRef (types/variant/VariantRecordReassign.al:201-203), and the RecordRef
+//! `V := RecRef` gives a Variant that holds a RecordRef (corpus:"LT VRR Tests"/Variant_RecordRef_ThenRecord), and the RecordRef
 //! taken back out shares the record buffer with the original while both are open: a field written through one is read through
-//! the other (types/variant/CxVariants.al:194-198).
+//! the other (corpus:"LT CX Variants"/RecordToRecordRef_Implicit).
 //!
 //! Every copy of an open RecordRef is a RecordRef of its own on that buffer, so when one copy leaves the buffer (Close, Open
 //! again) the others still hold it open, positioned as they were. Pinned by recordref-fieldref/recordref/
-//! RecordRefInVariantAfterClose.al for `V := RecRef` (:125-206, Format of the Variant not empty, IsRecordRef, the row taken back
-//! out), `R := V` then `R.Close()` (:207-230), the original opened again (:266-285), a Variant by value and by var (:329-400), a
-//! RecordRef handed to a Variant parameter (:401), `RR2 := RR` with a Close of either side (:424-459), a move of either side
-//! seen by the other (:460-482) and a RecordRef parameter by value that the callee closes (:484-500).
+//! corpus:"RecordRef In Variant Close" for `V := RecRef` (corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_VariantItself, corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_TakenOutRecordRef, corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_TakenOutBeforeClose, corpus:"RecordRef In Variant Close"/Variant_TakenOutClosed_VariantAndOriginal, Format of the Variant not empty, IsRecordRef, the row taken back
+//! out), `R := V` then `R.Close()` (corpus:"RecordRef In Variant Close"/Variant_TakenOutClosed_VariantAndOriginal), the original opened again (corpus:"RecordRef In Variant Close"/Variant_OriginalOpenedAgain_TakenOutRecordRef, corpus:"RecordRef In Variant Close"/Variant_OriginalCleared_TakenOutRecordRef), a Variant by value and by var (corpus:"RecordRef In Variant Close"/VariantByValue_OriginalClosed_Callee, corpus:"RecordRef In Variant Close"/VariantByValue_CalleeClosesTakenOut_Caller, corpus:"RecordRef In Variant Close"/VariantByVar_OriginalClosed_Callee, corpus:"RecordRef In Variant Close"/VariantByVar_CalleeClosesTakenOut_Caller, corpus:"RecordRef In Variant Close"/RecordRefArgument_VariantParameter_Close), a
+//! RecordRef handed to a Variant parameter (corpus:"RecordRef In Variant Close"/RecordRefArgument_VariantParameter_Close), `RR2 := RR` with a Close of either side (corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalClosed_Copy, corpus:"RecordRef In Variant Close"/RecordRefAssign_CopyClosed_Original, corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalMoves_Copy), a move of either side
+//! seen by the other (corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalMoves_Copy) and a RecordRef parameter by value that the callee closes (corpus:"RecordRef In Variant Close"/RecordRefByValue_CalleeCloses_Caller, corpus:"RecordRef In Variant Close"/CloseByValue).
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
@@ -22,8 +22,8 @@ type Lib = Rc<RefCell<LibraryValue>>;
 type WeakLib = Weak<RefCell<LibraryValue>>;
 
 /// "Microsoft.Dynamics.Nav.Runtime.NavVariant variable not initialized." (NotInitialized): `RecordRef.SetTable` and
-/// `RecordRef.GetTable` of a Variant that holds nothing (types/WcSetTableVariant.al:188-203 WC_SetTable_EmptyVariant;
-/// recordref-fieldref/recordref/GetTableVariantKinds.al:79-116).
+/// `RecordRef.GetTable` of a Variant that holds nothing (corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant WC_SetTable_EmptyVariant;
+/// corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_AssertError, corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_TryFunction).
 pub(crate) fn variant_not_initialized() -> Signal {
     crate::transactions::al_error_code(
         "Microsoft.Dynamics.Nav.Runtime.NavVariant variable not initialized.",
@@ -100,15 +100,15 @@ fn take_back(left: &mut Vec<MainLeft>, handle: &Lib, level: usize, copied: bool)
 /// How a typed alias pair was made (`VariantRefs::copy_typed_alias`).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum PairMade {
-    /// `Alias := Ref` (TestRecordRefGetTableAlias.al:37-52), and main's write-back copy.
+    /// `Alias := Ref` (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable), and main's write-back copy.
     Assignment,
-    /// A subscriber's by-value RecordRef parameter (TestRecordRefGetTableAlias.al:13-29).
+    /// A subscriber's by-value RecordRef parameter (corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow).
     EventArgument,
 }
 
 /// The value a copy of the RecordRef `h` holds: for an open one, a RecordRef of its own on the same buffer. A RecordRef that is
 /// not open is handed on as it is: Format of a Variant holding one ends the test with an uncatchable CLR exception on BC
-/// (RecordRefInVariantAfterClose.al:12-17), so nothing pins another answer.
+/// (the file header of corpus:"RecordRef In Variant Close"), so nothing pins another answer.
 pub(crate) fn own_copy(h: &Lib) -> Value {
     let copy = match &*h.borrow() {
         LibraryValue::RecordRef(rec) => Rc::new(RefCell::new(LibraryValue::RecordRef(rec.clone()))),
@@ -283,8 +283,8 @@ impl VariantRefs {
     }
 
     /// The copy of RecordRef `source` that a RecordRef variable or a RecordRef parameter of a subscriber gets. The pair is
-    /// kept as a typed alias (an assigned RecordRef, a by-value event argument: TestRecordRefGetTableAlias.al:13-29,
-    /// :37-52) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
+    /// kept as a typed alias (an assigned RecordRef, a by-value event argument: corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow,
+    /// corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
     pub(crate) fn copy_typed_alias(&mut self, source: &Lib, made: PairMade) -> Value {
         if self
             .variant_held
@@ -305,7 +305,7 @@ impl VariantRefs {
         copy
     }
 
-    /// How the typed alias pair was made whose copy `receiver` is (TestRecordRefGetTableAlias.al:51 measures GetTable on the
+    /// How the typed alias pair was made whose copy `receiver` is (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable measures GetTable on the
     /// copy, not on the source), when both handles still share `current`.
     fn typed_alias(&self, receiver: &Lib, current: &crate::records::Rec) -> Option<PairMade> {
         self.typed_aliases.iter().find_map(|(a, b, made)| {
@@ -363,7 +363,7 @@ impl VariantRefs {
 
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
     /// same table replaces the row both handles share, in the pinned shape only (recordref-fieldref/recordref/
-    /// TestRecordRefGetTableAlias.al:13-29 and :37-52): the Record is not temporary, unfiltered and in its primary key, and the
+    /// corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow, corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable): the Record is not temporary, unfiltered and in its primary key, and the
     /// shared buffer is not temporary, unfiltered, in its primary key and held by exactly the two handles of the pair. With a
     /// Record and a buffer of that table, both not temporary, another filter, key or number of handles refuses. `record_source`:
     /// the argument was a Record, not a Variant. Every other GetTable gives the receiver a buffer of its own (main's path).
@@ -418,9 +418,9 @@ impl VariantRefs {
 
 impl crate::Session {
     /// A RecordRef (held by a Variant) handed by value to a Record parameter of table `table`: of the same table, the Record
-    /// `ops::record_ref_into_record` makes (streams/ArRecordProbes.al:366 VariantRecordRef_PassedToRecordParameter).
+    /// `ops::record_ref_into_record` makes (corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter VariantRecordRef_PassedToRecordParameter).
     /// Of another table it raises ObjectDefinitionChanged, naming the first field of the ref's table: pinned for that field a Code
-    /// where the parameter's table has an Integer (ArRecordProbes.al SG_VariantRecordRef_OtherTable_AssignAndParameter `param`, corpus bump PR
+    /// where the parameter's table has an Integer (corpus:"LT AR Record Probes" SG_VariantRecordRef_OtherTable_AssignAndParameter `param`, corpus bump PR
     /// 738); other pairs of types and a ref not open raise an unpinned error.
     pub(crate) fn record_ref_into_record_param(&mut self, h: &Lib, table: u32) -> Result<Value, Signal> {
         let other = match &*h.borrow() {

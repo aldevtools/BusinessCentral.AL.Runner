@@ -1,13 +1,13 @@
 //! `TestAction.Enabled()` right after a `GoToKey` on a list whose OnAfterGetRecord sets the page variable the action's Enabled
 //! reads (al-runner issue 7916). The list read its rows at open, so the variable holds what OnAfterGetRecord computed for the
 //! last row read; BC answers from the row the GoToKey landed on: the reporter's repro on real BC gives `e2=Yes rel=349` after
-//! `GoToKey(Dimension Set Entry, 3)` where the earlier code answered No, and testpage/ActionEnabledAfterGoToKey.al:610
-//! FieldTable_TrapPageRun_EnabledAfterGoToKey measures the same page after a trapped static Page.Run (page 75305 at :237-287 is
+//! `GoToKey(Dimension Set Entry, 3)` where the earlier code answered No, and corpus:"PG6 EW Enabled Walk"/FieldTable_TrapPageRun_EnabledAfterGoToKey
+//! FieldTable_TrapPageRun_EnabledAfterGoToKey measures the same page after a trapped static Page.Run (page 75305 at corpus:page:"PG6 EW Field List" is
 //! the reporter's page with log calls added in OnAfterGetRecord and OnAfterGetCurrRecord; `gotokey-2` Yes, `gotokey-1` No).
 //! Only the reporter's shape runs here; every other shape keeps the variable's current value.
 //!
 //! `TestAction.Enabled()` right after a `GoToKey` on the List of al-runner issue 7916 answers for the
-//! row the GoToKey landed on (ActionEnabledAfterGoToKey.al:610). Entry points: `test_control_enabled`
+//! row the GoToKey landed on (corpus:"PG6 EW Enabled Walk"/FieldTable_TrapPageRun_EnabledAfterGoToKey). Entry points: `test_control_enabled`
 //! (from `test_control_op`), `action_enabled_after_go_to_key`; the page shape is
 //! `action_enabled_row_page`, the rule on OnAfterGetRecord and its writers `row_function_slots`;
 //! `action_enabled_row_slots` lets `note_row_prop_vars` note the rows the page read.
