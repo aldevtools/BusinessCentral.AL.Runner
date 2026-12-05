@@ -531,8 +531,7 @@ impl Session {
             written,
             values: values.len(),
             filter,
-            code_and_text: values.iter().any(|v| matches!(v, Value::Code(_)))
-                && values.iter().any(|v| matches!(v, Value::Text(_))),
+            guid_pair: guid_pair(values),
         };
         // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
         // and the call and record state `measured_call` names for the pair.
@@ -724,8 +723,8 @@ struct CellAt {
     written: Option<Written>,
     values: usize,
     filter: Filter,
-    /// The values hold a Code and a Text.
-    code_and_text: bool,
+    /// The values are the two of `%1|%2` that `guid_pair` names.
+    guid_pair: bool,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -736,7 +735,7 @@ fn variant_setrange(at: CellAt) -> bool {
 /// A Text or Code `s` into a Guid field. SrcFilterConvertKinds.al:1730-1849 (CodeABC_G, Code123_G, TxtXY_G, TxtGuid_G): routes b,
 /// f and gr raise the Evaluate error; the typed SetRange routes (a, c) raise the Guid format error or give the Guid a valid text
 /// gives (main's answer); the typed SetFilter('%1', X) route (e) gives the Guid of a valid text (main's answer) and raises the
-/// Guid format error itself for `ABC`, `123` and `XY`, without the filter error around it; 32 hexadecimal digits without
+/// Guid format error itself for `ABC`, `123` and `XY`, without the filter error around it; 32 hexadecimal characters without
 /// hyphens (main's Guid for an assignment) are not measured there. `Record.SetRange` of one Text that
 /// holds a Guid filters on that Guid (main's answer) in every shape: a text literal in
 /// tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al:221, a Label in
@@ -754,6 +753,9 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
             al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
         ),
         (Call::FieldRefSetFilter, Some(Written::Typed)) if guid() => Cell::Main(ENTRY),
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32_exact(s) => {
+            Cell::Main(Assumption::SetRangeGuidTextSetFilter)
+        }
         (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32() => Cell::Unmeasured,
         (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
             Cell::Convert(al_builtins::native::invalid_guid_format())
@@ -765,33 +767,69 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
 }
 
 /// A typed Text or Code `s` (a variable or a text literal) into a Guid field by `Record.SetFilter` or by `FieldRef.SetFilter` with
-/// another filter text than `%1`, in the calls `PR1977_CALLS` names (corpus PR 1985 GuidSetFilterTextCells.al, Rec_* from
-/// codeunit 94002 line 298, Fr_* from codeunit 94003 line 632, Txt, Code and Lit sources alike: assumption
-/// setrange-guid-text-setfilter). A text that holds a Guid (with or without braces, in any case, with blanks at its ends:
-/// Rec_*_Null, _Guid, _NoBraces, _Lower, _Padded) filters on that Guid (main's answer) in `%1` and `<>%1`; two such values in
-/// `%1|%2` (Rec_*_TwoValuesOr, Fr_*_TwoValuesOr) too, not a Code and a Text together. Letters (two or more) and the empty
-/// text raise the Guid format error in `%1` and `<>%1` (Rec_*_Letters, Rec_*_Empty, Fr_*_Letters, Fr_*_Empty). Every other
-/// value refuses.
+/// another filter text than `%1`, in the calls `PR1977_CALLS` names, and `FieldRef.SetFilter('%1', X)` for 32 hexadecimal
+/// characters (assumption setrange-guid-text-setfilter). Corpus PR 1985, GuidSetFilterTextCells.al (Rec_* from codeunit 94002
+/// line 298, Fr_* from codeunit 94003 line 632, Txt, Code and Lit sources alike) and GuidSetFilterMixedCells.al (Rec_* from
+/// codeunit 94005 line 1039, Fr_* from codeunit 94006 line 1658):
+/// - A text that holds a Guid (with or without braces, in any case, with any number of blanks at either end: Rec_*_Null, _Guid,
+///   _NoBraces, _Lower, _Padded; Rec_B22_*, Rec_B10_*, Rec_B01_*, Rec_B20_*, Rec_B02_* and the Fr_ ones) filters on that Guid
+///   (main's answer) in `%1` and `<>%1`.
+/// - 32 hexadecimal characters without hyphens or braces, digits or letters, are read as a Guid in `%1` and `<>%1`
+///   (Rec_Hex32_*, Rec_Hex32Letters_*, Fr_Hex32_*, Fr_Hex32Letters_*: eq and ne); with a blank around it or in `%1|%2` it
+///   refuses.
+/// - Two values in `%1|%2` (`guid_pair`): the same, whichever of a Guid variable, Text variable, Code variable and Text literal
+///   they are, in either order (Rec_Mix_*, Fr_Mix_*; Rec_*_TwoValuesOr, Fr_*_TwoValuesOr).
+/// - Letters (two or more) raise the Guid format error in `%1` and `<>%1` (Rec_*_Letters, Fr_*_Letters) and in either position of
+///   `%1|%2` next to a Guid (Rec_Mix_*_XyLit, Rec_Mix_XyLit_*, Fr_Mix_*); the empty text raises it in `%1` and `<>%1` (Rec_*_Empty,
+///   Fr_*_Empty).
+///
+/// Every other value refuses.
 fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
     let one_value = at.values == 1 && matches!(at.filter, Filter::Pct1 | Filter::NotEqual);
-    let two_values = at.values == 2 && at.filter == Filter::Or && !at.code_and_text;
-    if (one_value || two_values) && measured_guid_text(s) {
-        Cell::Main(ENTRY_1977)
-    } else if one_value && (letters(s) || s.is_empty()) {
+    let two_values = at.guid_pair && at.filter == Filter::Or;
+    let raise = || {
         Cell::Raise(
             ENTRY_1977,
             al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
         )
+    };
+    if (one_value || two_values) && measured_guid_text(s) || one_value && hex32_exact(s) {
+        Cell::Main(ENTRY_1977)
+    } else if (one_value || two_values) && letters(s) || one_value && s.is_empty() {
+        raise()
     } else {
         Cell::Refused(ENTRY_1977)
     }
+}
+
+/// The two values of `%1|%2` that the cells of corpus PR 1985 GuidSetFilterMixedCells.al measure: each a Guid, or a Text or Code
+/// that holds a Guid (`measured_guid_text`), and at most one a text of letters (Rec_Mix_*, Fr_Mix_*; two texts of letters are
+/// not measured). Three or more values and every other value type are not measured.
+fn guid_pair(values: &[Value]) -> bool {
+    let mut letter_texts = 0;
+    let ok = values.len() == 2
+        && values.iter().all(|v| match v {
+            Value::Guid(_) => true,
+            Value::Text(s) | Value::Code(s) if letters(s) => {
+                letter_texts += 1;
+                true
+            }
+            Value::Text(s) | Value::Code(s) => measured_guid_text(s),
+            _ => false,
+        });
+    ok && letter_texts <= 1
 }
 
 /// A Guid text the cells measure: blanks (spaces) only at the ends, then the Guid with or without braces.
 fn measured_guid_text(s: &str) -> bool {
     let t = s.trim_matches(' ');
     t == t.trim() && al_builtins::ops::parse_guid(t).is_some()
+}
+
+/// Exactly 32 hexadecimal characters: no blank, hyphen or brace (`parse_guid_without_hyphens` trims blanks).
+fn hex32_exact(s: &str) -> bool {
+    s.len() == 32 && al_builtins::ops::parse_guid_without_hyphens(s).is_some()
 }
 
 /// An Integer, BigInteger or Decimal into a Code or Text field: its Format text, of the sizes `number_kind` names; which kind

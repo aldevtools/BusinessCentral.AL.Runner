@@ -358,7 +358,243 @@ codeunit 69241 "N6924 Tests"
         Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
-    // Not measured: each refuses, as on main. They run last: a refused step flags every test after it.
+    // Corpus PR 1985 GuidSetFilterMixedCells.al: every pair of a Guid variable, a Text variable, a Code variable and a text literal,
+    // in both orders, on Record and FieldRef (Rec_Mix_*, Fr_Mix_*).
+    [Test]
+    procedure RecSetFilter_Or_GuidVarTextLit()
+    var
+        R: Record "N6924 Row";
+        GV: Guid;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_TextLitGuidVar()
+    var
+        R: Record "N6924 Row";
+        GV: Guid;
+    begin
+        Seed(R);
+        Evaluate(GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        R.SetFilter("Agent UID", '%1|%2', '{00000000-0000-0000-0000-000000000000}', GV);
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_TextVarTextLit()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        X := '{00000000-0000-0000-0000-000000000000}';
+        R.SetFilter("Agent UID", '%1|%2', X, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_CodeVarTextLit()
+    var
+        R: Record "N6924 Row";
+        X: Code[50];
+    begin
+        Seed(R);
+        X := '{00000000-0000-0000-0000-000000000000}';
+        R.SetFilter("Agent UID", '%1|%2', X, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_CodeVarTextVar()
+    var
+        R: Record "N6924 Row";
+        X1: Code[50];
+        X2: Text;
+    begin
+        Seed(R);
+        X1 := '{00000000-0000-0000-0000-000000000000}';
+        X2 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        R.SetFilter("Agent UID", '%1|%2', X1, X2);
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_TextVarCodeVar()
+    var
+        R: Record "N6924 Row";
+        X1: Text;
+        X2: Code[50];
+    begin
+        Seed(R);
+        X1 := '{00000000-0000-0000-0000-000000000000}';
+        X2 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        R.SetFilter("Agent UID", '%1|%2', X1, X2);
+        Check(Shape(R), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_GuidVarTextLit()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+        GV: Guid;
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_CodeVarTextVar()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+        X1: Code[50];
+        X2: Text;
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X1 := '{00000000-0000-0000-0000-000000000000}';
+        X2 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        F.SetFilter('%1|%2', X1, X2);
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=2');
+    end;
+
+    // The letters 'XY' in either position raise InvalidGuidFormat, next to any source (Rec_Mix_*_XyLit, Rec_Mix_XyLit_*, Fr_Mix_*).
+    [Test]
+    procedure RecSetFilter_Or_GuidVarXyLit()
+    var
+        R: Record "N6924 Row";
+        GV: Guid;
+    begin
+        Seed(R);
+        asserterror R.SetFilter("Agent UID", '%1|%2', GV, 'XY');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_XyLitGuidVar()
+    var
+        R: Record "N6924 Row";
+        GV: Guid;
+    begin
+        Seed(R);
+        Evaluate(GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        asserterror R.SetFilter("Agent UID", '%1|%2', 'XY', GV);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_TextLitXyLit()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        asserterror R.SetFilter("Agent UID", '%1|%2', '{00000000-0000-0000-0000-000000000000}', 'XY');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_XyLitCodeVar()
+    var
+        R: Record "N6924 Row";
+        X: Code[50];
+    begin
+        Seed(R);
+        X := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        asserterror R.SetFilter("Agent UID", '%1|%2', 'XY', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_XyLitGuidVar()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        GV: Guid;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        Evaluate(GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        asserterror F.SetFilter('%1|%2', 'XY', GV);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_TextVarXyLit()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        X: Text;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        asserterror F.SetFilter('%1|%2', X, 'XY');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    // Blanks are dropped at any count and side (Rec_B22_*, Rec_B20_*, Rec_B02_*, Fr_B10_*, Fr_B01_*).
+    [Test]
+    procedure RecSetFilter_Pct1_TwoBlanksBothEnds()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        X := '  {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}  ';
+        R.SetFilter("Agent UID", '%1', X);
+        Check(Shape(R), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Pct1_TwoBlanksAtStartLiteral()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1', '  {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        Check(Shape(R), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure RecSetFilter_NotEqual_TwoBlanksAtEndCode()
+    var
+        R: Record "N6924 Row";
+        X: Code[60];
+    begin
+        Seed(R);
+        X := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}  ';
+        R.SetFilter("Agent UID", '<>%1', X);
+        Check(Shape(R), '<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure FrSetFilter_NotEqual_OneBlankAtStart()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+        X: Text;
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        F.SetFilter('<>%1', X);
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    // 32 hexadecimal characters without hyphens or braces, digits or letters, are read as a Guid (Rec_Hex32_*, Rec_Hex32Letters_*,
+    // Fr_Hex32_*, Fr_Hex32Letters_*).
     [Test]
     procedure RecSetFilter_Pct1_Hex32()
     var
@@ -366,6 +602,166 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         R.SetFilter("Agent UID", '%1', '1F2E3D4C5B6A49788695A4B3C2D1E0F9');
+        Check(Shape(R), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure RecSetFilter_NotEqual_Hex32Text()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        X := '1F2E3D4C5B6A49788695A4B3C2D1E0F9';
+        R.SetFilter("Agent UID", '<>%1', X);
+        Check(Shape(R), '<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Pct1_Hex32LettersLiteral()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB');
+        Check(Shape(R), '{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB} n=0');
+    end;
+
+    [Test]
+    procedure RecSetFilter_NotEqual_Hex32LettersCode()
+    var
+        R: Record "N6924 Row";
+        X: Code[50];
+    begin
+        Seed(R);
+        X := 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB';
+        R.SetFilter("Agent UID", '<>%1', X);
+        Check(Shape(R), '<>{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB} n=2');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Pct1_Hex32Text()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+        X: Text;
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := '1F2E3D4C5B6A49788695A4B3C2D1E0F9';
+        F.SetFilter('%1', X);
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} n=1');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Pct1_Hex32LettersCode()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+        X: Code[50];
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB';
+        F.SetFilter('%1', X);
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB} n=0');
+    end;
+
+    [Test]
+    procedure FrSetFilter_NotEqual_Hex32LettersLiteral()
+    var
+        RecRef: RecordRef;
+        R: Record "N6924 Row";
+        F: FieldRef;
+    begin
+        Seed(R);
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('<>%1', 'ABCDEFABCDEFABCDEFABCDEFABCDEFAB');
+        Check(F.GetFilter() + ' n=' + Format(RecRef.Count()), '<>{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB} n=2');
+    end;
+
+    // Not measured: each refuses. Refused rows are last: a refused step flags every test after it.
+    [Test]
+    procedure RecSetFilter_Pct1_Hex32Padded()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1', ' 1F2E3D4C5B6A49788695A4B3C2D1E0F9 ');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_ThreeValues()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2|%3', '{00000000-0000-0000-0000-000000000000}', '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_XyLitXyLit()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', 'XY', 'XY');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_Hex32AndGuid()
+    var
+        R: Record "N6924 Row";
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', '1F2E3D4C5B6A49788695A4B3C2D1E0F9', '{00000000-0000-0000-0000-000000000000}');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_EmptyAndGuid()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', X, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+    end;
+
+    [Test]
+    procedure RecSetFilter_Or_IntegerAndText()
+    var
+        R: Record "N6924 Row";
+        N: Integer;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', N);
+    end;
+
+    [Test]
+    procedure FrSetFilter_Pct1_Hex32Padded()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1', ' 1F2E3D4C5B6A49788695A4B3C2D1E0F9 ');
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_Hex32AndGuid()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', '1F2E3D4C5B6A49788695A4B3C2D1E0F9', '{00000000-0000-0000-0000-000000000000}');
     end;
 
     [Test]
@@ -413,26 +809,6 @@ codeunit 69241 "N6924 Tests"
     end;
 
     [Test]
-    procedure RecSetFilter_Or_MixedTextAndCode()
-    var
-        R: Record "N6924 Row";
-        X: Code[50];
-    begin
-        Seed(R);
-        X := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
-        R.SetFilter("Agent UID", '%1|%2', '{00000000-0000-0000-0000-000000000000}', X);
-    end;
-
-    [Test]
-    procedure RecSetFilter_Or_SecondValueInvalid()
-    var
-        R: Record "N6924 Row";
-    begin
-        Seed(R);
-        R.SetFilter("Agent UID", '%1|%2', '{00000000-0000-0000-0000-000000000000}', 'XY');
-    end;
-
-    [Test]
     procedure RecSetFilter_Pct1_LabelGuid()
     var
         R: Record "N6924 Row";
@@ -440,19 +816,6 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         R.SetFilter("Agent UID", '%1', GuidLbl);
-    end;
-
-    [Test]
-    procedure FrSetFilter_Or_MixedTextAndCode()
-    var
-        RecRef: RecordRef;
-        F: FieldRef;
-        X: Code[50];
-    begin
-        RecRef.Open(Database::"N6924 Row");
-        F := RecRef.Field(2);
-        X := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
-        F.SetFilter('%1|%2', '{00000000-0000-0000-0000-000000000000}', X);
     end;
 
     [Test]
