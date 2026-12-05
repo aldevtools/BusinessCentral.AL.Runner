@@ -374,7 +374,13 @@ mod tests {
 
     #[test]
     fn not_an_image_is_1x1_for_files_and_none_for_every_image_signature() {
-        for b in [&b"hello"[..], b"PK\x03\x04docx", &[0x00, 0xFF, 0x10], b"RIFF\x10\0\0\0WAVEfmt ", b""] {
+        for b in [
+            &b"hello"[..],
+            b"PK\x03\x04docx",
+            &[0x00, 0xFF, 0x10],
+            b"RIFF\x10\0\0\0WAVEfmt ",
+            b"",
+        ] {
             assert_eq!(not_an_image(b), Some((1, 1)), "{b:?}");
         }
         for b in [

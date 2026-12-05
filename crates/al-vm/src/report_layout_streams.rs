@@ -187,13 +187,7 @@ impl Session {
 
     /// The stream of `Report.<kind>Layout` reads `file`; the ImageHandler constructor reads the two measured kinds
     /// (ImageHandlerResourceStreams.al).
-    fn layout_file_into(
-        &self,
-        object: usize,
-        kind: &str,
-        stream: &Value,
-        file: Vec<u8>,
-    ) -> Result<Value, Signal> {
+    fn layout_file_into(&self, object: usize, kind: &str, stream: &Value, file: Vec<u8>) -> Result<Value, Signal> {
         let bytes = if kind == "RDLC" {
             self.rdlc_layout_stream(object, file)?
         } else {
