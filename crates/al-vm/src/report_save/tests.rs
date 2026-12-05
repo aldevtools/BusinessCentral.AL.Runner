@@ -478,10 +478,7 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     let with_rows = pre.with_rows(Rows::Some, tree);
     assert_eq!(with_rows.data_items, DataItems::ParentAndChild);
     assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
-    assert_eq!(
-        pre.with_rows(Rows::Zero, tree).data_items,
-        DataItems::TreeTopsEmpty
-    );
+    assert_eq!(pre.with_rows(Rows::Zero, tree).data_items, DataItems::TreeTopsEmpty);
     assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
     let two = after(DataItems::TreeTopsEmpty, AnswerForm::Used);
     // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,

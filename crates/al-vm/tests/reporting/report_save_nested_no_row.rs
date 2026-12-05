@@ -686,7 +686,14 @@ fn a_nested_word_report_whose_top_item_breaks_saves_its_xml_dataset() {
 #[test]
 fn a_nested_rdlc_report_whose_parent_breaks_answers_true_and_writes_nothing() {
     // Three levels answer the same: the tree is not a shape (corpus pull request 1991, WrSaveAsBranchNoRows.al:1545 and :1577).
-    for p in ["RdlcPdf", "RdlcWord", "RdlcPdfStatement", "RdlcWordStatement", "RdlcThreePdf", "RdlcThreeWordStatement"] {
+    for p in [
+        "RdlcPdf",
+        "RdlcWord",
+        "RdlcPdfStatement",
+        "RdlcWordStatement",
+        "RdlcThreePdf",
+        "RdlcThreeWordStatement",
+    ] {
         assumptions::clear_hits();
         assert_eq!(al_testkit::text(run(p)), "Yes|No||", "{p}");
         assert!(

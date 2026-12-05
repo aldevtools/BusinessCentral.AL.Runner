@@ -41,8 +41,24 @@ const BR: &str = "reports/layouts-word-render/WrSaveAsBranchNoRows.al";
 /// `SaveAsPdf_ThreeLevelsNoRows` and their `_Statement` forms; `SaveAsPdf_ParentBreaks`, `_NestParent`, `_DeepParent`, `_TopsBreak`
 /// and `_ThreeParent` of the branching trees.
 const BREAK_PDF: [&[Pin]; 2] = [
-    &[pin(NEST, 209), pin(NEST, 296), pin(BR, 865), pin(BR, 1117), pin(BR, 1195), pin(BR, 1312), pin(BR, 1468)],
-    &[pin(NEST, 227), pin(NEST, 314), pin(BR, 882), pin(BR, 1134), pin(BR, 1212), pin(BR, 1329), pin(BR, 1485)],
+    &[
+        pin(NEST, 209),
+        pin(NEST, 296),
+        pin(BR, 865),
+        pin(BR, 1117),
+        pin(BR, 1195),
+        pin(BR, 1312),
+        pin(BR, 1468),
+    ],
+    &[
+        pin(NEST, 227),
+        pin(NEST, 314),
+        pin(BR, 882),
+        pin(BR, 1134),
+        pin(BR, 1212),
+        pin(BR, 1329),
+        pin(BR, 1485),
+    ],
 ];
 /// The same as Word: `SaveAsWord_NestedNoRows`, `SaveAsWord_ThreeLevelsNoRows`, `SaveAsWord_ParentBreaks`, and the statements.
 const BREAK_WORD: [&[Pin]; 2] = [

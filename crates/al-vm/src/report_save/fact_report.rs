@@ -147,7 +147,10 @@ fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<Way> 
         .iter()
         .filter(|i| i.parent.is_some())
         .all(|i| no_item_trigger(i) && item_source(program, i, Some(VIEW_ONE)));
-    let plain = report.items.iter().all(|i| !i.columns.is_empty() && i.columns.iter().all(|c| !c.include_caption))
+    let plain = report
+        .items
+        .iter()
+        .all(|i| !i.columns.is_empty() && i.columns.iter().all(|c| !c.include_caption))
         && report.labels.is_empty();
     let mut tops = report.items.iter().filter(|i| i.parent.is_none());
     let way = top_empty_way(program, schema, tops.next()?)?;
