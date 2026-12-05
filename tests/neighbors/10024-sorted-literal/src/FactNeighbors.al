@@ -277,7 +277,7 @@ codeunit 87574 "LT QP0 Tests"
 
 // The later-relation page of 1901 (LT NT9), with its relation, with Style = Strong on the Note control. No cell of 1901,
 // 1909, 1915 or 1923 gives a control of that page a Style, so the head keeps main's way
-// (`sorted_literal_extras_measured`).
+// (`sorted_literal_relation_served`).
 page 87509 "LT QQ0 Lines"
 {
     PageType = List;

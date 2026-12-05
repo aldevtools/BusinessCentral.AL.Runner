@@ -14,10 +14,14 @@
 //! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
 //!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs;
 //! - corpus pull request 1923, merged at 8a836467, not pinned yet: ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al, the shapes beside the
-//!   literal pair and a relation on the sorted pages, 119 of 119 green on BC 29.1 in 3 runs and on BC 27.5, 28.5 and 29.0.
+//!   literal pair and a relation on the sorted pages, 119 of 119 green on BC 29.1 in 3 runs and on BC 27.5, 28.5 and 29.0;
+//! - corpus pull requests 1964, 1965, 1966 and 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation{LaterShapes,
+//!   WideShapes,WideLaterShapes,LandingShapes}.al, 1923's single changes on each of 1901's four pages, and corpus pull
+//!   request 1968, open: ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al, the pair and Hint in the other slots of
+//!   1923's kind-set pages; green on a local Business Central 29.1 container, 3 runs of 3.
 //!
-//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al) are read from the neighbor app. Delete this file
-//! when the pins are in the corpus.
+//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al, ShapeNeighbors.al) are read from the neighbor app.
+//! Delete this file when the pins are in the corpus.
 
 use super::outside_fb_9655_literal::{MAIN_REFUSAL, keeps_main_refusal, passes_flagged, refused};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
@@ -162,3 +166,178 @@ fn issue_10040_shapes_off_the_measured_pages_keep_main() {
 
 /// The neighbors of the shapes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
 const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");
+
+/// The probe of corpus pull request 1964 (open), whole: 1923's single changes on 1901's later page without the page
+/// properties (LT NT9), with 1923's fixtures.
+const LATER_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLaterShapes.al");
+
+/// The probe of corpus pull request 1965 (open), whole: the same changes on 1901's landing page with the page properties (LT NH7).
+const WIDE_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideShapes.al");
+
+/// The probe of corpus pull request 1966 (open), whole: the same changes on 1901's later page with the page properties (LT NH8).
+const WIDE_LATER_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideLaterShapes.al");
+
+/// The probe of corpus pull request 1967 (open), whole: the same changes on cells 2 to 6 of 1901's landing page without the
+/// page properties (LT NT8).
+const LANDING_SHAPES: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLandingShapes.al");
+
+/// The probe of corpus pull request 1968 (open), whole: the literal pair and Hint in the slots 1923 and 1872 leave on 1923's
+/// kind-set pages.
+const KIND_SETS_SLOTS: &str =
+    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKindSetsSlots.al");
+
+/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, flagged with the literal
+/// entry, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
+/// refresh.
+fn cells(probe: &str, units: &[(&str, usize, usize)]) {
+    let names: Vec<&str> = units.iter().map(|u| u.0).collect();
+    let all = super::outside_fb_8712::outcomes_each(probe, &names);
+    for ((codeunit, served, refused), o) in units.iter().zip(all) {
+        assert_eq!(o.len(), served + refused, "{codeunit}");
+        let mut not_run = 0;
+        for (name, r, marks) in &o {
+            if let Outcome::NotRun(why) = r {
+                assert!(
+                    why.starts_with(MAIN_REFUSAL) && name.contains("ValueControlOnMarkField"),
+                    "{name}: {why}"
+                );
+                not_run += 1;
+                continue;
+            }
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                "{name}: {marks:?}"
+            );
+        }
+        assert_eq!(not_run, *refused, "{codeunit}");
+    }
+}
+
+/// The cells of corpus pull request 1964 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// main's refusal (six cells of LT TF0 Tests B).
+#[test]
+fn issue_10040_single_changes_on_the_later_page_cells() {
+    cells(
+        LATER_SHAPES,
+        &[
+            ("LT TF0 Tests", 156, 0),
+            ("LT TH0 Tests", 6, 0),
+            ("LT TI0 Tests", 6, 0),
+            ("LT TJ0 Tests", 6, 0),
+            ("LT TF0 Tests B", 149, 6),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1965 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_single_changes_on_the_wide_landing_page_cells() {
+    cells(
+        WIDE_SHAPES,
+        &[
+            ("LT UF0 Tests", 153, 0),
+            ("LT UH0 Tests", 6, 0),
+            ("LT UI0 Tests", 6, 0),
+            ("LT UJ0 Tests", 6, 0),
+            ("LT UK0 Tests", 6, 0),
+            ("LT UL0 Tests", 6, 0),
+            ("LT UF0 Tests B", 153, 0),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1966 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// main's refusal (six cells of LT VF0 Tests B).
+#[test]
+fn issue_10040_single_changes_on_the_wide_later_page_cells() {
+    cells(
+        WIDE_LATER_SHAPES,
+        &[
+            ("LT VF0 Tests", 156, 0),
+            ("LT VH0 Tests", 6, 0),
+            ("LT VI0 Tests", 6, 0),
+            ("LT VJ0 Tests", 6, 0),
+            ("LT VL0 Tests", 6, 0),
+            ("LT VF0 Tests B", 150, 6),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1967 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_single_changes_on_the_landing_page_cells() {
+    cells(
+        LANDING_SHAPES,
+        &[
+            ("LT WF0 Tests", 125, 0),
+            ("LT WH0 Tests", 5, 0),
+            ("LT WI0 Tests", 5, 0),
+            ("LT WJ0 Tests", 5, 0),
+            ("LT WL0 Tests", 6, 0),
+            ("LT WF0 Tests B", 117, 0),
+        ],
+    );
+}
+
+/// The cells of corpus pull request 1968 pass, flagged with the literal entry.
+#[test]
+fn issue_10040_literal_slots_on_the_kind_set_pages_cells() {
+    let units: Vec<(String, usize)> = KIND_SET_UNITS
+        .iter()
+        .map(|(k, n)| (format!("LT SB0 {k} Tests"), *n))
+        .collect();
+    let units: Vec<(&str, usize, usize)> = units.iter().map(|(c, n)| (c.as_str(), *n, 0)).collect();
+    cells(KIND_SETS_SLOTS, &units);
+}
+
+/// The test codeunits of corpus pull request 1968 and their test counts.
+const KIND_SET_UNITS: [(&str, usize); 12] = [
+    ("PC", 4),
+    ("PA", 3),
+    ("PF", 3),
+    ("CA", 4),
+    ("CF", 4),
+    ("AF", 3),
+    ("PCA", 4),
+    ("PCF", 4),
+    ("PAF", 3),
+    ("CAF", 4),
+    ("One Kind", 13),
+    ("No Or Every", 7),
+];
+
+/// Two measured single changes on one page, and the refused boundaries of the single changes (ShapeNeighbors.al), with
+/// BC's answer (BC 29.1, 3 runs of 3: each shows and saves the row as the first cell of LT NT9); the head keeps main's
+/// refusal at the landing's refresh: a Caption on Mark with a StyleExpr on Name (LT QR0), an action group with a Caption
+/// (LT QS0), Lookup = false on the later control (LT QT0), a StyleExpr on the Note control (LT QU0) and the later control's
+/// Editable as an `=` comparison (LT QV0).
+#[test]
+fn issue_10040_shape_neighbors_keep_main() {
+    let source = format!("{RELATION}\n{SHAPE_NEIGHBORS}");
+    let codeunits = [
+        "LT QR0 Tests",
+        "LT QS0 Tests",
+        "LT QT0 Tests",
+        "LT QU0 Tests",
+        "LT QV0 Tests",
+    ];
+    for (codeunit, o) in codeunits
+        .iter()
+        .zip(super::outside_fb_8712::outcomes_each(&source, &codeunits))
+    {
+        assert_eq!(o.len(), 1, "{codeunit}");
+        assert!(
+            matches!(&o[0].1, Outcome::NotRun(w) if w.starts_with(MAIN_REFUSAL)),
+            "{codeunit}: {:?}",
+            o[0].1
+        );
+    }
+}
+
+/// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
+const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ShapeNeighbors.al");
