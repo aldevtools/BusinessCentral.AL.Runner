@@ -5,16 +5,14 @@
 # count); at 0, delete the row.
 # Never raise a cap or add a row.
 "crates/al-builtins" = 1203
-"crates/al-data" = 28
-"crates/al-deps" = 3
-"crates/al-host" = 2
-"crates/al-ir" = 50
-"crates/alrunner-cli" = 29
-"crates/al-sema" = 1708
-"crates/al-syntax" = 43
-"crates/al-test-cli" = 2064
+"crates/al-data" = 5
+"crates/al-ir" = 9
+"crates/alrunner-cli" = 10
+"crates/al-sema" = 684
+"crates/al-syntax" = 23
+"crates/al-test-cli" = 816
 "crates/al-testkit" = 2
 "crates/al-testrun" = 440
-"crates/al-version" = 157
-"crates/al-vm" = 19318
+"crates/al-version" = 44
+"crates/al-vm" = 7864
 "docs" = 338
