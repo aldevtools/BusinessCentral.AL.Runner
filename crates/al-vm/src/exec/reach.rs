@@ -27,8 +27,8 @@
 //! its position, gives back the marks of the returned value, and writes each `var` argument's place with the marks its
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
 //! receiver's place and every `var` argument's place. A place's marks are its root's: a record field is its record
-//! variable's, a global is per instance and slot (a new instance, also one of a later session, starts with none). The
-//! globals' marks are dropped at each test's start ([`start_test`]), as the thread's marks are.
+//! variable's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
+//! global keeps its marks as long as its instance lives, also from one test to the next ([`start_test`]).
 
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
@@ -68,6 +68,10 @@ struct FrameMarks {
     by_ref: Vec<(usize, Root)>,
     operands: HitSet,
     call: bool,
+    /// For a user call, what picked the code that ran or the places it writes: the receiver of an interface call (it
+    /// chose the implementation) and the index expressions of the `var` places. They join the result and every `var`
+    /// place.
+    picks: HitSet,
     /// The instruction is `TestField` or `FieldError`.
     check: bool,
     /// Uses, and what routines it started gave back, while the instruction ran.
@@ -116,9 +120,13 @@ impl Globals {
         self.marks.iter().filter(move |((i, _), _)| *i == at).map(|(_, &m)| m)
     }
 
-    fn clear(&mut self) {
-        self.marks.clear();
-        self.pins.clear();
+    /// Drops the marks of every instance that no longer lives. A live instance keeps its globals' values from one test to
+    /// the next (the test codeunit's own instance, a SingleInstance codeunit's until `reset_single_instances`), so it keeps
+    /// their marks.
+    fn drop_dead(&mut self) {
+        self.pins.retain(|_, w| w.strong_count() > 0);
+        let pins = &self.pins;
+        self.marks.retain(|(at, _), _| pins.contains_key(at));
     }
 }
 
@@ -126,17 +134,38 @@ thread_local! {
     static STATE: RefCell<Reach> = RefCell::new(Reach::default());
 }
 
-/// Routine `r` starts on `chunk`, on the globals of `instance`.
-pub(crate) fn enter(chunk: &Chunk, instance: &Rc<RefCell<Instance>>, r: &ir::Routine) {
+/// Routine `r` starts on `chunk`, on the globals of `instance`. End it with [`Entered::leave`]; when the run unwinds
+/// past it instead (a panic the test run catches), dropping the guard ends it, so no frame or hand-over is left behind
+/// for the code the thread runs next.
+pub(crate) fn enter(chunk: &Chunk, instance: &Rc<RefCell<Instance>>, r: &ir::Routine) -> Entered {
     STATE.with(|s| {
         s.borrow_mut()
             .enter(chunk, Rc::downgrade(instance), r.params, r.ret_local)
     });
+    Entered(())
 }
 
-/// The routine that [`enter`] started ended; `raised`: with an error.
-pub(crate) fn leave(raised: bool) {
-    STATE.with(|s| s.borrow_mut().leave(raised));
+/// A routine [`enter`] started that has not ended.
+#[must_use]
+pub(crate) struct Entered(());
+
+impl Entered {
+    /// The routine ended; `raised`: with an error.
+    pub(crate) fn leave(self, raised: bool) {
+        std::mem::forget(self);
+        STATE.with(|s| s.borrow_mut().leave(raised));
+    }
+}
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        // Unwinding: a borrow the panic interrupted is left alone rather than panicking again.
+        STATE.with(|s| {
+            if let Ok(mut s) = s.try_borrow_mut() {
+                s.leave(false);
+            }
+        });
+    }
 }
 
 /// An `asserterror` body caught an error in the running routine.
@@ -184,9 +213,10 @@ fn blob_of(v: &Value) -> Option<BlobRef> {
     }
 }
 
-/// A test starts: the marks the globals hold from earlier code are dropped, as the thread's are.
+/// A test starts: the globals of instances that no longer live drop their marks; a live instance's globals keep theirs as
+/// long as they keep their values.
 pub fn start_test() {
-    STATE.with(|s| s.borrow_mut().globals.clear());
+    STATE.with(|s| s.borrow_mut().globals.drop_dead());
 }
 
 /// Where a write to `p` goes; `None` for a local beyond the routine's registers.
@@ -221,6 +251,27 @@ impl FrameMarks {
             Some(Root::Global(i)) => globals.get(&self.instance, i) | self.ctx,
             Some(Root::Untracked) | None => self.ctx,
         }
+    }
+
+    /// The marks of the index expressions of `p` (each a register, see `compile.rs` `rplace`): an index picks the element
+    /// read or written.
+    fn index_marks(&self, p: &ir::Place) -> HitSet {
+        match p {
+            ir::Place::Index(inner, idx) => idx.iter().fold(self.index_marks(inner), |m, e| match e {
+                ir::Expr::Load(ir::Place::Local(r)) => m | u16::try_from(*r).map_or(HitSet::NONE, |r| self.reg(r)),
+                _ => m,
+            }),
+            ir::Place::Field(inner, _) | ir::Place::RecGlobal(inner, ..) => self.index_marks(inner),
+            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => HitSet::NONE,
+        }
+    }
+
+    /// The marks of the index expressions of every `var` argument's place.
+    fn ref_index_marks<'a>(&self, args: impl Iterator<Item = &'a ir::Arg>) -> HitSet {
+        args.fold(HitSet::NONE, |m, a| match a {
+            ir::Arg::Ref(p) => m | self.index_marks(p),
+            _ => m,
+        })
     }
 
     fn union_of(&self, rs: &[u16]) -> HitSet {
@@ -268,6 +319,7 @@ impl Reach {
             by_ref: Vec::new(),
             operands: HitSet::NONE,
             call: false,
+            picks: HitSet::NONE,
             check: false,
             inner: HitSet::NONE,
             blobs: Vec::new(),
@@ -301,6 +353,7 @@ impl Reach {
         match self.frames.last() {
             Some(f) => assumptions::set_write_marks(f.write_marks()),
             None => {
+                self.returned = None;
                 assumptions::set_write_marks(HitSet::NONE);
                 assumptions::reach_collect(false);
             }
@@ -329,8 +382,8 @@ impl Reach {
         let returned = if f.call { self.returned.take() } else { None };
         // A user call's result is its callee's returned value, not its arguments.
         let v = match &returned {
-            Some((ret, _)) => inner | *ret,
-            None if f.call => inner,
+            Some((ret, _)) => inner | *ret | f.picks,
+            None if f.call => inner | f.picks,
             None => inner | f.operands,
         } | f.ctx;
         let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
@@ -346,14 +399,14 @@ impl Reach {
         f.blobs.clear();
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
-                let m = params.get(k).copied().unwrap_or_default() | inner | f.ctx;
+                let m = params.get(k).copied().unwrap_or_default() | inner | f.picks | f.ctx;
                 set(f, &mut self.globals, root, m, false);
             }
         }
         if f.check {
             flag(f.operands);
         }
-        (f.operands, f.call, f.check) = (HitSet::NONE, false, false);
+        (f.operands, f.call, f.picks, f.check) = (HitSet::NONE, false, HitSet::NONE, false);
     }
 
     fn step(&mut self, chunk: &Chunk, op: &Op) {
@@ -386,8 +439,6 @@ impl Reach {
             | Op::AddInt { d, a, b }
             | Op::SubInt { d, a, b }
             | Op::MulInt { d, a, b }
-            | Op::DivInt { d, a, b }
-            | Op::ModInt { d, a, b }
             | Op::EqInt { d, a, b }
             | Op::NeInt { d, a, b }
             | Op::LtInt { d, a, b }
@@ -401,6 +452,11 @@ impl Reach {
                 u = f.reg(a) | f.reg(b);
                 f.targets.push((Root::Reg(d), true));
             }
+            Op::DivInt { d, a, b } | Op::ModInt { d, a, b } => {
+                u = f.reg(a) | f.reg(b);
+                f.targets.push((Root::Reg(d), true));
+                sink = !f.reg(b).is_none();
+            }
             Op::Const { d, .. }
             | Op::ConstBesideLiteral { d, .. }
             | Op::ConstI { d, .. }
@@ -413,25 +469,28 @@ impl Reach {
                 f.targets.push((Root::Reg(d), true));
             }
             Op::ReadPlace { d, p, .. } => {
-                u = f.root(&self.globals, place_root(&chunk.places[p as usize], nl));
+                let place = &chunk.places[p as usize];
+                u = f.root(&self.globals, place_root(place, nl)) | f.index_marks(place);
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StorePlace { p, a, .. } | Op::StoreVarSectionValue { p, a } => {
-                u = f.reg(a);
+                u = f.reg(a) | f.index_marks(&chunk.places[p as usize]);
                 store(f, &chunk.places[p as usize], nl);
             }
             Op::StoreVariantCopy { s, a } => {
-                u = f.reg(a);
+                u = f.reg(a) | f.index_marks(&chunk.variant_copies[s as usize].place);
                 store(f, &chunk.variant_copies[s as usize].place, nl);
             }
             Op::AppendText { s, old, a } => {
-                u = f.reg(old) | f.reg(a);
+                u = f.reg(old) | f.reg(a) | f.index_marks(&chunk.appends[s as usize].place);
                 store(f, &chunk.appends[s as usize].place, nl);
             }
             Op::Special { s, d } => {
                 let site = &chunk.specials[s as usize];
                 let root = site.place.as_ref().and_then(|p| place_root(p, nl));
-                u = f.root(&self.globals, root) | site.arg.map_or(HitSet::NONE, |r| f.reg(r));
+                u = f.root(&self.globals, root)
+                    | site.place.as_ref().map_or(HitSet::NONE, |p| f.index_marks(p))
+                    | site.arg.map_or(HitSet::NONE, |r| f.reg(r));
                 f.targets.push((Root::Reg(d), true));
                 if let Some(root) = root {
                     f.targets.push((root, false));
@@ -466,26 +525,38 @@ impl Reach {
             Op::Call { s, d } => {
                 let site = &chunk.calls[s as usize];
                 let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| f.reg(r)).collect();
-                u = args.iter().fold(HitSet::NONE, |m, &a| m | a);
+                f.picks = f.ref_index_marks(site.args.iter());
+                u = args.iter().fold(f.picks, |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
                 user_call(f, &site.args, nl, d);
             }
             Op::IfaceCall { s, d } => {
                 let site = &chunk.ifaces[s as usize];
                 let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| f.reg(r)).collect();
-                u = args.iter().fold(f.reg(site.recv), |m, &a| m | a);
+                f.picks = f.reg(site.recv) | f.ref_index_marks(site.args.iter());
+                u = args.iter().fold(f.picks, |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
                 user_call(f, &site.args, nl, d);
             }
             Op::Builtin { s, d } => {
                 let site = &chunk.builtins[s as usize];
-                u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r)) | f.union_of(&site.arg_regs);
+                u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r))
+                    | f.union_of(&site.arg_regs)
+                    | f.ref_index_marks(site.receiver_arg.iter().chain(&site.args));
                 by_value_call(f, site.receiver_arg.iter().chain(&site.args), nl, d);
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
+                sink = !site.ret_used
+                    && matches!(
+                        site.id.method(),
+                        "Get" | "GetBySystemId" | "Find" | "FindFirst" | "FindLast" | "FindSet" | "Insert" | "Modify"
+                            | "Delete" | "Rename" | "Evaluate" | "Run" | "SelectToken" | "ReadFrom"
+                    );
             }
             Op::DotNet { s, d } => {
                 let site = &chunk.dotnets[s as usize];
-                u = site.recv.map_or(HitSet::NONE, |r| f.reg(r)) | f.union_of(&site.arg_regs);
+                u = site.recv.map_or(HitSet::NONE, |r| f.reg(r))
+                    | f.union_of(&site.arg_regs)
+                    | f.ref_index_marks(site.args.iter());
                 by_value_call(f, site.args.iter(), nl, d);
             }
             Op::RetVal { a } => f.ret = Some(f.reg(a)),

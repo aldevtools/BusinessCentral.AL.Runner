@@ -2655,9 +2655,9 @@ impl Session {
             frame
                 .locals
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
-            exec::reach::enter(chunk, &frame.instance, r);
+            let entered = exec::reach::enter(chunk, &frame.instance, r);
             let ran = self.run_chunk(chunk, &mut frame);
-            exec::reach::leave(matches!(ran, Err(Signal::Error(_))));
+            entered.leave(matches!(ran, Err(Signal::Error(_))));
             ran
         } else {
             // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
