@@ -806,6 +806,9 @@ impl Session {
         if let Some(done) = self.rendering_layout_stream(object, kind, stream) {
             return done;
         }
+        if let Some(done) = self.legacy_layout_stream(object, kind, stream) {
+            return done;
+        }
         if declares_file {
             return unsupported(format!(
                 "Report.{kind}Layout of a report that declares a layout file or a reportextension (the layout stream is not pinned)"
