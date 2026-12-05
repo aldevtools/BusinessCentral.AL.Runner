@@ -57,7 +57,8 @@ const ACTION_CARD: [&str; 13] = [
 
 /// Page 91150 "PG PRC Log Card" (PartRefillCurrRec.al:436) over page 91149 "PG PRC Log Lines": the card logs its row triggers
 /// and the field's OnValidate through codeunit 91151 "PG PRC Log" (slot `«G»`). Without its last line, page 91153 "PG PRC Log
-/// Plain Card" (:521), the logging card without OnAfterGetCurrRecord.
+/// Plain Card" (:521), the logging card without OnAfterGetCurrRecord. Pages 91163 "PG PRC Quiet Log Card" (:1051) and 91164
+/// "PG PRC Quiet Log Plain Card" (:1114, corpus PR 1953) read the same over page 91162.
 const LOG_CARD: [&str; 12] = [
     CARD[0],
     CARD[1],
@@ -76,13 +77,16 @@ const LOG_CARD: [&str; 12] = [
 ];
 
 /// The Refill of page 91149 "PG PRC Log Lines": `REFILL` with the part's filter groups 4 and 0 logged before and after its
-/// Reset, and its row count before its `CurrPage.Update(false)`.
+/// Reset, and its row count, up to its closing `CurrPage.Update(false)` (`UPDATE_FALSE`).
 const LOG_REFILL: &str = "\"«P»\".Refill: var PGPRCLog: Codeunit \"«G»\"; begin PGPRCLog.Add(((('RF(' + «V».\"No.\") + ')') + \
      LinkFilters())); Rec.Reset(); PGPRCLog.Add(('reset' + LinkFilters())); Rec.SetRange(field#0, «V».\"No.\"); \
      Rec.DeleteAll(); Rec.Init(); Rec.\"Item No.\" := «V».\"No.\"; Rec.\"Line No.\" := 10000; Rec.\"Show Line\" := true; \
      Rec.\"Show Component Line\" := true; Rec.\"Hide Line by Filter\" := false; Rec.Insert(); Rec.SetRange(field#2, true); \
-     Rec.SetRange(field#3, true); Rec.SetRange(field#4, false); PGPRCLog.Add(('n=' + Format(Rec.Count()))); \
-     CurrPage.Update(false); end";
+     Rec.SetRange(field#3, true); Rec.SetRange(field#4, false); PGPRCLog.Add(('n=' + Format(Rec.Count()))); ";
+
+/// The end of `LOG_REFILL` in page 91162 "PG PRC Quiet Log Lines" (PartRefillCurrRec.al:995, corpus PR 1953): no
+/// `CurrPage.Update`.
+const NO_UPDATE: &str = "end";
 
 /// The log part's LinkFilters, which reads the filter of groups 4 and 0 on "Item No.", and the log codeunit's Add.
 const LOG_CALLEES: [&str; 2] = [
@@ -149,6 +153,12 @@ pub(super) enum PartCells {
     LogCard,
     /// The logging card without OnAfterGetCurrRecord (page 91153 over 91149): the link after its field's OnValidate.
     LogPlainCard,
+    /// The logging card with OnAfterGetCurrRecord over the part whose refill runs no `CurrPage.Update` (page 91163 over
+    /// 91162): the view it opened with at the open (`opened_view_at_host_open`), and that view and the link after its field's
+    /// OnValidate (`link_again_after_host_validate`).
+    QuietLogCard,
+    /// The same without OnAfterGetCurrRecord (page 91164 over 91162).
+    QuietLogPlainCard,
 }
 
 /// A measured cell's pages: the host's lines, the part's lines, the lines of the part procedures the host calls (with what
@@ -202,8 +212,8 @@ impl Session {
 /// One row per measured page pair of `cells`, each with its part procedures and its tables.
 fn cell_shapes(cells: PartCells) -> Vec<Shape> {
     let refill = |update: &str| vec![format!("{REFILL}{update}")];
-    let logs = || {
-        let mut v = vec![LOG_REFILL.to_string()];
+    let logs = |update: &str| {
+        let mut v = vec![format!("{LOG_REFILL}{update}")];
         v.extend(LOG_CALLEES.iter().map(|l| l.to_string()));
         v
     };
@@ -227,7 +237,9 @@ fn cell_shapes(cells: PartCells) -> Vec<Shape> {
                 reporter,
             ]
         }
-        PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs())],
-        PartCells::LogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs())],
+        PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(UPDATE_FALSE))],
+        PartCells::LogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs(UPDATE_FALSE))],
+        PartCells::QuietLogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(NO_UPDATE))],
+        PartCells::QuietLogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs(NO_UPDATE))],
     }
 }
