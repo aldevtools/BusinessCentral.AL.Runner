@@ -145,6 +145,15 @@ The owner chose the middle path: step 3 with a coarse step 4.
   stream over one, reads the buffer's marks as an operand and writes its own into the buffer. An OutStream write, an
   InStream read, `CopyStream`, a Blob assignment, a stored row and a TempBlob-style holder are one transfer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
+- Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turn from clean to flagged on BC 27 / 28 / 29, none
+  lost, against 1239 / 1236 / 1385 from the columns above. The rest: read-only tests that still reach a real sink
+  (43 / 42 / 84; for example an Assert, a `foreach` over a marked list, a character loop), and on BC 29 the report
+  dataset tests that assert the dataset text (BdRegionTests.al and others). Their source is the Company Information
+  row: Company-Initialize `InitSetupTables` writes it in install code after reads of
+  `allobjwithcaption-tabledata-columns` and `install-platform-tables-as-session`, so the row carries both ids. The
+  BC 29 dataset header reads that row (reports/W3ReportDataset.al:174), the header text goes through the report's
+  stream and Blob into the text the test checks, and the check's jumps flag. BC 27 and 28 have no company block in
+  the header, and those tests discard the dataset there.
 
 Known gap (owner, 2026-12-05): a Global Triggers setup answer that enables no trigger drops its marks
 (`globaltriggers.rs` `take`), so a marked login that only decides "no global trigger here" leaves no mark on the run.
