@@ -496,8 +496,8 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 ///   Application (`Item.ReadIsolation := IsolationLevel::ReadUncommitted`).
 /// - `ErrorInfo.Message`, `.DetailedMessage`, `.Title`, `.ControlName`, `.FieldNo`, `.PageNo`,
 ///   `.TableId`, `.Verbosity`, `.DataClassification`, `.Collectible`, `.ErrorType`,
-///   `.CustomDimensions`: the call form pins getter and storage (corpus:"Test ErrorInfo Type":
-///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; corpus:"Test ErrorInfo ErrorType"). Nothing sets `RecordId` in
+///   `.CustomDimensions`: the call form pins getter and storage (
+///   corpus:"Test ErrorInfo Type"/TextAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/TextAccessors_LastWriteWins, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; corpus:"Test ErrorInfo ErrorType"). Nothing sets `RecordId` in
 ///   the corpus (only `Create(.., Record)` does, :360-377): its native raises `Unsupported` when
 ///   run, so the assignment is refused when it is reached, not before. `SystemId` assigns and reads
 ///   back (corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).

@@ -890,8 +890,8 @@ impl<'a> Checker<'a> {
             }
         }
         // The bare `UseRequestPage` without parentheses in a report's code reads the getter, as `UseRequestPage()` does:
-        // in a condition and as an argument, in every trigger (corpus:"RPT UseRp Read Tests":
-        // 104-108, corpus:report:"RPT UseRp Read A"; al-runner issue 7414). The other bare report members without parentheses, and this one in a report
+        // in a condition and as an argument, in every trigger (
+        // corpus:report:"RPT UseRp Read A"/OnPreReport, corpus:report:"RPT UseRp Read A"/OnPostReport, corpus:report:"RPT UseRp Read A"; al-runner issue 7414). The other bare report members without parentheses, and this one in a report
         // extension, are not pinned: they stay unresolved and the lowering refuses them (`bare_report_method_without_call`).
         if key == "userequestpage"
             && self.ws.objects[sc.oi].kind == ObjKind::Report

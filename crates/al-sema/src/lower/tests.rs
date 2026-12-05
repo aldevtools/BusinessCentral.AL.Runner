@@ -2123,8 +2123,8 @@ fn save_values_with_an_extension_that_adds_only_record_fields_is_lowered() {
     assert!(pg.unsupported.is_empty(), "{:?}", pg.unsupported);
 }
 
-// A SaveValues page stores the variable an extension's control binds as well (corpus:"LT PnF SV Test":
-// 157-234): the page is not refused.
+// A SaveValues page stores the variable an extension's control binds as well (
+// corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen): the page is not refused.
 #[test]
 fn save_values_with_an_extension_variable_control_is_not_refused() {
     let src = format!(

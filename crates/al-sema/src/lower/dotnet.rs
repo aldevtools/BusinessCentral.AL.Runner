@@ -72,7 +72,7 @@ impl Lowerer<'_> {
         // A `[RunOnClient]` variable: BC runs its calls on the client and a test session has none, so the constructor, a
         // client feature's `Create` and a static call raise DotNetFromAlNotSupported
         // (corpus:"LT BG RunOnClient" for a constructor and Environment.MachineName,
-        // :186-209 and :226-236 for `Create` and a constructor in a local variable; corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable for a
+        // corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall for `Create` and a constructor in a local variable; corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable for a
         // global one). Only these members are pinned; any other member of such a variable stays refused.
         if let (Some(why), ir::DotNetOp::Call(_)) = (self.run_on_client_var(&recv), &op) {
             let simple = ty

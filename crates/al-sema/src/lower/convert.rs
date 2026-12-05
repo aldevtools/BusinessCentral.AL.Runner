@@ -551,20 +551,20 @@ impl<'a> Lowerer<'a> {
     /// the type of the expression and the false branch is converted to it when it is taken (corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches, corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch:
     /// BN_Ternary_IntegerAndDecimalBranches corpus:"Test Ternary Contracts"/BN_Ternary_VariantBranch, corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches, corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch, an Integer true branch makes a Decimal 0.25 overflow; BN_Ternary_Code20TrueBranch
     /// corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch, corpus:"Test Ternary Contracts"/TryCodeTrue, corpus:"Test Ternary Contracts"/TryTextTrue, a Code[20] true branch makes a 30-character Text fail StringLengthExceeded, a Text true branch takes a Code as it is;
-    /// BN_Ternary_VariantBranch :173-233, a Text true branch makes a Variant holding an Integer fail TypeConversion, a Variant true
+    /// BN_Ternary_VariantBranch corpus:"Test Ternary Contracts", a Text true branch makes a Variant holding an Integer fail TypeConversion, a Variant true
     /// branch keeps the Text). Other pairs of different types are refused: their conversion is not pinned.
     ///
     /// `target` is the type of the plain assignment's target when the expression is its whole right side. A Text or Code
     /// longer than a Text true branch, assigned to a target of exactly the true branch's type, is taken as it is when it fits
-    /// and fails StringLengthExceeded with the target's length when it does not (corpus:"LT QX Tern Sized":
-    /// 142-144, corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget `T80 := Cond ? T80 : T100`): whether BC converts it to the true branch's type first or not, the
+    /// and fails StringLengthExceeded with the target's length when it does not (
+    /// corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget, corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget `T80 := Cond ? T80 : T100`): whether BC converts it to the true branch's type first or not, the
     /// result is the same there. Into another target the two differ, which no test pins: refused.
     /// The false branch of a conditional expression whose branches have different types, one of them a Label (al-runner issue
     /// 6047). The true branch decides the result type, as for the other pairs: a Code[N] true branch makes the Label false
     /// branch a Code (upper case, StringLengthExceeded past N), a Text[N] true branch limits it to N, and a Label true branch
     /// is a Text that takes a Code[N] or Text[N] false branch as it is.
-    /// Pinned on corpus master: a Label true branch against a text literal, MaxLength label included (corpus:"Test Ternary Contracts":
-    /// 464, corpus:"Test Ternary Contracts"/QW_Ternary_LabelMaxLengthAndTextConst, corpus:"Test Ternary Contracts"/TryMaxLenIntoText, corpus:"Test Ternary Contracts"/TryMaxLenIntoText3), and an empty literal true branch against a Label (corpus:"Test Ternary Contracts"/LabelForms). The same file's TI_Ternary_*
+    /// Pinned on corpus master: a Label true branch against a text literal, MaxLength label included (corpus:"Test Ternary Contracts"/LabelForms,
+    /// corpus:"Test Ternary Contracts"/QW_Ternary_LabelMaxLengthAndTextConst, corpus:"Test Ternary Contracts"/TryMaxLenIntoText, corpus:"Test Ternary Contracts"/TryMaxLenIntoText3), and an empty literal true branch against a Label (corpus:"Test Ternary Contracts"/LabelForms). The same file's TI_Ternary_*
     /// tests pin Code[20] and Text[10] against a Label either way and a literal true branch against a Label; corpus:"LT Y66 Ternary Label"
     /// pins Text[100], Text[3], Code[3], Code[10] and Code[250]; another length N of the Code or Text branch runs on the
     /// assumption `ternary-label-branch`.

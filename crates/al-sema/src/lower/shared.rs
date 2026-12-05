@@ -556,8 +556,8 @@ pub(crate) fn lower_object<'a>(
         let label = v.type_ref().as_ref().and_then(label_text);
         let refusal = v.type_ref().as_ref().and_then(textconst_refusal);
         let attrs = var_attribute_names(&v);
-        // A global record of a codeunit keeps its declared SecurityFiltering value (corpus:"LT AC Attributes":
-        // 427-480), and so does one of a table, a page and a report, also through ClearAll after a SecurityFiltering(x) call
+        // A global record of a codeunit keeps its declared SecurityFiltering value (
+        // corpus:"LT AC Attributes", corpus:"LT PX SecFilter Holder"), and so does one of a table, a page and a report, also through ClearAll after a SecurityFiltering(x) call
         // (corpus:"LT SF Flow"/SF_ObjectGlobals). A global of any other object is not pinned.
         let declared = declared_security_filtering(&v, &attrs, || {
             matches!(

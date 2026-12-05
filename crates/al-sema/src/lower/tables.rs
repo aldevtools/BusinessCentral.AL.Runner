@@ -1253,7 +1253,7 @@ fn quoted_condition_text_pinned(text: &str, ty: &Ty) -> bool {
 }
 
 /// The quoted forms writer Y76 measured on an Enum and an Option field (corpus:"LT Table Relation Quotes",
-/// Y76_* tests :734-1066), each as the shape of its terms: `Q` a member quoted with `"`, `B` the quoted blank member `" "` (an
+/// Y76_* tests corpus:"LT Table Relation Quotes"), each as the shape of its terms: `Q` a member quoted with `"`, `B` the quoted blank member `" "` (an
 /// Option whose first member is blank), `P` a plain member, joined as written. `E`/`O` say on which field type.
 const Y76_WHERE_FORMS: &[(&str, &str)] = &[
     ("EO", "..Q"),

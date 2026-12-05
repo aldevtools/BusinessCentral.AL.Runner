@@ -443,9 +443,9 @@ pub fn layout(obj: &ast::Object) -> Layout {
     for top in obj.sections() {
         match top.name().to_ascii_lowercase().as_str() {
             "schema" => visit(&top, None, &mut out),
-            // corpus:"LT AG XP Import" (xmlport 78422), :312-327: a `requestpage { }` with
+            // corpus:"LT AG XP Import" (xmlport 78422), corpus:"LT AG XP Import"/TableElement_SourceTableView_Export, corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport: a `requestpage { }` with
             // nothing in it changes nothing for Import and Export. The same holds with empty `layout` and `actions`
-            // sections inside it, both or one alone (xmlports 87564-87566 at :835-912, imported and exported at
+            // sections inside it, both or one alone (xmlports 87564-87566 at corpus:xmlport:"LT QX XP RP Layout Actions", corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", imported and exported at
             // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport; the DemoTool's xmlport 101899 has this shape).
             // corpus:xmlport:"LT RD XP Linked Sorting" (xmlport 87744): a Caption, with empty layout and actions,
             // changes nothing either (static and instance Import and Export).
@@ -868,7 +868,7 @@ fn table_object(cx: &Context, name: &str) -> Option<usize> {
 /// - a container text element below the root: MinOccurs Zero or Once, MaxOccurs Once; the root: MaxOccurs Once
 ///   (corpus:"LT QR XP Container Tests", QR_Export_*, QR_Import_*);
 /// - a table element below a text element: MinOccurs Zero, MaxOccurs Unbounded; a field element: MaxOccurs Once (the same file,
-///   :78-88, :97-99).
+///   corpus:table:"LT QR XP Blob", corpus:xmlport:"LT QR XP Containers").
 fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
     use ir::XmlNodeKind as K;
     let raw = &layout.nodes[i];
@@ -1181,7 +1181,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                 }
                 // UseTemporary with AutoSave = false: the triggers run as for a saved row and see the imported values, the temporary
                 // table holds only what a trigger inserts, the database is unchanged (corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import,
-                // QS_*_AutoSaveFalse*, and :447 XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
+                // QS_*_AutoSaveFalse*, and corpus:xmlport:"LT QS Xp Xml Temp Manual" XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
                 // root, Xml and VariableText, without AutoUpdate or AutoReplace.
                 let below_root = raw
                     .parent
@@ -1403,7 +1403,7 @@ mod tests {
 
     // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
     // corpus:"LT AG XP Import"/TableElement_SourceTableView_Export, corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
-    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at :835-912,
+    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at corpus:xmlport:"LT QX XP RP Layout Actions", corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only",
     // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport). One with content never opens for Export and Import
     // either (corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Static, corpus:"LT Y40 XRP Tests"/TryImport, corpus:"LT Y40 XRP Tests"/Y40_Import_FromCode, corpus master ac3499d6): it only marks
     // the port as having a request page, which a Run with the request window opens.
@@ -1733,7 +1733,7 @@ mod tests {
         }
     }
 
-    // corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace (tests :293-399): a nested table element with MinOccurs = Zero runs on export, and on
+    // corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace (tests corpus:"LT XmlPort Trigger Flow"): a nested table element with MinOccurs = Zero runs on export, and on
     // import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests corpus:"LT XmlPort Trigger Flow"): also below
     // a parent without AutoReplace and AutoUpdate, on two and three levels. Below a parent with AutoUpdate or AutoSave = false
     // on import, and any MaxOccurs, stay refused.

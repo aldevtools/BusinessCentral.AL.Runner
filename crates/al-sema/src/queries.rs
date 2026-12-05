@@ -58,8 +58,8 @@ const HARMLESS_QUERY_PROPERTIES: &[&str] = &[
     "inherententitlements",
     "permissions",
     // Which replica serves the read; the runtime has one store, and the test below reads rows it
-    // wrote itself through a ReadOnly query (corpus:"QDB Table Filter Tests":
-    // 109-136, Base App's query 522).
+    // wrote itself through a ReadOnly query (
+    // corpus:"QDB Table Filter Tests"/PrecompiledQuery_AppliesEveryConditionOfItsTableFilter, Base App's query 522).
     "dataaccessintent",
     // Help texts of the object: no corpus test sets them on a query, and they have no effect on the
     // rows (docs/probes-needed.md, issue 24).
@@ -632,14 +632,14 @@ impl Builder<'_> {
     /// facts (corpus:"LT QOJ Outer Flow Below Join"), each required:
     /// - three dataitems in one chain, top > child > grandchild, each linked to the one above by one field; the child joined with
     ///   InnerJoin or LeftOuterJoin, the grandchild with LeftOuterJoin, each written or by default (SqlJoinType is LeftOuterJoin
-    ///   when left out, and the default chain at :203 is measured); no DataItemTableFilter, no right or full outer join;
+    ///   when left out, and the default chain at corpus:query:"LT QOJ Outer Outer Column" is measured); no DataItemTableFilter, no right or full outer join;
     /// - no Method column, no ColumnFilter, no ReverseSign in the query; TopNumberOfRows not set (`top`);
     /// - OrderBy ascending on a column of the top dataitem, then ascending on a column of the child (corpus:"LT QOJ Outer Flow Below Join");
     /// - the columns of the top dataitem and the child are plain columns over normal fields (corpus:"LT QOJ Outer Flow Below Join");
     /// - the field is a Lookup FlowField of type Text, a Count of type Integer or an Exist of type Boolean, whose CalcFormula is
-    ///   not negated and links by `field(..)` conditions only (table 75089 at :52-75);
-    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (:99, :151, :203), plain columns with InnerJoin and
-    ///   LeftOuterJoin on the child (:125, :177).
+    ///   not negated and links by `field(..)` conditions only (table 75089 at corpus:table:"LT QOJ Header");
+    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Inner Outer Column", corpus:query:"LT QOJ Outer Outer Column"), plain columns with InnerJoin and
+    ///   LeftOuterJoin on the child (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Outer Outer Filter").
     fn outer_flow_below_join_pinned(
         &self,
         c: &ir::QueryColumn,

@@ -848,8 +848,8 @@ impl Lowerer<'_> {
                     // on a report variable never run and from a report extension; the checker resolves only the pinned names,
                     // `check::calls::BARE_REPORT_MEMBERS`). In a trigger only the read `UseRequestPage` is pinned (`bare_report_receiver`). The bare `RunModal()` and
                     // `Run()` run the report's own instance: the triggers run once, the globals they set read back through the
-                    // variable, a second call raises ObjectHasAlreadyBeenRun (corpus:"LT Y40 BRR Tests":
-                    // 214-377, corpus master ac3499d6). From a report extension they are not pinned.
+                    // variable, a second call raises ObjectHasAlreadyBeenRun
+                    // (corpus:"LT Y40 BRR Tests"). From a report extension they are not pinned.
                     None if sig.instance
                         && sig.receiver == "Report"
                         && callee.kind() == SyntaxKind::NameRef
@@ -1129,8 +1129,8 @@ impl Lowerer<'_> {
     /// A Char argument for a by-value number parameter of a procedure called on a variable of another object (`receiver`
     /// is its kind). A Char variable handed to an Integer parameter of a report procedure fails with 'Unable to convert from
     /// System.Char to System.Int32.' (code Conversion), with and without a report extension that adds an overload, measured on
-    /// Windows too (corpus:"LT BV Report Char Arg"); a local procedure converts it (:160-170, the
-    /// runtime's usual conversion). The same call on another codeunit was measured on the Linux tiers only (:140-158), so it
+    /// Windows too (corpus:"LT BV Report Char Arg"); a local procedure converts it (corpus:"LT BV Report Char Arg"/PYC_Step, corpus:"LT BV Report Char Arg"/PYC_CuBig, the
+    /// runtime's usual conversion). The same call on another codeunit was measured on the Linux tiers only (corpus:"LT BV Report Char Arg"/OtherCodeunit_CharVariableToInteger, corpus:"LT BV Report Char Arg"/LocalProcedure_CharVariableToInteger_Control), so it
     /// is refused until the Windows check; other receivers, other number types and other Char expressions are not pinned and
     /// are refused. `None`: not such an argument.
     /// Enum metadata calls (`"Name".Names()`, `Var.Ordinals()`, `"Name".FromInteger(n)`) receive the enum itself: its object

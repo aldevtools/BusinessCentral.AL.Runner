@@ -66,7 +66,7 @@ const INERT_ITEM_PROPERTIES: &[&str] = &[
 
 /// Compile-time obsolescence notes on a data item, a request page, a query column or a query filter: the element still
 /// runs as one without them (al-runner issue 6652; corpus:"LT X Obsolete Pending Tests",
-/// corpus:report:"LT X Obs Report Item", the tests at :478-566). `Removed` is no value for them (must-not-compile case 0798).
+/// corpus:report:"LT X Obs Report Item", the tests at corpus:"LT X Obsolete Pending Tests"). `Removed` is no value for them (must-not-compile case 0798).
 pub(crate) const OBSOLETE_PROPERTIES: &[&str] = &["obsoletestate", "obsoletereason", "obsoletetag"];
 
 /// Sections that only matter to a layout or a request page.
@@ -572,8 +572,8 @@ const INERT_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "contextsensitivehelppage",
 ];
 
-/// Request page properties of a page with a source table that the runtime handles (corpus:"LT Y Request Page Tests":
-/// 72-390; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
+/// Request page properties of a page with a source table that the runtime handles (
+/// corpus:"LT Y Request Page Tests"; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
 /// MultipleNewLines stay refused: the keys and rows they give are not settled by the corpus.
 const SOURCE_TABLE_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "sourcetableview",
