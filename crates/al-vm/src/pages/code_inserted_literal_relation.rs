@@ -33,8 +33,11 @@
 //! ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al (corpus pull request 1915, open) are main's gate's
 //! (`sorted_bare_extras_measured`, code_inserted_coded.rs:666 at main d73417e6fe); the walk answers false for those sets.
 //! A single change alone the walk takes on LT NT8 too: main's gate serves 1901's single facts there first, and the walk
-//! alone serves 1923's (LT RF0 and LT RH0 to LT RL0), which main's gate refuses. With the walk refusing every single change
-//! on LT NT8, 306 of the 2127 neighbor tests turn from a pass to not run, each one of these 1923 facts. The neighbor
+//! alone serves the single facts of 1923 (LT RF0, LT RH0 to LT RK0) and 1967 (LT WF0, LT WF0 B, LT WH0 to LT WJ0,
+//! LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the 2127 neighbor
+//! tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
+//! ProbeSortedLiteralRelationShapes.al and ProbeSortedLiteralRelationLandingShapes.al of
+//! tests/neighbors/10024-sorted-literal). The neighbor
 //! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
 //! two measured changes on one page.
 
