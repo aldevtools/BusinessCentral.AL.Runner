@@ -53,6 +53,14 @@ const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listp
 /// (NoSourcePageEvents.al:163 NoSourceCard_RunModal_Cancel_EventLog, :361 List, :559 Worksheet, :757 ListPlus, :954 StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
+/// The row triggers whose run at a part's own CurrPage.Update over no table is not measured (`no_source_part_own_update`).
+const ROW_TRIGGERS: [&str; 4] = [
+    "onaftergetcurrrecord",
+    "onaftergetrecord",
+    "onfindrecord",
+    "onnextrecord",
+];
+
 /// What OpenNew does on a page over no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum NoSourceNew {
@@ -170,6 +178,55 @@ impl Session {
             "standarddialog" | "navigatepage" => Ok(NoSourceNew::AsView),
             _ => unsupported("OpenNew of a page without a source table of this page type (not pinned)"),
         }
+    }
+
+    /// `CurrPage.Update(save)` of part `part` over no table, asked from an action or a control's OnValidate of its top-level host
+    /// `host` (`keep_part_view` sends it here: the part has no Rec, so no view to keep). On BC the part then shows the globals
+    /// its procedure set (al-runner issue 10340, the reporter's repro on BC 29.1), under assumption
+    /// `sourceless-part-own-update`, only in that shape (`no_source_part_update_measured`); every other one is refused.
+    pub(in crate::pages) fn no_source_part_own_update(&self, part: &St, host: &St, save: bool) -> Result<(), Signal> {
+        if !self.no_source_part_update_measured(part, host, save) {
+            return unsupported(
+                "CurrPage.Update of a part without a source table, asked from an action or a control's OnValidate of its host, \
+                 in a shape not measured (al-runner issue 10340)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate);
+        Ok(())
+    }
+
+    /// The reporter's shape of al-runner issue 10340: a CardPart over no table, without row triggers, page extensions,
+    /// subscribers or parts of its own, shown in the FactBoxes area of a List over a table without row triggers, opened by the
+    /// test's OpenView, whose action asked for `Update(false)`.
+    fn no_source_part_update_measured(&self, part: &St, host: &St, save: bool) -> bool {
+        let engine = self.engine();
+        let quiet = |st: &St, triggers: &[&str]| triggers.iter().all(|t| !self.declares(st, t));
+        let part_object = part.borrow().object as usize;
+        let part_shape = self.no_source_of(part, &["cardpart"])
+            && quiet(part, &ROW_TRIGGERS)
+            && page_of(&engine, part).extensions.is_empty()
+            && !engine.events.any_subscriber_of(part_object)
+            && part.borrow().parts.is_empty()
+            && part.borrow().hidden_parts.is_empty();
+        let Some(idx) = part
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, i)| h.upgrade().filter(|h| Rc::ptr_eq(h, host)).map(|_| *i))
+        else {
+            return false;
+        };
+        let host_object = host.borrow().object as usize;
+        let h = host.borrow();
+        let host_shape = self.has_source(host)
+            && engine.object_facts[host_object].page_type_lower() == "list"
+            && quiet(host, &ROW_TRIGGERS[..2])
+            && h.test_open_view()
+            && h.in_action
+            && h.control_onvalidate.is_none()
+            && page_of(&engine, host).controls[idx].factbox
+            && h.parts.iter().any(|(_, c)| Rc::ptr_eq(c, part));
+        !save && part_shape && host_shape
     }
 
     /// Raises `event` of a page without a source table (`page_event` sends such a page here). OnQueryClosePageEvent hands

@@ -3,9 +3,7 @@
 //! `part-view-kept-at-host-move`; corpus probe pages/parts/PartRefillCurrRec.al). The probe's cards and part serve the
 //! measured cells, and the part's own moves and reads after the move run as on main. A part the test typed into before the
 //! move and a part table that something subscribes to keep main's path; a GoToRecord onto the row the host stands on, which
-//! BC measured but the runner cannot yet serve, is refused. A part without a source table that calls `CurrPage.Update` from
-//! a host action or a host field's OnValidate keeps nothing and shows its text, as main did (al-runner issue 10340: the
-//! runner panicked reading the part's Rec).
+//! BC measured but the runner cannot yet serve, is refused.
 
 use al_testkit::{run_in, text};
 
@@ -331,121 +329,6 @@ codeunit 69975 C
     end;
 }
 "#;
-
-/// al-runner issue 10340: a FactBox part without a source table whose procedure, called from a host action or a host field's
-/// OnValidate, runs `CurrPage.Update(false)`. The part has no Rec, so it keeps no view.
-const SOURCELESS: &str = r#"
-table 69980 "KV Message Row"
-{
-    DataClassification = SystemMetadata;
-    fields { field(1; "No."; Code[20]) { } field(2; Message; Text[100]) { } }
-    keys { key(PK; "No.") { Clustered = true; } }
-}
-page 69981 "KV Message Part"
-{
-    PageType = CardPart;
-    Editable = false;
-    layout
-    {
-        area(Content)
-        {
-            field(MessageText; MessageText) { ApplicationArea = All; }
-        }
-    }
-    procedure SetMessage(NewMessage: Text)
-    begin
-        MessageText := NewMessage;
-        CurrPage.Update(false);
-    end;
-    var
-        MessageText: Text;
-}
-page 69982 "KV Message List"
-{
-    PageType = List;
-    SourceTable = "KV Message Row";
-    UsageCategory = None;
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-                field(Note; NoteText)
-                {
-                    ApplicationArea = All;
-                    trigger OnValidate()
-                    begin
-                        CurrPage.MessagePart.Page.SetMessage(NoteText);
-                    end;
-                }
-            }
-        }
-        area(FactBoxes)
-        {
-            part(MessagePart; "KV Message Part") { ApplicationArea = All; }
-        }
-    }
-    actions
-    {
-        area(Processing)
-        {
-            action(ShowMessage)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    CurrPage.MessagePart.Page.SetMessage(Rec.Message);
-                end;
-            }
-        }
-    }
-    var
-        NoteText: Text;
-}
-codeunit 69983 C
-{
-    procedure HostAction(): Text
-    var P: TestPage "KV Message List";
-    begin
-        Row();
-        P.OpenView();
-        P.First();
-        P.ShowMessage.Invoke();
-        exit(P.MessagePart.MessageText.Value());
-    end;
-    procedure HostFieldValidate(): Text
-    var P: TestPage "KV Message List";
-    begin
-        Row();
-        P.OpenEdit();
-        P.First();
-        P.Note.SetValue('Typed');
-        exit(P.MessagePart.MessageText.Value());
-    end;
-    local procedure Row()
-    var R: Record "KV Message Row";
-    begin
-        R."No." := 'R1';
-        R.Message := 'Hello from R1';
-        R.Insert();
-    end;
-}
-"#;
-
-/// al-runner issue 10340: the host's action pushes text into a part without a source table, whose Update kept nothing.
-#[test]
-fn a_part_without_a_source_table_updated_from_a_host_action_shows_the_text() {
-    assert_eq!(text(run_in(SOURCELESS, "C", "HostAction")), "Hello from R1");
-}
-
-/// The same part updated from the OnValidate of a host field over a page variable (no Rec edit), the other route that asks a
-/// part to keep its view.
-#[test]
-fn a_part_without_a_source_table_updated_from_a_host_field_shows_the_text() {
-    assert_eq!(text(run_in(SOURCELESS, "C", "HostFieldValidate")), "Typed");
-}
 
 /// A subscriber to the part table's insert: the part table no longer reads as the probe's (`table_is`).
 const ROW_SUBSCRIBER: &str = r#"

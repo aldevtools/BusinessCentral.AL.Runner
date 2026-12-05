@@ -56,23 +56,29 @@ enum CellMove {
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
     /// outside a host move and the open, the part keeps the view its Rec holds now (see the module). A part without a source
-    /// table has no Rec and keeps nothing (al-runner issue 10340).
-    pub(super) fn keep_part_view(&mut self, st: &St) {
-        if self.host_move_running.is_some() || self.part_open_running || !self.has_source(st) {
-            return;
+    /// table has no Rec and keeps nothing; whether BC's answer for it is known is `no_source_part_own_update`'s rule
+    /// (al-runner issue 10340).
+    pub(super) fn keep_part_view(&mut self, st: &St, save: bool) -> Result<(), Signal> {
+        if self.host_move_running.is_some() || self.part_open_running {
+            return Ok(());
         }
         let (host, _) = Self::tree_root(st);
         if Rc::ptr_eq(&host, st) || host.borrow().host.is_some() {
-            return;
+            return Ok(());
         }
         let asked_by_host = {
             let h = host.borrow();
             h.open && (h.control_onvalidate.is_some() || h.in_action)
         };
-        if asked_by_host {
-            let view = Self::view_outside_link(&self.page_rec(st).borrow());
-            st.borrow_mut().part_kept_view.keep(view);
+        if !asked_by_host {
+            return Ok(());
         }
+        if !self.has_source(st) {
+            return self.no_source_part_own_update(st, &host, save);
+        }
+        let view = Self::view_outside_link(&self.page_rec(st).borrow());
+        st.borrow_mut().part_kept_view.keep(view);
+        Ok(())
     }
 
     /// A move of `host` makes part `child` (control `idx`) follow the link. When `host` declares OnAfterGetCurrRecord and the
