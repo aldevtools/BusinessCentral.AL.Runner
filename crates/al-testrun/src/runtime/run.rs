@@ -12,6 +12,7 @@ use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
+use al_builtins::assumptions::every_use_flags as every_use;
 
 /// Outcomes of every `[Test]` procedure of test codeunit `object`, in order.
 pub fn run_codeunit(engine: &Arc<Engine>, lowered: &Lowered, object: usize) -> Vec<(String, Outcome)> {
@@ -898,13 +899,10 @@ fn run_codeunit_inner(
                 // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
                 // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
                 // AL code observes.
-                session.clear_stop();
-                let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
-                session.start_sleep_budget(limit);
+                let watchdog = start_on_run_limit(session, limit);
                 // What OnRun runs through does not count for the first test.
                 al_builtins::assumptions::clear_hits();
                 // Every use of a marked value in the OnRun step flags every test of the codeunit (ADR-086 stage 1).
-                use al_builtins::assumptions::every_use_flags as every_use;
                 if let Err(why) = every_use(|| runner.before_on_run(session, obj)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -2479,6 +2477,15 @@ fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
         Err(Signal::Error(e)) => Some(e),
         _ => None,
     }
+}
+
+/// Starts OnRun's time limit (al-runner issue 5698): a paused watchdog over the session's stop flag and a Sleep budget of
+/// its own.
+pub(super) fn start_on_run_limit(session: &mut Session, limit: Option<std::time::Duration>) -> Option<Watchdog> {
+    session.clear_stop();
+    let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
+    session.start_sleep_budget(limit);
+    watchdog
 }
 
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so

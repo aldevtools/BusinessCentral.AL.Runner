@@ -847,7 +847,8 @@ pub(crate) enum EncryptionKey {
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,
-    work_date_marks: al_builtins::assumptions::HitBits,
+    /// Interned (`HitSet`), not `HitBits`: the state travels in install results whose size clippy caps.
+    work_date_marks: al_builtins::assumptions::HitSet,
 }
 
 /// One part of a [`CarriedState`].
@@ -1978,14 +1979,14 @@ impl Session {
         CarriedState {
             language: self.global_language(),
             work_date: self.work_date,
-            work_date_marks: self.login_marks.work_date,
+            work_date_marks: al_builtins::assumptions::HitSet::of(self.login_marks.work_date),
         }
     }
 
     /// Puts back what [`Session::carried_state`] took (al-testrun `stopped_state.rs` decides when).
     pub fn restore_carried(&mut self, state: CarriedState) {
         self.set_language(state.language);
-        (self.work_date, self.login_marks.work_date) = (state.work_date, state.work_date_marks);
+        (self.work_date, self.login_marks.work_date) = (state.work_date, state.work_date_marks.bits());
     }
 
     /// Sets the session's WorkDate to the day number `day`, as `WorkDate(d)` does.
