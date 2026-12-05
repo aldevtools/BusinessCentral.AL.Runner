@@ -1,6 +1,6 @@
 //! TestPage View() and Edit() on a list without a card (al-runner issues 6977, 8501). On a list opened for edit View switches the
-//! page to view mode and drops the new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk; R6977ListAfterView.al:125,
-//! :142, :164); Edit then switches it back (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke). After that second switch only what the probes read is
+//! page to view mode and drops the new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk; corpus:"TP R6977B After View"/TP6977B_View_FieldEditable,
+//! corpus:"TP R6977B After View"/TP6977B_View_SetValue, corpus:"TP R6977B After View"/TP6977B_View_EditViewActions); Edit then switches it back (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke). After that second switch only what the probes read is
 //! measured; the rest is refused here. BC reads the row again on each switch (corpus PR 1467, merged): on the list of that probe
 //! (`reopen_probe_list`) the switch reads it, Edit also switches the list opened for view, and the page opens again after a
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.

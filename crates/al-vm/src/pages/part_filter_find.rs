@@ -14,12 +14,12 @@ use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
-/// host whose only trigger is OnAfterGetRecord (:278), with fields of Rec and several parts (:261..:270); a ListPart with
-/// `Editable = false` (:103) that declares OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord and, one of
-/// them, OnOpenPage (:126); controls over fields of Rec, expressions and page variables, none with a trigger (:111..:114); no
-/// SubPageLink (:261) or `"Item No." = field("No.")` (:273), no view; no filter but the link's and filter group 0 (the test's
-/// filter; the Periods part sets its own there in OnFindRecord, :135); no page extension, table extension or subscriber.
+/// The pages of the pin (corpus:"TP PF Part Filter Expression", host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
+/// host whose only trigger is (corpus:page:"TP PF Host"/OnAfterGetRecord), with fields of Rec and several parts (corpus:page:"TP PF Host"..:270); a ListPart with
+/// `Editable = false` (corpus:page:"TP PF Period Part") that declares OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord and, one of
+/// them, (corpus:page:"TP PF Period Part"/OnOpenPage); controls over fields of Rec, expressions and page variables, none with a trigger (corpus:page:"TP PF Period Part"..:114); no
+/// SubPageLink (corpus:page:"TP PF Host") or `"Item No." = field("No.")` (corpus:page:"TP PF Host"), no view; no filter but the link's and filter group 0 (the test's
+/// filter; the Periods part sets its own there in OnFindRecord, corpus:page:"TP PF Period Part"/OnFindRecord); no page extension, table extension or subscriber.
 const FIND_PAGES: PinnedPart = PinnedPart {
     host_type: ir::PageType::ListPlus,
     host_triggers: &["onaftergetrecord"],

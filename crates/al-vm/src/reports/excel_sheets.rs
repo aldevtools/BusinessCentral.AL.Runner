@@ -180,7 +180,7 @@ fn measured_properties(o: &al_ir::Object, layout: Option<&str>) -> bool {
     props == measured
 }
 
-/// The report facts of the probe's reports 76406 to 76408 (ExcelMultipleDataSheetsReport.al:38-122), each by equality: the
+/// The report facts of the probe's reports 76406 to 76408 (corpus:report:"LT XMS Multi", corpus:report:"LT XMS Multi Word", corpus:report:"LT XMS Multi Excel"), each by equality: the
 /// object properties ([`measured_properties`]); no layout, or one `rendering` layout of type Word or Excel that states only
 /// `Type` and `LayoutFile`; no request page, no label, no global variable, no trigger or procedure; the dataset
 /// ([`measured_dataset`]); no reportextension of it in the program.

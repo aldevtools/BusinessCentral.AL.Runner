@@ -55,6 +55,9 @@ pub(crate) enum ProcXrec {
     /// `write_trigger_own_call_xrec` and `through_write_trigger`): a read gets the trigger's values; an assignment or a filter
     /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
+    /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
+    /// the caller stands in the call.
+    OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
@@ -473,6 +476,10 @@ impl Session {
         self.note_fields_from_other_record(rec, d, writer);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
+        // `TransferFields(Src, false)` leaves xRec the copy of the call (act 13, XRecRecMethodsSObjects.al:54).
+        if writer != WholeWriter::TransferFields {
+            self.note_write_call_touch(None, rec);
+        }
         std::mem::replace(&mut d.fields, fields)
     }
 
@@ -603,7 +610,7 @@ impl Session {
     }
 
     /// The before-image of the innermost running Validate of the record at `handle`, when the Validate about to start is
-    /// nested in it by the table's own code: it then sees that before-image as xRec (record/TestXRecContracts.al:133, a
+    /// nested in it by the table's own code: it then sees that before-image as xRec (corpus:"Test xRec Contracts"/OnDelete_xRec_ReflectsPreDeleteRecord, a
     /// Validate that the table's OnValidate trigger nests). `None` when no Validate of the record runs, or when other code
     /// nests it (an event subscriber of the validate events, a codeunit that OnValidate calls): that Validate sees the
     /// record as it is when it starts, as an unnested one does (corpus:"LT VS Validate In Subscriber"

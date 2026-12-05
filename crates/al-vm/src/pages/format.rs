@@ -49,7 +49,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
-                let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+                let ran_for_it = s.agr_rows.contains(&key);
                 let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
                 drop(s);
                 // A row other than the one OnAfterGetRecord ran with last shows what the variable held for it (pages/
@@ -60,9 +60,8 @@ impl Session {
                     let s = st.borrow();
                     let shown = s
                         .row_vars
-                        .iter()
-                        .find(|(k, _)| Self::same_key(k, &key))
-                        .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+                        .get(&key)
+                        .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
                     drop(s);
                     return match shown {
                         Some(v) => Ok(v),
@@ -148,6 +147,9 @@ impl Session {
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
             return Ok(Value::default_for(to));
+        }
+        if let Some(answer) = self.failed_step_as(st, idx, to) {
+            return answer;
         }
         let read = match to {
             RtType::Integer => rfn::ControlRead::AsInteger,
@@ -542,7 +544,7 @@ impl Session {
         }
     }
 
-    /// The places a decimal control with `AutoFormatType` 1, 2, 4 or 5 shows (corpus format-evaluate/autoformat/PWAutoFormatTypes.al,
+    /// The places a decimal control with `AutoFormatType` 1, 2, 4 or 5 shows (corpus:"PW AutoFormat Probe",
     /// BC 27.5; the setup does not matter in any of the three setups probed, so General Ledger Setup is not read):
     /// 1 and 4 are amounts, 2 and 5 unit amounts. A blank expression gives 2:2 for an amount and 2:5 for a unit
     /// amount (:98-175). A currency code that exists gives the currency's "Amount Decimal Places" or
@@ -976,7 +978,7 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) {
+        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text(st, idx, &actual)?
@@ -1149,7 +1151,7 @@ impl Session {
             return unsupported(why);
         }
         // A CaptionClass of the source field that is an expression ran when the page filled (`fill_field_caption_expressions`);
-        // the read takes that caption and runs nothing (record/captions/QdCaptionClassAreas.al:422-481
+        // the read takes that caption and runs nothing (corpus:"LT QD CaptionClass Areas"/Page_ControlCaptions
         // Page_ControlCaptions, `exprId_again`; pages/extensions/TableExtCaptionClass.al:124-149).
         if let Some(raw) = field.as_ref().and_then(|f| {
             f.properties
@@ -1215,7 +1217,7 @@ impl Session {
             .any(|(i, t, _)| *i == idx && t == text)
         {
             // A later fill with the same class text keeps the caption and raises no OnResolveCaptionClass: the session keeps
-            // what it translated (types/PSCaptionClass.al:94-115; corpus:"W2 Caption Tests"/ExpressionFromPageVariable_FollowsTheVariable pins that a changed text is
+            // what it translated (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion; corpus:"W2 Caption Tests"/ExpressionFromPageVariable_FollowsTheVariable pins that a changed text is
             // resolved again).
             return Ok(());
         }
@@ -1327,7 +1329,7 @@ impl Session {
             }
         }
         // A card shows what the expression returned when the row arrived, and does not run it again
-        // (DataCaptionExprOrder.al DCE_RunModal_TableProcedure_Rows: no `DC` between `OnAfterGetCurrRecord` and `H open`). The
+        // (corpus:"LT DCE Tests"/DCE_RunModal_TableProcedure_Rows: no `DC` between `OnAfterGetCurrRecord` and `H open`). The
         // caption has its trailing blanks cut (DCE_RunModal_NoFilter_Rows `cap=LT DCE - Cap ctl=`).
         let kept = st.borrow().data_caption_value.clone();
         if let Some(value) = kept {
@@ -1566,6 +1568,9 @@ impl Session {
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_EditableAndEnabledFollowIt, corpus:"Test Page Editable Tests").
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
+        if self.failed_step_reads_blank(st, idx) {
+            return Ok(false);
+        }
         // A control bound to a page variable stays editable on a read-only page (corpus
         // corpus:"RSV Tests"/OpenView_PageVariableControl_StaysEditable OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
@@ -1724,7 +1729,7 @@ impl Session {
         {
             let key = self.row_key(&self.page_rec(st))?;
             let s = st.borrow();
-            let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+            let ran_for_it = s.agr_rows.contains(&key);
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             drop(s);
             if ran_for_it && !last {
@@ -1732,9 +1737,8 @@ impl Session {
                     Some(slots) if !self.declares(st, "onaftergetcurrrecord") => {
                         let s = st.borrow();
                         s.row_prop_vars
-                            .iter()
-                            .find(|(k, _)| Self::same_key(k, &key))
-                            .map(|(_, v)| v.clone())
+                            .get(&key)
+                            .cloned()
                             .filter(|v| slots.iter().all(|slot| v.iter().any(|(n, _)| n == slot)))
                     }
                     _ => None,
@@ -1781,7 +1785,7 @@ impl Session {
         // corpus:"LT P194 ReqGroup Test"/P194_ReportGroup_EditableEnabled, `disabled_enabled = No`), and so does a card's field
         // without an Enabled of its own in a group with `Enabled = false` (corpus:"LT AP TestPage Tests"/Ap16_GroupEnabledFalse_Card
         // Ap16_GroupEnabledFalse_Card, corpus:page:"LT AP Card"), and a card's field with `Enabled = true` or an expression of its own,
-        // also inside an inner group with `Enabled = true` (ApTestPageTests.al:1082 Ap16_GroupEnabledFalse_FieldEnabledTrue). Another
+        // also inside an inner group with `Enabled = true` (corpus:"LT AP TestPage Tests"/Ap16_GroupEnabledFalse_FieldEnabledTrue). Another
         // page type or a group whose Enabled is an expression: the same (assumption `group-enabled-disables-field`).
         let engine = self.engine();
         let object = st.borrow().object as usize;

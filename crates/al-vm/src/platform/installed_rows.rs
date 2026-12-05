@@ -7,7 +7,7 @@
 //! apps not installed yet (`InstallView::not_installed`) are left out.
 //!
 //! Measured, none pinned yet (assumption `install-platform-tables-as-session`, ADR-079 amendment 3):
-//! - corpus PR 1608 (Y79InstallUnrelated.al AoCheck :751-797): AllObj and AllObjWithCaption list every object of the
+//! - corpus PR 1608 (corpus:"LT Y79 Install Unrelated" AoCheck :751-797): AllObj and AllObjWithCaption list every object of the
 //!   installing app and of the apps installed before it, with the test session's App Package ID, and no Table, TableData
 //!   or Codeunit row of an app installed later;
 //! - corpus PR 1756 (AllObjInstallColumns.al): every column of a Table or TableData row is the test session's;

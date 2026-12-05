@@ -319,7 +319,7 @@ impl Session {
         let Some(Value::Record(view)) = view else {
             return unsupported(format!("SetTableView with {}", view.describe()));
         };
-        Self::by_value_view_handed(view, || "XmlPort.SetTableView of a record".into())?;
+        self.by_value_view_handed(view, || "XmlPort.SetTableView of a record".into())?;
         let view_table = view.borrow().table;
         let mut target = None;
         for node in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
@@ -584,7 +584,7 @@ impl Session {
             return unsupported("Break, BreakUnbound, Skip or Quit in a trigger the corpus does not pin (not pinned)");
         }
         // OnPostXmlPort runs after the data was passed, in both directions (metadata/session-system/
-        // P94XpPathFlow.al and corpus:"LT P94 Xp Filename" log it last); after an error it does not run. After a guarded run that
+        // corpus:"LT P94 Xp Path", corpus:"LT P94 Xp Flow", corpus:"LT P94 Xp Run" and corpus:"LT P94 Xp Filename" log it last); after an error it does not run. After a guarded run that
         // returned false it is not pinned.
         if let Some(r) = post {
             if matches!(result, Value::Boolean(false)) {

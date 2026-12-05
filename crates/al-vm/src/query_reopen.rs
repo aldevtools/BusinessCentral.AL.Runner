@@ -1,12 +1,12 @@
 //! A second `Open` on a query that was read from while rows were left, with no filter change between (al-runner issue 7827).
 //!
-//! Pinned by queries/read-lifecycle/QueryClosedAfterLastRow.al:162-182 (Query_RowsLeft_OpenAgainAndSetRange), and only in
-//! its shape. The query (:10-22): one dataitem and two columns, an Integer and a Code[10] over stored fields, no property but
-//! `QueryType = Normal`, no trigger, procedure or variable. The variable: a global of the codeunit, cleared (:31, :42). The
-//! calls, all through that global and with no commit between: `Open` as a statement (:165, :48), one `Read` whose result is
-//! used and one read of the first column (:166, :69-70), the second `Open` as a statement while rows are left and nothing
-//! was written (:168). That `Open` raises nothing (:175). Then one `SetRange` with one value on the Code column (:169, :54)
-//! and `Open` as a statement (:170) read the rows of the new filter (:171, :179). Each call moves the variable one
+//! Pinned by corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange (Query_RowsLeft_OpenAgainAndSetRange), and only in
+//! its shape. The query (corpus:query:"LT QL Rows"): one dataitem and two columns, an Integer and a Code[10] over stored fields, no property but
+//! `QueryType = Normal`, no trigger, procedure or variable. The variable: a global of the codeunit, cleared (corpus:"LT Query Closed After Last Row", :42). The
+//! calls, all through that global and with no commit between: `Open` as a statement (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange, :48), one `Read` whose result is
+//! used and one read of the first column (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange, :69-70), the second `Open` as a statement while rows are left and nothing
+//! was written (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). That `Open` raises nothing (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). Then one `SetRange` with one value on the Code column (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange, :54)
+//! and `Open` as a statement (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange) read the rows of the new filter (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). Each call moves the variable one
 //! `ReopenStep` on. A call that is not the next step before the second `Open` leaves the sequence: it and every later call
 //! take the usual path. After the second `Open` such a call refuses, until the pinned `Open` ends the sequence.
 //!

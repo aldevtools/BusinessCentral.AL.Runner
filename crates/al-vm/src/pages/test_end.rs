@@ -48,8 +48,8 @@ impl Session {
                 Ok(_) => {}
                 // An error of OnQueryClosePage (a Confirm with no ConfirmHandler, an AL Error with no MessageHandler) stops the
                 // close and the test passes; OnClosePage does not run (corpus CI of branch al-runtime-rs-staging-y65,
-                // testpage/lifecycle/Y65ClosePageTypes.al:853 Y65_Open07, :907 Y65_Open10, :977 Y65_Open12,
-                // :996 Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
+                // corpus:"LT Y65 QC Page Types"/Y65_Open06_Read Y65_Open07, corpus:"LT Y65 QC Page Types"/Y65_Open09_Read Y65_Open10, corpus:"LT Y65 QC Page Types"/Y65_Close_Card_AskNoDefault_NoHandler Y65_Open12,
+                // corpus:"LT Y65 QC Page Types"/Y65_Open12_Read Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
                 Err(Signal::Error(_)) => {

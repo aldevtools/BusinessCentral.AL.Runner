@@ -6,7 +6,7 @@
 //! - the stored fields are listed primary key fields first, then the others in declaration order, without FlowFields,
 //!   FlowFilters and disabled fields (Y85_FieldOrder_KeyFieldsFirstThenDeclarationOrder);
 //! - an AutoIncrement key keeps the file's values and continues after them (Y85_AutoIncrement_ContinuesAfterLoadedRows);
-//! - a table without a data file in the app loads nothing (metadata/Y64InstallLeads.al:81-96);
+//! - a table without a data file in the app loads nothing (corpus:"LT Y64 Install Leads"/Y64_Install_LoadPackageData);
 //! - no table event is raised (corpus:"LT Y88 Package Data", Y88_Events_LoadRaisesNoTableEvent); an Option or Enum ordinal the field
 //!   does not define, the last Date and the file's Decimal 1E-28 (as 0) load (Y88_Option_UndefinedOrdinal,
 //!   Y88_Enum_UndefinedOrdinal, Y88_Date_LastDay, Y88_Decimal_OutOfRange; `reader.rs`).

@@ -20,7 +20,7 @@ impl Session {
     /// `LookupMode(true)` on a page variable (corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK) and for the static Page.RunModal
     /// (corpus:"LT SRF Tests"), `=><` for a page that is no lookup
     /// (corpus:"PC Reads Probe" FindList_OnFindRecordAndOnNextRecord); the one corpus file with a relation lookup
-    /// next to OnFindRecord (testpage/AnTestPageTests.al:444) logs no trigger. A page that does `Rec.Find(Which)` on a filtered
+    /// next to OnFindRecord (corpus:"LT AN TestPage Tests"/An11_DeleteInLongView) logs no trigger. A page that does `Rec.Find(Which)` on a filtered
     /// view finds another row with one than with the other, so the lookup is refused before the page opens.
     fn refuse_relation_lookup_onto_find_list(&self, related: &St) -> Result<(), Signal> {
         if self.is_list(related) && self.declares(related, "onfindrecord") {
@@ -177,7 +177,7 @@ impl Session {
 
     /// The lookup page of a relation opens modally on a blank field and a confirmed pick is written back through the
     /// control: `pos` is the related field (`None`: the first primary key field). Pinned for a table field's relation
-    /// (testpage/TestPageFieldRelationLookup_Tests.al:104, :122, :142) and a control's own relation (corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK,
+    /// (corpus:"TRL Tests"/Lookup_TableRelationOnly_OpensTheRelatedTablesLookupPage, corpus:"TRL Tests"/Lookup_TableRelationOnly_WritesTheSelectedRowBack, corpus:"TRL Tests"/Lookup_TableRelationOnly_CancelLeavesTheFieldUnchanged) and a control's own relation (corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK,
     /// corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation).
     pub(super) fn lookup_through_page(
         &mut self,

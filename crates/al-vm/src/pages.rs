@@ -25,9 +25,9 @@ use std::sync::Arc;
 type St = Rc<RefCell<PageState>>;
 type Rec = Rc<RefCell<RecordState>>;
 
-/// corpus testpage/lifecycle/TestPageTeardown.al:227, testpage/lifecycle/TestPageClosingActions.al:338
+/// corpus:"TPT Teardown Tests", corpus:"TPC Closing Action Tests"
 const NOT_OPEN: &str = "The TestPage is not open.";
-/// corpus testpage/lifecycle/TestPageClosingActions.al:339
+/// corpus:"TPC Closing Action Tests"
 const ALREADY_OPEN: &str = "The TestPage is already open.";
 
 enum Left {
@@ -51,6 +51,11 @@ fn names_uncompiled_page(engine: &Engine, name: &str) -> bool {
         o.is_shell_of(al_ir::ObjKind::Page)
             && (o.name.eq_ignore_ascii_case(name) || o.id.is_some_and(|i| i.to_string() == name))
     })
+}
+
+/// The TestPage has no row for the step: `The row does not exist on the TestPage.` (TestRowNotFound).
+fn row_not_found() -> Signal {
+    error_code("The row does not exist on the TestPage.", "TestRowNotFound")
 }
 
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
@@ -286,7 +291,9 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
+mod failed_step_blank;
 mod fn_controls;
 mod format;
 mod format_procedure;
@@ -621,13 +628,13 @@ impl Session {
             let rec = self.page_rec(st);
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
-            if !s.agr_rows.iter().any(|k| Self::same_key(k, &key)) {
-                s.agr_rows.push(key.clone());
+            if !s.agr_rows.contains(&key) {
+                s.agr_rows.insert(key.clone(), ());
             }
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
-        // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312
+        // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, corpus:"LT QI RV Tests"/QI_RV_Part_Navigation
         // QI_RV_Part_Navigation: every row shows its own `agr N | cur N` after every move).
         if declared && result.is_ok() && (name == "onaftergetrecord" || (name == "onaftergetcurrrecord" && stored_row))
         {
@@ -733,10 +740,7 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
-        match s.row_prop_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.row_prop_vars.push((key, values)),
-        }
+        s.row_prop_vars.insert(key, values);
         Ok(())
     }
 
@@ -772,8 +776,8 @@ impl Session {
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
         s.row_vars_behind_outside_call = false;
-        match (s.row_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)), before) {
-            (Some((_, held)), Some(before)) => {
+        match (s.row_vars.get_mut(&key), before) {
+            (Some(held), Some(before)) => {
                 for ((i, now), (_, was)) in values.into_iter().zip(before) {
                     if !Self::same_values(std::slice::from_ref(&now), std::slice::from_ref(was)) {
                         match held.iter_mut().find(|(c, _)| *c == i) {
@@ -783,8 +787,8 @@ impl Session {
                     }
                 }
             }
-            (Some((_, held)), None) => *held = values,
-            (None, _) => s.row_vars.push((key, values)),
+            (Some(held), None) => *held = values,
+            (None, _) => s.row_vars.insert(key, values),
         }
         Ok(())
     }

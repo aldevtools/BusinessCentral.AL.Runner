@@ -22,7 +22,7 @@ impl Session {
             st.borrow_mut().lookup_left.value_written();
         }
         // A filter field (a page variable) whose OnValidate refills a temporary Worksheet: the client reads the new rows
-        // (`reread_after_refill_by_validate`, RmTempRefill.al:215-:320), on a collapsed tree too (al-runner issue 6550).
+        // (`reread_after_refill_by_validate`, corpus:"LT RM Refill Tests"/RM_Filter_B_FromOpen-corpus:"LT RM Refill Tests"/RM_Filter_BThenCleared), on a collapsed tree too (al-runner issue 6550).
         let engine = self.engine();
         let refill_held = (matches!(
             page_of(&engine, st).controls[idx].binding,
@@ -40,7 +40,13 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
-        let r = self.control_set_value_now(st, idx, args);
+        let r = match (
+            self.control_set_value_now(st, idx, args),
+            self.pages.set_value_insert_error.take(),
+        ) {
+            (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (r, _) => r,
+        };
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -191,18 +197,50 @@ impl Session {
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
     }
 
+    /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
+    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let writes = self.write_mark();
+        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
+        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
+        if inserted_by_trigger {
+            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
+        }
+        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
+            return Err(self.insert_trigger_error(st, e, writes)?);
+        }
+        match activated {
+            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
+                Some(signal) => {
+                    self.pages.set_value_insert_error = Some(signal);
+                    Ok(())
+                }
+                None => Err(Signal::Error(e)),
+            },
+            other => other,
+        }
+    }
+
     /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
     /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
-    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`).
-    fn refresh_after_validate(&mut self, st: &St, rec_bound: bool, own_onvalidate: bool) -> Result<(), Signal> {
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
+    /// (`refresh_after_control_validate`).
+    fn refresh_after_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        rec_bound: bool,
+        own_onvalidate: bool,
+        empty_view: bool,
+    ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
-            self.run_refresh(st)?;
-        }
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
         }
@@ -293,16 +331,7 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        let writes = self.write_mark();
-        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
-        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
-        if inserted_by_trigger {
-            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
-        }
-        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
-            return Err(self.insert_trigger_error(st, e, writes)?);
-        }
-        activated?;
+        self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();
@@ -417,7 +446,7 @@ impl Session {
         if let (RtType::Enum(id), Value::Text(t) | Value::Code(t)) = (&ty, &arg) {
             if !t.is_empty() && t.chars().all(|c| c == ' ') {
                 let o = &engine.program.objects[*id as usize];
-                // A value without a Caption shows its name (the `" "` member of QzNotBlankEnumList.al, corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List);
+                // A value without a Caption shows its name (the `" "` member of corpus:enum:"LT QZ NB Kind", corpus:table:"LT QZ NB Row", corpus:page:"LT QZ NB List", corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List);
                 // pinned in that list shape and on a card with a row (corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs
                 // BlankMember_NoCaption_ValueAndSetValueInputs `Value := Format(member)` accepted, shows `[ ]/0`).
                 let blank = o
@@ -579,7 +608,7 @@ impl Session {
                 })
                 .map(|(v, _)| *v)
         };
-        // Without a row on the page there is nothing to refresh (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_*).
+        // Without a row on the page there is nothing to refresh (corpus:"W2 Value Tests":Enum_RecordFieldControl_*).
         let no_row = self.shows_no_row(st, idx);
         // A list shows no Refresh hint (corpus:"LT PnC TestPage Validation"/GetValidationError_AfterFailedValidation, ValueAssign_Number_FromText_And_Decimal);
         // a card does (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused).
@@ -603,7 +632,7 @@ impl Session {
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
         // without a row it is not.
-        // NotBlank on the page control does the same for a table field (P119PageFields.al:205-206, `Note must be filled in`), also
+        // NotBlank on the page control does the same for a table field (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField, `Note must be filled in`), also
         // on a list, where the text has no Refresh hint (corpus:"LT AP TestPage Tests"/Ap17_NotBlank_List, Ap17_NotBlank_List). On a
         // card without a row the entry is not checked: the row is missing (corpus:"LT AP TestPage Tests"/Ap17_NotBlank_CardOnEmptyTable, Ap17_NotBlank_CardOnEmptyTable).
         let control_not_blank = matches!(
@@ -681,8 +710,8 @@ impl Session {
             let list_pinned = rec_bound && page_prop.is_none() && st.borrow().host.is_none();
             if let Some(allowed) = page_prop.or(field_prop) {
                 // Several pairs are several ranges: a character in any of them is taken, and the error lists the pairs
-                // separated by commas (testpage/AhPageTests.al:176 `az,AZ,09`, :808-811 ThreeRanges, :837-838
-                // SinglesAndRange `09--__`, :862 UnorderedSingles `zz55aa`, :908 TwoRangesOfLetters). An odd number of
+                // separated by commas (corpus:"LT AH Card Tests"/Close_AfterRefusedCharAllowed `az,AZ,09`, corpus:"LT AH CharAllowed Tests"/ThreeRanges_AcceptedCharacters ThreeRanges, corpus:"LT AH CharAllowed Tests"/SinglesAndRange_AcceptedCharacters
+                // SinglesAndRange `09--__`, corpus:"LT AH CharAllowed Tests"/UnorderedSingles_AcceptedCharacters UnorderedSingles `zz55aa`, corpus:"LT AH Tree Tests" TwoRangesOfLetters). An odd number of
                 // characters, or a pair from a higher to a lower character, is not pinned.
                 let chars: Vec<char> = allowed.chars().collect();
                 let ranges: Vec<(char, char)> =
@@ -781,7 +810,7 @@ impl Session {
                     }
                     msg.push_str(&format!(" The value \"{text}\" can't be evaluated into type Integer."));
                 }
-                // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
+                // A Decimal says what was wrong (corpus:"LT PnC TestPage Insert", corpus:"LT PnC TestPage Validation":ValueAssign_Number_FromText_And_Decimal, a list;
                 // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
                 if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
                     msg.push_str(&format!(" '{text}' is not a part of a valid decimal expression."));
@@ -811,7 +840,10 @@ impl Session {
                     && !matches!(ty, RtType::DateTime | RtType::Enum(_))
                     && !matches!(ty, RtType::Option(_))
                     && !self.is_list(st);
-                return Err(refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" }));
+                // A refused number may blank the new-row line (`failed_step_blank.rs`).
+                let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
+                self.mark_failed_entry(st, idx, &ty)?;
+                return Err(refused);
             }
             Err(al_builtins::pagefmt::ParseError::Unsupported) => {
                 return unsupported(format!(
@@ -821,17 +853,17 @@ impl Session {
             }
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
-        // a page without a row is TestRowNotFound (corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        // a page without a row is TestRowNotFound (corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames:Enum_RecordFieldControl_CaptionAndNames).
+        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
+            return Err(row_not_found());
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
             return Err(refuse_bound(msg));
         }
         let parsed = ops::convert(parsed, &ty)?;
         // A value outside the control's ValuesAllowed is a TestValidation error; the entry it names is the text typed, and for an
-        // Enum or an Integer handed over the ordinal the control holds (corpus:"LT Y37 VA Tests":
-        // 214 `'3'` for Planned over Released, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField `'Simulated'`, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField an Option variable, corpus:"LT Y37 VA Tests"/LT_C315_RequestPage_EnumVariables request page Enum variables,
+        // Enum or an Integer handed over the ordinal the control holds (
+        // corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField `'3'` for Planned over Released, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField `'Simulated'`, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField an Option variable, corpus:"LT Y37 VA Tests"/LT_C315_RequestPage_EnumVariables request page Enum variables,
         // corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField a list; a card adds the Refresh hint, corpus:"LT P123 PValuesAllowed Tests"/P123_PageFieldValuesAllowed). The
         // control's OnValidate does not run (corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField) and Value then shows the held ordinal (corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField).
         if let Some(allowed) = &allowed {
@@ -949,17 +981,20 @@ impl Session {
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
         // testpage/TestPageRuntimeContracts.al:179-194 TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
+            return answer;
+        }
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
+        let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
         // corpus:"Save Record OnValidate Tests"/SaveRecordInOnValidatePersistsBeforeThePageCloses).
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        if rec_bound {
-            st.borrow_mut().dirty = true;
-        }
+        st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -968,23 +1003,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    // The field's OnValidate sees its own number as CurrFieldNo
-                    // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
-                    let number = {
-                        let table = rec.borrow().table as usize;
-                        self.engine.tables[table]
-                            .as_ref()
-                            .map_or(0, |t| t.fields[pos].id as i32)
-                    };
-                    self.pages.curr_field_no.push((Rc::downgrade(&rec), number));
-                    // A validation through the page runs the table's OnValidate on fresh table
-                    // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
-                    // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
-                    self.reset_table_globals(&rec);
-                    let validated = self.platform_validate(self.test_page_control_site(st), &rec, pos, parsed.clone());
-                    self.reset_table_globals(&rec);
-                    self.pages.curr_field_no.pop();
-                    validated?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1035,14 +1054,14 @@ impl Session {
         st.borrow_mut().validating_control = was_validating;
         let result = self.validate_step_close(st, result);
         // CurrPage.SaveRecord in the validation left xRec as it was; the row it stored is xRec from here on (the next SetValue's
-        // OnValidate sees it: pages/parts/QjPartPropagation.al:735 QJ_SubformSaveRecord_StoredRow and :766 _NewRow
+        // OnValidate sees it: corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_StoredRow and corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_NewRow
         // `S.V.before(... x=5 ...)`).
         self.after_validate_rows(st);
         match result {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                self.refresh_after_validate(st, rec_bound, ctl.trigger("onvalidate").is_some())?;
+                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
@@ -1065,7 +1084,7 @@ impl Session {
                 // test goes on, the entry does not stay, the last error has the empty text and code NSValidateField:Dialog, and
                 // the rows the trigger wrote stay (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror
                 // QI_EE_EmptyValidate_NoAsserterror). The same on a List and a Worksheet page opened on its own, and on a card part
-                // of a card (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet, :248
+                // of a card (corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_List, corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_Worksheet, corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_PartOfCard
                 // _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
                 // or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
                 // Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
@@ -1089,10 +1108,7 @@ impl Session {
                             "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
                         );
                     }
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
                 // pinned (corpus:"LT P81 Page Validate" below); for `Error('')` the corpus pins the card control's trigger alone
@@ -1114,10 +1130,7 @@ impl Session {
                     }
                 };
                 if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
                 // is, not as a validation error (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Activate).
@@ -1153,8 +1166,7 @@ impl Session {
                 // (corpus:"TestPage ErrTeardown Tests", codeunit 60836). Whether the list or something else in that page decides is
                 // not probed (docs/probes-needed.md).
                 if from_page_trigger.get() && self.is_list(st) {
-                    note_refusal(st, idx, e.message.clone())?;
-                    st.borrow_mut().trigger_errors.push((idx, e.message.clone()));
+                    self.note_list_trigger_error(st, idx, &e.message)?;
                     return Err(error_code(
                         format!(
                             "Validation error for Field: {},  Message = '{}'",
@@ -1175,6 +1187,14 @@ impl Session {
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// A control's own OnValidate on a list raised `message`: the page notes it as the control's error, and the failed step
+    /// may blank the new-row line (`mark_failed_step_blank`).
+    fn note_list_trigger_error(&mut self, st: &St, idx: usize, message: &str) -> Result<(), Signal> {
+        note_refusal(st, idx, message.to_string())?;
+        st.borrow_mut().trigger_errors.push((idx, message.to_string()));
+        self.mark_failed_step_blank(st, idx)
     }
 
     fn entry_validation_facts(
@@ -1265,8 +1285,8 @@ impl Session {
 
     fn guard_blank_part_host_control(&self, c: &ControlRef, m: PageMethod, field_read: bool) -> Result<(), Signal> {
         let st = &c.page;
-        // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (PartLineBeforeHostKey.al:
-        // 2116 QH_BlankRows_ReadHostControl, :1939 QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it
+        // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (
+        // corpus:"LT DL Tests"/QH_BlankRows_ReadHostControl QH_BlankRows_ReadHostControl, corpus:"LT DL Tests"/QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it
         // inserts the host as without the rows, and the part then links to the new key; of the key field it does nothing
         // (corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField QH_BlankRows_ActivateHostField, corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl _ActivateKeyControl,
         // corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_CardHost _CardHost). Nothing else.
@@ -1301,7 +1321,7 @@ impl Session {
             // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
             // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_.
             if method.method() == PageMethod::SetValue {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
             return unsupported(format!(
                 "TestField.{} on a part whose link value failed its validation as the host opened (not pinned)",
@@ -1315,7 +1335,7 @@ impl Session {
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
-        // after them reads the row twice (pages/list-order/QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead `no_log`,
+        // after them reads the row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead `no_log`,
         // `qty_log` empty; :236 Plain_GoToKey_ThenSetValue_ThenAction `setvalue_log` empty; :317 _ThenValueRead_ThenAction; the Nav_
         // tests). The other field reads (properties, `As*`) read nothing more either (not pinned; kept for baseline cases 78862
         // Paging_GoToKey_Nav and 68164 TestPage_Control_Texts_GuidDurationAndBlankNumbers), and an action after them is refused
@@ -1518,7 +1538,7 @@ impl Session {
         }
         // Only Invoke of an actionref is pinned: it runs the action it stands for. A found actionref
         // reads Visible true when neither it nor its target states a Visible (corpus
-        // pages/application-area/TestPageApplicationAreaExtensionActionPartRemoval.al:
+        // corpus:"PAA Ext Action Part Tests", corpus:"PAA Ext Action Part Host Tests":
         // ExtActionRef_TargetEnabled_IsFound, ExtActionRef_TargetNotEnabled_IsNotFound).
         if m != PageMethod::Invoke {
             let engine = self.engine();
@@ -1873,7 +1893,7 @@ pub(super) fn quoted_list(raw: &str) -> Option<Vec<String>> {
     }
 }
 
-/// A SetValue that goes through clears the control's refused entries (testpage/F3ValidationAddinFilter.al:
+/// A SetValue that goes through clears the control's refused entries (corpus:"LT F3 Validation Error", corpus:"LT F3 TestFilter Empty", corpus:"LT F3 Addin Calls":
 /// GetValidationError_ErrorThenCorrected, line 272: the page answers an empty text afterwards).
 fn clear_refused_entries(st: &St, idx: usize) {
     let mut s = st.borrow_mut();
@@ -1907,7 +1927,7 @@ impl Session {
     /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
     /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
     /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
-    /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
+    /// al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape `ext rp MyProc<-ext aftervalidate`
     /// after `base MyProc<-base validate`).
     fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {
         let ext_triggers_page = self.request_ext_triggers(st.borrow().object as usize);
@@ -1915,6 +1935,35 @@ impl Session {
     }
 
     /// The validate site of a control written on the TestPage `st`.
+    /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
+    pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
+        // The field's OnValidate sees its own number as CurrFieldNo
+        // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
+        let number = {
+            let table = rec.borrow().table as usize;
+            self.engine.tables[table]
+                .as_ref()
+                .map_or(0, |t| t.fields[pos].id as i32)
+        };
+        self.pages.curr_field_no.push((Rc::downgrade(rec), number));
+        // A validation through the page runs the table's OnValidate on fresh table
+        // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
+        // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
+        self.reset_table_globals(rec);
+        let validated = self.platform_validate(self.test_page_control_site(st), rec, pos, value);
+        self.reset_table_globals(rec);
+        self.pages.curr_field_no.pop();
+        validated.map(drop)
+    }
+
+    /// An error with an empty text out of a validation ends the SetValue quietly: the test goes on and the last error has the
+    /// empty text and code `NSValidateField:<code>` (pages/empty-error-text/QiEmptyErrorPages.al:253, :342-414).
+    pub(super) fn end_set_value_quietly(&mut self, mut e: al_builtins::native::AlError) -> Result<Value, Signal> {
+        e.code = format!("NSValidateField:{}", e.code);
+        self.hold_error(e)?;
+        Ok(Value::Null)
+    }
+
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
@@ -2009,8 +2058,8 @@ impl Session {
 
     /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after
     /// `GoToKey`: the test's calls since the open are exactly GoToKey, then this write; the page runs no code of its own and
-    /// declares no other property than the pin's card (record/validate/XRecTableProcThroughCodeunit.al:454-457
-    /// `Way3_TestPageSetValue`, page "XTC Item Card" :233-251). The page call form of `ValidateSite::TestPageControl` that
+    /// declares no other property than the pin's card (corpus:"XTC XRec Through Cu Tests"/Way3_TestPageSetValue
+    /// `Way3_TestPageSetValue`, page "XTC Item Card" corpus:page:"XTC Item Card"). The page call form of `ValidateSite::TestPageControl` that
     /// `running_call_xrec.rs` `validate_of_own_procedure_chain` takes.
     fn write_after_go_to_key_on_card(&self, st: &St) -> bool {
         const XTC_ITEM_CARD: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
@@ -2032,8 +2081,8 @@ impl Session {
 
     /// The control written is the second SetValue on the line `New()` started, the first one being the key, on a Card that AL code
     /// opened with a static `Page.Run(Id, Rec)` and `TestPage.Trap()` caught, at the top level: the test's calls since the open
-    /// are exactly New, a SetValue of the one primary key field, then this one (corpus:"REC Enum Group Tests":
-    /// 74-75, corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMismatch_RejectsTarget, corpus:"REC Enum Group Tests"/OpenFilteredNewCard). The page call form of `ValidateSite::TestPageControl` that `relations.rs` `group_two_enum_pinned`
+    /// are exactly New, a SetValue of the one primary key field, then this one (
+    /// corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMatch_AcceptsTarget, corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMismatch_RejectsTarget, corpus:"REC Enum Group Tests"/OpenFilteredNewCard). The page call form of `ValidateSite::TestPageControl` that `relations.rs` `group_two_enum_pinned`
     /// takes.
     fn new_line_of_trapped_static_card(&self, st: &St) -> bool {
         let trapped_static = {
@@ -2062,8 +2111,8 @@ impl Session {
 
     /// Whether OnBeforeValidate and OnAfterValidate of `modify` blocks run on a control bound to a page variable of this page:
     /// the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the extensions'
-    /// OnAfterValidate. Pinned on a Card that is not modal (corpus:"W2 Ext Tests":
-    /// 367-386 Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
+    /// OnAfterValidate. Pinned on a Card that is not modal (
+    /// corpus:"W2 Ext Tests"/Validate_VariableControl Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
     /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger Validate_VariableControlWithoutOwnTrigger; al-runner issue
     /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
     /// OpenEdit (corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenOk, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ControlWithoutOwnTrigger, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ExtensionControlsBeforeAndAfter, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenCancel, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_OpenEdit). The cells corpus PR

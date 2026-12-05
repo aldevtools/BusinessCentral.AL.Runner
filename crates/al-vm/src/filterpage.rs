@@ -63,7 +63,7 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 }
 
 /// A copy of a builder for `:=`: the control collection is copied, the record behind each control
-/// is shared (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+/// is shared (corpus:"Test Filter Page Builder":FilterPageBuilder_Assignment_*).
 pub(crate) fn copy_for_assignment(cell: &Lib) -> Lib {
     let copy = match &*cell.borrow() {
         LibraryValue::FilterPageBuilder(s) => LibraryValue::FilterPageBuilder(s.clone()),
@@ -151,7 +151,7 @@ impl Session {
                     }
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
-                            Self::by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
+                            self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
                             (r.borrow().table, Rc::new(RefCell::new(r.borrow().clone())))
                         }
                         other => return unsupported(format!("FilterPageBuilder.AddRecord with {}", other.describe())),
@@ -162,7 +162,7 @@ impl Session {
                             // builder's view, where AddRecord copies a Record (corpus:"W3 FilterPage Probe":
                             // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                             LibraryValue::RecordRef(r) => {
-                                Self::by_value_view_handed(r, || {
+                                self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
                                 (r.borrow().table, r.clone())

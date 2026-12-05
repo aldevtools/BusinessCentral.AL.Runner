@@ -4,17 +4,17 @@
 //! the helper, hands it the provider "Azure Key Vault Test Library" set (or none) and asks it for secrets and certificates;
 //! the cache, the "missing or empty" error and ClearSecrets are that codeunit's own AL.
 //!
-//! Pinned by tests/al-language-onprem-dotnet/dotnet/key-vault/Y58AzureKeyVault.al (corpus master 7330f181, PR 1019; real BC
+//! Pinned by corpus:"LT Y58 Azure Key Vault", corpus:"LT Y58 Key Vault Helper" (corpus master 7330f181, PR 1019; real BC
 //! 27.5, 28.5 and 29.0):
 //! - no provider (never set, or a null one): both getters raise "Azure key vault has not been set up. Please contact your
 //!   system administrator." as a failed call of the helper, code `DotNetInvoke:` on 27 and 28 and `DotNetInvoke:InvalidOperation`
-//!   on 29 (KeyVault_NoProvider :71, KvHelper_Direct :362);
+//!   on 29 (corpus:"LT Y58 Azure Key Vault"/KeyVault_NoProvider, corpus:"LT Y58 Key Vault Helper"/KvHelper_Direct);
 //! - with a provider: a secret name answers its mapped value, compared exactly (another case is another name), and '' when
-//!   unmapped (KvHelper_Direct :362, KeyVault_Mapped_NoAllowedList :125); AllowedApplicationSecrets is not checked
-//!   (KeyVault_Mapped_AllowedList :153); a certificate name answers its certificate mapping, '' when unmapped, and a secret read
-//!   also finds a certificate mapping (KeyVault_Certificates :299, 'certificate name read as secret' = 'cert-value');
-//! - the provider is held by reference: a name mapped after the helper got it is found (KeyVault_Cache :245);
-//! - a second AddSecretMapping of a name fails with the .NET Dictionary text, code `DotNetInvoke:Argument` (KeyVault_Cache :245).
+//!   unmapped (corpus:"LT Y58 Key Vault Helper"/KvHelper_Direct, corpus:"LT Y58 Azure Key Vault"/KeyVault_Mapped_NoAllowedList); AllowedApplicationSecrets is not checked
+//!   (corpus:"LT Y58 Azure Key Vault"/KeyVault_Mapped_AllowedList); a certificate name answers its certificate mapping, '' when unmapped, and a secret read
+//!   also finds a certificate mapping (corpus:"LT Y58 Azure Key Vault"/KeyVault_Certificates, 'certificate name read as secret' = 'cert-value');
+//! - the provider is held by reference: a name mapped after the helper got it is found (corpus:"LT Y58 Azure Key Vault"/KeyVault_Cache);
+//! - a second AddSecretMapping of a name fails with the .NET Dictionary text, code `DotNetInvoke:Argument` (corpus:"LT Y58 Azure Key Vault"/KeyVault_Cache).
 //!
 //! Refused: every other member, a certificate mapping added twice (not pinned), and arguments that are not Text.
 //!

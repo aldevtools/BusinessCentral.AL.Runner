@@ -20,7 +20,7 @@ impl Session {
     /// DC(filter=I1|I2 rec=I1) | OnAfterGetCurrRecord(I1 ctl=) | DC(...)`). The controls bound to globals it sets show the value
     /// of the previous run, as they were read before it ran (same test, `H open ... ctl=` empty, `H next ... ctl=I1|I2`).
     /// Before a trigger runs: the expression runs first when a row trigger ran since it last did, and always before
-    /// OnAfterGetCurrRecord (an empty table run modally runs it with no OnAfterGetRecord before, DataCaptionExprOrder.al:224
+    /// OnAfterGetCurrRecord (an empty table run modally runs it with no OnAfterGetRecord before, corpus:"LT DCE Tests"/DCE_RunModal_TableProcedure_Empty
     /// DCE_RunModal_TableProcedure_Empty `OnFindRecord(=><) | DC(filter=I9 rec=I9) | OnAfterGetCurrRecord(I9 ctl=) | DC(..)`).
     /// Two OnAfterGetRecord in a row run it once, after the second (:371 DCE_PageRun_Rows, the Update step). The expression is not
     /// run before OnAfterGetRecord, OnInit, OnOpenPage or OnFindRecord of the first read.
@@ -93,7 +93,7 @@ impl Session {
     /// A card with a DataCaptionExpression run modally, after an action that updated it: the client reads a blank row, then the
     /// shown row again before the refresh's OnFindRecord (corpus pages/properties/DataCaptionExprOrder.al:171
     /// DCE_RunModal_TableProcedure_Rows and :195 DCE_RunModal_NoFilter_Rows `OnAfterGetRecord(I2) | OnAfterGetRecord(I2) | DC(..) |
-    /// OnAfterGetRecord( ) | OnAfterGetRecord(I2) | OnFindRecord(=)`; Page.Run and TestPage read no blank row, :262, :330). Pinned for
+    /// OnAfterGetRecord( ) | OnAfterGetRecord(I2) | OnFindRecord(=)`; Page.Run and TestPage read no blank row, corpus:"LT DCE Tests"/DCE_RunModal_NoFilter_Rows, corpus:"LT DCE Tests"/DCE_PageRun_Rows). Pinned for
     /// these pages only: another modal card keeps the reads it had.
     pub(super) fn modal_card_blank_read_after_update(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
@@ -118,8 +118,8 @@ impl Session {
     }
 
     /// A card with a DataCaptionExpression run modally over a view with no row reads a blank row, OnAfterGetRecord alone, when it
-    /// closes, before OnQueryClosePage (corpus pages/properties/DataCaptionExprOrder.al:224 DCE_RunModal_TableProcedure_Empty
-    /// `H open cap=LT DCE ctl= | OnAfterGetRecord( ctl=I9) | OnQueryClosePage`; a TestPage on an empty table reads nothing, :349).
+    /// closes, before OnQueryClosePage (corpus:"LT DCE Tests"/DCE_RunModal_TableProcedure_Empty
+    /// `H open cap=LT DCE ctl= | OnAfterGetRecord( ctl=I9) | OnQueryClosePage`; a TestPage on an empty table reads nothing, corpus:"LT DCE Tests"/DCE_TestPage_OpenView_Rows).
     pub(super) fn modal_card_empty_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();

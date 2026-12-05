@@ -186,7 +186,7 @@ impl Session {
             },
             // No session is started in a test run, so no id but the running session's is a session: StopSession answers false for
             // 0, a negative id, a huge id and the id a refused StartSession left (metadata/session-system/
-            // P94Session.al:Stop_*). The running session's own id is never stopped there and is not pinned: refused.
+            // corpus:"LT P94 Session Start":Stop_*). The running session's own id is never stopped there and is not pinned: refused.
             ids::SESSION_STOPSESSION_1 => match args.first() {
                 Some(Value::Integer(n)) if *n != self.session_id() => {
                     self.stop_of_hub_session(*n).map(|()| Value::Boolean(false))
@@ -258,11 +258,13 @@ impl Session {
             // `#1` is SelectLatestVersion(), `#2` SelectLatestVersion(Table).
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).

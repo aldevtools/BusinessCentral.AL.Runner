@@ -246,7 +246,7 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
         .collect();
     v.sort_by_key(|&i| t.fields[i].id);
     // A platform table lists its primary key fields first: Active Session is `2, 3, 1, 4, ...` and Time Zone
-    // `3, 1, 2` (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
+    // `3, 1, 2` (corpus:"W6 Session TimeZone":ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
     // is by number, as before.
     // The FlowFields come after the other fields: Custom Report Layout lists 1, 2, 4, ..., 15 and then its FlowField 3
     // (corpus:"LT CRL Columns"/Columns_Schema). The FlowFilters come between the normal
@@ -257,7 +257,7 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
         _ => 0,
     };
     // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
-    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
+    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (corpus:"W6 Permission Columns"/ColumnNames_Permission_MetadataPermission_AllProfile).
     if t.fields.first().is_some_and(|_| {
         s.engine.program.objects[t.object as usize]
             .id
@@ -587,7 +587,7 @@ impl Session {
             )),
             // The methods below raise "The record is not open." on a RecordRef never opened or closed
             // (corpus:"LT RfT Open"/Closed_Errors, corpus:"LT P92 Position"/GetPosition_UnopenedAndNotFound,
-            // corpus:"LT P92 Counts"/CountApprox_Unopened, corpus:"LT P92 ReadIsolation"/ReadIsolation_Unopened, P92Fields.al:FieldExist).
+            // corpus:"LT P92 Counts"/CountApprox_Unopened, corpus:"LT P92 ReadIsolation"/ReadIsolation_Unopened, corpus:"LT P92 Fields":FieldExist).
             l if not_open(l)
                 && what.strip_prefix("RecordRef.").is_some_and(|m| {
                     matches!(
@@ -722,7 +722,7 @@ impl Session {
         };
         self.recordref_open_target_check(no)?;
         let Some(table) = self.table_object(no) else {
-            // A moved table: the open fails with AL:MetadataNotFound (AwTests.al:440). Opened by the test method itself, the
+            // A moved table: the open fails with AL:MetadataNotFound (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite). Opened by the test method itself, the
             // text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite MovedTable_OwnApp_ReadAndWrite).
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
@@ -914,7 +914,7 @@ impl Session {
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
         };
         // The ref fetches the whole row whatever SetLoadFields asked for, and the Record form does not
-        // (record/load-fields/Y87RecordRefLoadFields.al codeunit 94656 Ref_SetLoadFieldsNameThenGet and
+        // (corpus:"LT Y87 AreFieldsLoaded Clear"/Ref_SetLoadFieldsNameThenGet codeunit 94656 Ref_SetLoadFieldsNameThenGet and
         // Ref_SetLoadFieldsCntThenGet `YesYesYesYesYesYes` against Rec_SetLoadFieldsNameThenGet `YesYesNoYesYesYes`;
         // corpus:"W4 Platform Tests"/PartialRecords_RecordRefLoadFields `recref_loaded_txt` Yes). What a later fetch loads is not pinned: the
         // request is kept for it.
@@ -923,12 +923,12 @@ impl Session {
         self.record_id_omitted_fields(t, key.len())?;
         self.tenant_media_recordref_get_check(t, rec)?;
         let mut a = key;
-        let request = rec.borrow_mut().load.request.take();
+        let aside = rec.borrow_mut().load.list.set_aside();
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
         let got = self.record_op(RecordOp::Get, rec, &mut a);
-        rec.borrow_mut().load.request = request;
+        rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
         }
@@ -946,7 +946,7 @@ impl Session {
     /// (corpus:"LT Y70 Probes"/RecordRefIsDirty_Shapes, RecordRefIsDirty_Shapes: after GetTable of a read row No, changed,
     /// Init'd or with only the key set Yes, a key with no stored row Yes, a blank buffer with no stored row No). Stored fields only (a FlowField is not part of the row). On a
     /// partial load a field that was written without being loaded is dirty whatever it holds, and one that was never
-    /// loaded is not compared (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
+    /// loaded is not compared (corpus:"LT RecRef IsDirty Edges":IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
     /// is refused: nothing pins it.
     fn rr_is_dirty(&mut self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
         let fields = rec.borrow().fields.clone();
@@ -1044,7 +1044,7 @@ impl Session {
     }
 
     /// The position of the field the name argument of RecordRef.Field/FieldExist names: matched case-insensitively,
-    /// not trimmed, against the field names only (P107RecRefNames.al:25-44, 72-81). Not pinned, so refused: a name that
+    /// not trimmed, against the field names only (corpus:"LT P107 RecRef Names"/P107_FieldByName, corpus:"LT P107 RecRef Names"/P107_FieldExistByName). Not pinned, so refused: a name that
     /// reaches a removed or disabled field or a system field, and a missing name that could be a system field's.
     fn field_by_name(&self, t: &TableDef, args: &[Value], method: &str) -> Result<Option<usize>, Signal> {
         let Some(name) = args.first().and_then(al_builtins::native::text_of) else {
@@ -1171,7 +1171,7 @@ impl Session {
             // RecordRef.Copy(FromRecordRef [, ShareTable]): the opened target takes the source's buffer, filters, key,
             // direction and current row as Record.Copy does; a target that was never opened raises "The record is
             // not open." (RecordNotOpened); ShareTable is accepted only for two temporary records, which then share
-            // the table (types/PWMisc.al:RecordRef_Copy_*, corpus:"W4 RecRef Sort Tests"/RecordRef_Ascending, BC 27.5 and
+            // the table (corpus:"PX2 Misc Probe":RecordRef_Copy_*, corpus:"W4 RecRef Sort Tests"/RecordRef_Ascending, BC 27.5 and
             // 29.0). A Record as the source: `recordref_copy::copy_source_record`.
             "Copy" => {
                 let dst = match &*lib.borrow() {
@@ -1263,7 +1263,7 @@ impl Session {
             // field with the same and with another value, after Modify, after Find, after Init, after Validate).
             "IsDirty" => self.rr_is_dirty(&rec, &t),
             "FilterGroup" => {
-                // The getter and the setter for any group are pinned (record/filters/W4Filters.al:RecordRef_FilterGroup_*,
+                // The getter and the setter for any group are pinned (corpus:"W4 Filter Tests":RecordRef_FilterGroup_*,
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
@@ -1433,7 +1433,7 @@ impl Session {
                 let i = int_arg(args, 0)?;
                 // Past the count the index reaches the system fields in number order: $systemId,
                 // SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
-                // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...);
+                // corpus:"Probe RecordRef Contracts":RecordRef_FieldCount_ExcludesSystemFields_...);
                 // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
                 // corpus:"LT PnD Removed Field Ref"/FieldByIndex FieldByIndex `index0`).
@@ -1530,13 +1530,25 @@ impl Session {
         }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);
-        // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_detach`).
+        // A key moved this way is no cell of corpus:"LT TBS Key Change", corpus:"LT TBS Sequence", corpus:"LT TBS Variants", corpus:"LT TBS Excel Read" (`temp_blob_share::measured_detach`).
         if let Some(Value::Record(dst)) = args.first()
             && let Some(id) = &dst.borrow().temp_id
         {
             id.forget_empty_blob_inserter();
         }
         done
+    }
+
+    /// RecordRef.SetTable(Rec) of database records hands the RecordRef's SetLoadFields list to the record, no list included
+    /// (assumption `load-fields-set-table-list`: corpus PR 1951 SetTable_NoFullGet_* :548-710); an empty list it hands on is
+    /// one a Get after a full Get of the row serves (SetTable_AfterFullGet_*_RecRefClear :430-447, :489-506). A temporary
+    /// record and SetTable(Rec, true) keep the record's own list (not measured). Where the list changes it is marked
+    /// handed on; every later read of it takes the mark (`al_builtins::load_list::LoadList::request`).
+    fn set_table_load_list(s: &al_builtins::value::RecordState, d: &mut al_builtins::value::RecordState, share: bool) {
+        if share || s.temporary || d.temporary {
+            return;
+        }
+        d.load.list.hand_on(&s.load.list);
     }
 
     fn rr_set_table_into(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
@@ -1595,7 +1607,7 @@ impl Session {
         // current record and the filters pass (corpus:"LT SetTblTmp Rows":
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
-        // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
+        // corpus:"LT SF Flow"/SF_RecordRef); ReadIsolation passes, below.
         if !Rc::ptr_eq(rec, dst) {
             let s = rec.borrow();
             // SetTable does not move the target either (:123-127); GetTable takes the company.
@@ -1617,6 +1629,7 @@ impl Session {
             d.position = s.position.clone();
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
+            Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
             // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `settable_read_row` No, `settable_changed_row` Yes).
             d.is_dirty_base = match &s.dirty_base {
@@ -1684,6 +1697,56 @@ impl Session {
         r
     }
 
+    /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
+    fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
+        let field = &t.fields[pos];
+        let v = rec.borrow().fields[pos].clone();
+        // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
+        if let Value::Unknown(why) = &v {
+            return unsupported(why.to_string());
+        }
+        self.relation_field_no_fieldref_value(rec, pos)?;
+        // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
+        if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
+            return unsupported(al_builtins::platform::coverage_test_id_refusal(
+                "FieldRef.Value of the Test ID",
+            ));
+        }
+        let order = {
+            let r = rec.borrow();
+            self.failed_insert_id_read(&r, pos);
+            self.install_row_order(r.table, r.temporary, pos, &r.fields)
+                .or_else(|| self.restamped_read(&r, pos))
+        };
+        if let Some(why) = order {
+            return unsupported(why);
+        }
+        // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
+        // nothing (corpus:"Test InOutStream"/InOutStream_WriteText_BlobHasValue, corpus:"Test Blob"/Blob_Get_WithoutCalcFields_InStreamReadsEmpty
+        // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
+        // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
+        // (corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields, corpus:"LT RfT Values"/QP_Blob_OpenFind_ValueWithoutCalcFields:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
+        // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
+        if let Value::Blob(b) = &v {
+            let unloaded = {
+                let buf = b.borrow();
+                !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
+            };
+            if unloaded {
+                return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
+            }
+        }
+        // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
+        if rec.borrow().load.partial {
+            rec.borrow_mut().load.touch(pos);
+        }
+        if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
+            let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+            return Ok(Value::Option(*o, captions));
+        }
+        Ok(v)
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1713,53 +1776,7 @@ impl Session {
             "Value" => match args.first() {
                 // An Option field reads with its OptionCaption, which Format shows (corpus:"LT RfT Write"/Init_ClearsFields
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
-                None => {
-                    let v = rec.borrow().fields[pos].clone();
-                    // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
-                    if let Value::Unknown(why) = &v {
-                        return unsupported(why.to_string());
-                    }
-                    self.relation_field_no_fieldref_value(&rec, pos)?;
-                    // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
-                    if !rec.borrow().temporary && self.is_coverage_test_id(&t, field.id) {
-                        return unsupported(al_builtins::platform::coverage_test_id_refusal(
-                            "FieldRef.Value of the Test ID",
-                        ));
-                    }
-                    let order = {
-                        let r = rec.borrow();
-                        self.install_row_order(r.table, r.temporary, pos, &r.fields)
-                            .or_else(|| self.restamped_read(&r, pos))
-                    };
-                    if let Some(why) = order {
-                        return unsupported(why);
-                    }
-                    // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
-                    // nothing (corpus:"Test InOutStream" InOutStream_WriteText_BlobHasValue, corpus:"Test Blob"
-                    // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
-                    // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
-                    // (corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
-                    // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
-                    if let Value::Blob(b) = &v {
-                        let unloaded = {
-                            let buf = b.borrow();
-                            !buf.loaded && !buf.bytes.is_empty() && !buf.temp_row
-                        };
-                        if unloaded {
-                            return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
-                        }
-                    }
-                    // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare).
-                    if rec.borrow().load.partial {
-                        rec.borrow_mut().load.touch(pos);
-                    }
-                    if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(&t, pos)) {
-                        let captions: std::sync::Arc<[String]> =
-                            members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-                        return Ok(Value::Option(*o, captions));
-                    }
-                    Ok(v)
-                }
+                None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
                     // (Code in upper case): corpus:"LT Enum To Text FieldRef"/FieldRefValue_EnumToTextField_PerMember,
@@ -2043,8 +2060,8 @@ impl Session {
             }
             // No filter on these fields can be set (SetFilter and SetRange on the FieldRef are refused below, a view that names one
             // is refused in `view_where_field`), so GetFilter is the empty text, as BC gives it with no filter (al-runner issue
-            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 UN Filter Tests":
-            // 85-108).
+            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b,
+            // corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_FieldRefGetFilter_NoFilter).
             "GetFilter" if args.is_empty() => Ok(Value::Text("".into())),
             "Value" if args.is_empty() => match value {
                 Some(v) => Ok(Value::Text(v.into())),
@@ -2395,7 +2412,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
         *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
         return Ok(Value::Null);
     }
-    let mut copy = gettable_record_copy(src)?;
+    let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
     copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
     match copy.unpinned_buffer {
@@ -2414,11 +2431,11 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
 /// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
-pub(crate) fn gettable_record_copy(src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
+pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
     if let Some(why) = crate::records::copy_refused_mark(src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
-    crate::Session::by_value_view_into_ref(src);
+    s.by_value_view_into_ref(src);
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
@@ -2434,8 +2451,8 @@ fn own_unloaded_blobs(copy: &mut al_builtins::value::RecordState) {
 }
 
 /// The field numbers a RecordRef that is not open (never opened, closed, cleared) answers without an error: SystemIdNo is
-/// 2000000000 (recordref-fieldref/recordref/W4RecordRefGetUnopened.al:178-194, Y30_SystemIdNo_NotOpen), the audit fields 2000000001-2000000004,
-/// as when it is open (corpus master ac3499d6, recordref-fieldref/recordref/W4RecordRefGetUnopened.al:317, Y40_SystemAuditFieldNos_NotOpen;
+/// 2000000000 (corpus:"W4 RecRef Get Tests"/Y30_SystemIdNo_NotOpen, Y30_SystemIdNo_NotOpen), the audit fields 2000000001-2000000004,
+/// as when it is open (corpus master ac3499d6, corpus:"W4 RecRef Get Tests"/Y40_SystemAuditFieldNos_NotOpen, Y40_SystemAuditFieldNos_NotOpen;
 /// BC 27.5/28.5/29.0).
 fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
     if !not_open(&lib.borrow()) {

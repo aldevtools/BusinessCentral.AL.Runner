@@ -309,7 +309,7 @@ fn plain_state(s: &RecordState) -> bool {
 /// Whether `s` holds a SetLoadFields and a buffer (`load.buffer` is set by a read and kept by `Clear`), whichever came
 /// first.
 fn load_after_read(s: &RecordState) -> bool {
-    s.load.request.is_some() && s.load.buffer.is_some()
+    s.load.list.request().is_some() && s.load.buffer.is_some()
 }
 
 /// Whether the buffer of `s` holds the row a read fetched, as the read left it: not kept by `Clear` (`Buffer::cleared`), no
@@ -350,7 +350,7 @@ fn group0_declared_view(s: &RecordState) -> bool {
 /// (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter, `SetRange(Status, Posted)` on a fresh record) and of
 /// `ByValue_TemporaryToPlainParameter` (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter).
 fn group0_view(s: &RecordState) -> bool {
-    group0_declared_view(s) && s.key == 0 && s.load.request.is_none() && measured_state(s)
+    group0_declared_view(s) && s.key == 0 && s.load.list.request().is_none() && measured_state(s)
 }
 
 /// Whether `s` has the view of a fresh record ([`primary_view`]) and no SetLoadFields: a by-value copy of it has no filter,
@@ -415,7 +415,7 @@ fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<us
         && s.field_descending == 0
         && s.marks.is_empty()
         && !s.marked_only
-        && s.load.request.is_none()
+        && s.load.list.request().is_none()
         && plain_state(s)
         && !s.temporary
 }
@@ -748,10 +748,10 @@ impl Session {
 
     /// Per parameter of subscriber `s` (`map`: the publisher's parameter each one takes) of the raise of `publisher`
     /// ([`Session::event_publisher`]), one of `subscribers` the raise reaches, what the corpus pins of it
-    /// (record/filters/ByValueRecordView.al:286-308, `ByValue_EventSubscriberParameter` :964-978). [`EventArg::Measured`],
+    /// (record/filters/ByValueRecordView.al:286-308, corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter). [`EventArg::Measured`],
     /// every fact by equality: the publisher's own facts are the cell's ([`EventPublisher`]); its parameter is a Record of a
     /// table that is not TableType = Temporary, passed by value (:294); `s` is the event's only subscriber, of a codeunit that
-    /// states no property (:299-300), a `local` procedure with exactly one parameter, a Record of the same table, by value
+    /// states no property (corpus:"BVV Subscriber"), a `local` procedure with exactly one parameter, a Record of the same table, by value
     /// (:302), under `[EventSubscriber(.., '', false, false)]`: no element, SkipOnMissingLicense and SkipOnMissingPermission
     /// false (:301).
     /// [`EventArg::PublisherByValue`]: the publisher's parameter is a by-value Record, another fact differs.
@@ -905,7 +905,7 @@ impl Session {
     ///   Application's codeunit 5530 "Calc. Item Availability" calls table 5530 "Inventory Event Buffer".TransferInventoryQty
     ///   this way (al-runner issue 8385). A call from the code of the callee's or the parameter's table, and a table
     ///   extension's procedure (an object of its own kind), are not measured.
-    /// - `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al codeunit 78731, merged, not pinned yet): a report's
+    /// - `by-value-report-procedure` (corpus PR 1450, corpus:"BVV By Value View Tests" codeunit 78731, merged, not pinned yet): a report's
     ///   procedure called from the report itself, from a codeunit or from a page. A data item trigger hands its data item to a
     ///   local procedure in `ByValue_ReportProcedure_DataItemAfterReset` (:1327) and `_ChildDataItemLink` (:1357),
     ///   OnPreReport hands a local record in `_FromOnPreReport` (:1556), the request page's OnOpenPage in `_FromRequestPage`
@@ -1212,7 +1212,7 @@ impl Session {
             && s.field_descending == 0
             && s.marks.is_empty()
             && !s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && plain_state(s)
     }
 
@@ -1245,7 +1245,7 @@ impl Session {
             && matches!(s.filter_group, 0 | 2)
             && s.field_descending == 0
             && s.marks.is_empty() != s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && plain_state(s)
     }
 
@@ -1297,7 +1297,7 @@ impl Session {
         let measured = self.measured_callee(call, param, source, index);
         let callee_kind = self.engine.program.objects[call.callee].kind;
         // A data item that still holds its DataItemTableView, handed from its OnAfterGetRecord to a codeunit's procedure or to
-        // its report's own procedure: BC hands none of those filters (corpus PR 1450, record/filters/ByValueRecordView.al
+        // its report's own procedure: BC hands none of those filters (corpus PR 1450, corpus:"BVV By Value View Tests"
         // :1675 `ByValue_ReportProcedure_DataItemView` and :1690 `_DataItemViewToCodeunit`: `callee f={} n=3 key=Id asc=Yes
         // grp=0`), also read descending on the primary or a secondary key and to a codeunit whose table procedure reads
         // ReadIsolation (corpus PR 1544, open, record/filters/ByValueDataItemView.al:220, :234 and :248, al-runner issue
@@ -1318,7 +1318,7 @@ impl Session {
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
-        let load_pending = s.load.request.is_some() && s.load.buffer.is_none();
+        let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
         // A report procedure from a caller no cell measured: its copy keeps main's view only where that is a fresh record's.
         let unmeasured_report = callee_kind == ObjKind::Report && measured.is_none();
         // The cells call from a codeunit, and `Buffer.Proc(Head)` also from a third table's OnInsert trigger
@@ -1387,13 +1387,13 @@ impl Session {
                 c.key = 0;
                 c.adhoc = None;
                 c.unpinned_buffer = None;
-                c.load.request = None;
+                c.load.list.replace(None);
                 c.view_assumption = Some(Assumption::ByValueReportProcedure);
             }
             None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
                 primary_view(&mut c);
                 if load_dropped {
-                    c.load.request = None;
+                    c.load.list.replace(None);
                 }
                 c.view_assumption = measured
                     .and_then(Evidence::assumption)
@@ -1405,7 +1405,7 @@ impl Session {
             None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
-            // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
+            // A FlowField key with a filter, another order or marks: no cell has it (each cell of corpus:"LT PW FlowField Key Rule", corpus:"LT W9 FlowField Key Kinds", corpus:"LT OR Exist FlowField Range" and of
             // corpus PR 1450 hands a plain view), and main kept the caller's view where BC hands a fresh one.
             Some(FLOWFIELD_KEY) => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             Some(_) => {}
@@ -1452,7 +1452,7 @@ impl Session {
             && s.adhoc.is_none()
             && s.field_descending == 0
             && !s.marked_only
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && s.read_isolation == 0
     }
 
@@ -1576,7 +1576,7 @@ impl Session {
             && st.field_descending == 0
             && st.marks.is_empty()
             && !st.marked_only
-            && st.load.request.is_none()
+            && st.load.list.request().is_none()
             && plain_state(st)
             && st.company.is_none()
             && st.run_page_link.is_none()
@@ -1600,7 +1600,7 @@ impl Session {
     /// of `rec`'s view marks or refuses; `rec` holds no other mark here (`record_op_inner` sent it to `unpinned_buffer_op`).
     /// Another method with a record as its first argument is handed it (`by_value_view_handed`), except TransferFields, which
     /// reads its fields only. Else a read of `rec`'s own view marks the assumption (`by_value_view_read`).
-    pub(crate) fn by_value_view_marks(method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+    pub(crate) fn by_value_view_marks(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         match (method, args.first()) {
             (RecordOp::TransferFields, _) => {}
             (RecordOp::Copy | RecordOp::CopyFilters, Some(Value::Record(src))) if !Rc::ptr_eq(src, rec) => {
@@ -1629,7 +1629,7 @@ impl Session {
                 return Ok(());
             }
             (_, Some(Value::Record(src))) if !Rc::ptr_eq(src, rec) => {
-                Self::by_value_view_handed(src, || format!("Record.{}() from a record", method.name()))?;
+                self.by_value_view_handed(src, || format!("Record.{}() from a record", method.name()))?;
             }
             _ => {}
         }
@@ -1646,8 +1646,8 @@ impl Session {
     /// `page_record_refusal`: Page.Run, RunModal, SetRecord or SetTableView), the view of a report (`reports.rs`
     /// `report_set_view` and `custom_layout_filter_views`, `reports/execute_args.rs`) and of an XmlPort (`xmlports/mod.rs`
     /// `xp_set_view`), FilterPageBuilder.AddRecord and AddRecordRef (`filterpage.rs`) and GetUrl (`geturl.rs`).
-    pub(crate) fn by_value_view_handed(rec: &Rec, to: impl FnOnce() -> String) -> Result<(), Signal> {
-        Self::by_value_view_into_ref(rec);
+    pub(crate) fn by_value_view_handed(&self, rec: &Rec, to: impl FnOnce() -> String) -> Result<(), Signal> {
+        self.by_value_view_into_ref(rec);
         match rec.borrow().unpinned_buffer {
             Some(why) if by_value_mark(why) => unsupported(format!("{}: {why}", to())),
             _ => Ok(()),
@@ -1658,8 +1658,10 @@ impl Session {
     /// takes the record's buffer (from a Record: corpus:"LT AS GetTable IsDirty"/ReadThenChanged; from a Variant:
     /// corpus:"Test RecRef Variant GetTable"/GetTableFromVariant_CopiesUnsavedBufferValue), and a copy marked [`BY_VALUE_VIEW`] or [`BY_VALUE_EVENT_READS`] hands
     /// it its mark: the RecordRef answers what reads no view ([`Session::by_value_ref_runs`]) and refuses the rest, as the
-    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view).
-    pub(crate) fn by_value_view_into_ref(rec: &Rec) {
+    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view). An xRec
+    /// of a running call takes Rec's view first (`write_call_xrec.rs` `Session::pull_xrec_view`).
+    pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
+        self.pull_xrec_view(rec);
         if let Some(a) = rec.borrow().view_assumption {
             assumptions::assume(a);
         }

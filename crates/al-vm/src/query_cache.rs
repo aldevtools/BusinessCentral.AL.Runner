@@ -313,7 +313,7 @@ fn temporary(rec: &Rec) -> bool {
 /// (:2692), 8 and 10 (:3377), 100 and 255 (:3384), each of 2-255 (:3370), and the cross-column OR group (:2698); filter group 1,
 /// the global one, only on a worker's record that set it itself while the test session held none (:3391, `own_group1`: the
 /// test session's read in it and a record that reads another record's group 1 are not measured). BC drops a filter set in a
-/// group past 255 (record/crud/RcAFilterInfo.al FilterGroup_Numbers_Past_The_Range_BQ), which the runner does not model.
+/// group past 255 (corpus:"LT RcA FilterInfo"/FilterGroup_Numbers_Past_The_Range_BQ), which the runner does not model.
 fn cached_filter_group(group: i32, own_group1: bool) -> bool {
     group == al_builtins::filter::OR_GROUP || matches!(group, 0 | 2..=255) || group == 1 && own_group1
 }
@@ -794,7 +794,7 @@ impl Session {
                 && r.read_isolation == 0
                 && r.security_filtering == r.declared_security_filtering
                 && r.auto_calc.is_empty()
-                && (!all_fields || r.load.request.is_none())
+                && (!all_fields || r.load.list.request().is_none())
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
         // test session's transaction (corpus:"Test Page BgTask Tx Tests").
@@ -969,7 +969,7 @@ impl Session {
         };
         if !self.cached_form(rec, t, true)? {
             // A worker's Count or IsEmpty after SetLoadFields reads the table (:2722), a cell of the entry's open probe.
-            if self.in_worker() && rec.borrow().load.request.is_some() && self.cached_form(rec, t, false)? {
+            if self.in_worker() && rec.borrow().load.list.request().is_some() && self.cached_form(rec, t, false)? {
                 assume(Assumption::BackgroundTaskQueryCache);
             }
             return Ok(fresh);

@@ -31,7 +31,7 @@ impl Session {
         }
         // On a card the built-in Edit and View switch the open page's mode in place; both stay
         // visible, and only the one the current mode does not already have is enabled (corpus
-        // testpage/TestPageModeSwitchAction_Tests.al:Claim 1 and 2). A list opens its card
+        // corpus:"TPMS Tests":Claim 1 and 2). A list opens its card
         // instead, like a RunObject action with RunPageOnRec, answered by a page handler (corpus
         // corpus:"TPVE Tests"/ListViewActionOpensTheCardOnTheListsCurrentRowReadOnly,
         // ListEditActionOpensTheCardOnTheListsCurrentRowEditable).

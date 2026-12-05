@@ -8,7 +8,7 @@
 //! tests/al-language-xapp-a/G1sXaInstall.al and corpus:"LT G1S XB Install", BC 27 to 29): a filter that a
 //! Record variable set with SetFilter or SetRange in filter group 1, in the per-company part of an app's install session
 //! in the session company, in the body of one of two routines ([`Group1InstallShape`]; the innermost AL frame is that
-//! routine): the install codeunit's OnInstallAppPerCompany trigger (G1sXaInstall.al:131-155, the filters at :142-144
+//! routine): the install codeunit's OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany, the filters at :142-144
 //! and :151-153), or a "System Initialization".OnAfterLogin subscriber that the session's Company Triggers raise
 //! (:116-124); and the install trigger, or the Company Triggers that raised the subscriber, ran to its end (the probe's
 //! routines all do). It is not there in the next app's install session (corpus:"LT G1S Install Session Tests"/G1S_B_OtherAppInstallSession, B after A;
@@ -611,8 +611,8 @@ enum Group1Set {
     /// A database record with no entry for its table, or that holds the entry's filters: main's path, corpus:"LT P145 Page Run View".
     Setter,
     /// A record that holds no group 1 filter takes back the entry's one filter: SetRange(Field) on the field the entry
-    /// filters (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh
-    /// variable reads every row, :762 and :797, and an empty group 1, :763).
+    /// filters (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at corpus:"REC FG1 Other Variable"/Group1_SetterOutOfScope_ReadsAndWrites, `ClearGroup1In4` at corpus:"REC FG1 Other Variable"/Group1_NextTest_Part2_Read; then a fresh
+    /// variable reads every row, corpus:"REC FG1 Other Variable"/Group1_SetterOutOfScope_ReadsAndWrites and corpus:"REC FG1 Other Variable"/Group1_NextTest_Part2_Read, and an empty group 1, corpus:"REC FG1 Other Variable"/Group1_SetterOutOfScope_ReadsAndWrites).
     ClearByAnother,
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
@@ -622,8 +622,8 @@ enum Group1Set {
 
 impl Session {
     /// SetFilter or SetRange in filter group 1 (the global group): BC keeps the filter on every record of the table for the
-    /// rest of the session, through Reset and Clear (types/text-code-char/P145PageRunView.al:232-235, SfSeed :236-268,
-    /// seed_before = 4 at :283), the temporary records of the table and its RecordRefs included
+    /// rest of the session, through Reset and Clear (corpus:"LT P145 Page Run View"/SfSeed,
+    /// seed_before = 4 at corpus:"LT P145 Page Run View"/SF_B_NoRecordArgument), the temporary records of the table and its RecordRefs included
     /// (corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables, corpus:"REC FG1 Other Variable"/Group1_ThroughRecordRef_OtherVariables). The session notes what group 1 holds now.
     #[cold]
     #[inline(never)]

@@ -9,7 +9,7 @@
 //!   refresh on the majors that do (`journal_turn`, `journal_part_after_action_refresh`; corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose; the stored part
 //!   corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose does not). After the turn the test may only read the part's Visible, call Next once and close ([`TURN_END`]);
 //! - Next of the host that hides a part shown with one row, and Previous that shows a hidden temporary part with one row
-//!   (`journal_part_after_host_move`; `next` of :540 to :677, :716; `previous` of :677).
+//!   (`journal_part_after_host_move`; `next` of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose to corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose, corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose; `previous` of corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose).
 //!
 //! Every fact of the pages, their code, the opener, the BC major, the test's calls, the views of the host's and the part's Rec
 //! and the part's state before and after each step is required by equality (`journal_host_miss`, `journal_part_miss`,

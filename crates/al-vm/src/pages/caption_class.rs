@@ -199,7 +199,7 @@ impl Session {
         if text.contains(',') && (area.trim().parse::<u32>().is_ok() || area.is_empty()) {
             // A numeric area other than 3 (dimension, VAT, county, currency captions of Base Application) goes to the platform's
             // translation as FieldCaption does: Base Application's subscribers resolve it (record/captions/
-            // QdCaptionClassAreas.al:422-481 Page_ControlCaptions `lit20`, `lit53`, `pageExpr`), a text no subscriber resolves stays
+            // corpus:"LT QD CaptionClass Areas"/Page_ControlCaptions `lit20`, `lit53`, `pageExpr`), a text no subscriber resolves stays
             // as written, and a text the session translated before raises no event (corpus:"LT P84 Cap Tests":
             // Page_NoSubscriber c01..c13, Page_Log_*, Page_Resolve_A/B after the table reads of the same texts).
             return self.caption_class_translate_deferring(text);
@@ -214,7 +214,7 @@ impl Session {
     /// session language, and comes back unchanged when no subscriber resolves it (corpus the file header of corpus:"PS Caption Probe",
     /// CaptionClassTranslate_Expressions).
     /// The session keeps what it translated: the same text a second time comes back as before and raises no event, claimed or
-    /// not, until `SelectLatestVersion` (types/PSCaptionClass.al:94-115). Whether the kept caption holds after GlobalLanguage
+    /// not, until `SelectLatestVersion` (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion). Whether the kept caption holds after GlobalLanguage
     /// changed is not pinned: refused.
     pub(crate) fn caption_class_translate(&mut self, text: &str) -> Result<String, Signal> {
         match self.caption_class_translate_deferring(text)? {
@@ -445,7 +445,7 @@ impl Session {
     /// The caption of field `field` whose CaptionClass expression gave `class`, a text with no comma or with an area that is
     /// not a number: the text as it is, on a table read and on a Card or List control, also over a Caption property (corpus
     /// record/captions/CaptionExpressionPlainText.al:238-262 FieldCaption and FieldRef.Caption `asint=All|plainformat=Item|
-    /// plainlabel=Plain label text|...|nonnumeric=Zed,some text|withcaption=Item`, :280 inside the Error of OnInsert `Already
+    /// plainlabel=Plain label text|...|nonnumeric=Zed,some text|withcaption=Item`, corpus:"HC CaptionClass Plain Tests"/FieldCaption_PlainExpression_InOnInsertError inside the Error of OnInsert `Already
     /// there. Resource = .`, :296-344 the Card and List controls; BC 27.5, 28.5 and 29.0; al-runner issue 7382).
     /// The text goes to the translation as a literal of the same shape does: a text with no comma raises no event
     /// (the file header of corpus:"PS Caption Probe"), or OnAfterCaptionClassResolve once per session while a subscriber listens

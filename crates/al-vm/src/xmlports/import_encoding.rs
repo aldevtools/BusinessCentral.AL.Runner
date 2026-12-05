@@ -11,11 +11,11 @@ const SET_WINDOWS: i64 = 3;
 
 /// The encoding a VariableText import decodes with, for the pinned pairs of declared and set encodings; `None` for a port that
 /// declares no encoding (the source is read as before: UTF-8, UTF-16 by its byte order mark). Pinned pairs:
-/// - declared WINDOWS, nothing set or Windows set in OnPreXmlPort: Windows-1252 (XpVarTextWindowsImport.al:349
-///   VTW_Columns_WindowsFile_SetWindows_Semicolon_Import, :361 VTW_Columns_WindowsFile_Declared_Semicolon_Import, :433
-///   VTW_Fields_Windows_WindowsFile_Import; UTF-8 bytes read one character per byte, :373, :445);
-/// - declared WINDOWS, UTF8 set in OnPreXmlPort (:337, :385, :421) or on the variable before Import (:457): UTF-8;
-/// - declared UTF8, nothing set: UTF-8, U+FFFD for each byte that is not UTF-8 (:469, :481).
+/// - declared WINDOWS, nothing set or Windows set in OnPreXmlPort: Windows-1252 (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetWindows_Semicolon_Import
+///   VTW_Columns_WindowsFile_SetWindows_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_Declared_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Windows_WindowsFile_Import
+///   VTW_Fields_Windows_WindowsFile_Import; UTF-8 bytes read one character per byte, corpus:"XP VTW Tests"/VTW_Columns_Utf8File_Declared_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Windows_Utf8File_Import);
+/// - declared WINDOWS, UTF8 set in OnPreXmlPort (:337, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_NoFinalLineEnd_Import) or on the variable before Import (corpus:"XP VTW Tests"/VTW_Fields_Windows_SetUtf8_Utf8File_Import): UTF-8;
+/// - declared UTF8, nothing set: UTF-8, U+FFFD for each byte that is not UTF-8 (corpus:"XP VTW Tests"/VTW_Fields_Utf8_Utf8File_Import, corpus:"XP VTW Tests"/VTW_Fields_Utf8_WindowsFile_Import).
 ///
 /// Declared WINDOWS with MSDos or UTF16 set is refused; every other port reads as before (`None`).
 pub(super) fn text_import_encoding(inst: &Inst, xp: &ir::XmlPort) -> Result<Option<Encoding>, Signal> {
@@ -68,7 +68,7 @@ pub(super) fn defers_decoding(xp: &ir::XmlPort) -> bool {
 const DECODED_WITH: u8 = 19;
 
 /// Keeps the source `bytes` of a `defers_decoding` import until `take_raw`. It runs after OnInitXmlPort, before OnPreXmlPort: an
-/// encoding set on the variable before Import (XpVarTextWindowsImport.al:457) or in OnPreXmlPort (:337, :349, :385) is pinned, one
+/// encoding set on the variable before Import (corpus:"XP VTW Tests"/VTW_Fields_Windows_SetUtf8_Utf8File_Import) or in OnPreXmlPort (:337, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetWindows_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import) is pinned, one
 /// set in OnInitXmlPort is not and refused.
 pub(super) fn stash_raw(inst: &Inst, bytes: &[u8]) -> Result<(), Signal> {
     if assigned::set_in_run(inst).is_some() {

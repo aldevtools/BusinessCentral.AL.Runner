@@ -1069,6 +1069,8 @@ pub struct Session {
     /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
     /// `CallXRec`, which drops its entry when the call ends).
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The running calls of `records/write_call_xrec.rs`, newest last.
+    pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
     /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
     /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
@@ -1267,7 +1269,7 @@ pub struct Session {
     pub(crate) dotnet: dotnet::DotNetState,
     /// The session's application areas as `ApplicationArea()` reads them: `#Basic,#Suite`, or the
     /// empty text, which enables every area. The test runner empties it before each test method
-    /// (corpus session-system/TestSessionApplicationAreaTestBoundary.al:67552).
+    /// (corpus:"Test AppArea Test Runner Reset").
     pub application_areas: String,
     /// The clock and the identity (ADR-006).
     pub(crate) host: al_host::Host,
@@ -1326,8 +1328,10 @@ pub struct Session {
     /// The language `GlobalLanguage(Id)` set (`session_language.rs`).
     pub(crate) global_language: session_language::SessionLanguage,
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
-    /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
+    /// `SelectLatestVersion` (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
+    /// The rows a full `Get` read in the running test (`partial::FullGetRows`).
+    pub(crate) full_get_rows: partial::FullGetRows,
     /// The (class text, GlobalLanguage) pairs the `CaptionClassTranslate` statement raised the UI Helper event for.
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
     /// The row `load` is about to read came from `Get` (partial.rs: a `Get` of the row the buffer holds keeps what is loaded).
@@ -1338,8 +1342,7 @@ pub struct Session {
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: bool,
-    /// The find about to start runs through a RecordRef: its flagged error text has rules of its own
-    /// (`records/empty_find_origin.rs`).
+    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
@@ -1471,6 +1474,7 @@ impl Session {
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
+            full_get_rows: Default::default(),
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
@@ -1551,6 +1555,7 @@ impl Session {
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
+            write_calls: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
@@ -1689,8 +1694,10 @@ impl Session {
     /// method's start (`start_test_transaction`: UpdateNoLocks for the first one of a codeunit, the type the one before
     /// left for a later one). What an earlier test wrote to a demo table does not count for this one: the corpus
     /// tests that write setup rows put the demo values back afterwards (corpus:"LT QK Setup Rows"), which leaves the
-    /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
+    /// runtime with the install-code row (corpus:"LT QD CaptionClass Areas"/QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
+        self.full_get_rows.clear();
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -1731,7 +1738,7 @@ impl Session {
 
     /// The open transaction has ended, at a Commit or a rollback: what it held goes (`OpenTx`), and so does the
     /// `Consistent(false)` mark. The transaction a write call started has ended too (corpus:"PA RecordRef Contracts":
-    /// WriteTransaction_State starts it with a write that changes nothing; codeunits/TestWriteTxTestBoundary.al:Test10 to
+    /// WriteTransaction_State starts it with a write that changes nothing; corpus:"Test Write Tx Test Boundary":Test10 to
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
         self.tx.open = Default::default();
@@ -1746,7 +1753,7 @@ impl Session {
     /// part of the data and stay (corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter), except
     /// those a Truncate of this transaction changed.
     /// A rollback inside the run (asserterror, a guarded `Codeunit.Run`): refused while a Feature Key change of this
-    /// transaction is pending, since whether BC undoes it is not settled (metadata/platform-tables/AwTests.al:557-576
+    /// transaction is pending, since whether BC undoes it is not settled (corpus:"LT AW Feature Key Tests"/FeatureKey_D_ModifyThenRollback
     /// says it does not, on the Linux CI only).
     pub(crate) fn rollback_in_run(&mut self) -> Result<(), Signal> {
         if self.store.virtual_write_pending() {
@@ -1775,8 +1782,8 @@ impl Session {
         self.demo_written.rollback();
         // What SaveValues pages stored is kept in the database: a rollback takes back what was stored since the last commit. An
         // asserterror under TestIsolation = Codeunit (one transaction for the codeunit) takes back what an earlier test stored
-        // (pages/PnF02SaveValuesExt.al:207-234, SaveValues_Ext_CancelThenReopen after SaveValues_Ext_OkThenReopen),
-        // while without one the next test reads it (session-system/session/SaveValuesAcrossCodeunits.al
+        // (corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen, SaveValues_Ext_CancelThenReopen after SaveValues_Ext_OkThenReopen),
+        // while without one the next test reads it (corpus:"LT SVX A"/Dialog_NextTestOfSameCodeunit_Reads
         // Dialog_NextTestOfSameCodeunit_Reads, corpus:"W3 RpState Probe"
         // SaveValues_2_RunLaterTest_ReadsWhatTheFirstTestConfirmed).
         self.pages.saved_values = self.pages.saved_values_committed.clone();
@@ -2496,7 +2503,7 @@ impl Session {
                 // A record of the stored table handed by value to a parameter declared `temporary` gives the callee a temporary
                 // record with the record's values over an empty table of its own (corpus:"LT CL Event Leads"/TableEvent_TemporaryRecord_SubscriberRecWithoutVar
                 // `ins.temporary temp=Yes count=0 id=103`, an OnAfterInsertEvent subscriber; record/temporary/
-                // QdStoredToTempParam.al:90-119 for a plain procedure: `callee.count = 0`, `callee.current = 2=two`), without the
+                // corpus:"LT QD Stored To Temp Param"/StoredRecord_ToTemporaryParameter for a plain procedure: `callee.count = 0`, `callee.current = 2=two`), without the
                 // caller's filters (`callee.filters` empty; the caller keeps `Id: 2..3`). It has the primary key, ascending, no marks
                 // and MarkedOnly No, whatever the caller's key, sort order and marks (QdStoredToTempParam.al:149-240
                 // QF_StoredRecord_KeyAndOrder_ToTemporaryParameter `callee.view = VERSION(1) SORTING(Field1)`, `callee.order = 1,2,3,`;
@@ -2887,21 +2894,6 @@ struct Frame {
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
     /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
     declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,
-}
-
-fn int(v: &Value) -> Result<i64, Signal> {
-    match v {
-        Value::Integer(i) => Ok(i64::from(*i)),
-        Value::BigInteger(i) => Ok(*i),
-        Value::Byte(b) => Ok(i64::from(*b)),
-        Value::Char(c) => Ok(i64::from(*c)),
-        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
-        Value::Option(n, _) => Ok(i64::from(*n)),
-        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
-        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
-            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
-        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
-    }
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.

@@ -15,8 +15,8 @@ pub(in crate::pages) enum RepeaterLine {
 
 impl Session {
     /// The value of the repeater's `Editable`, evaluated now, decides whether the new-row line shows (corpus branch
-    /// al-runtime-rs-staging-y65 eefaf01b, pages/readonly-repeater/Y65ReadOnlyRepeater.al, al-runner issue 6674):
-    /// - `Editable = false` (:255 List, :422 Worksheet, :443 ListPart in a Card) and a page variable that is false (:297): no
+    /// al-runtime-rs-staging-y65 eefaf01b, corpus:"LT Y65 RO Tests", al-runner issue 6674):
+    /// - `Editable = false` (corpus:"LT Y65 RO Tests"/Y65_RO_List List, :422 Worksheet, corpus:"LT Y65 RO Tests"/Y65_RO_Worksheet ListPart in a Card) and a page variable that is false (corpus:"LT Y65 RO Tests"/Y65_RO_ListVarFalse): no
     ///   line, Next on the last row answers false and stays there;
     /// - a page variable that is true (:339): the line shows, as on a repeater without the property.
     ///

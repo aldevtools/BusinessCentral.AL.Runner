@@ -1379,6 +1379,7 @@ mod compile_halt;
 mod compiled;
 mod corpus;
 mod data_driven;
+mod deferred_end;
 #[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]

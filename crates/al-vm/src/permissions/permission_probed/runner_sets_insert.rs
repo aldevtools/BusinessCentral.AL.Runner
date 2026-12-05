@@ -86,7 +86,7 @@ impl Session {
         let heads = engine.program.objects.heads();
         let codeunit = |o: usize| heads[o].kind == al_ir::ObjKind::Codeunit;
         let app = heads[table].app;
-        // The declared properties: on the test codeunit Subtype = Test and at most TestPermissions (BiTpDefault.al:10,
+        // The declared properties: on the test codeunit Subtype = Test and at most TestPermissions (corpus:"LT BI TP Default",
         // corpus:"LT BI TP Restr"); none on the inserting codeunit (corpus:"LT BI TP Probe", corpus:"LT BI IP Probe"); on the table at most
         // DataClassification = SystemMetadata (corpus:table:"LT BI TP Row", corpus:table:"LT BI IP Row").
         let properties = |o: usize, measured: &dyn Fn(&str, &str) -> bool| {
@@ -202,7 +202,7 @@ impl Session {
 /// The attributes of the measured test methods (corpus:"LT BI TP Default"/BiTpDefault_Insert, corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert).
 const TEST_METHOD_ATTRIBUTES: &[&str] = &["Test", "HandlerFunctions", "TestPermissions"];
 
-/// Codeunit TestPermissions = Restrictive with no method attribute (BiTpRestr.al:11, BiInherentPerms.al:168).
+/// Codeunit TestPermissions = Restrictive with no method attribute (corpus:"LT BI TP Restr", corpus:"LT BI IP Tests").
 const RESTRICTIVE: (Option<&str>, Option<&str>) = (Some("restrictive"), None);
 
 /// The measured (codeunit TestPermissions, method `[TestPermissions]`) pairs, values in lower case: none and none

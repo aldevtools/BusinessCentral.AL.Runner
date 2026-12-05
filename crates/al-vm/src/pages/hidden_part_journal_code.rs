@@ -195,7 +195,7 @@ pub(super) fn part_procedure_is(program: &ir::Program, object: usize, page: &ir:
 /// - each page trigger and each control trigger holds only calls of that procedure and calls of a procedure of a codeunit
 ///   variable, a global or a local of the trigger, whose arguments are constants, Rec and fields of Rec (corpus:page:"PG6 HJ Worksheet", corpus:page:"PG6 HJ Worksheet"/RefreshStatus, corpus:page:"PG6 HJ Worksheet"/OnOpenPage, corpus:page:"PG6 HJ Worksheet"/OnAfterGetCurrRecord);
 ///   each call in a page trigger is a log call (`log_call`, `Log.Add`); an action also calls other procedures
-///   (`Send.SendByValue(Rec)`, :226-231), whose effect `journal_turn` and `journal_part_after_action_refresh` check.
+///   (`Send.SendByValue(Rec)`, HiddenPartJournalShape.al:226-231), whose effect `journal_turn` and `journal_part_after_action_refresh` check.
 pub(super) fn host_bodies_are(program: &ir::Program, host: usize, page: &ir::Page, part: usize, calls: Calls) -> bool {
     let o = &program.objects[host];
     let control = &page.controls[part];
