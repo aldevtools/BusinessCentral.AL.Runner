@@ -4,16 +4,19 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::stream::*;
+use crate::stream_self_copy::Start;
 use crate::value::{LibraryValue, Value};
 
 type NResult = Result<Value, Signal>;
 
 /// What the Blob holds from the shared position `p` (`stream_self_copy`), with the write position moved to its end: a same-Blob
 /// copy reads that and writes it after the end.
-fn held_from(out: &BlobRef, p: usize) -> Vec<u8> {
+fn held_from(out: &BlobRef, start: Start) -> Vec<u8> {
     let mut buf = out.borrow_mut();
-    buf.write_pos = buf.visible().len();
-    buf.visible()[p..].to_vec()
+    if !start.detached {
+        buf.write_pos = buf.visible().len();
+    }
+    buf.visible()[start.at..].to_vec()
 }
 
 /// `CopyStream(OutStream, InStream [, BytesToRead])`: copies what remains of the source.
@@ -82,20 +85,27 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         let bytes = match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
             // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
-            Some(p) => held_from(&out, p),
+            Some(start) => held_from(&out, start),
             None => rest,
         };
         Ok((start, bytes))
     })?;
     match start {
-        Some(_) => {
-            crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
-                write_bytes(&out, &bytes);
-                Ok(())
-            })?;
+        Some(start) => {
+            if start.detached {
+                // Left behind by a `CalcFields` of a temporary row: the Blob keeps its bytes and the position goes where the copy
+                // would have left it (CalcFieldsAfterOutStream_Copy_TempRow: 13 for 6 bytes).
+                crate::stream_self_copy::end_detached(&out);
+            } else {
+                crate::stream_self_copy::copy_writes_after_load(&out);
+                crate::stream_self_copy::carry(&out, crate::stream_self_copy::After::Written, || {
+                    write_bytes(&out, &bytes);
+                    Ok(())
+                })?;
+            }
             // The copy-from InStream stands at the end of the Blob it grew (InStreamAfter_FullCopy_*: EOS Yes, Position one
             // past the 12 bytes, no text, nothing to copy elsewhere).
-            let end = out.borrow().visible().len();
+            let end = out.borrow().visible().len() + if start.detached { bytes.len() } else { 0 };
             if let LibraryValue::InStream(s) = &mut *in_state(Some(&mut a[1]))? {
                 s.pos = end;
             }
@@ -123,6 +133,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     }
     let used = ctx.ret_used();
     let (out, _) = out_buf(Some(&mut a[0]))?;
+    let mut detached = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
@@ -130,7 +141,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         } else {
             None
         };
-        let from = shared.unwrap_or(s.pos);
+        let from = shared.map_or(s.pos, |start| start.at);
         let left = s.len().saturating_sub(from);
         // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
         // error below), so the empty-stream answers of main apply only without one.
@@ -140,11 +151,17 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             }
             return Ok(None);
         }
-        if let Some(p) = shared.filter(|_| n > left) {
+        if let Some(start) = shared.filter(|_| n > left) {
+            if start.detached {
+                return unsupported(
+                    "CopyStream with a byte count beyond what the Blob holds, after CalcFields of a temporary row (not pinned)",
+                );
+            }
             // The copy writes what the Blob holds from the shared position after its end, then errors with that count
             // (`stream_self_copy`, CopyCount40_MoreThanHeld: 40 of 33 bytes from 0, the Blob then holds 66;
             // OutWritten_CopyCount40_MoreThanHeld: from 1, 32 expected, the Blob then holds 65).
-            let held = held_from(&out, p);
+            let held = held_from(&out, start);
+            crate::stream_self_copy::copy_writes_after_load(&out);
             if !held.is_empty() {
                 write_bytes(&out, &held);
             }
@@ -154,9 +171,19 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
             return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
         }
         let taken = match shared {
-            Some(p) => {
+            Some(start) => {
+                let p = start.at;
+                detached = start.detached;
+                if start.detached {
+                    // Nothing is written (CalcFieldsAfterOutStream_Copy_TempRow, Count 3: the Blob stays, Position 7).
+                    crate::stream_self_copy::end_detached(&out);
+                } else {
+                    crate::stream_self_copy::copy_writes_after_load(&out);
+                }
                 let mut buf = out.borrow_mut();
-                buf.write_pos = p + n;
+                if !start.detached {
+                    buf.write_pos = p + n;
+                }
                 // The copy-from InStream stands at p + 2n afterwards, Position 2n + 1 from 0 (corpus PR 1978
                 // ImageHandlerSelfCopyAfterCount.al, Counts 3 to 5 on Blobs of 6 and 10 bytes, after a read of 2 and after
                 // WriteText('X'): AfterCount_*; the copy writes at p + n, so p + 2n is where it stopped writing).
@@ -173,7 +200,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     })?;
     match bytes {
         Some(b) => {
-            if !b.is_empty() {
+            if !b.is_empty() && !detached {
                 write_bytes(&out, &b);
             }
             Ok(Value::Boolean(true))

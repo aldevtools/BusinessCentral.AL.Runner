@@ -27,15 +27,48 @@ pub struct SharedPos {
     edits: u32,
     len: usize,
     at: usize,
+    phase: Phase,
+}
+
+/// What happened to the position since `CreateOutStream` set it (corpus PR 1978 ImageHandlerSelfCopyCalcFields.al).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    /// `CreateOutStream` set it (or a measured writer carried it on).
+    Out,
+    /// A `CreateInStream` came after: a `CalcFields` of a temporary row then leaves it behind ([`reseat`]).
+    InAfterOut,
+    /// A `CalcFields` of a temporary row ran since the last `CreateInStream`, so the next `CreateOutStream` shares no position
+    /// (CalcFieldsBetween_Copy, the temporary row: 6 bytes, as main, where the stored rows hold their bytes twice).
+    AfterTempCalc,
+    /// A `CalcFields` of a temporary row ran after the `CreateOutStream` that followed the `CreateInStream`: the copy that comes
+    /// reads as it does from `at` and writes nothing (CalcFieldsAfterOutStream_Copy_TempRow, CalcFieldsAfterWriteText_Copy_TempRow).
+    Detached,
+}
+
+impl Phase {
+    fn byte(self) -> u8 {
+        self as u8
+    }
+
+    fn of_byte(b: u8) -> Option<Phase> {
+        [Phase::Out, Phase::InAfterOut, Phase::AfterTempCalc, Phase::Detached]
+            .into_iter()
+            .find(|p| p.byte() == b)
+    }
 }
 
 impl SharedPos {
-    pub(crate) fn parts(self) -> (u32, usize, usize) {
-        (self.edits, self.len, self.at)
+    pub(crate) fn parts(self) -> (u32, usize, usize, u8) {
+        (self.edits, self.len, self.at, self.phase.byte())
     }
 
-    pub(crate) fn from_parts(edits: u32, len: usize, at: usize) -> Self {
-        Self { edits, len, at }
+    pub(crate) fn from_parts(edits: u32, len: usize, at: usize, phase: u8) -> Option<Self> {
+        Some(Self {
+            edits,
+            len,
+            at,
+            phase: Phase::of_byte(phase)?,
+        })
     }
 }
 
@@ -49,44 +82,93 @@ pub(crate) enum After {
     Start,
 }
 
-fn set(buf: &mut BlobBuf, at: usize) {
+fn set(buf: &mut BlobBuf, at: usize, phase: Phase) {
     buf.shared_pos = Some(SharedPos {
         edits: buf.content_edits,
         len: buf.bytes.len(),
         at,
+        phase,
     });
 }
 
-fn current(buf: &BlobBuf) -> Option<usize> {
-    let p = buf.shared_pos?;
-    ((p.edits, p.len) == (buf.content_edits, buf.bytes.len()) && p.at != AFTER_TEMP_CALC).then_some(p.at)
+/// The shared position while the Blob is at the content edit and byte count it was set at.
+fn valid(buf: &BlobBuf) -> Option<SharedPos> {
+    buf.shared_pos
+        .filter(|p| (p.edits, p.len) == (buf.content_edits, buf.bytes.len()))
+}
+
+/// The shared position a copy and a writer go by: not one a `CalcFields` of a temporary row left behind.
+fn current(buf: &BlobBuf) -> Option<(usize, Phase)> {
+    valid(buf)
+        .filter(|p| matches!(p.phase, Phase::Out | Phase::InAfterOut))
+        .map(|p| (p.at, p.phase))
 }
 
 /// `CreateOutStream`: the streams of the Blob share the new stream's write position.
 pub(crate) fn open(buf: &mut BlobBuf) {
-    if buf.shared_pos.is_some_and(|p| p.at == AFTER_TEMP_CALC) {
+    if buf.shared_pos.is_some_and(|p| p.phase == Phase::AfterTempCalc) {
         buf.shared_pos = None;
         return;
     }
     let at = buf.write_pos;
-    set(buf, at);
+    set(buf, at, Phase::Out);
 }
 
-/// The place of a shared position that says: a `CalcFields` of a temporary record's Blob ran since the last `CreateInStream`, so
-/// the next `CreateOutStream` shares no position (CalcFieldsBetween_Copy, the temporary row: 6 bytes, as main, where the stored
-/// rows hold their bytes twice). `current` never answers it.
-const AFTER_TEMP_CALC: usize = usize::MAX;
-
-/// `CalcFields` of a temporary record's Blob: the streams of the Blob share no position from the next `CreateOutStream` on, unless a
-/// `CreateInStream` comes first ([`in_created`]).
-pub fn forget(b: &BlobRef) {
-    set(&mut b.borrow_mut(), AFTER_TEMP_CALC);
+/// The shared position of `b` before a `CalcFields` of one of its Blob fields, for [`reseat`] after it.
+pub fn seat(b: &BlobRef) -> Seat {
+    let buf = b.borrow();
+    Seat {
+        pos: valid(&buf),
+        first_fetch: !buf.fetched,
+    }
 }
 
-/// `Blob.CreateInStream`: the `CalcFields` of a temporary record's Blob before it no longer matters.
+/// What [`seat`] saw.
+#[derive(Clone, Copy)]
+pub struct Seat {
+    pos: Option<SharedPos>,
+    /// The row was read without `CalcFields` and none ran yet: this call is the first to load the Blob.
+    first_fetch: bool,
+}
+
+/// `CalcFields` of a Blob field ran on `b` (the buffer was read again from the row, which bumped its content edits). Measured
+/// (corpus PR 1978 ImageHandlerSelfCopyCalcFields.al, Blob 'abcdef', whole copy and Count 3):
+/// - a stored row keeps the position wherever the call came (before, between and after the streams, after `WriteText('X')`: the
+///   Get-only row loads the Blob then; Get + CalcFields reloads it and the X is gone): the position is seated again on the reloaded bytes;
+/// - a temporary row: a call after the `CreateOutStream` that followed the `CreateInStream` leaves the position behind
+///   ([`Phase::Detached`]: the copy computes as from it and writes nothing), a call between the two streams, or with no position, makes
+///   the next `CreateOutStream` share none ([`Phase::AfterTempCalc`], unless a `CreateInStream` comes first, [`in_created`]).
+///
+/// A stored row whose length changed by the reload, other than the first load of the Blob, keeps no position: the row changed
+/// under the streams, which is not measured.
+pub fn reseat(b: &BlobRef, seat: Seat, temporary: bool) {
+    let mut buf = b.borrow_mut();
+    if temporary {
+        match seat.pos.map(|p| (p.at, p.phase)) {
+            Some((at, Phase::Out)) => set(&mut buf, at, Phase::Detached),
+            _ => set(&mut buf, 0, Phase::AfterTempCalc),
+        }
+        return;
+    }
+    if let Some(p) = seat.pos
+        && matches!(p.phase, Phase::Out | Phase::InAfterOut)
+        && (seat.first_fetch || p.len == buf.bytes.len())
+    {
+        set(&mut buf, p.at, p.phase);
+    }
+}
+
+/// `Blob.CreateInStream`: the `CalcFields` of a temporary record's Blob before it no longer matters, and a position set before
+/// is one an `InStream` came after.
 pub(crate) fn in_created(buf: &mut BlobBuf) {
-    if buf.shared_pos.is_some_and(|p| p.at == AFTER_TEMP_CALC) {
-        buf.shared_pos = None;
+    match buf.shared_pos.map(|p| p.phase) {
+        Some(Phase::AfterTempCalc | Phase::Detached) => buf.shared_pos = None,
+        Some(Phase::Out) => {
+            if let Some(p) = &mut buf.shared_pos {
+                p.phase = Phase::InAfterOut;
+            }
+        }
+        _ => {}
     }
 }
 
@@ -96,15 +178,15 @@ pub(crate) fn carry<T>(
     after: After,
     write: impl FnOnce() -> Result<T, crate::native::Signal>,
 ) -> Result<T, crate::native::Signal> {
-    let shared = current(&b.borrow()).is_some();
+    let shared = current(&b.borrow()).map(|(_, phase)| phase);
     let done = write()?;
-    if shared {
+    if let Some(phase) = shared {
         let mut buf = b.borrow_mut();
         let at = match after {
             After::Written => buf.write_pos,
             After::Start => 0,
         };
-        set(&mut buf, at);
+        set(&mut buf, at, phase);
     }
     Ok(done)
 }
@@ -126,19 +208,45 @@ pub(crate) fn carry<T>(
 /// unloaded Blob of a stored row read without CalcFields, which holds no bytes in memory (StoredRows_Copy, StoredRowGet_CopyCount3_Error:
 /// the copy writes nothing and a count of 3 raises 'An invalid length 3 was specified in stream function. 0 was expected.'). Any
 /// other state keeps the copy from the InStream's own position.
-pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<usize> {
+pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<Start> {
     let src_blob = src.live_blob()?;
     if !std::sync::Arc::ptr_eq(src_blob, out) {
         return None;
     }
     let buf = out.borrow();
-    let at = current(&buf)?;
+    let p = valid(&buf).filter(|p| p.phase != Phase::AfterTempCalc)?;
     // A stream sees no bytes of a Blob a stored row did not load (`BlobBuf::visible`): StoredRows_Copy, StoredRowGet_CopyCount3_Error.
     let loaded_with_bytes = (buf.loaded, buf.bytes.is_empty()) == (true, false);
     let unread_row = (buf.loaded, buf.db_row) == (false, true);
     if !(buf.render_pending.is_none() && (loaded_with_bytes || unread_row)) {
         return None;
     }
-    let start = at.min(buf.visible().len());
+    let start = Start {
+        at: p.at.min(buf.visible().len()),
+        detached: p.phase == Phase::Detached,
+    };
     hit(Assumption::CopystreamSameBlobDoubles).then_some(start)
+}
+
+/// Where a same-Blob copy starts reading ([`shared_start`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Start {
+    pub at: usize,
+    /// The position a `CalcFields` of a temporary row left behind: the copy writes nothing ([`Phase::Detached`]).
+    pub detached: bool,
+}
+
+/// A copy from a [`Phase::Detached`] position ran: later streams of the Blob share no position.
+pub(crate) fn end_detached(out: &BlobRef) {
+    out.borrow_mut().shared_pos = None;
+}
+
+/// The copy wrote into the Blob of a stored row that was read without `CalcFields`, the Blob loaded by a `CalcFields` since the
+/// `CreateOutStream`: the write adds to what the Blob holds, the content is not replaced (StoredRowGet CalcFieldsAfterOutStream:
+/// 12 bytes, the Blob twice). Another write there stays refused (`UNLOADED_THEN_LOADED`).
+pub(crate) fn copy_writes_after_load(out: &BlobRef) {
+    let mut buf = out.borrow_mut();
+    if buf.loaded {
+        buf.first_write_truncates = false;
+    }
 }

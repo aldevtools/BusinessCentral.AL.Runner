@@ -112,11 +112,12 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
     put_u32(out, *content_edits);
     match shared_pos.map(SharedPos::parts) {
         None => put_u8(out, 0),
-        Some((edits, len, at)) => {
+        Some((edits, len, at, phase)) => {
             put_u8(out, 1);
             put_u32(out, edits);
             put_u64(out, len as u64);
             put_u64(out, at as u64);
+            put_u8(out, phase);
         }
     }
     line_breaks.put(out);
@@ -177,7 +178,8 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
                 r.u32()?,
                 usize::try_from(r.u64()?).ok()?,
                 usize::try_from(r.u64()?).ok()?,
-            )),
+                r.u8()?,
+            )?),
             _ => return None,
         },
         line_breaks: LineBreakHistory::read(r)?,
@@ -337,7 +339,7 @@ mod tests {
             utf16_binary: true,
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
-            shared_pos: Some(SharedPos::from_parts(7, 3, 2)),
+            shared_pos: SharedPos::from_parts(7, 3, 2, 1),
             line_breaks,
         }
     }

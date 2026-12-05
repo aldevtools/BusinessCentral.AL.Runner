@@ -2055,9 +2055,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // BlobCalcFieldsLength.al:BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
-            if temporary {
-                al_builtins::stream_self_copy::forget(&buf);
-            }
+            let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (types/ProbeTypeFormsAndFilters.al:228-250 FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
@@ -2095,7 +2093,13 @@ impl Session {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            (Some(base), true) => src.bytes != *base && src.bytes != buf.bytes,
+                            // An unsaved write over a stored Blob of bytes that did not change since the write began: BC reads the
+                            // row again and the write is gone (corpus PR 1978 ImageHandlerSelfCopyCalcFields.al
+                            // CalcFieldsAfterWriteText_Copy_StoredRowGetCalcFields: 'abcdef' written to 'Xbcdef', CalcFields: 'abcdef').
+                            (Some(base), true) => {
+                                (src.bytes != *base && src.bytes != buf.bytes)
+                                    || (!src.bytes.is_empty() && src.bytes == *base)
+                            }
                             (None, true) => false,
                         }
                     }
@@ -2161,6 +2165,10 @@ impl Session {
             b.render_pending = pending;
             b.loaded = true;
             b.refetch = false;
+            drop(b);
+            // The streams of the Blob keep their shared position through the reload of a stored row, and a temporary row's
+            // CalcFields leaves it behind (`stream_self_copy::reseat`).
+            al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())
     }
