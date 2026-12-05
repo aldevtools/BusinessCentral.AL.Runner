@@ -11,6 +11,8 @@ NB FS Tests::List_ChangedRowFirst	REFUSED TestPage.First() that stays on the row
 NB FS Tests::Card_ChangedLinkFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a change of the row
 NB FS Tests::Card_ChangedKeyFirst	REFUSED TestPage.First() that stays on the row of a host with parts after a change of the row
 NB FS Tests::HostUpdates_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts after its triggers asked for a refresh
+NB FS Tests::HostUpdatesPart_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts while a part waits for its refresh
+NB FS Tests::ListEdit_LastStays	REFUSED TestPage.Last() that stays on the row of a host with parts opened in this mode
 NB FS Tests::NewRow_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts from a new row
 NB FS Tests::PartListType_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts with a part of this page type
 NB FS Tests::PartChangedValue_FirstStays	REFUSED TestPage.First() that stays on the row of a host with parts with a part that is closed, changed or holds parts

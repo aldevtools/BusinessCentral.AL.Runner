@@ -760,3 +760,33 @@ page 62566 "NB FS Update Card"
             CurrPage.Update(false);
     end;
 }
+
+// A Card whose OnAfterGetCurrRecord, when armed, refreshes its part only.
+page 62568 "NB FS Part Update Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+        if Log.TakeArmed() then
+            CurrPage.Lines.Page.Update(false);
+    end;
+}

@@ -623,14 +623,12 @@ impl Session {
                 // stays on the row reads no part (`first_last_stays.rs`). What GoToKey, GoToRecord, the Find*Field
                 // methods and New do to a part without a link is not pinned: they keep re-reading every part as before.
                 let stayed = match &before {
-                    Some(b) if self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => {
-                        Some(b)
-                    }
+                    Some(b) if Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => Some(b),
                     _ => None,
                 };
                 let skipped_unlinked = match (name, stayed) {
-                    (PageMethod::First | PageMethod::Last, Some(b)) => {
-                        self.first_last_stayed(st, name, b, &waiting)?;
+                    (PageMethod::First | PageMethod::Last, Some(RowBefore { stay: Some(stay), .. })) => {
+                        self.first_last_stayed(st, name, stay, &waiting)?;
                         false
                     }
                     (PageMethod::Next | PageMethod::Previous, _) => {

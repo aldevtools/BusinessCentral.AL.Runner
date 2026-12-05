@@ -237,6 +237,32 @@ codeunit 62553 "NB FS Tests"
     end;
 
     [Test]
+    procedure HostUpdatesPart_FirstStays()
+    var
+        Host: TestPage "NB FS Part Update Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Arm();
+        Log.Take();
+        Host.First();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure ListEdit_LastStays()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Last();
+        Log.Take();
+        Host.Last();
+        ExpectRan(Log.Take(), '');
+    end;
+
+    [Test]
     procedure NewRow_FirstStays()
     var
         Parent: Record "NB FS Parent";
