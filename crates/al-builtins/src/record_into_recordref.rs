@@ -2,7 +2,12 @@
 //! holds a copy of the record's table, buffer, filters, key and current row, not shared afterwards: a change through the ref does
 //! not reach the record and one to the record does not reach the ref (corpus:"LT CX Variants"/RecordToRecordRef_Implicit
 //! RecordToRecordRef_Implicit: `assigned` and `param` `85482|2|2`, `assigned_filters` `Id: 2..3`, `record_after_ref_change` `two`,
-//! `ref_after_record_change` `changed`). A temporary record, or one whose buffer carries an unpinned state, is not pinned and refused.
+//! `ref_after_record_change` `changed`). A temporary record (declared `temporary`, or of a TableType = Temporary table) converts
+//! the same way, and the RecordRef is temporary and shares the record's temporary table (`temp_id`), as RecordRef.GetTable does:
+//! open corpus PR 1889 (al-runner issue 10180), recordref-fieldref/recordref/RecordToRecordRefTemp.al:258-495 (assignment, a
+//! by-value parameter and GetTable give the same results), :535-725 (empty record, inserts through the ref, key, sort order and
+//! marks), BC 27.5, 28.5 and 29.0; served through the assumption entry `temporary-record-into-recordref`. A record whose buffer
+//! carries an unpinned state is not pinned and refused.
 
 use crate::describe::Describe;
 use crate::library_kind::LibraryKind;
@@ -21,11 +26,14 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
         )));
     };
     let rec = rec.borrow();
-    if rec.temporary || rec.unpinned_buffer.is_some() {
+    if rec.unpinned_buffer.is_some() {
         return Err(Signal::unsupported(format!(
-            "conversion of a temporary Record, or one in an unpinned state, of table object {} to RecordRef (not pinned)",
+            "conversion of a Record in an unpinned state, of table object {} to RecordRef (not pinned)",
             rec.table
         )));
+    }
+    if rec.temporary {
+        crate::assumptions::assume(crate::assumptions::Assumption::TemporaryRecordIntoRecordref);
     }
     let copy = recordref_copy(&rec);
     Ok(Value::Library(
