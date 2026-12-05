@@ -580,6 +580,20 @@ impl TempId {
             .collect()
     }
 
+    /// Whether `target` got the table by `target.Copy(source, true)` ([`TempId::note_copy_target`]), the source still holds
+    /// it, and those two are the only record states that hold it.
+    pub fn held_by_one_copy_pair(&self, target: &Rc<RefCell<RecordState>>) -> bool {
+        let id = self.0.id;
+        self.sharers() == 2
+            && self.live_copy_targets().iter().any(|(t, source)| {
+                Rc::ptr_eq(t, target)
+                    && source.as_ref().is_some_and(|s| {
+                        s.try_borrow()
+                            .is_ok_and(|s| s.temp_id.as_ref().is_some_and(|t| t.id() == id))
+                    })
+            })
+    }
+
     /// The live records [`TempId::note_copy_target`] noted that still hold this table, each with the record it copied while
     /// that record lives.
     fn live_copy_targets(&self) -> Vec<CopyPair> {
@@ -748,6 +762,11 @@ pub struct RecordState {
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
     /// keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
+    /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
+    /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
+    /// reads.
+    pub failed_insert_id: bool,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1523,7 +1542,42 @@ pub struct Buffer {
     /// `Init` ran since the fetch: the fields that were not loaded hold their initial values, and neither a read nor a write
     /// loads them from the row (corpus:"LT R7000 Init After LoadFields", corpus branch al-runtime-rs-staging-r6961).
     pub init: bool,
+    /// The record variable whose own Get filled this buffer with a row a full Get had read (al-vm `partial.rs`
+    /// `row_cache_get`): `AreFieldsLoaded` of that variable answers true. A copy of the buffer into another variable holds
+    /// another variable's handle, and every fetch sets it anew.
+    pub row_cache: RowCacheHolder,
 }
+
+/// [`Buffer::row_cache`]: the variable that holds the row cache's answer, and what its SetLoadFields asked for at that Get.
+/// Buffers compare equal whatever it holds.
+#[derive(Debug, Clone, Default)]
+pub struct RowCacheHolder(pub Option<(std::rc::Weak<RefCell<RecordState>>, RowCacheRequest)>);
+
+/// The SetLoadFields list of a Get the row cache served (al-vm `partial.rs` `row_cache_get`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowCacheRequest {
+    /// A list the corpus pins: SystemId, (SystemCreatedAt, SystemModifiedAt) or (SystemCreatedBy, SystemModifiedBy).
+    SystemFields,
+    /// Any other list of measured field classes (assumption `load-fields-full-get-row`).
+    Assumed,
+}
+
+impl RowCacheHolder {
+    /// What the Get asked for, when `rec` is the variable that set it. The weak handle keeps the address from being reused.
+    pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> Option<RowCacheRequest> {
+        (self.0.as_ref())
+            .filter(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|&(_, request)| request)
+    }
+}
+
+impl PartialEq for RowCacheHolder {
+    fn eq(&self, _: &RowCacheHolder) -> bool {
+        true
+    }
+}
+
+impl Eq for RowCacheHolder {}
 
 /// The fields of a row as it was fetched into a partial buffer (`Buffer::fetched`). Buffers compare equal whatever it holds.
 #[derive(Debug, Clone, Default)]
@@ -1540,8 +1594,8 @@ impl Eq for FetchedRow {}
 /// Partial-record state of a record variable. A default one is a full load that fetched nothing.
 #[derive(Debug, Clone, Default)]
 pub struct LoadState {
-    /// `SetLoadFields`: the field positions requested; `None` is the table's default (all).
-    pub request: Option<Vec<usize>>,
+    /// `SetLoadFields`: the list and whether `RecordRef.SetTable` handed it on; read only through its marking accessors.
+    pub list: crate::load_list::LoadList,
     /// What the buffer holds; `None` until a row was fetched into it (and after `Clear`).
     pub buffer: Option<Buffer>,
     /// The buffer is partial: a read of an omitted field loads it, so reads and writes of
