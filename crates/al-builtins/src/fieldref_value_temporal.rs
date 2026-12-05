@@ -11,7 +11,7 @@
 //! 9264).
 
 use crate::native::Signal;
-use crate::value::{RtType, Value};
+use crate::value::{RecordState, RtType, Value};
 use rust_decimal::Decimal;
 
 /// Where the assigned variable is declared. Corpus PR 1511 measured the `var` parameter of an Integer or BigInteger, corpus PR 1522
@@ -125,18 +125,44 @@ pub fn fieldref_value_into_temporal(
 /// (FvcTemporalIntoNumberPlaces.al:832-938). Its 32 raises as `fieldref_variant_cells` answers every number above 31.
 const INT_INTO_DATE_FIELD: [i32; 3] = [0, 1, 31];
 
+/// Whether `r` is the record of a fresh `RecordRef.Open(Table)`, the one corpus PR 1629 wrote into (FvcTemporalIntoNumberPlaces.al
+/// :707-723 `CellsInt`, :800-815 `CellsVar`: Open, `RR.Field(n)`, then the call): not temporary, the session's company, no row
+/// read, inserted or versioned, no field written or assigned, nothing copied in, and no record method run. Its field buffer
+/// still shares the table's initial values (`Fields::is_shared`: the first write of any field, through a FieldRef too, copies
+/// it; a table with a Blob or another fresh slot never shares, so it is refused too). A record that was inserted, fetched,
+/// modified, written or copied into is another state, which no cell measures.
+pub fn fresh_open_buffer(r: &RecordState) -> bool {
+    (
+        r.temporary,
+        r.company.is_none(),
+        r.row_origin.is_none(),
+        r.position.is_none(),
+        r.version_entry.0.is_none(),
+        r.inserted,
+        r.touched,
+        r.assigned,
+        r.fields_from_other,
+        r.copied_in,
+        r.methods.calls,
+        r.fields.is_shared(),
+    ) == (
+        false, true, true, true, true, false, false, false, false, false, 0, true,
+    )
+}
+
 /// `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer of [`INT_INTO_DATE_FIELD`] on a Normal (`normal_field`, the
-/// probe's field class) Date field `t`: from BC 28
+/// probe's field class) Date field `t` of a fresh `RecordRef.Open` (`fresh_open`, [`fresh_open_buffer`]): from BC 28
 /// (`from28`, the gate FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session,
 /// the date-format error of the value's text, code Evaluate:Conversion. Corpus PR 1629 (merged at 778b8fc1, not yet pinned),
 /// recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al:832-938, the `_value` and `_assign` cells of
 /// DateField_TypedInteger, DateField_TypedInteger3132, DateField_VariantInteger and DateField_VariantInteger31 (issue 9264,
-/// assumption `fieldref-value-integer-into-date`). `None` for every other value, field type or class, major or session: the caller
+/// assumption `fieldref-value-integer-into-date`). `None` for every other value, field type or class, record state, major or session: the caller
 /// converts as before. BC 27's conversion error (:847-855) is main's answer in `fieldref_variant_cells`.
 pub fn integer_into_date_field(
     v: &Value,
     t: &RtType,
     normal_field: bool,
+    fresh_open: bool,
     from28: bool,
     supported_major: bool,
     ctx: &dyn crate::format::FormatCtx,
@@ -146,6 +172,7 @@ pub fn integer_into_date_field(
     };
     let measured = INT_INTO_DATE_FIELD.contains(n)
         && normal_field
+        && fresh_open
         && from28
         && supported_major
         && crate::format::en_us_session(ctx);

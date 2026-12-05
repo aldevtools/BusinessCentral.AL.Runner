@@ -1,6 +1,6 @@
 // The shapes next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0, 1 or 31 on a Date field (al-runner
 // issue 9264). Corpus PR 1629 (merged at 778b8fc1, FvcTemporalIntoNumberPlaces.al:832-938) measured those values, typed and in a
-// Variant, on a Normal field: from BC 28 the date-format error of the value's text. Head gives it on BC 28 and 29, flagged with
+// Variant, on a Normal field of a fresh RecordRef.Open: from BC 28 the date-format error of the value's text. Head gives it on BC 28 and 29, flagged with
 // fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. Same_ tests: shapes main answers and head keeps.
 // Unmeasured_ tests: shapes the probe did not measure or the runtime cannot tell from a measured one, which refuse on both.
 table 50330 "FND Row"
@@ -17,7 +17,7 @@ table 50330 "FND Row"
     keys { key(PK; K) { Clustered = true; } }
 }
 
-// Only Int1_InsertedRow_Assign writes a row, into a table of its own, so no other test reads a table a refused test wrote.
+// Only the InsertedRow and FoundRow tests write rows, into a table of their own, so no other test reads a table a refused test wrote.
 table 50332 "FND Inserted Row"
 {
     fields
@@ -151,9 +151,9 @@ codeunit 50331 "FND Tests"
         FR.Value := I;
     end;
 
-    // The record behind the FieldRef holds an inserted row: the conversion does not read the row.
+    // The probe measured a fresh RecordRef.Open only: a record in any other state keeps main's refusal.
     [Test]
-    procedure Int1_InsertedRow_Assign()
+    procedure Unmeasured_Int1_InsertedRow()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -165,6 +165,38 @@ codeunit 50331 "FND Tests"
         Row.Insert();
         RR.GetTable(Row);
         FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FoundRow()
+    var
+        Row: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        Row.K := 2;
+        Row.Insert();
+        RR.Open(Database::"FND Inserted Row");
+        RR.FindFirst();
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_OtherFieldWritten()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        FR := Lib.DateRef(RR);
+        RR.Field(1).Value := 7;
         I := 1;
         asserterror FR.Value := I;
         Lib.Expect(Lib.DateText('1'));

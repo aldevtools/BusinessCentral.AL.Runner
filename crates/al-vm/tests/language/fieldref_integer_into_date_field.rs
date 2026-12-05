@@ -79,6 +79,48 @@ codeunit 50770 C {
         V := 1;
         Row.Validate(D, V);
     end;
+    // The RecordRef's record in a state other than the probe's fresh RecordRef.Open, then FR.Value := 1 on the Date field.
+    procedure NotFresh(State: Text): Text
+    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer;
+    begin
+        Row.DeleteAll();
+        case State of
+            'gettable_inserted':
+                begin
+                    Row.K := 1;
+                    Row.Insert();
+                    RR.GetTable(Row);
+                end;
+            'recordref_inserted':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    RR.Field(1).Value := 2;
+                    RR.Insert();
+                end;
+            'recordref_found':
+                begin
+                    Row.K := 3;
+                    Row.Insert();
+                    RR.Open(Database::IntoDateRow);
+                    RR.FindFirst();
+                end;
+            'other_field_written':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    RR.Field(1).Value := 4;
+                end;
+            'temporary':
+                RR.Open(Database::IntoDateRow, true);
+            'init':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    RR.Init();
+                end;
+        end;
+        FR := RR.Field(2);
+        I := 1;
+        FR.Value := I;
+    end;
     procedure German(): Text
     var RR: RecordRef; FR: FieldRef; I: Integer;
     begin
@@ -207,6 +249,27 @@ fn an_unmeasured_shape_keeps_mains_refusal() {
     );
     let why = refusal(al_testkit::run_in(SRC, "C", "German"));
     assert!(why.contains("conversion of Integer 1 to Date"), "German: {why}");
+}
+
+/// The probe measured a fresh `RecordRef.Open` only (FvcTemporalIntoNumberPlaces.al:707-723 `CellsInt`, :800-815 `CellsVar`):
+/// a record that was inserted, read, written or opened temporary keeps main's refusal.
+#[test]
+fn a_record_other_than_a_fresh_open_keeps_mains_refusal() {
+    for state in [
+        "gettable_inserted",
+        "recordref_inserted",
+        "recordref_found",
+        "other_field_written",
+        "temporary",
+        "init",
+    ] {
+        let got = al_testkit::run_with(SRC, "C", "NotFresh", vec![Value::Text(state.into())]).map(|r| r.0);
+        let why = match got {
+            Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
+            other => panic!("{state}: expected a refusal, got {other:?}"),
+        };
+        assert!(why.contains("conversion of Integer 1 to Date"), "{state}: {why}");
+    }
 }
 
 /// FvcTemporalIntoNumberPlaces.al:847-855 (the BC 27.5 readings): main's conversion error, unflagged.
