@@ -852,6 +852,8 @@ impl Session {
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
+                    let filled_from =
+                        matches!(proc_xrec, crate::records::ProcXrec::OfWriteCall(..)).then(|| rc.clone());
                     let (inst, saved) = self.enter_record(object, rc, caller_xrec.as_ref())?;
                     // A plain call: the procedure's xRec is the blank record `enter_record` made (`plain_proc_xrec`).
                     let plain = caller_xrec.is_none().then(|| {
@@ -867,6 +869,11 @@ impl Session {
                         }
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
+                        }
+                        (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
+                            if let Some(rc) = &filled_from {
+                                call.fill(x, rc, *place);
+                            }
                         }
                         _ => {}
                     }
@@ -2049,6 +2056,7 @@ impl Session {
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
+                        d.buffer_assumption = None;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
