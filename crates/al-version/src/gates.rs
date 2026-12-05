@@ -268,8 +268,8 @@ pub enum Gate {
     /// And by `temporal_into_number` (al-builtins): a DateTime `FieldRef.Value` into an Option gives the Evaluate error of its
     /// Format text from BC 28, the Int32 conversion error on BC 27 (assumption fieldref-value-temporal-into-number, corpus PR
     /// 1629, FvcTemporalIntoNumberPlaces.al:536, :608). And by `integer_into_date_field` (al-builtins): `FieldRef.Value := X`
-    /// of an Integer of 0, 1 or 31 on a Normal Date field of a fresh RecordRef.Open gives the date-format error from BC 28 (assumption
-    /// fieldref-value-integer-into-date, corpus PR 1629, FvcTemporalIntoNumberPlaces.al:832-938).
+    /// of the typed Integer 1 on a Normal Date field of a non-temporary record gives the date-format error from BC 28 (assumption
+    /// fieldref-value-integer-into-date, corpus PRs 1979 and 1629, FvcIntegerIntoDateRecordStates.al:152-374).
     FieldRefTextNumberEvaluateErrorFrom28,
     /// `Evaluate(FieldRef, Text)` into a Guid field with its result used, on a text that is no Guid: it answers false and leaves
     /// the field on every version; BC 28 and 29 also clear the last error, BC 27 keeps the InvalidGuidFormat error

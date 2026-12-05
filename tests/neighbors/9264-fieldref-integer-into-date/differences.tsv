@@ -1,18 +1,35 @@
 # key	entry	version
 # Main refuses FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0 to 31 on a Date field (issue 9264); from BC 28
-# head gives the date-format error corpus PR 1629 measured for 0, 1 and 31 (merged at 778b8fc1,
-# FvcTemporalIntoNumberPlaces.al:832-938), flagged. BC 27: main's conversion error on both. Same_ and Unmeasured_ rows: no change.
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Literal1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::VariantInt1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Int1_Plain	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	28
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::Literal1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::VariantInt1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
-FND Tests::Int1_Plain	ASSUMED fieldref-value-integer-into-date (corpus PR 1629, merged at 778b8fc1)	29
+# head gives the date-format error for the typed Integer 1 on a Normal Date field of a non-temporary record, in every record
+# state, as corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) and corpus PR 1629 (FvcTemporalIntoNumberPlaces.al:832-856)
+# measured, flagged. BC 27: main's conversion error on both. Same_ and Unmeasured_ rows: no change.
+FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Literal1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_Plain	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_Duplicate	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_FoundRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	28
+FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Literal1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_Plain	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_Duplicate	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_FoundRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29
+FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date (corpus PR 1979, open; corpus PR 1629, merged at 778b8fc1)	29

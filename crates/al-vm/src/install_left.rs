@@ -270,6 +270,7 @@ impl Session {
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,
+            fieldref_value_from_variant: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,

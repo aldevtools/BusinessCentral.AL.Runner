@@ -297,6 +297,10 @@ pub trait Ctx: FormatCtx {
     /// `TestField.SetValueVariant#1`): BC reads a Text inside a Variant differently on an Enum or Option control.
     fn set_value_from_variant(&mut self, _on: bool) {}
 
+    /// Set around a `FieldRef.Value` whose argument is written as a Variant (lowering picks `FieldRef.ValueVariant#1`): read by
+    /// `fieldref_variant_cells::integer_into_date_field`, whose cells were measured with a typed Integer.
+    fn fieldref_value_from_variant(&mut self, _on: bool) {}
+
     /// `Query` variable methods: the VM executes the query (`al-vm/src/queries.rs`).
     /// `method` is the catalog name (`Open`, `SetRange`, ...).
     fn query(&mut self, method: &str, _recv: Option<&mut Value>, _args: &mut [Value]) -> Result<Value, Signal> {

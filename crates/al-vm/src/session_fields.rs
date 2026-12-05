@@ -388,6 +388,7 @@ macro_rules! session_fields {
                 keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
+                fieldref_value_from_variant => |s: &Session| !s.fieldref_value_from_variant,
                 host_new_running => |s: &Session| s.host_new_running.is_none(),
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),

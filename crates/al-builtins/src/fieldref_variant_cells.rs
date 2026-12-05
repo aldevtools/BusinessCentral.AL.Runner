@@ -9,8 +9,8 @@
 //! the field's type and its Evaluate error raises, before BC 28 a conversion error of the .NET types. `None`: a value the probe
 //! does not pin, converted as before.
 //!
-//! An Integer of 0, 1 or 31 on a Date field, typed or in a Variant, is [`integer_into_date_field`] (corpus PR 1629, issue
-//! 9264), next to [`never_temporal`], which answers every other number.
+//! The typed Integer 1 on a Date field is [`integer_into_date_field`] (corpus PRs 1979 and 1629, issue 9264), next to
+//! [`never_temporal`], which answers every number above 31.
 
 use crate::format::FormatCtx;
 use crate::native::{AlError, Signal};
@@ -178,7 +178,7 @@ fn no_number(s: &str) -> bool {
 
 /// Whether the Format text of `v` cannot be a date, a time or a datetime, so that BC's Evaluate of it fails: a text with a
 /// letter or empty, a Guid, a Boolean, a Duration, a caption, a negative or fractional number or one above 31. An Integer of
-/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PR 1629 measured on a Date field.
+/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 1 corpus PRs 1979 and 1629 measured on a Date field.
 fn never_temporal(v: &Value) -> bool {
     match v {
         Value::Text(s) | Value::Code(s) => {
@@ -194,65 +194,48 @@ fn never_temporal(v: &Value) -> bool {
     }
 }
 
-/// The Integers corpus PR 1629 wrote into a Date field by `FieldRef.Value(X)` and `FieldRef.Value := X`, typed and in a Variant
-/// (FvcTemporalIntoNumberPlaces.al:832-938). Its 32 raises as [`never_temporal`] answers every number above 31.
-const INT_INTO_DATE_FIELD: [i32; 3] = [0, 1, 31];
-
-/// Whether `r` is the record of a fresh `RecordRef.Open(Table)`, the one corpus PR 1629 wrote into (FvcTemporalIntoNumberPlaces.al
-/// :707-723 `CellsInt`, :800-815 `CellsVar`: Open, `RR.Field(n)`, then the call): not temporary, the session's company, no row
-/// read, inserted or versioned, no field written or assigned, nothing copied in, and no record method run. `RecordRef.Open`
-/// built it (`RecordState::recordref_opened`): a record `RecordRef.GetTable` or `RecordRef.Duplicate` made is a copy, even of a
-/// record nothing used, and no cell measures one. Its field buffer still shares the table's initial values
-/// (`Fields::is_shared`: the first write of any field, through a FieldRef too, copies it; a table with a Blob or another
-/// fresh slot never shares, so it is refused too). A record that was inserted, fetched,
-/// modified, written or copied into is another state, which no cell measures.
-pub fn fresh_open_buffer(r: &crate::value::RecordState) -> bool {
-    r.recordref_opened.0
-        && (
-            r.temporary,
-            r.company.is_none(),
-            r.row_origin.is_none(),
-            r.position.is_none(),
-            r.version_entry.0.is_none(),
-            r.inserted,
-            r.touched,
-            r.assigned,
-            r.fields_from_other,
-            r.copied_in,
-            r.methods.calls,
-            r.fields.is_shared(),
-        ) == (
-            false, true, true, true, true, false, false, false, false, false, 0, true,
-        )
+/// How a `FieldRef.Value` write reached the field: the facts [`integer_into_date_field`] reads.
+#[derive(Debug, Clone, Copy)]
+pub struct FieldWrite {
+    /// The value is written as a Variant (lowering picks `FieldRef.ValueVariant#1`).
+    pub written_as_variant: bool,
+    /// The field's class is Normal.
+    pub normal_field: bool,
+    /// The FieldRef's record is temporary.
+    pub temporary: bool,
 }
 
-/// `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer of [`INT_INTO_DATE_FIELD`] on a Normal (`normal_field`, the
-/// probe's field class) Date field `t` of a fresh `RecordRef.Open` (`fresh_open`, [`fresh_open_buffer`]): from BC 28
+/// `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` the Integer 1 written typed (`w.written_as_variant` false) on a
+/// Normal (`w.normal_field`, the probes' field class) Date field `t` of a non-temporary record (`w.temporary`): from BC 28
 /// (`from28`, the gate FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session,
-/// the date-format error of the value's text, code Evaluate:Conversion. Corpus PR 1629 (merged at 778b8fc1, not yet pinned),
-/// recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al:832-938, the `_value` and `_assign` cells of
-/// DateField_TypedInteger, DateField_TypedInteger3132, DateField_VariantInteger and DateField_VariantInteger31 (issue 9264,
-/// assumption `fieldref-value-integer-into-date`). `None` for every other value, field type or class, record state, major or session: the caller
-/// converts as before. BC 27's conversion error (:847-855) is main's answer in [`temporal_into`]. The Integers outside 0 to 31
-/// are [`never_temporal`]'s, under the same gate.
+/// the date-format error of `1`, code Evaluate:Conversion; the caller leaves the field unchanged. Corpus PR 1979 (open, not
+/// yet pinned), recordref-fieldref/fieldref-value-convert/FvcIntegerIntoDateRecordStates.al:152-374, measured it in nine
+/// record states (a fresh `RecordRef.Open`; a GetTable of a never-used, initialised or assigned Record, of a Variant holding
+/// one, of an inserted or a fetched row; an Open with another field or the same field written first): the same error and the
+/// field unchanged in each, so no record fact but `temporary` is read. Corpus PR 1629 (merged at 778b8fc1),
+/// FvcTemporalIntoNumberPlaces.al:832-856, measured it on a fresh `RecordRef.Open` (issue 9264, assumption
+/// `fieldref-value-integer-into-date`). `None` for every other value (0 and 31 were measured on a fresh Open only, a Variant in
+/// no other state), field type or class, temporary record, major or session: the caller converts as before. BC 27's
+/// conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
 pub fn integer_into_date_field(
     v: &Value,
     t: &RtType,
-    normal_field: bool,
-    fresh_open: bool,
+    w: FieldWrite,
     from28: bool,
     supported_major: bool,
     ctx: &dyn crate::format::FormatCtx,
 ) -> Option<Signal> {
-    let (Value::Integer(n), RtType::Date) = (v, t) else {
+    let (Value::Integer(n @ 1), RtType::Date) = (v, t) else {
         return None;
     };
-    let measured = INT_INTO_DATE_FIELD.contains(n)
-        && normal_field
-        && fresh_open
-        && from28
-        && supported_major
-        && crate::format::en_us_session(ctx);
+    let measured = (
+        w.written_as_variant,
+        w.normal_field,
+        w.temporary,
+        from28,
+        supported_major,
+        crate::format::en_us_session(ctx),
+    ) == (false, true, false, true, true, true);
     measured.then(|| {
         crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueIntegerIntoDate);
         temporal_value_error("NavInteger", &n.to_string(), t, from28)

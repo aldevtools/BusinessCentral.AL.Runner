@@ -1,7 +1,8 @@
-//! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264): the cells of corpus PR
-//! 1629 (merged at 778b8fc1), recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al:832-938
-//! (assumption `fieldref-value-integer-into-date`). From BC 28, 0, 1 and 31, typed or in a Variant, raise the date-format
-//! error of the value's text. Every shape next to them keeps main's answer.
+//! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` the Integer 1 on a Date field (issue 9264, assumption
+//! `fieldref-value-integer-into-date`): corpus PR 1979, recordref-fieldref/fieldref-value-convert/
+//! FvcIntegerIntoDateRecordStates.al:152-374, measured it in nine record states, and corpus PR 1629 (merged at 778b8fc1),
+//! FvcTemporalIntoNumberPlaces.al:832-938, on a fresh `RecordRef.Open`. From BC 28 it raises the date-format error of `1` and
+//! the field keeps its value. Every shape next to it keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
@@ -14,6 +15,7 @@ table 50717 IntoDateRow
         field(1; K; Integer) { } field(2; D; Date) { } field(3; T; Time) { } field(4; Dt; DateTime) { }
         field(5; DFilter; Date) { FieldClass = FlowFilter; }
         field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max(IntoDateRow.D); }
+        field(7; N; Integer) { }
     }
     keys { key(PK; K) { } }
 }
@@ -79,72 +81,89 @@ codeunit 50770 C {
         V := 1;
         Row.Validate(D, V);
     end;
-    local procedure GetTableOf(var RR: RecordRef; V: Variant)
+    // A record state of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:61-101), or `temporary`, then `Call` with `X` on the
+    // Date field, typed (`Typed`) or in a Variant; then the outcome and the field's value after the call.
+    procedure RecState(State: Text; Call: Text; X: Integer; Typed: Boolean): Text
+    var Row: Record IntoDateRow; Fetched: Record IntoDateRow; Clean: Record IntoDateRow; TempRow: Record IntoDateRow temporary;
+        RR: RecordRef; FR: FieldRef; Other: FieldRef;
+        V: Variant; XV: Variant; Ok: Boolean; T: Text;
     begin
-        RR.GetTable(V);
-    end;
-    // The RecordRef's record in a state other than the probe's fresh RecordRef.Open, then FR.Value := 1 on the Date field.
-    procedure NotFresh(State: Text): Text
-    var Row: Record IntoDateRow; Clean: Record IntoDateRow; Other: RecordRef; RR: RecordRef; FR: FieldRef; I: Integer; V: Variant;
-    begin
-        // Another variable empties the table: the `gettable_fresh` states hand GetTable a Row nothing used.
+        // Another variable empties the table: the `gettable_new` and `gettable_var` states hand GetTable a Row nothing used.
         Clean.DeleteAll();
         case State of
-            'gettable_fresh':
+            'control':
+                RR.Open(Database::IntoDateRow);
+            'gettable_new':
                 RR.GetTable(Row);
-            'gettable_variant_fresh':
+            'gettable_var':
                 begin
                     V := Row;
                     RR.GetTable(V);
                 end;
-            'gettable_variant_param':
-                GetTableOf(RR, Row);
-            'gettable_variant_recordref':
+            'gettable_init':
                 begin
-                    Other.Open(Database::IntoDateRow);
-                    V := Other;
-                    RR.GetTable(V);
+                    Row.Init();
+                    RR.GetTable(Row);
                 end;
-            'duplicate':
+            'gettable_set':
                 begin
-                    Other.Open(Database::IntoDateRow);
-                    RR := Other.Duplicate();
+                    Row.N := 7;
+                    RR.GetTable(Row);
                 end;
-            'gettable_inserted':
+            'inserted':
                 begin
                     Row.K := 1;
                     Row.Insert();
                     RR.GetTable(Row);
                 end;
-            'recordref_inserted':
+            'fetched':
                 begin
-                    RR.Open(Database::IntoDateRow);
-                    RR.Field(1).Value := 2;
-                    RR.Insert();
-                end;
-            'recordref_found':
-                begin
-                    Row.K := 3;
+                    Row.K := 1;
                     Row.Insert();
-                    RR.Open(Database::IntoDateRow);
-                    RR.FindFirst();
+                    Fetched.Get(1);
+                    RR.GetTable(Fetched);
                 end;
-            'other_field_written':
+            'otherfield':
                 begin
                     RR.Open(Database::IntoDateRow);
-                    RR.Field(1).Value := 4;
+                    Other := RR.Field(7);
+                    Other.Value := 7;
+                end;
+            'samefield':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    Other := RR.Field(2);
+                    Other.Value := 20260115D;
                 end;
             'temporary':
                 RR.Open(Database::IntoDateRow, true);
-            'init':
-                begin
-                    RR.Open(Database::IntoDateRow);
-                    RR.Init();
-                end;
+            'gettable_temporary':
+                RR.GetTable(TempRow);
         end;
         FR := RR.Field(2);
-        I := 1;
-        FR.Value := I;
+        ClearLastError();
+        if Typed then
+            Ok := TryInt(FR, Call, X)
+        else begin
+            XV := X;
+            Ok := TryVariant(FR, Call, XV);
+        end;
+        T := Outcome(Ok);
+        Clean.DeleteAll();
+        exit(T + ' | after ' + Format(FR.Value, 0, 9));
+    end;
+    // A Variant written into the key field and the Date field, then the typed Integer 1 into the Date field.
+    procedure VariantThenTyped(): Text
+    var RR: RecordRef; FR: FieldRef; V: Variant;
+    begin
+        RR.Open(Database::IntoDateRow);
+        V := 42;
+        RR.Field(1).Value := V;
+        FR := RR.Field(2);
+        V := 20260115D;
+        FR.Value(V);
+        ClearLastError();
+        exit(Format(RR.Field(1).Value) + ' ' + Format(FR.Value, 0, 9) + ' ' + Outcome(TryInt(FR, 'assign', 1)));
     end;
     procedure German(): Text
     var RR: RecordRef; FR: FieldRef; I: Integer;
@@ -175,8 +194,35 @@ fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
     ]
 }
 
-fn cell(field: i32, call: &str, x: i32, typed: bool) -> String {
-    al_testkit::text(al_testkit::run_with(SRC, "C", "Cell", cell_args(field, call, x, typed)).map(|r| r.0))
+/// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:61-101).
+const STATES_1979: [&str; 9] = [
+    "control",
+    "gettable_new",
+    "gettable_var",
+    "gettable_init",
+    "gettable_set",
+    "inserted",
+    "fetched",
+    "otherfield",
+    "samefield",
+];
+
+fn state_args(state: &str, call: &str, x: i32, typed: bool) -> Vec<Value> {
+    vec![
+        Value::Text(state.into()),
+        Value::Text(call.into()),
+        Value::Integer(x),
+        Value::Boolean(typed),
+    ]
+}
+
+fn rec_state(state: &str, call: &str, x: i32, typed: bool) -> Result<Value, al_builtins::native::Signal> {
+    al_testkit::run_with(SRC, "C", "RecState", state_args(state, call, x, typed)).map(|r| r.0)
+}
+
+/// The field's value after the failed call: blank, or the date the `samefield` state wrote first.
+fn after(state: &str) -> &'static str {
+    if state == "samefield" { "2026-01-15" } else { "" }
 }
 
 /// Runs `routine` of codeunit C on a target of BC `version`.
@@ -214,35 +260,34 @@ fn refusal(r: Result<Value, al_builtins::native::Signal>) -> String {
     }
 }
 
-/// FvcTemporalIntoNumberPlaces.al:832-938 DateField_TypedInteger, DateField_TypedInteger3132, DateField_VariantInteger and
-/// DateField_VariantInteger31 (the BC 28 and later readings of `_value` and `_assign`), flagged.
+/// FvcIntegerIntoDateRecordStates.al:152-374 (the BC 28.5 and 29.0 readings of `_value` and `_assign` and their `_after`):
+/// in every record state, the date-format error of `1` and the field unchanged, flagged.
 #[test]
-fn an_integer_of_0_1_or_31_into_a_date_field_raises_the_date_format_error() {
-    for x in [0, 1, 31] {
+fn an_integer_1_into_a_date_field_raises_the_date_format_error_in_every_measured_record_state() {
+    for state in STATES_1979 {
         for call in ["value", "assign"] {
-            for typed in [true, false] {
-                clear_hits();
-                assert_eq!(
-                    cell(2, call, x, typed),
-                    date_error(&x.to_string()),
-                    "{x} {call} typed={typed}"
-                );
-                assert_eq!(
-                    take_hits(),
-                    vec![Assumption::FieldRefValueIntegerIntoDate],
-                    "{x} {call} typed={typed}"
-                );
-            }
+            clear_hits();
+            assert_eq!(
+                al_testkit::text(rec_state(state, call, 1, true)),
+                format!("{} | after {}", date_error("1"), after(state)),
+                "{state} {call}"
+            );
+            assert_eq!(
+                take_hits(),
+                vec![Assumption::FieldRefValueIntegerIntoDate],
+                "{state} {call}"
+            );
         }
     }
 }
 
-/// Shapes the probe did not measure, or measured typed only (the runtime does not tell a typed value from a Variant
-/// holding it), keep main's refusal: other Integers of 2 to 30, a FlowFilter or FlowField Date field, Validate, a BigInteger or a Decimal, an Integer into a Time
-/// or DateTime field, Record.Validate with a Variant, another session language.
+/// Shapes corpus PR 1979 did not measure keep main's refusal: other Integers of 0 to 31 (corpus PR 1629 measured 0 and 31 on a
+/// fresh `RecordRef.Open` only, and the rule does not tell the record states apart), a FlowFilter or FlowField Date field,
+/// Validate, a BigInteger or a Decimal, an Integer into a Time or DateTime field, Record.Validate with a Variant, another
+/// session language.
 #[test]
 fn an_unmeasured_shape_keeps_mains_refusal() {
-    for x in [2, 30] {
+    for x in [0, 2, 30, 31] {
         let why = refusal(al_testkit::run_with(SRC, "C", "Cell", cell_args(2, "assign", x, true)).map(|r| r.0));
         assert!(
             why.contains(&format!("conversion of Integer {x} to Date")),
@@ -276,47 +321,60 @@ fn an_unmeasured_shape_keeps_mains_refusal() {
     assert!(why.contains("conversion of Integer 1 to Date"), "German: {why}");
 }
 
-/// The probe measured a fresh `RecordRef.Open` only (FvcTemporalIntoNumberPlaces.al:707-723 `CellsInt`, :800-815 `CellsVar`):
-/// a record that was inserted, read, written or opened temporary keeps main's refusal. So does a copy that RecordRef.GetTable
-/// made of a Record nothing used (directly, through a Variant, or through a Variant parameter), or of a Variant holding a fresh
-/// RecordRef.Open, and a RecordRef.Duplicate of one: none is the record the Open built.
+/// Corpus PR 1979 measured a typed Integer in a non-temporary record: the Integer 1 written as a Variant (on a fresh
+/// `RecordRef.Open`, which corpus PR 1629 measured, and on a GetTable copy, which it did not), and a temporary record
+/// (`RecordRef.Open(Table, true)`, a GetTable of a temporary Record) keep main's refusal.
 #[test]
-fn a_record_other_than_a_fresh_open_keeps_mains_refusal() {
+fn a_variant_or_a_temporary_record_keeps_mains_refusal() {
     let mut not_refused = Vec::new();
-    for state in [
-        "gettable_fresh",
-        "gettable_variant_fresh",
-        "gettable_variant_param",
-        "gettable_variant_recordref",
-        "duplicate",
-        "gettable_inserted",
-        "recordref_inserted",
-        "recordref_found",
-        "other_field_written",
-        "temporary",
-        "init",
+    for (state, typed) in [
+        ("control", false),
+        ("gettable_new", false),
+        ("temporary", true),
+        ("gettable_temporary", true),
     ] {
-        let got = al_testkit::run_with(SRC, "C", "NotFresh", vec![Value::Text(state.into())]).map(|r| r.0);
-        match got {
-            Err(al_builtins::native::Signal::Unsupported(why)) => {
-                assert!(why.contains("conversion of Integer 1 to Date"), "{state}: {why}")
+        for call in ["value", "assign"] {
+            match rec_state(state, call, 1, typed) {
+                Err(al_builtins::native::Signal::Unsupported(why)) => {
+                    assert!(why.contains("conversion of Integer 1 to Date"), "{state} {call}: {why}")
+                }
+                other => not_refused.push(format!("{state} {call} typed={typed}: {other:?}")),
             }
-            other => not_refused.push(format!("{state}: {other:?}")),
         }
     }
     assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
 }
 
-/// FvcTemporalIntoNumberPlaces.al:847-855 (the BC 27.5 readings): main's conversion error, unflagged.
+/// FvcIntegerIntoDateRecordStates.al:152-374 (the BC 27.5 readings): main's conversion error in every record state, the
+/// field unchanged, unflagged.
 #[test]
-fn on_the_oldest_major_an_integer_into_a_date_field_keeps_mains_conversion_error() {
+fn on_the_oldest_major_an_integer_1_into_a_date_field_keeps_mains_conversion_error_in_every_record_state() {
+    for state in STATES_1979 {
+        for call in ["value", "assign"] {
+            clear_hits();
+            assert_eq!(
+                al_testkit::text(on_version("27.5", "RecState", state_args(state, call, 1, true))),
+                format!(
+                    "E: Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavInteger to System.DateTime. | Conversion | after {}",
+                    after(state)
+                ),
+                "{state} {call}"
+            );
+            assert!(take_hits().is_empty(), "{state} {call}");
+        }
+    }
+}
+
+/// A value written as a Variant converts as on main (a Variant into an Integer and a Date field), and the typed Integer 1
+/// written after it is served: the Variant-written flag ends with its call.
+#[test]
+fn a_variant_write_keeps_mains_conversion_and_ends_before_the_next_write() {
     clear_hits();
-    let got = al_testkit::text(on_version("27.5", "Cell", cell_args(2, "assign", 1, true)));
     assert_eq!(
-        got,
-        "E: Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavInteger to System.DateTime. | Conversion"
+        al_testkit::text(al_testkit::run_in(SRC, "C", "VariantThenTyped")),
+        format!("42 2026-01-15 {}", date_error("1"))
     );
-    assert!(take_hits().is_empty());
+    assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate]);
 }
 
 /// On a major the corpus does not cover no cell is measured: main's refusal.

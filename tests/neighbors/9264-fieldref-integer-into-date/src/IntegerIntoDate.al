@@ -1,8 +1,10 @@
-// The shapes next to FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0, 1 or 31 on a Date field (al-runner
-// issue 9264). Corpus PR 1629 (merged at 778b8fc1, FvcTemporalIntoNumberPlaces.al:832-938) measured those values, typed and in a
-// Variant, on a Normal field of a fresh RecordRef.Open: from BC 28 the date-format error of the value's text. Head gives it on BC 28 and 29, flagged with
-// fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. Same_ tests: shapes main answers and head keeps.
-// Unmeasured_ tests: shapes the probe did not measure or the runtime cannot tell from a measured one, which refuse on both.
+// The shapes next to FieldRef.Value(X) and FieldRef.Value := X with X the Integer 1 on a Date field (al-runner issue 9264).
+// Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured it, typed, in nine record states of a non-temporary record,
+// and corpus PR 1629 (merged at 778b8fc1, FvcTemporalIntoNumberPlaces.al:832-938) on a fresh RecordRef.Open: from BC 28 the
+// date-format error of '1', the field unchanged. Head gives it on BC 28 and 29, flagged with fieldref-value-integer-into-date;
+// BC 27 keeps main's conversion error on every test. Same_ tests: shapes main answers and head keeps. Unmeasured_ tests: shapes
+// the probes did not measure in every record state (other values, a Variant, a temporary record, other calls, types and
+// fields), which refuse on both.
 table 50330 "FND Row"
 {
     fields
@@ -13,11 +15,12 @@ table 50330 "FND Row"
         field(4; Dt; DateTime) { }
         field(5; DFilter; Date) { FieldClass = FlowFilter; }
         field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max("FND Row".D); }
+        field(7; N; Integer) { }
     }
     keys { key(PK; K) { Clustered = true; } }
 }
 
-// Only the InsertedRow and FoundRow tests write rows, into a table of their own, so no other test reads a table a refused test wrote.
+// Only the InsertedRow, FetchedRow and FoundRow tests write rows, into a table of their own, so no other test reads a table a refused test wrote.
 table 50332 "FND Inserted Row"
 {
     fields
@@ -50,6 +53,13 @@ codeunit 50333 "FND Lib"
         if GetLastErrorText().StartsWith('Unable to convert from Microsoft.Dynamics.Nav.Runtime.Nav') and GetLastErrorText().EndsWith(' to System.DateTime.') then
             exit;
         Error('got [%1], want [%2]', GetLastErrorText(), Want);
+    end;
+
+    // The failed write leaves the field unchanged (FvcIntegerIntoDateRecordStates.al `_after` readings).
+    procedure ExpectAfter(var FR: FieldRef; Want: Text)
+    begin
+        if Format(FR.Value, 0, 9) <> Want then
+            Error('after: got [%1], want [%2]', Format(FR.Value, 0, 9), Want);
     end;
 }
 
@@ -87,32 +97,6 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
-    [Test]
-    procedure Int0_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        I: Integer;
-    begin
-        FR := Lib.DateRef(RR);
-        I := 0;
-        asserterror FR.Value := I;
-        Lib.Expect(Lib.DateText('0'));
-    end;
-
-    [Test]
-    procedure Int31_ValueCall()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        I: Integer;
-    begin
-        FR := Lib.DateRef(RR);
-        I := 31;
-        asserterror FR.Value(I);
-        Lib.Expect(Lib.DateText('31'));
-    end;
-
     // A literal is a typed Integer too.
     [Test]
     procedure Literal1_ValueCall()
@@ -122,19 +106,6 @@ codeunit 50331 "FND Tests"
     begin
         FR := Lib.DateRef(RR);
         asserterror FR.Value(1);
-        Lib.Expect(Lib.DateText('1'));
-    end;
-
-    [Test]
-    procedure VariantInt1_Assign()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        V: Variant;
-    begin
-        FR := Lib.DateRef(RR);
-        V := 1;
-        asserterror FR.Value := V;
         Lib.Expect(Lib.DateText('1'));
     end;
 
@@ -151,9 +122,9 @@ codeunit 50331 "FND Tests"
         FR.Value := I;
     end;
 
-    // The probe measured a fresh RecordRef.Open only: a record in any other state keeps main's refusal.
+    // The record states of corpus PR 1979 and others next to them: the rule does not tell them apart.
     [Test]
-    procedure Unmeasured_Int1_InsertedRow()
+    procedure Int1_InsertedRow()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -168,11 +139,11 @@ codeunit 50331 "FND Tests"
         I := 1;
         asserterror FR.Value := I;
         Lib.Expect(Lib.DateText('1'));
+        Lib.ExpectAfter(FR, '2026-01-15');
     end;
 
-    // RecordRef.GetTable of a Record nothing used: a copy of the Record, not the record RecordRef.Open built.
     [Test]
-    procedure Unmeasured_Int1_GetTableFreshRecord()
+    procedure Int1_GetTableFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -187,7 +158,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableVariantFreshRecord()
+    procedure Int1_GetTableVariantFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -203,9 +174,8 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
-    // GetTable of a Variant that holds a fresh RecordRef.Open, and Duplicate of one: copies too.
     [Test]
-    procedure Unmeasured_Int1_GetTableVariantOpenRef()
+    procedure Int1_GetTableVariantOpenRef()
     var
         Opened: RecordRef;
         RR: RecordRef;
@@ -223,7 +193,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_Duplicate()
+    procedure Int1_Duplicate()
     var
         Opened: RecordRef;
         RR: RecordRef;
@@ -239,7 +209,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FoundRow()
+    procedure Int1_FoundRow()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -257,7 +227,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_OtherFieldWritten()
+    procedure Int1_OtherFieldWritten()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -270,8 +240,160 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
-    // Values and calls the probe did not measure, or measured typed only (the runtime does not tell a typed value from a
-    // Variant holding it): refused on both.
+    [Test]
+    procedure Int1_SameFieldWritten()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        FR := Lib.DateRef(RR);
+        FR.Value := 20260115D;
+        I := 1;
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+        Lib.ExpectAfter(FR, '2026-01-15');
+    end;
+
+    [Test]
+    procedure Int1_GetTableInit()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        Row.Init();
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+        Lib.ExpectAfter(FR, '');
+    end;
+
+    [Test]
+    procedure Int1_GetTableSet()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        Row.N := 7;
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Int1_FetchedRow()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        Row.K := 3;
+        Row.Insert();
+        Fetched.Get(3);
+        RR.GetTable(Fetched);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Corpus PR 1629 measured 0, 31 and a Variant on a fresh RecordRef.Open only, and the rule does not tell record states
+    // apart: refused on both. Refused tests come after the served ones, so no served test runs after a refused step.
+    [Test]
+    procedure Unmeasured_Int0_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        FR := Lib.DateRef(RR);
+        I := 0;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('0'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int31_ValueCall()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        FR := Lib.DateRef(RR);
+        I := 31;
+        asserterror FR.Value(I);
+        Lib.Expect(Lib.DateText('31'));
+    end;
+
+    [Test]
+    procedure Unmeasured_VariantInt1_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        FR := Lib.DateRef(RR);
+        V := 1;
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Corpus PR 1979 measured a typed Integer in a non-temporary record only: a Variant and a temporary record refuse on both.
+    [Test]
+    procedure Unmeasured_VariantInt1_GetTableFreshRecord()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        RR.GetTable(Row);
+        FR := RR.Field(2);
+        V := 1;
+        asserterror FR.Value(V);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_TemporaryOpen()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row", true);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_TemporaryRecord()
+    var
+        TempRow: Record "FND Row" temporary;
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        RR.GetTable(TempRow);
+        FR := RR.Field(2);
+        I := 1;
+        asserterror FR.Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Values and calls the probes did not measure in every record state: refused on both.
     [Test]
     procedure Unmeasured_Int2_Assign()
     var

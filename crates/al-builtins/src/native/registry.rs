@@ -49,6 +49,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
+    // `FieldRef.Value(V)` and `FieldRef.Value := V` with a Variant argument (lowering picks it): the value is written as
+    // `FieldRef.Value#1` writes it; `fieldref_variant_cells::integer_into_date_field` reads the flag.
+    ("FieldRef.ValueVariant#1", |c, r, a| {
+        c.fieldref_value_from_variant(true);
+        let out = c.ref_op("FieldRef.Value#1", r, a);
+        c.fieldref_value_from_variant(false);
+        out
+    }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {

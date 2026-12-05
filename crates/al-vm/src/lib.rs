@@ -1248,6 +1248,8 @@ pub struct Session {
     pub(crate) variant_refs: recordref_variant::VariantRefs,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
+    /// Set while a `FieldRef.Value` written with a Variant argument runs (`FieldRef.ValueVariant#1`).
+    pub(crate) fieldref_value_from_variant: bool,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1660,6 +1662,7 @@ impl Session {
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
+            fieldref_value_from_variant: false,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,

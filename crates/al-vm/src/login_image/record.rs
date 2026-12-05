@@ -228,8 +228,6 @@ impl Walker<'_> {
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
-            // The image thaws it unset: a thawed RecordRef keeps main's answer of `fieldref_variant_cells::fresh_open_buffer`.
-            recordref_opened: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -576,7 +574,6 @@ impl Maker<'_> {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
-            recordref_opened: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

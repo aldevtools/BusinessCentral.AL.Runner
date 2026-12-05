@@ -385,12 +385,20 @@ impl Lowerer<'_> {
             // A Text inside a Variant goes by ordinal digits on an Enum or Option control
             // (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
+            "FieldRef.Value#1" if args.len() == 1 => self.fieldref_value_variant_id(id, &args[0]),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
             "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
                 self.setrange_written_id(id, args)
             }
             _ => None,
         }
+    }
+
+    /// `FieldRef.Value(V)` and `FieldRef.Value := V` (`assign` in `stmt.rs`) with `value` written as a Variant:
+    /// `FieldRef.ValueVariant#1`, which writes as `FieldRef.Value#1` does and tells al-builtins
+    /// `fieldref_variant_cells::integer_into_date_field` that the value came in a Variant.
+    pub(super) fn fieldref_value_variant_id(&self, id: &str, value: &SyntaxNode) -> Option<&'static str> {
+        (id == "FieldRef.Value#1" && matches!(self.ty_of(value), Ty::Variant)).then_some("FieldRef.ValueVariant#1")
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {

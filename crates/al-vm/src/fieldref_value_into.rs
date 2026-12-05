@@ -9,9 +9,9 @@ use al_data::TableDef;
 impl Session {
     /// The value `v` for the field at `pos` of type `ty`: a Variant of a kind the field does not take converts or raises as
     /// `fieldref_variant_cells` says (`variant_into_field_cells`); a text that is no number raises its Evaluate error; a value into
-    /// a Text or Code field is its Format text; anything else converts as an assignment does. An Integer of the cells of
-    /// `fieldref_variant_cells::integer_into_date_field` into a Date field of a fresh `RecordRef.Open` (`rec`, read by
-    /// `fieldref_variant_cells::fresh_open_buffer`) raises their date-format error (issue 9264).
+    /// a Text or Code field is its Format text; anything else converts as an assignment does. The typed Integer 1 into a Date
+    /// field of a non-temporary record (`rec`) raises the date-format error of `fieldref_variant_cells::integer_into_date_field`
+    /// (issue 9264).
     pub(crate) fn fieldref_value_into(
         &self,
         rec: &crate::records::Rec,
@@ -23,11 +23,15 @@ impl Session {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // `stored` is the field class Normal (al-sema `lower/tables.rs`); FlowFields and FlowFilters are not stored.
         let normal = t.fields[pos].stored;
+        let write = al_builtins::fieldref_variant_cells::FieldWrite {
+            written_as_variant: self.fieldref_value_from_variant,
+            normal_field: normal,
+            temporary: rec.borrow().temporary,
+        };
         if let Some(e) = al_builtins::fieldref_variant_cells::integer_into_date_field(
             v,
             fty,
-            normal,
-            al_builtins::fieldref_variant_cells::fresh_open_buffer(&rec.borrow()),
+            write,
             from28,
             self.supported_major(),
             self,
