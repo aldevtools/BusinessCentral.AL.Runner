@@ -752,7 +752,7 @@ impl Lowerer<'_> {
 
     /// Why the caption of field `f` is refused: the table or table extension that declares it and the `modify` blocks of
     /// its `extensions` set its `CaptionClass` two or more times, and one is an expression. Which one BC reads is not
-    /// pinned (the corpus pins one expression, corpus:"LT P123 CaptionClass Tests"/BP_TableExtCaptionClass_ProcedureCall, corpus:"LT P123 CaptionClass Tests"/TableExt_CrossApp_BareCallSelectsLocal).
+    /// pinned (the corpus pins one expression, corpus:"LT P123 CaptionClass Tests"/BP_TableExtCaptionClass_ProcedureCall).
     fn field_caption_class_refusal(
         &self,
         oi: usize,

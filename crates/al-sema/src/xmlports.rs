@@ -248,7 +248,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 other => out.reasons.push(format!("Format = {other} is not supported")),
             },
             // An XmlPort marked obsolete with Pending still exports as before; the reason and the tag are compile-time notes
-            // (corpus:report:"LT U Obsolete Report"/OnPreReport, corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
+            // (corpus:xmlport:"LT U Obsolete XmlPort", corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
             "obsoletestate" if value.trim().eq_ignore_ascii_case("pending") => {}
             // UseRequestPage: Export and Import never open the request page; for Xmlport.Run the property is not pinned (al-vm
             // xmlports/run_request.rs refuses a Run of a port that declares it).
@@ -344,7 +344,8 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property formatevaluate = {other} is not pinned")),
             },
-            // corpus:table:"LT RG Xv Row", corpus:table:"LT RG Xv Row"/OnInsert, corpus:xmlport:"LT RG Xv True Save", corpus:xmlport:"LT RG Xv False Save": true and left out validate the
+            // corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_True, corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_False,
+            // corpus:"LT BJ Xv Tests"/XmlPort_DefaultFieldsValidation_Unset: true and left out validate the
             // same; false validates only FieldValidate = Yes. Pinned for Format = Xml; the import refuses another format where
             // validation would be seen (al-vm xmlports.rs).
             "defaultfieldsvalidation" => match bool_prop(&value) {
@@ -1733,8 +1734,10 @@ mod tests {
         }
     }
 
-    // corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace (tests corpus:"LT XmlPort Trigger Flow"): a nested table element with MinOccurs = Zero runs on export, and on
-    // import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests corpus:"LT XmlPort Trigger Flow"): also below
+    // corpus:xmlport:"LT XT Export", corpus:xmlport:"LT XT Import" (tests
+    // corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild, corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables,
+    // corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_NewRows, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_ExistingRows): a nested table element with MinOccurs = Zero runs
+    // on export, and on import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests corpus:"LT XmlPort Trigger Flow"): also below
     // a parent without AutoReplace and AutoUpdate, on two and three levels. Below a parent with AutoUpdate or AutoSave = false
     // on import, and any MaxOccurs, stay refused.
     #[test]

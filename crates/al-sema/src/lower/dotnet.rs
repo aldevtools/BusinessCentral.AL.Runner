@@ -173,8 +173,8 @@ impl Lowerer<'_> {
     }
 
     /// A `[RunOnClient]` variable read by a plain `:=` (the assignment `n`) into a service-tier DotNet variable (`run_on_client_value`). A Variant
-    /// holds the client variable's null, which is a DotNet value (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/
-    /// corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant `variant isdotnet=Yes`). `None` for any other assignment.
+    /// holds the client variable's null, which is a DotNet value (corpus master 92fdde19,
+    /// corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant `variant isdotnet=Yes`). `None` for any other assignment.
     pub(crate) fn run_on_client_assigned(&self, n: &SyntaxNode, target: &Ty, rhs: &SyntaxNode) -> Option<ir::Expr> {
         let compound = sig_tokens(n).into_iter().any(|t| {
             matches!(
@@ -220,8 +220,9 @@ impl Lowerer<'_> {
 
     /// The value of a `[RunOnClient]` variable read on the service tier: its slot, which only ever holds null (the
     /// variable is never assigned: `run_on_client_assign` raises or refuses, and `Clear` keeps it). The null goes to a
-    /// service-tier variable (corpus master 92fdde19, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables,
-    /// `client to server`), into a Variant (corpus:"LT BG RunOnClient"/TY_RunOnClient_Local_Constructor_AssertError) and to a by-value parameter (, the Camera page's
+    /// service-tier variable (corpus master 92fdde19, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables,
+    /// `client to server`), into a Variant (corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant) and to a by-value parameter
+    /// (corpus:"LT BG RunOnClient"/Y16_RunOnClient_CameraPageShape_ImplByValue, the Camera page's
     /// `IsAvailable(CameraProvider)`).
     pub(crate) fn run_on_client_value(&self, n: &SyntaxNode) -> Option<ir::Expr> {
         self.run_on_client_var(n)?;
