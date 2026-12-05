@@ -5,7 +5,9 @@
 //! Previous on the top row held answers false and leaves the cursor there, but steps up as First does from that row: it reads the
 //! row unless the page read it last, then OnNextRecord(-1) and the read of each row until that answers 0. Previous, Next and First
 //! over the rows then held read nothing, and Previous on the first row answers false and reads nothing. Close then reads the row
-//! the cursor stands on, unless it stands on the first row.
+//! the cursor stands on, unless it stands on the first row. After a step back that reached the first row, Previous there answers
+//! false and reads nothing, and after a read-on Close then reads that row. A page that read rows again since, or holds an unsaved
+//! row, refuses at Close.
 
 use super::find_list_first_above_held_rows::{SRC, quiet, read_on, step_up_from_top};
 use al_builtins::assumptions::{self, Assumption};
@@ -58,6 +60,46 @@ page 50115 "Wide Day List Closing"
     var
         Walker: Codeunit "Wide Day Walker";
         Log: Codeunit "Wide Day Log";
+        Pos: Date;
+}
+
+page 50116 "Wide Day List Editable"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
         Pos: Date;
 }
 
@@ -136,6 +178,43 @@ codeunit 50121 T2
         for i := 1 to Steps do
             Observed += Format(List.Previous()) + ',';
         List.Close();
+        exit(Observed + 'close=' + Log.Take());
+    end;
+
+    procedure SetValueAfterTheStepUp(): Text
+    var
+        List: TestPage "Wide Day List Editable";
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenEdit();
+        for i := 1 to 21 do
+            List.Previous();
+        List."Day No.".SetValue(77);
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    procedure PartHostPreviousAfterTheStepUp(StartDayNo: Integer): Text
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Host";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, StartDayNo);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        Host.Trap();
+        Page.Run(Page::"Wide Day Host", HostRow);
+        for i := 1 to 21 do
+            Host.Lines.Previous();
+        Log.Take();
+        Observed := Format(Host.Previous()) + '|' + Log.Take() + '|' + Host.Lines."Day No.".Value() + '|';
+        Host.Close();
         exit(Observed + 'close=' + Log.Take());
     end;
 }
@@ -240,6 +319,62 @@ fn after_a_read_on_previous_and_first_on_the_top_row_held_read_it_first() {
     assert_eq!(got, want);
     let want = format!("{back}F=Yes|1|R10;{} close=", step_up_from_top(10));
     assert_eq!(walk(&mut b, 60, 30, &format!("{steps}F")), want);
+}
+
+// With no row above (opened on day 21), the step-up leaves the cursor on day 1: First there answers Yes and reads nothing, also
+// after one more Previous, and Close reads nothing (WD_DayList_OpensOnDayTwentyOne_TwentyPrevious_ThenPreviousAndFirst_NoRowAbove,
+// _ThenPreviousTwiceAndFirst_NoRowAbove).
+#[test]
+fn first_after_the_step_up_over_no_row_stays_on_day_one_and_reads_nothing() {
+    let mut b = built();
+    let up = format!("{}P=No|1|N(-1)=0:1; ", quiet('P', 20, 1));
+    assert_eq!(
+        walk(&mut b, 60, 21, &format!("{}F", previous(21))),
+        format!("{up}F=Yes|1| close=")
+    );
+    assert_eq!(
+        walk(&mut b, 60, 21, &format!("{}F", previous(22))),
+        format!("{up}P=No|1| F=Yes|1| close=")
+    );
+}
+
+// After an open whose step back reached day 1 (day 15), 19 Next read on below the rows held and 33 Previous go back to day 1
+// reading nothing; Previous there answers No and reads nothing, twice, but Close then reads day 1: the page read day 54 last
+// (WD_DayList_OpensOnDayFifteen_NineteenNext_ThirtyThreePrevious_ThenPreviousTwice `PNo:1[],PNo:1[],`, close `R1;`).
+#[test]
+fn after_a_read_on_previous_on_the_first_row_reads_nothing_and_close_reads_it() {
+    let mut b = built();
+    let steps = format!("{}{}PP", "N".repeat(19), previous(33));
+    let want = format!(
+        "{}N=Yes|34|{} {}P=No|1| P=No|1| close=R1;",
+        quiet('N', 16, 33),
+        read_on(34, 60),
+        quiet('P', 33, 1)
+    );
+    assert_eq!(walk(&mut b, 60, 15, &steps), want);
+}
+
+// A page that holds an unsaved row after the step-up, or read rows again since (the host moved and its OnAfterGetRecord refilled
+// the part), is not in a measured state: Close refuses rather than read a row the step-up left.
+#[test]
+fn close_after_the_step_up_refuses_with_an_unsaved_row_or_after_rows_read_again() {
+    let mut b = built();
+    let r = call(&mut b, "SetValueAfterTheStepUp", vec![]);
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("top row held, with an unsaved row")),
+        "{r:?}"
+    );
+    for start_day in [21, 30] {
+        let r = call(
+            &mut b,
+            "PartHostPreviousAfterTheStepUp",
+            vec![Value::Integer(start_day)],
+        );
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("top row held, which read rows again since")),
+            "day {start_day}: {r:?}"
+        );
+    }
 }
 
 // Not measured after the step-up: Next onto the last row held (a read-on), Last, and a page with close triggers (the order of the

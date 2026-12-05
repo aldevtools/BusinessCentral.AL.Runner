@@ -78,6 +78,29 @@ codeunit 98040 "NB10338 Tests"
         Assert.AreEqual(Walks.Steps('PYes', 14, 1) + 'PNo:1[],PNo:1[],close=', ListWalk(60, 15, Walks.RepeatMove('P', 16)), 'walk');
     end;
 
+    // The step-up over no row leaves the cursor on day 1: First there answers Yes and reads nothing, and Close reads nothing.
+    [Test]
+    procedure List_OpenOnDayTwentyOne_PreviousThenFirst()
+    begin
+        Assert.AreEqual(Walks.Steps('PYes', 20, 1) + 'PNo:1[N(-1)=0:1;],FYes:1[],close=', ListWalk(60, 21, Walks.RepeatMove('P', 21) + 'F'), 'walk');
+    end;
+
+    [Test]
+    procedure List_OpenOnDayTwentyOne_PreviousTwiceThenFirst()
+    begin
+        Assert.AreEqual(Walks.Steps('PYes', 20, 1) + 'PNo:1[N(-1)=0:1;],PNo:1[],FYes:1[],close=',
+            ListWalk(60, 21, Walks.RepeatMove('P', 22) + 'F'), 'walk');
+    end;
+
+    // The step back of the open reached day 1; after a read-on to day 54 and back, Previous on day 1 reads nothing, twice, and
+    // Close reads day 1.
+    [Test]
+    procedure List_OpenOnDayFifteen_ReadOn_ThenPreviousOnTheFirstRowTwice()
+    begin
+        Assert.AreEqual(Walks.Steps('NYes', 16, 33) + 'NYes:34[' + Walks.ReadOnLog(34, 60) + '],' + Walks.Steps('PYes', 33, 1) +
+            'PNo:1[],PNo:1[],close=R1;', ListWalk(60, 15, Walks.RepeatMove('N', 19) + Walks.RepeatMove('P', 33) + 'PP'), 'walk');
+    end;
+
     // After a read-on the page last read day 60: Previous on day 10 reads it first, and so does First there.
     [Test]
     procedure List_ReadOn_ThenPreviousFromTheTopRowHeld()
@@ -273,6 +296,41 @@ codeunit 98042 "NB10338 Refused Tests"
     procedure List_AfterTheStepUp_PreviousThenFirst()
     begin
         Walk(Walks.RepeatMove('P', 22) + 'F');
+    end;
+
+    // On day 1 after a read-on, only Previous is measured.
+    [Test]
+    procedure List_OpenOnDayFifteen_ReadOn_PreviousOnTheFirstRow_ThenNext()
+    var
+        List: TestPage "NB10338 Day List";
+    begin
+        Walker.SetDays(60, 15);
+        List.OpenView();
+        Walks.Walk(List, Walks.RepeatMove('N', 19) + Walks.RepeatMove('P', 34) + 'N');
+        List.Close();
+    end;
+
+    // The host moves to another row after the part's step-up; its OnAfterGetRecord refills the part, which reads its rows again.
+    [Test]
+    procedure Part_AfterTheStepUp_HostMoves_ThenClose()
+    var
+        HostRow: Record "NB10338 Day Host";
+        Host: TestPage "NB10338 Day Host";
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        Host.Trap();
+        Page.Run(Page::"NB10338 Day Host", HostRow);
+        for i := 1 to 21 do
+            Host.Lines.Previous();
+        Host.Previous();
+        Host.Close();
+        Log.Take();
     end;
 
     // A page with OnClosePage: where the Close read falls among its close code is not measured.

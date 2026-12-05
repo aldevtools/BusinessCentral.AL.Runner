@@ -1,5 +1,6 @@
 //! Stage numbers and three-state options of a page as typed values: `ModalRun` (how the modal run
-//! started), `ChainRefill`, `ActionSaveCaptions`, `ReadUpFromLast`, `UnreadEdges` (al-runner issue 7685), `HeldAbove`.
+//! started), `ChainRefill`, `ActionSaveCaptions`, `ReadUpFromLast`, `UnreadEdges` (al-runner issue 7685), `HeldAbove`,
+//! `PreviousOnTopRow`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! Stage numbers and three-state options of a page, each one typed value. The rules that read them stay at their callers,
 //! with their corpus citations; each type here names its states.
@@ -86,7 +87,29 @@ pub struct HeldAbove {
     /// The row the page read last is the top row held: true after the open read (it ends on that row) and after a step-up (it
     /// ends on the first row of the view, then the top row held); false after a read-on of Next, which ends below the rows held.
     pub top_read_last: bool,
-    /// Previous on the top row held stepped up over the rows above it and left the cursor on row `n` of the rows now held
-    /// (`Session::previous_on_top_row_held`): Close then reads the row the cursor stands on, unless it stands on the top row held.
-    pub previous_stepped_up_to: Option<usize>,
+    /// What Previous on the top row held left (`Session::move_from_rows_held_above`); the moves after it and the read at Close
+    /// follow it.
+    pub previous_on_top_row: Option<PreviousOnTopRow>,
+}
+
+/// What Previous on the top row a list holds after its open read stepped back left (al-runner issue 10338). Each state keeps
+/// `triggers_run`, the page's `PageState::triggers_run` when Previous left it: the moves measured after it read no row, so a page
+/// that ran a trigger since read rows again and is no longer in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviousOnTopRow {
+    /// The step back stopped at a window of rows above: Previous stepped up over them and left the cursor on row `left_on` of the
+    /// rows now held (`Session::previous_on_top_row_held`).
+    SteppedUp { left_on: usize, triggers_run: u64 },
+    /// The step back reached the first row of the view and the page read another row last (a read-on of Next): Previous on the
+    /// first row answered false (`Session::previous_on_the_first_row`).
+    FirstRowAfterReadOn { triggers_run: u64 },
+}
+
+impl PreviousOnTopRow {
+    /// The page's trigger count when Previous left this state.
+    pub fn triggers_run(self) -> u64 {
+        match self {
+            Self::SteppedUp { triggers_run, .. } | Self::FirstRowAfterReadOn { triggers_run } => triggers_run,
+        }
+    }
 }

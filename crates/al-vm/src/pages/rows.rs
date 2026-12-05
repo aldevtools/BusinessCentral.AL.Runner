@@ -1055,7 +1055,7 @@ impl Session {
             stepped_up: false,
             at_end: false,
             top_read_last: true,
-            previous_stepped_up_to: None,
+            previous_on_top_row: None,
         });
         s.window = before;
         Ok(())
