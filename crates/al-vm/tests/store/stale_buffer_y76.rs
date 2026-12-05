@@ -1,5 +1,5 @@
 //! A buffer made stale by a Commit whose row version came from a Find, an assignment, Copy or TransferFields (not from a Get or
-//! from the variable's own Insert). Pinned by corpus record/crud/Y76StaleBuffers.al Y76_Part1_*: a Find, an
+//! from the variable's own Insert). Pinned by corpus:"LT Y76 Stale Buffers" Y76_Part1_*: a Find, an
 //! assignment and Copy behave as a Get; TransferFields from a record is written only after LockTable + Get, from a temporary
 //! copy never.
 
@@ -192,7 +192,7 @@ fn a_find_an_assignment_and_a_copy_buffer_follow_the_get_rule() {
     }
 }
 
-// Y76StaleBuffers.al:302-326 (Y76_Part1_Copy_TransferFromRecord): only LockTable + Get rescues the write.
+// corpus:"LT Y76 Stale Buffers"/Y76_Part1_FindSet_Assign, corpus:"LT Y76 Stale Buffers"/Y76_Part1_Copy_TransferFromRecord (Y76_Part1_Copy_TransferFromRecord): only LockTable + Get rescues the write.
 #[test]
 fn a_buffer_that_only_got_transfer_fields_from_a_record_is_written_after_a_lock_only() {
     let c = |what, del, same| case("transfer_from_record", what, del, same);
@@ -207,7 +207,7 @@ fn a_buffer_that_only_got_transfer_fields_from_a_record_is_written_after_a_lock_
     assert_eq!(c("modify_changed", false, false), RC);
 }
 
-// Y76StaleBuffers.al:343-407: TransferFields from a temporary copy is always refused, also after a Get.
+// corpus:"LT Y76 Stale Buffers"/Y76_Part1_GetThenTransferFields, corpus:"LT Y76 Stale Buffers"/Y76_Part1_TransferFromTemp, corpus:"LT Y76 Stale Buffers"/KeyedInsert, corpus:"LT Y76 Stale Buffers"/UniversalInsert, corpus:"LT Y76 Stale Buffers"/Part2Run: TransferFields from a temporary copy is always refused, also after a Get.
 #[test]
 fn a_buffer_that_got_transfer_fields_from_a_temporary_copy_is_always_refused() {
     for origin in ["transfer_from_temp", "get_then_transfer_from_temp"] {
@@ -234,7 +234,7 @@ fn part2(own_modify: bool, commits: u32, beside: &str) -> String {
     text(al_testkit::run_in(&src, "Caller", "Go"))
 }
 
-// Y76StaleBuffers.al:Y76_Part2_ThreeCommits_AndOneCommit (the ten shapes it pins): another row inserted, and beside it a Delete of
+// corpus:"LT Y76 Stale Buffers"/Y76_Part2_ThreeCommits_AndOneCommit (the ten shapes it pins): another row inserted, and beside it a Delete of
 // another row, a Rename or an Insert into another table: the stale Modify writes the whole buffer (the Decimal 5 shows).
 #[test]
 fn a_stale_own_insert_buffer_is_written_beside_a_delete_a_rename_or_another_table() {
@@ -261,14 +261,14 @@ fn a_stale_own_insert_buffer_is_written_beside_a_delete_a_rename_or_another_tabl
 }
 
 // Another row inserted and another renamed, three Commits after an own Insert: table contact writes
-// (record/crud/StaleRuleMatrix.al TableContact_4C_B `oi_od_on`, TableContact_2C_B `oi_od_on`).
+// (corpus:"REC StaleMx Probe" TableContact_4C_B `oi_od_on`, TableContact_2C_B `oi_od_on`).
 #[test]
 fn a_stale_own_insert_buffer_three_commits_back_is_written_beside_a_rename() {
     assert_eq!(part2(false, 3, "rename"), "ok stored6=start|5");
 }
 
 // Every other form of Find follows the rule of FindFirst, and a TransferFields out of a record one read follows the rule of a
-// TransferFields out of a record read by Get (record/stale-find/Y89StaleFind.al:256-560, Y89_Part1_find_* and
+// TransferFields out of a record read by Get (corpus:"LT Y89 Stale Find", Y89_Part1_find_* and
 // Y89_Part1_transfer_find_*).
 #[test]
 fn a_buffer_read_by_another_form_of_find_follows_the_get_rule() {

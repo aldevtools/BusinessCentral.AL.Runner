@@ -215,8 +215,8 @@ fn a_removed_integer_source_leaves_a_live_integer_target_as_it_was() {
 /// Out of the measured pairs, main's answer stays: a copy into a removed target field of the very same type
 /// (Integer with SkipFieldsNotMatchingType true, Text[30]) cannot fail and no reader sees the field; a removed Boolean source
 /// against a live Date field with SkipFieldsNotMatchingType true is skipped as any field of another type
-/// (record/TestRecordTransferFields.al:14-95); across apps a removed Code[5] target against a Boolean source is skipped
-/// as any field of another kind (record/transferfields-cross-app/Y38TransferXApp.al:449-499). None of them is flagged.
+/// (corpus:"Test Record TransferFields"); across apps a removed Code[5] target against a Boolean source is skipped
+/// as any field of another kind (corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey_FalseFlag, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_WithKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Skip, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Modify). None of them is flagged.
 #[test]
 fn unmeasured_shapes_keep_main_s_answer_unflagged() {
     let mut b = built();
