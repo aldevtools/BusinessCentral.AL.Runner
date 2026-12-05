@@ -699,6 +699,33 @@ pub(crate) struct Chunk {
     pub report_locals: Vec<usize>,
 }
 
+impl Chunk {
+    /// A chunk with no code yet, for a routine with `nlocals` locals.
+    pub(crate) fn empty(nlocals: u16, report_locals: Vec<usize>) -> Chunk {
+        Chunk {
+            code: Vec::new(),
+            cap_sites: Vec::new(),
+            consts: Vec::new(),
+            places: Vec::new(),
+            types: Vec::new(),
+            calls: Vec::new(),
+            builtins: Vec::new(),
+            fors: Vec::new(),
+            appends: Vec::new(),
+            dotnets: Vec::new(),
+            aux: Vec::new(),
+            foreachs: Vec::new(),
+            specials: Vec::new(),
+            faults: Vec::new(),
+            ifaces: Vec::new(),
+            variant_copies: Vec::new(),
+            nlocals,
+            temps: 0,
+            report_locals,
+        }
+    }
+}
+
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no
 /// object of the program (ADR-054).
 type ChunkTable = Vec<Vec<OnceLock<Option<Box<Chunk>>>>>;

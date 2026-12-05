@@ -564,10 +564,7 @@ impl Reach {
             }
             Op::ReadPlace { d, p, .. } => {
                 let place = &chunk.places[p as usize];
-                let root = place_root(place, nl);
-                u = f.root(&self.globals, root)
-                    | f.index_marks(place)
-                    | with_root(f, root, locals, |v| cells.of(v)).unwrap_or_default();
+                u = read_marks(f, &self.globals, cells, place, (locals, nl));
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StorePlace { p, a, .. } | Op::StoreVarSectionValue { p, a } => {
@@ -585,9 +582,10 @@ impl Reach {
             Op::Special { s, d } => {
                 let site = &chunk.specials[s as usize];
                 let root = site.place.as_ref().and_then(|p| place_root(p, nl));
-                u = f.root(&self.globals, root)
-                    | with_root(f, root, locals, |v| cells.of(v)).unwrap_or_default()
-                    | site.place.as_ref().map_or(HitSet::NONE, |p| f.index_marks(p))
+                u = site
+                    .place
+                    .as_ref()
+                    .map_or(HitSet::NONE, |p| read_marks(f, &self.globals, cells, p, (locals, nl)))
                     | site.arg.map_or(HitSet::NONE, |r| f.reg(r));
                 f.targets.push((Root::Reg(d), true));
                 if let Some(root) = root {
@@ -746,6 +744,18 @@ fn stores_into_field(site: &super::BuiltinSite) -> bool {
         ids::FIELDREF_VALIDATE_1 | ids::FIELDREF_VALUE_1 => site.args.len() == 1,
         _ => false,
     }
+}
+
+/// The marks a read of `place` gets: its root's, its array indexes' and those of the buffer its root holds.
+fn read_marks(
+    f: &FrameMarks,
+    globals: &Globals,
+    cells: &Cells,
+    place: &ir::Place,
+    (locals, nl): (&[Value], u16),
+) -> HitSet {
+    let root = place_root(place, nl);
+    f.root(globals, root) | f.index_marks(place) | with_root(f, root, locals, |v| cells.of(v)).unwrap_or_default()
 }
 
 /// The instruction writes `place`: a whole variable is replaced, a part of one joins, and so does the buffer the variable
