@@ -5,14 +5,6 @@ codeunit 72990 "NB10021 Image Handler"
 {
     Subtype = Test;
 
-    dotnet
-    {
-        assembly("Microsoft.Dynamics.Nav.ImageProcessing")
-        {
-            type("Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler"; "NB10021Handler") { }
-        }
-    }
-
     local procedure Load(Data: Text; var TempBlob: Codeunit "Temp Blob")
     var
         Base64Convert: Codeunit "Base64 Convert";
@@ -67,7 +59,7 @@ codeunit 72990 "NB10021 Image Handler"
         Width: Integer;
         Height: Integer;
     begin
-        Expect('false', Format(Mgt.GetImageSize(InStr, Width, Height), 0, 2));
+        Expect('false', Format(Mgt.GetImageSize(InStr, Width, Height), 0, 9));
         Expect('NotInitialized', GetLastErrorCode());
     end;
 
@@ -84,7 +76,7 @@ codeunit 72990 "NB10021 Image Handler"
         Load('iVBORw0KGgoAAAANSUhEUgAAAAYAAAADCAIAAAA/Y+ms', Source);
         Source.CreateInStream(InStr);
         Target.CreateOutStream(OutStr);
-        Expect('true', Format(Mgt.ScaleDown(InStr, OutStr, 6, 3), 0, 2));
+        Expect('true', Format(Mgt.ScaleDown(InStr, OutStr, 6, 3), 0, 9));
         Expect('33', Format(Target.Length()));
     end;
 
@@ -101,7 +93,7 @@ codeunit 72990 "NB10021 Image Handler"
         Load('iVBORw0KGgoAAAANSUhEUgAAAAYAAAADCAIAAAA/Y+ms', Source);
         Source.CreateInStream(InStr);
         Target.CreateOutStream(OutStr);
-        Expect('false', Format(Mgt.ScaleDown(InStr, OutStr, 0, 2), 0, 2));
+        Expect('false', Format(Mgt.ScaleDown(InStr, OutStr, 0, 2), 0, 9));
         Expect('DotNetInvoke:ArgumentOutOfRange', GetLastErrorCode());
     end;
 
@@ -119,7 +111,7 @@ codeunit 72990 "NB10021 Image Handler"
         Source.CreateInStream(InStr);
         Target.CreateOutStream(OutStr);
         Mgt.SetQuality(101);
-        Expect('false', Format(Mgt.ScaleDown(InStr, OutStr, 3, 1), 0, 2));
+        Expect('false', Format(Mgt.ScaleDown(InStr, OutStr, 3, 1), 0, 9));
         Expect('DotNetInvoke:ArgumentOutOfRange', GetLastErrorCode());
     end;
 

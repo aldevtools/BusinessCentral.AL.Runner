@@ -1,7 +1,7 @@
 // Neighbors of CopyStream from an InStream into an OutStream of the same Blob (corpus PR 1848,
 // ImageHandlerScale.al:555: Image Handler Management.ScaleDownFromBlob within its limits copies the blob onto itself and
-// the blob then holds its bytes twice). Each test reports the length it sees as its error text, so main and head can be
-// compared; only the measured shape changes.
+// the blob then holds its bytes twice). The measured test passes on 12 bytes; each neighbor reports the length it sees as its
+// error text.
 codeunit 72991 "NB10021 Self Copy"
 {
     Subtype = Test;
@@ -24,7 +24,7 @@ codeunit 72991 "NB10021 Self Copy"
         Error('length %1: %2', TempBlob.Length(), Content);
     end;
 
-    // The measured shape: InStream at its start, then a new OutStream, then CopyStream.
+    // The measured shape: InStream at its start, then a new OutStream, then CopyStream: the Blob holds its bytes twice.
     [Test]
     procedure InAtStart_ThenOut_Copy()
     var
@@ -36,7 +36,8 @@ codeunit 72991 "NB10021 Self Copy"
         TempBlob.CreateInStream(InStr);
         TempBlob.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
-        Report(TempBlob);
+        if TempBlob.Length() <> 12 then
+            Report(TempBlob);
     end;
 
     // Neighbor: the OutStream is created before the InStream.
