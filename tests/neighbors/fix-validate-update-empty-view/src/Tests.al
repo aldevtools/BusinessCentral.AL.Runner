@@ -272,31 +272,6 @@ codeunit 50120 "NB EV Tests"
     end;
 
     [Test]
-    procedure Refused_Lookup_FirstBeforeNext()
-    var
-        P: TestPage "NB EV Curr Cells";
-    begin
-        Seed();
-        P.OpenView();
-        P.QtyLookup.Lookup();
-        P.First();
-        P.Close();
-    end;
-
-    [Test]
-    procedure Refused_Lookup_SecondNext()
-    var
-        P: TestPage "NB EV Curr Cells";
-    begin
-        Seed();
-        P.OpenView();
-        P.QtyLookup.Lookup();
-        P.Next();
-        P.Next();
-        P.Close();
-    end;
-
-    [Test]
     procedure Served_ExtensionDeclaresCurr()
     var
         Log: Codeunit "NB EV Log";
@@ -591,5 +566,50 @@ codeunit 50120 "NB EV Tests"
         Trace += '|' + Format(P.First()) + '|' + P.NoCtl.Value();
         P.Close();
         Error('%1', Trace);
+    end;
+}
+
+// The refusals after a Lookup's held empty page, in their own codeunit: a refused test leaves the session refused for the tests
+// after it in the same codeunit.
+codeunit 50121 "NB EV Refused Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Refused_Lookup_FirstBeforeNext()
+    var
+        P: TestPage "NB EV Curr Cells";
+    begin
+        SeedTwo();
+        P.OpenView();
+        P.QtyLookup.Lookup();
+        P.First();
+        P.Close();
+    end;
+
+    [Test]
+    procedure Refused_Lookup_SecondNext()
+    var
+        P: TestPage "NB EV Curr Cells";
+    begin
+        SeedTwo();
+        P.OpenView();
+        P.QtyLookup.Lookup();
+        P.Next();
+        P.Next();
+        P.Close();
+    end;
+
+    local procedure SeedTwo()
+    var
+        Row: Record "NB EV Row";
+    begin
+        Row.DeleteAll();
+        Row.Init();
+        Row."No." := 'R1002';
+        Row.Qty := 2;
+        Row.Insert();
+        Row."No." := 'R1003';
+        Row.Insert();
     end;
 }
