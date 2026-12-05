@@ -1,6 +1,6 @@
 // Neighbors of the InStream's place after a CopyStream with a Count from an InStream into an OutStream of the same Blob (corpus PR 1978
 // ImageHandlerSelfCopyAfterCount.al, al-runner issue 10021): the Counts, the Blob lengths and the holders its cells measured, and one
-// Blob length the cells did not measure (the rule extends: it does not depend on the Count or the length across the cells).
+// Blob length the cells did not measure (the rule extends across the lengths), and two Counts it did not (refused).
 codeunit 72998 "NB10021 Count Position"
 {
     Subtype = Test;
@@ -84,5 +84,19 @@ codeunit 72998 "NB10021 Count Position"
     procedure InStreamAfter_Count3_ThirtyThreeBytes_RuleNotCell()
     begin
         Expect('No|7|33', Temp('abcdefghijklmnopqrstuvwxyz0123456', false, 3));
+    end;
+
+    // Refused: Counts 3 to 5 are the cells'; where the copy writes and where the InStream stands for a Count of 2 or 6 within the Blob
+    // is not measured (the entry says so).
+    [Test]
+    procedure InStreamAfter_Count2_SixBytes_NotMeasured()
+    begin
+        Expect('No|5|8', Temp('abcdef', false, 2));
+    end;
+
+    [Test]
+    procedure InStreamAfter_Count6_TenBytes_NotMeasured()
+    begin
+        Expect('No|13|16', Temp('abcdefghij', false, 6));
     end;
 }

@@ -149,3 +149,22 @@ fn read_fixed_leaves_a_pending_buffer_and_other_values_to_the_general_path() {
     assert!(read_fixed(Some(&mut Value::Integer(1)), 1).is_none());
     assert!(read_fixed(None, 1).is_none());
 }
+
+#[test]
+fn peek_whole_serves_the_measured_makers_and_refuses_made_other() {
+    let empty_in = || {
+        Value::Library(
+            crate::library_kind::LibraryKind::InStream,
+            Rc::new(RefCell::new(LibraryValue::Empty)),
+        )
+    };
+    for made in [Made::Resource, Made::ReportLayout, Made::HttpContent] {
+        let mut v = empty_in();
+        assert!(create_in_of(&v, b"abc".to_vec(), made));
+        let (bytes, got) = peek_whole(&mut v).expect("a measured maker is served");
+        assert_eq!((bytes.as_slice(), got), (&b"abc"[..], made));
+    }
+    let mut v = empty_in();
+    assert!(create_in_of(&v, b"abc".to_vec(), Made::Other));
+    assert!(peek_whole(&mut v).is_err(), "a snapshot of another maker is refused");
+}

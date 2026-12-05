@@ -93,7 +93,7 @@ impl Session {
             Ok(layout) => layout,
             Err(e) => return Some(Err(e)),
         };
-        if !al_builtins::stream::create_in_of(stream, layout, al_builtins::stream::Made::ReportLayout) {
+        if !al_builtins::stream::create_in_of(stream, layout, al_builtins::stream::Made::Other) {
             return Some(unsupported(
                 "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
             ));
@@ -148,7 +148,7 @@ impl Session {
         let Some(stream) = stream else {
             return Some(unsupported(format!("Report.{kind}Layout without a stream")));
         };
-        Some(self.layout_file_into(object, kind, stream, file))
+        Some(self.layout_file_into(object, kind, stream, file, al_builtins::stream::Made::ReportLayout))
     }
 
     fn rendering_layout_into(
@@ -211,21 +211,23 @@ impl Session {
                 "Report.{kind}Layout of a layout whose file the app does not hold"
             ));
         };
-        self.layout_file_into(object, kind, stream, file)
+        self.layout_file_into(object, kind, stream, file, al_builtins::stream::Made::Other)
     }
 
-    /// The stream of `Report.<kind>Layout` reads `file`; the ImageHandler constructor reads the two measured kinds
-    /// (ImageHandlerResourceStreams.al).
-    fn layout_file_into(&self, object: usize, kind: &str, stream: &Value, file: Vec<u8>) -> Result<Value, Signal> {
+    /// The stream of `Report.<kind>Layout` reads `file`. `made` is `Made::ReportLayout` only for the shape the ImageHandler
+    /// constructor measured ([`Self::legacy_layout_stream`]); every other path keeps `Made::Other`, as on main.
+    fn layout_file_into(
+        &self,
+        object: usize,
+        kind: &str,
+        stream: &Value,
+        file: Vec<u8>,
+        made: al_builtins::stream::Made,
+    ) -> Result<Value, Signal> {
         let bytes = if kind == "RDLC" {
             self.rdlc_layout_stream(object, file)?
         } else {
             file
-        };
-        let made = if kind == "Excel" {
-            al_builtins::stream::Made::Other
-        } else {
-            al_builtins::stream::Made::ReportLayout
         };
         if al_builtins::stream::create_in_of(stream, bytes, made) {
             Ok(Value::Boolean(true))

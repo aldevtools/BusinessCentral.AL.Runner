@@ -191,7 +191,6 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
         return unsupported(format!("DotNet new {IMAGE_HANDLER} of {why}"));
     };
     assume(Assumption::ImageHandlerMeasuredImages);
-    al_builtins::stream_ctor_read::mark_read_at_start(stream);
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
         type_name: IMAGE_HANDLER.into(),
         state: RefCell::new(vec![Value::Integer(width), Value::Integer(height)]),

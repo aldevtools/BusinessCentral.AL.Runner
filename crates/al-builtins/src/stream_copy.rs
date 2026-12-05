@@ -79,9 +79,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
         let start = crate::stream_self_copy::shared_start(&out, s);
-        let from = s.pos;
         let rest = s.drain();
-        crate::stream_ctor_read::after_whole_copy(s, from);
         let bytes = match start {
             // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read,
             // which leaves the shared position at the end (OutCreated_CopyTwice: a second copy adds nothing).
@@ -172,6 +170,14 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         }
         let taken = match shared {
             Some(start) => {
+                // Counts 3, 4 and 5 are the cells' (ImageHandlerSelfCopyAfterCount.al AfterCount_*; ImageHandlerSelfCopy.al CopyCount3,
+                // assumption `copystream-same-blob-doubles`): where the copy writes and where the InStream stands is not measured for
+                // another Count within the Blob.
+                if !(3..=5).contains(&n) {
+                    return unsupported(
+                        "CopyStream with a byte count other than 3 to 5 on the Blob its OutStream writes (not measured)",
+                    );
+                }
                 let p = start.at;
                 detached = start.detached;
                 if start.detached {

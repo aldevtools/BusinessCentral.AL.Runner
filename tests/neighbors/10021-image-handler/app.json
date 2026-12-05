@@ -9,8 +9,11 @@
   "idRanges": [
     {
       "from": 72990,
-      "to": 72999
+      "to": 73010
     }
   ],
-  "dependencies": []
+  "dependencies": [],
+  "resourceFolders": [
+    "resources"
+  ]
 }
