@@ -14,8 +14,9 @@ const SRC: &str = "codeunit 50100 C {
     procedure ThroughCall(): Integer var D: Date; begin D := WorkDate(); Callee(D); exit(1); end;
     procedure ThroughRow(): Integer var R: Record T; R2: Record T; begin
         R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); if R2.D = 0D then exit(2); exit(1); end;
-    procedure RowOnly(): Integer var R: Record T; R2: Record T; begin
-        R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); exit(1); end;
+    procedure RowOnly(): Integer var R: Record T; R2: Record T; Ok: Boolean; begin
+        // Statement-form Insert and Get are sinks of their operands (reach.rs rule 3); a used result is not.
+        R.K := 1; R.D := WorkDate(); Ok := R.Insert(); Ok := R2.Get(1); exit(1); end;
 }
 codeunit 50101 G {
     var D: Date;
