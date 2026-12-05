@@ -155,19 +155,30 @@ The owner chose the middle path: step 3 with a coarse step 4.
   round 1 for the rest): a Blob and its streams, a record buffer that `Record`, `RecordRef`, `FieldRef` and `KeyRef`
   share, a List, a Dictionary, an array, a Json value, a .NET object. One resolver (`exec/reach/cells.rs` `cell_of`)
   maps a value to its buffer. A builtin or .NET call reads the buffer marks of every operand. It writes its marks into
-  the buffers of its receiver, of the `var` arguments it writes, and of the reference values it takes by value (a Blob
-  and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef, an array: `CompressArray` and
-  `HttpHeaders.GetValues` write the caller's array in place). A record taken by value is the caller's buffer too, but
-  the call joins no marks into it: the one builtin that writes such a record, `RecordRef.SetTable`, writes it whole
-  (below). The source of
-  `TransferFields`, `CopyFilters` and `CopyArray` stays as it was: the runtime writes nothing into it, so the call writes
-  no marks into it. A write to a part of a variable joins its buffer's marks. A whole-content write replaces them: every
-  write of another record's fields into a record (an assignment, `RecordRef.SetTable`, `Page.GetRecord`,
-  `Page.SetSelectionFilter`), `Clear` and a record's `Copy` give the target buffer the marks of the new content and of
-  the instruction only, and `Clear` of an array, which resets it in place, drops its buffer's marks (an array of
-  JsonObject keeps its elements and its marks). An assignment or move reads the source's buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob
-  assignment, a stored row and a TempBlob-style holder are one transfer. `RecordRef.GetTable` copies the record
-  (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60), so it shares no buffer.
+  the buffers of its receiver, of the `var` arguments it writes, and of every value it takes by value that holds one:
+  a Blob and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef, an array (`CompressArray` and
+  `HttpHeaders.GetValues` write the caller's array in place) and a record (a builtin gets the caller's record, not a
+  copy: `RecordRef.SetTable` writes it, and so does the lookup row `Page.RunModal(Id, Rec)` hands back,
+  pages/run-modal/PageRunModalRecAfterClose.al:138-143). No list of writers decides this: every such argument joins. Only a
+  source the runtime only reads stays as it was: the source of `TransferFields`, `CopyFilters`, `CopyArray` and a
+  record's `Copy`, and the record of `RecordRef.GetTable`, which copies it and leaves it alone
+  (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60). An assignment or move reads the source's
+  buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob assignment, a stored row and a
+  TempBlob-style holder are one transfer.
+- Every write joins (review round 4, supervisor decision 2026-12-06): a variable, a buffer and a row keep the marks
+  they had and take the new ones, whole writes included. A write that keeps part of its target must not drop that
+  part's marks, and AL's whole writes keep parts:
+  - a record's `:=`, and every other write of another record's fields (`RecordRef.SetTable`, `Page.GetRecord`,
+    `Page.SetSelectionFilter`), copies the fields; the target keeps its filters, key and marks
+    (codeunits/procedures/P69ProcResultField.al:389);
+  - `Clear` keeps the loaded fields and a temporary record's rows (session-system/TestProbeSessionMiscContracts.al:
+    1259-1285, types/ProbeTypeFormsAndFilters.al:254);
+  - `Copy` keeps the target's company and SecurityFiltering (record/TestChangeCompanyFiltersCopyDeleteContracts.al:
+    124-126, reports/runtime/ACAttributes.al:386-387).
+
+  So no write resets marks, `Clear` and `Copy` included, and a scalar variable joins too (one rule, no list of
+  writers). Only the register of an instruction's result, above the routine's variables, takes its marks alone: it
+  holds a new value. A variable that took a marked value and later a constant stays marked (a false flag, allowed).
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.
 - Measured (2026-12-05, against main): 1279 / 1275 / 1466 tests turned from clean to flagged on BC 27 / 28 / 29 at
   the first head, none lost, against 1239 / 1236 / 1385 from the columns above. After the review fixes (the same

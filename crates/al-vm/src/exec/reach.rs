@@ -298,10 +298,12 @@ pub(crate) fn caught() {
 pub(crate) fn fields_written(dst: &crate::records::Rec, src: &crate::records::Rec) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let (dst, m) = (cells::shared_cell(dst), s.cells.marks(&cells::shared_cell(src)));
-        if !m.is_none() {
-            s.cells.join(&dst, m);
+        let m = s.cells.marks(&cells::shared_cell(src));
+        if s.frames.is_empty() && m.is_none() {
+            return;
         }
+        let dst = cells::shared_cell(dst);
+        s.cells.join(&dst, m);
         if let Some(f) = s.frames.last_mut() {
             f.cells.push(dst);
         }
@@ -956,14 +958,10 @@ fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
 /// result, a value of its own: it takes `m` alone.
 fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) {
     match root {
-        Root::Reg(r) if r >= f.nlocals => {
-            if let Some(slot) = f.regs.get_mut(usize::from(r)) {
-                *slot = m;
-            }
-        }
         Root::Reg(r) => {
+            let result = r >= f.nlocals;
             if let Some(slot) = f.regs.get_mut(usize::from(r)) {
-                *slot = *slot | m;
+                *slot = if result { m } else { *slot | m };
             }
         }
         Root::Global(i) => {

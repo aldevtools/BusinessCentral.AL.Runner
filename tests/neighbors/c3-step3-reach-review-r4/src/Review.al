@@ -1,7 +1,7 @@
 // Review round 4 of the step 3 reach marks, and the redesign it led to: every write joins its marks into the target.
 // A record assignment copies only the fields: the target keeps its filters, key and marks
 // (codeunits/procedures/P69ProcResultField.al:389), so the kept view's marks must stay. Page.RunModal(Id, Rec) hands
-// the lookup row back into the record it takes by value (pages/run-modal/PageRunModalRecAfterClose.al:130), so a builtin's
+// the lookup row back into the record it takes by value (pages/run-modal/PageRunModalRecAfterClose.al:138-143), so a builtin's
 // by-value record takes the call's marks. RR4 Row's V is marked by install code in My Company that read User Login
 // there; Num and N are Integer fields, so no length check takes part.
 table 53190 "RR4 Row"
