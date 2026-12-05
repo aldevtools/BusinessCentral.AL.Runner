@@ -2054,6 +2054,7 @@ impl Session {
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
                         drop(d);
+                        crate::exec::reach::content_replaced(&dst, Some(&v));
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);

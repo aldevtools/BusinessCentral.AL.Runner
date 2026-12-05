@@ -143,7 +143,9 @@ The owner chose the middle path: step 3 with a coarse step 4.
 - A user call hands each argument's marks to the parameter at its position; an event raise hands each subscriber the
   publisher arguments its parameters match by name, and what the subscribers give back joins the raise. An array
   index's marks join the element's, an interface call's result carries its receiver's, and a global keeps its marks as
-  long as its instance lives, also into the next test. A panic that unwinds past a routine ends it.
+  long as its instance lives, also into the next test. Each test is its own unit: the test runner's routines that
+  run every test of the codeunit (its `Codeunit.Run`) neither hand their marks to a test, its runner steps and its
+  method, nor take what those give back. A panic that unwinds past a routine ends it.
 - Implicit flow is coarse: a routine that starts inside a marked instruction other than a user call (a trigger, a
   subscriber, a handler) runs with those marks on every value it reads, so any jump in it flags. A row written under
   marked operands stores them (row marks), so a later read is a use again.
@@ -152,8 +154,13 @@ The owner chose the middle path: step 3 with a coarse step 4.
 - A buffer that several variables share carries the marks of its content (owner, 2026-12-05 for the Blob; review
   round 1 for the rest): a Blob and its streams, a record buffer that `Record`, `RecordRef`, `FieldRef` and `KeyRef`
   share, a List, a Dictionary, an array, a Json value, a .NET object. One resolver (`exec/reach/cells.rs` `cell_of`)
-  maps a value to its buffer. A builtin or .NET call that takes the buffer reads its marks as an operand and writes its
-  own into it; a write to a part of a variable joins it. An OutStream write, an InStream read, `CopyStream`, a Blob
+  maps a value to its buffer. A builtin or .NET call reads the buffer marks of every operand. It writes its marks into
+  the buffers of its receiver, of the `var` arguments it writes, and of the reference values it takes by value (a Blob
+  and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef). A record or an array taken by value
+  is a copy, and the source of `TransferFields`, `CopyFilters` and `CopyArray` stays as it was: the call writes no marks
+  into either. A write to a part of a variable joins its buffer's marks. A whole-content write replaces them: a record
+  assignment, `Clear` and a record's `Copy` give the target buffer the marks of the new content only, and an
+  assignment or move reads the source's buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob
   assignment, a stored row and a TempBlob-style holder are one transfer. `RecordRef.GetTable` copies the record
   (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60), so it shares no buffer.
 - Expected: the read-only column leaves the flagged list (2347 / 2347 / 2395); the other columns stay flagged.

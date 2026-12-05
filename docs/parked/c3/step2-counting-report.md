@@ -63,7 +63,7 @@ itself. Two bounds: "set again" counts only `assume` and marked uses (upper boun
   with it set (31089 / 30707 / 30922 tests, 0 differ).
 - Second count, same check against the first count's junit: BC 29 unset (31089, 0 differ), BC 29 / 27 / 28 set
   (31089 / 30707 / 30922, 0 differ). The new state (`ORIGIN` in al-builtins `assumptions.rs`, `ON_RUN` in al-testrun
-  `c3_reach.rs`) is only written and read by the diagnostic; `mark_test_start_assumptions` adds the same bits as before.
+  `c3_reach.rs`) is only written and read by the diagnostic; `start_test_unit` adds the same bits as before.
 - Fix in the WIP: two borrow errors in `Reach::finish` (targets taken out of the frame before they are applied).
 
 ## The assert rule

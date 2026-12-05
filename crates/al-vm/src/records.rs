@@ -2501,6 +2501,13 @@ impl Session {
             self.record_op_unprofiled(method, rec, args)
         };
         self.show_queued_to_test_session(hidden);
+        if r.is_ok() {
+            match method {
+                RecordOp::Clear => crate::exec::reach::content_replaced(rec, None),
+                RecordOp::Copy => crate::exec::reach::content_replaced(rec, args.first()),
+                _ => {}
+            }
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }

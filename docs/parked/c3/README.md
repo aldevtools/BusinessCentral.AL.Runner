@@ -12,7 +12,7 @@ local commit f42c964f55 in .worktrees/adr-value-marks (branch not pushed).
 - Flagged corpus test codeunit 50893 Record_Validate_GroupTwoEnumMismatch_RejectsTarget reads no marked row.
 - At login, install::login_work_date runs Base App LogInManagement, which Gets Company Information (PK "", CRONUS),
   a row Base App install code wrote while carrying both ids. It sets WorkDate from it (memoized with the hits, install.rs:1852).
-- Paths into each test: company_open_marks -> mark_test_start_assumptions (run.rs:1121); global setup replay
+- Paths into each test: company_open_marks -> start_test_unit (run.rs:1121); global setup replay
   (single_unmeasured.rs:82 held_reads_in / reads_again).
 - Neighbor app ran no Base App login, so it looked clean.
 - Traces (out of git, same folder): c3trace/ (cu50893.err, nb.err, ana.py).

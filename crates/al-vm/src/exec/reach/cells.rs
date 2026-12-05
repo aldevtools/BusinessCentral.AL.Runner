@@ -23,8 +23,7 @@ pub(super) enum Cell {
 /// The buffer `v` holds, or that the stream `v` reads or writes; `None` for a value no other variable can share.
 pub(super) fn cell_of(v: &Value) -> Option<Cell> {
     fn shared<T: 'static>(rc: &Rc<T>) -> Option<Cell> {
-        let w = Rc::downgrade(rc);
-        Some(Cell::Shared(w))
+        Some(shared_cell(rc))
     }
     match v {
         Value::Blob(b) => Some(Cell::Blob(std::sync::Arc::downgrade(b))),
@@ -52,6 +51,11 @@ pub(super) fn cell_of(v: &Value) -> Option<Cell> {
         }
         _ => None,
     }
+}
+
+/// The buffer `rc` points to, of any kind but a Blob.
+pub(super) fn shared_cell<T: 'static>(rc: &Rc<T>) -> Cell {
+    Cell::Shared(Rc::downgrade(rc) as Weak<dyn Any>)
 }
 
 /// The marks of the buffers other than Blobs, by address.
@@ -95,6 +99,29 @@ impl Cells {
             }
             Cell::Shared(_) => {}
         }
+    }
+
+    /// The content of `cell` was replaced whole by content that carries `m`: the marks of the old content go with it.
+    pub(super) fn set(&mut self, cell: &Cell, m: HitSet) {
+        match cell {
+            Cell::Blob(b) => {
+                if let Some(b) = b.upgrade() {
+                    b.borrow_mut().marks = m;
+                }
+            }
+            Cell::Shared(w) if m.is_none() => {
+                self.0.remove(&key(w));
+            }
+            Cell::Shared(w) if w.strong_count() > 0 => {
+                self.0.insert(key(w), (m, w.clone()));
+            }
+            Cell::Shared(_) => {}
+        }
+    }
+
+    /// No buffer other than a Blob carries marks.
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// Drops the marks of every buffer no variable holds any more.

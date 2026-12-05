@@ -23,9 +23,13 @@
 //! instruction's operands or its routine's context are marked stores them (`assumptions::set_write_marks`, read by
 //! `assumptions::carried`), and a later read of the row is a use again. A buffer that several variables share carries its
 //! own marks ([`cells`], one resolver `cells::cell_of` for a Blob and its streams, a record, a List, a Dictionary, a Json
-//! value and a .NET handle): a read of a variable that holds it reads the buffer's marks, a builtin or .NET call that takes
-//! it writes its own into it, and a write to a part of the variable joins it, so an OutStream write reaches the Blob and
-//! every InStream, `CopyStream`, assignment and row copy of it, and a List passed by value carries the callee's writes.
+//! value and a .NET handle): a read, an assignment or a move of a variable that holds it reads the buffer's marks. A
+//! builtin or .NET call writes its own into the buffers of its receiver, of the `var` arguments it writes and of the
+//! reference values it takes by value ([`held`]); a record or array it takes by value is a copy, and a source it only
+//! reads ([`reads_only`]) stays as it was. A write to a part of the variable joins the buffer's marks, and a whole-content
+//! write (a record assignment, `Clear`, a record's `Copy`: [`content_replaced`]) replaces them. So an OutStream write
+//! reaches the Blob and every InStream, `CopyStream`, assignment and row copy of it, and a List passed by value carries
+//! the callee's writes.
 //!
 //! The marks flow as an over-approximation. An instruction's target gets the union of its operand registers, the
 //! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
@@ -33,7 +37,8 @@
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
 //! receiver's place and every `var` argument's place. A place's marks are its root's and its array indexes': a record field is its record
 //! variable's, an interface call's result carries its receiver's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
-//! global keeps its marks as long as its instance lives, also from one test to the next ([`start_test`]).
+//! global keeps its marks as long as its instance lives, also from one test to the next. Each test is its own unit
+//! ([`start_test`]): the test runner's routines around it neither hand it their marks nor take what it gives back.
 
 use super::{Chunk, Op};
 use al_builtins::assumptions::{self, HitSet};
@@ -101,6 +106,8 @@ struct Reach {
     raises: Vec<Raise>,
     /// The marks of the shared buffers ([`cells`]).
     cells: Cells,
+    /// The buffers the running instruction replaced whole ([`content_replaced`]), each with the marks of its new content.
+    replaced: Vec<(Cell, HitSet)>,
 }
 
 /// An event raise that a user call started (its call site targets a publisher, so no routine of the call site runs).
@@ -277,6 +284,21 @@ pub(crate) fn caught() {
     STATE.with(|s| s.borrow_mut().raised());
 }
 
+/// The runtime replaced the whole content of the buffer `dst` holds by `src`'s, or by the default (`None`): a record
+/// assignment copies the fields into the target's buffer (`interp.rs` `write_as_general`), `Clear` and `Copy` of a record
+/// write it in place (`Session::record_op`). The buffer's marks become `src`'s and the running instruction's; the marks
+/// of the old content go with it.
+pub(crate) fn content_replaced<T: 'static>(dst: &Rc<T>, src: Option<&Value>) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let m = src.map_or(HitSet::NONE, |v| s.cells.of(v));
+        if s.cells.is_empty() && m.is_none() {
+            return;
+        }
+        s.replaced.push((cells::shared_cell(dst), m));
+    });
+}
+
 /// Instruction `op` of `chunk` is about to run.
 #[inline]
 pub(crate) fn step(chunk: &Chunk, op: &Op, locals: &[Value]) {
@@ -284,13 +306,44 @@ pub(crate) fn step(chunk: &Chunk, op: &Op, locals: &[Value]) {
 }
 
 /// A test starts: the globals of instances that no longer live drop their marks; a live instance's globals keep theirs as
-/// long as they keep their values.
-pub fn start_test() {
+/// long as they keep their values. The test runs as its own unit until the returned guard drops: the routines still
+/// running are the test runner's, inside the one instruction that runs every test of the codeunit (its `Codeunit.Run`),
+/// and they neither hand their marks to the test, its runner steps and its method nor take what those give back.
+pub fn start_test() -> TestUnit {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.globals.drop_dead();
         s.cells.drop_dead();
-    });
+        s.call_in = None;
+        s.returned = None;
+        let uses = HitSet::of(assumptions::take_reached());
+        if let Some(f) = s.frames.last_mut() {
+            f.inner = f.inner | uses;
+        }
+        let runner = std::mem::take(&mut s.frames);
+        assumptions::set_write_marks(HitSet::NONE);
+        assumptions::reach_collect(false);
+        TestUnit(runner)
+    })
+}
+
+/// The test [`start_test`] started; dropping it gives the test runner's routines back their frames.
+#[must_use]
+pub struct TestUnit(Vec<FrameMarks>);
+
+impl Drop for TestUnit {
+    fn drop(&mut self) {
+        let runner = std::mem::take(&mut self.0);
+        STATE.with(|s| {
+            // Unwinding: a borrow the panic interrupted is left alone rather than panicking again.
+            let Ok(mut s) = s.try_borrow_mut() else { return };
+            s.frames = runner;
+            if let Some(f) = s.frames.last() {
+                assumptions::set_write_marks(f.write_marks());
+                assumptions::reach_collect(true);
+            }
+        });
+    }
 }
 
 /// Where a write to `p` goes; `None` for a local beyond the routine's registers.
@@ -451,6 +504,9 @@ impl Reach {
     fn finish(&mut self) {
         let uses = HitSet::of(assumptions::take_reached());
         let Some(f) = self.frames.last_mut() else {
+            for (c, m) in self.replaced.drain(..) {
+                self.cells.set(&c, m);
+            }
             flag(uses);
             return;
         };
@@ -467,6 +523,9 @@ impl Reach {
         let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
         for &(root, replace) in &targets {
             set(f, &mut self.globals, root, v, replace);
+        }
+        for (c, m) in self.replaced.drain(..) {
+            self.cells.set(&c, m | v);
         }
         for c in f.cells.drain(..) {
             self.cells.join(&c, v);
@@ -493,8 +552,12 @@ impl Reach {
         let mut u = HitSet::NONE;
         let mut sink = false;
         match *op {
-            Op::Move { d, a }
-            | Op::AddIntK { d, a, .. }
+            // A copy of a value carries the marks of the buffer it holds, as a read of the variable does.
+            Op::Move { d, a } => {
+                u = reg_held(f, cells, locals, a);
+                f.targets.push((Root::Reg(d), true));
+            }
+            Op::AddIntK { d, a, .. }
             | Op::NotBool { d, a }
             | Op::Un { d, a, .. }
             | Op::ConvertFieldValue { d, a, .. }
@@ -505,7 +568,7 @@ impl Reach {
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StoreLocal { i, a, .. } => {
-                u = f.reg(a);
+                u = reg_held(f, cells, locals, a);
                 f.targets.push((Root::Reg(i), true));
             }
             // A division raises when its divisor is 0: the divisor decides whether it raises.
@@ -568,11 +631,11 @@ impl Reach {
                 f.targets.push((Root::Reg(d), true));
             }
             Op::StorePlace { p, a, .. } | Op::StoreVarSectionValue { p, a } => {
-                u = f.reg(a) | f.index_marks(&chunk.places[p as usize]);
+                u = reg_held(f, cells, locals, a) | f.index_marks(&chunk.places[p as usize]);
                 store(f, &chunk.places[p as usize], nl, locals);
             }
             Op::StoreVariantCopy { s, a } => {
-                u = f.reg(a) | f.index_marks(&chunk.variant_copies[s as usize].place);
+                u = reg_held(f, cells, locals, a) | f.index_marks(&chunk.variant_copies[s as usize].place);
                 store(f, &chunk.variant_copies[s as usize].place, nl, locals);
             }
             Op::AppendText { s, old, a } => {
@@ -616,16 +679,12 @@ impl Reach {
             }
             Op::ForeachInit { s } => {
                 let coll = chunk.foreachs[s as usize].coll;
-                u = f.reg(coll) | cells.of(&locals[usize::from(coll)]);
+                u = reg_held(f, cells, locals, coll);
                 sink = true;
             }
             Op::Call { s, d } => {
                 let site = &chunk.calls[s as usize];
-                let args: Vec<HitSet> = site
-                    .arg_regs
-                    .iter()
-                    .map(|&r| f.reg(r) | cells.of(&locals[usize::from(r)]))
-                    .collect();
+                let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| reg_held(f, cells, locals, r)).collect();
                 f.picks = f.ref_index_marks(site.args.iter());
                 u = args.iter().fold(f.picks, |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
@@ -633,11 +692,7 @@ impl Reach {
             }
             Op::IfaceCall { s, d } => {
                 let site = &chunk.ifaces[s as usize];
-                let args: Vec<HitSet> = site
-                    .arg_regs
-                    .iter()
-                    .map(|&r| f.reg(r) | cells.of(&locals[usize::from(r)]))
-                    .collect();
+                let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| reg_held(f, cells, locals, r)).collect();
                 f.picks = f.reg(site.recv) | f.ref_index_marks(site.args.iter());
                 u = args.iter().fold(f.picks, |m, &a| m | a);
                 (self.call_in, self.returned) = (Some(args), None);
@@ -645,20 +700,35 @@ impl Reach {
             }
             Op::Builtin { s, d } => {
                 let site = &chunk.builtins[s as usize];
-                u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r))
-                    | f.union_of(&site.arg_regs)
-                    | f.ref_index_marks(site.receiver_arg.iter().chain(&site.args))
-                    | held(
-                        f,
-                        cells,
-                        locals,
-                        site.receiver.iter().chain(&site.arg_regs),
-                        site.receiver_arg.iter().chain(&site.args),
-                        nl,
-                    );
-                by_value_call(f, site.receiver_arg.iter().chain(&site.args), nl, d);
-                f.check = matches!(site.id.method(), "TestField" | "FieldError");
-                sink = stores_into_field(site) || raises_unless_used(site);
+                if let Some(target) = whole_write_target(site, nl) {
+                    // The target's old content is no operand: its register takes the sources' marks, its buffer is
+                    // replaced (`content_replaced`).
+                    let sources = if site.receiver.is_some() {
+                        &site.arg_regs[..]
+                    } else {
+                        &[]
+                    };
+                    u = sources
+                        .iter()
+                        .fold(HitSet::NONE, |m, &r| m | reg_held(f, cells, locals, r));
+                    f.targets.push((Root::Reg(d), true));
+                    f.targets.push((target, true));
+                } else {
+                    u = site.receiver.map_or(HitSet::NONE, |r| f.reg(r))
+                        | f.union_of(&site.arg_regs)
+                        | f.ref_index_marks(site.receiver_arg.iter().chain(&site.args))
+                        | held(
+                            f,
+                            cells,
+                            locals,
+                            (site.receiver, site.receiver_arg.as_ref()),
+                            (&site.arg_regs, &site.args),
+                            (Some(site.id), nl),
+                        );
+                    by_value_call(f, (site.receiver_arg.as_ref(), &site.args), Some(site.id), (nl, d));
+                    f.check = matches!(site.id.method(), "TestField" | "FieldError");
+                    sink = stores_into_field(site) || raises_unless_used(site);
+                }
             }
             Op::DotNet { s, d } => {
                 let site = &chunk.dotnets[s as usize];
@@ -669,11 +739,11 @@ impl Reach {
                         f,
                         cells,
                         locals,
-                        site.recv.iter().chain(&site.arg_regs),
-                        site.args.iter(),
-                        nl,
+                        (site.recv, None),
+                        (&site.arg_regs, &site.args),
+                        (None, nl),
                     );
-                by_value_call(f, site.args.iter(), nl, d);
+                by_value_call(f, (None, &site.args), None, (nl, d));
             }
             Op::RetVal { a } => f.ret = Some(f.reg(a)),
             Op::Ret => f.ret = None,
@@ -784,36 +854,101 @@ fn with_root<R>(f: &FrameMarks, root: Option<Root>, locals: &[Value], k: impl Fn
     }
 }
 
-/// A builtin or .NET call takes the values of `regs` and the places of the `var` arguments `args`: the marks of the
-/// buffers they hold are its operands, and its written marks go into those buffers.
-fn held<'a>(
+/// A builtin or .NET call takes its receiver (its register and, when it writes it back, its place), the values of
+/// `arg_regs` and the places of its `var` arguments: the marks of the buffers they hold are its operands. Its written
+/// marks go into the buffers it writes or shares: its receiver's, its `var` arguments' and those of the reference values
+/// it takes by value (a Blob and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef). A record
+/// or an array taken by value is a copy, and a source the builtin only reads ([`reads_only`]) stays as it was: the call
+/// writes nothing into either.
+fn held(
     f: &mut FrameMarks,
     cells: &Cells,
     locals: &[Value],
-    regs: impl Iterator<Item = &'a u16>,
-    args: impl Iterator<Item = &'a ir::Arg>,
-    nl: u16,
+    (receiver, receiver_arg): (Option<u16>, Option<&ir::Arg>),
+    (arg_regs, args): (&[u16], &[ir::Arg]),
+    (id, nl): (Option<al_builtins::builtin_id::BuiltinId>, u16),
 ) -> HitSet {
-    let by_reg = regs.filter_map(|&r| locals.get(usize::from(r)).and_then(cells::cell_of));
-    let by_place: Vec<Cell> = args
-        .filter_map(|a| match a {
-            ir::Arg::Ref(p) => with_root(f, place_root(p, nl), locals, cells::cell_of).flatten(),
-            _ => None,
-        })
-        .collect();
+    let local = |r: u16| locals.get(usize::from(r));
     let mut m = HitSet::NONE;
-    for c in by_reg.chain(by_place) {
-        m = m | cells.marks(&c);
-        f.cells.push(c);
+    if let Some(v) = receiver.and_then(local) {
+        m = m | cells.of(v);
+        f.cells.extend(cells::cell_of(v));
+    }
+    for (k, &r) in arg_regs.iter().enumerate() {
+        let Some(v) = local(r) else { continue };
+        m = m | cells.of(v);
+        let copy = matches!(v, Value::Record(_) | Value::Array(_));
+        if copy && (reads_only(id, k) || !matches!(args.get(k), Some(ir::Arg::Ref(_)))) {
+            continue;
+        }
+        f.cells.extend(cells::cell_of(v));
+    }
+    let places = receiver_arg
+        .map(|a| (a, false))
+        .into_iter()
+        .chain(args.iter().enumerate().map(|(k, a)| (a, reads_only(id, k))));
+    for (p, only_read) in places.filter_map(|(a, o)| match a {
+        ir::Arg::Ref(p) => Some((p, o)),
+        _ => None,
+    }) {
+        if let Some(c) = with_root(f, place_root(p, nl), locals, cells::cell_of).flatten() {
+            m = m | cells.marks(&c);
+            if !only_read {
+                f.cells.push(c);
+            }
+        }
     }
     m
 }
 
-/// A builtin or .NET call into register `d`: its result, its receiver's place and its `var` arguments' places take the
-/// union of its operands.
-fn by_value_call<'a>(f: &mut FrameMarks, args: impl Iterator<Item = &'a ir::Arg>, nl: u16, d: u16) {
+/// The marks of register `r` and of the buffer its value holds (a read of the variable).
+fn reg_held(f: &FrameMarks, cells: &Cells, locals: &[Value], r: u16) -> HitSet {
+    f.reg(r) | cells.of(&locals[usize::from(r)])
+}
+
+/// A record or array argument the builtin takes as a place but only reads: the source of `TransferFields` (it keeps its
+/// value, streams/BlobValueCopyShapes.al:252-275 E4b), `CopyFilters` (it keeps its filters,
+/// record/TestRecordFilter.al:256-266) and `CopyArray` (a procedure result is a source,
+/// collections/copyarray-procedure-result/Y66CopyArrayFnResult.al:186-199).
+fn reads_only(id: Option<al_builtins::builtin_id::BuiltinId>, k: usize) -> bool {
+    use al_builtins::builtin_id::ids;
+    let Some(id) = id else { return false };
+    matches!(
+        (id, k),
+        (
+            ids::RECORD_TRANSFERFIELDS_1 | ids::RECORD_TRANSFERFIELDS_2 | ids::RECORD_COPYFILTERS_1,
+            0
+        ) | (ids::SYSTEM_COPYARRAY_1, 1)
+    )
+}
+
+/// The place a builtin replaces whole, from its arguments or with the default: `Clear` of its argument (every field takes
+/// its default, types/TestClearContracts.al:85-97), a record's `Copy` of its receiver (a clean source makes a dirty target
+/// clean, record/ACRecordIsDirty.al:296-312). `None` for every other builtin, and for a target this module does not follow.
+fn whole_write_target(site: &super::BuiltinSite, nl: u16) -> Option<Root> {
+    use al_builtins::builtin_id::ids;
+    let target = match site.id {
+        ids::SYSTEM_CLEAR_1 | ids::SYSTEM_CLEAR_2 | ids::SYSTEM_CLEAR_3 if site.receiver.is_none() => site.args.first(),
+        ids::RECORD_COPY_1 => site.receiver_arg.as_ref(),
+        _ => None,
+    };
+    match target? {
+        ir::Arg::Ref(p @ (ir::Place::Local(_) | ir::Place::Global(_))) => place_root(p, nl),
+        _ => None,
+    }
+}
+
+/// A builtin or .NET call into register `d`: its result, its receiver's place and the places of the `var` arguments it
+/// writes (not a source it only reads, [`reads_only`]) take the union of its operands.
+fn by_value_call(
+    f: &mut FrameMarks,
+    (receiver_arg, args): (Option<&ir::Arg>, &[ir::Arg]),
+    id: Option<al_builtins::builtin_id::BuiltinId>,
+    (nl, d): (u16, u16),
+) {
     f.targets.push((Root::Reg(d), true));
-    for a in args {
+    let written = args.iter().enumerate().filter(|&(k, _)| !reads_only(id, k));
+    for a in receiver_arg.into_iter().chain(written.map(|(_, a)| a)) {
         if let ir::Arg::Ref(p) = a
             && let Some(root) = place_root(p, nl)
         {
