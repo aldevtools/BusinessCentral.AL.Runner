@@ -1,0 +1,9 @@
+# key	entry
+NRP FailedInsert::FailedInsert_Database_WithSystemId	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRP FailedInsert::FailedInsert_Temp_Assigned	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRP FailedInsert::FailedInsert_Temp_WithSystemId	ASSUMED failed-insert-system-id-temp-and-with-id (corpus PR 1313)
+NRP LoadFields::LoadFields_FullGetOtherVariable	ASSUMED load-fields-full-get-row (corpus PR 1638)
+NRP Relation::Relation_UnmatchedCond_DatabaseGet	ASSUMED record-relation-no-relationship (corpus PR 1477)
+NRP Relation::Relation_UnmatchedCond_NoCaption	ASSUMED record-relation-no-relationship (corpus PR 1477)
+NRP Relation::Relation_UnmatchedCond_TempGet	ASSUMED record-relation-no-relationship (corpus PR 1477)
+NRP Relation_NoRelation_NoCapt::Relation_NoRelation_NoCaption	ASSUMED record-relation-no-relationship (corpus PR 1477)

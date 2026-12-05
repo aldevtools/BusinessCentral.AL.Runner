@@ -1732,6 +1732,7 @@ impl Session {
                     return Err(Signal::unsupported(why));
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
+                self.failed_insert_id_read(&r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (P81LoadFields.al:664-689 CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
@@ -2028,6 +2029,7 @@ impl Session {
                         // The row version comes over with the fields, and where it came from (record/crud/
                         // Y76StaleBuffers.al Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
+                        let failed_insert_id = src.borrow().failed_insert_id;
                         let entry = src
                             .borrow()
                             .version_entry
@@ -2041,6 +2043,7 @@ impl Session {
                         );
                         d.row_origin = row_origin;
                         d.version_entry = entry;
+                        d.failed_insert_id = failed_insert_id;
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
@@ -2751,5 +2754,21 @@ impl std::hash::Hasher for PtrHash {
     }
     fn write_usize(&mut self, n: usize) {
         self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+/// A value used as an integer (an array index, a for-loop bound).
+pub(crate) fn int(v: &Value) -> Result<i64, Signal> {
+    match v {
+        Value::Integer(i) => Ok(i64::from(*i)),
+        Value::BigInteger(i) => Ok(*i),
+        Value::Byte(b) => Ok(i64::from(*b)),
+        Value::Char(c) => Ok(i64::from(*c)),
+        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
+        Value::Option(n, _) => Ok(i64::from(*n)),
+        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
+        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
+            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
+        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
     }
 }
