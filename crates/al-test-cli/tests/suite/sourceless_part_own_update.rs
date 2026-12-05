@@ -178,7 +178,79 @@ fn a_route_the_reporter_did_not_measure_is_refused() {
     assert_refused_in(PAGES, "", "NSP Trapped Run Refused");
 }
 
-/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler.
+/// A test codeunit `name` (id `id`) with one test whose body runs `steps` on the reporter's host, `handlers` after it.
+fn reporter_route(id: u32, name: &str, vars: &str, steps: &str, handler_attr: &str, handlers: &str) -> String {
+    format!(
+        r#"
+codeunit {id} "{name}"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    {handler_attr}
+    procedure Route()
+    var
+        Check: Codeunit "NSP Check";
+        {vars}
+    begin
+        Check.SeedRows();
+        {steps}
+    end;
+{handlers}
+}}
+"#
+    )
+}
+
+/// The reporter's pages on the other routes the probe measures on its own List only: OpenNew, a Page variable's Run()
+/// trapped by the test, and Page.RunModal answered by a ModalPageHandler.
+#[test]
+fn the_probes_other_routes_on_the_reporters_pages_are_refused() {
+    const HANDLER: &str = r#"
+    [ModalPageHandler]
+    procedure RowListHandler(var RowList: TestPage "NSP Row List")
+    begin
+        RowList.First();
+        RowList.ShowMessage.Invoke();
+    end;"#;
+    let routes = [
+        reporter_route(
+            79923,
+            "NSP OpenNew Refused",
+            "RowList: TestPage \"NSP Row List\";",
+            "RowList.OpenNew();\n        RowList.ShowMessage.Invoke();",
+            "",
+            "",
+        ),
+        reporter_route(
+            79924,
+            "NSP Page Var Run Refused",
+            "RowList: TestPage \"NSP Row List\";\n        RowListPage: Page \"NSP Row List\";",
+            "RowList.Trap();\n        RowListPage.Run();\n        RowList.First();\n        RowList.ShowMessage.Invoke();",
+            "",
+            "",
+        ),
+        reporter_route(
+            79925,
+            "NSP Modal Refused",
+            "",
+            "Page.RunModal(Page::\"NSP Row List\");",
+            "[HandlerFunctions('RowListHandler')]",
+            HANDLER,
+        ),
+    ];
+    for (extra, name) in routes
+        .iter()
+        .zip(["NSP OpenNew Refused", "NSP Page Var Run Refused", "NSP Modal Refused"])
+    {
+        assert_refused_in(PAGES, extra, name);
+    }
+}
+
+/// The reporter's host in lookup mode, run modally by a Page variable and answered by a ModalPageHandler: no longer as it
+/// opened (`still_as_opened`), so no route. A switch by the built-in Edit or View action, the other way out of
+/// `still_as_opened`, is refused before it on a List with a part (corpus PR 1467).
 #[test]
 fn a_host_in_lookup_mode_is_refused() {
     const LOOKUP: &str = r#"
@@ -309,4 +381,282 @@ fn the_controls_pass_unmarked() {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         assert!(!marks.contains(&A), "{name}: {marks:?}");
     }
+}
+
+/// A stand-in for the corpus fixture table "ALT Universal" with the code it has in a corpus run: no code of its own, one
+/// table extension whose field has an OnValidate (_fixtures/tables/ALTUniversalValidated.TableExt.al:5), and a manual
+/// OnAfterInsertEvent subscriber no test binds (_fixtures/events/ALTManualTableEventSubscriber.al), when `subscriber`.
+fn universal(subscriber: bool) -> String {
+    let sub = if subscriber {
+        r#"
+codeunit 79932 "NSP Manual Universal Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"ALT Universal", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "ALT Universal"; RunTrigger: Boolean)
+    begin
+    end;
+}
+"#
+    } else {
+        ""
+    };
+    format!(
+        r#"
+table 79930 "ALT Universal"
+{{
+    fields
+    {{
+        field(1; "Entry No."; Integer) {{ }}
+        field(2; "Text Field"; Text[250]) {{ }}
+    }}
+    keys {{ key(PK; "Entry No.") {{ Clustered = true; }} }}
+}}
+
+tableextension 79931 "NSP Universal Ext" extends "ALT Universal"
+{{
+    fields
+    {{
+        field(79931; "Ext Validated"; Text[50])
+        {{
+            trigger OnValidate()
+            begin
+            end;
+        }}
+    }}
+}}
+{sub}"#
+    )
+}
+
+/// Pages 62450 "TP NSU Msg Part" and 62451 "TP NSU Row List" of the corpus probe (NoSrcPartOwnUpdatePages.al:15, :62),
+/// under other ids.
+const PROBE_ROW_LIST: &str = r#"
+page 79933 "TP NSU Msg Part"
+{
+    PageType = CardPart;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(MsgText; MessageText)
+            {
+                ApplicationArea = All;
+                Caption = 'Message Text';
+            }
+        }
+    }
+
+    procedure SetMessage(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update(false);
+    end;
+
+    procedure SetMessageSaved(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update(true);
+    end;
+
+    procedure SetMessageBare(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update();
+    end;
+
+    procedure SetMessageQuiet(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+    end;
+
+    var
+        MessageText: Text;
+}
+
+page 79934 "TP NSU Row List"
+{
+    PageType = List;
+    SourceTable = "ALT Universal";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(RowNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(HostMessage; Rec."Text Field") { ApplicationArea = All; }
+                field(Note; NoteText)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.MessagePart.Page.SetMessage(NoteText);
+                    end;
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(MessagePart; "TP NSU Msg Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ShowMsg)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgSaved)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageSaved(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgBare)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageBare(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgQuiet)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageQuiet(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgThenError)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                    Error('NSU stopped after the part update');
+                end;
+            }
+            action(ShowMsgHostUpdate)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    var
+        NoteText: Text;
+}
+"#;
+
+/// A test codeunit "NSP Probe Run" with one test that seeds row 1 and runs `steps` on the probe's Row List `Host`.
+fn probe_run(steps: &str) -> String {
+    format!(
+        r#"
+codeunit 79935 "NSP Probe Run"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "ALT Universal";
+        Host: TestPage "TP NSU Row List";
+    begin
+        Row."Entry No." := 1;
+        Row."Text Field" := 'R1';
+        Row.Insert();
+        {steps}
+    end;
+}}
+"#
+    )
+}
+
+/// The outcome and marks of `steps` on the probe's Row List over the stand-in "ALT Universal" (with its manual subscriber
+/// when `subscriber`).
+fn probe_outcome(subscriber: bool, steps: &str) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let source = format!("{}{PROBE_ROW_LIST}{}", universal(subscriber), probe_run(steps));
+    let mut outcomes = al_testkit::outcomes_and_marks_in(&source, "NSP Probe Run");
+    assert_eq!(outcomes.len(), 1, "{outcomes:?}");
+    let (_, outcome, marks) = outcomes.remove(0);
+    (outcome, marks)
+}
+
+/// The probe's Row List cell on two measured route and ask pairs: NoSrcPartOwnUpdate.al:112, OpenView with ShowMsg, where the
+/// part shows the text; and :222, OpenEdit with the Note control's OnValidate, served (a part read while the host holds the
+/// unsaved edit is refused by the dirty-host part-read rule, as in that cell, so it is not read here). Both under the
+/// assumption.
+#[test]
+fn the_probes_row_list_on_measured_routes_is_served_under_the_assumption() {
+    let view = "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();\n        \
+                if Host.MessagePart.MsgText.Value() <> 'R1' then Error('part shows %1', Host.MessagePart.MsgText.Value());";
+    let validate = "Host.OpenEdit();\n        Host.First();\n        Host.Note.SetValue('R1');";
+    for steps in [view, validate] {
+        let (outcome, marks) = probe_outcome(true, steps);
+        assert!(matches!(outcome, Outcome::Pass), "{steps}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{steps}");
+    }
+}
+
+/// The probe's Row List cell with an action no measured route pairs with the route: OpenEdit with ShowMsgBare (measured
+/// after OpenView only, :156) and OpenNew with ShowMsgSaved (OpenNew measured with ShowMsg only, :973).
+#[test]
+fn an_action_the_cell_does_not_measure_on_the_route_is_refused() {
+    for steps in [
+        "Host.OpenEdit();\n        Host.First();\n        Host.ShowMsgBare.Invoke();",
+        "Host.OpenNew();\n        Host.ShowMsgSaved.Invoke();",
+    ] {
+        let (outcome, marks) = probe_outcome(true, steps);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340") && why.contains("does not measure")),
+            "{steps}: {outcome:?}"
+        );
+        assert!(!marks.contains(&A), "{steps}: {marks:?}");
+    }
+}
+
+/// The probe's Row List cell over an "ALT Universal" whose code is not the fixture's (no manual subscriber): refused.
+#[test]
+fn a_universal_table_without_the_fixtures_code_is_refused() {
+    let (outcome, marks) = probe_outcome(
+        false,
+        "Host.OpenView();\n        Host.First();\n        Host.ShowMsg.Invoke();",
+    );
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("al-runner issue 10340")),
+        "{outcome:?}"
+    );
+    assert!(!marks.contains(&A), "{marks:?}");
 }

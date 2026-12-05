@@ -80,7 +80,7 @@ pub struct PageRun {
 pub(crate) enum PageRunCall {
     /// `Page.Run(Page::"CEM Card", Row)`: the page by its id, a record, no field argument (CemFixtures.al:478, :499).
     StaticWithRecord,
-    /// `Page.Run(Page::"TP NSU Row List")`: the page by its id, no record (corpus testpage/parts/NoSrcPartOwnUpdate.al:813).
+    /// `Page.Run(Page::"TP NSU Row List")`: the page by its id, no record (corpus testpage/parts/NoSrcPartOwnUpdate.al:815).
     StaticWithoutRecord,
     /// `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (CemFixtures.al:485-486, :493-494).
     VariableAfterSetRecord,

@@ -1268,10 +1268,18 @@ impl PageState {
     /// statement, answered by a ModalPageHandler (:821). Every route is still as it opened: no Edit or View action since, and the
     /// page is not, and never was, in lookup mode.
     pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
-        let test_new = self.opened_by_test && self.mode == PageMode::New;
-        let modal_without_record =
-            self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static;
-        self.opened_by_a_cell_route() || (self.still_as_opened() && (test_new || modal_without_record))
+        self.opened_by_a_cell_route()
+            || (self.still_as_opened() && (self.opened_new_by_test() || self.static_modal_without_record()))
+    }
+
+    /// Whether the test's own OpenNew opened this page (its mode is still New).
+    pub(crate) fn opened_new_by_test(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New
+    }
+
+    /// Whether the static `Page.RunModal(Id)` without a record runs this page, not caught by a trap.
+    pub(crate) fn static_modal_without_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static
     }
 
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's

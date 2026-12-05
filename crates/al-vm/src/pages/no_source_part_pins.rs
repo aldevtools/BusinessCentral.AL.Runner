@@ -1,10 +1,11 @@
 //! A part without a source table that asks for its own `CurrPage.Update` from a procedure an action or a control's OnValidate
 //! of its host calls (al-runner issue 10340). The part has no Rec, so `keep_part_view` keeps no view for it and sends it here.
 //! On BC the Update runs no trigger of the part or the host, and the part shows the globals its procedure set; a part's
-//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al:533
+//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al:535
 //! PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). That answer is served under assumption
 //! `sourceless-part-own-update` only for the pages of a measured cell, line for line as `pinned_body.rs` renders them, and
-//! only on the routes and asks measured on those pages; every other shape is refused.
+//! only on the routes and asks measured on those pages; every other shape is refused. The probe's hidden part (cell 13,
+//! NoSrcPartOwnUpdate.al:479) never reaches this gate: `keep_part_view` returns before it, so that cell passes unflagged.
 //!
 //! The cells: the probe of corpus PR CORPUS_PR_10340, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
 //! Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
@@ -118,7 +119,7 @@ const PART_AGCR: &str = "trigger onaftergetcurrrecord: begin Log.Add('PartAGCR')
 /// Part Subs").
 const PART_SUBSCRIBER: &str = "var Log: Codeunit \"TP NSU Log\"; begin Log.Add('SubAGCR'); end";
 
-/// The reporter's host, page 50100 "Repro Row List" of issue 10340.
+/// The reporter's host, page 50100 "Repro Row List" of issue 10340 (the issue's Repro.al:44-85).
 const REPORTER_HOST: [&str; 10] = [
     "PageType = List",
     "SourceTable = \"«T»\"",
@@ -132,14 +133,14 @@ const REPORTER_HOST: [&str; 10] = [
     "area Processing: ShowMessage",
 ];
 
-/// The reporter's part, page 50101 "Repro Message Part".
+/// The reporter's part, page 50101 "Repro Message Part" (Repro.al:17-42).
 const REPORTER_PART: [&str; 3] = [
     "PageType = CardPart",
     "Editable = false",
     "field MessageText in - = var MessageText: Text {applicationarea=All; caption='Message Text'}",
 ];
 
-/// The reporter's table, table 50100 "Repro Row".
+/// The reporter's table, table 50100 "Repro Row" (Repro.al:1-15).
 const REPORTER_TABLE: [&str; 4] = [
     "DataClassification = SystemMetadata",
     "field 1 \"No.\": Code[20]",
@@ -200,33 +201,33 @@ const VIEW_SHOW_MSG: &[(Route, Ask)] = &[(Route::View, Ask::Action("ShowMsg"))];
 
 /// The routes and asks of page 62451 "TP NSU Row List" (NoSrcPartOwnUpdatePages.al:62).
 const ROW_LIST_RUNS: &[(Route, Ask)] = &[
-    // NoSrcPartOwnUpdate.al:110 ListHost_ActionPartUpdateFalse_PartShowsText, :244 _NextKeepsTextUntilNextAction, :275
+    // NoSrcPartOwnUpdate.al:112 ListHost_ActionPartUpdateFalse_PartShowsText, :246 _NextKeepsTextUntilNextAction, :277
     // ListHost_ActionPartUpdateFalseTwice_PartShowsText.
     (Route::View, Ask::Action("ShowMsg")),
-    // :132 ListHost_ActionPartUpdateTrue_PartShowsText.
+    // :134 ListHost_ActionPartUpdateTrue_PartShowsText.
     (Route::View, Ask::Action("ShowMsgSaved")),
-    // :154 ListHost_ActionPartUpdateNoArg_PartShowsText.
+    // :156 ListHost_ActionPartUpdateNoArg_PartShowsText.
     (Route::View, Ask::Action("ShowMsgBare")),
-    // :371 ListHost_ActionPartUpdateThenError_PartKeepsText.
+    // :373 ListHost_ActionPartUpdateThenError_PartKeepsText.
     (Route::View, Ask::Action("ShowMsgThenError")),
-    // :655 ListHost_ActionPartThenHostUpdateFalse_PartShowsText.
+    // :657 ListHost_ActionPartThenHostUpdateFalse_PartShowsText.
     (Route::View, Ask::Action("ShowMsgHostUpdate")),
-    // :198 ListHostOpenEdit_ActionPartUpdateFalse_PartShowsText, :335 ListHostDirtyRow_ActionPartUpdateFalse_InvokeStoresHostRow.
+    // :200 ListHostOpenEdit_ActionPartUpdateFalse_PartShowsText, :337 ListHostDirtyRow_ActionPartUpdateFalse_InvokeStoresHostRow.
     (Route::Edit, Ask::Action("ShowMsg")),
-    // :300 ListHostDirtyRow_ActionPartUpdateTrue_InvokeStoresHostRow: the host row is stored before the action
-    // (`save_before_action`), so the part's Update(true) has no row to save, as on OpenView (:132).
+    // :302 ListHostDirtyRow_ActionPartUpdateTrue_InvokeStoresHostRow: the host row is stored before the action
+    // (`save_before_action`), so the part's Update(true) has no row to save, as on OpenView (:134).
     (Route::Edit, Ask::Action("ShowMsgSaved")),
-    // :220 ListHost_FieldValidatePartUpdateFalse_PartShowsTypedNote: control Note's OnValidate.
+    // :222 ListHost_FieldValidatePartUpdateFalse_PartShowsTypedNote: control Note's OnValidate.
     (Route::Edit, Ask::Validate),
-    // :971 ListHostOpenNew_ActionPartUpdateFalse_PartShowsBlankText.
+    // :973 ListHostOpenNew_ActionPartUpdateFalse_PartShowsBlankText.
     (Route::New, Ask::Action("ShowMsg")),
-    // :813 TrappedListHost_ActionPartUpdateFalse_PartShowsText.
+    // :815 TrappedListHost_ActionPartUpdateFalse_PartShowsText.
     (Route::Trapped(StaticWithoutRecord), Ask::Action("ShowMsg")),
-    // :837 TrappedRecordListHost_ActionPartUpdateFalse_PartShowsRecordText.
+    // :839 TrappedRecordListHost_ActionPartUpdateFalse_PartShowsRecordText.
     (Route::Trapped(StaticWithRecord), Ask::Action("ShowMsg")),
-    // :1048 TrappedPageVarListHost_ActionPartUpdateFalse_PartShowsText.
+    // :1060 TrappedPageVarListHost_ActionPartUpdateFalse_PartShowsText.
     (Route::Trapped(VariableRunOnly), Ask::Action("ShowMsg")),
-    // :993 ModalListHost_ActionPartUpdateFalse_PartShowsText.
+    // :995 ModalListHost_ActionPartUpdateFalse_PartShowsText.
     (Route::Modal, Ask::Action("ShowMsg")),
 ];
 
@@ -361,7 +362,7 @@ fn cells() -> Vec<Cell> {
             runs: ROW_LIST_RUNS,
             ..plain(Vec::new(), msg_part(), MSG_PART_CODE)
         },
-        // Page 62456 "TP NSU Plain Card" (:316): NoSrcPartOwnUpdate.al:393 CardHostNoTrigger_ActionPartUpdateFalse_PartShowsText.
+        // Page 62456 "TP NSU Plain Card" (:316): NoSrcPartOwnUpdate.al:395 CardHostNoTrigger_ActionPartUpdateFalse_PartShowsText.
         plain(
             host(
                 "PageType = Card",
@@ -372,14 +373,14 @@ fn cells() -> Vec<Cell> {
             msg_part(),
             MSG_PART_CODE,
         ),
-        // :415 CardHostLogged_ActionPartUpdateFalse_HostRowTriggersOnlyAroundAction.
+        // :417 CardHostLogged_ActionPartUpdateFalse_HostRowTriggersOnlyAroundAction.
         Cell {
             host: logged_card,
             host_code: LOG,
             parts: vec![(linked_part, LOG), (msg_part(), MSG_PART_CODE)],
             ..plain(Vec::new(), Vec::new(), &[])
         },
-        // Page 62452 "TP NSU Content List" (:162), the part in the Content area: :457
+        // Page 62452 "TP NSU Content List" (:162), the part in the Content area: :459
         // ListHostContentPart_ActionPartUpdateFalse_PartShowsText.
         plain(
             host(
@@ -391,7 +392,7 @@ fn cells() -> Vec<Cell> {
             msg_part(),
             MSG_PART_CODE,
         ),
-        // Page 62455 "TP NSU ListPart Host" (:275) over page 62454 "TP NSU Msg ListPart" (:245): :511
+        // Page 62455 "TP NSU ListPart Host" (:275) over page 62454 "TP NSU Msg ListPart" (:245): :513
         // ListHostSourcelessListPart_ActionPartUpdateFalse_PartShowsText.
         plain(
             host(
@@ -403,13 +404,13 @@ fn cells() -> Vec<Cell> {
             [&["PageType = ListPart"][..], &CARD_PART[1..], &[MSG_FIELD]].concat(),
             SET_MESSAGE_CODE,
         ),
-        // Page 62462 "TP NSU AGCR Host" (:518) over page 62458 "TP NSU AGCR Part" (:387): :533
+        // Page 62462 "TP NSU AGCR Host" (:518) over page 62458 "TP NSU AGCR Part" (:387): :535
         // PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction.
         Cell {
             parts: vec![(logged_part(&[PART_AGCR]), LOGGED_PART_CODE)],
             ..logged_host("factbox part MessagePart in - page TP NSU AGCR Part {applicationarea=All}")
         },
-        // Page 62463 "TP NSU AGR Host" (:563) over page 62459 "TP NSU AGR Part" (:421): :559
+        // Page 62463 "TP NSU AGR Host" (:563) over page 62459 "TP NSU AGR Part" (:421): :561
         // PartWithAGR_ActionPartUpdateFalse_AGRNeverRuns.
         Cell {
             parts: vec![(
@@ -418,66 +419,66 @@ fn cells() -> Vec<Cell> {
             )],
             ..logged_host("factbox part MessagePart in - page TP NSU AGR Part {applicationarea=All}")
         },
-        // Page 62464 "TP NSU Sub Host" (:608) over page 62460 "TP NSU Sub Part" (:455) and its subscriber: :585
+        // Page 62464 "TP NSU Sub Host" (:608) over page 62460 "TP NSU Sub Part" (:455) and its subscriber: :587
         // PartWithAGCRSubscriber_ActionPartUpdateFalse_EventOnceAfterAction.
         Cell {
             parts: vec![(logged_part(&[]), LOGGED_PART_CODE)],
             subscriber: Some((1, PART_SUBSCRIBER)),
             ..logged_host("factbox part MessagePart in - page TP NSU Sub Part {applicationarea=All}")
         },
-        // Page 62465 "TP NSU Both Host" (:653) over page 62461 "TP NSU Both Part" (:484) and its subscriber: :611
+        // Page 62465 "TP NSU Both Host" (:653) over page 62461 "TP NSU Both Part" (:484) and its subscriber: :613
         // PartWithAGCRAndSubscriber_ActionPartUpdateFalse_BothOnceAfterAction.
         Cell {
             parts: vec![(logged_part(&[PART_AGCR]), LOGGED_PART_CODE)],
             subscriber: Some((1, PART_SUBSCRIBER)),
             ..logged_host("factbox part MessagePart in - page TP NSU Both Part {applicationarea=All}")
         },
-        // Page 62479 "TP NSU Host Sub List" (:1091) and the subscriber of its event: :863
+        // Page 62479 "TP NSU Host Sub List" (:1091) and the subscriber of its event (:1314): :865
         // HostSubscriberListHost_ActionPartUpdateFalse_HostEventOnceAfterAction.
         Cell {
             parts: vec![(msg_part(), MSG_PART_CODE)],
             subscriber: Some((0, "var Log: Codeunit \"TP NSU Log\"; begin Log.Add('HostSubAGCR'); end")),
             ..logged_host(MSG_PART)
         },
-        // Page 62471 "TP NSU Propagate List" (:802), the part control with UpdatePropagation = Both: :677
+        // Page 62471 "TP NSU Propagate List" (:802), the part control with UpdatePropagation = Both: :679
         // PropagateBothListHost_ActionPartUpdateFalse_PartShowsText.
         plain(
             list("factbox part MessagePart in - page TP NSU Msg Part {applicationarea=All; updatepropagation=Both}"),
             msg_part(),
             MSG_PART_CODE,
         ),
-        // Page 62475 "TP NSU Editable Host" (:931) over page 62474 "TP NSU Editable Part" (:902), editable: :725
+        // Page 62475 "TP NSU Editable Host" (:931) over page 62474 "TP NSU Editable Part" (:902), editable: :727
         // EditablePartListHost_ActionPartUpdateFalse_PartShowsText.
         plain(
             list("factbox part MessagePart in - page TP NSU Editable Part {applicationarea=All}"),
             ["PageType = CardPart", APP, USAGE, MSG_FIELD].to_vec(),
             SET_MESSAGE_CODE,
         ),
-        // Page 62476 "TP NSU Doc Host" (:971): :747 DocHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62476 "TP NSU Doc Host" (:971): :749 DocHost_ActionPartUpdateFalse_PartShowsText.
         plain(
             host("PageType = Document", &GENERAL, MSG_PART, &SHOW_MSG),
             msg_part(),
             MSG_PART_CODE,
         ),
-        // Page 62477 "TP NSU ListPlus Host" (:1011): :769 ListPlusHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62477 "TP NSU ListPlus Host" (:1011): :771 ListPlusHost_ActionPartUpdateFalse_PartShowsText.
         plain(
             host("PageType = ListPlus", &GENERAL, MSG_PART, &SHOW_MSG),
             msg_part(),
             MSG_PART_CODE,
         ),
-        // Page 62478 "TP NSU Worksheet Host" (:1051): :791 WorksheetHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62478 "TP NSU Worksheet Host" (:1051): :793 WorksheetHost_ActionPartUpdateFalse_PartShowsText.
         plain(
             host("PageType = Worksheet", &ROWS, MSG_PART, &SHOW_MSG),
             msg_part(),
             MSG_PART_CODE,
         ),
-        // Page 62484 "TP NSU Blank Host" (:1324), no PageType: :931 NoPageTypeHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62484 "TP NSU Blank Host" (:1324), no PageType: :933 NoPageTypeHost_ActionPartUpdateFalse_PartShowsText.
         plain(host("", &GENERAL, MSG_PART, &SHOW_MSG), msg_part(), MSG_PART_CODE),
-        // Page 62467 "TP NSU NoSrc Card" (:760): :637 NoSrcCardHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62467 "TP NSU NoSrc Card" (:760): :639 NoSrcCardHost_ActionPartUpdateFalse_PartShowsText.
         no_source("PageType = Card"),
-        // Page 62480 "TP NSU NoSrc List" (:1136): :888 NoSrcListHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62480 "TP NSU NoSrc List" (:1136): :890 NoSrcListHost_ActionPartUpdateFalse_PartShowsText.
         no_source("PageType = List"),
-        // Page 62485 "TP NSU NoSrc Blank Host" (:1363): :953 NoSrcNoPageTypeHost_ActionPartUpdateFalse_PartShowsText.
+        // Page 62485 "TP NSU NoSrc Blank Host" (:1363): :955 NoSrcNoPageTypeHost_ActionPartUpdateFalse_PartShowsText.
         no_source(""),
     ]
 }
@@ -563,14 +564,13 @@ impl Session {
         if h.test_open_edit() {
             return Some(Route::Edit);
         }
-        if h.opened_by_test && h.mode == PageMode::New && !h.modal && h.host.is_none() {
+        if h.opened_new_by_test() && !h.modal && h.host.is_none() {
             return Some(Route::New);
         }
         if h.caught_by_trap && !h.modal && h.host.is_none() {
             return h.trapped_run.map(Route::Trapped);
         }
-        let modal = h.modal && !h.caught_by_trap && !h.static_run_record && h.modal_run == ModalRun::Static;
-        (modal && h.host.is_none()).then_some(Route::Modal)
+        (h.static_modal_without_record() && h.host.is_none()).then_some(Route::Modal)
     }
 
     /// What asks for the Update now on `host`: the action that runs (by its control's name), or a control's OnValidate.
