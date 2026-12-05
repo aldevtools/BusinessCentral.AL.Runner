@@ -564,7 +564,7 @@ codeunit 50000 "T" { Subtype = Test;
 // filter, on a table with a key over SystemRowVersion and on one without (corpus:"LT AJ Misc"/QT_FieldTable_NoKeyOnRowVersion_Control, helper
 // QtFieldTableAnswers corpus:"LT AJ Misc"/QtFieldTableAnswers). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter on another name and a
 // TableNo-only scan do not see it (same helper; RaFieldScan corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control; corpus:"W6 Field Key Rows"). Only the shape
-// TableNo plus FieldName = 'timestamp' (corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfANumberWithNoTable) is pinned: another filter next to them, or a pattern, is refused.
+// TableNo plus FieldName = 'timestamp' (corpus:"LT AJ Misc"/QtRowVersionRows) is pinned: another filter next to them, or a pattern, is refused.
 #[test]
 fn the_rowversion_row_of_the_field_table_answers_only_a_fieldname_filter() {
     let o = outcomes(
@@ -5025,7 +5025,7 @@ codeunit 50000 "T" { Subtype = Test;
     }
 }
 
-// corpus:"LT Y6 Tenant Report Layout"/FreshTenant_RowsOfOwnReport, corpus:"LT Y6 Tenant Report Layout"/Insert_WithRdlcLayoutOfTheReport, corpus:"LT Y6 Tenant Report Layout"/W5CleanLayouts (corpus master): Tenant Report Layout holds no row of a
+// corpus:"LT Y6 Tenant Report Layout"/FreshTenant_RowsOfOwnReport, corpus:"LT Y6 Tenant Report Layout"/Insert_WithRdlcLayoutOfTheReport (corpus master): Tenant Report Layout holds no row of a
 // report of the app under test on a fresh tenant; a row whose Layout is the report's own RDLC layout (Report.RdlcLayout) inserts
 // (true), keeps a blank Company Name and MIME Type and the null App ID, and a second Insert answers false. The rows a fresh
 // tenant holds for other reports, and an Insert of another layout, are not pinned.
