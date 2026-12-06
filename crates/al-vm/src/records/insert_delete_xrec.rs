@@ -174,21 +174,16 @@ impl CallXRec {
         self.write.call().writes();
     }
 
-    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out ([`Self::hand_out`]).
+    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
         self.hand_out(&x, rec);
         x
     }
 
-    /// Hands `x`, an xRec of the call for `rec`, out by the call of `write_call_xrec.rs`: for a single statement it follows
-    /// Rec's filters, for a row of a `DeleteAll` it keeps the caller's.
+    /// Hands `x`, an xRec of the call for `rec`, out by the call of `write_call_xrec.rs` (`WriteCall::hand_out`).
     fn hand_out(&self, x: &Rec, rec: &Rec) {
-        if self.live.statement {
-            self.write.call().hand_out(x, rec);
-        } else {
-            self.write.call().hand_out_keeping_filters(x);
-        }
+        self.write.call().hand_out(x, rec);
     }
 }
 
@@ -347,13 +342,13 @@ impl Session {
         // extensions, `Quiet_Flt_*` on one whose five extensions declare no trigger), and a procedure of the table called
         // on Rec there and the OnValidate of a Validate there get the copy at the call, as after a `Modify(true)`
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
-        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). A row of a `DeleteAll` keeps main's xRec.
+        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and
+        // the OnValidate's copy gets the caller's filters (`WriteCall::row_filters`).
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            let write = delete_all
-                .is_none()
-                .then(|| self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None));
-            return (Err(ExtXrecMiss::NoExtensionTrigger), write);
+            let row_filters = delete_all.map(|c| c.borrow().filters.clone());
+            let write = self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None, row_filters);
+            return (Err(ExtXrecMiss::NoExtensionTrigger), Some(write));
         }
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
@@ -386,7 +381,8 @@ impl Session {
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()));
+        let row_filters = (!live.statement).then(|| live.xfilters.clone());
+        let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), row_filters);
         let call = CallXRec {
             write,
             live,

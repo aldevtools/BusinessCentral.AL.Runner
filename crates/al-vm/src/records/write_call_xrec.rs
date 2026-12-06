@@ -14,7 +14,8 @@
 //!   `ProcCuSub`). A procedure called on Rec from a subscriber of an insert or delete event gets the fields at the call, as
 //!   main's chain gave them ([`Session::subscriber_of_call_at`]).
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
-//!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`).
+//!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`); in a row of a `DeleteAll`, the row as read with
+//!   the caller's filters ([`WriteCall::row_filters`]).
 //! - On a normal record xRec's view (its filters and current filter group) is Rec's at the moment of the read: after
 //!   `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later ones (act `SetRange`), and so after
 //!   every write of Rec's filters (`SetFilter`, `Reset`, `CopyFilters` into Rec), also after an act outside [`MEASURED_ACTS`]
@@ -107,6 +108,9 @@ pub(crate) struct WriteCall {
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
+    /// For the call of a row of a `DeleteAll`, the caller's filters: the trigger's xRec keeps its own view
+    /// (XRecPartialDepTests.al `DepBI_DeleteAll_True`), and the OnValidate's copy gets these filters ([`Self::xrec`]).
+    row_filters: Option<Vec<FieldFilter>>,
 }
 
 /// The part of a record's view an xRec of a call takes from Rec: its filters and its current filter group (corpus PR 1938
@@ -140,7 +144,7 @@ struct HandedXrec {
     synced: FollowedView,
     /// Its view when it was handed out (main's answer): a read of its view is flagged once it differs from this.
     own: FollowedView,
-    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`), and
+    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps its own ([`WriteCall::row_filters`]), and
     /// one whose code set its own view stops following ([`HandedXrec::pull`]).
     follows: bool,
 }
@@ -190,14 +194,9 @@ impl WriteCall {
 
     /// Registers `x`, the xRec of a trigger of the call on `rec`: it takes Rec's view now and at every read of its view
     /// ([`Session::pull_xrec_view`]; a later trigger's xRec shows a filter an earlier trigger set,
-    /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`).
+    /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`). The xRec of a row of a `DeleteAll` keeps its own view.
     pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
-        self.register(x, Some(rec));
-    }
-
-    /// Registers `x`, the xRec of a trigger of a row of a `DeleteAll`, which keeps the caller's filters.
-    pub(crate) fn hand_out_keeping_filters(&self, x: &Rec) {
-        self.register(x, None);
+        self.register(x, self.row_filters.is_none().then_some(rec));
     }
 
     /// Registers `x`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
@@ -248,10 +247,25 @@ impl WriteCall {
     }
 
     /// A new xRec of the call for the OnValidate of a Validate on `rec`: the copy of the call, Rec's filters and its other
-    /// state; registered ([`Self::hand_out_copy`]).
+    /// state; registered ([`Self::hand_out_copy`]). In a row of a `DeleteAll` it holds the caller's filters instead, and a
+    /// read of its view marks `xrec-copy-at-call` (corpus PR PROBE_PR XRecOwnValidateTests.al `T0_DeleteAll_Range`,
+    /// `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`, `T1_DeleteAll_NoFilter`,
+    /// `SalesHeader_DeleteAll`: `xf=` the caller's filters).
     pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        self.hand_out_copy(&x, rec);
+        let Some(filters) = &self.row_filters else {
+            self.hand_out_copy(&x, rec);
+            return x;
+        };
+        {
+            let mut xs = x.borrow_mut();
+            xs.filters = filters.clone();
+            xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+            if !filters.is_empty() {
+                xs.view_assumption = Some(Assumption::XrecCopyAtCall);
+            }
+        }
+        self.register(&x, None);
         x
     }
 }
@@ -339,7 +353,7 @@ impl Session {
     ) -> Option<WriteCallGuard> {
         let table = rec.borrow().table as usize;
         self.write_call_miss(kind, of_al, table, rec, false).ok()?;
-        Some(self.push_write_call(kind, rec, fields, None))
+        Some(self.push_write_call(kind, rec, fields, None, None))
     }
 
     /// The xRec handle of a `Modify` or `Rename` of `rec` with fields `image` (the copy of Rec before a `Modify(true)`
@@ -369,13 +383,14 @@ impl Session {
     }
 
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked; `insert_delete`: the call of an `Insert` or
-    /// `Delete` statement.
+    /// `Delete` statement; `row_filters`: for a row of a `DeleteAll`, the caller's filters ([`WriteCall::row_filters`]).
     pub(crate) fn push_write_call(
         &mut self,
         kind: CallKind,
         rec: &Rec,
         fields: Vec<Value>,
         insert_delete: Option<Rc<LiveCall>>,
+        row_filters: Option<Vec<FieldFilter>>,
     ) -> WriteCallGuard {
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
@@ -393,6 +408,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|e| (e.source.how, e.via) == (VersionHow::OwnInsert, VersionVia::Own)),
             insert_delete,
+            row_filters,
         });
         self.write_calls.borrow_mut().push(call.clone());
         WriteCallGuard {

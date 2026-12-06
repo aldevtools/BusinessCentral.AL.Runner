@@ -33,12 +33,13 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it (corpus PR CORPUSPR, XRecOwnValidateTests.al
-    // SalesHeader_DeleteAll).
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR CORPUSPR,
+    // XRecOwnValidateTests.al SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
     var
         SH: Record "Sales Header";
+        Filters: Text;
     begin
         SH.Init();
         SH."Document Type" := SH."Document Type"::Order;
@@ -48,8 +49,30 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         SH.SetRange("Document Type", SH."Document Type");
         SH.SetRange("No.", SH."No.");
+        Filters := SH.GetFilters();
         SH.DeleteAll(true);
         Expect('SH.INC', 'NXTAPPLY');
+        Expect('SH.INCF', Filters);
+    end;
+
+    // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
+    // filters (corpus PR CORPUSPR, XRecOwnValidateTests.al T0_DeleteAll_Range).
+    [Test]
+    procedure Plain_DeleteAll_Range()
+    var
+        R: Record "NXT Plain";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('PLAIN.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
     [Test]

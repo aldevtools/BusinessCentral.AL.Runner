@@ -55,6 +55,36 @@ table 70401 "NXT Own"
     end;
 }
 
+// No extension: a DeleteAll(true) takes the plain path, whose rows open a call too.
+table 70408 "NXT Plain"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('PLAIN.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {
@@ -120,6 +150,7 @@ codeunit 70406 "NXT Subscribers"
         Log: Codeunit "NXT Log";
     begin
         Log.Note('SH.INC', xRec."Applies-to ID");
+        Log.Note('SH.INCF', xRec.GetFilters());
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnAfterValidateEvent', 'Sell-to Customer No.', false, false)]

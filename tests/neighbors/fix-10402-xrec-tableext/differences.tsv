@@ -2,6 +2,7 @@
 NXT Tests::Job_Insert_ExtDeclaresOnBeforeInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::PH_Delete_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::PH_Insert_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
+NXT Tests::Plain_DeleteAll_Range	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al T0_DeleteAll_Range; issue 10402)
 NXT Tests::SH_DeleteAll_NoFilter	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al T1_DeleteAll_NoFilter; issue 10402)
 NXT Tests::SH_DeleteAll_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::SH_Delete_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
