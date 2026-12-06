@@ -303,7 +303,8 @@ impl WriteCall {
     /// Gives `x`, the xRec of a procedure called on `rec` or of an OnValidate, which holds the fields of the call, the view
     /// of the call and registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a
     /// test whose code never reads it passes as on main. It follows Rec's view, as on main, except in the table's own
-    /// trigger of a row of a `DeleteAll` (`own_trigger`), where it holds the caller's filters, and once the caller set any,
+    /// trigger of a row of a `DeleteAll` on a normal record (`own_trigger`; no cell runs a `DeleteAll` on a temporary one),
+    /// where it holds the caller's filters, and once the caller set any,
     /// a read of its view marks `xrec-copy-at-call` (corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range`,
     /// `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`, `T1_DeleteAll_NoFilter`,
     /// `SalesHeader_DeleteAll`, `PurchaseHeader_DeleteAll`: `xf=` the caller's filters in the OnValidate; a procedure
@@ -312,7 +313,7 @@ impl WriteCall {
     /// reads it in an extension's trigger of a row.
     fn give_copy(&self, x: &Rec, rec: &Rec, own_trigger: bool) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
-        let (CallScope::Row(filters), true) = (&self.scope, own_trigger) else {
+        let (CallScope::Row(filters), true, false) = (&self.scope, own_trigger, rec.borrow().temporary) else {
             self.register(x, Some(rec), false);
             return;
         };
