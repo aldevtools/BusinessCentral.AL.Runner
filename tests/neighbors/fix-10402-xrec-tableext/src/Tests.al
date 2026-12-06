@@ -212,10 +212,8 @@ codeunit 70407 "NXT Tests"
         Expect('JOB.WPM', 'NXTJOB1');
     end;
 
-    // Keeps main's answer, Rec before the Validate (review r43 of PR 10410). The expected values of these four are BC's on a
-    // local Business Central 29.1, where main and head fail alike: no corpus cell measures the shape yet. A temporary Job:
-    // the measured insert path (extension 70404 declares OnBeforeInsert) on a Microsoft table outside the cells of corpus
-    // PR 2010 (Job_Insert ran on a normal record).
+    // The copy at the call, BC's empty No. before the number series fills it: a temporary Job on the measured insert path
+    // (extension 70404 declares OnBeforeInsert), the shape of XRecOwnValidateTests.al Job_Insert_Temporary.
     [Test]
     procedure Job_Insert_Temporary_ExtDeclares()
     var
@@ -227,8 +225,8 @@ codeunit 70407 "NXT Tests"
         Expect('JOB.WPM', '');
     end;
 
-    // Keeps main's answer: a row of a DeleteAll(true) on a temporary record, which no cell runs (XRecOwnValidateTests.al
-    // "Not measured").
+    // The row as DeleteAll read it, with no filters: a row of a DeleteAll(true) on a temporary record of a table without
+    // extensions, the shape of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary.
     [Test]
     procedure Plain_DeleteAll_Temporary()
     var
@@ -246,8 +244,8 @@ codeunit 70407 "NXT Tests"
         Expect('PLAIN.AUX', 'ROW1/');
     end;
 
-    // Keeps main's view: a Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true), which no cell reads;
-    // the copy's view follows Rec there, and only the table's own trigger gives it the caller's filters.
+    // The row with the caller's filters: a Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true), the
+    // shape of XRecOwnValidateTests.al ER_DeleteAll_Range.
     [Test]
     procedure ExtRow_DeleteAll_ExtValidates()
     var
@@ -263,9 +261,9 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
-    // Keeps main's answer: G/L Budget Entry's OnInsert raises OnInsertOnAfterUpdateDimSets before its Validate, and a
-    // subscriber of this app runs LockTable on Rec there, a record method outside the cell's own Microsoft code
-    // (GLBudgetEntry_Insert), which ends the measured shape.
+    // The copy at the call: G/L Budget Entry's OnInsert raises OnInsertOnAfterUpdateDimSets before its Validate, and a
+    // subscriber of this app runs LockTable on Rec there, the shape of XRecOwnValidateTests.al
+    // GLBudgetEntry_Insert_SubscriberLocksRec.
     [Test]
     procedure GLBE_Insert_SubscriberLocksRec()
     var

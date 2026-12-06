@@ -41,7 +41,7 @@
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
-use super::write_call_xrec::{CallScope, OwnTriggerXrec, WriteCall, WriteCallGuard};
+use super::write_call_xrec::{CallScope, CellActs, WriteCall, WriteCallGuard, XrecReaders};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -76,29 +76,29 @@ struct OwnValidateCell {
     row: bool,
     temporary: bool,
     /// The record methods outside `write_call_xrec.rs` `MEASURED_ACTS` that the table's own trigger runs on Rec in the cell
-    /// (before its Validate there): run by Microsoft's code only, anywhere in that trigger, they do not end the measured
-    /// shape for that Validate. With every frame Microsoft's, the code that runs is the body the cell ran.
-    microsoft_acts: &'static [RecordOp],
+    /// before its Validate there, and which code runs them in the cell ([`CellActs`]).
+    acts: CellActs,
 }
 
 /// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of the
 /// table and with extensions of other apps: those of corpus PR 1829 (Sales Header, Purchase Header, which declare insert and
 /// delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose OnBeforeInsert writes
 /// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec with none to five extensions
-/// (`T0_*` .. `T5_*`, `T1D_*`): the extensions are no fact of it. The cells gate a row of a `DeleteAll` on a Microsoft table
-/// whose extensions declare no insert or delete trigger (every single statement there serves every reader, as on main) and
-/// a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
+/// (`T0_*` .. `T5_*`, `T1D_*`), on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :937,
+/// `T1D_DeleteAll_Range_Temporary` :965): the extensions are no fact of it. The cells gate a row of a `DeleteAll` on a
+/// Microsoft table whose extensions declare no insert or delete trigger (every single statement there serves every reader,
+/// as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
 /// `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table, statement and record there
 /// keeps main's answer. `BankAccReconLine_Insert` :382 ran with no extension of another app that declares a trigger: a
 /// single statement there serves every reader, so it is no cell here.
-const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
+const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
     // Sales Header: SalesHeader_Insert :140, SalesHeader_Insert_SetRange :159; the repro of runner issue 10402.
     OwnValidateCell {
         table: 36,
         kind: CallKind::Insert,
         row: false,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // SalesHeader_Insert_Temporary :179.
     OwnValidateCell {
@@ -106,7 +106,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Insert,
         row: false,
         temporary: true,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // SalesHeader_Delete :198, SalesHeader_Delete_SetRange :217.
     OwnValidateCell {
@@ -114,7 +114,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Delete,
         row: false,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // SalesHeader_Delete_Temporary :237.
     OwnValidateCell {
@@ -122,7 +122,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Delete,
         row: false,
         temporary: true,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // SalesHeader_DeleteAll :261.
     OwnValidateCell {
@@ -130,7 +130,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Delete,
         row: true,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // Purchase Header: PurchaseHeader_Insert :282, PurchaseHeader_Delete :301, PurchaseHeader_DeleteAll :320.
     OwnValidateCell {
@@ -138,21 +138,21 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Insert,
         row: false,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     OwnValidateCell {
         table: 38,
         kind: CallKind::Delete,
         row: false,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     OwnValidateCell {
         table: 38,
         kind: CallKind::Delete,
         row: true,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
     },
     // Job_Insert :341.
     OwnValidateCell {
@@ -160,16 +160,28 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
         kind: CallKind::Insert,
         row: false,
         temporary: false,
-        microsoft_acts: &[],
+        acts: CellActs::NONE,
+    },
+    // Job_Insert_Temporary :896.
+    OwnValidateCell {
+        table: 167,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: true,
+        acts: CellActs::NONE,
     },
     // G/L Budget Entry: GLBudgetEntry_Insert :358, its OnInsert runs LockTable and FieldNo on Rec before the Validate
-    // (`x=Yes|CALLER|Yes|Yes|`).
+    // (`x=Yes|CALLER|Yes|Yes|`); GLBudgetEntry_Insert_SubscriberLocksRec :913, a subscriber of another app runs LockTable
+    // on Rec from the OnInsertOnAfterUpdateDimSets it raises there (`x=Yes|LOCKER|Yes|Yes|` :932).
     OwnValidateCell {
         table: 96,
         kind: CallKind::Insert,
         row: false,
         temporary: false,
-        microsoft_acts: &[RecordOp::LockTable, RecordOp::FieldNo],
+        acts: CellActs {
+            microsoft: &[RecordOp::FieldNo],
+            any: &[RecordOp::LockTable],
+        },
     },
 ];
 
@@ -215,6 +227,11 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
+    /// The table is not Microsoft's (the field `own_table`).
+    pub(super) fn own_table(&self) -> bool {
+        self.own_table
+    }
+
     /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
     /// (`xrec-insert-delete-call`). A marked xRec flags on its reads instead ([`served_xrec_read`]).
     fn serve(&self) {
@@ -240,9 +257,8 @@ pub(crate) struct ByStatement<'a> {
     /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): it hands out the
     /// trigger's xRec ([`WriteCall::hand_out_own_trigger`]), whose filters then follow Rec's in a single statement, so a
     /// procedure the trigger calls on Rec and the OnValidate of a Validate there get its copy; in a row of a `DeleteAll` the
-    /// copy holds the caller's filters in the table's own trigger (`CallScope::Row`). A single statement runs it on every
-    /// table, a row of a `DeleteAll` on a normal record only, and on a Microsoft table only in an [`OwnValidateCell`],
-    /// where only the OnValidate gets the copy.
+    /// copy holds the caller's filters in the table's own trigger on a normal record (`CallScope::Row`). Which calls run it
+    /// is `Session::own_trigger_readers`'s answer.
     plain: Option<&'a WriteCallGuard>,
 }
 
@@ -455,21 +471,17 @@ impl Session {
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and the
         // copy gets the caller's filters in the table's own trigger (`CallScope::Row`; corpus PR 2010
-        // XRecOwnValidateTests.al `T0_DeleteAll_Range`). Every single statement runs the call here, on a Microsoft table
-        // too, as on main; a row of a `DeleteAll` runs it only on a normal record (no cell runs a `DeleteAll` on a temporary
-        // one, XRecOwnValidateTests.al header "Not measured"), and on a Microsoft table only in a cell of
-        // `OWN_VALIDATE_CELLS`, for the Validate only.
+        // XRecOwnValidateTests.al `T0_DeleteAll_Range`). Which readers the trigger's xRec serves, and whether a row of a
+        // `DeleteAll` runs the call at all, is `Self::own_trigger_readers`'s answer.
         let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
         let row = delete_all.is_some();
         let temporary = rec.borrow().temporary;
-        let readers = self.own_trigger_readers(table, kind, row, temporary);
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            let own_trigger = match readers {
-                _ if !row => OwnTriggerXrec::Every,
-                Some(r) if !temporary => r,
-                _ => return (Err(ExtXrecMiss::NoExtensionTrigger), None),
-            };
+            let own_trigger = self.own_trigger_readers(table, kind, row, temporary, true);
+            if own_trigger == XrecReaders::Kept {
+                return (Err(ExtXrecMiss::NoExtensionTrigger), None);
+            }
             let scope = delete_all.map_or(CallScope::Statement, |c| CallScope::Row(c.borrow().filters.clone()));
             let write = self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None, scope, own_trigger);
             return (Err(ExtXrecMiss::NoExtensionTrigger), Some(write));
@@ -510,7 +522,7 @@ impl Session {
         } else {
             CallScope::Row(live.xfilters.clone())
         };
-        let own_trigger = readers.unwrap_or(OwnTriggerXrec::Kept);
+        let own_trigger = self.own_trigger_readers(table, kind, row, temporary, false);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
@@ -686,18 +698,32 @@ impl Session {
     }
 
     /// Which readers the xRec of the own `OnInsert` or `OnDelete` of table object `table` serves in a call of `kind`, a row of
-    /// a `DeleteAll` (`row`), on a temporary record (`temporary`): every reader on a table outside Microsoft's apps; the
-    /// Validate only, with its [`OwnValidateCell::microsoft_acts`], in an [`OwnValidateCell`] (Base Application's own table,
-    /// `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application); `None` on
-    /// every other Microsoft table, statement and record.
-    fn own_trigger_readers(&self, table: usize, kind: CallKind, row: bool, temporary: bool) -> Option<OwnTriggerXrec> {
-        if !self.of_microsoft_app(self.engine.program.objects[table].app) {
-            return Some(OwnTriggerXrec::Every);
+    /// a `DeleteAll` (`row`), on a temporary record (`temporary`), on the path of a call whose extensions declare no insert
+    /// or delete trigger outside the placements main measured (`plain`, `Self::insert_delete_call`), the one place that
+    /// decides it:
+    /// - every reader in a single statement of the `plain` call, on every table, as on main;
+    /// - every reader on a table outside Microsoft's apps, in a single statement and in a row of a `DeleteAll`, on a normal
+    ///   and a temporary record (XRecOwnValidateTests.al `T0_DeleteAll_Range` :708, `T0_DeleteAll_Range_Temporary` :937,
+    ///   `T1D_DeleteAll_Range_Temporary` :965);
+    /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
+    ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
+    /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
+    ///   `DeleteAll` of the `plain` call runs no call.
+    fn own_trigger_readers(
+        &self,
+        table: usize,
+        kind: CallKind,
+        row: bool,
+        temporary: bool,
+        plain: bool,
+    ) -> XrecReaders {
+        if (plain && !row) || !self.of_microsoft_app(self.engine.program.objects[table].app) {
+            return XrecReaders::Every;
         }
-        let id = self.base_application_table_id(table)?;
+        let id = self.base_application_table_id(table);
         (OWN_VALIDATE_CELLS.iter())
-            .find(|c| c.table == id && c.kind == kind && c.row == row && c.temporary == temporary)
-            .map(|c| OwnTriggerXrec::ValidateOnly(c.microsoft_acts))
+            .find(|c| Some(c.table) == id && c.kind == kind && c.row == row && c.temporary == temporary)
+            .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
