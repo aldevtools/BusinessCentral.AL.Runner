@@ -16,8 +16,8 @@
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call still in
-//! its measured shape the call hands it out, so a Validate the trigger runs on Rec gets the copy of the call, which refuses its
-//! reads where the trigger's xRec does (`Session::run_insert_delete_table_trigger`, runner issue 10402).
+//! its measured shape the call hands it out, unless its reads refuse, so a Validate the trigger runs on Rec gets the copy of
+//! the call (`Session::insert_delete_table_xrec`, runner issue 10402).
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
 //! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
@@ -523,11 +523,11 @@ impl Session {
     ///
     /// That xRec is handed out by the `plain` call (`ByStatement::plain`) and, on a Microsoft table, by a call still in its
     /// measured shape, so the OnValidate of a Validate the trigger runs on Rec gets the copy of the call (corpus PR 1912
-    /// XRecRecMethodsSTests.al header: "The OnValidate of a Validate inside these triggers sees the same outer xRec"): the
+    /// XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate inside these triggers sees the same outer xRec"): the
     /// record at the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
     /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
-    /// 10402, under `xrec-copy-at-call`). Where that xRec refuses its reads (`unpinned_buffer`, part (2) outside its measured
-    /// shape), the copy refuses with the same reason (`WriteCall::copies_refuse`).
+    /// 10402, under `xrec-copy-at-call`). An xRec whose reads refuse (`unpinned_buffer`: part (2) outside its measured shape)
+    /// is not handed out on a Microsoft table, so that Validate keeps main's answer, Rec just before the Validate.
     fn insert_delete_table_xrec(
         &self,
         call: Option<&CallXRec>,
@@ -553,11 +553,8 @@ impl Session {
         if let Some(x) = &x {
             if let Some(p) = plain {
                 p.call().hand_out(x, rec);
-            } else if let Some(c) = measured {
+            } else if let Some(c) = measured.filter(|_| x.borrow().unpinned_buffer.is_none()) {
                 c.hand_out(x, rec);
-                if let Some(why) = x.borrow().unpinned_buffer {
-                    c.write.call().copies_refuse(x, why);
-                }
             }
         }
         x
