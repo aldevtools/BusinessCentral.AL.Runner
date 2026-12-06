@@ -137,8 +137,9 @@ pub(crate) enum CallScope {
     /// One `Insert`, `Delete`, `Modify` or `Rename` statement: its xRecs follow Rec's view on a normal record.
     Statement,
     /// A row of a `DeleteAll`, with the caller's filters: the trigger's xRec keeps its own view (XRecPartialDepTests.al
-    /// `DepBI_DeleteAll_True`), and the copy a procedure called on Rec or an OnValidate gets in the table's own trigger
-    /// holds these filters ([`WriteCall::give_copy`]).
+    /// `DepBI_DeleteAll_True`), and the copy a procedure called on Rec or an OnValidate gets in the table's own trigger,
+    /// and an OnValidate in a trigger of its app's extensions ([`CopyPlace::TableAppExtTrigger`]), holds these filters
+    /// ([`WriteCall::give_copy`]).
     Row(Vec<FieldFilter>),
 }
 
@@ -266,7 +267,9 @@ impl HandedXrec {
 /// their triggers of a `DeleteAll` row is measured (XRecOwnValidateTests.al: one, `ER_DeleteAll_Range` :1043,
 /// `EO_DeleteAll_Range_*` :1150-:1176 in OnDelete, OnAfterDelete and a procedure, `EW_DeleteAll_Range_*` :1189, :1202
 /// beside an own OnDelete; two, `ES_DeleteAll_Range_*` :1098-:1137; three to five, `E3_DeleteAll_Range_FirstExt` :1215,
-/// `E4_*` :1242, `E5_*` :1269). Six or more are not measured.
+/// `E4_*` :1242, `E5_*` :1269 in the first extension's OnBeforeDelete, and `E3_*` :1325-:1377, `E4_*` :1390-:1442,
+/// `E5_*` :1455-:1507 in its OnDelete, OnAfterDelete and a procedure and in a middle and the last extension's
+/// OnBeforeDelete). Six or more are not measured.
 const APP_EXTENSION_COUNTS: std::ops::RangeInclusive<usize> = 1..=5;
 
 /// Where code that calls a procedure on Rec stands in a call (`ProcXrec::OfWriteCall`).
