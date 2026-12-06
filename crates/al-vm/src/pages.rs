@@ -360,6 +360,7 @@ mod part_host_update;
 mod part_insert_swallowed;
 mod part_kept_view;
 mod part_kept_view_pins;
+pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_update_left_view;

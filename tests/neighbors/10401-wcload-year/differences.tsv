@@ -1,0 +1,19 @@
+# key	entry
+# The ListPart of a ListPlus host, over a temporary table with OnFindRecord, OnNextRecord and OnAfterGetRecord, asked
+# CurrPage.Update(false) in the OnValidate of a host control over a page variable (Base App 99000887 "Work Center Load",
+# issue 10401): main kept the row the part stood on; the head reads the part's rows again as BC does (corpus PR PRNUM).
+NB10401 Tests::RunModal_SetTen_PartShowsNextStart	ASSUMED part-refill-from-host-variable (corpus PR PRNUM, open)
+NB10401 Tests::RunModal_SetTenThenNext_PartMovesInItsRows	ASSUMED part-refill-from-host-variable (corpus PR PRNUM, open)
+NB10401 Tests::OpenEdit_SetTen_PartShowsNextStart	ASSUMED part-refill-from-host-variable (corpus PR PRNUM, open)
+# The shapes next to it that the probe does not measure: main ran them on its path, the head refuses them.
+NB10401 Refused Save::OpenEdit_UpdateTrue	REFUSED a ListPart that serves its rows from OnFindRecord asked CurrPage.Update in a host control's OnValidate
+NB10401 Refused Twice::OpenEdit_UpdateTwice	REFUSED a ListPart that serves its rows from OnFindRecord asked CurrPage.Update in a host control's OnValidate
+NB10401 Refused Card::OpenEdit_CardHost	REFUSED a ListPart that serves its rows from OnFindRecord asked CurrPage.Update in a host control's OnValidate
+NB10401 Refused MovedFirst::OpenEdit_PartNextThenSet	REFUSED a ListPart that serves its rows from OnFindRecord asked CurrPage.Update in a host control's OnValidate
+NB10401 Refused NoForward::OpenEdit_FindForwardFindsNothing	REFUSED OnFindRecord('=>') finds no row when a ListPart reads its rows again
+NB10401 Refused Last::OpenEdit_SetThenPartLast	REFUSED a test call after a ListPart read its rows again
+NB10401 Refused NextNext::OpenEdit_SetThenPartNextTwice	REFUSED a test call after a ListPart read its rows again
+NB10401 Refused HostRead::OpenEdit_SetThenHostRead	REFUSED a test call after a ListPart read its rows again
+NB10401 Refused QueryClose::OpenEdit_QueryCloseHost_SetThenClose	REFUSED a host with OnQueryClosePage or OnClosePage closes after its ListPart read its rows again
+# NB10401 Refused Field::OpenEdit_FieldControl (a host control bound to a field of Rec) is refused on both sides, with
+# another text: no difference.
