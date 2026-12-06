@@ -392,18 +392,7 @@ impl Session {
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
-        let before = if matches!(
-            name,
-            PageMethod::First | PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord
-        ) && st.borrow().host.is_none()
-            && !st.borrow().parts.is_empty()
-            && st.borrow().open
-            && self.has_source(st)
-        {
-            Some(self.row_key(&self.page_rec(st))?)
-        } else {
-            None
-        };
+        let before = self.host_row_before(st, name)?;
         let journal_before = self.journal_before_move(st, name)?;
         let waiting = if st.borrow().host.is_none() && !st.borrow().parts.is_empty() {
             self.parts_waiting_refresh(st)
@@ -630,15 +619,16 @@ impl Session {
                 // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
             } else {
                 // First and Last that move the host, Next and Previous: only the linked parts follow
-                // (`sync_parts_after_move`, pages/parts/PartReadsOpen.al:269-283, :336-379). What a First or
-                // Last that stays on the row does, and what GoToKey, GoToRecord, the Find*Field methods and New do
-                // to a part without a link, is not pinned: they keep re-reading every part as before.
-                let stayed = match &before {
-                    Some(key) => self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st))?, key),
-                    None => false,
-                };
-                let skipped_unlinked = match name {
-                    PageMethod::Next | PageMethod::Previous => {
+                // (pages/parts/PartReadsOpen.al:269-283, :336-379); a measured First/Last stay reads none
+                // (`first_last_stays.rs`). Other moves re-read every part, unpinned for a part without a link.
+                let stayed = self.stayed_on(st, before.as_ref())?;
+                let skipped_unlinked = match (name, stayed) {
+                    (PageMethod::First | PageMethod::Last, Some(b))
+                        if self.first_last_stayed(st, name, b, &waiting)? =>
+                    {
+                        false
+                    }
+                    (PageMethod::Next | PageMethod::Previous, _) => {
                         if name == PageMethod::Next {
                             self.restore_held_xrec_of_empty_parts(st);
                         }
@@ -646,21 +636,21 @@ impl Session {
                         self.journal_part_after_host_move(st, name, journal_before.as_ref())?;
                         true
                     }
-                    PageMethod::First | PageMethod::Last if before.is_some() && !stayed => {
+                    (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
                         self.sync_parts_after_move(st, name == PageMethod::First)?;
                         true
                     }
-                    PageMethod::GoToKey | PageMethod::GoToRecord if stayed && !st.borrow().walk_synced_parts => {
+                    (PageMethod::GoToKey | PageMethod::GoToRecord, Some(_)) if !st.borrow().walk_synced_parts => {
                         self.during_host_move(HostMove::stayed(name), |s| s.sync_parts_stayed(st))?;
                         false
                     }
-                    PageMethod::New => {
+                    (PageMethod::New, _) => {
                         self.sync_parts_after_new(st, new_from_row)?;
                         false
                     }
                     _ => {
                         self.during_host_move(HostMove::moved(name), |s| {
-                            s.sync_parts_after_other_move(st, name, before.is_some() && !stayed)
+                            s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
                         })?;
                         false
                     }

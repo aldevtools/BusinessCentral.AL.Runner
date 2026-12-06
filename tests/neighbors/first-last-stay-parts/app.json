@@ -1,0 +1,15 @@
+{
+  "id": "4b9e2c71-0d3a-4f6e-8a15-6c2f9d10369a",
+  "name": "Neighbors First and Last that stay on the row of a host with parts",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 62540,
+      "to": 62589
+    }
+  ]
+}
