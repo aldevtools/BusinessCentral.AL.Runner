@@ -79,7 +79,7 @@ enum HostBefore {
     /// Last on the one row, Last again).
     Last,
     /// One First that stayed (FSP_*_OpenViewFirst `first2 log`; FSP_*_SingleRow: First, then Last on the one row).
-    First,
+    FirstStayed,
     /// One action (FSP_*_ActionFirst).
     Action,
     /// Next, then Previous (FSP_*_NextPrevFirst).
@@ -91,7 +91,7 @@ enum HostBefore {
     /// One SetValue (FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst, FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst).
     SetValue,
     /// A First that stayed, then a SetValue (FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_Wks_DirtyFirst).
-    FirstSetValue,
+    FirstStayedSetValue,
     /// Others, which no cell measures.
     Other,
 }
@@ -158,7 +158,7 @@ fn measured_stay(
         }
         // After a First that stayed: FSP_*_OpenViewFirst, FSP_NoType_OpenViewFirst `first2 log`.
         (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View, Nothing)
-            if before == HostBefore::First =>
+            if before == HostBefore::FirstStayed =>
         {
             StayShape::Measured
         }
@@ -189,7 +189,7 @@ fn measured_stay(
         // The row is saved: FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst (SetValue, First), FSP_Doc_DirtyFirst,
         // FSP_ListPlus_DirtyFirst (First, SetValue, First) `stored code` NEW.
         (PageMethod::First, Card | NoPageType, Edit, SetValue) if before == HostBefore::SetValue => StayShape::Measured,
-        (PageMethod::First, Document | ListPlus, Edit, SetValue) if before == HostBefore::FirstSetValue => {
+        (PageMethod::First, Document | ListPlus, Edit, SetValue) if before == HostBefore::FirstStayedSetValue => {
             StayShape::Measured
         }
         // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst (SetValue, First), FSP_Wks_DirtyFirst (First, SetValue, First)
@@ -197,7 +197,7 @@ fn measured_stay(
         (PageMethod::First, List | Worksheet, View | Edit, SetValue)
             if matches!(
                 (host, open, before),
-                (List, _, HostBefore::SetValue) | (Worksheet, Edit, HostBefore::FirstSetValue)
+                (List, _, HostBefore::SetValue) | (Worksheet, Edit, HostBefore::FirstStayedSetValue)
             ) =>
         {
             StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
@@ -208,12 +208,12 @@ fn measured_stay(
         // that shows no new line: FSP_WksNoInsert_LastStays, FSP_WksReadOnly_LastStays `last2 log` after a Last,
         // FSP_WksNoInsert_SingleRow `last log` after a First.
         (PageMethod::Last, List, View, Nothing)
-            if matches!(before, HostBefore::NoCall | HostBefore::Last | HostBefore::First) =>
+            if matches!(before, HostBefore::NoCall | HostBefore::Last | HostBefore::FirstStayed) =>
         {
             StayShape::Measured
         }
         (PageMethod::Last, WorksheetNoInsert, View, Nothing)
-            if matches!(before, HostBefore::Last | HostBefore::First) =>
+            if matches!(before, HostBefore::Last | HostBefore::FirstStayed) =>
         {
             StayShape::Measured
         }
@@ -231,7 +231,7 @@ fn measured_stay(
             if matches!(
                 (host, open, before),
                 (Worksheet, _, HostBefore::Last | HostBefore::NoCall)
-                    | (Worksheet, View, HostBefore::First)
+                    | (Worksheet, View, HostBefore::FirstStayed)
                     | (List, Edit, HostBefore::NoCall)
             ) =>
         {
@@ -254,7 +254,7 @@ fn measured_stay(
         }
         (PageMethod::Last, Card, View | Edit, Nothing)
         | (PageMethod::Last, Document | ListPlus | NoPageType, View, Nothing)
-            if before == HostBefore::First =>
+            if before == HostBefore::FirstStayed =>
         {
             StayShape::Measured
         }
@@ -284,13 +284,13 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
     match calls[..] {
         [_] => HostBefore::NoCall,
         [Page(Last), _] => HostBefore::Last,
-        [Page(First), _] if after_stay => HostBefore::First,
+        [Page(First), _] if after_stay => HostBefore::FirstStayed,
         [Other(Invoke), _] => HostBefore::Action,
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
         [Write(_), _] => HostBefore::SetValue,
-        [Page(First), Write(_), _] if after_stay => HostBefore::FirstSetValue,
+        [Page(First), Write(_), _] if after_stay => HostBefore::FirstStayedSetValue,
         _ => HostBefore::Other,
     }
 }
@@ -517,11 +517,11 @@ impl Session {
         // Every First after earlier calls the probe measures stays on a host with three rows (FSP_*_OpenViewFirst `first2
         // log`, FSP_*_ActionFirst, FSP_*_NextPrevFirst, FSP_CardWide_NextFirst, FSP_*_DirtyFirst), but the List's after two
         // Lasts on its one row (FSP_List_SingleRowLast `first log`): on one row a Next or a Previous before it answers No.
-        if name == PageMethod::First
-            && !matches!(host_before, HostBefore::NoCall | HostBefore::LastLast)
-            && self.view_row_count(st)? == 1
-        {
-            return Ok(StayShape::Unmeasured("after earlier calls on a host with one row"));
+        let measured_rows = if host_before == HostBefore::LastLast { 1 } else { 3 };
+        if name == PageMethod::First && host_before != HostBefore::NoCall && self.view_row_count(st)? != measured_rows {
+            return Ok(StayShape::Unmeasured(
+                "after earlier calls on a host with a number of rows no cell measures",
+            ));
         }
         Ok(
             measured_stay(name, host, open, from, host_before).unwrap_or(StayShape::Unmeasured(

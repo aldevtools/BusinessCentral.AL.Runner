@@ -3992,7 +3992,9 @@ fn issue_7879_set_value_whose_validation_runs_code_keeps_the_refusal() {
 }
 
 /// Issue 7880: the measured Worksheet is opened by the test's own OpenEdit and its line starts on the empty page. A trapped
-/// Page.Run, or a line started by Last and Next on a page with a row, keeps main's refusal.
+/// Page.Run keeps main's refusal. A line started by Last and Next on a page with one row refuses earlier, at the Last that stays
+/// on that row: BC runs the Worksheet's own triggers through a new line there, measured and not built (corpus probe
+/// FirstStayParts.al FSP_Wks_EditSingleRowLast, issue 10369).
 #[test]
 fn issue_7880_trapped_or_moved_worksheet_keeps_the_refusal() {
     let source = include_str!("../fixtures/worksheet-draft-close-empty-part.al");
@@ -4009,13 +4011,20 @@ fn issue_7880_trapped_or_moved_worksheet_keeps_the_refusal() {
             &format!("{delete}        Header.Batch := 'PLAN'; Header.\"Line No.\" := 5000; Header.Item := 'OLD'; Header.Insert();\n"),
         )
         .replace(open, &format!("{open}        Worksheet.Last();\n        Worksheet.Next();\n"));
-    for (shape, changed) in [("trapped Page.Run", trapped), ("Last and Next", moved)] {
+    for (shape, changed, reason) in [
+        ("trapped Page.Run", trapped, "closing a new host row"),
+        (
+            "Last and Next",
+            moved,
+            "TestPage.Last() that stays on the row of a host with parts on a Worksheet host or a List host opened with OpenEdit",
+        ),
+    ] {
         let outcome = outcome_named(
             &run_with_deps(&[], &changed),
             "CloseStoresWorksheetRowWithoutReadingEmptyPart",
         );
         assert!(
-            matches!(&outcome, Outcome::NotRun(reason) if reason.contains("closing a new host row")),
+            matches!(&outcome, Outcome::NotRun(r) if r.contains(reason)),
             "{shape}: {outcome:?}"
         );
     }

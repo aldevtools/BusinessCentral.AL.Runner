@@ -788,8 +788,9 @@ pub struct PageState {
     pub test_calls: Vec<crate::pages::pinned_shape::TestCall>,
     /// The test made more calls than `test_calls` keeps.
     pub test_calls_overflow: bool,
-    /// The test's last First or Last on this top-level host with parts landed on the row the host stood on
-    /// (`first_last_stays.rs`).
+    /// Whether the last First or Last that `first_last_stays.rs` checked on this top-level host with parts landed on the row
+    /// the host stood on. Other calls leave it as it is: `host_before` reads it only when that First was the test's first call
+    /// on the host.
     pub first_last_stay: bool,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).

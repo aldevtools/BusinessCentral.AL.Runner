@@ -69,7 +69,7 @@ fn issue_10369_report_neighbors_reach_their_report() {
         .iter()
         .filter(|(name, r, marks)| {
             let assumed = rows.iter().any(|(n, _)| n == name);
-            !(matches!(r, Outcome::Fail(m) if m.contains(": ")) && marks.contains(&FirstLastStayParts) == assumed)
+            !(matches!(r, Outcome::Fail(m) if m.contains("log: ")) && marks.contains(&FirstLastStayParts) == assumed)
         })
         .map(|(name, r, marks)| format!("{name}: {r:?} {marks:?}"))
         .collect();
