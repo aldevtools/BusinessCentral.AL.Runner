@@ -74,7 +74,8 @@ codeunit 70407 "NXT Tests"
         Expect('JOB.WPM', '');
     end;
 
-    // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the table's trigger refuses, as on main.
+    // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
+    // head (neighbor-diff shows no difference), so the expectation is never reached.
     [Test]
     procedure Job_Insert_ExtTouchesRec()
     var

@@ -514,15 +514,19 @@ impl Session {
     /// and its view too where the trigger can read the view ([`OwnXrecUses`]`::view`; a row of a `DeleteAll` differs from main's
     /// in its filters only). It always flags where part (2) of the assumption, `at_call`, would answer. Else part (2)
     /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
-    /// The second value: the call handed the xRec out ([`CallXRec::xrec`]).
+    /// On a Microsoft table, in a single statement still in its measured shape, the call hands that xRec out as the plain
+    /// path does (`ByStatement::plain`), so the OnValidate of a Validate the trigger runs on Rec gets the copy at the call
+    /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
+    /// 10402, under `xrec-copy-at-call`).
     fn insert_delete_table_xrec(
         &self,
         call: Option<&CallXRec>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
-    ) -> (Option<Rec>, bool) {
-        if let Some(c) = call.filter(|c| c.live.own_table && Self::call_measured_now(&c.live, rec)) {
+    ) -> Option<Rec> {
+        let call = call.filter(|c| Self::call_measured_now(&c.live, rec));
+        if let Some(c) = call.filter(|c| c.live.own_table) {
             let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
@@ -532,9 +536,13 @@ impl Session {
             if at_call.is_some() || !as_main {
                 live.serve();
             }
-            return (Some(c.xrec(rec)), true);
+            return Some(c.xrec(rec));
         }
-        (at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main), false)
+        let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
+        if let (Some(c), Some(x)) = (call.filter(|c| c.live.statement), &x) {
+            c.write.call().hand_out(x, rec);
+        }
+        x
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -695,20 +703,10 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let (x, handed) = self.insert_delete_table_xrec(call, at_call, rec, main);
+        let x = self.insert_delete_table_xrec(call, at_call, rec, main);
         let x = x.as_ref();
         if let (Some(p), Some(x)) = (plain, x) {
             p.call().hand_out(x, rec);
-        }
-        // The xRec of a Microsoft table's own trigger, in a single statement still in its measured shape: handed out as on the
-        // plain path above, so the OnValidate of a Validate the trigger runs on Rec gets the copy at the call, whatever the
-        // table's extensions declare (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR
-        // XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`).
-        if let (Some(c), Some(x), false) = (call, x, handed)
-            && c.live.statement
-            && Self::call_measured_now(&c.live, rec)
-        {
-            c.write.call().hand_out(x, rec);
         }
         let before = call
             .and(x)
