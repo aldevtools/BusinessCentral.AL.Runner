@@ -178,10 +178,21 @@ pub(crate) struct CellActs {
     /// Run by Microsoft's code only (every frame from the call up runs an object of a Microsoft app): then the code that
     /// runs is the body the cell ran.
     pub(crate) microsoft: &'static [RecordOp],
-    /// Run in the body of a subscriber outside Microsoft's apps of the table's event of this name (lower case), which
-    /// Microsoft's code raised in the trigger (every frame from the call up to the subscriber runs an object of a Microsoft
-    /// app), as the cell ran it.
-    pub(crate) subscriber: Option<(&'static str, &'static [RecordOp])>,
+    /// Run by the cell's subscriber outside Microsoft's apps.
+    pub(crate) subscriber: Option<CellSubscriber>,
+}
+
+/// A subscriber outside Microsoft's apps that the cell ran, of an event of the table that Microsoft's code raises in the
+/// trigger (every frame from the call up to the subscriber runs an object of a Microsoft app).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CellSubscriber {
+    /// The event's name, lower case.
+    pub(crate) event: &'static str,
+    /// The record methods its body runs on Rec.
+    pub(crate) methods: &'static [RecordOp],
+    /// Its body as the cell wrote it (`pages/pinned_body.rs` `routine_text`, with name slots), calling no procedure: a
+    /// subscriber whose body reads otherwise is not the cell's (recurring finding 25).
+    pub(crate) body: &'static str,
 }
 
 impl CellActs {
@@ -812,9 +823,9 @@ impl Session {
     }
 
     /// Whether `m` on `rec` runs as the cell ran it ([`CellActs`]), in a call at `depth`: by Microsoft's code, every frame
-    /// from the call up running an object of a Microsoft app; or in the newest frame, the body of a subscriber outside
-    /// Microsoft's apps of the cell's event of `rec`'s table, every frame between the call and it Microsoft's
-    /// (XRecOwnValidateObjects.al:611-621 codeunit 88821 "LT XOV Lock Subs", `OnInsertOnAfterUpdateDimSets`).
+    /// from the call up running an object of a Microsoft app; or in the newest frame, a subscriber outside Microsoft's apps
+    /// that subscribes to the cell's event of `rec`'s table only, its body the cell's ([`CellSubscriber`]), every frame
+    /// between the call and it Microsoft's.
     fn cell_act(&self, depth: usize, acts: CellActs, m: RecordOp, rec: &Rec) -> bool {
         let objects = &self.engine.program.objects;
         let microsoft = |range: std::ops::Range<usize>| {
@@ -824,23 +835,30 @@ impl Session {
         if acts.microsoft.contains(&m) && microsoft(depth..top) {
             return true;
         }
-        let Some((event, methods)) = acts.subscriber else {
+        let Some(s) = acts.subscriber else {
             return false;
         };
         // The publisher's event frame stands right below its subscriber's (dispatch.rs `publish`).
         let Some(d) = top.checked_sub(1).filter(|&d| d > depth + 1) else {
             return false;
         };
+        let (object, routine) = (self.frames[d], self.call_stack[d].routine);
         let table = rec.borrow().table as usize;
-        let subscribes = (self.engine.events)
-            .subscriptions_of(self.frames[d], self.call_stack[d].routine)
-            .iter()
-            .any(|&(p, e)| p == table && e == event);
-        methods.contains(&m)
+        let subscribes = matches!(
+            self.engine.events.subscriptions_of(object, routine).as_slice(),
+            [(p, e)] if *p == table && *e == s.event
+        );
+        let pinned = || {
+            let mut callees = Vec::new();
+            let body = crate::pages::pinned_body::routine_text(&self.engine.program, object, routine, &mut callees);
+            callees.is_empty() && body.is_some_and(|b| crate::pages::pinned_body::Names::default().line_is(&b, s.body))
+        };
+        s.methods.contains(&m)
             && microsoft(depth..d)
-            && !self.of_microsoft_app(objects[self.frames[d]].app)
+            && !self.of_microsoft_app(objects[object].app)
             && self.call_stack[d - 1].event
             && subscribes
+            && pinned()
     }
 
     /// A `Modify` of `rec` (table `t`) in a trigger of a running `Insert` of it that runs before the insert's write, on a

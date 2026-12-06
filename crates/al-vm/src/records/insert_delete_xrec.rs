@@ -41,7 +41,7 @@
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
-use super::write_call_xrec::{CallScope, CellActs, WriteCall, WriteCallGuard, XrecReaders};
+use super::write_call_xrec::{CallScope, CellActs, CellSubscriber, WriteCall, WriteCallGuard, XrecReaders};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -172,7 +172,9 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
     },
     // G/L Budget Entry: GLBudgetEntry_Insert :358, its OnInsert runs LockTable and FieldNo on Rec before the Validate
     // (`x=Yes|CALLER|Yes|Yes|` :377); GLBudgetEntry_Insert_SubscriberLocksRec :913, a subscriber of another app of the
-    // OnInsertOnAfterUpdateDimSets the OnInsert raises runs LockTable on Rec (`x=Yes|LOCKER|Yes|Yes|` :932).
+    // OnInsertOnAfterUpdateDimSets the OnInsert raises runs LockTable on Rec (`x=Yes|LOCKER|Yes|Yes|` :932), its body
+    // XRecOwnValidateObjects.al:617-618 (codeunit 88821 "LT XOV Lock Subs"; the slots: the parameter's name and the values
+    // that pick the probe's row).
     OwnValidateCell {
         table: 96,
         kind: CallKind::Insert,
@@ -180,7 +182,12 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         temporary: false,
         acts: CellActs {
             microsoft: &[RecordOp::FieldNo, RecordOp::LockTable],
-            subscriber: Some(("oninsertonafterupdatedimsets", &[RecordOp::LockTable])),
+            subscriber: Some(CellSubscriber {
+                event: "oninsertonafterupdatedimsets",
+                methods: &[RecordOp::LockTable],
+                body: "begin if ((«V».\"Budget Name\" = '«A»') and («V».\"Description\" = '«B»')) then begin \
+                       «V».LockTable(); end; end",
+            }),
         },
     },
 ];

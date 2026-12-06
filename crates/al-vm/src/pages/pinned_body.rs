@@ -6,7 +6,8 @@
 //! the pinned one. A pinned line may hold a name slot (`«T»`, see [`Names`]) where the pins measured the same answer under
 //! other object and variable names; every other character is compared as written.
 //!
-//! An object as a rule pinned for one outside reporter's repro compares it, line for line: a page's
+//! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
+//! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
 //! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
@@ -327,7 +328,7 @@ pub(super) fn object_code_reads_as(
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
 /// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
-pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
         program,
@@ -355,11 +356,11 @@ pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, calle
 /// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); any other letter (`«T»`, `«L»`, ...) an object
 /// name or an object id (anything but a double quote).
 #[derive(Debug, Default)]
-pub(super) struct Names(Vec<(char, String)>);
+pub(crate) struct Names(Vec<(char, String)>);
 
 impl Names {
     /// Whether `have` reads as `want`, the name slots of `want` bound as `self` holds them or bound now.
-    pub(super) fn line_is(&mut self, have: &str, want: &str) -> bool {
+    pub(crate) fn line_is(&mut self, have: &str, want: &str) -> bool {
         let before = self.0.len();
         let ok = self.rest_is(have, want);
         if !ok {
