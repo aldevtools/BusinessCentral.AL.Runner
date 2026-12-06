@@ -341,7 +341,7 @@ impl Session {
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view, a
         // procedure called on Rec there keeps main's answer, and the OnValidate's copy gets the caller's filters
-        // (`WriteCall::row_filters`; corpus PR PROBE_PR XRecOwnValidateTests.al `T0_DeleteAll_Range`).
+        // (`WriteCall::row_filters`; corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range`).
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
             let row_filters = delete_all.map(|c| c.borrow().filters.clone());
@@ -519,7 +519,7 @@ impl Session {
     /// measured shape, so the OnValidate of a Validate the trigger runs on Rec gets the copy of the call (corpus PR 1912
     /// XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate inside these triggers sees the same outer xRec"): the
     /// record at the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
-    /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
+    /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR 2010 XRecOwnValidateTests.al, runner issue
     /// 10402, under `xrec-copy-at-call`). On a Microsoft table and in a row of a `DeleteAll` of the `plain` call it is handed
     /// out for that Validate only (`WriteCall::hand_out_for_validate`): the trigger's xRec keeps main's view, and a procedure
     /// it calls on Rec and a `Modify` there keep main's answer, which the probe does not read. An xRec whose reads refuse

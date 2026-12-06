@@ -33,7 +33,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR CORPUSPR,
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR 2010,
     // XRecOwnValidateTests.al SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
@@ -56,7 +56,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
-    // filters (corpus PR CORPUSPR, XRecOwnValidateTests.al T0_DeleteAll_Range).
+    // filters (corpus PR 2010, XRecOwnValidateTests.al T0_DeleteAll_Range).
     [Test]
     procedure Plain_DeleteAll_Range()
     var
@@ -146,7 +146,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTSUB');
     end;
 
-    // A temporary Sales Header: the same copy at the call (corpus PR CORPUSPR, XRecOwnValidateTests.al
+    // A temporary Sales Header: the same copy at the call (corpus PR 2010, XRecOwnValidateTests.al
     // SalesHeader_Insert_Temporary).
     [Test]
     procedure SH_Insert_Temporary()
@@ -160,7 +160,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.LOC', '');
     end;
 
-    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR CORPUSPR,
+    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR 2010,
     // XRecOwnValidateTests.al T1_DeleteAll_NoFilter, an app table with one field-only extension).
     [Test]
     procedure SH_DeleteAll_NoFilter()

@@ -14,7 +14,7 @@
 //!   `ProcCuSub`). A procedure called on Rec from a subscriber of an insert or delete event gets the fields at the call, as
 //!   main's chain gave them ([`Session::subscriber_of_call_at`]). Where the call handed the trigger's xRec out to the
 //!   Validate only (a Microsoft table's own OnInsert or OnDelete, a row of a `DeleteAll`, [`WriteCall::hand_out_for_validate`]),
-//!   a procedure called on Rec there keeps main's answer: corpus PR PROBE_PR measures only the Validate there.
+//!   a procedure called on Rec there keeps main's answer: corpus PR 2010 measures only the Validate there.
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
 //!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`); in a row of a `DeleteAll`, the row as read with
 //!   the caller's filters ([`WriteCall::row_filters`]).
@@ -230,7 +230,7 @@ impl WriteCall {
     }
 
     /// Registers `x`, main's xRec of the table's own `OnInsert` or `OnDelete`, for the OnValidate of a Validate on Rec there
-    /// only, which then gets the copy of the call ([`Self::xrec`]; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
+    /// only, which then gets the copy of the call ([`Self::xrec`]; corpus PR 2010 XRecOwnValidateTests.al, runner issue
     /// 10402). `x` keeps main's view, and a procedure called on Rec there and a `Modify` of Rec there keep main's answer: the
     /// probe reads neither on a Microsoft table nor in a row of a `DeleteAll` on a table whose extensions declare no trigger.
     pub(crate) fn hand_out_for_validate(&self, x: &Rec) {
@@ -287,7 +287,7 @@ impl WriteCall {
 
     /// A new xRec of the call for the OnValidate of a Validate on `rec`: the copy of the call, Rec's filters and its other
     /// state; registered ([`Self::hand_out_copy`]). In a row of a `DeleteAll` it holds the caller's filters instead, and once
-    /// the caller set any, a read of its view marks `xrec-copy-at-call` (corpus PR PROBE_PR XRecOwnValidateTests.al `T0_DeleteAll_Range`,
+    /// the caller set any, a read of its view marks `xrec-copy-at-call` (corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range`,
     /// `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`, `T1_DeleteAll_NoFilter`,
     /// `SalesHeader_DeleteAll`: `xf=` the caller's filters).
     pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
