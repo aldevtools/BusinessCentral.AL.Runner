@@ -1,4 +1,4 @@
-// The measured shape, and the shapes that keep main's path. The values the measured tests expect are BC's (corpus PR <probe>):
+// The measured shape, and the shapes that keep main's path. The values the measured tests expect are BC's (corpus PR 2007):
 // after SetValue(10) on day 30 of 60 the part shows day 31, reads `R30;F(=>)=Yes:31;R31;...`, and OK reads `R31;`.
 codeunit 51410 "NB10401 Tests"
 {

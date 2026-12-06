@@ -4,7 +4,7 @@
 //! type and calls `CurrPage.Update(false)`; the part serves its rows from the Date table in OnFindRecord and OnNextRecord).
 //! The runner left the asked refresh unrun, so the part kept the rows of the old period type.
 //!
-//! Measured by corpus PR <PROBE_PR> (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests",
+//! Measured by corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests",
 //! on BC 27.5, 28.5 and 29.0): after the OnValidate the part reads the row it stands on (`R30`), asks OnFindRecord(`=>`),
 //! then reads its window from that row exactly as its open read does after its own Find: on down to 20 rows, the first row
 //! again, back up with OnNextRecord(-1) to 20 rows before it, and nothing more without OnAfterGetCurrRecord

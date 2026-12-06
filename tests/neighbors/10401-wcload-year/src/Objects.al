@@ -1,4 +1,4 @@
-// The shape of al-runner issue 10401 (corpus PR <probe>, pages/parts/PartRefillFromHostVariable.al) and the shapes next to it:
+// The shape of al-runner issue 10401 (corpus PR 2007, pages/parts/PartRefillFromHostVariable.al) and the shapes next to it:
 // a ListPlus host whose page-variable control's OnValidate calls a procedure of its ListPart that empties the part's temporary
 // table, takes a new period length and calls CurrPage.Update(false); the part serves one row per period from OnFindRecord and
 // OnNextRecord. Log: U(<length>) for the procedure, F(<which>)=<Y|N>:<day>, N(<steps>)=<moved>:<day>, R<day>.
