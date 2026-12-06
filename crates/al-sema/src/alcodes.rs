@@ -622,7 +622,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         .collect();
     let whole = keyword_name_files(ws, &mut out);
     let before = std::mem::take(&mut out);
-    // The properties alc does not read of each object this pass walks, for AL0169 below.
+    // What alc does not read in each object this pass walks, for AL0169 below.
     let mut unreads = std::collections::HashMap::new();
     for oi in first..ws.objects.len() {
         let o = &ws.objects[oi];
