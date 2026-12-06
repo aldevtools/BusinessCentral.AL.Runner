@@ -2150,7 +2150,7 @@ impl Session {
     /// 1917 (the tests ModifyVariableControl_AfterReads_* of the same file, al-runner issue 10254: one cell on every page type
     /// and route below, the read control the other one or the one set; assumption
     /// `ext-validate-variable-control-after-property-reads`). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
-    /// column of the page's own ListPart are the cells of corpus PR PROBE_PR (ModifyVariableControlPartReads.al, the tests
+    /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
     /// assumption `ext-validate-variable-control-after-part-reads`). The
     /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
@@ -2318,6 +2318,6 @@ impl Session {
 struct ReadsBefore {
     /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
     property: bool,
-    /// `Editable()` or `Visible()` of a part or of a column of a part (`part_read_measured`, corpus PR PROBE_PR).
+    /// `Editable()` or `Visible()` of a part or of a column of a part (`part_read_measured`, corpus PR 2006).
     part: bool,
 }

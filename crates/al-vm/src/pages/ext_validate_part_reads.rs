@@ -1,6 +1,6 @@
 //! The reads of a part, or of a column of a part, that a TestPage may make on a ListPlus page before it sets a control bound to
 //! a page variable that a pageextension's `modify()` gives an OnBeforeValidate or OnAfterValidate trigger (al-runner issue
-//! 10400; the rule of the SetValue itself is `Session::ext_validate_on_variable_assumed` in `controls.rs`). Corpus PR PROBE_PR
+//! 10400; the rule of the SetValue itself is `Session::ext_validate_on_variable_assumed` in `controls.rs`). Corpus PR 2006
 //! (pages/extensions/ModifyVariableControlPartReads.al, the tests ModifyVariableControl_AfterPartReads_*) measures them: the
 //! read runs no trigger, and the SetValue after it runs what it runs without the read. They run through assumption
 //! `ext-validate-variable-control-after-part-reads`.

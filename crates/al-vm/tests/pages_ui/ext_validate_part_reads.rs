@@ -1,6 +1,6 @@
 //! `Visible()` and `Editable()` of a part, or of a column of a part, before a TestPage sets a control bound to a page variable
 //! of a ListPlus page that a pageextension's `modify()` gives an OnAfterValidate trigger (al-runner issue 10400). Corpus PR
-//! PROBE_PR (pages/extensions/ModifyVariableControlPartReads.al, the tests ModifyVariableControl_AfterPartReads_*) measures that
+//! 2006 (pages/extensions/ModifyVariableControlPartReads.al, the tests ModifyVariableControl_AfterPartReads_*) measures that
 //! the read runs no trigger and the SetValue runs what it runs without it; the pass runs through assumption
 //! `ext-validate-variable-control-after-part-reads` (al-vm pages/ext_validate_part_reads.rs). Here are served cells, and the
 //! shapes the probe does not measure, which stay refused.
@@ -325,7 +325,7 @@ fn refused(routine: &str) {
 }
 
 /// ModifyVariableControlPartReads.al ModifyVariableControl_AfterPartReads_ListPlus_OpenEdit_VisibleOfPartColumn,
-/// _VisibleOfHiddenExtensionPart and _ReadsBetweenTwoSets (corpus PR PROBE_PR): `Visible()` of a column of the page's own
+/// _VisibleOfHiddenExtensionPart and _ReadsBetweenTwoSets (corpus PR 2006): `Visible()` of a column of the page's own
 /// ListPart, `Visible()` of an extension's CardPart whose Visible is an extension variable (false), and `Editable()` of the
 /// ListPart and of its column between two SetValues run no trigger; the SetValue runs the page's OnValidate, then the
 /// extension's OnAfterValidate. The pass carries the part-read mark.
