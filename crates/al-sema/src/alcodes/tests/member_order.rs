@@ -2,7 +2,7 @@
 //! that does not start with `fields` gives three AL0104 (alcodes/member_order.rs, assumption `section-order`); a
 //! property after a member that is not a property is AL0104 and AL0198 at its name, or, right after a var section,
 //! AL0104, AL0107 and AL0104 at its `=` (assumption `property-after-section`). The shapes are cut from must-not-compile
-//! cases 4200-4310 of corpus pull request 1982 and 4330-4605 of corpus pull request 1992, not pinned yet; each test
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4619 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.
 
@@ -355,16 +355,22 @@ fn an_unmeasured_late_property_leaves_the_object_unchecked() {
     }
 }
 
-// A keyword is measured per context (case 4556: a modify in a page extension's layout): no case measures a modify in a
-// page view's layout or an addlast in a table extension's fieldgroups, so the walk gives nothing there and judges
-// nothing more in the object.
+// A keyword is measured per context (case 4556: a modify in a page extension's layout; 4440, 4554: a page extension's
+// layout and its view's layout): no case measures a modify in a page or page extension view's layout, a page
+// customization view's layout or an addlast in a table extension's fieldgroups, so the walk gives nothing there and
+// judges nothing more in the object.
 #[test]
 fn a_keyword_measured_in_another_context_is_not_judged() {
     let measured =
         "pageextension 50000 E extends P { layout { modify(F) { trigger OnX() begin end; Caption = 'A'; } } }";
     assert_eq!(order(measured), pair(at(measured, "Caption", 0)));
+    let view_layout =
+        "pageextension 50000 E extends P { views { addlast { view(V) { layout { modify(F) { } Caption = 'A'; } } } } }";
+    assert_eq!(order(view_layout), pair(at(view_layout, "Caption", 0)));
     for src in [
         "page 50000 P { views { view(V) { layout { modify(F) { trigger OnX() begin end; Caption = 'A'; } } } } Caption = 'B'; }",
+        "pageextension 50000 E extends P { views { addlast { view(V) { layout { modify(F) { trigger OnX() begin end; Caption = 'A'; } } } } } }",
+        "pagecustomization 50000 C customizes P { views { addlast { view(V) { layout { modify(F) { } Caption = 'A'; } } } } }",
         "tableextension 50000 E extends T { fieldgroups { addlast(Brick) { Caption = 'A'; } } }",
     ] {
         assert_eq!(order(src), vec![], "{src}");
@@ -396,29 +402,29 @@ fn property_after_var_by_value() {
     }
 }
 
-// No case measures a sorting, a negative decimal or a name that is a type word after a var section: the walk gives
-// nothing there and judges nothing more in the object.
+// No case measures a sorting or a negative decimal after a var section: the walk gives nothing there and judges nothing
+// more in the object.
 #[test]
 fn property_after_var_of_an_unmeasured_value() {
-    for value in [
-        "SourceTableView = sorting(Id)",
-        "Caption = -1.5",
-        "Editable = temporary",
-    ] {
+    for value in ["SourceTableView = sorting(Id)", "Caption = -1.5"] {
         let src = format!("page 50000 P {{ var X: Boolean; {value}; procedure A() begin end; Editable = false; }}");
         assert_eq!(order(&src), vec![], "{src}");
     }
 }
 
-// Cases 4596, 4597 and 4602: a keyword alc reads as a name there gives what a name gives. A word of
-// PARAM_NAME_KEYWORDS, an access modifier standing alone and a text with both a Comment and Locked are measured to
-// give otherwise and are not served: the walk gives nothing there.
+// Cases 4596, 4597, 4602 and 4617-4619, and the keyword table measured in every position (corpus PR 1992's names-after-var
+// evidence): a keyword alc reads as a name there gives what a name gives, a type word (`temporary`, `not`, `array`)
+// included. A word of PARAM_NAME_KEYWORDS, an access modifier and a text with both a Comment and Locked give otherwise
+// in some position and are not served: the walk gives nothing there.
 #[test]
 fn property_after_var_of_a_keyword_word() {
     for names in [
         "page 50000 P { var X: Boolean; Editable = if; }",
         "page 50000 P { var X: Boolean; Editable = this; }",
         "page 50000 P { var X: Boolean; DataCaptionFields = Id, repeat; }",
+        "page 50000 P { var X: Boolean; Editable = temporary; }",
+        "page 50000 P { var X: Boolean; DataCaptionFields = Id, not, Name; }",
+        "page 50000 P { var X: Boolean; DataCaptionFields = array, Id; }",
     ] {
         let semicolon = at(names, ";", 1);
         let tail = vec![("AL0104".to_string(), semicolon), ("AL0107".to_string(), semicolon)];
@@ -427,6 +433,7 @@ fn property_after_var_of_a_keyword_word() {
     for value in [
         "Editable = area",
         "Editable = local",
+        "DataCaptionFields = Id, local",
         "DataCaptionFields = Id, begin",
         "AdditionalSearchTerms = 'A', Comment = 'B', Locked = true",
     ] {

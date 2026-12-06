@@ -1566,8 +1566,8 @@ fn object_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<D
 ///   every word as the name of each section, corpus PR 1497;
 /// - members of an option type (`alcodes/keyword_option_members.rs`, al-runner issue 8657): every word as a member in each
 ///   place, and Begin, End and Var in each position, corpus PR 1502 (the OptionMembers property has a list of its own);
-/// - names as the value of a property right after a var section (`alcodes/member_order.rs`, al-runner issue 10375): each
-///   word alone and as the last of a list, corpus PR 1992.
+/// - names as the value of a property right after a var section (`alcodes/member_order.rs`, al-runner issue 10375): every
+///   word alone, first, in the middle and last in a list, corpus PR 1992 (the rule also leaves the access modifiers out).
 ///
 /// A change to the list must be measured again for each rule that reads it.
 const PARAM_NAME_KEYWORDS: &[&str] = &[
