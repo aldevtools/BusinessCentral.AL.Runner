@@ -464,12 +464,31 @@ codeunit 70406 "NXT Subscribers"
         Log.Note('JOB.WPM', xRec."No.");
     end;
 
-    // The body of the cell's subscriber (XRecOwnValidateObjects.al:617-618), under this app's names.
+    // The body of the cell's subscriber (XRecOwnValidateObjects.al:617-620), under this app's names.
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
     local procedure GLBELockTable(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
     begin
         if (GLBudgetEntry."Budget Name" = 'NXTB') and (GLBudgetEntry.Description = 'CALLER') then
             GLBudgetEntry.LockTable();
+    end;
+
+    // The cell's body, in a subscriber that also subscribes to a second event.
+    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
+    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnAfterShowDimensions', '', false, false)]
+    local procedure GLBELockTableTwoEvents(var GLBudgetEntry: Record "G/L Budget Entry")
+    begin
+        if (GLBudgetEntry."Budget Name" = 'NXTS') and (GLBudgetEntry.Description = 'CALLER') then
+            GLBudgetEntry.LockTable();
+    end;
+
+    // A body that differs from the cell's in its text only: it writes Rec before LockTable and calls no procedure.
+    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
+    local procedure GLBEWritesThenLocks(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
+    begin
+        if (GLBudgetEntry."Budget Name" = 'NXTW') and (GLBudgetEntry.Description = 'CALLER') then begin
+            GLBudgetEntry.Description := 'SUBS';
+            GLBudgetEntry.LockTable();
+        end;
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
@@ -480,11 +499,6 @@ codeunit 70406 "NXT Subscribers"
                 if GLBudgetEntry.FieldNo(Description) = 0 then;
             'NXTP':
                 LockBudgetEntry(GLBudgetEntry);
-            'NXTW':
-                begin
-                    GLBudgetEntry.Description := 'SUBS';
-                    GLBudgetEntry.LockTable();
-                end;
         end;
     end;
 
@@ -498,7 +512,7 @@ codeunit 70406 "NXT Subscribers"
     var
         Log: Codeunit "NXT Log";
     begin
-        if Rec."Budget Name" in ['NXTB', 'NXTF', 'NXTP', 'NXTW'] then
+        if Rec."Budget Name" in ['NXTB', 'NXTF', 'NXTP', 'NXTS', 'NXTW'] then
             Log.Note('GLBE.DIM', xRec.Description + '|' + Format(xRec."User ID" = ''));
     end;
 

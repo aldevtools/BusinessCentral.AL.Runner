@@ -188,10 +188,9 @@ pub(crate) struct CellActs {
 pub(crate) struct CellSubscriber {
     /// The event's name, lower case.
     pub(crate) event: &'static str,
-    /// The record methods its body runs on Rec.
-    pub(crate) methods: &'static [RecordOp],
     /// Its body as the cell wrote it (`pages/pinned_body.rs` `routine_text`, with name slots), calling no procedure: a
-    /// subscriber whose body reads otherwise is not the cell's (recurring finding 25).
+    /// subscriber whose body reads otherwise is not the cell's (recurring finding 25). The record methods it runs on Rec
+    /// are the body's.
     pub(crate) body: &'static str,
 }
 
@@ -824,8 +823,8 @@ impl Session {
 
     /// Whether `m` on `rec` runs as the cell ran it ([`CellActs`]), in a call at `depth`: by Microsoft's code, every frame
     /// from the call up running an object of a Microsoft app; or in the newest frame, a subscriber outside Microsoft's apps
-    /// that subscribes to the cell's event of `rec`'s table only, its body the cell's ([`CellSubscriber`]), every frame
-    /// between the call and it Microsoft's.
+    /// that subscribes to the cell's event of `rec`'s table only, its body the cell's ([`CellSubscriber`]; corpus PR 2010
+    /// XRecOwnValidateObjects.al:617-620), every frame between the call and it Microsoft's.
     fn cell_act(&self, depth: usize, acts: CellActs, m: RecordOp, rec: &Rec) -> bool {
         let objects = &self.engine.program.objects;
         let microsoft = |range: std::ops::Range<usize>| {
@@ -853,8 +852,7 @@ impl Session {
             let body = crate::pages::pinned_body::routine_text(&self.engine.program, object, routine, &mut callees);
             callees.is_empty() && body.is_some_and(|b| crate::pages::pinned_body::Names::default().line_is(&b, s.body))
         };
-        s.methods.contains(&m)
-            && microsoft(depth..d)
+        microsoft(depth..d)
             && !self.of_microsoft_app(objects[object].app)
             && self.call_stack[d - 1].event
             && subscribes

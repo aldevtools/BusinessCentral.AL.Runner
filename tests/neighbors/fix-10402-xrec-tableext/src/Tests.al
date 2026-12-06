@@ -342,13 +342,23 @@ codeunit 70407 "NXT Tests"
         Expect('GLBE.DIM', 'CALLER|No');
     end;
 
-    // LockTable on Rec in a subscriber whose body is not the cell's (it writes Rec first): the cell measures its own body
-    // only (XRecOwnValidateObjects.al:617-618), so the Validate keeps main's xRec.
+    // LockTable on Rec in a subscriber whose body differs from the cell's in its text only (it writes Rec first, and calls
+    // no procedure): the cell measures its own body only (XRecOwnValidateObjects.al:617-620), so the Validate keeps main's
+    // xRec.
     [Test]
     procedure GLBE_Insert_SubscriberOtherBody()
     begin
         InsertBudgetEntry('NXTW');
         Expect('GLBE.DIM', 'SUBS|No');
+    end;
+
+    // The cell's body in a subscriber that also subscribes to a second event: the cell's subscriber subscribes to
+    // OnInsertOnAfterUpdateDimSets only (XRecOwnValidateObjects.al:615), so the Validate keeps main's xRec.
+    [Test]
+    procedure GLBE_Insert_SubscriberTwoEvents()
+    begin
+        InsertBudgetEntry('NXTS');
+        Expect('GLBE.DIM', 'CALLER|No');
     end;
 
     // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a table with three extensions of this

@@ -353,7 +353,8 @@ pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, calle
 }
 
 /// The names the name slots of pinned lines stand for, once bound: the same slot stands for the same name in every line of
-/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); any other letter (`«T»`, `«L»`, ...) an object
+/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); a lower-case letter (`«a»`, `«b»`, ...) the
+/// value of a text constant, inside its quotes (anything but a single quote); any other letter (`«T»`, `«L»`, ...) an object
 /// name or an object id (anything but a double quote).
 #[derive(Debug, Default)]
 pub(crate) struct Names(Vec<(char, String)>);
@@ -388,6 +389,7 @@ impl Names {
         }
         let allowed = |c: char| match name {
             'V' => c.is_ascii_alphanumeric() || c == '_',
+            n if n.is_ascii_lowercase() => c != '\'',
             _ => c != '"',
         };
         for (end, c) in have.char_indices() {
@@ -763,6 +765,21 @@ mod tests {
         assert!(!Names::default().line_is("var A B: Integer", "var «V»: Integer"));
         assert!(Names::default().line_is("{applicationarea=All}", "{applicationarea=All}"));
         assert!(!Names::default().line_is("{applicationarea=All}", "{applicationarea=all}"));
+    }
+
+    #[test]
+    fn a_text_value_slot_stays_inside_its_quotes() {
+        let want = "begin if ((R.\"A\" = '«a»') and (R.\"B\" = '«b»')) then begin R.LockTable(); end; end";
+        assert!(Names::default().line_is(
+            "begin if ((R.\"A\" = 'X Y') and (R.\"B\" = 'Z')) then begin R.LockTable(); end; end",
+            want
+        ));
+        // The slot cannot absorb the end of its literal and a statement after it.
+        assert!(!Names::default().line_is(
+            "begin if ((R.\"A\" = 'X') and (R.\"B\" = 'Y')) then begin Message('m'); end; if (('a' = 'b') and \
+             ('c' = 'd')) then begin R.LockTable(); end; end",
+            want
+        ));
     }
 
     #[test]
