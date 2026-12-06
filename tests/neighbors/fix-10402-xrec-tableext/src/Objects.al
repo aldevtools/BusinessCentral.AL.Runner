@@ -224,7 +224,7 @@ tableextension 70415 "NXT Standard Text" extends "Standard Text"
 }
 
 // No own trigger and three extensions of this app, the first of which validates in OnBeforeDelete: a Validate in a table
-// extension's trigger of a DeleteAll(true) row with more extensions than the cells measure.
+// extension's trigger of a DeleteAll(true) row.
 table 70416 "NXT Ext Row Three"
 {
     fields
@@ -275,6 +275,85 @@ tableextension 70419 "NXT Ext Row Three E3" extends "NXT Ext Row Three"
     fields
     {
         field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
+// No own trigger and six extensions of this app, the first of which validates in OnBeforeDelete: more extensions than the
+// cells measure.
+table 70420 "NXT Ext Row Six"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('EXTROW6.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 70421 "NXT Ext Row Six E1" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70422 "NXT Ext Row Six E2" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+tableextension 70423 "NXT Ext Row Six E3" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
+tableextension 70424 "NXT Ext Row Six E4" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70403; "NXT Note 4"; Text[30]) { }
+    }
+}
+
+tableextension 70425 "NXT Ext Row Six E5" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70404; "NXT Note 5"; Text[30]) { }
+    }
+}
+
+tableextension 70426 "NXT Ext Row Six E6" extends "NXT Ext Row Six"
+{
+    fields
+    {
+        field(70405; "NXT Note 6"; Text[30]) { }
     }
 }
 

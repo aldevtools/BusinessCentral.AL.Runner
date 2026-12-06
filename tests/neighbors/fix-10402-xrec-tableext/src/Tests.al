@@ -327,8 +327,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a table with three extensions of this
-    // app: the cells measure one and two (ER_DeleteAll_Range :1043, ES_DeleteAll_Range_* :1098-:1137), so the copy follows
-    // Rec's view, as on main.
+    // app: the row with the caller's filters (E3_DeleteAll_Range_FirstExt :1215).
     [Test]
     procedure ExtRowThree_DeleteAll_ExtValidates()
     var
@@ -341,7 +340,24 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('EXTROW3.AUX', 'ROW1/');
+        Expect('EXTROW3.AUX', 'ROW1/Entry No.: 1..2');
+    end;
+
+    // The same with six extensions of this app: the cells measure one to five (E5_DeleteAll_Range_FirstExt :1269), so the
+    // copy follows Rec's view, as on main.
+    [Test]
+    procedure ExtRowSix_DeleteAll_ExtValidates()
+    var
+        R: Record "NXT Ext Row Six";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('EXTROW6.AUX', 'ROW1/');
     end;
 
     // A Validate in the OnBeforeDelete of a table extension of this app on Standard Text, a Microsoft table, in a row of a
