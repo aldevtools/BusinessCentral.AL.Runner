@@ -261,6 +261,22 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
+    // The shape above on a temporary record: no cell measures a Validate in a table extension's trigger of a temporary
+    // DeleteAll(true) row, so it keeps main's answer, the row with no filters.
+    [Test]
+    procedure ExtRow_DeleteAll_Temporary()
+    var
+        R: Record "NXT Ext Row" temporary;
+    begin
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('EXTROW.AUX', 'ROW1/');
+    end;
+
     // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the row with
     // the caller's filters, the shape of XRecOwnValidateTests.al ES_DeleteAll_Range_ExtProc.
     [Test]
