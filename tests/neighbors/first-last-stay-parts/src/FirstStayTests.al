@@ -465,10 +465,118 @@ codeunit 62553 "NB FS Tests"
         Host.First();
     end;
 
-    // Refused: a stay the probe measures with a result not built here (a Last on a Card or Worksheet host, a First after a
-    // SetValue on a List or Worksheet host; al-runner issue 10395), each asserting BC's result, which main does not give
-    // either; and a stay it does not measure after the test moved a part off its first row, which main's re-read would take
-    // back, each asserting the part keeps its row. They come last, so no other test runs after a refusal.
+    [Test]
+    procedure Card_FirstThenLastStays()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_Card_SingleRow `last ok` Yes, `last log` H.AGR1;H.AGCR1;.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Host.First();
+        Log.Take();
+        if not Host.Last() then
+            Error('Last after First answered No');
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
+
+    [Test]
+    procedure NoPageType_FirstThenLastStays()
+    var
+        Host: TestPage "NB FS Default Card";
+    begin
+        // FirstStayParts.al FSP_NoType_SingleRow `last ok` Yes, `last log` H.AGR1;H.AGCR1;.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Host.First();
+        Log.Take();
+        if not Host.Last() then
+            Error('Last after First answered No');
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
+
+    [Test]
+    procedure Card_SingleRowLast()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_Card_EditSingleRowLast `last ok` Yes, `last log` H.AGR1;H.AGCR1;.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenEdit();
+        Log.Take();
+        if not Host.Last() then
+            Error('Last answered No');
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
+
+    [Test]
+    procedure DefaultCard_SingleRowLast()
+    var
+        Host: TestPage "NB FS Default Card";
+    begin
+        // FirstStayParts.al FSP_NoType_SingleRowLast `last ok` Yes, `last log` H.AGR1;H.AGCR1;.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Log.Take();
+        if not Host.Last() then
+            Error('Last answered No');
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
+
+    [Test]
+    procedure List_SingleRowLast()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // FirstStayParts.al FSP_List_SingleRowLast `last ok` Yes, `last log` empty.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Log.Take();
+        if not Host.Last() then
+            Error('Last answered No');
+        ExpectRan(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure EmptyPartNew_FirstStays()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured: a part whose view holds no row stays on its new line through main's re-read, so it runs main's way.
+        Data.Seed();
+        Data.EmptyFirstParent();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    [Test]
+    procedure Card_EmptyPartNewFirst()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // Not measured: a part whose view holds no row stays on its new line through main's re-read, so it runs main's way.
+        Data.Seed();
+        Data.EmptyFirstParent();
+        Host.OpenEdit();
+        Host.Lines.New();
+        Host.First();
+        if Host.Lines.ChildNo.Value <> '0' then
+            Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
+    end;
+
+    // Refused: a stay the probe measures with a result not built here (a Last after a Last on a Card host, a Last on a
+    // Worksheet host or a List host opened with OpenEdit, a First after a SetValue on a List or Worksheet host; al-runner
+    // issue 10395), each asserting BC's result, which main does not give either; and a stay it does not measure after the
+    // test moved a part off its first row, which main's re-read would take back, each asserting the part keeps its row. They
+    // come last, so no other test runs after a refusal.
 
     [Test]
     procedure Card_LastStays()
@@ -689,6 +797,34 @@ codeunit 62553 "NB FS Tests"
             Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
     end;
 
+    [Test]
+    procedure Worksheet_SingleRowLast()
+    var
+        Host: TestPage "NB FS Worksheet";
+    begin
+        // FirstStayParts.al FSP_Wks_SingleRowLast `last log` H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;: through a new line.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Log.Take();
+        Host.Last();
+        NoPartRan(Log.Take());
+    end;
+
+    [Test]
+    procedure ListEdit_SingleRowLast()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // FirstStayParts.al FSP_List_EditSingleRowLast `last log` H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;: through a new line.
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenEdit();
+        Log.Take();
+        Host.Last();
+        NoPartRan(Log.Take());
+    end;
+
     [ModalPageHandler]
     procedure PickSecondParent(var Lookup: TestPage "NB FS Parent Lookup")
     begin
@@ -820,28 +956,15 @@ codeunit 62554 "NB FS Report Tests"
     end;
 
     [Test]
-    procedure Report_DefaultCard_SingleRowLast()
+    procedure Report_Document_EditFirstThenLast()
     var
-        Host: TestPage "NB FS Default Card";
+        Host: TestPage "NB FS Document";
     begin
         Data.Seed();
         Data.KeepFirstParent();
-        Host.OpenView();
+        Host.OpenEdit();
+        Host.First();
         Log.Take();
         Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
-    end;
-
-    [Test]
-    procedure Report_EmptyPartNewFirst()
-    var
-        Host: TestPage "NB FS List";
-    begin
-        Data.Seed();
-        Data.EmptyFirstParent();
-        Host.OpenEdit();
-        Host.Lines.New();
-        Log.Take();
-        Host.First();
-        Error('log: %1 linked: %2', Log.Take(), Host.Lines.ChildNo.Value);
     end;
 }
