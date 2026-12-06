@@ -24,7 +24,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, unread: &Unrea
     let file = ws.objects[oi].file;
     for p in obj
         .properties()
-        .filter(|p| p.name().eq_ignore_ascii_case("Permissions") && !unread.contains(p.syntax()))
+        .filter(|p| p.name().eq_ignore_ascii_case("Permissions") && !unread.covers(p.syntax()))
     {
         let at = offset_of(p.syntax());
         for entry in entries(&p.value_text()) {

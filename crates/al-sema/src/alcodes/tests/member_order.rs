@@ -3,7 +3,7 @@
 //! property in a body that takes no property, or after a member that is not a property, is AL0104 and AL0198 at its
 //! name, or, right after a var section, AL0104, AL0107 and AL0104 at its `=`, and for names also AL0104 and AL0107 at
 //! its `;` (assumption `property-after-section`). The shapes are cut from must-not-compile
-//! cases 4200-4310 of corpus pull request 1982 and 4330-4655 of corpus pull request 1992, not pinned yet; each test
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4658 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.
 
@@ -658,6 +658,21 @@ fn properties_alc_does_not_read_are_not_judged() {
     for (late, early, code) in cases {
         assert_eq!(judged(late), Vec::<String>::new(), "{late}");
         assert_eq!(judged(early), vec![code.to_string()], "{early}");
+    }
+}
+
+// Case 4656 in a grown check (ADR-063): an object the object rules kept from the check before is not walked by them, so
+// AL0169 walks it for its own `Unread` and still gives nothing for the property read as a variable; the control gives it.
+#[test]
+fn a_kept_object_skips_what_alc_does_not_read() {
+    for (src, codes) in [
+        ("page 50001 P { var X: Integer; PageType = Sideways; }", vec![]),
+        ("page 50001 P { PageType = Sideways; var X: Integer; }", vec!["AL0169"]),
+    ] {
+        let ws = load(&["table 50000 T { fields { field(1; Id; Integer) { } } }", src]);
+        let (_, _, after) = check_workspace_parts(&ws, ws.objects.len());
+        let got: Vec<_> = after.iter().filter(|d| d.code == "AL0169").map(|d| d.code).collect();
+        assert_eq!(got, codes, "{src}");
     }
 }
 

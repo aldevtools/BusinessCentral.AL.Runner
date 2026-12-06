@@ -626,9 +626,11 @@ pub(crate) struct Unread {
 }
 
 impl Unread {
-    /// Whether alc does not read `property` as a property.
-    pub(crate) fn contains(&self, property: &SyntaxNode) -> bool {
-        let at = property.text_range().start().into();
+    /// Whether alc does not read what starts where `node` starts, by position only: a property read as a variable
+    /// declaration, or any member from the first pair's property on, a property or a section (the text attribute of
+    /// 4657).
+    pub(crate) fn covers(&self, node: &SyntaxNode) -> bool {
+        let at = node.text_range().start().into();
         self.variables.contains(&at) || self.from.is_some_and(|from| at >= from)
     }
 }

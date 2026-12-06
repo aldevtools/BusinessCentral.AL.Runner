@@ -184,7 +184,7 @@ pub(crate) fn check(
             }
         };
         crate::features::for_each_property(ws, oi, |ctx, p| {
-            if unread.contains(p.syntax()) {
+            if unread.covers(p.syntax()) {
                 return;
             }
             let value = p.value_text();

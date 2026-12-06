@@ -1040,9 +1040,7 @@ fn xmlport_elements(
         for c in s.sections() {
             if c.name().eq_ignore_ascii_case("textelement") {
                 seen_text_element = true;
-            } else if seen_text_element
-                && c.name().eq_ignore_ascii_case("textattribute")
-                && !unread.contains(c.syntax())
+            } else if seen_text_element && c.name().eq_ignore_ascii_case("textattribute") && !unread.covers(c.syntax())
             {
                 push(
                     out,
@@ -1057,7 +1055,7 @@ fn xmlport_elements(
         if s.name().eq_ignore_ascii_case("tableelement") {
             if let Some(p) = s
                 .properties()
-                .find(|p| p.name().eq_ignore_ascii_case("AutoCalcField") && !unread.contains(p.syntax()))
+                .find(|p| p.name().eq_ignore_ascii_case("AutoCalcField") && !unread.covers(p.syntax()))
             {
                 push(
                     out,
@@ -1482,7 +1480,7 @@ fn object_properties(
             "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
         )
     };
-    for p in obj.properties().filter(|p| !unread.contains(p.syntax())) {
+    for p in obj.properties().filter(|p| !unread.covers(p.syntax())) {
         let name = p.name();
         let bad = match kind {
             ObjKind::Codeunit => !CODEUNIT_PROPERTIES.iter().any(|c| c.eq_ignore_ascii_case(&name)),
@@ -1498,7 +1496,7 @@ fn object_properties(
                 if let Some(p) = sec
                     .properties()
                     .find(|p| p.name().eq_ignore_ascii_case("InitValue"))
-                    .filter(|p| !unread.contains(p.syntax()))
+                    .filter(|p| !unread.covers(p.syntax()))
                 {
                     push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&p.name()));
                 }
@@ -2105,7 +2103,7 @@ fn query_joins(
     for s in sections {
         let name = s.name();
         if name.eq_ignore_ascii_case("dataitem") {
-            let read: Vec<_> = s.properties().filter(|p| !unread.contains(p.syntax())).collect();
+            let read: Vec<_> = s.properties().filter(|p| !unread.covers(p.syntax())).collect();
             // AL0124 (corpus 0103): OrderBy belongs to the query object, not to a data item.
             if let Some(p) = read.iter().find(|p| p.name().eq_ignore_ascii_case("OrderBy")) {
                 push(
