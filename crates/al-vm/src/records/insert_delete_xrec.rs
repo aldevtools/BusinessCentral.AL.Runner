@@ -514,9 +514,9 @@ impl Session {
     }
 
     /// The xRec of the table's own `OnInsert` or `OnDelete`, handed out by the call it runs in. In a measured call on a table
-    /// outside Microsoft's apps: the fields
-    /// at the call, xRec's view at the call, unmarked (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573; XRecPartialDepTests.al
-    /// `T.I`, `T.D`); the call flags unless the served xRec has the fields of `main`, the xRec main gives the trigger unflagged,
+    /// outside Microsoft's apps: the fields at the call, xRec's view at the call, unmarked (XRecInsDelTests.al:69 `T.OnInsert`,
+    /// :694, :1217, :573; XRecPartialDepTests.al `T.I`, `T.D`); the call flags unless the served xRec has the fields of `main`,
+    /// the xRec main gives the trigger unflagged,
     /// and its view too where the trigger can read the view ([`OwnXrecUses`]`::view`; a row of a `DeleteAll` differs from main's
     /// in its filters only). It always flags where part (2) of the assumption, `at_call`, would answer. Else part (2)
     /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
