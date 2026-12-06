@@ -227,6 +227,22 @@ codeunit 62553 "NB FS Tests"
         ExpectRan(Log.Take(), '');
     end;
 
+    [Test]
+    procedure Card_NextFirstThenFirst()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        // FirstStayParts.al FSP_CardWide_NextFirst `first2 log` H.AGR1;H.AGCR1; (that cell refuses at its Next on a
+        // const-linked part, al-runner issue 10404).
+        Data.Seed();
+        Host.OpenView();
+        Host.Next();
+        Host.First();
+        Log.Take();
+        Host.First();
+        ExpectRan(Log.Take(), 'H.AGR1;H.AGCR1;');
+    end;
+
     // Not measured: these stays run main's way, and read nothing the parts ran.
 
     [Test]
@@ -1062,6 +1078,36 @@ codeunit 62554 "NB FS Report Tests"
         Host.Next();
         Host.Previous();
         Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_LastCard_MovedFirstThenFirst()
+    var
+        Host: TestPage "NB FS Last Card";
+    begin
+        // Not measured: the earlier First moved the host (FirstStayParts.al measures a First after a First that stayed).
+        Data.Seed();
+        Host.OpenView();
+        Host.First();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_List_SingleRowNextPrevFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured: one row, so Next and Previous answer No (FirstStayParts.al measures them on three rows).
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Host.Next();
+        Host.Previous();
         Log.Take();
         Host.First();
         Error('log: %1', Log.Take());

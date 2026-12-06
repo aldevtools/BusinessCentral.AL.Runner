@@ -32,6 +32,8 @@ pub(super) struct StayBefore {
     on_new: bool,
     /// The host values the parts' links read (`link_values`).
     links: Vec<Value>,
+    /// The test's First or Last before this one stayed (`PageState::first_last_stay`).
+    after_stay: bool,
 }
 
 /// What the client changed on the host's row before the call.
@@ -76,7 +78,7 @@ enum HostBefore {
     /// One Last, which moved or stayed (FSP_*_LastStays: Last moves to the last row, Last again stays; FSP_*_SingleRowLast:
     /// Last on the one row, Last again).
     Last,
-    /// One First (FSP_*_SingleRow: First, then Last on the one row).
+    /// One First that stayed (FSP_*_OpenViewFirst `first2 log`; FSP_*_SingleRow: First, then Last on the one row).
     First,
     /// One action (FSP_*_ActionFirst).
     Action,
@@ -88,7 +90,7 @@ enum HostBefore {
     LastLast,
     /// One SetValue (FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst, FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst).
     SetValue,
-    /// First, then a SetValue (FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_Wks_DirtyFirst).
+    /// A First that stayed, then a SetValue (FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_Wks_DirtyFirst).
     FirstSetValue,
     /// Others, which no cell measures.
     Other,
@@ -192,10 +194,12 @@ fn measured_stay(
         }
         // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst (SetValue, First), FSP_Wks_DirtyFirst (First, SetValue, First)
         // `stored code` P1 while the page shows NEW.
-        (PageMethod::First, List, View | Edit, SetValue) if before == HostBefore::SetValue => {
-            StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
-        }
-        (PageMethod::First, Worksheet, Edit, SetValue) if before == HostBefore::FirstSetValue => {
+        (PageMethod::First, List | Worksheet, View | Edit, SetValue)
+            if matches!(
+                (host, open, before),
+                (List, _, HostBefore::SetValue) | (Worksheet, Edit, HostBefore::FirstSetValue)
+            ) =>
+        {
             StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
         }
         // Every Last the probe measures is the first call or follows one Last or one First. On a List: FSP_List_LastStays,
@@ -265,8 +269,9 @@ const LAST_NOT_BUILT: &str = "on this page type, where Last answers No after a L
 const NEW_LINE_LAST_NOT_BUILT: &str =
     "on a Worksheet host or a List host opened with OpenEdit, which runs its own triggers through a new line";
 
-/// The host's calls before the running one (`pinned_shape::test_calls_but_reads`), the open aside.
-fn host_before(st: &St) -> HostBefore {
+/// The host's calls before the running one (`pinned_shape::test_calls_but_reads`), the open aside; `after_stay` is
+/// `StayBefore::after_stay`.
+fn host_before(st: &St, after_stay: bool) -> HostBefore {
     let Some(calls) = super::pinned_shape::test_calls_but_reads(&st.borrow()) else {
         return HostBefore::Other;
     };
@@ -279,13 +284,13 @@ fn host_before(st: &St) -> HostBefore {
     match calls[..] {
         [_] => HostBefore::NoCall,
         [Page(Last), _] => HostBefore::Last,
-        [Page(First), _] => HostBefore::First,
+        [Page(First), _] if after_stay => HostBefore::First,
         [Other(Invoke), _] => HostBefore::Action,
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
         [Write(_), _] => HostBefore::SetValue,
-        [Page(First), Write(_), _] => HostBefore::FirstSetValue,
+        [Page(First), Write(_), _] if after_stay => HostBefore::FirstSetValue,
         _ => HostBefore::Other,
     }
 }
@@ -362,16 +367,21 @@ impl Session {
         Ok(Some(RowBefore { key, stay }))
     }
 
-    /// `before` when `st` stands on that row again after the move.
+    /// `before` when `st` stands on that row again after the move. After a First or Last it notes whether it stayed
+    /// (`PageState::first_last_stay`).
     pub(super) fn stayed_on<'a>(
         &self,
         st: &St,
         before: Option<&'a RowBefore>,
     ) -> Result<Option<&'a RowBefore>, Signal> {
-        Ok(match before {
+        let stayed = match before {
             Some(b) if Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => Some(b),
             _ => None,
-        })
+        };
+        if before.is_some_and(|b| b.stay.is_some()) {
+            st.borrow_mut().first_last_stay = stayed.is_some();
+        }
+        Ok(stayed)
     }
 
     /// What a stay of a First or Last on the row `key` of `st` is measured on.
@@ -391,6 +401,7 @@ impl Session {
             change,
             on_new,
             links: self.link_values(st),
+            after_stay: st.borrow().first_last_stay,
         })
     }
 
@@ -495,13 +506,22 @@ impl Session {
             }
             (RowChange::Other, _) => return Ok(StayShape::Unmeasured("after a change of the row")),
         };
-        let host_before = host_before(st);
+        let host_before = host_before(st, before.after_stay);
         // Every Last the probe measures as the first call stays on a host with one row (FSP_*_SingleRowLast): on more rows it
         // stays only where the host's own code moved it to its last row, which no cell measures.
         if name == PageMethod::Last && host_before == HostBefore::NoCall && self.view_row_count(st)? != 1 {
             return Ok(StayShape::Unmeasured(
                 "as the first call on a host with more than one row",
             ));
+        }
+        // Every First after earlier calls the probe measures stays on a host with three rows (FSP_*_OpenViewFirst `first2
+        // log`, FSP_*_ActionFirst, FSP_*_NextPrevFirst, FSP_CardWide_NextFirst, FSP_*_DirtyFirst), but the List's after two
+        // Lasts on its one row (FSP_List_SingleRowLast `first log`): on one row a Next or a Previous before it answers No.
+        if name == PageMethod::First
+            && !matches!(host_before, HostBefore::NoCall | HostBefore::LastLast)
+            && self.view_row_count(st)? == 1
+        {
+            return Ok(StayShape::Unmeasured("after earlier calls on a host with one row"));
         }
         Ok(
             measured_stay(name, host, open, from, host_before).unwrap_or(StayShape::Unmeasured(
