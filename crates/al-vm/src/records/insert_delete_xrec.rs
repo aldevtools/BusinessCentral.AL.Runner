@@ -15,7 +15,9 @@
 //! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
-//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it.
+//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a single statement
+//! still in its measured shape the call hands it out, so a Validate the trigger runs on Rec gets the copy at the call
+//! (`Session::run_insert_delete_table_trigger`, runner issue 10402).
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
 //! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
@@ -512,15 +514,16 @@ impl Session {
     /// and its view too where the trigger can read the view ([`OwnXrecUses`]`::view`; a row of a `DeleteAll` differs from main's
     /// in its filters only). It always flags where part (2) of the assumption, `at_call`, would answer. Else part (2)
     /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
+    /// The second value: the call handed the xRec out ([`CallXRec::xrec`]).
     fn insert_delete_table_xrec(
         &self,
         call: Option<&CallXRec>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
-    ) -> Option<Rec> {
-        let measured = |live: &&Rc<LiveCall>| live.own_table && Self::call_measured_now(live, rec);
-        if let Some(live) = call.map(|c| &c.live).filter(measured) {
+    ) -> (Option<Rec>, bool) {
+        if let Some(c) = call.filter(|c| c.live.own_table && Self::call_measured_now(&c.live, rec)) {
+            let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
                 let m = m.borrow();
@@ -529,9 +532,9 @@ impl Session {
             if at_call.is_some() || !as_main {
                 live.serve();
             }
-            return Some(call.map_or_else(|| live.xrec(rec), |c| c.xrec(rec)));
+            return (Some(c.xrec(rec)), true);
         }
-        at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main)
+        (at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main), false)
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -692,10 +695,20 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let x = self.insert_delete_table_xrec(call, at_call, rec, main);
+        let (x, handed) = self.insert_delete_table_xrec(call, at_call, rec, main);
         let x = x.as_ref();
         if let (Some(p), Some(x)) = (plain, x) {
             p.call().hand_out(x, rec);
+        }
+        // The xRec of a Microsoft table's own trigger, in a single statement still in its measured shape: handed out as on the
+        // plain path above, so the OnValidate of a Validate the trigger runs on Rec gets the copy at the call, whatever the
+        // table's extensions declare (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR
+        // XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`).
+        if let (Some(c), Some(x), false) = (call, x, handed)
+            && c.live.statement
+            && Self::call_measured_now(&c.live, rec)
+        {
+            c.write.call().hand_out(x, rec);
         }
         let before = call
             .and(x)

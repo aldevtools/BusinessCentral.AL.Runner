@@ -1,0 +1,136 @@
+codeunit 70400 "NXT Log"
+{
+    SingleInstance = true;
+
+    var
+        Values: Dictionary of [Text, Text];
+
+    procedure Reset()
+    begin
+        Clear(Values);
+    end;
+
+    procedure Note(Site: Text; Value: Text)
+    begin
+        if not Values.ContainsKey(Site) then
+            Values.Add(Site, Value);
+    end;
+
+    procedure Get(Site: Text): Text
+    var
+        Value: Text;
+    begin
+        if Values.Get(Site, Value) then
+            exit(Value);
+        exit('<not noted>');
+    end;
+}
+
+table 70401 "NXT Own"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN.AUX', xRec.Note);
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+// One extension each, a field only: the shape of runner issue 10402.
+tableextension 70402 "NXT Sales Header" extends "Sales Header"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
+    }
+}
+
+tableextension 70403 "NXT Purchase Header" extends "Purchase Header"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
+    }
+}
+
+// Declares OnBeforeInsert: the call takes the measured insert path on a Microsoft table outside the measured lists.
+tableextension 70404 "NXT Job" extends Job
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
+    }
+
+    trigger OnBeforeInsert()
+    begin
+        if Rec.Description = 'TOUCH' then
+            Rec.SetFilter(Description, '<>%1', 'NONE');
+    end;
+}
+
+// Declares OnBeforeInsert, which writes nothing: an app table whose own trigger already gets the handed-out xRec.
+tableextension 70405 "NXT Own Ext" extends "NXT Own"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    begin
+    end;
+}
+
+codeunit 70406 "NXT Subscribers"
+{
+    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterValidateEvent', 'Location Code', false, false)]
+    local procedure SHLocationCode(var Rec: Record "Sales Header"; var xRec: Record "Sales Header")
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SH.LOC', xRec."No.");
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterValidateEvent', 'Incoming Document Entry No.', false, false)]
+    local procedure SHIncomingDoc(var Rec: Record "Sales Header"; var xRec: Record "Sales Header")
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SH.INC', xRec."Applies-to ID");
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnAfterValidateEvent', 'Sell-to Customer No.', false, false)]
+    local procedure PHSellTo(var Rec: Record "Purchase Header"; var xRec: Record "Purchase Header")
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('PH.SELL', xRec."No.");
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::Job, 'OnAfterValidateEvent', 'WIP Posting Method', false, false)]
+    local procedure JobWipPostingMethod(var Rec: Record Job; var xRec: Record Job)
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('JOB.WPM', xRec."No.");
+    end;
+}
