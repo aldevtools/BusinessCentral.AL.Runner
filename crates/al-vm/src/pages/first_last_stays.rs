@@ -78,7 +78,19 @@ enum HostBefore {
     Last,
     /// One First (FSP_*_SingleRow: First, then Last on the one row).
     First,
-    /// Others.
+    /// One action (FSP_*_ActionFirst).
+    Action,
+    /// Next, then Previous (FSP_*_NextPrevFirst).
+    NextPrevious,
+    /// Next, then First (FSP_CardWide_NextFirst).
+    NextFirst,
+    /// Two Lasts (FSP_*_SingleRowLast `first log`).
+    LastLast,
+    /// One SetValue (FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst, FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst).
+    SetValue,
+    /// First, then a SetValue (FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_Wks_DirtyFirst).
+    FirstSetValue,
+    /// Others, which no cell measures.
     Other,
 }
 
@@ -148,9 +160,18 @@ fn measured_stay(
         {
             StayShape::Measured
         }
-        // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst, FSP_CardWide_NextFirst (Next, First),
-        // FSP_List_SingleRowLast (Last, Last).
-        (PageMethod::First, List | Card, View, Nothing) if before == HostBefore::Other => StayShape::Measured,
+        // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst (Next, Previous), FSP_CardWide_NextFirst (Next,
+        // First), FSP_List_SingleRowLast (Last, Last).
+        (PageMethod::First, List | Card, View, Nothing)
+            if matches!(
+                (host, before),
+                (_, HostBefore::Action | HostBefore::NextPrevious)
+                    | (Card, HostBefore::NextFirst)
+                    | (List, HostBefore::LastLast)
+            ) =>
+        {
+            StayShape::Measured
+        }
         // FSP_List_PartNextFirst, FSP_Card_PartNextFirst `first linked` 12, `first free` 2; FSP_Doc_PartNextFirst,
         // FSP_ListPlus_PartNextFirst, FSP_Wks_PartNextFirst, FSP_NoType_PartNextFirst, FSP_List_EditPartNextFirst,
         // FSP_Card_EditPartNextFirst: the host's first call.
@@ -163,11 +184,18 @@ fn measured_stay(
         // The part stays on its new line and nothing is inserted: FSP_List_PartNewFirst, FSP_Card_PartNewFirst
         // `first linked` 0, `stored children` 2, the host's first call.
         (PageMethod::First, List | Card, Edit, PartNew) if before == HostBefore::NoCall => StayShape::Measured,
-        // The row is saved: FSP_Card_DirtyFirst, FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_NoType_DirtyFirst
-        // `stored code` NEW. The SetValue is a call of its own, so these follow other calls.
-        (PageMethod::First, Card | Document | ListPlus | NoPageType, Edit, SetValue) => StayShape::Measured,
-        // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst, FSP_Wks_DirtyFirst `stored code` P1 while the page shows NEW.
-        (PageMethod::First, List, View | Edit, SetValue) | (PageMethod::First, Worksheet, Edit, SetValue) => {
+        // The row is saved: FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst (SetValue, First), FSP_Doc_DirtyFirst,
+        // FSP_ListPlus_DirtyFirst (First, SetValue, First) `stored code` NEW.
+        (PageMethod::First, Card | NoPageType, Edit, SetValue) if before == HostBefore::SetValue => StayShape::Measured,
+        (PageMethod::First, Document | ListPlus, Edit, SetValue) if before == HostBefore::FirstSetValue => {
+            StayShape::Measured
+        }
+        // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst (SetValue, First), FSP_Wks_DirtyFirst (First, SetValue, First)
+        // `stored code` P1 while the page shows NEW.
+        (PageMethod::First, List, View | Edit, SetValue) if before == HostBefore::SetValue => {
+            StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
+        }
+        (PageMethod::First, Worksheet, Edit, SetValue) if before == HostBefore::FirstSetValue => {
             StayShape::NotBuilt("after a SetValue on a List or Worksheet host, which does not save the row")
         }
         // Every Last the probe measures is the first call or follows one Last or one First. On a List: FSP_List_LastStays,
@@ -175,7 +203,11 @@ fn measured_stay(
         // FSP_List_SingleRow `last log` after a First; FSP_List_SingleRowLast `last log` as the first call. On a Worksheet
         // that shows no new line: FSP_WksNoInsert_LastStays, FSP_WksReadOnly_LastStays `last2 log` after a Last,
         // FSP_WksNoInsert_SingleRow `last log` after a First.
-        (PageMethod::Last, List, View, Nothing) if before != HostBefore::Other => StayShape::Measured,
+        (PageMethod::Last, List, View, Nothing)
+            if matches!(before, HostBefore::NoCall | HostBefore::Last | HostBefore::First) =>
+        {
+            StayShape::Measured
+        }
         (PageMethod::Last, WorksheetNoInsert, View, Nothing)
             if matches!(before, HostBefore::Last | HostBefore::First) =>
         {
@@ -191,15 +223,14 @@ fn measured_stay(
         // FSP_Wks_EditSingleRowLast, FSP_List_EditSingleRowLast `last log` as the first call (a List opened with OpenEdit
         // measures a Last after a Last only after one that stayed, FSP_List_EditSingleRowLast `last2 log`, which the refusal
         // of the first Last never reaches).
-        (PageMethod::Last, Worksheet, View | Edit, Nothing)
-            if matches!(before, HostBefore::Last | HostBefore::NoCall) =>
+        (PageMethod::Last, Worksheet | List, View | Edit, Nothing)
+            if matches!(
+                (host, open, before),
+                (Worksheet, _, HostBefore::Last | HostBefore::NoCall)
+                    | (Worksheet, View, HostBefore::First)
+                    | (List, Edit, HostBefore::NoCall)
+            ) =>
         {
-            StayShape::NotBuilt(NEW_LINE_LAST_NOT_BUILT)
-        }
-        (PageMethod::Last, Worksheet, View, Nothing) if before == HostBefore::First => {
-            StayShape::NotBuilt(NEW_LINE_LAST_NOT_BUILT)
-        }
-        (PageMethod::Last, List, Edit, Nothing) if before == HostBefore::NoCall => {
             StayShape::NotBuilt(NEW_LINE_LAST_NOT_BUILT)
         }
         // No after a Last that moved or stayed: FSP_Card_LastStays, FSP_Doc_LastStays, FSP_ListPlus_LastStays,
@@ -243,10 +274,18 @@ fn host_before(st: &St) -> HostBefore {
         .into_iter()
         .filter(|c| !matches!(c, TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit)))
         .collect();
+    use PageMethod::{First, Invoke, Last, Next, Previous};
+    use TestCall::{Other, Page, Write};
     match calls[..] {
         [_] => HostBefore::NoCall,
-        [TestCall::Page(PageMethod::Last), _] => HostBefore::Last,
-        [TestCall::Page(PageMethod::First), _] => HostBefore::First,
+        [Page(Last), _] => HostBefore::Last,
+        [Page(First), _] => HostBefore::First,
+        [Other(Invoke), _] => HostBefore::Action,
+        [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
+        [Page(Next), Page(First), _] => HostBefore::NextFirst,
+        [Page(Last), Page(Last), _] => HostBefore::LastLast,
+        [Write(_), _] => HostBefore::SetValue,
+        [Page(First), Write(_), _] => HostBefore::FirstSetValue,
         _ => HostBefore::Other,
     }
 }
@@ -260,19 +299,16 @@ fn on_new_row(s: &PageState) -> bool {
 const PART_CHANGED: &str = "with a part the test or its own Update changed";
 
 /// Part `c` kept a view of its own, or the test or its own code touched it in a way the probe does not measure
-/// (`note_kept_view_touch`).
+/// (`note_kept_view_touch`). A New ends what the part kept untouched, so a part the test moved onto its new line counts as
+/// changed when it got another call than the New and reads.
 fn part_changed(c: &PageState) -> bool {
-    c.part_kept_view.kept().is_some() || !c.part_kept_view.untouched_since_open()
-}
-
-/// Part `c`, which the test moved onto its new line with one New, kept a view of its own or got another call than reads. A New
-/// ends what the part kept untouched (`note_kept_view_touch`), so its calls are read instead.
-fn new_line_part_changed(c: &PageState) -> bool {
-    c.part_kept_view.kept().is_some()
-        || !c
-            .test_calls
-            .iter()
-            .all(|t| matches!(t, TestCall::Page(PageMethod::New) | TestCall::Read))
+    let new = TestCall::Page(PageMethod::New);
+    let touched = if c.test_calls.contains(&new) {
+        !c.test_calls.iter().all(|t| *t == new || *t == TestCall::Read)
+    } else {
+        !c.part_kept_view.untouched_since_open()
+    };
+    c.part_kept_view.kept().is_some() || touched
 }
 
 /// How the test moved part `c` since it opened (`test_calls`).
@@ -653,7 +689,7 @@ impl Session {
         }
         {
             let c = child.borrow();
-            if new_line_part_changed(&c) {
+            if part_changed(&c) {
                 return Some(PART_CHANGED);
             }
             if link.is_none_or(|l| !l.entries.iter().any(|e| e.host_field().is_some())) {

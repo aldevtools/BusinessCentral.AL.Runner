@@ -190,6 +190,7 @@ codeunit 62553 "NB FS Tests"
         // FirstStayParts.al FSP_Doc_DirtyFirst `first2 log`, `stored code` NEW: the Document host saves the row.
         Data.Seed();
         Host.OpenEdit();
+        Host.First();
         Host.Name.SetValue('Changed');
         Log.Take();
         Host.First();
@@ -632,6 +633,7 @@ codeunit 62553 "NB FS Tests"
         // FirstStayParts.al FSP_Wks_DirtyFirst `first2 log` empty, `stored code` P1: the Worksheet host does not save the row.
         Data.Seed();
         Host.OpenEdit();
+        Host.First();
         Host.Name.SetValue('Changed');
         Log.Take();
         Host.First();
@@ -807,8 +809,9 @@ codeunit 62553 "NB FS Tests"
         Data.KeepFirstParent();
         Host.OpenView();
         Log.Take();
-        Host.Last();
-        NoPartRan(Log.Take());
+        if not Host.Last() then
+            Error('Last answered No');
+        ExpectRan(Log.Take(), 'H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;');
     end;
 
     [Test]
@@ -821,8 +824,9 @@ codeunit 62553 "NB FS Tests"
         Data.KeepFirstParent();
         Host.OpenEdit();
         Log.Take();
-        Host.Last();
-        NoPartRan(Log.Take());
+        if not Host.Last() then
+            Error('Last answered No');
+        ExpectRan(Log.Take(), 'H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;');
     end;
 
     [ModalPageHandler]
@@ -1018,5 +1022,48 @@ codeunit 62554 "NB FS Report Tests"
         Host.OpenView();
         Log.Take();
         Error('row: %1 last: %2 log: %3', Host.ParentNo.Value, Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_List_PreviousFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Previous();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Card_GoToRecordFirst()
+    var
+        Parent: Record "NB FS Parent";
+        Host: TestPage "NB FS Card";
+    begin
+        Data.Seed();
+        Parent.Get(1);
+        Host.OpenView();
+        Host.GoToRecord(Parent);
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_CodeCard_NextPrevSetValueFirst()
+    var
+        Host: TestPage "NB FS Code Card";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Next();
+        Host.Previous();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
     end;
 }
