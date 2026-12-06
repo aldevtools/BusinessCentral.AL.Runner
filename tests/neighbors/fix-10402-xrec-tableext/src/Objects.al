@@ -164,6 +164,65 @@ tableextension 70412 "NXT GLBE" extends "G/L Budget Entry"
     end;
 }
 
+// No own trigger; its extension's OnBeforeDelete calls a procedure that validates: a Validate below a table extension's
+// trigger of a DeleteAll(true) row.
+table 70413 "NXT Ext Row Proc"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('EXTROWP.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 70414 "NXT Ext Row Proc Ext" extends "NXT Ext Row Proc"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ValidateAux();
+    end;
+
+    local procedure ValidateAux()
+    begin
+        Validate(Aux, 7);
+    end;
+}
+
+// A Microsoft table whose extension's OnBeforeDelete validates: a Validate in a table extension's trigger of a DeleteAll(true)
+// row on a table of Microsoft's apps.
+tableextension 70415 "NXT Standard Text" extends "Standard Text"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Validate(Description, 'TRIG');
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {
@@ -259,8 +318,19 @@ codeunit 70406 "NXT Subscribers"
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
     local procedure GLBELockTable(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
     begin
-        if GLBudgetEntry."Budget Name" = 'NXTB' then
-            GLBudgetEntry.LockTable();
+        case GLBudgetEntry."Budget Name" of
+            'NXTB':
+                GLBudgetEntry.LockTable();
+            'NXTF':
+                if GLBudgetEntry.FieldNo(Description) = 0 then;
+            'NXTP':
+                LockBudgetEntry(GLBudgetEntry);
+        end;
+    end;
+
+    local procedure LockBudgetEntry(var GLBudgetEntry: Record "G/L Budget Entry")
+    begin
+        GLBudgetEntry.LockTable();
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnAfterValidateEvent', 'Dimension Set ID', false, false)]
@@ -268,8 +338,16 @@ codeunit 70406 "NXT Subscribers"
     var
         Log: Codeunit "NXT Log";
     begin
-        if Rec."Budget Name" = 'NXTB' then
+        if Rec."Budget Name" in ['NXTB', 'NXTF', 'NXTP'] then
             Log.Note('GLBE.DIM', xRec.Description + '|' + Format(xRec."User ID" = ''));
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Standard Text", 'OnAfterValidateEvent', 'Description', false, false)]
+    local procedure STDescription(var Rec: Record "Standard Text"; var xRec: Record "Standard Text")
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('ST.DESC', xRec.Description + '/' + xRec.GetFilters());
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterInsertEvent', '', false, false)]

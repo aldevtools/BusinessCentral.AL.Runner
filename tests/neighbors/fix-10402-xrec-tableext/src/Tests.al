@@ -266,26 +266,83 @@ codeunit 70407 "NXT Tests"
     // GLBudgetEntry_Insert_SubscriberLocksRec.
     [Test]
     procedure GLBE_Insert_SubscriberLocksRec()
-    var
-        GLBN: Record "G/L Budget Name";
-        GLBE: Record "G/L Budget Entry";
     begin
-        GLBE.SetRange("Budget Name", 'NXTB');
-        GLBE.DeleteAll(false);
-        if not GLBN.Get('NXTB') then begin
-            GLBN.Init();
-            GLBN.Name := 'NXTB';
-            GLBN.Insert(false);
-        end;
-        Log.Reset();
-        GLBE.Reset();
-        GLBE.Init();
-        GLBE."Budget Name" := 'NXTB';
-        GLBE."G/L Account No." := 'NXTACC';
-        GLBE.Date := WorkDate();
-        GLBE.Description := 'CALLER';
-        GLBE.Insert(true);
+        InsertBudgetEntry('NXTB');
         Expect('GLBE.DIM', 'CALLER|Yes');
+    end;
+
+    // Keep-main neighbors: the shapes the cells do not measure keep main's answer.
+
+    // A DeleteAll(true) on a temporary Sales Header, which no cell measures (XRecOwnValidateTests.al header, "Not
+    // measured"): Sales Header's own Validate keeps main's xRec.
+    [Test]
+    procedure SH_DeleteAll_Temporary()
+    var
+        SH: Record "Sales Header" temporary;
+    begin
+        SH.Init();
+        SH."Document Type" := SH."Document Type"::Order;
+        SH."No." := 'NXTTMP1';
+        SH."Applies-to ID" := 'NXTAPPLY';
+        SH.Insert(false);
+        Log.Reset();
+        SH.SetRange("No.", 'NXTTMP1');
+        SH.DeleteAll(true);
+        Expect('SH.INC', '');
+    end;
+
+    // FieldNo on Rec in the subscriber of OnInsertOnAfterUpdateDimSets: the cell measures FieldNo by Microsoft's code only
+    // (GLBudgetEntry_Insert :358), so the Validate keeps main's xRec.
+    [Test]
+    procedure GLBE_Insert_SubscriberFieldNo()
+    begin
+        InsertBudgetEntry('NXTF');
+        Expect('GLBE.DIM', 'CALLER|No');
+    end;
+
+    // LockTable on Rec in a procedure the subscriber calls: the cell measures it in the subscriber's own body only
+    // (GLBudgetEntry_Insert_SubscriberLocksRec :913), so the Validate keeps main's xRec.
+    [Test]
+    procedure GLBE_Insert_SubscriberProcLocksRec()
+    begin
+        InsertBudgetEntry('NXTP');
+        Expect('GLBE.DIM', 'CALLER|No');
+    end;
+
+    // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the cells
+    // measure the Validate standing in the trigger only (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on
+    // main.
+    [Test]
+    procedure ExtRowProc_DeleteAll_ProcValidates()
+    var
+        R: Record "NXT Ext Row Proc";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('EXTROWP.AUX', 'ROW1/');
+    end;
+
+    // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a Microsoft table: the cells measure
+    // a table outside Microsoft's apps only (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.
+    [Test]
+    procedure ST_DeleteAll_ExtValidates()
+    var
+        ST: Record "Standard Text";
+    begin
+        ST.SetRange(Code, 'NXT1', 'NXT2');
+        ST.DeleteAll(false);
+        ST.Init();
+        ST.Code := 'NXT1';
+        ST.Description := 'ROW1';
+        ST.Insert(false);
+        Log.Reset();
+        ST.DeleteAll(true);
+        Expect('ST.DESC', 'ROW1/');
     end;
 
     // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
@@ -302,6 +359,28 @@ codeunit 70407 "NXT Tests"
         Jb.Description := 'TOUCH';
         Jb.Insert(true);
         Expect('JOB.WPM', '');
+    end;
+
+    local procedure InsertBudgetEntry(BudgetName: Code[10])
+    var
+        GLBN: Record "G/L Budget Name";
+        GLBE: Record "G/L Budget Entry";
+    begin
+        GLBE.SetRange("Budget Name", BudgetName);
+        GLBE.DeleteAll(false);
+        if not GLBN.Get(BudgetName) then begin
+            GLBN.Init();
+            GLBN.Name := BudgetName;
+            GLBN.Insert(false);
+        end;
+        Log.Reset();
+        GLBE.Reset();
+        GLBE.Init();
+        GLBE."Budget Name" := BudgetName;
+        GLBE."G/L Account No." := 'NXTACC';
+        GLBE.Date := WorkDate();
+        GLBE.Description := 'CALLER';
+        GLBE.Insert(true);
     end;
 
     local procedure Expect(Site: Text; Expected: Text)
