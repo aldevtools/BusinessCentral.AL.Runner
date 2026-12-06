@@ -360,6 +360,42 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW6.AUX', 'ROW1/');
     end;
 
+    // The same with one extension of this app on a table of another app (deps/dep-row): the cells measure extensions in the
+    // table's own app (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.
+    [Test]
+    procedure DepRow_DeleteAll_OtherAppExtValidates()
+    var
+        R: Record "NXT Dep Row";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if DepLog.Get('DEPROW.AUX') <> 'ROW1/' then
+            Error('DEPROW.AUX: expected ''ROW1/'', got ''%1''', DepLog.Get('DEPROW.AUX'));
+    end;
+
+    // Delete(true) on a temporary Purchase Header, which no cell measures (OWN_VALIDATE_CELLS has Delete on a temporary
+    // Sales Header only): Purchase Header's own Validate keeps main's xRec.
+    [Test]
+    procedure PH_Delete_Temporary()
+    var
+        PH: Record "Purchase Header" temporary;
+    begin
+        PH.Init();
+        PH."Document Type" := PH."Document Type"::Order;
+        PH."No." := 'NXTTMP1';
+        PH."Applies-to ID" := 'NXTAPPLY';
+        PH.Insert(false);
+        Log.Reset();
+        PH.Delete(true);
+        Expect('PH.INC', '');
+    end;
+
     // A Validate in the OnBeforeDelete of a table extension of this app on Standard Text, a Microsoft table, in a row of a
     // DeleteAll(true): the cells measure extensions in the table's own app on a table outside Microsoft's apps
     // (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.

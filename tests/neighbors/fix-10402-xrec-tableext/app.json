@@ -9,7 +9,15 @@
   "idRanges": [
     {
       "from": 70400,
-      "to": 70449
+      "to": 70439
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "6c2f4a10-1040-4d2e-9a7b-0000001040d1",
+      "name": "Neighbors xRec dep row",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
     }
   ]
 }

@@ -357,6 +357,21 @@ tableextension 70426 "NXT Ext Row Six E6" extends "NXT Ext Row Six"
     }
 }
 
+// An extension of this app on a table of another app (deps/dep-row): a Validate in its OnBeforeDelete.
+tableextension 70427 "NXT Dep Row Ext" extends "NXT Dep Row"
+{
+    fields
+    {
+        field(70406; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {
