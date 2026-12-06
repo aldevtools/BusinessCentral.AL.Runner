@@ -81,15 +81,35 @@ table 70408 "NXT Plain"
     trigger OnDelete()
     begin
         Note := 'TRIG';
-        Rec.ReadXQ();
         Validate(Aux, 7);
+    end;
+}
+
+// A table without extensions whose OnDelete calls a procedure on Rec, qualified, and no Validate.
+table 70409 "NXT Plain Proc"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Rec.ReadXQ();
     end;
 
     procedure ReadXQ()
     var
         Log: Codeunit "NXT Log";
     begin
-        Log.Note('PLAIN.PROC', xRec.Note + '/' + xRec.GetFilters());
+        Log.Note('PLAINP.PROC', xRec.Note + '/' + xRec.GetFilters());
     end;
 }
 

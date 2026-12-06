@@ -56,8 +56,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
-    // filters (corpus PR CORPUSPR, XRecOwnValidateTests.al T0_DeleteAll_Range). A procedure called on Rec in that OnDelete
-    // is not measured there and keeps main's answer.
+    // filters (corpus PR CORPUSPR, XRecOwnValidateTests.al T0_DeleteAll_Range).
     [Test]
     procedure Plain_DeleteAll_Range()
     var
@@ -74,7 +73,23 @@ codeunit 70407 "NXT Tests"
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
         Expect('PLAIN.AUX', 'ROW1/Entry No.: 1..2');
-        Expect('PLAIN.PROC', '/');
+    end;
+
+    // A procedure called on Rec, qualified, in the OnDelete of a DeleteAll(true) row: the probe does not measure it, so it
+    // keeps main's answer, a blank xRec without filters.
+    [Test]
+    procedure PlainProc_DeleteAll_ProcOnRec()
+    var
+        R: Record "NXT Plain Proc";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('PLAINP.PROC', '/');
     end;
 
     [Test]
