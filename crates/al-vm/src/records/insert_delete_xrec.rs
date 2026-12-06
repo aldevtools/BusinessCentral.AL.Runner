@@ -89,8 +89,9 @@ struct OwnValidateCell {
 /// whose extensions declare no insert or delete trigger (every single statement there serves every reader, as on main) and
 /// a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
 /// `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table, statement and record there
-/// keeps main's answer.
-const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
+/// keeps main's answer. `BankAccReconLine_Insert` :382 ran with no extension of another app that declares a trigger: a
+/// single statement there serves every reader, so it is no cell here.
+const OWN_VALIDATE_CELLS: [OwnValidateCell; 10] = [
     // Sales Header: SalesHeader_Insert :140, SalesHeader_Insert_SetRange :159; the repro of runner issue 10402.
     OwnValidateCell {
         table: 36,
@@ -169,14 +170,6 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         row: false,
         temporary: false,
         microsoft_acts: &[RecordOp::LockTable, RecordOp::FieldNo],
-    },
-    // Bank Acc. Reconciliation Line: BankAccReconLine_Insert :382.
-    OwnValidateCell {
-        table: 274,
-        kind: CallKind::Insert,
-        row: false,
-        temporary: false,
-        microsoft_acts: &[],
     },
 ];
 
@@ -469,13 +462,12 @@ impl Session {
         let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
         let row = delete_all.is_some();
         let temporary = rec.borrow().temporary;
-        let validate_cell = self.own_validate_cell(table, kind, row, temporary);
+        let readers = self.own_trigger_readers(table, kind, row, temporary);
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            let own_trigger = match (row, microsoft, validate_cell) {
-                (false, _, _) => OwnTriggerXrec::Every,
-                (true, false, _) if !temporary => OwnTriggerXrec::Every,
-                (true, true, Some(acts)) => OwnTriggerXrec::ValidateOnly(acts),
+            let own_trigger = match readers {
+                _ if !row => OwnTriggerXrec::Every,
+                Some(r) if !temporary => r,
                 _ => return (Err(ExtXrecMiss::NoExtensionTrigger), None),
             };
             let scope = delete_all.map_or(CallScope::Statement, |c| CallScope::Row(c.borrow().filters.clone()));
@@ -518,11 +510,7 @@ impl Session {
         } else {
             CallScope::Row(live.xfilters.clone())
         };
-        let own_trigger = match (microsoft, validate_cell) {
-            (false, _) => OwnTriggerXrec::Every,
-            (true, Some(acts)) => OwnTriggerXrec::ValidateOnly(acts),
-            (true, None) => OwnTriggerXrec::Kept,
-        };
+        let own_trigger = readers.unwrap_or(OwnTriggerXrec::Kept);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
@@ -690,30 +678,26 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        let write = by.plain.map(|p| p.call()).or(measured.map(|c| c.write.call()));
+        let write = by.write().filter(|_| by.plain.is_some() || measured.is_some());
         if let (Some(x), Some(write)) = (&x, write) {
             write.hand_out_own_trigger(x, rec);
         }
         x
     }
 
-    /// The [`OwnValidateCell`] of table object `table` for statement `kind`, a row of a `DeleteAll` (`row`), on a temporary
-    /// record (`temporary`), by its `microsoft_acts`: Base Application's own table, by its id and Base Application's app id,
-    /// as `insert_delete_cells.rs` `MEASURED_1829_TABLES` matches; the cells ran on the W1 Base Application.
-    fn own_validate_cell(
-        &self,
-        table: usize,
-        kind: CallKind,
-        row: bool,
-        temporary: bool,
-    ) -> Option<&'static [RecordOp]> {
-        let o = &self.engine.program.objects[table];
-        if !(self.of_microsoft_app(o.app) && self.of_base_application(o.app)) {
-            return None;
+    /// Which readers the xRec of the own `OnInsert` or `OnDelete` of table object `table` serves in a call of `kind`, a row of
+    /// a `DeleteAll` (`row`), on a temporary record (`temporary`): every reader on a table outside Microsoft's apps; the
+    /// Validate only, with its [`OwnValidateCell::microsoft_acts`], in an [`OwnValidateCell`] (Base Application's own table,
+    /// `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application); `None` on
+    /// every other Microsoft table, statement and record.
+    fn own_trigger_readers(&self, table: usize, kind: CallKind, row: bool, temporary: bool) -> Option<OwnTriggerXrec> {
+        if !self.of_microsoft_app(self.engine.program.objects[table].app) {
+            return Some(OwnTriggerXrec::Every);
         }
+        let id = self.base_application_table_id(table)?;
         (OWN_VALIDATE_CELLS.iter())
-            .find(|c| o.id == Some(c.table) && c.kind == kind && c.row == row && c.temporary == temporary)
-            .map(|c| c.microsoft_acts)
+            .find(|c| c.table == id && c.kind == kind && c.row == row && c.temporary == temporary)
+            .map(|c| OwnTriggerXrec::ValidateOnly(c.microsoft_acts))
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
