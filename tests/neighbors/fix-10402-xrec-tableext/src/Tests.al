@@ -75,8 +75,9 @@ codeunit 70407 "NXT Tests"
         Expect('PLAIN.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
-    // A procedure called on Rec, qualified, in the OnDelete of a DeleteAll(true) row: the probe does not measure it, so it
-    // keeps main's answer, a blank xRec without filters.
+    // A procedure called on Rec, qualified, in the OnDelete of a DeleteAll(true) row of an app table: the row's copy with the
+    // caller's filters (the trigger's xRec in a row, XRecPartialDepTests.al DepBI_DeleteAll_True; a procedure on Rec from a
+    // trigger gets that xRec, corpus PR 1938 Chain_*); main's blank xRec came from no call running.
     [Test]
     procedure PlainProc_DeleteAll_ProcOnRec()
     var
@@ -89,7 +90,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('PLAINP.PROC', '/');
+        Expect('PLAINP.PROC', 'ROW1/Entry No.: 1..2');
     end;
 
     [Test]

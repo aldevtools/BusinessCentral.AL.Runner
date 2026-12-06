@@ -15,8 +15,8 @@
 //! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
-//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call still in
-//! its measured shape the call hands it out for a Validate the trigger runs on Rec only, unless its reads refuse, so that
+//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an
+//! [`OwnValidateCell`] the call hands it out for a Validate the trigger runs on Rec only, unless its reads refuse, so that
 //! Validate's OnValidate gets the copy of the call (`Session::insert_delete_table_xrec`, runner issue 10402).
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
@@ -41,7 +41,7 @@
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
-use super::write_call_xrec::WriteCallGuard;
+use super::write_call_xrec::{CallScope, OwnTriggerXrec, WriteCall, WriteCallGuard};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -65,6 +65,99 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// do to Rec, but no cell measures another table's body. The tables of corpus PR 1829 are in `insert_delete_cells.rs`
 /// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
+
+/// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec corpus PR 2010 measures (draft, not yet pinned;
+/// runner issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll` (`row`) or a single
+/// statement, on a temporary (`temporary`) or a normal record. The OnValidate gets the copy at the call; for a row, the row
+/// as read with the caller's filters.
+struct OwnValidateCell {
+    table: u32,
+    kind: CallKind,
+    row: bool,
+    temporary: bool,
+}
+
+/// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of the
+/// table and with extensions of other apps: those of corpus PR 1829 (Sales Header, Purchase Header, which declare insert and
+/// delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose OnBeforeInsert writes
+/// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec with none to five extensions
+/// (`T0_*` .. `T5_*`, `T1D_*`): the extensions are no fact of it. Every other table, statement and record keeps main's
+/// answer.
+const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
+    // Sales Header: SalesHeader_Insert :140, SalesHeader_Insert_SetRange :159; the repro of runner issue 10402.
+    OwnValidateCell {
+        table: 36,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+    },
+    // SalesHeader_Insert_Temporary :179.
+    OwnValidateCell {
+        table: 36,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: true,
+    },
+    // SalesHeader_Delete :198, SalesHeader_Delete_SetRange :217.
+    OwnValidateCell {
+        table: 36,
+        kind: CallKind::Delete,
+        row: false,
+        temporary: false,
+    },
+    // SalesHeader_Delete_Temporary :237.
+    OwnValidateCell {
+        table: 36,
+        kind: CallKind::Delete,
+        row: false,
+        temporary: true,
+    },
+    // SalesHeader_DeleteAll :261.
+    OwnValidateCell {
+        table: 36,
+        kind: CallKind::Delete,
+        row: true,
+        temporary: false,
+    },
+    // Purchase Header: PurchaseHeader_Insert :282, PurchaseHeader_Delete :301, PurchaseHeader_DeleteAll :320.
+    OwnValidateCell {
+        table: 38,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+    },
+    OwnValidateCell {
+        table: 38,
+        kind: CallKind::Delete,
+        row: false,
+        temporary: false,
+    },
+    OwnValidateCell {
+        table: 38,
+        kind: CallKind::Delete,
+        row: true,
+        temporary: false,
+    },
+    // Job_Insert :341, G/L Budget Entry: GLBudgetEntry_Insert :358, Bank Acc. Reconciliation Line: BankAccReconLine_Insert :382.
+    OwnValidateCell {
+        table: 167,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+    },
+    OwnValidateCell {
+        table: 96,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+    },
+    OwnValidateCell {
+        table: 274,
+        kind: CallKind::Insert,
+        row: false,
+        temporary: false,
+    },
+];
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
@@ -130,10 +223,10 @@ impl LiveCall {
 pub(crate) struct ByStatement<'a> {
     call: Option<&'a CallXRec>,
     statement: bool,
-    /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): for a single
-    /// statement it hands out the trigger's xRec, whose filters then follow Rec's, so a procedure the trigger calls on Rec gets
-    /// its copy; in a row of a `DeleteAll` it hands it out for the OnValidate of a Validate only
-    /// (`WriteCall::hand_out_for_validate`).
+    /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): it hands out the
+    /// trigger's xRec ([`WriteCall::hand_out_own_trigger`]), whose filters then follow Rec's in a single statement, so a
+    /// procedure the trigger calls on Rec and the OnValidate of a Validate there get its copy; in a row of a `DeleteAll` the
+    /// copy holds the caller's filters (`CallScope::Row`), and on a Microsoft table only the OnValidate gets it.
     plain: Option<&'a WriteCallGuard>,
 }
 
@@ -144,6 +237,11 @@ impl<'a> ByStatement<'a> {
             statement,
             plain: call.1.as_ref(),
         }
+    }
+
+    /// The call of `write_call_xrec.rs` the statement runs as, if any.
+    fn write(&self) -> Option<&'a WriteCall> {
+        self.plain.map(|p| p.call()).or(self.call.map(|c| c.write.call()))
     }
 }
 
@@ -339,13 +437,24 @@ impl Session {
         // extensions, `Quiet_Flt_*` on one whose five extensions declare no trigger), and a procedure of the table called
         // on Rec there and the OnValidate of a Validate there get the copy at the call, as after a `Modify(true)`
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
-        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view, a
-        // procedure called on Rec there keeps main's answer, and the OnValidate's copy gets the caller's filters
-        // (`WriteCall::row_filters`; corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range`).
+        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and the
+        // copy gets the caller's filters (`CallScope::Row`; corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range`);
+        // on a Microsoft table only a row of `OWN_VALIDATE_CELLS` runs the call, for the Validate only.
+        let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
+        let row = delete_all.is_some();
+        let validate_cell = microsoft && self.own_validate_cell(table, kind, row, rec.borrow().temporary);
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            let row_filters = delete_all.map(|c| c.borrow().filters.clone());
-            let write = self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None, row_filters);
+            if microsoft && row && !validate_cell {
+                return (Err(ExtXrecMiss::NoExtensionTrigger), None);
+            }
+            let scope = delete_all.map_or(CallScope::Statement, |c| CallScope::Row(c.borrow().filters.clone()));
+            let own_trigger = if microsoft && row {
+                OwnTriggerXrec::ValidateOnly
+            } else {
+                OwnTriggerXrec::Every
+            };
+            let write = self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None, scope, own_trigger);
             return (Err(ExtXrecMiss::NoExtensionTrigger), Some(write));
         }
         let xrec_named = self.table_code_names_xrec(table);
@@ -372,15 +481,24 @@ impl Session {
             view: XrecView::of(&rec.borrow()),
             xview,
             xfilters,
-            own_table: !self.of_microsoft_app(self.engine.program.objects[table].app),
+            own_table: !microsoft,
             touched,
             changed: Cell::new(false),
             xrec_named,
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let row_filters = (!live.statement).then(|| live.xfilters.clone());
-        let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), row_filters);
+        let scope = if live.statement {
+            CallScope::Statement
+        } else {
+            CallScope::Row(live.xfilters.clone())
+        };
+        let own_trigger = match (microsoft, validate_cell) {
+            (false, _) => OwnTriggerXrec::Every,
+            (true, true) => OwnTriggerXrec::ValidateOnly,
+            (true, false) => OwnTriggerXrec::Kept,
+        };
+        let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
             live,
@@ -515,16 +633,16 @@ impl Session {
     /// (2) of the assumption, `at_call`, would answer. Else part (2) (`xrec_after_ext_before`) where it answers, else `main`
     /// (also on a Microsoft table, whose own trigger is not measured).
     ///
-    /// That xRec is handed out by the `plain` call (`ByStatement::plain`) and, on a Microsoft table, by a call still in its
-    /// measured shape, so the OnValidate of a Validate the trigger runs on Rec gets the copy of the call (corpus PR 1912
-    /// XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate inside these triggers sees the same outer xRec"): the
-    /// record at the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
-    /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR 2010 XRecOwnValidateTests.al, runner issue
-    /// 10402, under `xrec-copy-at-call`). On a Microsoft table and in a row of a `DeleteAll` of the `plain` call it is handed
-    /// out for that Validate only (`WriteCall::hand_out_for_validate`): the trigger's xRec keeps main's view, and a procedure
-    /// it calls on Rec and a `Modify` there keep main's answer, which the probe does not read. An xRec whose reads refuse
-    /// (`unpinned_buffer`: part (2) outside its measured shape) is not handed out on a Microsoft table, so that Validate keeps
-    /// main's answer, Rec just before the Validate.
+    /// That xRec is handed out by the `plain` call (`ByStatement::plain`) or by a call still in its measured shape, to the
+    /// readers the call chose at its start (`WriteCall::hand_out_own_trigger`), so the OnValidate of a Validate the trigger
+    /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
+    /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
+    /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR
+    /// 2010 XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`). On a Microsoft table it goes to that
+    /// Validate only, and only in an [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on
+    /// Rec and a `Modify` there keep main's answer, which the probe does not read; outside the cells, and where the xRec's
+    /// reads refuse (`unpinned_buffer`: part (2) outside its measured shape), that Validate keeps main's answer, Rec just
+    /// before the Validate.
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
@@ -546,18 +664,21 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        if let Some(x) = &x {
-            match by.plain {
-                Some(p) if by.statement => p.call().hand_out(x, rec),
-                Some(p) => p.call().hand_out_for_validate(x),
-                None => {
-                    if let Some(c) = measured.filter(|_| x.borrow().unpinned_buffer.is_none()) {
-                        c.write.call().hand_out_for_validate(x);
-                    }
-                }
-            }
+        let write = by.plain.map(|p| p.call()).or(measured.map(|c| c.write.call()));
+        if let (Some(x), Some(write)) = (&x, write) {
+            write.hand_out_own_trigger(x, rec);
         }
         x
+    }
+
+    /// Table object `table` is the table of an [`OwnValidateCell`] for statement `kind`, a row of a `DeleteAll` (`row`), on a
+    /// temporary record (`temporary`): Base Application's own table, by app id (recurring-findings item 25).
+    fn own_validate_cell(&self, table: usize, kind: CallKind, row: bool, temporary: bool) -> bool {
+        let o = &self.engine.program.objects[table];
+        self.of_microsoft_app(o.app)
+            && self.of_base_application(o.app)
+            && (OWN_VALIDATE_CELLS.iter())
+                .any(|c| o.id == Some(c.table) && c.kind == kind && c.row == row && c.temporary == temporary)
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -718,6 +839,7 @@ impl Session {
             return Ok(());
         };
         let x = self.insert_delete_table_xrec(&by, at_call, rec, main);
+        let write = by.write();
         let ByStatement { call, statement, .. } = by;
         let x = x.as_ref();
         let before = call
@@ -736,6 +858,9 @@ impl Session {
         }
         if let Some(c) = statement_call {
             c.watch_own_trigger(false);
+        }
+        if let Some(w) = write {
+            w.own_trigger_returned();
         }
         ran?;
         if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
