@@ -19,9 +19,10 @@
 //!   called on Rec there keeps main's answer: the probe does not read it there.
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
 //!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`); in a row of a `DeleteAll` on a normal record, in
-//!   the table's own trigger and, on a table outside Microsoft's apps, for a Validate standing in the trigger of an
-//!   extension in the table's own app ([`CopyPlace::TableAppExtTrigger`], XRecOwnValidateTests.al `ER_DeleteAll_Range`
-//!   :1065), the row as read with the caller's filters ([`CallScope::Row`]). In a Microsoft table's own trigger of such a
+//!   the table's own trigger, directly or in a procedure it calls (XRecOwnValidateTests.al `TP_DeleteAll_Range_Direct`
+//!   :1093, `TP_DeleteAll_Range_Proc` :1080), and, on a table outside Microsoft's apps with one or two extensions, all in
+//!   its app, in their triggers ([`CopyPlace::TableAppExtTrigger`]), the row as read with the caller's filters
+//!   ([`CallScope::Row`]). In a Microsoft table's own trigger of such a
 //!   cell, the record methods the cell lists that run on Rec before the Validate (`LockTable` and `FieldNo` by Microsoft's
 //!   code in `GLBudgetEntry_Insert` :358, `LockTable` in a subscriber of `OnInsertOnAfterUpdateDimSets` in
 //!   `GLBudgetEntry_Insert_SubscriberLocksRec` :913) do not end the measured shape for it ([`CellActs`]).
@@ -269,8 +270,11 @@ pub(crate) enum CopyPlace {
     /// A table extension's trigger of the call, or a procedure it called unqualified outside the chain of
     /// [`Self::ExtProcedure`].
     ExtTrigger,
-    /// For the OnValidate of a Validate: the body of a trigger of the call of a table extension in the table's own app
-    /// (XRecOwnValidateTests.al `ER_*` :995, :1018, :1043; the Validate stands in the trigger, no procedure between).
+    /// For the OnValidate of a Validate: a trigger of the call of a table extension, or a procedure it called unqualified, on
+    /// a table outside Microsoft's apps whose one or two extensions are all in its app (XRecOwnValidateTests.al
+    /// `ER_DeleteAll_Range` :1065, one extension; `ES_DeleteAll_Range_*`, two: the second's OnBeforeDelete :1145, the first's
+    /// through a procedure :1132, OnDelete :1106, OnAfterDelete :1119). Three or more extensions, or one of another app, are
+    /// not measured.
     TableAppExtTrigger,
     /// A procedure of a table extension that the extension's trigger of an insert or delete called unqualified: the chain
     /// main measured (corpus XRecInsDelObjects.al:103-110, 312-319, 371-378 `LocalXRec` / `Rec.ReadXRec()`; merged, not
@@ -340,9 +344,9 @@ impl WriteCall {
     }
 
     /// The call is the measured insert or delete on a table outside Microsoft's apps (`insert_delete_xrec.rs`
-    /// `LiveCall::own_table`).
+    /// `LiveCall::app_table`).
     fn on_app_table(&self) -> bool {
-        self.insert_delete.as_ref().is_some_and(|l| l.own_table())
+        self.insert_delete.as_ref().is_some_and(|l| l.app_table())
     }
 
     /// Gives `x`, the xRec of `reader` at `place` on `rec`, which holds the fields of the call, the view of the call and
@@ -350,14 +354,15 @@ impl WriteCall {
     /// on it reads the buffer too, `records.rs` `Session::record_op`); a test whose code never reads it passes as on main.
     /// It follows Rec's view, as on main (XRecOwnValidateTests.al `ER_Insert_SetRange` :1013, `ER_Delete_SetRange` :1038:
     /// `xf=Entry No.: 1`, Rec's filter), except in a row of a `DeleteAll` on a normal record, where it holds the caller's
-    /// filters in the table's own trigger, and in [`CopyPlace::TableAppExtTrigger`] on a table outside Microsoft's apps
-    /// (`ER_DeleteAll_Range` :1065 `xf=Entry No.: 1..2`; a procedure there keeps main's view, its fields pinned only:
-    /// `P.D x=ROW1/2` :1064); on a temporary record a row's copy keeps its own view, without filters
-    /// (`T0_DeleteAll_Range_Temporary` :958, `T1D_DeleteAll_Range_Temporary` :987: `xf=`). Once the caller set filters, a
-    /// read of the copy's view marks:
+    /// filters in the table's own trigger (`TP_DeleteAll_Range_Direct` :1093, `TP_DeleteAll_Range_Proc` :1080) and in
+    /// [`CopyPlace::TableAppExtTrigger`] (`ER_DeleteAll_Range` :1065, `ES_DeleteAll_Range_*` :1106-:1145 `xf=Entry No.:
+    /// 1..2`; a procedure called on Rec there keeps main's view, its fields pinned only: `P.D x=ROW1/2` :1064); on a
+    /// temporary record a row's copy keeps its own view, without filters (`T0_DeleteAll_Range_Temporary` :958,
+    /// `T1D_DeleteAll_Range_Temporary` :987: `xf=`). Once the caller set filters, a read of the copy's view marks:
     /// - for the OnValidate, `xrec-copy-at-call`: corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range` :729,
     ///   `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`, `T1_DeleteAll_NoFilter`,
-    ///   `SalesHeader_DeleteAll`, `PurchaseHeader_DeleteAll`, `ER_DeleteAll_Range`, `xf=` the caller's filters;
+    ///   `SalesHeader_DeleteAll`, `PurchaseHeader_DeleteAll`, `ER_DeleteAll_Range`, `TP_*`, `ES_*`, `xf=` the caller's
+    ///   filters;
     /// - for a procedure called on Rec, `xrec-insert-delete-call`: no cell reads its view there (`T0_DeleteAll_Range` :728
     ///   `P.D x=ROW1/2` pins its fields), so it is a chain, whose two steps' ids its reads carry: the trigger's xRec in a
     ///   row holds the caller's filters (XRecPartialDepTests.al:280 `DepBI_DeleteAll_True`, on the corpus master, not in
@@ -366,8 +371,7 @@ impl WriteCall {
     fn give_copy(&self, x: &Rec, rec: &Rec, place: CopyPlace, reader: Reader) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
         let caller_filters = match (&self.scope, place) {
-            (CallScope::Row(f), CopyPlace::OwnTrigger) => Some(f),
-            (CallScope::Row(f), CopyPlace::TableAppExtTrigger) if self.on_app_table() => Some(f),
+            (CallScope::Row(f), CopyPlace::OwnTrigger | CopyPlace::TableAppExtTrigger) => Some(f),
             _ => None,
         };
         let Some(filters) = caller_filters.filter(|_| !rec.borrow().temporary) else {
@@ -711,18 +715,23 @@ impl Session {
 
     /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]), for
     /// `reader`: the table's own trigger, or a table extension's trigger; there, for a procedure of an insert or delete
-    /// called from it, [`CopyPlace::ExtProcedure`], and for a Validate standing in the trigger of an extension in the
-    /// table's own app, [`CopyPlace::TableAppExtTrigger`].
+    /// called from it, [`CopyPlace::ExtProcedure`], and for a Validate on a table outside Microsoft's apps whose one or two
+    /// extensions are all in its app, [`CopyPlace::TableAppExtTrigger`].
     fn copy_place(&self, call: &WriteCall, rc: &Rec, t: usize, d: usize, reader: Reader) -> CopyPlace {
         let objects = &self.engine.program.objects;
         let table = rc.borrow().table as usize;
-        let ext = self.frames[t];
-        if !(objects[table].table.as_ref()).is_some_and(|s| s.extensions.contains(&ext)) {
+        let Some(extensions) = (objects[table].table.as_ref())
+            .map(|s| &s.extensions)
+            .filter(|e| e.contains(&self.frames[t]))
+        else {
             return CopyPlace::OwnTrigger;
-        }
+        };
+        let in_table_app = |e: &usize| objects[*e].app == objects[table].app;
         match reader {
             Reader::ProcedureOrModify if call.insert_delete.is_some() && d > t => CopyPlace::ExtProcedure,
-            Reader::Validate if d == t && objects[ext].app == objects[table].app => CopyPlace::TableAppExtTrigger,
+            Reader::Validate if call.on_app_table() && extensions.len() <= 2 && extensions.iter().all(in_table_app) => {
+                CopyPlace::TableAppExtTrigger
+            }
             _ => CopyPlace::ExtTrigger,
         }
     }

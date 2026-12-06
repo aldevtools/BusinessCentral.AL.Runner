@@ -224,7 +224,7 @@ pub(crate) struct LiveCall {
     xfilters: Vec<FieldFilter>,
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
-    own_table: bool,
+    app_table: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
@@ -237,9 +237,9 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
-    /// The table is not Microsoft's (the field `own_table`).
-    pub(super) fn own_table(&self) -> bool {
-        self.own_table
+    /// The table is not Microsoft's (the field `app_table`).
+    pub(super) fn app_table(&self) -> bool {
+        self.app_table
     }
 
     /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
@@ -520,7 +520,7 @@ impl Session {
             view: XrecView::of(&rec.borrow()),
             xview,
             xfilters,
-            own_table: !microsoft,
+            app_table: !microsoft,
             touched,
             changed: Cell::new(false),
             xrec_named,
@@ -682,12 +682,13 @@ impl Session {
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
+        write: Option<&WriteCall>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
     ) -> Option<Rec> {
         let measured = by.call.filter(|c| Self::call_measured_now(&c.live, rec));
-        if let Some(c) = measured.filter(|c| c.live.own_table) {
+        if let Some(c) = measured.filter(|c| c.live.app_table) {
             let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
@@ -700,8 +701,7 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        let write = by.write().filter(|_| by.plain.is_some() || measured.is_some());
-        if let (Some(x), Some(write)) = (&x, write) {
+        if let (Some(x), Some(write)) = (&x, write.filter(|_| by.plain.is_some() || measured.is_some())) {
             write.hand_out_own_trigger(x, rec);
         }
         x
@@ -836,7 +836,7 @@ impl Session {
     /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
     /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
     pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.own_table && Self::call_measured_now(live, rc) && (!direct || self.user_fields_as_at_call(live, rc))
+        live.app_table && Self::call_measured_now(live, rc) && (!direct || self.user_fields_as_at_call(live, rc))
     }
 
     /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
@@ -891,8 +891,8 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let x = self.insert_delete_table_xrec(&by, at_call, rec, main);
         let write = by.write();
+        let x = self.insert_delete_table_xrec(&by, write, at_call, rec, main);
         let ByStatement { call, statement, .. } = by;
         let x = x.as_ref();
         let before = call
