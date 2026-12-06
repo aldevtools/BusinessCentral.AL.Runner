@@ -357,20 +357,24 @@ fn an_unmeasured_late_property_leaves_the_object_unchecked() {
 }
 
 // Cases 4423, 4434, 4378, 4377 and 4499: a late property in a nested body after a member a case puts before it
-// there is the pair. No case puts a part before a late property in a group, or a modify in a page extension's layout,
-// so a late property after one, or after a measured member that follows one, is not judged, and nothing more in the
-// object.
+// there is the pair.
 #[test]
-fn a_late_property_after_an_unmeasured_member_is_not_judged() {
-    for measured in [
+fn a_late_property_after_a_measured_member_is_the_pair() {
+    for src in [
         "page 50000 P { layout { area(Content) { group(G) { field(A; B) { } Caption = 'A'; } } } }",
         "page 50000 P { actions { area(Promoted) { actionref(A; B) { } Caption = 'A'; } } }",
         "query 50000 Q { elements { dataitem(D; T) { column(A; B) { } Caption = 'A'; } } }",
         "xmlport 50000 X { schema { textelement(R) { tableelement(T; T) { fieldelement(A; T.A) { } Caption = 'A'; } } } }",
         "tableextension 50000 E extends T { fieldgroups { addlast(DropDown; A) { } Caption = 'A'; } }",
     ] {
-        assert_eq!(order(measured), pair(at(measured, "Caption", 0)), "{measured}");
+        assert_eq!(order(src), pair(at(src, "Caption", 0)), "{src}");
     }
+}
+
+// No case puts a part before a late property in a group, or a modify in a page extension's layout, so a late property
+// after one, or after a measured member that follows one, is not judged, and nothing more in the object.
+#[test]
+fn a_late_property_after_an_unmeasured_member_is_not_judged() {
     for src in [
         "page 50000 P { layout { area(Content) { group(G) { part(A; B) { } Caption = 'A'; } } } Caption = 'B'; }",
         "page 50000 P { layout { area(Content) { group(G) { part(A; B) { } field(C; D) { } Caption = 'A'; } } } Caption = 'B'; }",
@@ -460,6 +464,52 @@ fn property_after_var_of_an_unmeasured_value() {
     for value in ["SourceTableView = sorting(Id)", "Caption = -1.5"] {
         let src = format!("page 50000 P {{ var X: Boolean; {value}; procedure A() begin end; Editable = false; }}");
         assert_eq!(order(&src), vec![], "{src}");
+    }
+}
+
+// Cases 4624-4631: a literal, a name and a text with a Comment after the var section give in the codeunit, table,
+// report, query, table extension, page extension, report extension and xmlport (with its schema first) what they give
+// in a page.
+#[test]
+fn property_after_var_in_every_measured_kind() {
+    for head in [
+        "codeunit 50000 C {",
+        "table 50000 T { fields { field(1; Id; Integer) { } }",
+        "report 50000 R {",
+        "query 50000 Q { elements { dataitem(D; T) { } }",
+        "tableextension 50000 E extends T {",
+        "pageextension 50000 E extends P {",
+        "reportextension 50000 E extends R {",
+        "xmlport 50000 X { schema { textelement(R) { } }",
+    ] {
+        let src = format!(
+            "{head} var X: Integer; Editable = false; LookupPageId = ReadOnlyMode; AdditionalSearchTerms = 'A', Comment = 'B'; }}"
+        );
+        let name_end = at(&src, "ReadOnlyMode;", 0) + "ReadOnlyMode".len();
+        let tail = vec![("AL0104".to_string(), name_end), ("AL0107".to_string(), name_end)];
+        let expected = [0, 1, 2, 3].map(|n| trio(at(&src, "=", n)));
+        let [literal, name, text, comment] = expected;
+        assert_eq!(order(&src), [literal, name, tail, text, comment].concat(), "{src}");
+    }
+}
+
+// No case measures a var section in a page customization, an enum, an enum extension, an interface or a control
+// add-in: the walk gives nothing for a property after one.
+#[test]
+fn property_after_var_in_an_unmeasured_kind_is_not_judged() {
+    for head in [
+        "pagecustomization 50000 C customizes P {",
+        "enum 50000 E {",
+        "enumextension 50000 E extends F {",
+        "interface I {",
+        "controladdin A {",
+    ] {
+        let src = format!("{head} var X: Integer; Caption = 'A'; procedure A(); Editable = false; }}");
+        let given: Vec<_> = order(&src)
+            .into_iter()
+            .filter(|(_, offset)| *offset > at(&src, "Caption", 0))
+            .collect();
+        assert_eq!(given, vec![], "{src}");
     }
 }
 

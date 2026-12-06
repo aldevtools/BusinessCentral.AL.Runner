@@ -44,7 +44,7 @@
 //!   a literal gives AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=` (4396-4401); names give the
 //!   same three, then AL0104 `':' expected` and AL0107 at its `;` (4514-4517, 4520-4523, 4526, 4596-4603); a text
 //!   with a `Comment` or `Locked` (true or false) gives the three at each `=` (4518, 4519, 4524, 4525, 4604, 4605).
-//!   Every one of these values gives the same in the other kinds (4624-4631, all 13 values in each kind).
+//!   Every one of these values gives the same in the other kinds of [`VAR_KINDS`] (4624-4631, all 13 values in each).
 //!   A name is any identifier but [`PARAM_NAME_KEYWORDS`], the access modifiers ([`MODIFIERS`]) and the object keywords
 //!   ([`OBJECT_KEYWORDS`]). Every other keyword of the compiler's table reads as a name alone, first, in the middle and
 //!   last in a list: 4620 holds each of those 110 words alone, 4621 first, 4622 in the middle and 4623 last, every
@@ -57,8 +57,9 @@
 //! this check: a property after a member in a body its context does not list (a key, a part, a column, an enum
 //! value's body, a rendering's layout, a modify in a view's layout, a page customization view's layout, ...), a
 //! late property in a nested body after a member its entry does not list (a part in a group, a modify in a page
-//! extension's layout, ...), a property after a var section in a nested body, and any other value after the var section (a word alc reads
-//! otherwise, a text with both a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...).
+//! extension's layout, ...), a property after a var section in a nested body or in a kind outside [`VAR_KINDS`] (an
+//! enum, an interface, ...), and any other value after the var section (a word alc reads otherwise, a text with both
+//! a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...).
 //! Sections a list does not name are left alone, and so are object kinds without a list or a measured property rule
 //! (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text,
 //! which is off after a report's dataset column (al-runner issue 8083).
@@ -88,6 +89,19 @@ const TABLE: &[&str] = &["fields", "keys", "fieldgroups"];
 const REQUEST_PAGE: &[&str] = &["layout", "actions"];
 /// The object kinds without a section list whose property order the probes measured (4361-4368, 4412).
 const OTHER_KINDS: &[&str] = &["codeunit", "enum", "enumextension", "interface", "controladdin"];
+/// The object kinds whose property right after the var section the probes measured (4396-4411 a page, 4412-4419 and
+/// 4624-4631 the others). After a var section in any other kind the walk gives nothing.
+const VAR_KINDS: &[&str] = &[
+    "page",
+    "codeunit",
+    "table",
+    "report",
+    "query",
+    "tableextension",
+    "pageextension",
+    "reportextension",
+    "xmlport",
+];
 
 /// The part of an object a nested body lies in. A request page and a view each hold their own grammar: their
 /// `layout` is another one than the object's.
@@ -377,9 +391,9 @@ const MODIFIERS: &[&str] = &["internal", "local", "protected"];
 /// names the members a case puts before a late property there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Grammar {
-    /// The object body: properties before the other members, any member before a late property, and a property right
-    /// after the var section read as a variable declaration.
-    Object,
+    /// The object body: properties before the other members, any member before a late property, and, in the kinds of
+    /// [`VAR_KINDS`] (`reads_var`), a property right after the var section read as a variable declaration.
+    Object { reads_var: bool },
     /// No property at all.
     NoProperties(&'static [&'static str]),
     /// Properties before the other members: the `properties_first` keywords.
@@ -392,7 +406,7 @@ impl Grammar {
     /// Whether a case puts member `keyword` before a late property in a body of this grammar.
     fn measured_after(self, keyword: &str) -> bool {
         match self {
-            Grammar::Object => true,
+            Grammar::Object { reads_var } => reads_var || keyword != "var",
             Grammar::NoProperties(after) | Grammar::PropertiesFirst(after) => after.contains(&keyword),
             Grammar::Unmeasured => false,
         }
@@ -494,18 +508,16 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         return;
     };
     let file = ws.objects[oi].file;
-    let walk = Walk {
-        ws,
-        file,
-        added: ws.synthetic(file),
-    };
+    let walk = Walk { ws, file };
     if kind == "table" {
         walk.missing_fields(&body, out);
     }
     let top = Body {
         keyword: &kind,
         list,
-        grammar: Grammar::Object,
+        grammar: Grammar::Object {
+            reads_var: VAR_KINDS.contains(&kind.as_str()),
+        },
         context: Context {
             kind: &kind,
             part: Part::Object,
@@ -518,9 +530,6 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
 struct Walk<'a> {
     ws: &'a Workspace,
     file: usize,
-    /// The text the workspace spliced into the file: the routines of expression properties and report columns, which
-    /// the compilers never see (a report column's follows the column, 4375).
-    added: &'a [(usize, usize)],
 }
 
 impl Walk<'_> {
@@ -540,18 +549,19 @@ impl Walk<'_> {
             match member.kind() {
                 SyntaxKind::Property => match (state, body.grammar) {
                     (State::Misplaced, _)
-                    | (State::Properties, Grammar::Object | Grammar::PropertiesFirst(_) | Grammar::Unmeasured) => {}
+                    | (State::Properties, Grammar::Object { .. } | Grammar::PropertiesFirst(_) | Grammar::Unmeasured) =>
+                        {}
                     (State::AfterUnmeasured, _) => return ControlFlow::Break(()),
                     (_, Grammar::NoProperties(_)) | (State::AfterMember, _) => {
                         self.ends_object(&member, out);
                         return ControlFlow::Break(());
                     }
-                    (State::AfterVar, Grammar::Object) => self.read_as_variable(&member, out)?,
+                    (State::AfterVar, Grammar::Object { .. }) => self.read_as_variable(&member, out)?,
                     _ => return ControlFlow::Break(()),
                 },
                 _ if is_code_member(&member) => {
-                    let at: usize = member.text_range().start().into();
-                    if self.added.iter().any(|&(start, end)| start <= at && at < end) {
+                    // The routine the workspace spliced in after a report column is no member of the author's (4375).
+                    if self.ws.is_synthetic_at(self.file, member.text_range().start().into()) {
                         continue;
                     }
                     last = Some(body.list.len());
