@@ -19,10 +19,12 @@
 //!   called on Rec there keeps main's answer: the probe does not read it there.
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
 //!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`); in a row of a `DeleteAll` on a normal record, in
-//!   the table's own trigger and in a table extension's trigger of a table outside Microsoft's apps, the row as read with
-//!   the caller's filters ([`CallScope::Row`]). In a Microsoft table's own trigger of such a cell, the record methods the
-//!   cell lists that run on Rec before the Validate (`LockTable` and `FieldNo` in `GLBudgetEntry_Insert`, `LockTable` from
-//!   a subscriber in `GLBudgetEntry_Insert_SubscriberLocksRec`) do not end the measured shape for it ([`CellActs`]).
+//!   the table's own trigger and, on a table outside Microsoft's apps, for a Validate standing in the trigger of an
+//!   extension in the table's own app ([`CopyPlace::TableAppExtTrigger`], XRecOwnValidateTests.al `ER_DeleteAll_Range`
+//!   :1065), the row as read with the caller's filters ([`CallScope::Row`]). In a Microsoft table's own trigger of such a
+//!   cell, the record methods the cell lists that run on Rec before the Validate (`LockTable` and `FieldNo` by Microsoft's
+//!   code in `GLBudgetEntry_Insert` :358, `LockTable` in a subscriber of `OnInsertOnAfterUpdateDimSets` in
+//!   `GLBudgetEntry_Insert_SubscriberLocksRec` :913) do not end the measured shape for it ([`CellActs`]).
 //! - On a normal record xRec's view (its filters and current filter group) is Rec's at the moment of the read: after
 //!   `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later ones (act `SetRange`), and so after
 //!   every write of Rec's filters (`SetFilter`, `Reset`, `CopyFilters` into Rec), also after an act outside [`MEASURED_ACTS`]
@@ -174,15 +176,17 @@ pub(crate) struct CellActs {
     /// Run by Microsoft's code only (every frame from the call up runs an object of a Microsoft app): then the code that
     /// runs is the body the cell ran.
     pub(crate) microsoft: &'static [RecordOp],
-    /// Run by any code in that trigger, a subscriber of another app included.
-    pub(crate) any: &'static [RecordOp],
+    /// Run in the body of a subscriber outside Microsoft's apps of the table's event of this name (lower case), which
+    /// Microsoft's code raised in the trigger (every frame from the call up to the subscriber runs an object of a Microsoft
+    /// app), as the cell ran it.
+    pub(crate) subscriber: Option<(&'static str, &'static [RecordOp])>,
 }
 
 impl CellActs {
     /// A cell whose trigger runs no record method outside [`MEASURED_ACTS`] on Rec before its Validate.
     pub(crate) const NONE: CellActs = CellActs {
         microsoft: &[],
-        any: &[],
+        subscriber: None,
     };
 }
 
@@ -265,6 +269,9 @@ pub(crate) enum CopyPlace {
     /// A table extension's trigger of the call, or a procedure it called unqualified outside the chain of
     /// [`Self::ExtProcedure`].
     ExtTrigger,
+    /// For the OnValidate of a Validate: the body of a trigger of the call of a table extension in the table's own app
+    /// (XRecOwnValidateTests.al `ER_*` :995, :1018, :1043; the Validate stands in the trigger, no procedure between).
+    TableAppExtTrigger,
     /// A procedure of a table extension that the extension's trigger of an insert or delete called unqualified: the chain
     /// main measured (corpus XRecInsDelObjects.al:103-110, 312-319, 371-378 `LocalXRec` / `Rec.ReadXRec()`; merged, not
     /// pinned), the same copy as from the trigger, read under `xrec-insert-delete-call`.
@@ -341,12 +348,13 @@ impl WriteCall {
     /// Gives `x`, the xRec of `reader` at `place` on `rec`, which holds the fields of the call, the view of the call and
     /// registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`; every record method
     /// on it reads the buffer too, `records.rs` `Session::record_op`); a test whose code never reads it passes as on main.
-    /// It follows Rec's view, as on main, except in a row of a `DeleteAll` on a normal record, where it holds the caller's
-    /// filters in the table's own trigger, and for the OnValidate in a table extension's trigger of a table outside
-    /// Microsoft's apps (XRecOwnValidateTests.al `ER_DeleteAll_Range` :1065 `xf=Entry No.: 1..2`; a procedure there keeps
-    /// main's view, its fields pinned only: `P.D x=ROW1/2`); on a temporary record a row's copy keeps its own view, without
-    /// filters (`T0_DeleteAll_Range_Temporary` :958, `T1D_DeleteAll_Range_Temporary` :987: `xf=`). Once the caller set
-    /// filters, a read of the copy's view marks:
+    /// It follows Rec's view, as on main (XRecOwnValidateTests.al `ER_Insert_SetRange` :1013, `ER_Delete_SetRange` :1038:
+    /// `xf=Entry No.: 1`, Rec's filter), except in a row of a `DeleteAll` on a normal record, where it holds the caller's
+    /// filters in the table's own trigger, and in [`CopyPlace::TableAppExtTrigger`] on a table outside Microsoft's apps
+    /// (`ER_DeleteAll_Range` :1065 `xf=Entry No.: 1..2`; a procedure there keeps main's view, its fields pinned only:
+    /// `P.D x=ROW1/2` :1064); on a temporary record a row's copy keeps its own view, without filters
+    /// (`T0_DeleteAll_Range_Temporary` :958, `T1D_DeleteAll_Range_Temporary` :987: `xf=`). Once the caller set filters, a
+    /// read of the copy's view marks:
     /// - for the OnValidate, `xrec-copy-at-call`: corpus PR 2010 XRecOwnValidateTests.al `T0_DeleteAll_Range` :729,
     ///   `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`, `T1_DeleteAll_NoFilter`,
     ///   `SalesHeader_DeleteAll`, `PurchaseHeader_DeleteAll`, `ER_DeleteAll_Range`, `xf=` the caller's filters;
@@ -359,7 +367,7 @@ impl WriteCall {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
         let caller_filters = match (&self.scope, place) {
             (CallScope::Row(f), CopyPlace::OwnTrigger) => Some(f),
-            (CallScope::Row(f), CopyPlace::ExtTrigger) if reader == Reader::Validate && self.on_app_table() => Some(f),
+            (CallScope::Row(f), CopyPlace::TableAppExtTrigger) if self.on_app_table() => Some(f),
             _ => None,
         };
         let Some(filters) = caller_filters.filter(|_| !rec.borrow().temporary) else {
@@ -694,23 +702,29 @@ impl Session {
         let call = self.live_write_call(rc)?;
         let d = self.frames.len().checked_sub(1)?;
         if let Some(t) = self.trigger_of_call_at(&call, rc, d, Reader::ProcedureOrModify) {
-            let place = if !self.extension_trigger_at(rc, t) {
-                CopyPlace::OwnTrigger
-            } else if call.insert_delete.is_some() && d > t {
-                CopyPlace::ExtProcedure
-            } else {
-                CopyPlace::ExtTrigger
-            };
+            let place = self.copy_place(&call, rc, t, d, Reader::ProcedureOrModify);
             return Some((call, place));
         }
         self.subscriber_of_call_at(&call, object, rc, f)
             .then_some((call, CopyPlace::Subscriber))
     }
 
-    /// Whether frame `t`, a trigger of a call on `rc`, runs a table extension of `rc`'s table.
-    fn extension_trigger_at(&self, rc: &Rec, t: usize) -> bool {
+    /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]), for
+    /// `reader`: the table's own trigger, or a table extension's trigger; there, for a procedure of an insert or delete
+    /// called from it, [`CopyPlace::ExtProcedure`], and for a Validate standing in the trigger of an extension in the
+    /// table's own app, [`CopyPlace::TableAppExtTrigger`].
+    fn copy_place(&self, call: &WriteCall, rc: &Rec, t: usize, d: usize, reader: Reader) -> CopyPlace {
+        let objects = &self.engine.program.objects;
         let table = rc.borrow().table as usize;
-        (self.engine.program.objects[table].table.as_ref()).is_some_and(|s| s.extensions.contains(&self.frames[t]))
+        let ext = self.frames[t];
+        if !(objects[table].table.as_ref()).is_some_and(|s| s.extensions.contains(&ext)) {
+            return CopyPlace::OwnTrigger;
+        }
+        match reader {
+            Reader::ProcedureOrModify if call.insert_delete.is_some() && d > t => CopyPlace::ExtProcedure,
+            Reader::Validate if d == t && objects[ext].app == objects[table].app => CopyPlace::TableAppExtTrigger,
+            _ => CopyPlace::ExtTrigger,
+        }
     }
 
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
@@ -723,11 +737,8 @@ impl Session {
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
             return None;
         }
-        let place = if self.extension_trigger_at(rec, t) {
-            CopyPlace::ExtTrigger
-        } else {
-            CopyPlace::OwnTrigger
-        };
+        let d = self.frames.len().checked_sub(1)?;
+        let place = self.copy_place(&call, rec, t, d, Reader::Validate);
         Some(call.xrec(rec, place))
     }
 
@@ -756,8 +767,8 @@ impl Session {
     /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
     /// running on it: one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]); their xRecs' view
     /// keeps following Rec. In the table's own trigger of a call that handed its xRec out to the Validate only, one of the
-    /// cell's record methods ([`CellActs`]: by any code, or by Microsoft's code only, every frame from the call up running
-    /// an object of a Microsoft app) waits for the trigger's return ([`WriteCall::cell_touched`]).
+    /// cell's record methods ([`CellActs`]: by Microsoft's code, or by the cell's subscriber) waits for the trigger's
+    /// return ([`WriteCall::cell_touched`]).
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
         if self.write_calls.borrow().is_empty() || measured_act(method) {
             return;
@@ -766,7 +777,7 @@ impl Session {
         for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
             let cell_act = match (call.own_trigger, method) {
                 (XrecReaders::ValidateOnly(acts), Some(m)) if call.own_trigger_running.get() => {
-                    acts.any.contains(&m) || (acts.microsoft.contains(&m) && self.microsoft_frames_from(call.depth))
+                    self.cell_act(call.depth, acts, m, rec)
                 }
                 _ => false,
             };
@@ -778,10 +789,36 @@ impl Session {
         }
     }
 
-    /// Whether frames from `depth` up exist and each runs an object of a Microsoft app.
-    fn microsoft_frames_from(&self, depth: usize) -> bool {
+    /// Whether `m` on `rec` runs as the cell ran it ([`CellActs`]), in a call at `depth`: by Microsoft's code, every frame
+    /// from the call up running an object of a Microsoft app; or in the newest frame, the body of a subscriber outside
+    /// Microsoft's apps of the cell's event of `rec`'s table, every frame between the call and it Microsoft's
+    /// (XRecOwnValidateObjects.al:611-621 codeunit 88821 "LT XOV Lock Subs", `OnInsertOnAfterUpdateDimSets`).
+    fn cell_act(&self, depth: usize, acts: CellActs, m: RecordOp, rec: &Rec) -> bool {
         let objects = &self.engine.program.objects;
-        depth < self.frames.len() && (self.frames[depth..].iter()).all(|&o| self.of_microsoft_app(objects[o].app))
+        let microsoft = |range: std::ops::Range<usize>| {
+            !range.is_empty() && (self.frames[range].iter()).all(|&o| self.of_microsoft_app(objects[o].app))
+        };
+        let top = self.frames.len();
+        if acts.microsoft.contains(&m) && microsoft(depth..top) {
+            return true;
+        }
+        let Some((event, methods)) = acts.subscriber else {
+            return false;
+        };
+        // The publisher's event frame stands right below its subscriber's (dispatch.rs `publish`).
+        let Some(d) = top.checked_sub(1).filter(|&d| d > depth + 1) else {
+            return false;
+        };
+        let table = rec.borrow().table as usize;
+        let subscribes = (self.engine.events)
+            .subscriptions_of(self.frames[d], self.call_stack[d].routine)
+            .iter()
+            .any(|&(p, e)| p == table && e == event);
+        methods.contains(&m)
+            && microsoft(depth..d)
+            && !self.of_microsoft_app(objects[self.frames[d]].app)
+            && self.call_stack[d - 1].event
+            && subscribes
     }
 
     /// A `Modify` of `rec` (table `t`) in a trigger of a running `Insert` of it that runs before the insert's write, on a

@@ -171,16 +171,16 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
         acts: CellActs::NONE,
     },
     // G/L Budget Entry: GLBudgetEntry_Insert :358, its OnInsert runs LockTable and FieldNo on Rec before the Validate
-    // (`x=Yes|CALLER|Yes|Yes|`); GLBudgetEntry_Insert_SubscriberLocksRec :913, a subscriber of another app runs LockTable
-    // on Rec from the OnInsertOnAfterUpdateDimSets it raises there (`x=Yes|LOCKER|Yes|Yes|` :932).
+    // (`x=Yes|CALLER|Yes|Yes|` :377); GLBudgetEntry_Insert_SubscriberLocksRec :913, a subscriber of another app of the
+    // OnInsertOnAfterUpdateDimSets the OnInsert raises runs LockTable on Rec (`x=Yes|LOCKER|Yes|Yes|` :932).
     OwnValidateCell {
         table: 96,
         kind: CallKind::Insert,
         row: false,
         temporary: false,
         acts: CellActs {
-            microsoft: &[RecordOp::FieldNo],
-            any: &[RecordOp::LockTable],
+            microsoft: &[RecordOp::FieldNo, RecordOp::LockTable],
+            subscriber: Some(("oninsertonafterupdatedimsets", &[RecordOp::LockTable])),
         },
     },
 ];
@@ -197,6 +197,16 @@ pub(crate) enum CallKind {
     /// `Modify(true)` and `Rename` (`write_call_xrec.rs`): only the copy at the call, none of this module's trigger arms.
     Modify,
     Rename,
+}
+
+/// The path an insert or delete takes in `Session::insert_delete_call`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CallPath {
+    /// The extensions declare no insert or delete trigger, outside the placements main measured: only the call of
+    /// `write_call_xrec.rs` runs (`ByStatement::plain`).
+    Plain,
+    /// The measured call of this module ([`LiveCall`]).
+    Measured,
 }
 
 /// One measured call: Rec at the call, and what may end the measured shape.
@@ -478,7 +488,7 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
-            let own_trigger = self.own_trigger_readers(table, kind, row, temporary, true);
+            let own_trigger = self.own_trigger_readers(table, kind, row, temporary, CallPath::Plain);
             if own_trigger == XrecReaders::Kept {
                 return (Err(ExtXrecMiss::NoExtensionTrigger), None);
             }
@@ -522,7 +532,7 @@ impl Session {
         } else {
             CallScope::Row(live.xfilters.clone())
         };
-        let own_trigger = self.own_trigger_readers(table, kind, row, temporary, false);
+        let own_trigger = self.own_trigger_readers(table, kind, row, temporary, CallPath::Measured);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
@@ -698,26 +708,24 @@ impl Session {
     }
 
     /// Which readers the xRec of the own `OnInsert` or `OnDelete` of table object `table` serves in a call of `kind`, a row of
-    /// a `DeleteAll` (`row`), on a temporary record (`temporary`), on the path of a call whose extensions declare no insert
-    /// or delete trigger outside the placements main measured (`plain`, `Self::insert_delete_call`), the one place that
-    /// decides it:
-    /// - every reader in a single statement of the `plain` call, on every table, as on main;
+    /// a `DeleteAll` (`row`), on a temporary record (`temporary`), on `path`, the one place that decides it:
+    /// - every reader in a single statement of a [`CallPath::Plain`] call, on every table, as on main;
     /// - every reader on a table outside Microsoft's apps, in a single statement and in a row of a `DeleteAll`, on a normal
     ///   and a temporary record (XRecOwnValidateTests.al `T0_DeleteAll_Range` :708, `T0_DeleteAll_Range_Temporary` :937,
     ///   `T1D_DeleteAll_Range_Temporary` :965);
     /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
-    ///   `DeleteAll` of the `plain` call runs no call.
+    ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call.
     fn own_trigger_readers(
         &self,
         table: usize,
         kind: CallKind,
         row: bool,
         temporary: bool,
-        plain: bool,
+        path: CallPath,
     ) -> XrecReaders {
-        if (plain && !row) || !self.of_microsoft_app(self.engine.program.objects[table].app) {
+        if (path == CallPath::Plain && !row) || !self.of_microsoft_app(self.engine.program.objects[table].app) {
             return XrecReaders::Every;
         }
         let id = self.base_application_table_id(table);
