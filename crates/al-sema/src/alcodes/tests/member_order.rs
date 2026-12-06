@@ -1,7 +1,8 @@
 //! al-runner issue 10375: a metadata section out of its object kind's order is AL0926 at its keyword, and a table body
 //! that does not start with `fields` gives three AL0104 (alcodes/member_order.rs, assumption `section-order`); a
-//! property after a member that is not a property is AL0104 and AL0198 at its name, or, right after a var section,
-//! AL0104, AL0107 and AL0104 at its `=` (assumption `property-after-section`). The shapes are cut from must-not-compile
+//! property in a body that takes no property, or after a member that is not a property, is AL0104 and AL0198 at its
+//! name, or, right after a var section, AL0104, AL0107 and AL0104 at its `=`, and for names also AL0104 and AL0107 at
+//! its `;` (assumption `property-after-section`). The shapes are cut from must-not-compile
 //! cases 4200-4310 of corpus pull request 1982 and 4330-4619 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.

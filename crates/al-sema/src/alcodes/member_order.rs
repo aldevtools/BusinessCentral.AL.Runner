@@ -1,6 +1,7 @@
 //! The order of the members of an object body (al-runner issue 10375): AL0926 for a metadata section out of its place,
-//! the three AL0104 of a table whose body does not start with `fields`, and the diagnostics of a property after a
-//! member that is not a property. The AL compiler 30.0 gives the same on every supported major.
+//! the three AL0104 of a table whose body does not start with `fields`, and the diagnostics of a property in a body
+//! that takes no property or after a member that is not a property. The AL compiler 30.0 gives the same on every
+//! supported major.
 //!
 //! Sections (pinned must-not-compile 1376, and 1500, whose `@expect` stops before the message's last sentence; corpus PR
 //! 1982 cases 4200-4320, every pair of a kind's list in the wrong order and every section twice in 4257-4305):
@@ -115,8 +116,10 @@ struct Bodies {
 }
 
 /// Every measured context. Each keyword cites its cases: the property late, and for `no_properties` also first, in a
-/// body of that keyword at any depth of the context. The parent is not part of the context: each keyword measured under a
-/// second parent gives the same there (4512, 4513, 4606-4616). A keyword a context does not list is not measured there.
+/// body of that keyword at any depth of the context. The parent is not part of the context: a body under a parent is a
+/// chain of two measured steps, the parent's body and its own, which rule 3 of CLAUDE.md counts as measured; each keyword
+/// measured under a second parent gives the same there (4512, 4513, 4606-4616). A keyword a context does not list is not
+/// measured there.
 const BODIES: &[Bodies] = &[
     Bodies {
         context: Context {
