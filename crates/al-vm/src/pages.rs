@@ -293,6 +293,7 @@ mod empty_after_action;
 mod empty_view_update;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
+mod ext_validate_part_reads;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
