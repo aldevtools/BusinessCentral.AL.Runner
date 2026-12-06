@@ -15,8 +15,8 @@
 //! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
-//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a single statement
-//! still in its measured shape the call hands it out, so a Validate the trigger runs on Rec gets the copy at the call
+//! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call still in
+//! its measured shape the call hands it out, so a Validate the trigger runs on Rec gets the copy of the call
 //! (`Session::run_insert_delete_table_trigger`, runner issue 10402).
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
@@ -178,12 +178,18 @@ impl CallXRec {
     /// statement it follows Rec's filters, for a row of a `DeleteAll` it keeps the caller's.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
-        if self.live.statement {
-            self.write.call().hand_out(&x, rec);
-        } else {
-            self.write.call().hand_out_keeping_filters(&x);
-        }
+        self.hand_out(&x, rec);
         x
+    }
+
+    /// Hands `x`, an xRec of the call for `rec`, out by the call of `write_call_xrec.rs`: for a single statement it follows
+    /// Rec's filters, for a row of a `DeleteAll` it keeps the caller's.
+    fn hand_out(&self, x: &Rec, rec: &Rec) {
+        if self.live.statement {
+            self.write.call().hand_out(x, rec);
+        } else {
+            self.write.call().hand_out_keeping_filters(x);
+        }
     }
 }
 
@@ -514,8 +520,9 @@ impl Session {
     /// and its view too where the trigger can read the view ([`OwnXrecUses`]`::view`; a row of a `DeleteAll` differs from main's
     /// in its filters only). It always flags where part (2) of the assumption, `at_call`, would answer. Else part (2)
     /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
-    /// On a Microsoft table, in a single statement still in its measured shape, the call hands that xRec out as the plain
-    /// path does (`ByStatement::plain`), so the OnValidate of a Validate the trigger runs on Rec gets the copy at the call
+    /// On a Microsoft table, in a call still in its measured shape, the call hands that xRec out as the plain path does
+    /// (`ByStatement::plain`), so the OnValidate of a Validate the trigger runs on Rec gets the copy of the call: the record at
+    /// the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
     /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
     /// 10402, under `xrec-copy-at-call`).
     fn insert_delete_table_xrec(
@@ -539,8 +546,8 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        if let (Some(c), Some(x)) = (call.filter(|c| c.live.statement), &x) {
-            c.write.call().hand_out(x, rec);
+        if let (Some(c), Some(x)) = (call, &x) {
+            c.hand_out(x, rec);
         }
         x
     }

@@ -33,7 +33,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true) is no single statement: it keeps main's xRec.
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it (BC 29.0, corpus probe SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
     var
@@ -48,7 +48,7 @@ codeunit 70407 "NXT Tests"
         SH.SetRange("Document Type", SH."Document Type");
         SH.SetRange("No.", SH."No.");
         SH.DeleteAll(true);
-        Expect('SH.INC', '');
+        Expect('SH.INC', 'NXTAPPLY');
     end;
 
     [Test]
