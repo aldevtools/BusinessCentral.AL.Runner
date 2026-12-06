@@ -84,6 +84,10 @@ tableextension 70404 "NXT Job" extends Job
     begin
         if Rec.Description = 'TOUCH' then
             Rec.SetFilter(Description, '<>%1', 'NONE');
+        if Rec.Description = 'CHECK' then begin
+            Rec.TestField(Description);
+            Rec.Description := 'CHECKED';
+        end;
     end;
 }
 
@@ -140,5 +144,15 @@ codeunit 70406 "NXT Subscribers"
         Log: Codeunit "NXT Log";
     begin
         Log.Note('JOB.WPM', xRec."No.");
+        Log.Note('JOB.DESC', xRec.Description);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterInsertEvent', '', false, false)]
+    local procedure SHAfterInsert(var Rec: Record "Sales Header"; RunTrigger: Boolean)
+    begin
+        if Rec."Your Reference" <> 'NXTSUB' then
+            exit;
+        Rec."Applies-to ID" := 'NXTSUB';
+        Rec.Validate("Incoming Document Entry No.", 0);
     end;
 }

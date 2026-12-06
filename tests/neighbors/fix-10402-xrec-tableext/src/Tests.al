@@ -90,18 +90,53 @@ codeunit 70407 "NXT Tests"
         Expect('JOB.WPM', '');
     end;
 
-    // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
-    // head (neighbor-diff shows no difference), so the expectation is never reached.
+    // A Validate in an OnAfterInsertEvent subscriber is not in a trigger of the call: it keeps main's xRec, Rec before
+    // the Validate.
     [Test]
-    procedure Job_Insert_ExtTouchesRec()
+    procedure SH_Insert_SubscriberValidates()
     var
-        Jb: Record Job;
+        SH: Record "Sales Header";
     begin
         Log.Reset();
-        Jb.Init();
-        Jb.Description := 'TOUCH';
-        Jb.Insert(true);
-        Expect('JOB.WPM', '');
+        SH.Init();
+        SH."Document Type" := SH."Document Type"::Order;
+        SH."Your Reference" := 'NXTSUB';
+        SH."Applies-to ID" := 'NXTCALL';
+        SH.Insert(true);
+        Expect('SH.INC', 'NXTSUB');
+    end;
+
+    // A temporary Sales Header: the same copy at the call (corpus PR CORPUSPR, XRecOwnValidateTests.al
+    // SalesHeader_Insert_Temporary).
+    [Test]
+    procedure SH_Insert_Temporary()
+    var
+        SH: Record "Sales Header" temporary;
+    begin
+        Log.Reset();
+        SH.Init();
+        SH."Document Type" := SH."Document Type"::Order;
+        SH.Insert(true);
+        Expect('SH.LOC', '');
+    end;
+
+    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR CORPUSPR,
+    // XRecOwnValidateTests.al T1_DeleteAll_NoFilter, an app table with one field-only extension).
+    [Test]
+    procedure SH_DeleteAll_NoFilter()
+    var
+        SH: Record "Sales Header";
+    begin
+        SH.DeleteAll(false);
+        SH.Init();
+        SH."Document Type" := SH."Document Type"::Order;
+        SH.Insert(true);
+        SH."Applies-to ID" := 'NXTAPPLY';
+        SH.Modify(false);
+        Log.Reset();
+        SH.Reset();
+        SH.DeleteAll(true);
+        Expect('SH.INC', 'NXTAPPLY');
     end;
 
     [Test]
@@ -116,6 +151,39 @@ codeunit 70407 "NXT Tests"
         R.Note := 'CALL';
         R.Insert(true);
         Expect('OWN.AUX', 'CALL');
+    end;
+
+    // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
+
+    // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
+    // head (neighbor-diff shows no difference), so the expectation is never reached.
+    [Test]
+    procedure Job_Insert_ExtTouchesRec()
+    var
+        Jb: Record Job;
+    begin
+        Log.Reset();
+        Jb.Init();
+        Jb.Description := 'TOUCH';
+        Jb.Insert(true);
+        Expect('JOB.WPM', '');
+    end;
+
+    // The extension's OnBeforeInsert runs TestField on Rec and then writes Description: the call keeps its measured shape,
+    // but part (2) of the assumption (xRec after the extension's OnBeforeInsert) is not measured after TestField, so the
+    // trigger's xRec refuses its reads and so does the OnValidate's copy of the call. The No. is set, so Job's OnInsert
+    // reads no xRec before the Validate. Main gives Rec before the Validate ('CHECKED').
+    [Test]
+    procedure Job_Insert_ExtRunsTestField()
+    var
+        Jb: Record Job;
+    begin
+        Log.Reset();
+        Jb.Init();
+        Jb."No." := 'NXTJOB1';
+        Jb.Description := 'CHECK';
+        Jb.Insert(true);
+        Expect('JOB.DESC', 'CHECK');
     end;
 
     local procedure Expect(Site: Text; Expected: Text)
