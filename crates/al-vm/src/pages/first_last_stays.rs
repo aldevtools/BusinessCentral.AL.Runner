@@ -71,7 +71,7 @@ enum PartMoves {
 /// The host's calls before the running First or Last, reads and the open aside (`host_before`).
 #[derive(Clone, Copy, PartialEq)]
 enum HostBefore {
-    /// None (FSP_*_SingleRowLast: Last as the first call on the one row).
+    /// None (FSP_*_SingleRowLast: Last as the first call on the one row; `stay_shape` takes no other first-call Last).
     NoCall,
     /// One Last, which moved or stayed (FSP_*_LastStays: Last moves to the last row, Last again stays; FSP_*_SingleRowLast:
     /// Last on the one row, Last again).
@@ -132,21 +132,39 @@ fn measured_stay(
     use StayHost::*;
     use StayOpen::*;
     Some(match (call, host, open, from) {
-        // FSP_*_OpenViewFirst, FSP_List_OpenEditFirst, FSP_Card_OpenEditFirst, FSP_Card_EditSingleRow, the first First of
-        // FSP_Wks_DirtyFirst, FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_WksNoInsert_SingleRow, FSP_NoType_OpenViewFirst,
-        // FSP_NoType_OpenEditFirst `first log`.
+        // As the first call: FSP_*_OpenViewFirst, FSP_List_OpenEditFirst, FSP_Card_OpenEditFirst, FSP_NoType_OpenEditFirst,
+        // FSP_*_SingleRow, FSP_Card_EditSingleRow, the first First of FSP_Wks_DirtyFirst, FSP_Doc_DirtyFirst,
+        // FSP_ListPlus_DirtyFirst, FSP_WksNoInsert_SingleRow, FSP_ListInfo_First, FSP_CardLinked_First, FSP_*Wide_FirstStays,
+        // FSP_*Wide_EmptyFirst `first log`.
         (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View | Edit, Nothing)
-        | (PageMethod::First, WorksheetNoInsert, View, Nothing) => StayShape::Measured,
+        | (PageMethod::First, WorksheetNoInsert, View, Nothing)
+            if before == HostBefore::NoCall =>
+        {
+            StayShape::Measured
+        }
+        // After a First that stayed: FSP_*_OpenViewFirst, FSP_NoType_OpenViewFirst `first2 log`.
+        (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View, Nothing)
+            if before == HostBefore::First =>
+        {
+            StayShape::Measured
+        }
+        // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst, FSP_CardWide_NextFirst (Next, First),
+        // FSP_List_SingleRowLast (Last, Last).
+        (PageMethod::First, List | Card, View, Nothing) if before == HostBefore::Other => StayShape::Measured,
         // FSP_List_PartNextFirst, FSP_Card_PartNextFirst `first linked` 12, `first free` 2; FSP_Doc_PartNextFirst,
         // FSP_ListPlus_PartNextFirst, FSP_Wks_PartNextFirst, FSP_NoType_PartNextFirst, FSP_List_EditPartNextFirst,
-        // FSP_Card_EditPartNextFirst.
+        // FSP_Card_EditPartNextFirst: the host's first call.
         (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View, PartNext)
-        | (PageMethod::First, List | Card, Edit, PartNext) => StayShape::Measured,
+        | (PageMethod::First, List | Card, Edit, PartNext)
+            if before == HostBefore::NoCall =>
+        {
+            StayShape::Measured
+        }
         // The part stays on its new line and nothing is inserted: FSP_List_PartNewFirst, FSP_Card_PartNewFirst
-        // `first linked` 0, `stored children` 2.
-        (PageMethod::First, List | Card, Edit, PartNew) => StayShape::Measured,
+        // `first linked` 0, `stored children` 2, the host's first call.
+        (PageMethod::First, List | Card, Edit, PartNew) if before == HostBefore::NoCall => StayShape::Measured,
         // The row is saved: FSP_Card_DirtyFirst, FSP_Doc_DirtyFirst, FSP_ListPlus_DirtyFirst, FSP_NoType_DirtyFirst
-        // `stored code` NEW.
+        // `stored code` NEW. The SetValue is a call of its own, so these follow other calls.
         (PageMethod::First, Card | Document | ListPlus | NoPageType, Edit, SetValue) => StayShape::Measured,
         // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst, FSP_Wks_DirtyFirst `stored code` P1 while the page shows NEW.
         (PageMethod::First, List, View | Edit, SetValue) | (PageMethod::First, Worksheet, Edit, SetValue) => {
@@ -241,18 +259,20 @@ fn on_new_row(s: &PageState) -> bool {
 /// Why a part the test or its own Update changed is outside the measured cells.
 const PART_CHANGED: &str = "with a part the test or its own Update changed";
 
-/// Part `c`, moved by the test as `moves` says, kept a view of its own, or the test or its own code touched it in a way the
-/// probe does not measure (`note_kept_view_touch`). A New ends what the part kept untouched, so after the one New its calls
-/// are read instead: the New and reads only.
-fn part_changed(c: &PageState, moves: PartMoves) -> bool {
-    let untouched = if moves == PartMoves::NewOnly {
-        c.test_calls
+/// Part `c` kept a view of its own, or the test or its own code touched it in a way the probe does not measure
+/// (`note_kept_view_touch`).
+fn part_changed(c: &PageState) -> bool {
+    c.part_kept_view.kept().is_some() || !c.part_kept_view.untouched_since_open()
+}
+
+/// Part `c`, which the test moved onto its new line with one New, kept a view of its own or got another call than reads. A New
+/// ends what the part kept untouched (`note_kept_view_touch`), so its calls are read instead.
+fn new_line_part_changed(c: &PageState) -> bool {
+    c.part_kept_view.kept().is_some()
+        || !c
+            .test_calls
             .iter()
             .all(|t| matches!(t, TestCall::Page(PageMethod::New) | TestCall::Read))
-    } else {
-        c.part_kept_view.untouched_since_open()
-    };
-    c.part_kept_view.kept().is_some() || !untouched
 }
 
 /// How the test moved part `c` since it opened (`test_calls`).
@@ -440,6 +460,13 @@ impl Session {
             (RowChange::Other, _) => return Ok(StayShape::Unmeasured("after a change of the row")),
         };
         let host_before = host_before(st);
+        // Every Last the probe measures as the first call stays on a host with one row (FSP_*_SingleRowLast): on more rows it
+        // stays only where the host's own code moved it to its last row, which no cell measures.
+        if name == PageMethod::Last && host_before == HostBefore::NoCall && self.view_row_count(st)? != 1 {
+            return Ok(StayShape::Unmeasured(
+                "as the first call on a host with more than one row",
+            ));
+        }
         Ok(
             measured_stay(name, host, open, from, host_before).unwrap_or(StayShape::Unmeasured(
                 "on this page type after this open and these calls",
@@ -479,7 +506,7 @@ impl Session {
     }
 
     /// Why the stay is outside the measured cells in a way other than its host, open and earlier calls, or `None`.
-    fn stay_unmeasured(&self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> Option<&'static str> {
+    fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> Option<&'static str> {
         if before.on_new {
             return Some("from a new row");
         }
@@ -500,9 +527,12 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        self.kept_parts(st)
-            .iter()
-            .find_map(|(i, child)| self.stay_part_unmeasured(page.controls[*i].part_link.as_ref(), child))
+        for (i, child) in self.kept_parts(st) {
+            if let Some(why) = self.stay_part_unmeasured(page.controls[i].part_link.as_ref(), &child) {
+                return Some(why);
+            }
+        }
+        None
     }
 
     /// A stay shows on the parts of top-level `st` that a literal `Visible = false` leaves in (`part_eliminated`): one runs
@@ -574,8 +604,9 @@ impl Session {
     }
 
     /// Why part `child` (linked by `link`) is outside the measured cells, or `None`.
-    fn stay_part_unmeasured(&self, link: Option<&ir::PartLink>, child: &St) -> Option<&'static str> {
-        let part_type = self.engine.object_facts[child.borrow().object as usize].page_type_lower();
+    fn stay_part_unmeasured(&mut self, link: Option<&ir::PartLink>, child: &St) -> Option<&'static str> {
+        let engine = self.engine();
+        let part_type = engine.object_facts[child.borrow().object as usize].page_type_lower();
         if !matches!(part_type, "cardpart" | "listpart") {
             return Some("with a part of this page type");
         }
@@ -589,20 +620,17 @@ impl Session {
         if moves == PartMoves::NewOnly {
             return self.new_line_part_unmeasured(link, child, part_type);
         }
-        {
-            let c = child.borrow();
-            // A part on a new line is measured only after the test's one New (`new_line_part_unmeasured`).
-            if on_new_row(&c) && !c.window.is_empty() {
-                return Some("with a part on a new line");
-            }
-            // Moves with Next and reads of a part are measured (FSP_*_PartNextFirst); other moves, a write, a filter, an action
-            // or its own Update not.
-            if moves == PartMoves::Other {
-                return Some("with a part the test moved other than with Next");
-            }
-            if part_changed(&c, moves) {
-                return Some(PART_CHANGED);
-            }
+        // A part on a new line is measured only after the test's one New (`new_line_part_unmeasured`).
+        if on_new_row(&child.borrow()) && self.page_view_has_rows(child) {
+            return Some("with a part on a new line");
+        }
+        // Moves with Next and reads of a part are measured (FSP_*_PartNextFirst); other moves, a write, a filter, an action or
+        // its own Update not.
+        if moves == PartMoves::Other {
+            return Some("with a part the test moved other than with Next");
+        }
+        if part_changed(&child.borrow()) {
+            return Some(PART_CHANGED);
         }
         self.part_rows_unmeasured(link, child)
     }
@@ -612,7 +640,7 @@ impl Session {
     /// field, without OnNewRecord) stands on that new line and the test made no call on it but the New and reads. The part is
     /// open, unchanged and holds no parts (`stay_part_unmeasured`).
     fn new_line_part_unmeasured(
-        &self,
+        &mut self,
         link: Option<&ir::PartLink>,
         child: &St,
         part_type: &str,
@@ -620,12 +648,12 @@ impl Session {
         if part_type != "listpart" {
             return Some("with a part of this page type on a new line");
         }
+        if !on_new_row(&child.borrow()) || !self.page_view_has_rows(child) {
+            return Some("with a part a New left without rows or off its new line");
+        }
         {
             let c = child.borrow();
-            if c.window.is_empty() || !on_new_row(&c) {
-                return Some("with a part a New left without rows or off its new line");
-            }
-            if part_changed(&c, PartMoves::NewOnly) {
+            if new_line_part_changed(&c) {
                 return Some(PART_CHANGED);
             }
             if link.is_none_or(|l| !l.entries.iter().any(|e| e.host_field().is_some())) {

@@ -1288,3 +1288,41 @@ page 62588 "NB FS Free Lines List"
         }
     }
 }
+
+// The Card host, which its OnOpenPage puts on its last row.
+page 62589 "NB FS Last Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnOpenPage()
+    begin
+        Rec.FindLast();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+}

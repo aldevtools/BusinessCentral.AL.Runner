@@ -967,4 +967,56 @@ codeunit 62554 "NB FS Report Tests"
         Log.Take();
         Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
     end;
+
+    [Test]
+    procedure Report_List_EditFirstThenFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        Data.Seed();
+        Host.OpenEdit();
+        Host.First();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Card_LastThenFirst()
+    var
+        Host: TestPage "NB FS Card";
+    begin
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Document_NextPrevFirst()
+    var
+        Host: TestPage "NB FS Document";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Host.Next();
+        Host.Previous();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_LastCard_FirstCallLast()
+    var
+        Host: TestPage "NB FS Last Card";
+    begin
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Error('row: %1 last: %2 log: %3', Host.ParentNo.Value, Format(Host.Last()), Log.Take());
+    end;
 }
