@@ -126,6 +126,14 @@ codeunit 70406 "NXT Subscribers"
         Log.Note('PH.SELL', xRec."No.");
     end;
 
+    [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnAfterValidateEvent', 'Incoming Document Entry No.', false, false)]
+    local procedure PHIncomingDoc(var Rec: Record "Purchase Header"; var xRec: Record "Purchase Header")
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('PH.INC', xRec."Applies-to ID");
+    end;
+
     [EventSubscriber(ObjectType::Table, Database::Job, 'OnAfterValidateEvent', 'WIP Posting Method', false, false)]
     local procedure JobWipPostingMethod(var Rec: Record Job; var xRec: Record Job)
     var

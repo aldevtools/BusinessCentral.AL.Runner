@@ -174,8 +174,7 @@ impl CallXRec {
         self.write.call().writes();
     }
 
-    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`: for a single
-    /// statement it follows Rec's filters, for a row of a `DeleteAll` it keeps the caller's.
+    /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out ([`Self::hand_out`]).
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
         self.hand_out(&x, rec);
@@ -514,26 +513,28 @@ impl Session {
         ])
     }
 
-    /// The xRec of the table's own `OnInsert` or `OnDelete`. In a measured call on a table outside Microsoft's apps: the fields
+    /// The xRec of the table's own `OnInsert` or `OnDelete`, handed out by the call it runs in. In a measured call on a table
+    /// outside Microsoft's apps: the fields
     /// at the call, xRec's view at the call, unmarked (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573; XRecPartialDepTests.al
     /// `T.I`, `T.D`); the call flags unless the served xRec has the fields of `main`, the xRec main gives the trigger unflagged,
     /// and its view too where the trigger can read the view ([`OwnXrecUses`]`::view`; a row of a `DeleteAll` differs from main's
     /// in its filters only). It always flags where part (2) of the assumption, `at_call`, would answer. Else part (2)
     /// (`xrec_after_ext_before`) where it answers, else `main` (also on a Microsoft table, whose own trigger is not measured).
-    /// On a Microsoft table, in a call still in its measured shape, the call hands that xRec out as the plain path does
-    /// (`ByStatement::plain`), so the OnValidate of a Validate the trigger runs on Rec gets the copy of the call: the record at
-    /// the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
-    /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
-    /// 10402, under `xrec-copy-at-call`).
+    /// That xRec is handed out by the `plain` call (`ByStatement::plain`) and, on a Microsoft table, by a call still in its
+    /// measured shape unless its reads are refused (`unpinned_buffer`), so the OnValidate of a Validate the trigger runs on Rec
+    /// gets the copy of the call: the record at the call for a single statement, the row as read with the caller's filters
+    /// for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR
+    /// XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`).
     fn insert_delete_table_xrec(
         &self,
         call: Option<&CallXRec>,
+        plain: Option<&WriteCallGuard>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
     ) -> Option<Rec> {
-        let call = call.filter(|c| Self::call_measured_now(&c.live, rec));
-        if let Some(c) = call.filter(|c| c.live.own_table) {
+        let measured = call.filter(|c| Self::call_measured_now(&c.live, rec));
+        if let Some(c) = measured.filter(|c| c.live.own_table) {
             let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
@@ -546,8 +547,12 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        if let (Some(c), Some(x)) = (call, &x) {
-            c.hand_out(x, rec);
+        if let Some(x) = &x {
+            if let Some(p) = plain {
+                p.call().hand_out(x, rec);
+            } else if let Some(c) = measured.filter(|_| x.borrow().unpinned_buffer.is_none()) {
+                c.hand_out(x, rec);
+            }
         }
         x
     }
@@ -710,11 +715,8 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let x = self.insert_delete_table_xrec(call, at_call, rec, main);
+        let x = self.insert_delete_table_xrec(call, plain, at_call, rec, main);
         let x = x.as_ref();
-        if let (Some(p), Some(x)) = (plain, x) {
-            p.call().hand_out(x, rec);
-        }
         let before = call
             .and(x)
             .map(|x| (x.borrow().fields.to_vec(), XrecView::of(&x.borrow())));

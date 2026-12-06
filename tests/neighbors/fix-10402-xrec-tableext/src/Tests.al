@@ -33,7 +33,8 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it (BC 29.0, corpus probe SalesHeader_DeleteAll).
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it (corpus PR CORPUSPR, XRecOwnValidateTests.al
+    // SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
     var
@@ -61,6 +62,21 @@ codeunit 70407 "NXT Tests"
         PH."Document Type" := PH."Document Type"::Order;
         PH.Insert(true);
         Expect('PH.SELL', '');
+    end;
+
+    [Test]
+    procedure PH_Delete_OneFieldExt()
+    var
+        PH: Record "Purchase Header";
+    begin
+        PH.Init();
+        PH."Document Type" := PH."Document Type"::Order;
+        PH.Insert(true);
+        PH."Applies-to ID" := 'NXTAPPLY';
+        PH.Modify(false);
+        Log.Reset();
+        PH.Delete(true);
+        Expect('PH.INC', 'NXTAPPLY');
     end;
 
     [Test]
