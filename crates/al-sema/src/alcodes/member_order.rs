@@ -23,7 +23,7 @@
 //!   4311-4320). This check does not give it, and the AL0666 of features.rs has no row for it yet, so those cases are
 //!   not checked.
 //!
-//! Properties (corpus PR 1992 cases 4330-4655), in the object kinds of [`OBJECTS`], in the object's body and in the
+//! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
 //! [`Grammar`] measured for its keyword in its [`Context`]: the object kind, and whether it lies in the request page,
 //! in a view or in neither ([`BODIES`]):
@@ -34,9 +34,9 @@
 //!   attributed procedure, 4369-4380, 4421-4513 and 4530-4595 the nested bodies, 4606-4616 a keyword under a second
 //!   parent), each member one a case puts before a late property there.
 //! - After the pair alc skips to the next object keyword, so it judges nothing more in the object: no later section,
-//!   property or nested body (4337, 4343, 4344, 4411), and no property it skips is AL0124, AL0365 or a `Permissions`
-//!   error ([`Unread`]: 4641-4644 the object's, 4654 an xmlport table element's `AutoCalcField`, 4655 a query data
-//!   item's `OrderBy` and `DataItemLink`). The next object is judged as usual (4420, a second pair in a codeunit after it). Skipped
+//!   property or nested body (4337, 4343, 4344, 4411), and no property it skips is AL0124, AL0169, AL0335, AL0365 or
+//!   a `Permissions` error ([`Unread`]: 4641-4644 the object's, 4654 an xmlport table element's `AutoCalcField`, 4655
+//!   a query data item's `OrderBy` and `DataItemLink`, 4656 an action's value, 4658 a key's and an enum value's, 4657 an xmlport text attribute). The next object is judged as usual (4420, a second pair in a codeunit after it). Skipped
 //!   text that only holds strings, comments and names gives the pair only (4527, 4528, 4529). Skipped text with a name
 //!   that is an object keyword (`RunObject = page ...`, a `Codeunit` variable) gives more, which is not served, so the
 //!   walk gives nothing more for the object.
@@ -44,7 +44,7 @@
 //!   properties between, is read as a variable declaration, and the body goes on (4402 two properties, 4405 protected
 //!   var, 4406 an empty var, 4408 AL0926 after it, 4409 a pair after it, 4412-4419 the other kinds, 4640 and
 //!   4645-4653 a var section after each listed member and a second var section; a trigger or a procedure between
-//!   the var section and the property is the pair, 4632-4640 and 4645-4653). It is no property for AL0124 or the `Permissions` check ([`Unread`], 4641-4644).
+//!   the var section and the property is the pair, 4632-4640 and 4645-4653). It is no property for AL0124, AL0169 or the `Permissions` check ([`Unread`], 4641-4644, 4656, 4658).
 //!   What it gives depends on its value ([`read_as_variable`]): a literal gives AL0104 `':' expected`, AL0107 and
 //!   AL0104 `';' expected` at its `=` (4396-4401); names give the same three, then AL0104 `':' expected` and AL0107 at
 //!   its `;` (4514-4517, 4520-4523, 4526, 4596-4603); a text with a `Comment` or `Locked` (true or false) gives the
@@ -614,7 +614,7 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
 /// var section that is read as a variable declaration, and every one from a pair on, nested ones included, which alc
 /// skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
 /// expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query data item's `OrderBy` no AL0124 and
-/// its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the property's values no AL0169 (4656), and a
+/// its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the property's values no AL0169 (4656, 4658), and a
 /// text attribute alc skips no AL0335 (4657). A shape the walk leaves unchecked records nothing, so the other checks
 /// judge it as before.
 #[derive(Default)]

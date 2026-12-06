@@ -70,11 +70,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4657, assumption `property-after-section`)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`)",
     ),
     (
         "AL0198",
-        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513, 4527-4595, 4606-4616 and 4632-4657, assumption `property-after-section`)",
+        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513, 4527-4595, 4606-4616 and 4632-4658, assumption `property-after-section`)",
     ),
     (
         "AL0926",
@@ -90,7 +90,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0107",
-        "a parameter named by one of 24 keywords after `var` (the first diagnostic, at the name); alc's full list for the two-codeunit keyword-parameter file (cases 2016-2039); two commas after the text of a Label declaration (case 2332); a variable named by one of the same 24 keywords after a comma, or named `event` (alcodes/keyword_variable_names.rs; the first diagnostic; issue 8539); a section named, unquoted, by one of the same 24 keywords: a table or table extension field (issue 8630), and the page, page extension, enum, enum extension, report, report extension, query, xmlport, table and table extension sections alcodes/keyword_section_names.rs lists (issue 8634; the first diagnostic, at the name); one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger and in the property and source expressions alcodes/keyword_member_names.rs lists (`EXPRESSIONS`; issues 8635, 8649, 8650 and, for `::In`, 7803; the first diagnostic, at the word); a property right after a var section, read as a variable declaration, beside two AL0104 at its `=`, or beside AL0104 at its `;` for names (alcodes/member_order.rs; cases 4396-4419, 4514-4526, 4596-4605, 4617-4632, 4634-4653 and 4656, assumption `property-after-section`)",
+        "a parameter named by one of 24 keywords after `var` (the first diagnostic, at the name); alc's full list for the two-codeunit keyword-parameter file (cases 2016-2039); two commas after the text of a Label declaration (case 2332); a variable named by one of the same 24 keywords after a comma, or named `event` (alcodes/keyword_variable_names.rs; the first diagnostic; issue 8539); a section named, unquoted, by one of the same 24 keywords: a table or table extension field (issue 8630), and the page, page extension, enum, enum extension, report, report extension, query, xmlport, table and table extension sections alcodes/keyword_section_names.rs lists (issue 8634; the first diagnostic, at the name); one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger and in the property and source expressions alcodes/keyword_member_names.rs lists (`EXPRESSIONS`; issues 8635, 8649, 8650 and, for `::In`, 7803; the first diagnostic, at the word); a property right after a var section, read as a variable declaration, beside two AL0104 at its `=`, or beside AL0104 at its `;` for names (alcodes/member_order.rs; cases 4396-4419, 4514-4526, 4596-4605, 4617-4632, 4634-4653, 4656 and 4658, assumption `property-after-section`)",
     ),
     (
         "AL0301",
@@ -138,7 +138,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0169",
-        "a property set to a name that is none of its values, where the AL language server lists the values for that element kind (property_values.rs: PageType, MaskType, ObsoleteState, Style, Importance, UpdatePropagation and others; cases 0106 to 1180 and 2248); none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; case 4656, assumption `property-after-section`)",
+        "a property set to a name that is none of its values, where the AL language server lists the values for that element kind (property_values.rs: PageType, MaskType, ObsoleteState, Style, Importance, UpdatePropagation and others; cases 0106 to 1180 and 2248); none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; case 4656 a page, 4658 every other kind, assumption `property-after-section`)",
     ),
     ("AL0197", "two objects of one type and name in one app"),
     (
@@ -622,6 +622,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         .collect();
     let whole = keyword_name_files(ws, &mut out);
     let before = std::mem::take(&mut out);
+    // The properties alc does not read of each object this pass walks, for AL0169 below.
+    let mut unreads = std::collections::HashMap::new();
     for oi in first..ws.objects.len() {
         let o = &ws.objects[oi];
         if ws.kinds[o.app] == AppKind::Dependency {
@@ -690,15 +692,16 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             }
             _ => {}
         }
+        unreads.insert(oi, unread);
     }
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();
-    crate::property_values::check(ws, &mut after);
+    crate::property_values::check(ws, &unreads, &mut after);
     (before, out, after)
 }
 
 /// The properties of object `oi` that alc does not read as properties; member order owns that reading.
-pub(crate) fn unread(ws: &Workspace, oi: usize) -> member_order::Unread {
+pub(crate) fn unread(ws: &Workspace, oi: usize) -> Unread {
     member_order::check(ws, oi, &ws.object_ast(oi), &mut Vec::new())
 }
 
@@ -2114,9 +2117,10 @@ fn query_joins(
                     "The property 'OrderBy' cannot be used in this context".to_string(),
                 );
             }
-            let cross = read.iter().any(|p| {
-                p.name().eq_ignore_ascii_case("SqlJoinType") && p.value_text().eq_ignore_ascii_case("CrossJoin")
-            });
+            let cross = read
+                .iter()
+                .find(|p| p.name().eq_ignore_ascii_case("SqlJoinType"))
+                .is_some_and(|p| p.value_text().eq_ignore_ascii_case("CrossJoin"));
             if cross {
                 if let Some(link) = read.iter().find(|p| p.name().eq_ignore_ascii_case("DataItemLink")) {
                     push(
@@ -2686,6 +2690,7 @@ mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
 mod member_order;
+pub(crate) use member_order::Unread;
 mod moved_stub_variables;
 mod permissions_property;
 mod scope_verbatim;
