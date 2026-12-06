@@ -16,8 +16,8 @@
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call still in
-//! its measured shape the call hands it out, unless its reads refuse, so a Validate the trigger runs on Rec gets the copy of
-//! the call (`Session::insert_delete_table_xrec`, runner issue 10402).
+//! its measured shape the call hands it out for a Validate the trigger runs on Rec only, unless its reads refuse, so that
+//! Validate's OnValidate gets the copy of the call (`Session::insert_delete_table_xrec`, runner issue 10402).
 //!
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
 //! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
@@ -130,8 +130,10 @@ impl LiveCall {
 pub(crate) struct ByStatement<'a> {
     call: Option<&'a CallXRec>,
     statement: bool,
-    /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): it hands out the
-    /// trigger's xRec, whose filters then follow Rec's, so a procedure the trigger calls on Rec gets its copy.
+    /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): for a single
+    /// statement it hands out the trigger's xRec, whose filters then follow Rec's, so a procedure the trigger calls on Rec gets
+    /// its copy; in a row of a `DeleteAll` it hands it out for the OnValidate of a Validate only
+    /// (`WriteCall::hand_out_for_validate`).
     plain: Option<&'a WriteCallGuard>,
 }
 
@@ -177,13 +179,8 @@ impl CallXRec {
     /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
-        self.hand_out(&x, rec);
+        self.write.call().hand_out(&x, rec);
         x
-    }
-
-    /// Hands `x`, an xRec of the call for `rec`, out by the call of `write_call_xrec.rs` (`WriteCall::hand_out`).
-    fn hand_out(&self, x: &Rec, rec: &Rec) {
-        self.write.call().hand_out(x, rec);
     }
 }
 
@@ -342,8 +339,9 @@ impl Session {
         // extensions, `Quiet_Flt_*` on one whose five extensions declare no trigger), and a procedure of the table called
         // on Rec there and the OnValidate of a Validate there get the copy at the call, as after a `Modify(true)`
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
-        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and
-        // the OnValidate's copy gets the caller's filters (`WriteCall::row_filters`).
+        // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view, a
+        // procedure called on Rec there keeps main's answer, and the OnValidate's copy gets the caller's filters
+        // (`WriteCall::row_filters`; corpus PR PROBE_PR XRecOwnValidateTests.al `T0_DeleteAll_Range`).
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
         if !declared && !self.placement_pinned(t) {
             let row_filters = delete_all.map(|c| c.borrow().filters.clone());
@@ -522,17 +520,19 @@ impl Session {
     /// XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate inside these triggers sees the same outer xRec"): the
     /// record at the call for a single statement, the row as read with the caller's filters for a row of a `DeleteAll`
     /// (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
-    /// 10402, under `xrec-copy-at-call`). An xRec whose reads refuse (`unpinned_buffer`: part (2) outside its measured shape)
-    /// is not handed out on a Microsoft table, so that Validate keeps main's answer, Rec just before the Validate.
+    /// 10402, under `xrec-copy-at-call`). On a Microsoft table and in a row of a `DeleteAll` of the `plain` call it is handed
+    /// out for that Validate only (`WriteCall::hand_out_for_validate`): the trigger's xRec keeps main's view, and a procedure
+    /// it calls on Rec and a `Modify` there keep main's answer, which the probe does not read. An xRec whose reads refuse
+    /// (`unpinned_buffer`: part (2) outside its measured shape) is not handed out on a Microsoft table, so that Validate keeps
+    /// main's answer, Rec just before the Validate.
     fn insert_delete_table_xrec(
         &self,
-        call: Option<&CallXRec>,
-        plain: Option<&WriteCallGuard>,
+        by: &ByStatement<'_>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
     ) -> Option<Rec> {
-        let measured = call.filter(|c| Self::call_measured_now(&c.live, rec));
+        let measured = by.call.filter(|c| Self::call_measured_now(&c.live, rec));
         if let Some(c) = measured.filter(|c| c.live.own_table) {
             let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
@@ -547,10 +547,14 @@ impl Session {
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
         if let Some(x) = &x {
-            if let Some(p) = plain {
-                p.call().hand_out(x, rec);
-            } else if let Some(c) = measured.filter(|_| x.borrow().unpinned_buffer.is_none()) {
-                c.hand_out(x, rec);
+            match by.plain {
+                Some(p) if by.statement => p.call().hand_out(x, rec),
+                Some(p) => p.call().hand_out_for_validate(x),
+                None => {
+                    if let Some(c) = measured.filter(|_| x.borrow().unpinned_buffer.is_none()) {
+                        c.write.call().hand_out_for_validate(x);
+                    }
+                }
             }
         }
         x
@@ -710,11 +714,11 @@ impl Session {
         at_call: Option<AtCall>,
         main: Option<Rec>,
     ) -> Result<(), Signal> {
-        let ByStatement { call, statement, plain } = by;
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let x = self.insert_delete_table_xrec(call, plain, at_call, rec, main);
+        let x = self.insert_delete_table_xrec(&by, at_call, rec, main);
+        let ByStatement { call, statement, .. } = by;
         let x = x.as_ref();
         let before = call
             .and(x)

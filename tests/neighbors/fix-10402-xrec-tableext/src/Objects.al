@@ -81,7 +81,15 @@ table 70408 "NXT Plain"
     trigger OnDelete()
     begin
         Note := 'TRIG';
+        Rec.ReadXQ();
         Validate(Aux, 7);
+    end;
+
+    procedure ReadXQ()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('PLAIN.PROC', xRec.Note + '/' + xRec.GetFilters());
     end;
 }
 

@@ -147,6 +147,9 @@ struct HandedXrec {
     /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps its own ([`WriteCall::row_filters`]), and
     /// one whose code set its own view stops following ([`HandedXrec::pull`]).
     follows: bool,
+    /// Handed out for the OnValidate of a Validate on Rec only ([`WriteCall::hand_out_for_validate`]): a procedure called on
+    /// Rec and a `Modify` of Rec where it runs keep main's answer ([`Session::trigger_of_call_at`]).
+    validate_only: bool,
 }
 
 impl HandedXrec {
@@ -196,17 +199,26 @@ impl WriteCall {
     /// ([`Session::pull_xrec_view`]; a later trigger's xRec shows a filter an earlier trigger set,
     /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`). The xRec of a row of a `DeleteAll` keeps its own view.
     pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
-        self.register(x, self.row_filters.is_none().then_some(rec));
+        self.register(x, self.row_filters.is_none().then_some(rec), false);
+    }
+
+    /// Registers `x`, main's xRec of the table's own `OnInsert` or `OnDelete`, for the OnValidate of a Validate on Rec there
+    /// only, which then gets the copy of the call ([`Self::xrec`]; corpus PR PROBE_PR XRecOwnValidateTests.al, runner issue
+    /// 10402). `x` keeps main's view, and a procedure called on Rec there and a `Modify` of Rec there keep main's answer: the
+    /// probe reads neither on a Microsoft table nor in a row of a `DeleteAll` on a table whose extensions declare no trigger.
+    pub(crate) fn hand_out_for_validate(&self, x: &Rec) {
+        self.register(x, None, true);
     }
 
     /// Registers `x`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
-    fn register(&self, x: &Rec, rec: Option<&Rec>) {
+    fn register(&self, x: &Rec, rec: Option<&Rec>, validate_only: bool) {
         let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
             synced: own.clone(),
             own,
             follows: rec.is_some_and(follows_filters),
+            validate_only,
         };
         if h.follows
             && let Some(rec) = rec
@@ -223,7 +235,7 @@ impl WriteCall {
     /// code never reads it passes as on main.
     fn hand_out_copy(&self, x: &Rec, rec: &Rec) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
-        self.register(x, Some(rec));
+        self.register(x, Some(rec), false);
     }
 
     /// Fills the blank xRec `x` of a procedure called on `rec` from `place` with the copy of the call.
@@ -265,7 +277,7 @@ impl WriteCall {
                 xs.view_assumption = Some(Assumption::XrecCopyAtCall);
             }
         }
-        self.register(&x, None);
+        self.register(&x, None, false);
         x
     }
 }
@@ -426,16 +438,15 @@ impl Session {
     }
 
     /// The live call on `rc` when the code running in the newest frame is one of the call's triggers on `rc`, or a procedure
-    /// that trigger called unqualified ([`Self::trigger_of_call_at`]): the places the cells call a procedure on Rec or a
-    /// Validate from.
+    /// that trigger called unqualified ([`Self::trigger_of_call_at`]): the places the cells call a Validate from.
     fn call_of_running_trigger(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
         let call = self.live_write_call(rc)?;
         let d = self.frames.len().checked_sub(1)?;
-        self.trigger_of_call_at(&call, rc, d).map(|_| call)
+        self.trigger_of_call_at(&call, rc, d, true).map(|_| call)
     }
 
     /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is the xRec the call
-    /// handed that trigger:
+    /// handed that trigger (for a Validate, `validate`, also one handed out for it only, [`HandedXrec::validate_only`]):
     /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
     ///   its table extensions: the positions `T`, `E1B`, `E1` and `E1A` of corpus PR 1912 (XRecRecMethodsSObjects.al:35-70
     ///   `case Act` in the table's triggers, XRecRecMethodsSExt1.al:17-45 in the extension's);
@@ -446,7 +457,7 @@ impl Session {
     /// - or a procedure called on Rec from such a frame, which holds the copy the call handed it ([`WriteCall::fill`]): a
     ///   trigger calls ProcA on Rec, ProcA calls ProcB on Rec, both see the trigger's xRec, qualified or not (assumption
     ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2279, not yet pinned).
-    fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize) -> Option<usize> {
+    fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize, validate: bool) -> Option<usize> {
         if d < call.depth {
             return None;
         }
@@ -470,7 +481,10 @@ impl Session {
             return None;
         }
         let table = rc.borrow().table as usize;
-        let handed = |x: &Rec| (call.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        let handed = |x: &Rec| {
+            (call.xrecs.borrow().iter())
+                .any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)) && (validate || !h.validate_only))
+        };
         let running = self.running_xrecs(table, rc);
         let instances = rc.borrow().globals.instances();
         let holds = instances.iter().any(|(o, inst)| {
@@ -546,7 +560,7 @@ impl Session {
     ) -> Option<(Rc<WriteCall>, CopyPlace)> {
         let call = self.live_write_call(rc)?;
         let d = self.frames.len().checked_sub(1)?;
-        if let Some(t) = self.trigger_of_call_at(&call, rc, d) {
+        if let Some(t) = self.trigger_of_call_at(&call, rc, d, false) {
             let table = rc.borrow().table as usize;
             let objects = &self.engine.program.objects;
             let of_extension = objects[table]
@@ -631,7 +645,7 @@ impl Session {
                 && !c.written.get()
                 && !c.touched.get()
                 && c.after_own_insert
-                && d.is_some_and(|d| self.trigger_of_call_at(c, rec, d) == Some(d))
+                && d.is_some_and(|d| self.trigger_of_call_at(c, rec, d, false) == Some(d))
         });
         if !raises || rec.borrow().temporary {
             return Ok(());
