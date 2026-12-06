@@ -65,6 +65,14 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
         "a table FlowField of type Decimal whose CalcFormula is a count (alcodes/count_flowfield.rs; case 2970)",
     ),
     (
+        "AL0537",
+        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page of the same app from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009, assumption `page-member-rules`)",
+    ),
+    (
+        "AL0577",
+        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of the System Application, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750 and 4767-4771 of corpus pull request 2009, assumption `page-member-rules`)",
+    ),
+    (
         "AL0172",
         "unary minus on an Enum or Option variable or field, unary minus or plus on a Duration (check/infer.rs; cases 0584, 0585, 1531, 1532, 1728, 2268)",
     ),
@@ -106,7 +114,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0124",
-        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field",
+        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and cases 4700-4716, 4760, 4761 and 4765 of corpus pull request 2009, assumption `page-member-rules`)",
     ),
     (
         "AL0132",
@@ -628,6 +636,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
+        page_layout_properties::check(ws, oi, &mut out);
+        page_views::check(ws, oi, &obj, &mut out);
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
@@ -1049,10 +1059,7 @@ fn xmlport_elements(
 /// AL0161. A page customization names a variable of the page it customizes in the `Editable` expression of a
 /// `modify` (corpus 0865); it has no access to the page's variables. Other properties are not judged.
 fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    let Some(parts) = obj.customizes_parts() else { return };
-    let Some(page) = ws.lookup(Some(ws.objects[oi].app), ObjKind::Page, &parts.join(".")) else {
-        return;
-    };
+    let Some(page) = ws.base_page(oi) else { return };
     let page_ast = ws.object_ast(page);
     fn walk(
         ws: &Workspace,
@@ -1438,16 +1445,20 @@ fn foreign_properties(kind: ObjKind) -> &'static [&'static str] {
 }
 // behavior-coverage: validation-only end
 
+/// The AL0124 message for property `name` as written (corpus must-not-compile 0305; in a page layout member, 4700 of
+/// corpus pull request 2009, assumption `page-member-rules`).
+fn property_not_in_context(name: &str) -> String {
+    format!(
+        "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
+    )
+}
+
 /// AL0124 for an object property the object type does not have (corpus must-not-compile 0305 to 0310,
-/// 0312) and for `InitValue` on a page field (0315, a property of table fields).
+/// 0312) and for `InitValue` on a page field (0315, a property of table fields). The other properties of a page
+/// layout member are `page_layout_properties`'s, which leaves `InitValue` (a name no layout member takes) to this check.
 fn object_properties(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
     let kind = ws.objects[oi].kind;
     let file = ws.objects[oi].file;
-    let message = |name: &str| {
-        format!(
-            "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
-        )
-    };
     for p in obj.properties() {
         let name = p.name();
         let bad = match kind {
@@ -1455,14 +1466,16 @@ fn object_properties(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec
             k => foreign_properties(k).iter().any(|c| c.eq_ignore_ascii_case(&name)),
         };
         if bad {
-            push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&name));
+            let message = property_not_in_context(&name);
+            push(out, ws, file, offset_of(p.syntax()), "AL0124", message);
         }
     }
     if matches!(kind, ObjKind::Page | ObjKind::PageExtension) {
         for sec in ast::sections_in(obj.syntax()) {
             if sec.name().eq_ignore_ascii_case("field") {
                 if let Some(p) = sec.properties().find(|p| p.name().eq_ignore_ascii_case("InitValue")) {
-                    push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&p.name()));
+                    let message = property_not_in_context(&p.name());
+                    push(out, ws, file, offset_of(p.syntax()), "AL0124", message);
                 }
             }
         }
@@ -2639,6 +2652,8 @@ mod keyword_option_members;
 mod keyword_section_names;
 mod keyword_variable_names;
 mod moved_stub_variables;
+mod page_layout_properties;
+mod page_views;
 mod permissions_property;
 mod scope_verbatim;
 mod subscriber_var_param;
