@@ -2131,10 +2131,11 @@ impl Session {
             (Some(al_ir::PageType::Card), false) => true,
             (Some(al_ir::PageType::StandardDialog), _) if !self.has_source(st) => true,
             _ => match self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref()) {
-                Some(after_property_reads) => {
+                Some(reads) => {
                     use al_builtins::assumptions::{Assumption, hit};
                     hit(Assumption::ExtValidateVariableControlPageTypes)
-                        && (!after_property_reads || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
+                        && (!reads.property || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
+                        && (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                 }
                 None => false,
             },
@@ -2142,13 +2143,16 @@ impl Session {
     }
 
     /// Whether the SetValue of control `idx` (of type `ty`) on this page, which is not a part and has a source table, equals a
-    /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al): `Some` when it does, holding whether the test read
-    /// `Editable()` or `Visible()` of a control before it. In every cell the control is the page's own, bound to a page variable
+    /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al): `Some` when it does, holding which reads the test made
+    /// before it (`ReadsBefore`). In every cell the control is the page's own, bound to a page variable
     /// and outside a repeater, and the test made no other call on the page since it opened than reads and writes of such
     /// controls (`PageState::tree_calls`). The `Editable()` and `Visible()` reads of such a control are the cells of corpus PR
     /// 1917 (the tests ModifyVariableControl_AfterReads_* of the same file, al-runner issue 10254: one cell on every page type
     /// and route below, the read control the other one or the one set; assumption
-    /// `ext-validate-variable-control-after-property-reads`). The
+    /// `ext-validate-variable-control-after-property-reads`). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
+    /// column of the page's own ListPart are the cells of corpus PR PROBE_PR (ModifyVariableControlPartReads.al, the tests
+    /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
+    /// assumption `ext-validate-variable-control-after-part-reads`). The
     /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
     /// page type and route:
     /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
@@ -2163,7 +2167,7 @@ impl Session {
         idx: usize,
         ty: &RtType,
         page_type: Option<&al_ir::PageType>,
-    ) -> Option<bool> {
+    ) -> Option<ReadsBefore> {
         use al_ir::PageType as T;
         if !self.has_source(st) || self.in_repeater(st, idx) {
             return None;
@@ -2190,18 +2194,27 @@ impl Session {
                     && !page.controls[i].ext_replaced.iter().any(|p| p == "visible")
             })
         };
+        let list_plus = matches!(page_type, Some(T::ListPlus));
         let s = st.borrow();
+        // A part read on a page the test opened with OpenNew inserts the new host on BC (ModifyVariableControlPartReads.al
+        // ModifyVariableControl_AfterPartReads_ListPlus_OpenNew `rows = 2`), which the test client here does not do: refused.
+        let new_host = s.mode == PageMode::New;
         let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
-            && s.tree_calls.iter().all(|c| {
-                c.part.is_none()
-                    && (!c.failed || property_read(c) && failed_as_measured(c))
-                    && match c.call {
-                        TestCall::Read => true,
-                        TestCall::Write(i) => var_control(i),
-                        _ => property_read(c),
-                    }
+            && s.tree_calls.iter().all(|c| match c.part {
+                Some(_) => list_plus && !new_host && self.part_read_measured(page, c),
+                None => {
+                    (!c.failed || property_read(c) && failed_as_measured(c))
+                        && match c.call {
+                            TestCall::Read => true,
+                            TestCall::Write(i) => var_control(i),
+                            _ => property_read(c),
+                        }
+                }
             });
-        let after_property_reads = s.tree_calls.iter().any(property_read);
+        let reads = ReadsBefore {
+            property: s.tree_calls.iter().any(|c| c.part.is_none() && property_read(c)),
+            part: s.tree_calls.iter().any(|c| c.part.is_some()),
+        };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
         let objects = &engine.program.objects;
@@ -2223,7 +2236,7 @@ impl Session {
             return None;
         }
         let test_open_edit = s.test_open_edit() && s.still_as_opened();
-        if matches!(page_type, Some(T::ListPlus)) && test_open_edit {
+        if list_plus && test_open_edit {
             return matches!(
                 ty,
                 RtType::Enum(_)
@@ -2235,7 +2248,7 @@ impl Session {
                     | RtType::Code(_)
                     | RtType::Option(_)
             )
-            .then_some(after_property_reads);
+            .then_some(reads);
         }
         let route = match page_type {
             Some(T::ListPlus) => s.opened_by_a_validate_cell_route(),
@@ -2245,8 +2258,7 @@ impl Session {
             ) => test_open_edit,
             _ => false,
         };
-        (route && matches!(ty, RtType::Enum(_)) && page.controls[idx].trigger("onvalidate").is_some())
-            .then_some(after_property_reads)
+        (route && matches!(ty, RtType::Enum(_)) && page.controls[idx].trigger("onvalidate").is_some()).then_some(reads)
     }
 
     /// Cancel of a list with OnFindRecord that the static Page.RunModal opened in lookup mode finds the current row again (`=`) and
@@ -2298,4 +2310,14 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves: each kind runs
+/// through an assumption of its own.
+#[derive(Clone, Copy)]
+struct ReadsBefore {
+    /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
+    property: bool,
+    /// `Editable()` or `Visible()` of a part or of a column of a part (`part_read_measured`, corpus PR PROBE_PR).
+    part: bool,
 }

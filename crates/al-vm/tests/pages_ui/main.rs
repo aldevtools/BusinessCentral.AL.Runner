@@ -45,6 +45,7 @@ mod empty_tree_part_landing_shape;
 mod ext_caption_refusals;
 mod ext_column_visible;
 mod ext_record_method_source;
+mod ext_validate_part_reads;
 mod ext_validate_variable;
 mod filter_eq_text;
 mod filter_eq_text_open_edit;
