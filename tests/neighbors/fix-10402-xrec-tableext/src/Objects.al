@@ -223,6 +223,61 @@ tableextension 70415 "NXT Standard Text" extends "Standard Text"
     end;
 }
 
+// No own trigger and three extensions of this app, the first of which validates in OnBeforeDelete: a Validate in a table
+// extension's trigger of a DeleteAll(true) row with more extensions than the cells measure.
+table 70416 "NXT Ext Row Three"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('EXTROW3.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 70417 "NXT Ext Row Three E1" extends "NXT Ext Row Three"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70418 "NXT Ext Row Three E2" extends "NXT Ext Row Three"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+tableextension 70419 "NXT Ext Row Three E3" extends "NXT Ext Row Three"
+{
+    fields
+    {
+        field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {

@@ -261,6 +261,23 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
+    // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the row with
+    // the caller's filters, the shape of XRecOwnValidateTests.al ES_DeleteAll_Range_ExtProc.
+    [Test]
+    procedure ExtRowProc_DeleteAll_ProcValidates()
+    var
+        R: Record "NXT Ext Row Proc";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('EXTROWP.AUX', 'ROW1/Entry No.: 1..2');
+    end;
+
     // The copy at the call: G/L Budget Entry's OnInsert raises OnInsertOnAfterUpdateDimSets before its Validate, and a
     // subscriber of this app runs LockTable on Rec there, the shape of XRecOwnValidateTests.al
     // GLBudgetEntry_Insert_SubscriberLocksRec.
@@ -309,13 +326,13 @@ codeunit 70407 "NXT Tests"
         Expect('GLBE.DIM', 'CALLER|No');
     end;
 
-    // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the cells
-    // measure the Validate standing in the trigger only (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on
-    // main.
+    // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a table with three extensions of this
+    // app: the cells measure one and two (ER_DeleteAll_Range :1043, ES_DeleteAll_Range_* :1098-:1137), so the copy follows
+    // Rec's view, as on main.
     [Test]
-    procedure ExtRowProc_DeleteAll_ProcValidates()
+    procedure ExtRowThree_DeleteAll_ExtValidates()
     var
-        R: Record "NXT Ext Row Proc";
+        R: Record "NXT Ext Row Three";
     begin
         R.DeleteAll(false);
         R."Entry No." := 1;
@@ -324,11 +341,12 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('EXTROWP.AUX', 'ROW1/');
+        Expect('EXTROW3.AUX', 'ROW1/');
     end;
 
-    // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a Microsoft table: the cells measure
-    // a table outside Microsoft's apps only (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.
+    // A Validate in the OnBeforeDelete of a table extension of this app on Standard Text, a Microsoft table, in a row of a
+    // DeleteAll(true): the cells measure extensions in the table's own app on a table outside Microsoft's apps
+    // (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.
     [Test]
     procedure ST_DeleteAll_ExtValidates()
     var

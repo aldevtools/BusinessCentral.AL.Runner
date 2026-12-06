@@ -1,5 +1,6 @@
 # key	entry
 NXT Tests::ExtRow_DeleteAll_ExtValidates	ASSUMED xrec-copy-at-call (corpus PR 2010 XRecOwnValidateTests.al:1043 ER_DeleteAll_Range, V :1065, a Validate in a table extension's OnBeforeDelete in a DeleteAll row gets the row with the caller's filters; issue 10402)
+NXT Tests::ExtRowProc_DeleteAll_ProcValidates	ASSUMED xrec-copy-at-call (corpus PR 2010 XRecOwnValidateTests.al:1124 ES_DeleteAll_Range_ExtProc, V :1132, a Validate in a procedure a table extension's OnBeforeDelete calls in a DeleteAll row gets the row with the caller's filters; issue 10402)
 NXT Tests::GLBE_Insert_SubscriberLocksRec	ASSUMED xrec-copy-at-call,xrec-insert-delete-call (corpus PR 2010 XRecOwnValidateTests.al:913 GLBudgetEntry_Insert_SubscriberLocksRec, :932, a subscriber runs LockTable on Rec before G/L Budget Entry's own Validate; issue 10402)
 NXT Tests::Job_Insert_ExtDeclaresOnBeforeInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call (chain, corpus PR 2010 XRecOwnValidateTests.al:341 Job_Insert, Job's own OnInsert with its No. from the number series and an extension that declares OnBeforeInsert; issue 10402)
 NXT Tests::Job_Insert_Temporary_ExtDeclares	ASSUMED xrec-copy-at-call (corpus PR 2010 XRecOwnValidateTests.al:896 Job_Insert_Temporary, :908, a temporary Job with an extension that declares OnBeforeInsert; issue 10402)
