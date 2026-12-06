@@ -23,7 +23,7 @@
 //!   4311-4320). This check does not give it, and the AL0666 of features.rs has no row for it yet, so those cases are
 //!   not checked.
 //!
-//! Properties (corpus PR 1992 cases 4330-4653), in the object kinds of [`OBJECTS`], in the object's body and in the
+//! Properties (corpus PR 1992 cases 4330-4655), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
 //! [`Grammar`] measured for its keyword in its [`Context`]: the object kind, and whether it lies in the request page,
 //! in a view or in neither ([`BODIES`]):
@@ -34,8 +34,9 @@
 //!   attributed procedure, 4369-4380, 4421-4513 and 4530-4595 the nested bodies, 4606-4616 a keyword under a second
 //!   parent), each member one a case puts before a late property there.
 //! - After the pair alc skips to the next object keyword, so it judges nothing more in the object: no later section,
-//!   property or nested body (4337, 4343, 4344, 4411), and no property it skips is AL0124 or a `Permissions` error
-//!   ([`Unread`], 4641-4644). The next object is judged as usual (4420, a second pair in a codeunit after it). Skipped
+//!   property or nested body (4337, 4343, 4344, 4411), and no property it skips is AL0124, AL0365 or a `Permissions`
+//!   error ([`Unread`]: 4641-4644 the object's, 4654 an xmlport table element's `AutoCalcField`, 4655 a query data
+//!   item's `OrderBy` and `DataItemLink`). The next object is judged as usual (4420, a second pair in a codeunit after it). Skipped
 //!   text that only holds strings, comments and names gives the pair only (4527, 4528, 4529). Skipped text with a name
 //!   that is an object keyword (`RunObject = page ...`, a `Codeunit` variable) gives more, which is not served, so the
 //!   walk gives nothing more for the object.
@@ -62,7 +63,8 @@
 //! analysisviews, a var section in an enum, an interface or a page customization, ...), a property after a member in
 //! a nested body its context does not list (a key, a part, a column, an enum value's body, a rendering's layout, a
 //! modify in a view's layout, a page customization view's layout, ...), a late property in a nested body after a
-//! member its entry does not list (a part in a group, a modify in a page extension's layout, ...), a property after a
+//! member its entry does not list (a part in a group, a modify in a page extension's layout, ...), any body nested in
+//! one of those, a property after a
 //! var section in a nested body, and any other value after the var section (a word alc reads otherwise, a text with
 //! both a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...). Such a property stays
 //! a property for the other checks. Sections a list does not name are left alone, and so are object kinds without a
@@ -111,7 +113,7 @@ use Member::{Procedure, Section, Trigger, Var};
 const OBJECTS: &[(&str, &[Member<'static>])] = &[
     // layout 4330, actions 4331, views 4332, trigger 4333, procedure 4334. Var: right after it 4396-4408 (4405
     // protected), 4514-4526, 4596-4605, 4617-4623; after layout 4404, after actions, views, a trigger or a second var
-    // 4645, after a procedure 4410; a procedure between 4339, 4409, a trigger between 4645. analysisviews: no case.
+    // 4645, after a procedure 4410; a procedure between 4409, a trigger between 4645. analysisviews: no case.
     (
         "page",
         &[
@@ -259,7 +261,7 @@ struct Bodies {
 /// of the context: a body under a parent is a chain of two measured steps, the parent's body and its own, which rule 3
 /// of CLAUDE.md counts as measured; each keyword measured under a second parent gives the same there (4512, 4513,
 /// 4606-4616). A keyword a context does not list, or a member an entry does not list before a late property, is not
-/// measured there.
+/// measured there, and neither is any body nested in an unmeasured one (a `field` under a page extension's `grid`).
 const BODIES: &[Bodies] = &[
     Bodies {
         context: Context {
@@ -609,9 +611,11 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
 ];
 
 /// The properties of an object that alc does not read as properties, which no other check judges: one right after the
-/// var section that is read as a variable declaration, and every one from a pair on, which alc skips with the rest of
-/// the object. A foreign property gives no AL0124 there, and a `Permissions` value no `'tabledata' expected`
-/// (4641-4644). A shape the walk leaves unchecked records nothing, so the other checks judge it as before.
+/// var section that is read as a variable declaration, and every one from a pair on, nested ones included, which alc
+/// skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
+/// expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query data item's `OrderBy` no AL0124 and
+/// its `DataItemLink` no AL0365 (4654, 4655). A shape the walk leaves unchecked records nothing, so the other checks
+/// judge it as before.
 #[derive(Default)]
 pub(super) struct Unread {
     /// Where each property read as a variable declaration starts.
@@ -693,7 +697,8 @@ impl Walk<'_> {
                         return ControlFlow::Break(());
                     }
                     (State::AfterVar, Grammar::PropertiesFirst(_)) => self.read_as_variable(&member, out)?,
-                    _ => return ControlFlow::Break(()),
+                    // No member is measured in an unmeasured body, so it never reaches AfterVar.
+                    (State::AfterVar, Grammar::Unmeasured) => return ControlFlow::Break(()),
                 },
                 _ if is_code_member(&member) => {
                     // The routine the workspace spliced in after a report column is no member of the author's (4375).
@@ -739,7 +744,11 @@ impl Walk<'_> {
                             } else {
                                 &[]
                             },
-                            grammar: grammar(body.context, &name),
+                            // A body under a parent no case measures is unmeasured too: rule 3's chain needs each step.
+                            grammar: match body.grammar {
+                                Grammar::Unmeasured => Grammar::Unmeasured,
+                                _ => grammar(body.context, &name),
+                            },
                             context: Context {
                                 part: match name.as_str() {
                                     "requestpage" => Part::RequestPage,

@@ -3,7 +3,7 @@
 //! property in a body that takes no property, or after a member that is not a property, is AL0104 and AL0198 at its
 //! name, or, right after a var section, AL0104, AL0107 and AL0104 at its `=`, and for names also AL0104 and AL0107 at
 //! its `;` (assumption `property-after-section`). The shapes are cut from must-not-compile
-//! cases 4200-4310 of corpus pull request 1982 and 4330-4631 of corpus pull request 1992, not pinned yet; each test
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4655 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.
 
@@ -524,6 +524,23 @@ fn late_property_after_an_unlisted_object_member_is_not_judged() {
     let pair = at(listed, "Editable", 0);
     assert_eq!(
         order(listed),
+        vec![("AL0104".to_string(), pair), ("AL0198".to_string(), pair)]
+    );
+}
+
+// A body whose keyword no case measures in its context leaves its own nested bodies unchecked too: `field` is measured
+// in a page extension (4530), but not under a `grid`, which no page extension case holds. The chain of rule 3 needs
+// both steps measured. Under a measured parent the same field gets the pair (4448, 4530).
+#[test]
+fn late_property_under_an_unmeasured_parent_is_not_judged() {
+    let field = "field(N; Rec.Name) { trigger OnValidate() begin end; Caption = 'Late'; }";
+    let unmeasured =
+        format!("pageextension 50000 E extends P {{ layout {{ addlast(Content) {{ grid(G) {{ {field} }} }} }} }}");
+    assert_eq!(order(&unmeasured), vec![]);
+    let measured = format!("pageextension 50000 E extends P {{ layout {{ addlast(Content) {{ {field} }} }} }}");
+    let pair = at(&measured, "Caption", 0);
+    assert_eq!(
+        order(&measured),
         vec![("AL0104".to_string(), pair), ("AL0198".to_string(), pair)]
     );
 }
