@@ -756,6 +756,8 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
+    pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (testpage/PnGShowRow.al:223).
     pub empty_list_row_behind: bool,
@@ -1259,9 +1261,12 @@ impl PageState {
         let trapped =
             self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
         let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
-        let modal =
-            self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
-        self.still_as_opened() && (test_open || trapped || run || modal)
+        self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
+    }
+
+    /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
+    pub(crate) fn static_run_modal_with_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static
     }
 
     /// The page is open as it opened: no Edit or View action switched its mode since the open, and it is not, and never was,
