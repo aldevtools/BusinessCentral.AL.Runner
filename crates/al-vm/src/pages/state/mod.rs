@@ -1248,6 +1248,13 @@ impl PageState {
             && self.trapped_run == Some(super::page_run_close::PageRunCall::VariableAfterSetTableViewAndSetRecord)
     }
 
+    /// The page is the static `Page.Run(Id, Rec)` caught by `TestPage.Trap` (`PageRunCall::StaticWithRecord`), not modal.
+    pub(crate) fn trapped_static_run_with_record(&self) -> bool {
+        self.caught_by_trap
+            && !self.modal
+            && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
+    }
+
     /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
     /// 1798 and 1799) and is still as it opened: the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught
     /// by `TestPage.Trap` (`PageRunCall::StaticWithRecord`) or answered by a PageHandler; the static

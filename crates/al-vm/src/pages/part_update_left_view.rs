@@ -266,9 +266,12 @@ impl Session {
     ///
     /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open) differ in one fact: the
     /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
-    /// that filter too (`Cell::code_filter`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
+    /// that filter too (`Cell::code_filters`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
     /// Their tests also wrote the held row before the action (`writes_measured`): a code outside the test's filter into Component
-    /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write.
+    /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write. The
+    /// header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open) measured both states of
+    /// that filter: its Propose action leaves `ShowData`'s `SetRange` (:509, :530), its Propose Host Update action none (:641,
+    /// :684); and `true` into Selected (:551, :576, :619, :662).
     ///
     /// The cell, which the steps keep (`TestFilterReread::On`), when all of them hold.
     fn measured_reread(&mut self, st: &St) -> Result<Option<&'static Cell>, Signal> {
@@ -292,23 +295,26 @@ impl Session {
             let r = rec.borrow();
             let eq = matches!(s.test_filters.as_slice(), [t] if t.field == field
                 && matches!(t.expr, FilterExpr::Eq(_)));
-            // The part's own code filter, when the cell's code sets one: the one other filter, its `SetRange` on one value
-            // (`A..A`) in group 0.
-            let code_filtered = cell.code_filter.is_none_or(|code| {
-                code != field
-                    && r.filters.iter().any(|f| {
-                        f.field == code
-                            && f.group == 0
-                            && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
-                                if Self::same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
-                    })
-            });
+            // The part's own code filter in one of the states the cell measured: none, or its `SetRange` on one value (`A..A`)
+            // in group 0 as the one other filter.
+            let code_filtered = |code: &Option<usize>| match *code {
+                None => r.filters.len() == 1,
+                Some(code) => {
+                    code != field
+                        && r.filters.len() == 2
+                        && r.filters.iter().any(|f| {
+                            f.field == code
+                                && f.group == 0
+                                && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
+                                    if Self::same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
+                        })
+                }
+            };
             eq && s.test_typed_filter(&r, field).is_some()
                 && r.key == 0
                 && r.ascending
                 && !r.marked_only
-                && code_filtered
-                && r.filters.len() == 1 + usize::from(cell.code_filter.is_some())
+                && cell.code_filters.iter().any(code_filtered)
         };
         if !filtered {
             return Ok(None);
