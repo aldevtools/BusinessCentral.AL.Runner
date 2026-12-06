@@ -575,6 +575,92 @@ fn property_after_var_of_a_keyword_word() {
     }
 }
 
+/// The AL0124, AL0169, AL0335, AL0365 and `'tabledata' expected` of `src` after table `T`, the checks that skip what alc
+/// does not read.
+fn judged(src: &str) -> Vec<String> {
+    let ws = load(&["table 50000 T { fields { field(1; Id; Integer) { } } }", src]);
+    check_workspace(&ws)
+        .into_iter()
+        .filter(|d| {
+            ["AL0124", "AL0169", "AL0335", "AL0365"].contains(&d.code) || d.message.contains("'tabledata' expected")
+        })
+        .map(|d| d.code.to_string())
+        .collect()
+}
+
+// Cases 4641-4644 and 4654-4657: a property alc reads as a variable declaration after var, or skips after the pair,
+// gives none of its own diagnostics, nested ones included, and neither does a member it skips (AL0335 in 4657). Each
+// property before the member gives its code (the controls of 4654-4657 on 27, 28 and 29 give AL0124, AL0365, AL0169
+// and AL0335).
+#[test]
+fn properties_alc_does_not_read_are_not_judged() {
+    let xmlport = "xmlport 50001 X { schema { textelement(R) { tableelement(Row; T) {";
+    let (query, cross) = (
+        "query 50001 Q { elements { dataitem(Row; T) {",
+        "query 50001 Q { elements { dataitem(P; T) { dataitem(C; T) { SqlJoinType = CrossJoin;",
+    );
+    let (action, trigger) = (
+        "page 50001 P { actions { area(Processing) { action(A) {",
+        "trigger OnAction() begin end;",
+    );
+    let skipped = "textelement(A) { } textattribute(B) { }";
+    let cases: [(&str, &str, &str); 9] = [
+        (
+            "codeunit 50001 C { var X: Integer; Caption = 'A'; }",
+            "codeunit 50001 C { Caption = 'A'; var X: Integer; }",
+            "AL0124",
+        ),
+        (
+            "codeunit 50001 C { procedure A() begin end; Caption = 'A'; }",
+            "codeunit 50001 C { Caption = 'A'; procedure A() begin end; }",
+            "AL0124",
+        ),
+        (
+            "codeunit 50001 C { var X: Integer; Permissions = ReadOnlyMode; }",
+            "codeunit 50001 C { Permissions = ReadOnlyMode; var X: Integer; }",
+            "AL0104",
+        ),
+        (
+            &format!("{xmlport} fieldelement(Id; Row.Id) {{ }} AutoCalcField = true; }} }} }} }}"),
+            &format!("{xmlport} AutoCalcField = true; fieldelement(Id; Row.Id) {{ }} }} }} }} }}"),
+            "AL0124",
+        ),
+        (
+            &format!("{query} column(Id; Id) {{ }} OrderBy = ascending(Id); }} }} }}"),
+            &format!("{query} OrderBy = ascending(Id); column(Id; Id) {{ }} }} }} }}"),
+            "AL0124",
+        ),
+        (
+            &format!("{cross} column(Id; Id) {{ }} DataItemLink = Id = P.Id; }} }} }} }}"),
+            &format!("{cross} DataItemLink = Id = P.Id; column(Id; Id) {{ }} }} }} }} }}"),
+            "AL0365",
+        ),
+        (
+            "page 50001 P { var X: Integer; PageType = Sideways; }",
+            "page 50001 P { PageType = Sideways; var X: Integer; }",
+            "AL0169",
+        ),
+        (
+            &format!("{action} {trigger} Gesture = Sideways; }} }} }} }}"),
+            &format!("{action} Gesture = Sideways; {trigger} }} }} }} }}"),
+            "AL0169",
+        ),
+        (
+            &format!(
+                "xmlport 50001 X {{ schema {{ textelement(R) {{ tableelement(Row; T) {{ }} MinOccurs = Zero; {skipped} }} }} }}"
+            ),
+            &format!(
+                "xmlport 50001 X {{ schema {{ textelement(R) {{ MinOccurs = Zero; tableelement(Row; T) {{ }} {skipped} }} }} }}"
+            ),
+            "AL0335",
+        ),
+    ];
+    for (late, early, code) in cases {
+        assert_eq!(judged(late), Vec::<String>::new(), "{late}");
+        assert_eq!(judged(early), vec![code.to_string()], "{early}");
+    }
+}
+
 // Cases 4527, 4528 and 4529: skipped text with a string, a comment or a Record variable gives the pair only; one with a
 // name that is an object keyword is not measured, and the walk gives nothing.
 #[test]

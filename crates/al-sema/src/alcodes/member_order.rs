@@ -614,10 +614,11 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
 /// var section that is read as a variable declaration, and every one from a pair on, nested ones included, which alc
 /// skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
 /// expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query data item's `OrderBy` no AL0124 and
-/// its `DataItemLink` no AL0365 (4654, 4655). A shape the walk leaves unchecked records nothing, so the other checks
+/// its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the property's values no AL0169 (4656), and a
+/// text attribute alc skips no AL0335 (4657). A shape the walk leaves unchecked records nothing, so the other checks
 /// judge it as before.
 #[derive(Default)]
-pub(super) struct Unread {
+pub(crate) struct Unread {
     /// Where each property read as a variable declaration starts.
     variables: Vec<usize>,
     /// Where the first pair's property starts.
@@ -626,7 +627,7 @@ pub(super) struct Unread {
 
 impl Unread {
     /// Whether alc does not read `property` as a property.
-    pub(super) fn contains(&self, property: &SyntaxNode) -> bool {
+    pub(crate) fn contains(&self, property: &SyntaxNode) -> bool {
         let at = property.text_range().start().into();
         self.variables.contains(&at) || self.from.is_some_and(|from| at >= from)
     }

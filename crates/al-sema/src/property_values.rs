@@ -162,13 +162,18 @@ fn allowed(ctx: &str, property: &str, value: &str) -> Option<bool> {
     Some(extra || al_builtins::features::has_value_row(ctx, property, value))
 }
 
-/// The AL0169 diagnostics of the apps under test (never a dependency: alc compiled it already).
+/// The AL0169 diagnostics of the apps under test (never a dependency: alc compiled it already). A property alc does not
+/// read as a property gives none (4656).
 pub fn check(ws: &Workspace, out: &mut Vec<Diagnostic>) {
     for (oi, o) in ws.objects.iter().enumerate() {
         if ws.kinds[o.app] == AppKind::Dependency {
             continue;
         }
+        let unread = crate::alcodes::unread(ws, oi);
         crate::features::for_each_property(ws, oi, |ctx, p| {
+            if unread.contains(p.syntax()) {
+                return;
+            }
             let value = p.value_text();
             let value = value.trim();
             // Only a plain name: a number (`PaperSourceFirstPage = 1`) or any other form is not checked.
