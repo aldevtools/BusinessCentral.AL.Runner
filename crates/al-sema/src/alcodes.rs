@@ -70,11 +70,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4529, assumption `property-after-section`)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4605, assumption `property-after-section`)",
     ),
     (
         "AL0198",
-        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513 and 4527-4529, assumption `property-after-section`)",
+        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513 and 4527-4595, assumption `property-after-section`)",
     ),
     (
         "AL0926",
@@ -1565,7 +1565,9 @@ fn object_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<D
 /// - the names of the other sections of its `NAMED` table (`alcodes/keyword_section_names.rs`, al-runner issue 8634):
 ///   every word as the name of each section, corpus PR 1497;
 /// - members of an option type (`alcodes/keyword_option_members.rs`, al-runner issue 8657): every word as a member in each
-///   place, and Begin, End and Var in each position, corpus PR 1502 (the OptionMembers property has a list of its own).
+///   place, and Begin, End and Var in each position, corpus PR 1502 (the OptionMembers property has a list of its own);
+/// - names as the value of a property right after a var section (`alcodes/member_order.rs`, al-runner issue 10375): each
+///   word alone and as the last of a list, corpus PR 1992.
 ///
 /// A change to the list must be measured again for each rule that reads it.
 const PARAM_NAME_KEYWORDS: &[&str] = &[

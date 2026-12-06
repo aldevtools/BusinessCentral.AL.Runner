@@ -2,7 +2,7 @@
 //! that does not start with `fields` gives three AL0104 (alcodes/member_order.rs, assumption `section-order`); a
 //! property after a member that is not a property is AL0104 and AL0198 at its name, or, right after a var section,
 //! AL0104, AL0107 and AL0104 at its `=` (assumption `property-after-section`). The shapes are cut from must-not-compile
-//! cases 4200-4310 of corpus pull request 1982 and 4330-4420 of corpus pull request 1992, not pinned yet; each test
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4605 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.
 
@@ -318,8 +318,8 @@ fn table_without_fields_first_then_a_property() {
     );
 }
 
-// Cases 4422, 4511, 4421 and 4440: a body that takes no property gives the pair for a property first or late; a
-// rendering's layout takes properties, so it is not judged.
+// Cases 4422, 4511, 4421 and 4440: a body that takes no property gives the pair for a property first or late; no case
+// measures a rendering's layout, so it is not judged.
 #[test]
 fn a_body_that_takes_no_property() {
     for bad in [
@@ -351,12 +351,28 @@ fn an_unmeasured_late_property_leaves_the_object_unchecked() {
         "page 50000 P { layout { area(Content) { part(A; B) { trigger OnX() begin end; Caption = 'A'; } } } Caption = 'B'; }",
         "report 50000 R { requestpage { var X: Integer; Caption = 'A'; } Caption = 'B'; }",
     ] {
-        assert!(order(src).is_empty(), "{src}");
+        assert_eq!(order(src), vec![], "{src}");
     }
 }
 
-// Cases 4514, 4517, 4518 and 4519: after a var section, names give the three at the `=`, then AL0104 and AL0107 at the
-// `;`; a text with a Comment or Locked gives the three at each `=`.
+// A keyword is measured per context (case 4556: a modify in a page extension's layout): no case measures a modify in a
+// page view's layout or an addlast in a table extension's fieldgroups, so the walk gives nothing there and judges
+// nothing more in the object.
+#[test]
+fn a_keyword_measured_in_another_context_is_not_judged() {
+    let measured =
+        "pageextension 50000 E extends P { layout { modify(F) { trigger OnX() begin end; Caption = 'A'; } } }";
+    assert_eq!(order(measured), pair(at(measured, "Caption", 0)));
+    for src in [
+        "page 50000 P { views { view(V) { layout { modify(F) { trigger OnX() begin end; Caption = 'A'; } } } } Caption = 'B'; }",
+        "tableextension 50000 E extends T { fieldgroups { addlast(Brick) { Caption = 'A'; } } }",
+    ] {
+        assert_eq!(order(src), vec![], "{src}");
+    }
+}
+
+// Cases 4514, 4517, 4518, 4519 and 4604: after a var section, names give the three at the `=`, then AL0104 and AL0107
+// at the `;`; a text with a Comment or Locked, true or false, gives the three at each `=`.
 #[test]
 fn property_after_var_by_value() {
     for names in [
@@ -370,6 +386,7 @@ fn property_after_var_by_value() {
     for text in [
         "page 50000 P { var X: Boolean; AdditionalSearchTerms = 'A', Comment = 'B'; }",
         "page 50000 P { var X: Boolean; AdditionalSearchTerms = 'A', Locked = true; }",
+        "page 50000 P { var X: Boolean; AdditionalSearchTerms = 'A', Locked = false; }",
     ] {
         assert_eq!(
             order(text),
@@ -389,7 +406,32 @@ fn property_after_var_of_an_unmeasured_value() {
         "Editable = temporary",
     ] {
         let src = format!("page 50000 P {{ var X: Boolean; {value}; procedure A() begin end; Editable = false; }}");
-        assert!(order(&src).is_empty(), "{src}");
+        assert_eq!(order(&src), vec![], "{src}");
+    }
+}
+
+// Cases 4596, 4597 and 4602: a keyword alc reads as a name there gives what a name gives. A word of
+// PARAM_NAME_KEYWORDS, an access modifier standing alone and a text with both a Comment and Locked are measured to
+// give otherwise and are not served: the walk gives nothing there.
+#[test]
+fn property_after_var_of_a_keyword_word() {
+    for names in [
+        "page 50000 P { var X: Boolean; Editable = if; }",
+        "page 50000 P { var X: Boolean; Editable = this; }",
+        "page 50000 P { var X: Boolean; DataCaptionFields = Id, repeat; }",
+    ] {
+        let semicolon = at(names, ";", 1);
+        let tail = vec![("AL0104".to_string(), semicolon), ("AL0107".to_string(), semicolon)];
+        assert_eq!(order(names), [trio(at(names, "=", 0)), tail].concat(), "{names}");
+    }
+    for value in [
+        "Editable = area",
+        "Editable = local",
+        "DataCaptionFields = Id, begin",
+        "AdditionalSearchTerms = 'A', Comment = 'B', Locked = true",
+    ] {
+        let src = format!("page 50000 P {{ var X: Boolean; {value}; procedure A() begin end; Editable = false; }}");
+        assert_eq!(order(&src), vec![], "{src}");
     }
 }
 

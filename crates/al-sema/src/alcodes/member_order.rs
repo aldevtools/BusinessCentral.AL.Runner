@@ -22,15 +22,15 @@
 //!   4311-4320). This check does not give it, and the AL0666 of features.rs has no row for it yet, so those cases are
 //!   not checked.
 //!
-//! Properties (corpus PR 1992 cases 4330-4529), in the object kinds of [`ORDER`] and [`OTHER_KINDS`], in the object's
-//! body and in the bodies nested in it. Each body follows the [`Grammar`] its keyword measured:
-//! - A body of [`NO_PROPERTIES`] takes no property: a property anywhere in it is AL0104 `'}' expected` and [`AL0198`]
-//!   at its name (the pair), first (4422 layout, 4430 actions, 4436 views, ...) or late (4421, 4429, 4435, ...). A
-//!   rendering's `layout(X)` takes properties only, so it is not measured.
-//! - The object body and a body of [`PROPERTIES_FIRST`] take properties before their other members: a property after a
+//! Properties (corpus PR 1992 cases 4330-4605), in the object kinds of [`ORDER`] and [`OTHER_KINDS`], in the object's
+//! body and in the bodies nested in it. Each nested body follows the [`Grammar`] measured for its keyword in its
+//! context, the object kind inside or outside its request page ([`BODIES`]):
+//! - A `no_properties` body takes no property: a property anywhere in it is AL0104 `'}' expected` and [`AL0198`] at
+//!   its name (the pair), first (4422 layout, 4430 actions, 4436 views, ...) or late (4421, 4429, 4435, ...).
+//! - The object body and a `properties_first` body take properties before their other members: a property after a
 //!   section, trigger, procedure, control add-in event or enum value is the pair (4330 after layout, 4342 a quoted
-//!   name, 4363 after an attributed procedure, 4364 an enum value, 4367 a control add-in event, 4369-4380 and
-//!   4423-4510 the nested bodies).
+//!   name, 4363 after an attributed procedure, 4364 an enum value, 4367 a control add-in event, 4369-4380, 4421-4513
+//!   and 4530-4595 the nested bodies).
 //! - After the pair alc skips to the next object keyword, so it judges nothing more in the object: no later section,
 //!   property or nested body (4337, 4343, 4344, 4411). The next object is judged as usual (4420, a second pair in a
 //!   codeunit after it). Skipped text that only holds strings, comments and names gives the pair only (4527, 4528,
@@ -40,20 +40,26 @@
 //!   declaration, and the body goes on (4402 two properties, 4405 protected var, 4406 an empty var, 4408 AL0926 after
 //!   it, 4409 a pair after it, 4412-4419 the other kinds). What it gives depends on its value ([`read_as_variable`]):
 //!   a literal gives AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=` (4396-4401); names give the
-//!   same three, then AL0104 `':' expected` and AL0107 at its `;` (4514-4517, 4520-4523, 4526); a text with a
-//!   `Comment` or `Locked` gives the three at each `=` (4518, 4519, 4524, 4525).
+//!   same three, then AL0104 `':' expected` and AL0107 at its `;` (4514-4517, 4520-4523, 4526, 4596-4603); a text
+//!   with a `Comment` or `Locked` (true or false) gives the three at each `=` (4518, 4519, 4524, 4525, 4604, 4605).
+//!   A name is any identifier but the words alc reads otherwise there: [`PARAM_NAME_KEYWORDS`] (measured to give
+//!   other diagnostics), the access modifiers (read as a procedure), the object keywords, and `array`, `not` and
+//!   `temporary` (read as part of a type in a list). Every other keyword reads as a name (4596 if, 4597 this, 4598
+//!   downto, 4599 layout, 4600 public, 4601 integer, 4602 and 4603 in a list).
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
 //!
 //! Every other shape is not measured, and the walk gives nothing for it and for the rest of its object, as before this
-//! check: a property after a member in a body of any other keyword (a key, a part, a column, an enum value's body, ...),
-//! a property after a var section in a nested body, and any other value after the var section (a permission set, a
-//! sorting, a date, a negative decimal, ...). Sections a list does not name are left alone, and so are object kinds
-//! without a list or a measured property rule (profile, permission set, entitlement, dotnet). Like every check here,
-//! the position is one of the parsed text, which is off after a report's dataset column (al-runner issue 8083).
+//! check: a property after a member in a body its context does not list (a key, a part, a column, an enum value's
+//! body, a rendering's layout, a modify in a page view's layout or in a page customization, ...), a property after a
+//! var section in a nested body, and any other value after the var section (a word alc reads otherwise, a text with
+//! both a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...). Sections a list does
+//! not name are left alone, and so are object kinds without a list or a measured property rule (profile, permission
+//! set, entitlement, dotnet). Like every check here, the position is one of the parsed text, which is off after a
+//! report's dataset column (al-runner issue 8083).
 
-use super::{IDENTIFIER_EXPECTED, push};
+use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push};
 use crate::workspace::{Diagnostic, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
@@ -79,77 +85,183 @@ const REQUEST_PAGE: &[&str] = &["layout", "actions"];
 /// The object kinds without a section list whose property order the probes measured (4361-4368, 4412).
 const OTHER_KINDS: &[&str] = &["codeunit", "enum", "enumextension", "interface", "controladdin"];
 
-/// The keywords of the nested bodies that take no property, first or late (the property first: 4422, 4441, 4460, 4468
-/// and 4439 layout; 4430, 4451, 4462, 4472 and 4513 actions; 4436 and 4456 views; 4480 add; 4443 and 4453 addafter;
-/// 4445 addbefore; 4447 addfirst; 4449, 4458, 4482 and 4487 addlast; 4464 and 4478 dataset; 4509 elements; 4493 and
-/// 4500 fieldgroups; 4495 and 4511 fields; 4491 and 4498 keys; 4476 and 4489 rendering; 4502 schema).
-const NO_PROPERTIES: &[&str] = &[
-    "actions",
-    "add",
-    "addafter",
-    "addbefore",
-    "addfirst",
-    "addlast",
-    "dataset",
-    "elements",
-    "fieldgroups",
-    "fields",
-    "keys",
-    "layout",
-    "rendering",
-    "schema",
-    "views",
-];
-/// The keywords of the nested bodies that take properties before their other members (a late property: 4349
-/// requestpage; 4371, 4431, 4434, 4469 and 4473 area; 4423, 4432 and 4470 group; 4424 repeater; 4425 cuegroup; 4426
-/// grid; 4427 fixed; 4428 usercontrol; 4369, 4373, 4376 and 4496 field; 4370 and 4474 action; 4433 fileuploadaction;
-/// 4437 view; 4375, 4378, 4465 and 4466 dataitem; 4379, 4380, 4454 and 4483 modify; 4377 tableelement; 4503
-/// textelement; 4504 fieldelement; 4505 fieldattribute; 4510 textattribute).
-const PROPERTIES_FIRST: &[&str] = &[
-    "action",
-    "area",
-    "cuegroup",
-    "dataitem",
-    "field",
-    "fieldattribute",
-    "fieldelement",
-    "fileuploadaction",
-    "fixed",
-    "grid",
-    "group",
-    "modify",
-    "repeater",
-    "requestpage",
-    "tableelement",
-    "textattribute",
-    "textelement",
-    "usercontrol",
-    "view",
-];
-/// The words a list of names after a var section may not hold: alc reads them as part of a type.
-const NOT_A_NAME: &[&str] = &["array", "false", "not", "of", "temporary", "true"];
+/// The nested bodies the probes measured in one context: an object kind, inside its request page or not.
+struct Bodies {
+    kind: &'static str,
+    request_page: bool,
+    /// The keywords whose body takes no property, first or late.
+    no_properties: &'static [&'static str],
+    /// The keywords whose body takes properties before its other members.
+    properties_first: &'static [&'static str],
+}
 
-/// Where a body takes properties, as measured for its keyword.
+/// Every measured context. Each keyword cites its cases: the property late, and for `no_properties` also first, in a
+/// body of that keyword at any depth of the context. A keyword a context does not list is not measured there.
+const BODIES: &[Bodies] = &[
+    Bodies {
+        kind: "page",
+        request_page: false,
+        // layout 4421, 4422 (a view's: 4438, 4439); actions 4429, 4430 (a cuegroup's: 4512, 4513); views 4435, 4436.
+        no_properties: &["layout", "actions", "views"],
+        // area 4371, 4431, 4434; group 4423, 4432; repeater 4424; cuegroup 4425; grid 4426; fixed 4427; usercontrol
+        // 4428; field 4369, 4372; action 4370; fileuploadaction 4433; view 4437.
+        properties_first: &[
+            "area",
+            "group",
+            "repeater",
+            "cuegroup",
+            "grid",
+            "fixed",
+            "usercontrol",
+            "field",
+            "action",
+            "fileuploadaction",
+            "view",
+        ],
+    },
+    Bodies {
+        kind: "pageextension",
+        request_page: false,
+        // layout 4440, 4441 (a view's: 4554, 4555); actions 4450, 4451; views 4455, 4456; addafter 4442, 4443, 4452,
+        // 4453, 4550, 4551; addbefore 4444, 4445, 4544, 4545, 4552, 4553; addfirst 4446, 4447, 4542, 4543, 4548, 4549;
+        // addlast 4448, 4449, 4540, 4541, 4457, 4458.
+        no_properties: &[
+            "layout",
+            "actions",
+            "views",
+            "addafter",
+            "addbefore",
+            "addfirst",
+            "addlast",
+        ],
+        // modify 4379, 4454, 4556; field 4530-4533, 4535; group 4534, 4546; action 4536-4539; view 4547.
+        properties_first: &["modify", "field", "group", "action", "view"],
+    },
+    Bodies {
+        kind: "pagecustomization",
+        request_page: false,
+        // layout 4459, 4460; actions 4461, 4462; views 4557, 4558; addlast 4559, 4560.
+        no_properties: &["layout", "actions", "views", "addlast"],
+        // view 4561.
+        properties_first: &["view"],
+    },
+    Bodies {
+        kind: "report",
+        request_page: false,
+        // dataset 4463, 4464; rendering 4475, 4476.
+        no_properties: &["dataset", "rendering"],
+        // requestpage 4349; dataitem 4375, 4465, 4466.
+        properties_first: &["requestpage", "dataitem"],
+    },
+    Bodies {
+        kind: "report",
+        request_page: true,
+        // layout 4467, 4468; actions 4471, 4472.
+        no_properties: &["layout", "actions"],
+        // area 4469, 4473; group 4470, 4595; field 4376; action 4474.
+        properties_first: &["area", "group", "field", "action"],
+    },
+    Bodies {
+        kind: "reportextension",
+        request_page: false,
+        // dataset 4477, 4478; rendering 4488, 4489; add 4479, 4480; addlast 4481, 4482; addfirst 4564, 4565; addafter
+        // 4566, 4567; addbefore 4568, 4569.
+        no_properties: &[
+            "dataset",
+            "rendering",
+            "add",
+            "addlast",
+            "addfirst",
+            "addafter",
+            "addbefore",
+        ],
+        // requestpage 4352; modify 4483; dataitem 4562, 4563.
+        properties_first: &["requestpage", "modify", "dataitem"],
+    },
+    Bodies {
+        kind: "reportextension",
+        request_page: true,
+        // layout 4484, 4485; actions 4579, 4580; addlast 4486, 4487, 4581, 4582; addafter 4572, 4573, 4584, 4585;
+        // addfirst 4574, 4575; addbefore 4576, 4577.
+        no_properties: &["layout", "actions", "addlast", "addafter", "addfirst", "addbefore"],
+        // field 4570; group 4571; modify 4578; action 4583.
+        properties_first: &["field", "group", "modify", "action"],
+    },
+    Bodies {
+        kind: "table",
+        request_page: false,
+        // fields 4374, 4511; keys 4490, 4491; fieldgroups 4492, 4493.
+        no_properties: &["fields", "keys", "fieldgroups"],
+        // field 4373.
+        properties_first: &["field"],
+    },
+    Bodies {
+        kind: "tableextension",
+        request_page: false,
+        // fields 4494, 4495; keys 4497, 4498; fieldgroups 4499, 4500.
+        no_properties: &["fields", "keys", "fieldgroups"],
+        // field 4496; modify 4380.
+        properties_first: &["field", "modify"],
+    },
+    Bodies {
+        kind: "xmlport",
+        request_page: false,
+        // schema 4501, 4502.
+        no_properties: &["schema"],
+        // requestpage 4359, 4593; tableelement 4377; textelement 4503; fieldelement 4504; fieldattribute 4505;
+        // textattribute 4510.
+        properties_first: &[
+            "requestpage",
+            "tableelement",
+            "textelement",
+            "fieldelement",
+            "fieldattribute",
+            "textattribute",
+        ],
+    },
+    Bodies {
+        kind: "xmlport",
+        request_page: true,
+        // layout 4506, 4507; actions 4589, 4590.
+        no_properties: &["layout", "actions"],
+        // area 4586, 4591; group 4587, 4594; field 4588; action 4592.
+        properties_first: &["area", "group", "field", "action"],
+    },
+    Bodies {
+        kind: "query",
+        request_page: false,
+        // elements 4508, 4509.
+        no_properties: &["elements"],
+        // dataitem 4378.
+        properties_first: &["dataitem"],
+    },
+];
+
+/// The words of a type (`array`, `not` of `not blank`, `temporary`) that a value after a var section may not hold
+/// besides [`PARAM_NAME_KEYWORDS`]: alone or last in a list they read as names, but no case measures them first or
+/// within a list, where alc may read them as part of a type, so the walk leaves them unchecked.
+const NOT_A_NAME: &[&str] = &["array", "not", "temporary"];
+/// The access modifiers, which alc reads as the start of a procedure when one stands as a value after a var section.
+const MODIFIERS: &[&str] = &["internal", "local", "protected"];
+
+/// Where a body takes properties, as measured for its keyword in its context ([`BODIES`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Grammar {
-    /// No property at all ([`NO_PROPERTIES`]).
+    /// No property at all.
     NoProperties,
-    /// Properties before the other members: the object body and [`PROPERTIES_FIRST`].
+    /// Properties before the other members: the object body and the `properties_first` keywords.
     PropertiesFirst,
     /// Not measured: a late property ends the walk with nothing given.
     Unmeasured,
 }
 
-/// The grammar of the body of section `keyword`, nested in the body of `parent`.
-fn grammar(keyword: &str, parent: &str) -> Grammar {
-    if keyword == "layout" && parent == "rendering" {
-        Grammar::Unmeasured
-    } else if NO_PROPERTIES.contains(&keyword) {
-        Grammar::NoProperties
-    } else if PROPERTIES_FIRST.contains(&keyword) {
-        Grammar::PropertiesFirst
-    } else {
-        Grammar::Unmeasured
+/// The grammar of the body of section `keyword` in an object of `kind`, inside its request page or not.
+fn grammar(kind: &str, request_page: bool, keyword: &str) -> Grammar {
+    let context = BODIES.iter().find(|b| b.kind == kind && b.request_page == request_page);
+    match context {
+        Some(b) if b.no_properties.contains(&keyword) => Grammar::NoProperties,
+        Some(b) if b.properties_first.contains(&keyword) => Grammar::PropertiesFirst,
+        _ => Grammar::Unmeasured,
     }
 }
 
@@ -167,11 +279,14 @@ enum State {
 }
 
 /// A body the walk enters: `kind` names the object or the section keyword (and the AL0926 message), `list` is its
-/// section order, and `top` marks the object body.
+/// section order, `object` the object kind and `request_page` whether it lies in the object's request page (its
+/// context in [`BODIES`]), and `top` marks the object body.
 struct Body<'k> {
     kind: &'k str,
     list: &'static [&'static str],
     grammar: Grammar,
+    object: &'k str,
+    request_page: bool,
     top: bool,
 }
 
@@ -203,6 +318,8 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         kind: &kind,
         list,
         grammar: Grammar::PropertiesFirst,
+        object: &kind,
+        request_page: false,
         top: true,
     };
     let _ = walk.members(&top, &body, out);
@@ -279,7 +396,9 @@ impl Walk<'_> {
                             } else {
                                 &[]
                             },
-                            grammar: grammar(&name, body.kind),
+                            grammar: grammar(body.object, body.request_page, &name),
+                            object: body.object,
+                            request_page: body.request_page || name == "requestpage",
                             top: false,
                         };
                         self.members(&nested, &inner, out)?;
@@ -380,9 +499,9 @@ fn is_code_member(n: &SyntaxNode) -> bool {
 enum Value {
     /// A text, an integer, a decimal, a boolean or a negative integer (4396-4401).
     Literal,
-    /// Names, one or a comma-separated list (4514-4517, 4520, 4521).
+    /// Names, one or a comma-separated list (4514-4517, 4520, 4521, 4596-4603).
     Names,
-    /// A text with a `Comment` or `Locked`, holding the second `=` (4518, 4519).
+    /// A text with a `Comment` or `Locked` (true or false), holding the second `=` (4518, 4519, 4604).
     TextWithAttribute(SyntaxToken),
 }
 
@@ -416,6 +535,8 @@ fn read_value(v: &[SyntaxToken]) -> Option<Value> {
                     matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent)
                         && !NOT_A_NAME
                             .iter()
+                            .chain(MODIFIERS)
+                            .chain(PARAM_NAME_KEYWORDS)
                             .copied()
                             .chain(object_keywords())
                             .any(|w| name_is(t, w))
