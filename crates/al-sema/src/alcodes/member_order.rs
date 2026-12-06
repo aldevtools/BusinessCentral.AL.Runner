@@ -23,45 +23,50 @@
 //!   4311-4320). This check does not give it, and the AL0666 of features.rs has no row for it yet, so those cases are
 //!   not checked.
 //!
-//! Properties (corpus PR 1992 cases 4330-4631), in the object kinds of [`ORDER`] and [`OTHER_KINDS`], in the object's
-//! body and in the bodies nested in it. Each nested body follows the [`Grammar`] measured for its keyword in its
-//! [`Context`]: the object kind, and whether it lies in the request page, in a view or in neither ([`BODIES`]):
+//! Properties (corpus PR 1992 cases 4330-4653), in the object kinds of [`OBJECTS`], in the object's body and in the
+//! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
+//! [`Grammar`] measured for its keyword in its [`Context`]: the object kind, and whether it lies in the request page,
+//! in a view or in neither ([`BODIES`]):
 //! - A `no_properties` body takes no property: a property anywhere in it is AL0104 `'}' expected` and [`AL0198`] at
 //!   its name (the pair), first (4422 layout, 4430 actions, 4436 views, ...) or late (4421, 4429, 4435, ...).
 //! - The object body and a `properties_first` body take properties before their other members: a property after a
-//!   section, trigger, procedure, control add-in event or enum value is the pair (4330 after layout, 4342 a quoted
-//!   name, 4363 after an attributed procedure, 4364 an enum value, 4367 a control add-in event, 4369-4380, 4421-4513
-//!   and 4530-4595 the nested bodies, 4606-4616 a keyword under a second parent). In a nested body, only after the
-//!   members its [`BODIES`] entry lists, each one a case puts before a late property there.
+//!   member its list names is the pair (4330-4368 and 4632-4639 the object bodies, 4342 a quoted name, 4363 after an
+//!   attributed procedure, 4369-4380, 4421-4513 and 4530-4595 the nested bodies, 4606-4616 a keyword under a second
+//!   parent), each member one a case puts before a late property there.
 //! - After the pair alc skips to the next object keyword, so it judges nothing more in the object: no later section,
-//!   property or nested body (4337, 4343, 4344, 4411). The next object is judged as usual (4420, a second pair in a
-//!   codeunit after it). Skipped text that only holds strings, comments and names gives the pair only (4527, 4528,
-//!   4529). Skipped text with a name that is an object keyword (`RunObject = page ...`, a `Codeunit` variable) gives
-//!   more, which is not served, so the walk gives nothing more for the object.
-//! - A property right after the object body's var section, with only such properties between, is read as a variable
-//!   declaration, and the body goes on (4402 two properties, 4405 protected var, 4406 an empty var, 4408 AL0926 after
-//!   it, 4409 a pair after it, 4412-4419 the other kinds). What it gives depends on its value ([`read_as_variable`]):
-//!   a literal gives AL0104 `':' expected`, AL0107 and AL0104 `';' expected` at its `=` (4396-4401); names give the
-//!   same three, then AL0104 `':' expected` and AL0107 at its `;` (4514-4517, 4520-4523, 4526, 4596-4603); a text
-//!   with a `Comment` or `Locked` (true or false) gives the three at each `=` (4518, 4519, 4524, 4525, 4604, 4605).
-//!   Every one of these values gives the same in the other kinds of [`VAR_KINDS`] (4624-4631, all 13 values in each).
-//!   A name is any identifier but [`PARAM_NAME_KEYWORDS`], the access modifiers ([`MODIFIERS`]) and the object keywords
-//!   ([`OBJECT_KEYWORDS`]). Every other keyword of the compiler's table reads as a name alone, first, in the middle and
-//!   last in a list: 4620 holds each of those 110 words alone, 4621 first, 4622 in the middle and 4623 last, every
-//!   property after the one var section (4596-4603 and 4617-4619 hold single words).
+//!   property or nested body (4337, 4343, 4344, 4411), and no property it skips is AL0124 or a `Permissions` error
+//!   ([`Unread`], 4641-4644). The next object is judged as usual (4420, a second pair in a codeunit after it). Skipped
+//!   text that only holds strings, comments and names gives the pair only (4527, 4528, 4529). Skipped text with a name
+//!   that is an object keyword (`RunObject = page ...`, a `Codeunit` variable) gives more, which is not served, so the
+//!   walk gives nothing more for the object.
+//! - In a kind whose list names `Var`, a property right after the object body's var section, with only such
+//!   properties between, is read as a variable declaration, and the body goes on (4402 two properties, 4405 protected
+//!   var, 4406 an empty var, 4408 AL0926 after it, 4409 a pair after it, 4412-4419 the other kinds, 4640 and
+//!   4645-4653 a var section after each listed member and a second var section; a trigger or a procedure between
+//!   the var section and the property is the pair, 4632-4640 and 4645-4653). It is no property for AL0124 or the `Permissions` check ([`Unread`], 4641-4644).
+//!   What it gives depends on its value ([`read_as_variable`]): a literal gives AL0104 `':' expected`, AL0107 and
+//!   AL0104 `';' expected` at its `=` (4396-4401); names give the same three, then AL0104 `':' expected` and AL0107 at
+//!   its `;` (4514-4517, 4520-4523, 4526, 4596-4603); a text with a `Comment` or `Locked` (true or false) gives the
+//!   three at each `=` (4518, 4519, 4524, 4525, 4604, 4605). Every one of these values gives the same in each other
+//!   kind that lists `Var` (4624-4631, all 13 values in each). A name is any identifier but [`PARAM_NAME_KEYWORDS`],
+//!   the access modifiers ([`MODIFIERS`]) and the object keywords ([`OBJECT_KEYWORDS`]). Every other keyword of the
+//!   compiler's table reads as a name alone, first, in the middle and last in a list: 4620 holds each of those 110
+//!   words alone, 4621 first, 4622 in the middle and 4623 last, every property after the one var section (4596-4603
+//!   and 4617-4619 hold single words).
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
 //!
 //! Every other shape is not measured, and the walk gives nothing more for it and for the rest of its object, as before
-//! this check: a property after a member in a body its context does not list (a key, a part, a column, an enum
-//! value's body, a rendering's layout, a modify in a view's layout, a page customization view's layout, ...), a
-//! late property in a nested body after a member its entry does not list (a part in a group, a modify in a page
-//! extension's layout, ...), a property after a var section in a nested body or in a kind outside [`VAR_KINDS`] (an
-//! enum, an interface, ...), and any other value after the var section (a word alc reads otherwise, a text with both
-//! a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...).
-//! Sections a list does not name are left alone, and so are object kinds without a list or a measured property rule
-//! (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text,
+//! this check: a late property in the object body after a member its kind's list does not name (a page's
+//! analysisviews, a var section in an enum, an interface or a page customization, ...), a property after a member in
+//! a nested body its context does not list (a key, a part, a column, an enum value's body, a rendering's layout, a
+//! modify in a view's layout, a page customization view's layout, ...), a late property in a nested body after a
+//! member its entry does not list (a part in a group, a modify in a page extension's layout, ...), a property after a
+//! var section in a nested body, and any other value after the var section (a word alc reads otherwise, a text with
+//! both a `Comment` and `Locked`, a permission set, a sorting, a date, a negative decimal, ...). Such a property stays
+//! a property for the other checks. Sections a list does not name are left alone, and so are object kinds without a
+//! row (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text,
 //! which is off after a report's dataset column (al-runner issue 8083).
 
 use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push};
@@ -87,20 +92,135 @@ const PAGE: &[&str] = &["layout", "actions", "views", "analysisviews"];
 const REPORT: &[&str] = &["dataset", "requestpage", "rendering", "labels"];
 const TABLE: &[&str] = &["fields", "keys", "fieldgroups"];
 const REQUEST_PAGE: &[&str] = &["layout", "actions"];
-/// The object kinds without a section list whose property order the probes measured (4361-4368, 4412).
-const OTHER_KINDS: &[&str] = &["codeunit", "enum", "enumextension", "interface", "controladdin"];
-/// The object kinds whose property right after the var section the probes measured (4396-4411 a page, 4412-4419 and
-/// 4624-4631 the others). After a var section in any other kind the walk gives nothing.
-const VAR_KINDS: &[&str] = &[
-    "page",
-    "codeunit",
-    "table",
-    "report",
-    "query",
-    "tableextension",
-    "pageextension",
-    "reportextension",
-    "xmlport",
+
+/// A member of a body that is not a property: a section by its keyword, a var section (`protected var` included), a
+/// trigger or a procedure.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Member<'k> {
+    Section(&'k str),
+    Var,
+    Trigger,
+    Procedure,
+}
+use Member::{Procedure, Section, Trigger, Var};
+
+/// The object kinds the probes measured and, for each, the members a case puts before a late property in its object
+/// body; any other member there ends the walk with nothing given. `Var` listed means a property right after the var
+/// section is read as a variable declaration, after each other listed member before the var section too, and that a
+/// trigger, a procedure or a second var section between the var section and a property is measured as well.
+const OBJECTS: &[(&str, &[Member<'static>])] = &[
+    // layout 4330, actions 4331, views 4332, trigger 4333, procedure 4334. Var: right after it 4396-4408 (4405
+    // protected), 4514-4526, 4596-4605, 4617-4623; after layout 4404, after actions, views, a trigger or a second var
+    // 4645, after a procedure 4410; a procedure between 4339, 4409, a trigger between 4645. analysisviews: no case.
+    (
+        "page",
+        &[
+            Section("layout"),
+            Section("actions"),
+            Section("views"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // layout 4345; actions, views, trigger, procedure 4632. Var: right after it 4417, 4629; after a procedure and a
+    // procedure between 4632; after layout, actions, views, a trigger or a second var, a trigger between, protected
+    // 4646.
+    (
+        "pageextension",
+        &[
+            Section("layout"),
+            Section("actions"),
+            Section("views"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // layout 4346; actions, views 4633.
+    (
+        "pagecustomization",
+        &[Section("layout"), Section("actions"), Section("views")],
+    ),
+    // dataset 4347, labels 4348, rendering 4350; requestpage, trigger, procedure 4634. Var: right after it 4414, 4626;
+    // after a procedure and a procedure between 4634; after requestpage, rendering, labels, a trigger or a second
+    // var, a trigger between, protected 4647.
+    (
+        "report",
+        &[
+            Section("dataset"),
+            Section("requestpage"),
+            Section("rendering"),
+            Section("labels"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // dataset 4351; requestpage, rendering, labels, trigger, procedure 4635. Var: right after it 4418, 4630; after a
+    // procedure and a procedure between 4635; after dataset, requestpage, rendering, labels, a trigger or a second
+    // var, a trigger between, protected 4648.
+    (
+        "reportextension",
+        &[
+            Section("dataset"),
+            Section("requestpage"),
+            Section("rendering"),
+            Section("labels"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // fields 4354, keys 4353, procedure 4355; fieldgroups, trigger 4636. Var: right after it (after fields) 4413,
+    // 4625; after a procedure and a procedure between 4636; after keys, fieldgroups, a trigger or a second var, a
+    // trigger between, protected 4649.
+    (
+        "table",
+        &[
+            Section("fields"),
+            Section("keys"),
+            Section("fieldgroups"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // fields 4357; keys, fieldgroups, trigger, procedure 4637. Var: right after it 4416, 4628; after a procedure and
+    // a procedure between 4637; after fields, keys, fieldgroups, a trigger or a second var, a trigger between,
+    // protected 4650.
+    (
+        "tableextension",
+        &[
+            Section("fields"),
+            Section("keys"),
+            Section("fieldgroups"),
+            Trigger,
+            Procedure,
+            Var,
+        ],
+    ),
+    // schema 4358; requestpage, trigger, procedure 4638. Var: right after it (after schema) 4419, 4631; after a
+    // procedure and a procedure between 4638; after requestpage, a trigger or a second var, a trigger between,
+    // protected 4651.
+    (
+        "xmlport",
+        &[Section("schema"), Section("requestpage"), Trigger, Procedure, Var],
+    ),
+    // elements 4360; trigger, procedure 4639. Var: right after it (after elements) 4415, 4627; after a procedure and
+    // a procedure between 4639; after a trigger or a second var, a trigger between, protected 4652.
+    ("query", &[Section("elements"), Trigger, Procedure, Var]),
+    // procedure 4361 (attributed 4363), trigger 4362. Var: right after it 4412, 4624; after a procedure and a
+    // procedure between 4640; after a trigger or a second var, a trigger between, protected 4653.
+    ("codeunit", &[Trigger, Procedure, Var]),
+    // value 4364.
+    ("enum", &[Section("value")]),
+    // value 4365.
+    ("enumextension", &[Section("value")]),
+    // procedure 4366.
+    ("interface", &[Procedure]),
+    // event 4367, procedure 4368.
+    ("controladdin", &[Section("event"), Procedure]),
 ];
 
 /// The part of an object a nested body lies in. A request page and a view each hold their own grammar: their
@@ -122,9 +242,8 @@ struct Context<'k> {
     part: Part,
 }
 
-/// A body keyword and the members a case puts before a late property in its body, each the keyword of a section,
-/// `trigger` or `procedure`.
-type Entry = (&'static str, &'static [&'static str]);
+/// A body keyword and the members a case puts before a late property in its body.
+type Entry = (&'static str, &'static [Member<'static>]);
 
 /// The nested bodies the probes measured in one context.
 struct Bodies {
@@ -150,25 +269,25 @@ const BODIES: &[Bodies] = &[
         // layout: area 4421, first 4422; actions: area 4429, action 4512 (a cuegroup's), first 4430, 4513; views: view
         // 4435, first 4436.
         no_properties: &[
-            ("layout", &["area"]),
-            ("actions", &["area", "action"]),
-            ("views", &["view"]),
+            ("layout", &[Section("area")]),
+            ("actions", &[Section("area"), Section("action")]),
+            ("views", &[Section("view")]),
         ],
         // area: field 4371, action 4431, actionref 4434; group: field 4423, action 4432; repeater: field 4424; cuegroup:
         // field 4425; grid: field 4426; fixed: group 4427; usercontrol: trigger 4428; field: trigger 4369, 4372;
         // action: trigger 4370; fileuploadaction: trigger 4433; view: layout 4437.
         properties_first: &[
-            ("area", &["field", "action", "actionref"]),
-            ("group", &["field", "action"]),
-            ("repeater", &["field"]),
-            ("cuegroup", &["field"]),
-            ("grid", &["field"]),
-            ("fixed", &["group"]),
-            ("usercontrol", &["trigger"]),
-            ("field", &["trigger"]),
-            ("action", &["trigger"]),
-            ("fileuploadaction", &["trigger"]),
-            ("view", &["layout"]),
+            ("area", &[Section("field"), Section("action"), Section("actionref")]),
+            ("group", &[Section("field"), Section("action")]),
+            ("repeater", &[Section("field")]),
+            ("cuegroup", &[Section("field")]),
+            ("grid", &[Section("field")]),
+            ("fixed", &[Section("group")]),
+            ("usercontrol", &[Trigger]),
+            ("field", &[Trigger]),
+            ("action", &[Trigger]),
+            ("fileuploadaction", &[Trigger]),
+            ("view", &[Section("layout")]),
         ],
     },
     Bodies {
@@ -181,23 +300,23 @@ const BODIES: &[Bodies] = &[
         // field 4444, action 4544, view 4552, first 4445, 4545, 4553; addfirst: field 4446, action 4542, view 4548,
         // first 4447, 4543, 4549; addlast: field 4448, action 4540, view 4457, first 4449, 4541, 4458.
         no_properties: &[
-            ("layout", &["addlast"]),
-            ("actions", &["addlast", "action"]),
-            ("views", &["addlast"]),
-            ("addafter", &["field", "action", "view"]),
-            ("addbefore", &["field", "action", "view"]),
-            ("addfirst", &["field", "action", "view"]),
-            ("addlast", &["field", "action", "view"]),
+            ("layout", &[Section("addlast")]),
+            ("actions", &[Section("addlast"), Section("action")]),
+            ("views", &[Section("addlast")]),
+            ("addafter", &[Section("field"), Section("action"), Section("view")]),
+            ("addbefore", &[Section("field"), Section("action"), Section("view")]),
+            ("addfirst", &[Section("field"), Section("action"), Section("view")]),
+            ("addlast", &[Section("field"), Section("action"), Section("view")]),
         ],
         // modify: trigger 4379, 4454, 4556; field: trigger 4530-4533, 4535; group: field 4534, action 4546; cuegroup:
         // field 4614; action: trigger 4536-4539; view: layout 4547.
         properties_first: &[
-            ("modify", &["trigger"]),
-            ("field", &["trigger"]),
-            ("group", &["field", "action"]),
-            ("cuegroup", &["field"]),
-            ("action", &["trigger"]),
-            ("view", &["layout"]),
+            ("modify", &[Trigger]),
+            ("field", &[Trigger]),
+            ("group", &[Section("field"), Section("action")]),
+            ("cuegroup", &[Section("field")]),
+            ("action", &[Trigger]),
+            ("view", &[Section("layout")]),
         ],
     },
     Bodies {
@@ -208,13 +327,13 @@ const BODIES: &[Bodies] = &[
         // layout: modify 4459, first 4460; actions: modify 4461, first 4462; views: addlast 4557, first 4558; addlast:
         // view 4559, first 4560, 4612 (a layout's), 4613 (an actions').
         no_properties: &[
-            ("layout", &["modify"]),
-            ("actions", &["modify"]),
-            ("views", &["addlast"]),
-            ("addlast", &["view"]),
+            ("layout", &[Section("modify")]),
+            ("actions", &[Section("modify")]),
+            ("views", &[Section("addlast")]),
+            ("addlast", &[Section("view")]),
         ],
         // view: layout 4561.
-        properties_first: &[("view", &["layout"])],
+        properties_first: &[("view", &[Section("layout")])],
     },
     Bodies {
         context: Context {
@@ -222,7 +341,7 @@ const BODIES: &[Bodies] = &[
             part: Part::View,
         },
         // layout: modify 4438, first 4439.
-        no_properties: &[("layout", &["modify"])],
+        no_properties: &[("layout", &[Section("modify")])],
         properties_first: &[],
     },
     Bodies {
@@ -231,7 +350,7 @@ const BODIES: &[Bodies] = &[
             part: Part::View,
         },
         // layout: modify 4554, first 4555.
-        no_properties: &[("layout", &["modify"])],
+        no_properties: &[("layout", &[Section("modify")])],
         properties_first: &[],
     },
     Bodies {
@@ -240,11 +359,11 @@ const BODIES: &[Bodies] = &[
             part: Part::Object,
         },
         // dataset: dataitem 4463, first 4464; rendering: layout 4475, first 4476.
-        no_properties: &[("dataset", &["dataitem"]), ("rendering", &["layout"])],
+        no_properties: &[("dataset", &[Section("dataitem")]), ("rendering", &[Section("layout")])],
         // requestpage: layout 4349; dataitem: column 4375, trigger 4465, dataitem 4466.
         properties_first: &[
-            ("requestpage", &["layout"]),
-            ("dataitem", &["column", "trigger", "dataitem"]),
+            ("requestpage", &[Section("layout")]),
+            ("dataitem", &[Section("column"), Trigger, Section("dataitem")]),
         ],
     },
     Bodies {
@@ -253,13 +372,13 @@ const BODIES: &[Bodies] = &[
             part: Part::RequestPage,
         },
         // layout: area 4467, first 4468; actions: area 4471, first 4472.
-        no_properties: &[("layout", &["area"]), ("actions", &["area"])],
+        no_properties: &[("layout", &[Section("area")]), ("actions", &[Section("area")])],
         // area: field 4469, action 4473; group: field 4470, action 4595; field: trigger 4376; action: trigger 4474.
         properties_first: &[
-            ("area", &["field", "action"]),
-            ("group", &["field", "action"]),
-            ("field", &["trigger"]),
-            ("action", &["trigger"]),
+            ("area", &[Section("field"), Section("action")]),
+            ("group", &[Section("field"), Section("action")]),
+            ("field", &[Trigger]),
+            ("action", &[Trigger]),
         ],
     },
     Bodies {
@@ -271,19 +390,19 @@ const BODIES: &[Bodies] = &[
         // dataitem 4481, first 4482; addfirst: dataitem 4564, first 4565; addafter: dataitem 4566, first 4567;
         // addbefore: dataitem 4568, first 4569.
         no_properties: &[
-            ("dataset", &["add"]),
-            ("rendering", &["layout"]),
-            ("add", &["column"]),
-            ("addlast", &["dataitem"]),
-            ("addfirst", &["dataitem"]),
-            ("addafter", &["dataitem"]),
-            ("addbefore", &["dataitem"]),
+            ("dataset", &[Section("add")]),
+            ("rendering", &[Section("layout")]),
+            ("add", &[Section("column")]),
+            ("addlast", &[Section("dataitem")]),
+            ("addfirst", &[Section("dataitem")]),
+            ("addafter", &[Section("dataitem")]),
+            ("addbefore", &[Section("dataitem")]),
         ],
         // requestpage: layout 4352; modify: trigger 4483; dataitem: trigger 4562, dataitem 4563.
         properties_first: &[
-            ("requestpage", &["layout"]),
-            ("modify", &["trigger"]),
-            ("dataitem", &["trigger", "dataitem"]),
+            ("requestpage", &[Section("layout")]),
+            ("modify", &[Trigger]),
+            ("dataitem", &[Trigger, Section("dataitem")]),
         ],
     },
     Bodies {
@@ -295,19 +414,19 @@ const BODIES: &[Bodies] = &[
         // 4487, 4582; addafter: field 4572, action 4584, first 4573, 4585; addfirst: field 4574, action 4606, first
         // 4575, 4607; addbefore: field 4576, action 4608, first 4577, 4609.
         no_properties: &[
-            ("layout", &["addlast"]),
-            ("actions", &["addlast"]),
-            ("addlast", &["field", "action"]),
-            ("addafter", &["field", "action"]),
-            ("addfirst", &["field", "action"]),
-            ("addbefore", &["field", "action"]),
+            ("layout", &[Section("addlast")]),
+            ("actions", &[Section("addlast")]),
+            ("addlast", &[Section("field"), Section("action")]),
+            ("addafter", &[Section("field"), Section("action")]),
+            ("addfirst", &[Section("field"), Section("action")]),
+            ("addbefore", &[Section("field"), Section("action")]),
         ],
         // field: trigger 4570; group: field 4571, action 4611; modify: trigger 4578, 4610; action: trigger 4583.
         properties_first: &[
-            ("field", &["trigger"]),
-            ("group", &["field", "action"]),
-            ("modify", &["trigger"]),
-            ("action", &["trigger"]),
+            ("field", &[Trigger]),
+            ("group", &[Section("field"), Section("action")]),
+            ("modify", &[Trigger]),
+            ("action", &[Trigger]),
         ],
     },
     Bodies {
@@ -317,12 +436,12 @@ const BODIES: &[Bodies] = &[
         },
         // fields: field 4374, first 4511; keys: key 4490, first 4491; fieldgroups: fieldgroup 4492, first 4493.
         no_properties: &[
-            ("fields", &["field"]),
-            ("keys", &["key"]),
-            ("fieldgroups", &["fieldgroup"]),
+            ("fields", &[Section("field")]),
+            ("keys", &[Section("key")]),
+            ("fieldgroups", &[Section("fieldgroup")]),
         ],
         // field: trigger 4373.
-        properties_first: &[("field", &["trigger"])],
+        properties_first: &[("field", &[Trigger])],
     },
     Bodies {
         context: Context {
@@ -331,12 +450,12 @@ const BODIES: &[Bodies] = &[
         },
         // fields: field 4494, first 4495; keys: key 4497, first 4498; fieldgroups: addlast 4499, first 4500.
         no_properties: &[
-            ("fields", &["field"]),
-            ("keys", &["key"]),
-            ("fieldgroups", &["addlast"]),
+            ("fields", &[Section("field")]),
+            ("keys", &[Section("key")]),
+            ("fieldgroups", &[Section("addlast")]),
         ],
         // field: trigger 4496; modify: trigger 4380.
-        properties_first: &[("field", &["trigger"]), ("modify", &["trigger"])],
+        properties_first: &[("field", &[Trigger]), ("modify", &[Trigger])],
     },
     Bodies {
         context: Context {
@@ -344,16 +463,16 @@ const BODIES: &[Bodies] = &[
             part: Part::Object,
         },
         // schema: textelement 4501, first 4502.
-        no_properties: &[("schema", &["textelement"])],
+        no_properties: &[("schema", &[Section("textelement")])],
         // requestpage: layout 4359, 4593; tableelement: fieldelement 4377; textelement: tableelement 4503;
         // fieldelement: trigger 4504; fieldattribute: trigger 4505; textattribute: trigger 4510.
         properties_first: &[
-            ("requestpage", &["layout"]),
-            ("tableelement", &["fieldelement"]),
-            ("textelement", &["tableelement"]),
-            ("fieldelement", &["trigger"]),
-            ("fieldattribute", &["trigger"]),
-            ("textattribute", &["trigger"]),
+            ("requestpage", &[Section("layout")]),
+            ("tableelement", &[Section("fieldelement")]),
+            ("textelement", &[Section("tableelement")]),
+            ("fieldelement", &[Trigger]),
+            ("fieldattribute", &[Trigger]),
+            ("textattribute", &[Trigger]),
         ],
     },
     Bodies {
@@ -362,13 +481,13 @@ const BODIES: &[Bodies] = &[
             part: Part::RequestPage,
         },
         // layout: area 4506, first 4507; actions: area 4589, first 4590.
-        no_properties: &[("layout", &["area"]), ("actions", &["area"])],
+        no_properties: &[("layout", &[Section("area")]), ("actions", &[Section("area")])],
         // area: field 4586, action 4591; group: field 4587, action 4594; field: trigger 4588; action: trigger 4592.
         properties_first: &[
-            ("area", &["field", "action"]),
-            ("group", &["field", "action"]),
-            ("field", &["trigger"]),
-            ("action", &["trigger"]),
+            ("area", &[Section("field"), Section("action")]),
+            ("group", &[Section("field"), Section("action")]),
+            ("field", &[Trigger]),
+            ("action", &[Trigger]),
         ],
     },
     Bodies {
@@ -377,9 +496,9 @@ const BODIES: &[Bodies] = &[
             part: Part::Object,
         },
         // elements: dataitem 4508, first 4509.
-        no_properties: &[("elements", &["dataitem"])],
+        no_properties: &[("elements", &[Section("dataitem")])],
         // dataitem: column 4378.
-        properties_first: &[("dataitem", &["column"])],
+        properties_first: &[("dataitem", &[Section("column")])],
     },
 ];
 
@@ -387,27 +506,23 @@ const BODIES: &[Bodies] = &[
 /// 4620-4623 leave out; a value holding one is left unchecked in every position.
 const MODIFIERS: &[&str] = &["internal", "local", "protected"];
 
-/// Where a body takes properties, as measured for its keyword in its context ([`BODIES`]). The list a variant holds
-/// names the members a case puts before a late property there.
+/// Where a body takes properties, as measured for its object kind ([`OBJECTS`]) or for its keyword in its context
+/// ([`BODIES`]). The list a variant holds names the members a case puts before a late property there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Grammar {
-    /// The object body: properties before the other members, any member before a late property, and, in the kinds of
-    /// [`VAR_KINDS`] (`reads_var`), a property right after the var section read as a variable declaration.
-    Object { reads_var: bool },
     /// No property at all.
-    NoProperties(&'static [&'static str]),
-    /// Properties before the other members: the `properties_first` keywords.
-    PropertiesFirst(&'static [&'static str]),
+    NoProperties(&'static [Member<'static>]),
+    /// Properties before the other members: the object body and the `properties_first` keywords.
+    PropertiesFirst(&'static [Member<'static>]),
     /// Not measured: a late property ends the walk with nothing given.
     Unmeasured,
 }
 
 impl Grammar {
-    /// Whether a case puts member `keyword` before a late property in a body of this grammar.
-    fn measured_after(self, keyword: &str) -> bool {
+    /// Whether a case puts `member` before a late property in a body of this grammar.
+    fn measured_after(self, member: Member) -> bool {
         match self {
-            Grammar::Object { reads_var } => reads_var || keyword != "var",
-            Grammar::NoProperties(after) | Grammar::PropertiesFirst(after) => after.contains(&keyword),
+            Grammar::NoProperties(after) | Grammar::PropertiesFirst(after) => after.contains(&member),
             Grammar::Unmeasured => false,
         }
     }
@@ -446,12 +561,12 @@ enum State {
 }
 
 impl State {
-    /// The state after member `keyword` (a section keyword, `var`, `trigger` or `procedure`) of a body of `grammar`.
-    fn after(self, grammar: Grammar, keyword: &str) -> State {
+    /// The state after `member` of a body of `grammar`.
+    fn after(self, grammar: Grammar, member: Member) -> State {
         match self {
             State::Misplaced | State::AfterUnmeasured => self,
-            _ if !grammar.measured_after(keyword) => State::AfterUnmeasured,
-            _ if keyword == "var" => State::AfterVar,
+            _ if !grammar.measured_after(member) => State::AfterUnmeasured,
+            _ if member == Var => State::AfterVar,
             _ => State::AfterMember,
         }
     }
@@ -493,43 +608,66 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
     "entitlement",
 ];
 
-/// The member-order diagnostics of object `oi`.
-pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+/// The properties of an object that alc does not read as properties, which no other check judges: one right after the
+/// var section that is read as a variable declaration, and every one from a pair on, which alc skips with the rest of
+/// the object. A foreign property gives no AL0124 there, and a `Permissions` value no `'tabledata' expected`
+/// (4641-4644). A shape the walk leaves unchecked records nothing, so the other checks judge it as before.
+#[derive(Default)]
+pub(super) struct Unread {
+    /// Where each property read as a variable declaration starts.
+    variables: Vec<usize>,
+    /// Where the first pair's property starts.
+    from: Option<usize>,
+}
+
+impl Unread {
+    /// Whether alc does not read `property` as a property.
+    pub(super) fn contains(&self, property: &SyntaxNode) -> bool {
+        let at = property.text_range().start().into();
+        self.variables.contains(&at) || self.from.is_some_and(|from| at >= from)
+    }
+}
+
+/// The member-order diagnostics of object `oi`, and its properties alc does not read as properties.
+pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) -> Unread {
     // Until corpus pull requests 1982 and 1992 are pinned. A compile refusal ends before any test runs, so it carries
     // no flagged-pass mark; naming the entries here makes their deletion at the pin lead to this check.
     let _rests_on = [Assumption::SectionOrder, Assumption::PropertyAfterSection];
     let kind = obj.kind();
-    let list = match ORDER.iter().find(|(k, _)| *k == kind) {
-        Some(&(_, list)) => list,
-        None if OTHER_KINDS.contains(&kind.as_str()) => &[],
-        None => return,
+    let (Some(&(_, after)), Some(body)) = (OBJECTS.iter().find(|(k, _)| *k == kind), obj.body()) else {
+        return Unread::default();
     };
-    let Some(body) = obj.body() else {
-        return;
+    let list = ORDER
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or(&[][..], |&(_, list)| list);
+    let mut walk = Walk {
+        ws,
+        file: ws.objects[oi].file,
+        unread: Unread::default(),
     };
-    let file = ws.objects[oi].file;
-    let walk = Walk { ws, file };
     if kind == "table" {
         walk.missing_fields(&body, out);
     }
     let top = Body {
         keyword: &kind,
         list,
-        grammar: Grammar::Object {
-            reads_var: VAR_KINDS.contains(&kind.as_str()),
-        },
+        grammar: Grammar::PropertiesFirst(after),
         context: Context {
             kind: &kind,
             part: Part::Object,
         },
     };
     let _ = walk.members(&top, &body, out);
+    walk.unread
 }
 
-/// One object's file, for the diagnostics of a walk over its bodies.
+/// One object's file, for the diagnostics of a walk over its bodies, and the properties the walk finds alc does not
+/// read as properties.
 struct Walk<'a> {
     ws: &'a Workspace,
     file: usize,
+    unread: Unread,
 }
 
 impl Walk<'_> {
@@ -542,21 +680,19 @@ impl Walk<'_> {
     /// property its grammar does not take there. Nested bodies are walked in turn, a request page in its place against
     /// [`REQUEST_PAGE`] and every other one with no list. Breaks at a property that ends the object for alc, and at a
     /// shape no case measures.
-    fn members(&self, body: &Body, node: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
+    fn members(&mut self, body: &Body, node: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
         // `last`: the place in the list of the last section in its place, or past the list once the metadata part ended.
         let (mut last, mut state) = (None, State::Properties);
         for member in node.children() {
             match member.kind() {
                 SyntaxKind::Property => match (state, body.grammar) {
-                    (State::Misplaced, _)
-                    | (State::Properties, Grammar::Object { .. } | Grammar::PropertiesFirst(_) | Grammar::Unmeasured) =>
-                        {}
+                    (State::Misplaced, _) | (State::Properties, Grammar::PropertiesFirst(_) | Grammar::Unmeasured) => {}
                     (State::AfterUnmeasured, _) => return ControlFlow::Break(()),
                     (_, Grammar::NoProperties(_)) | (State::AfterMember, _) => {
                         self.ends_object(&member, out);
                         return ControlFlow::Break(());
                     }
-                    (State::AfterVar, Grammar::Object { .. }) => self.read_as_variable(&member, out)?,
+                    (State::AfterVar, Grammar::PropertiesFirst(_)) => self.read_as_variable(&member, out)?,
                     _ => return ControlFlow::Break(()),
                 },
                 _ if is_code_member(&member) => {
@@ -565,12 +701,12 @@ impl Walk<'_> {
                         continue;
                     }
                     last = Some(body.list.len());
-                    let keyword = match member.kind() {
-                        SyntaxKind::VarSection => "var",
-                        SyntaxKind::Trigger => "trigger",
-                        _ => "procedure",
+                    let code = match member.kind() {
+                        SyntaxKind::VarSection => Var,
+                        SyntaxKind::Trigger => Trigger,
+                        _ => Procedure,
                     };
-                    state = state.after(body.grammar, keyword);
+                    state = state.after(body.grammar, code);
                 }
                 SyntaxKind::Section => {
                     let Some(section) = ast::Section::cast(member.clone()) else {
@@ -594,7 +730,7 @@ impl Walk<'_> {
                     if state == State::Misplaced {
                         continue;
                     }
-                    state = state.after(body.grammar, &name);
+                    state = state.after(body.grammar, Section(&name));
                     if let Some(inner) = section.body() {
                         let nested = Body {
                             keyword: &name,
@@ -624,10 +760,11 @@ impl Walk<'_> {
 
     /// AL0104 `'}' expected` and AL0198 at the name of `property`, a property its body does not take there, unless the
     /// text alc skips after it holds an object keyword, which no case serves.
-    fn ends_object(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) {
+    fn ends_object(&mut self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) {
         if skips_an_object_keyword(property) {
             return;
         }
+        self.unread.from = Some(property.text_range().start().into());
         let at = start_of(property);
         self.push(at, "AL0104", "Syntax error, '}' expected".into(), out);
         self.push(at, "AL0198", AL0198.into(), out);
@@ -636,7 +773,7 @@ impl Walk<'_> {
     /// The diagnostics of `property`, right after a var section, read as a variable declaration: the three at its `=`
     /// for a literal, then AL0104 `':' expected` and AL0107 at its `;` for names, or the three at each `=` for a text
     /// with a `Comment` or `Locked` (4396-4401, 4514-4526). Breaks with nothing given for any other value.
-    fn read_as_variable(&self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
+    fn read_as_variable(&mut self, property: &SyntaxNode, out: &mut Vec<Diagnostic>) -> ControlFlow<()> {
         let own = |kind| significant_tokens(property).find(|t| t.kind() == kind);
         let (Some(eq), Some(semicolon)) = (own(SyntaxKind::Eq), own(SyntaxKind::Semicolon)) else {
             return ControlFlow::Break(());
@@ -666,6 +803,7 @@ impl Walk<'_> {
             }
             None => return ControlFlow::Break(()),
         }
+        self.unread.variables.push(property.text_range().start().into());
         ControlFlow::Continue(())
     }
 

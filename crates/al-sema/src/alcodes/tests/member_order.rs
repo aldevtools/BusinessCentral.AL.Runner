@@ -513,6 +513,21 @@ fn property_after_var_in_an_unmeasured_kind_is_not_judged() {
     }
 }
 
+// The object body takes a late property only after the members its kind's row lists, each with its case (4330-4368,
+// 4632-4653). No case puts a page's analysisviews before a late property, so the walk gives nothing there, while the
+// same property after views is the pair (4332).
+#[test]
+fn late_property_after_an_unlisted_object_member_is_not_judged() {
+    let unlisted = "page 50000 P { layout { } analysisviews { } Editable = false; }";
+    assert_eq!(order(unlisted), vec![]);
+    let listed = "page 50000 P { layout { } views { } Editable = false; }";
+    let pair = at(listed, "Editable", 0);
+    assert_eq!(
+        order(listed),
+        vec![("AL0104".to_string(), pair), ("AL0198".to_string(), pair)]
+    );
+}
+
 // Cases 4596, 4597, 4602, 4617-4619, and 4620-4623 (the keyword table alone, first, in the middle and last): a keyword
 // alc reads as a name there gives what a name gives, a type word (`temporary`, `not`, `array`) included. A word of
 // PARAM_NAME_KEYWORDS or an access modifier, which those cases leave out, and a text with both a Comment and Locked are

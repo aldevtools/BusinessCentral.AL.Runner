@@ -643,8 +643,12 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         interface_extends::check(ws, oi, &obj, &mut out);
         test_request_pages_of_no_report(ws, oi, &obj, &mut out);
         ambiguous_dotnet_aliases(ws, oi, &decls, &mut out);
-        object_properties(ws, oi, &obj, &mut out);
-        permissions_property::check(ws, oi, &obj, &mut out);
+        // Member order runs first: the property checks skip what alc does not read as a property. Its diagnostics
+        // keep their place below.
+        let mut order = Vec::new();
+        let unread = member_order::check(ws, oi, &obj, &mut order);
+        object_properties(ws, oi, &obj, &unread, &mut out);
+        permissions_property::check(ws, oi, &obj, &unread, &mut out);
         object_triggers(ws, oi, &obj, &mut out);
         label_trailing_commas(ws, o.file, &types, &mut out);
         let parsed = !unparsed.contains(&(ws.files[o.file].app, ws.files[o.file].path.as_str()));
@@ -652,7 +656,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             parameter_names(ws, o.file, obj.syntax(), &mut out);
         }
         keyword_section_names::check(ws, oi, &obj, &mut out);
-        member_order::check(ws, oi, &obj, &mut out);
+        out.append(&mut order);
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
@@ -1445,8 +1449,15 @@ fn foreign_properties(kind: ObjKind) -> &'static [&'static str] {
 // behavior-coverage: validation-only end
 
 /// AL0124 for an object property the object type does not have (corpus must-not-compile 0305 to 0310,
-/// 0312) and for `InitValue` on a page field (0315, a property of table fields).
-fn object_properties(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+/// 0312) and for `InitValue` on a page field (0315, a property of table fields). A property alc does not read as one
+/// (`unread`) is not judged.
+fn object_properties(
+    ws: &Workspace,
+    oi: usize,
+    obj: &ast::Object,
+    unread: &member_order::Unread,
+    out: &mut Vec<Diagnostic>,
+) {
     let kind = ws.objects[oi].kind;
     let file = ws.objects[oi].file;
     let message = |name: &str| {
@@ -1454,7 +1465,7 @@ fn object_properties(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec
             "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
         )
     };
-    for p in obj.properties() {
+    for p in obj.properties().filter(|p| !unread.contains(p.syntax())) {
         let name = p.name();
         let bad = match kind {
             ObjKind::Codeunit => !CODEUNIT_PROPERTIES.iter().any(|c| c.eq_ignore_ascii_case(&name)),
@@ -1467,7 +1478,11 @@ fn object_properties(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec
     if matches!(kind, ObjKind::Page | ObjKind::PageExtension) {
         for sec in ast::sections_in(obj.syntax()) {
             if sec.name().eq_ignore_ascii_case("field") {
-                if let Some(p) = sec.properties().find(|p| p.name().eq_ignore_ascii_case("InitValue")) {
+                if let Some(p) = sec
+                    .properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("InitValue"))
+                    .filter(|p| !unread.contains(p.syntax()))
+                {
                     push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&p.name()));
                 }
             }
