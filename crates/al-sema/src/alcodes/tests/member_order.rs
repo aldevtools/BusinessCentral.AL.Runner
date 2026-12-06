@@ -3,7 +3,7 @@
 //! property in a body that takes no property, or after a member that is not a property, is AL0104 and AL0198 at its
 //! name, or, right after a var section, AL0104, AL0107 and AL0104 at its `=`, and for names also AL0104 and AL0107 at
 //! its `;` (assumption `property-after-section`). The shapes are cut from must-not-compile
-//! cases 4200-4310 of corpus pull request 1982 and 4330-4619 of corpus pull request 1992, not pinned yet; each test
+//! cases 4200-4310 of corpus pull request 1982 and 4330-4631 of corpus pull request 1992, not pinned yet; each test
 //! names its cases, and each pairs a rejected shape with the same object in its right order. The corpus bump that pins
 //! those cases deletes these tests with the two assumptions.
 
@@ -356,6 +356,56 @@ fn an_unmeasured_late_property_leaves_the_object_unchecked() {
     }
 }
 
+// Cases 4423, 4434, 4378, 4377 and 4499: a late property in a nested body after a member a case puts before it
+// there is the pair. No case puts a part before a late property in a group, or a modify in a page extension's layout,
+// so a late property after one, or after a measured member that follows one, is not judged, and nothing more in the
+// object.
+#[test]
+fn a_late_property_after_an_unmeasured_member_is_not_judged() {
+    for measured in [
+        "page 50000 P { layout { area(Content) { group(G) { field(A; B) { } Caption = 'A'; } } } }",
+        "page 50000 P { actions { area(Promoted) { actionref(A; B) { } Caption = 'A'; } } }",
+        "query 50000 Q { elements { dataitem(D; T) { column(A; B) { } Caption = 'A'; } } }",
+        "xmlport 50000 X { schema { textelement(R) { tableelement(T; T) { fieldelement(A; T.A) { } Caption = 'A'; } } } }",
+        "tableextension 50000 E extends T { fieldgroups { addlast(DropDown; A) { } Caption = 'A'; } }",
+    ] {
+        assert_eq!(order(measured), pair(at(measured, "Caption", 0)), "{measured}");
+    }
+    for src in [
+        "page 50000 P { layout { area(Content) { group(G) { part(A; B) { } Caption = 'A'; } } } Caption = 'B'; }",
+        "page 50000 P { layout { area(Content) { group(G) { part(A; B) { } field(C; D) { } Caption = 'A'; } } } Caption = 'B'; }",
+        "pageextension 50000 E extends P { layout { addlast(Content) { } modify(F) { } Caption = 'A'; } }",
+    ] {
+        assert_eq!(order(src), vec![], "{src}");
+    }
+}
+
+// Cases 4375 and 4479: a late property after a report or report extension column. The workspace splices a routine in
+// after each column for its source; the walk passes over it as the compilers never see it. Only the codes are compared,
+// as the offsets after a report column are off (al-runner issue 8083).
+#[test]
+fn a_late_property_after_a_report_column_is_judged() {
+    for src in [
+        "report 50000 R { dataset { dataitem(D; T) { column(A; B) { } DataItemTableView = sorting(A); } } }",
+        "reportextension 50000 E extends R { dataset { add(D) { column(A; B) { } Caption = 'A'; } } }",
+    ] {
+        let codes: Vec<String> = order(src).into_iter().map(|(code, _)| code).collect();
+        assert_eq!(codes, ["AL0104", "AL0198"], "{src}");
+    }
+}
+
+// The object keywords the walk reads as such are the list of AL0198's message.
+#[test]
+fn object_keywords_are_al0198s_list() {
+    let list = crate::alcodes::member_order::AL0198
+        .split_once('(')
+        .and_then(|(_, rest)| rest.strip_suffix(')'));
+    assert_eq!(
+        list.map(|l| l.split(", ").collect::<Vec<_>>()),
+        Some(crate::alcodes::member_order::OBJECT_KEYWORDS.to_vec())
+    );
+}
+
 // A keyword is measured per context (case 4556: a modify in a page extension's layout; 4440, 4554: a page extension's
 // layout and its view's layout): no case measures a modify in a page or page extension view's layout, a page
 // customization view's layout or an addlast in a table extension's fieldgroups, so the walk gives nothing there and
@@ -413,10 +463,10 @@ fn property_after_var_of_an_unmeasured_value() {
     }
 }
 
-// Cases 4596, 4597, 4602 and 4617-4619, and the keyword table measured in every position (corpus PR 1992's names-after-var
-// evidence): a keyword alc reads as a name there gives what a name gives, a type word (`temporary`, `not`, `array`)
-// included. A word of PARAM_NAME_KEYWORDS, an access modifier and a text with both a Comment and Locked give otherwise
-// in some position and are not served: the walk gives nothing there.
+// Cases 4596, 4597, 4602, 4617-4619, and 4620-4623 (the keyword table alone, first, in the middle and last): a keyword
+// alc reads as a name there gives what a name gives, a type word (`temporary`, `not`, `array`) included. A word of
+// PARAM_NAME_KEYWORDS or an access modifier, which those cases leave out, and a text with both a Comment and Locked are
+// not served: the walk gives nothing there.
 #[test]
 fn property_after_var_of_a_keyword_word() {
     for names in [
