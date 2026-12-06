@@ -610,9 +610,9 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
     "entitlement",
 ];
 
-/// The properties of an object that alc does not read as properties, which no other check judges: one right after the
-/// var section that is read as a variable declaration, and every one from a pair on, nested ones included, which alc
-/// skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
+/// What alc does not read in an object, by position, which no other check judges: a property right after the var
+/// section that is read as a variable declaration, and every member from a pair on, a property or a section, nested ones
+/// included, which alc skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
 /// expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query data item's `OrderBy` no AL0124 and
 /// its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the property's values no AL0169 (4656, 4658), and a
 /// text attribute alc skips no AL0335 (4657). A shape the walk leaves unchecked records nothing, so the other checks

@@ -700,7 +700,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     (before, out, after)
 }
 
-/// The properties of object `oi` that alc does not read as properties; member order owns that reading.
+/// What alc does not read in object `oi`, by position; member order owns that reading.
 pub(crate) fn unread(ws: &Workspace, oi: usize) -> Unread {
     member_order::check(ws, oi, &ws.object_ast(oi), &mut Vec::new())
 }
