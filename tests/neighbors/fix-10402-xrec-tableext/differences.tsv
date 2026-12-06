@@ -1,11 +1,10 @@
 # key	entry
 NXT Tests::Job_Insert_ExtDeclaresOnBeforeInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
-NXT Tests::Job_Insert_ExtRunsTestField	REFUSED xRec in a table's OnInsert or OnDelete after a table extension's OnBeforeInsert or OnBeforeDelete, in a shape the corpus does not measure
 NXT Tests::PH_Delete_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::PH_Insert_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::SH_DeleteAll_NoFilter	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al T1_DeleteAll_NoFilter; issue 10402)
 NXT Tests::SH_DeleteAll_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::SH_Delete_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::SH_Insert_OneFieldExt	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
-NXT Tests::SH_Insert_SubscriberValidates	ASSUMED xrec-copy-at-call (flag only, same result as main; corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
+NXT Tests::SH_Insert_SubscriberValidates	ASSUMED xrec-copy-at-call (flag only, from the Validate of Location Code in Sales Header's own OnInsert; the subscriber's Validate keeps main's answer; corpus PR CORPUSPR, XRecOwnValidateTests.al; issue 10402)
 NXT Tests::SH_Insert_Temporary	ASSUMED xrec-copy-at-call (corpus PR CORPUSPR, XRecOwnValidateTests.al SalesHeader_Insert_Temporary; issue 10402)

@@ -144,7 +144,6 @@ codeunit 70406 "NXT Subscribers"
         Log: Codeunit "NXT Log";
     begin
         Log.Note('JOB.WPM', xRec."No.");
-        Log.Note('JOB.DESC', xRec.Description);
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterInsertEvent', '', false, false)]

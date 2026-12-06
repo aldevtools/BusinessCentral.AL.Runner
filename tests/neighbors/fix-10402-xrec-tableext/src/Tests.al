@@ -153,6 +153,23 @@ codeunit 70407 "NXT Tests"
         Expect('OWN.AUX', 'CALL');
     end;
 
+    // The extension's OnBeforeInsert runs TestField on Rec and then writes Description: part (2) of the assumption (xRec
+    // after the extension's OnBeforeInsert) is not measured after TestField, so the call hands the trigger's xRec out to no
+    // Validate, and the Validate of WIP Posting Method keeps main's xRec, Rec before the Validate. The No. is set by the
+    // caller, so main's xRec and the record at the call agree on it.
+    [Test]
+    procedure Job_Insert_ExtRunsTestField()
+    var
+        Jb: Record Job;
+    begin
+        Log.Reset();
+        Jb.Init();
+        Jb."No." := 'NXTJOB1';
+        Jb.Description := 'CHECK';
+        Jb.Insert(true);
+        Expect('JOB.WPM', 'NXTJOB1');
+    end;
+
     // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
 
     // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
@@ -167,23 +184,6 @@ codeunit 70407 "NXT Tests"
         Jb.Description := 'TOUCH';
         Jb.Insert(true);
         Expect('JOB.WPM', '');
-    end;
-
-    // The extension's OnBeforeInsert runs TestField on Rec and then writes Description: the call keeps its measured shape,
-    // but part (2) of the assumption (xRec after the extension's OnBeforeInsert) is not measured after TestField, so the
-    // trigger's xRec refuses its reads and so does the OnValidate's copy of the call. The No. is set, so Job's OnInsert
-    // reads no xRec before the Validate. Main gives Rec before the Validate ('CHECKED').
-    [Test]
-    procedure Job_Insert_ExtRunsTestField()
-    var
-        Jb: Record Job;
-    begin
-        Log.Reset();
-        Jb.Init();
-        Jb."No." := 'NXTJOB1';
-        Jb.Description := 'CHECK';
-        Jb.Insert(true);
-        Expect('JOB.DESC', 'CHECK');
     end;
 
     local procedure Expect(Site: Text; Expected: Text)
