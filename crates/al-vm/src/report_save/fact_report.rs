@@ -139,6 +139,7 @@ enum Way {
 ///   (WrSaveAsBranchNoRows.al:1312, WrSaveAsNestedNoRows.al:573 for two) and, for exactly two top-level items, in two different
 ///   ways: corpus pull request 2013 (reports/layouts-word-render/WrSaveAsMixedTops.al, reports 92515-92522) measures all eight
 ///   pairs of Break, view empty and table empty, in both orders, with the same empty-report error whatever the ways.
+///
 /// Every item below a top-level one reads Integer through `DataItemTableView = where(Number = const(1))` and declares no
 /// trigger, every item has a column, and the report declares no Labels block and no column with IncludeCaption. The run then
 /// writes no dataset row, and runs no AL code of an item. Three or more top-level items in different ways refuse (not measured).
