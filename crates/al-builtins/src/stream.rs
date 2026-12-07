@@ -947,6 +947,8 @@ pub struct InState {
     pub shared_by_assign: bool,
     /// What made a snapshot stream ([`Made`]); a stream on a Blob keeps `Other`.
     pub made: Made,
+    /// What the ImageHandler constructor and the next whole copy did to a snapshot stream ([`crate::stream_ctor_read`]).
+    pub ctor_read: crate::stream_ctor_read::CtorRead,
 }
 
 impl InState {
@@ -969,6 +971,7 @@ impl InState {
             uses: 0,
             shared_by_assign: false,
             made: Made::Other,
+            ctor_read: Default::default(),
         }
     }
 
@@ -1007,6 +1010,7 @@ impl InState {
             uses: 0,
             shared_by_assign: false,
             made: Made::Other,
+            ctor_read: Default::default(),
         }
     }
 
@@ -1827,6 +1831,9 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     // did not move.
     with_in_of(r, true, |s| {
         crate::stream_call_stack::refuse_position(s, "EOS")?;
+        if let Some(at_end) = crate::stream_ctor_read::eos_after_copy(s) {
+            return Ok(Value::Boolean(at_end));
+        }
         Ok(Value::Boolean(s.pos >= s.len()))
     })
 }

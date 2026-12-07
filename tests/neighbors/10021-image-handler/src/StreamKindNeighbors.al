@@ -100,10 +100,10 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('1', Format(InStr.Position()));
     end;
 
-    // Not served: the copy after the constructor, then EOS. BC gives No (ImageHandlerResourceStreams.al:95-96); the stream answers as on
-    // main (Yes, the end of the stream). Issue 10389 probes the copy without the constructor.
+    // Served: the copy after the constructor, then EOS gives No (ImageHandlerResourceStreams.al:95-96), only for that EOS as the very
+    // next use. Issue 10389 probes the copy without the constructor.
     [Test]
-    procedure GetResource_Text_CopyAfterSize_Eos_NotServed()
+    procedure GetResource_Text_CopyAfterSize_Eos()
     var
         Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
@@ -116,9 +116,9 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('No', Format(InStr.EOS()));
     end;
 
-    // Not served, as above, on a legacy layout stream.
+    // Served, as above, on a legacy layout stream (ImageHandlerResourceStreams.al:181-182).
     [Test]
-    procedure LegacyWordLayout_CopyAfterSize_Eos_NotServed()
+    procedure LegacyWordLayout_CopyAfterSize_Eos()
     var
         Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
@@ -129,6 +129,55 @@ codeunit 73002 "NB10021 Stream Kinds"
         Holder.Data.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
         Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Not measured: a second EOS after the copy (the cells read EOS once). It answers as on main (Yes); BC's answer is not known.
+    [Test]
+    procedure GetResource_Text_CopyAfterSize_EosTwice()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Expect('1x1', SizeOf(InStr));
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Not measured: Position right after the copy, then EOS. Both answer as on main.
+    [Test]
+    procedure GetResource_Text_CopyAfterSize_PositionThenEos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Expect('1x1', SizeOf(InStr));
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('21', Format(InStr.Position()));
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Measured (ImageHandlerResourceStreams.al:103-104): the copy of what a read of 2 left, then EOS Yes.
+    [Test]
+    procedure GetResource_Text_ReadThenCopyAfterSize_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Part: Text;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.ReadText(Part, 2);
+        Expect('1x1', SizeOf(InStr));
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('Yes', Format(InStr.EOS()));
     end;
 }
 
