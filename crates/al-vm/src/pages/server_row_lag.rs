@@ -75,7 +75,7 @@ impl Session {
         st.borrow().instance.as_ref()?;
         let object = st.borrow().object as usize;
         self.engine.program.objects[object].rec_slot?;
-        let Some(rec) = self.rec_of(st) else { return None };
+        let rec = self.rec_of(st)?;
         let now = std::mem::replace(&mut rec.borrow_mut().fields, lag.into());
         Some((rec, now.into_vec()))
     }

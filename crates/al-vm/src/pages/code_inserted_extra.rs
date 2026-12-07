@@ -517,7 +517,7 @@ impl Session {
         if !on_line || !self.has_source(st) {
             return None;
         }
-        let Some(rec) = self.rec_of(st) else { return None };
+        let rec = self.rec_of(st)?;
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
         self.row_written_at(&rec, &table, &stored).ok()?

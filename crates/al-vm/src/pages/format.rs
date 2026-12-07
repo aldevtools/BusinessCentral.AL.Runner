@@ -193,9 +193,7 @@ impl Session {
         let ir::Binding::Field(pos) = page.controls[idx].binding else {
             return None;
         };
-        let Some(table) = self.source_table(st) else {
-            return None;
-        };
+        let table = self.source_table(st)?;
         engine.program.objects[table]
             .table
             .as_ref()

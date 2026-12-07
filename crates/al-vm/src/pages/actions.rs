@@ -374,7 +374,7 @@ impl Session {
         // Pinned by corpus:"LT SU Refill Key Tests" TW_NameKeyWithPart_GoToRecordOfRecsRow, TW_IdKeyWithPart_GoToRecordOfRecsRow (was assumption `drilldown-marked-refill-with-part`).
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         if in_its_key && let Some(shown) = shown_before {
-            let Some(rec) = self.rec_of(st) else { return None };
+            let rec = self.rec_of(st)?;
             let left = std::mem::replace(&mut rec.borrow_mut().fields, shown.into());
             let mut s = st.borrow_mut();
             s.marked_refill_in_key = Some(left.into_vec());

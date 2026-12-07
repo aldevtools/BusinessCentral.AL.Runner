@@ -52,7 +52,7 @@ impl Session {
         // corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen `open empty=9 rows=1`, two cycles, BC 27.5,
         // 28.5 and 29.0); SX's table has two fields (corpus:table:"LT SX One").
         let fields = {
-            let Some(rec) = self.rec_of(st) else { return None };
+            let rec = self.rec_of(st)?;
             let table = rec.borrow().table as usize;
             self.engine.tables[table]
                 .as_ref()
@@ -194,9 +194,7 @@ impl Session {
             .iter()
             .enumerate()
             .all(|(i, (_, e))| exprs[..i].iter().all(|(_, o)| o.trim() != e.trim()));
-        let Some(table) = self.source_table(st) else {
-            return None;
-        };
+        let table = self.source_table(st)?;
         let t = self.engine.tables[table].as_ref()?;
         if positions != [2, 3, 4, 5] || !distinct || t.fields.iter().filter(|f| f.id < 2_000_000_000).count() != 6 {
             return None;

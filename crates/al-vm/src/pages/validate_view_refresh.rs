@@ -126,9 +126,7 @@ impl Session {
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let Some(table) = self.source_table(st) else {
-            return None;
-        };
+        let table = self.source_table(st)?;
         CellPage::ALL.into_iter().find(|page| {
             let (want_page, want_table, want_callees) = page.code();
             let (mut callees, mut names) = (Callees::new(), Names::default());
@@ -770,9 +768,7 @@ impl Session {
         let ir::Binding::Field(f) = page_of(&engine, st).controls[idx].binding else {
             return None;
         };
-        let Some(table) = self.source_table(st) else {
-            return None;
-        };
+        let table = self.source_table(st)?;
         match engine.tables[table].as_ref()?.fields.get(f)?.name.as_str() {
             "Name" => Some(Ctl::Name),
             "Value" => Some(Ctl::Value),

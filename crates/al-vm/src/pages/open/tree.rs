@@ -196,7 +196,7 @@ impl Session {
         if st.borrow().instance.is_none() || !self.has_source(st) {
             return None;
         }
-        let Some(rec) = self.rec_of(st) else { return None };
+        let rec = self.rec_of(st)?;
         let mut r = rec.borrow_mut();
         if !r.filters.iter().any(|f| f.group == TREE_GROUP) {
             return None;

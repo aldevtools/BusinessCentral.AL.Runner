@@ -204,9 +204,7 @@ impl Session {
     /// procedure is the probe's: it hands its parameter to a procedure of a codeunit local and returns what that gives (:34-39).
     fn format_procedure_table_pinned(&self, st: &St, idx: usize) -> Option<ProcedureControl> {
         let engine = self.engine();
-        let Some(table) = self.source_table(st) else {
-            return None;
-        };
+        let table = self.source_table(st)?;
         let objects = &engine.program.objects;
         let t = objects[table].table.as_ref()?;
         let table_ok = matches!(&objects[table].properties[..], [(k, _)] if k.eq_ignore_ascii_case("DataClassification"))

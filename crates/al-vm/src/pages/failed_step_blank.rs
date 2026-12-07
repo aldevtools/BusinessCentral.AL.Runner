@@ -201,7 +201,7 @@ impl Session {
         if !measured {
             return None;
         }
-        let Some(rec) = self.rec_of(st) else { return None };
+        let rec = self.rec_of(st)?;
         let before = rec.borrow().fields.clone();
         let validated = self.validate_table_field(st, &rec, pos, entry.clone());
         rec.borrow_mut().fields = before;
