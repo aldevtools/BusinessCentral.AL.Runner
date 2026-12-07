@@ -126,7 +126,8 @@ impl Cx<'_> {
         let on_same_table = on_party || self.local_of_table(place, table);
         let consts = |n: usize| args.len() == n && args.iter().all(|a| matches!(a, Arg::Value(Expr::Const(_))));
         let non_key = |a: &Arg| matches!(a, Arg::Value(Expr::Const(ir::Const::FieldPos(p))) if self.in_no_key(table, *p as usize));
-        match id {
+        // The overload the lowering picked by how the value is written (al-sema `setrange_written`) is the call the cell measures.
+        match id.written_base() {
             ids::RECORD_MODIFY_1 => on_same_table && args.is_empty() && self.no_write_hooks(table, "modify"),
             ids::RECORD_DELETE_1 => on_same_table && args.is_empty() && self.no_write_hooks(table, "delete"),
             ids::RECORD_GET_1 => on_same_table && self.single_key(table) && consts(1),
