@@ -44,6 +44,11 @@
 //! is refused. The cache keeps no notes at all in a program whose own apps run no page background task
 //! (`Session::query_cache_on`). Every other read keeps reading the rows as they are, as on main.
 //!
+//! A row that a first read (the test session's, or the worker's own) found missing stays "missing" for a worker on a Card page
+//! while no commit wrote that row, whatever commits of other rows of the table came since: an uncommitted insert of the row is
+//! not seen, a committed one is (`Holds::Absent`; corpus PR 2017, BgCacheTG M.al:55-:139, BgCacheW M.al:115; assumption
+//! `bg-task-missing-row-read`). A Truncate commit, and a page of another type, still refuse.
+//!
 //! Unpinned answers run through assumption `background-task-query-cache`. Entry points:
 //! `cached_get`, `cached_find`, `cached_count` (called from `records/op_inner.rs`),
 //! `cached_calc_fields`, `cached_calc_sums` (called from `flowfields.rs`), `mark_al_record_read`
@@ -175,9 +180,13 @@ struct Committed {
 #[derive(PartialEq)]
 enum Holds {
     Yes,
+    /// No committed row then or now, no commit wrote this row (`writes`) nor ended it by SelectLatestVersion (`selects`), and a
+    /// commit of another row of the table changed the stamp: an entry that answered "missing" holds as `Yes` does (corpus PR
+    /// 2017, assumption `bg-task-missing-row-read`; the caller marks the run). Any other answer of such an entry is `Unknown`.
+    Absent,
     No,
-    /// No committed row then or now, and a commit wrote the table since: whether a commit wrote this row in between (an
-    /// insert, then a delete) is not known; or a commit of a bulk write whose effect on the target is not measured.
+    /// A commit of a bulk write whose effect on the target is not measured (a Truncate), or a commit of the table that left
+    /// the row's state not told apart.
     Unknown,
 }
 
@@ -203,6 +212,8 @@ fn holds(then: Committed, now: Committed, bulk_ends: impl Fn(usize) -> Option<bo
         Holds::Unknown
     } else if then.stamp == now.stamp || now.version.is_some() {
         Holds::Yes
+    } else if (then.version, now.version) == (None, None) {
+        Holds::Absent
     } else {
         Holds::Unknown
     }
@@ -1260,19 +1271,34 @@ impl Session {
             return self.test_row_read(rec, cx, t, &at, now, fresh);
         }
         let cache = &self.pages.query_cache;
-        let answer = match cache
-            .rows
-            .get(&at)
-            .map(|(then, row)| (holds(*then, now, |k| self.bulk_ends(k)), row))
-        {
+        // `Absent` is measured on a Card page only (corpus PR 2017 ran no other page type); on another page it refuses as
+        // `Unknown` did.
+        let card = self.worker_on_card_page();
+        let in_worker = |then: Committed| match holds(then, now, |k| self.bulk_ends(k)) {
+            Holds::Absent if !card => Holds::Unknown,
+            h => h,
+        };
+        let answer = match cache.rows.get(&at).map(|(then, row)| (in_worker(*then), row)) {
             Some((Holds::Yes, row)) => row.clone(),
-            Some((Holds::Unknown, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
-            _ => match cache
-                .test_rows
-                .get(&at)
-                .map(|then| holds(*then, now, |k| self.bulk_ends(k)))
-            {
+            // A first read of a missing row (the worker's own) answers "missing" after a commit of another row of the table
+            // (BgCacheW M.al:115, BgCacheTG M.al:55-:139 of corpus PR 2017: the committed changes of the table are seen, an
+            // uncommitted insert of the row is not).
+            // Where the table reads the row missing too, main answered the same, clean: that stays.
+            Some((Holds::Absent, None)) => {
+                if fresh.is_some() {
+                    assume(Assumption::BgTaskMissingRowRead);
+                }
+                None
+            }
+            Some((Holds::Unknown | Holds::Absent, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
+            _ => match cache.test_rows.get(&at).map(|then| in_worker(*then)) {
                 Some(Holds::Yes) => self.store_for(rec)?.committed_get(cx, t, pk),
+                // The test session read the row missing; a commit of another row of the table since changes no answer
+                // (BgCacheTG M.al:55-:139, BgCacheTF M.al, corpus PR 2017).
+                Some(Holds::Absent) => {
+                    assume(Assumption::BgTaskMissingRowRead);
+                    self.store_for(rec)?.committed_get(cx, t, pk)
+                }
                 Some(Holds::Unknown) => return unsupported(Self::UNKNOWN_ROW),
                 _ => fresh.clone(),
             },
@@ -1283,8 +1309,8 @@ impl Session {
     }
 
     const UNKNOWN_ROW: &str = "a page background task's read of a row whose query cache entry a later commit of the table may \
-                               have ended (a commit of a ModifyAll, DeleteAll or Truncate, or of the table when no commit held \
-                               the row; not measured)";
+                               have ended (a commit of a Truncate of the table, or the read of a row missing at an earlier read on a page of another \
+                               type than a Card; not measured)";
 
     /// The test session's own read of a row: it notes the row while the session has not written the table since its last
     /// commit (:500, :541, :938), and is refused where a worker's entry answers otherwise than the table (:983, not modelled).

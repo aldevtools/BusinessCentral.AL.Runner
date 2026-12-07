@@ -32,6 +32,9 @@ pub(crate) struct BgWorker {
     /// The worker runs for a part of the page with code (`code_inserted_coded.rs`), whose worker is the probe's line for line: a
     /// read of a table the test session changed and has not committed is refused (`bg_watched_read`).
     watch: bool,
+    /// The page the task runs for is a Card (`Session::bg_page_is_card`): the only page type the cells of assumption
+    /// `bg-task-missing-row-read` measured (`Session::worker_on_card_page`).
+    card: bool,
 }
 
 /// The test session's state a worker's child session does not have, kept aside while it runs.
@@ -108,6 +111,18 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// Whether the page `st` is a Card page.
+    fn bg_page_is_card(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
+    }
+
+    /// Whether the worker that runs belongs to a Card page, the page type of every cell of assumption
+    /// `bg-task-missing-row-read` (the query cache reads it).
+    pub(crate) fn worker_on_card_page(&self) -> bool {
+        self.pages.bg_worker.as_ref().is_some_and(|w| w.card)
+    }
+
     /// Runs the tasks an `EnqueueBackgroundTask` call queued, after the call wrote its arguments back.
     pub(crate) fn bg_drain_after_call(&mut self) -> Result<(), Signal> {
         let Some(st) = self.pages.bg_drain_after_call.take() else {
@@ -134,7 +149,7 @@ impl Session {
     /// outside the caller's write transaction (testpage/TestPageBgTaskTx_Tests.al): see
     /// `in_write_transaction` and `codeunit_run`. A direct `Commit` and an unguarded `Codeunit.Run`
     /// are not pinned and end the run as unsupported.
-    fn bg_run_worker(&mut self, codeunit: i32, params: V, watch: bool) -> Result<Result<V, AlError>, Signal> {
+    fn bg_run_worker(&mut self, codeunit: i32, params: V, watch: bool, card: bool) -> Result<Result<V, AlError>, Signal> {
         let engine = self.engine();
         let Some(object) = engine
             .program
@@ -175,6 +190,7 @@ impl Session {
             test_had_last_error: false,
             test_collecting: false,
             watch,
+            card,
         });
         self.sync_no_client_test_session();
         let parked = self.bg_enter_child_session();
@@ -319,7 +335,7 @@ impl Session {
             _ => V::Dictionary(Default::default()),
         };
         let completion = matches!(args.get(2), Some(V::Boolean(true)));
-        let results = match self.bg_run_worker(codeunit, params, false)? {
+        let results = match self.bg_run_worker(codeunit, params, false, self.bg_page_is_card(st))? {
             Ok(r) => r,
             // With the completion triggers, a failing worker runs OnPageBackgroundTaskError, and when that marks the error as
             // handled the call returns without an error (pages/background-tasks/W2BackgroundTasks.al:508-537
@@ -426,7 +442,7 @@ impl Session {
             // On that page the cells' completion and error triggers set what the part shows, and ask no refresh
             // (ListNewLineExtraCodeCodedTaskError.al:567, :578): a trigger that calls CurrPage.Update is not measured.
             let extra = self.coded_extra_task(st);
-            match self.bg_run_worker(codeunit, params, watch)? {
+            match self.bg_run_worker(codeunit, params, watch, self.bg_page_is_card(st))? {
                 Ok(results) => {
                     let asked = st.borrow().refresh.asked_by_update();
                     let next_id = st.borrow().bg_next_id;
