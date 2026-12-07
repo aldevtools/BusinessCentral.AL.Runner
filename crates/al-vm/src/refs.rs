@@ -1760,7 +1760,7 @@ impl Session {
             {
                 return Err(fieldref_not_initialized());
             }
-            LibraryValue::Empty if unassigned_filter_member_measured(method, args) => {
+            LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
             }
             _ => {
@@ -2006,15 +2006,47 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
     }))
 }
 
-/// The filter members measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the runtime
-/// cannot tell apart (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
-/// corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with one Text and no placeholder value,
-/// GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''), GetRangeMax were measured only never
-/// assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
-fn unassigned_filter_member_measured(method: &str, args: &[Value]) -> bool {
+/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the
+/// runtime cannot tell apart. The error names the FieldRef handle the call goes through, so the value of an argument is not part
+/// of the shape; the argument types are.
+/// - The filter members (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
+///   corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
+///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
+///   GetRangeMax were measured only never assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
+/// - The setter Value(x) and `Value := x`: see [`unassigned_setter_measured`].
+fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {
         ("SetRange" | "GetFilter" | "GetRangeMin", []) => true,
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
+        ("Value", [v]) => unassigned_setter_measured(v),
+        _ => false,
+    }
+}
+
+/// Whether the setter `Value(v)` / `Value := v` on a FieldRef that holds no field raises NotInitialized for the value `v`.
+/// - Pinned, a clean pass: an Integer (recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al:31 Unassigned_ValueSetter `Value(5)`,
+///   `Value := 7`; :158 Unassigned_AfterRecordRefFindFoundNothing `Value(5)`; recordref/W4UnassignedFieldRefSetters.al:68 value_assign
+///   `Value := 5`; recordref/RfTValues.al:261 Value_Unassigned_FieldRef `Value := 1`) and a non-empty Text (PnD05 :31 `Value('x')`,
+///   :158 `Value('abc')`).
+/// - Measured by the open probe, a flagged pass (assumption `unassigned-setters`, corpus PR 2015,
+///   recordref-fieldref/recordref/P10419UnassignedSetters.al codeunit 58413: Never_Assign and Never_Call for a never assigned
+///   FieldRef, Cleared_Assign and Cleared_Call for one assigned and cleared), the same on BC 27.5, 28.5 and 29.0: an empty Text, a
+///   Code, a Decimal, a Boolean, a Date, a DateTime, a Guid, an Option and an Enum. A Variant holding an Integer or a Text and a Label
+///   reach the call as that Integer or Text. Every other value (a Time, BigInteger, Duration, Byte, Char, a Variant-held Label or
+///   option with captions, a list) is not measured and goes on to the refusal.
+fn unassigned_setter_measured(v: &Value) -> bool {
+    match v {
+        Value::Integer(_) => true,
+        Value::Text(t) if !t.is_empty() => true,
+        Value::Text(_)
+        | Value::Code(_)
+        | Value::Decimal(_)
+        | Value::Boolean(_)
+        | Value::Date(..)
+        | Value::DateTime(_)
+        | Value::Guid(_)
+        | Value::Option(..)
+        | Value::Enum(..) => al_builtins::assumptions::hit(al_builtins::assumptions::Assumption::UnassignedSetters),
         _ => false,
     }
 }
