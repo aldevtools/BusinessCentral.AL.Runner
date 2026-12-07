@@ -1,7 +1,7 @@
 ---
 name: al-probe-writer
 description: Writes corpus probe tests that measure Business Central behavior for the cells an AL Runner change needs, iterates on a local observation host, and opens the corpus pull request whose CI runs once on the final commit. Never changes runtime code. The task prompt names the cells, the corpus branch and the local observe tool.
-model: opus
+model: sonnet
 tools: Read, Grep, Glob, Bash, Write, Edit, TaskStop
 ---
 
