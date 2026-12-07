@@ -46,16 +46,16 @@ pub(crate) struct ValidateEvent {
 enum FieldKind {
     /// A field with its own OnValidate trigger in the base table, as the probe's Mode field
     /// (record/validate/XRecTableProcThroughSubscriber.al).
-    BaseOwnOnValidate,
+    BaseTriggered,
     /// A field the base table declares without an OnValidate trigger (assumption `xrec-validate-event-field-kinds`: corpus
     /// PR 1870, XRecRouteMatrixValidateEvent.al:840 FieldWithoutOnValidate).
-    BaseNoOnValidate,
+    BaseUntriggered,
     /// A field a table extension of the table declares with its own OnValidate trigger (the same assumption: corpus PR 1870,
     /// XRecRouteMatrixValidateEvent.al:856 TableExtensionField; corpus PR 2020, XRecEventFromTableProcHandOn.al:666).
-    ExtOwnOnValidate,
+    ExtTriggered,
     /// A field a table extension of the table declares without an OnValidate trigger (assumption
     /// `xrec-validate-event-ext-field-no-trigger`: corpus PR 2020, XRecEventFromTableProcHandOn.al:568-:650).
-    ExtNoOnValidate,
+    ExtUntriggered,
 }
 
 /// How the subscriber of a validate event declares its parameters and its codeunit, as a cell measured it.
@@ -75,13 +75,13 @@ enum SubscriberForm {
 fn direct_call_shape(kind: FieldKind, form: SubscriberForm, after: bool) -> Option<Option<Assumption>> {
     use {FieldKind::*, SubscriberForm::*};
     match (kind, form, after) {
-        (BaseOwnOnValidate, Pinned, _) => Some(None),
+        (BaseTriggered, Pinned, _) => Some(None),
         // :840 and :856 of corpus PR 1870 (the SingleInstance subscribers), :666 of corpus PR 2020.
-        (BaseNoOnValidate, SingleInstanceRecAndXRec, true) | (ExtOwnOnValidate, _, true) => {
+        (BaseUntriggered, SingleInstanceRecAndXRec, true) | (ExtTriggered, _, true) => {
             Some(Some(Assumption::XrecValidateEventFieldKinds))
         }
         // :568, :584, :602, :617, :633 (OnAfterValidateEvent) and :650 (OnBeforeValidateEvent) of corpus PR 2020.
-        (ExtNoOnValidate, Pinned, _) => Some(Some(Assumption::XrecValidateEventExtFieldNoTrigger)),
+        (ExtUntriggered, Pinned, _) => Some(Some(Assumption::XrecValidateEventExtFieldNoTrigger)),
         _ => None,
     }
 }
@@ -95,13 +95,13 @@ impl Session {
             return None;
         }
         if trigger == Some(own) {
-            return Some(FieldKind::BaseOwnOnValidate);
+            return Some(FieldKind::BaseTriggered);
         }
         let declared = field.declared_in.map(|o| o as usize)?;
         match trigger {
-            None if declared == own => Some(FieldKind::BaseNoOnValidate),
-            None if self.objects_extension_of(declared, own) => Some(FieldKind::ExtNoOnValidate),
-            Some(o) if o == declared && self.objects_extension_of(declared, own) => Some(FieldKind::ExtOwnOnValidate),
+            None if declared == own => Some(FieldKind::BaseUntriggered),
+            None if self.objects_extension_of(declared, own) => Some(FieldKind::ExtUntriggered),
+            Some(o) if o == declared && self.objects_extension_of(declared, own) => Some(FieldKind::ExtTriggered),
             _ => None,
         }
     }
@@ -183,7 +183,7 @@ impl Session {
     /// - the subscriber runs an event subscriber of a codeunit that is neither bound manually nor SingleInstance; it declares
     ///   Rec by `var`, holding `rc`, alone or with xRec by `var` and CurrFieldNo, as the probe's subscribers do
     ///   (`SubscriberForm::Pinned`);
-    /// - the validated field is one of the base table with its own OnValidate trigger (`FieldKind::BaseOwnOnValidate`);
+    /// - the validated field is one of the base table with its own OnValidate trigger (`FieldKind::BaseTriggered`);
     /// - or, through assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, the field
     ///   is of another measured kind and the subscriber calls the procedure itself on a record untouched since the Validate
     ///   started (`direct_call_shape` lists each kind with the events and subscriber forms its cells hold);
@@ -240,7 +240,7 @@ impl Session {
                 false,
             ),
             Some(2) => {
-                let pinned = *field == Some(FieldKind::BaseOwnOnValidate) && form == Some(SubscriberForm::Pinned);
+                let pinned = *field == Some(FieldKind::BaseTriggered) && form == Some(SubscriberForm::Pinned);
                 let through = pinned && ev.after && declares_xrec && self.through_helper(sub_o, rc, xrec, table, f);
                 (through.then_some(None), true)
             }
