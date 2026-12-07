@@ -5,7 +5,7 @@ NB FS Tests::List_LastStays	ASSUMED first-last-stay-parts (corpus probe FirstSta
 NB FS Tests::List_PartMovedThenFirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-read the moved part back to its first row; BC keeps its row)
 NB FS Tests::Card_ChangedNameFirst	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed after a change outside the key and the links; BC saves the row and runs no part)
 NB FS Tests::CodelessPartMoved_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-read the moved part without code back to its first row; BC keeps its row)
-NB FS Tests::CodelessPartLast_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayPartsMore.al: main re-read the part without code that the test moved with Last back to its first row; BC keeps its row, FSP_List_PartLastFirst :109)
+NB FS Tests::CodelessPartLast_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-read the part without code that the test moved with Last back to its first row; BC keeps its row, FSP_List_PartLastFirst)
 NB FS Tests::ExtensionPart_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran the part's page extension trigger on a First that stayed; BC runs none)
 NB FS Tests::SubscriberPart_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran the part's OnAfterGetCurrRecordEvent subscriber on a First that stayed; BC runs none)
 NB FS Tests::NoPageType_FirstStays	ASSUMED first-last-stay-parts (corpus probe FirstStayParts.al: main re-ran every part on a First that stayed on a page without a PageType; BC runs none, FSP_NoType_OpenViewFirst)

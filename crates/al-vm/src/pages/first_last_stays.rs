@@ -2,7 +2,7 @@
 //! issue 10369). No part runs a trigger and each part keeps the row it stands on; the host runs what its move runs for it
 //! (`page_move`), except where that move does not give BC's host answer: a Last that answers No, a First that leaves the
 //! changed row unsaved, a Last through the new line (`HostAnswer`, built before the move by `stay_answer`). The stays the
-//! probes testpage/parts/FirstStayParts.al and FirstStayPartsMore.al measure are one table (`measured_stay`), served through
+//! probe testpage/parts/FirstStayParts.al measures are one table (`measured_stay`), served through
 //! the assumption `first-last-stay-parts` when a part runs code or a part the test moved stands off its first row
 //! (`parts_show_a_stay`). Nothing here refuses: every other stay re-reads the parts as main did, also where a part the test
 //! moved stands off its first row and the re-read takes it back to it. A measured stay over parts that run no code and that
@@ -79,7 +79,7 @@ enum PartMoves {
     /// FSP_Card_PartNewFirst).
     NewOnly,
     /// With this one First, Last, Previous, GoToKey or GoToRecord and nothing else, as measured (FSP_List_PartFirstFirst to
-    /// FSP_Card_PartGoToRecFirst of corpus-pr2005:"TP FSP First Stay More", cells 81-90).
+    /// FSP_Card_PartGoToRecFirst of corpus-pr2005:"TP FSP First Stay Tests", cells 81-90).
     One(PageMethod),
     /// With another method, or the calls were too many to keep.
     Other,
@@ -101,7 +101,7 @@ enum HostBefore {
     /// Next, then Previous (FSP_*_NextPrevFirst).
     NextPrevious,
     /// Next, then First (FSP_CardWide_NextFirst; on the List host the FSP_List_NextFirstFirst*Rows cells of
-    /// corpus-pr2005:"TP FSP First Stay More").
+    /// corpus-pr2005:"TP FSP First Stay Tests").
     NextFirst,
     /// Two Lasts (FSP_*_SingleRowLast `first log`).
     LastLast,
@@ -151,7 +151,7 @@ enum StayFrom {
     SetValue,
 }
 
-/// BC's answer at a stay the probes measure (testpage/parts/FirstStayParts.al and FirstStayPartsMore.al, by test), or
+/// BC's answer at a stay the probes measure (testpage/parts/FirstStayParts.al, by test), or
 /// `None` when they measure none. In every measured stay no part runs a trigger and each part keeps its row; the host runs
 /// what its move runs (`Measured`), or answers as `HostAnswer` says (`Answer`).
 fn measured_stay(
@@ -176,8 +176,8 @@ fn measured_stay(
             StayShape::Measured
         }
         // After a First that stayed: FSP_*_OpenViewFirst, FSP_NoType_OpenViewFirst `first2 log` on three rows; on two and ten
-        // rows FSP_*_OpenViewFirstTwoRows and FSP_*_OpenViewFirstTenRows of corpus-pr2005:"TP FSP First Stay More"
-        // (corpus-pr2005:"TP FSP First Stay More"/FSP_Wks_OpenViewFirstTenRows#'first2 log').
+        // rows FSP_*_OpenViewFirstTwoRows and FSP_*_OpenViewFirstTenRows of corpus-pr2005:"TP FSP First Stay Tests"
+        // (corpus-pr2005:"TP FSP First Stay Tests"/FSP_Wks_OpenViewFirstTenRows#'first2 log').
         (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View, Nothing)
             if before == HostBefore::FirstStayed =>
         {
@@ -185,8 +185,8 @@ fn measured_stay(
         }
         // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst (Next, Previous), FSP_CardWide_NextFirst
         // (Next, First), FSP_List_SingleRowLast (Last, Last); on two and ten rows FSP_*_ActionFirstTwoRows,
-        // FSP_*_NextPrevFirstTwoRows and their TenRows cells of corpus-pr2005:"TP FSP First Stay More", and Next, First on the List and
-        // Card host on two, three and ten rows (corpus-pr2005:"TP FSP First Stay More"/FSP_List_NextFirstFirstThreeRows#'first2 log' and
+        // FSP_*_NextPrevFirstTwoRows and their TenRows cells of corpus-pr2005:"TP FSP First Stay Tests", and Next, First on the List and
+        // Card host on two, three and ten rows (corpus-pr2005:"TP FSP First Stay Tests"/FSP_List_NextFirstFirstThreeRows#'first2 log' and
         // the FSP_*_NextFirstFirst*Rows cells beside it).
         (PageMethod::First, List | Card, View, Nothing)
             if matches!(
@@ -207,25 +207,25 @@ fn measured_stay(
             StayShape::Measured
         }
         // The parts keep the rows the test moved them to with one First, Last, Previous, GoToKey or GoToRecord each, the host's
-        // first call: on the List host FSP_List_PartFirstFirst to FSP_List_PartGoToRecFirst of corpus-pr2005:"TP FSP First Stay More"
-        // (corpus-pr2005:"TP FSP First Stay More"/FSP_List_PartLastFirst#'first linked' 12), on the Card host the FSP_Card_Part*First
-        // cells beside them (corpus-pr2005:"TP FSP First Stay More"/FSP_Card_PartLastFirst#'first free' 2).
+        // first call: on the List host FSP_List_PartFirstFirst to FSP_List_PartGoToRecFirst of corpus-pr2005:"TP FSP First Stay Tests"
+        // (corpus-pr2005:"TP FSP First Stay Tests"/FSP_List_PartLastFirst#'first linked' 12), on the Card host the FSP_Card_Part*First
+        // cells beside them (corpus-pr2005:"TP FSP First Stay Tests"/FSP_Card_PartLastFirst#'first free' 2).
         (PageMethod::First, List | Card, View, PartOne) if before == HostBefore::NoCall => StayShape::Measured,
         // The part stays on its new line and nothing is inserted: FSP_List_PartNewFirst, FSP_Card_PartNewFirst
         // `first linked` 0, `stored children` 2, the host's first call.
         (PageMethod::First, List | Card, Edit, PartNew) if before == HostBefore::NoCall => StayShape::Measured,
         // The row is saved: FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst (SetValue, First), FSP_Doc_DirtyFirst,
         // FSP_ListPlus_DirtyFirst (First, SetValue, First) `stored code` NEW; on two and ten rows the FSP_Card_*, FSP_NoType_*,
-        // FSP_Doc_* and FSP_ListPlus_DirtyFirst*Rows cells of corpus-pr2005:"TP FSP First Stay More"
-        // (corpus-pr2005:"TP FSP First Stay More"/FSP_Doc_DirtyFirstTenRows#'stored code').
+        // FSP_Doc_* and FSP_ListPlus_DirtyFirst*Rows cells of corpus-pr2005:"TP FSP First Stay Tests"
+        // (corpus-pr2005:"TP FSP First Stay Tests"/FSP_Doc_DirtyFirstTenRows#'stored code').
         (PageMethod::First, Card | NoPageType, Edit, SetValue) if before == HostBefore::SetValue => StayShape::Measured,
         (PageMethod::First, Document | ListPlus, Edit, SetValue) if before == HostBefore::FirstStayedSetValue => {
             StayShape::Measured
         }
         // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst (SetValue, First), FSP_Wks_DirtyFirst (First, SetValue, First)
         // `first log` empty, `first code` NEW, `stored code` P1: the row is not saved; on two and ten rows the FSP_List_*,
-        // FSP_List_View* and FSP_Wks_DirtyFirst*Rows cells of corpus-pr2005:"TP FSP First Stay More"
-        // (corpus-pr2005:"TP FSP First Stay More"/FSP_Wks_DirtyFirstTenRows#'stored code').
+        // FSP_List_View* and FSP_Wks_DirtyFirst*Rows cells of corpus-pr2005:"TP FSP First Stay Tests"
+        // (corpus-pr2005:"TP FSP First Stay Tests"/FSP_Wks_DirtyFirstTenRows#'stored code').
         (PageMethod::First, List | Worksheet, View | Edit, SetValue)
             if matches!(
                 (host, open, before),
@@ -629,7 +629,7 @@ impl Session {
         };
         let host_before = host_before(st, before.after_stay);
         // Each cell's Next moved the host (FirstStayParts.al FSP_*_NextPrevFirst, FSP_CardWide_NextFirst; the
-        // FSP_*_NextPrevFirst*Rows and FSP_*_NextFirstFirst*Rows cells of corpus-pr2005:"TP FSP First Stay More"): one that
+        // FSP_*_NextPrevFirst*Rows and FSP_*_NextFirstFirst*Rows cells of corpus-pr2005:"TP FSP First Stay Tests"): one that
         // answered No, on the last row, is not measured (neighbors Report_List_SingleRowNextPrevFirst,
         // Report_List_SingleRowNextFirstFirst).
         if matches!(host_before, HostBefore::NextPrevious | HostBefore::NextFirst) && st.borrow().next_answered_no {
@@ -641,7 +641,7 @@ impl Session {
             return Ok(StayShape::Unmeasured);
         }
         // A First after earlier calls gives the same answer on two, three and ten rows (cells 91-129 of
-        // corpus-pr2005:"TP FSP First Stay More"), so no row count is gated.
+        // corpus-pr2005:"TP FSP First Stay Tests"), so no row count is gated.
         Ok(measured_stay(name, host, open, from, host_before).unwrap_or(StayShape::Unmeasured))
     }
 
@@ -798,7 +798,7 @@ impl Session {
             return true;
         }
         // Moves with Next (FSP_*_PartNextFirst) and reads of a part are measured, and one First, Last, Previous, GoToKey or
-        // GoToRecord of a ListPart (corpus-pr2005:"TP FSP First Stay More" cells 81-90 move the two ListParts only); other
+        // GoToRecord of a ListPart (corpus-pr2005:"TP FSP First Stay Tests" cells 81-90 move the two ListParts only); other
         // moves, a write, a filter, an action or its own Update not.
         if moves == PartMoves::Other || (matches!(moves, PartMoves::One(_)) && part_type != "listpart") {
             return true;

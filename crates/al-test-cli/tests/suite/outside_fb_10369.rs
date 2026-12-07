@@ -1,5 +1,5 @@
 //! A TestPage First or Last that stays on the host's row (al-runner issue 10369, `al-vm` pages/first_last_stays.rs, assumption
-//! `first-last-stay-parts`; corpus probes testpage/parts/FirstStayParts.al and FirstStayPartsMore.al). The neighbor app's
+//! `first-last-stay-parts`; corpus probe testpage/parts/FirstStayParts.al). The neighbor app's
 //! served shapes pass through the assumption, and every other shape runs main's way through no assumption: it passes or
 //! fails as on main, which the neighbor diff compares. The report tests ("NB FS Report Tests") end in an error that reports their
 //! log, which the neighbor diff compares with main's; here each must reach that error, through the assumption only where its
