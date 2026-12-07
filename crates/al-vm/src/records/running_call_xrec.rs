@@ -662,8 +662,7 @@ impl Session {
         let objects = &self.engine.program.objects;
         let (o, cf) = (self.frames[i], self.call_stack[i]);
         let r = &objects[o].routines[cf.routine];
-        let named = |a: &al_ir::Attribute, names: &[&str]| names.iter().any(|n| a.name.eq_ignore_ascii_case(n));
-        let only = |names: &[&str]| r.attributes.iter().all(|a| named(a, names));
+        let only = |names: &[&str]| r.attributes.iter().all(|a| Self::attribute_named(a, names));
         if cf.event || self.iface_frames.contains(&i) {
             return false;
         }
@@ -715,13 +714,14 @@ impl Session {
     /// or without handlers (the tests of issue 6924 carry `[HandlerFunctions]` and call Validate in the test method; the
     /// neighbor tests `*_HandlerTest_*`). One owner of "the test code" for every xRec check (`xrec_test_codeunit_frames`).
     pub(crate) fn xrec_test_method(r: &Routine) -> bool {
-        let measured = |a: &al_ir::Attribute| {
-            ["Test", "HandlerFunctions"]
-                .iter()
-                .any(|n| a.name.eq_ignore_ascii_case(n))
-                || Self::scope_on_prem(a)
-        };
+        let measured =
+            |a: &al_ir::Attribute| Self::attribute_named(a, &["Test", "HandlerFunctions"]) || Self::scope_on_prem(a);
         Self::has_attribute(r, "Test") && r.attributes.iter().all(measured)
+    }
+
+    /// Whether attribute `a` is one of `names`, in any letter case.
+    fn attribute_named(a: &al_ir::Attribute, names: &[&str]) -> bool {
+        names.iter().any(|n| a.name.eq_ignore_ascii_case(n))
     }
 
     /// [`Session::only_test_codeunit_frames`] for the xRec checks: the test method is one `xrec_test_method` accepts.
