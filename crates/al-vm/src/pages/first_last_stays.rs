@@ -623,6 +623,12 @@ impl Session {
             }
         };
         let host_before = host_before(st, before.after_stay);
+        // Each cell's Next moved the host (FirstStayParts.al FSP_*_NextPrevFirst, FSP_CardWide_NextFirst on three rows,
+        // FirstStayPartsMore.al:652-713, :934-1150 on two to ten): on one row it answers No, which no cell measures
+        // (neighbor Report_List_SingleRowNextPrevFirst).
+        if matches!(host_before, HostBefore::NextPrevious | HostBefore::NextFirst) && self.view_row_count(st)? < 2 {
+            return Ok(StayShape::Unmeasured);
+        }
         // Every Last the probe measures as the first call stays on a host with one row (FSP_*_SingleRowLast): on more rows it
         // stays only where the host's own code moved it to its last row, which no cell measures.
         if name == PageMethod::Last && host_before == HostBefore::NoCall && self.view_row_count(st)? != 1 {

@@ -1103,7 +1103,7 @@ codeunit 62554 "NB FS Report Tests"
     var
         Host: TestPage "NB FS List";
     begin
-        // Not measured: one row, so Next and Previous answer No (FirstStayParts.al measures them on three rows).
+        // Not measured: one row, so Next and Previous answer No (the cells measure them on two, three and ten rows).
         Data.Seed();
         Data.KeepFirstParent();
         Host.OpenView();
@@ -1112,5 +1112,93 @@ codeunit 62554 "NB FS Report Tests"
         Log.Take();
         Host.First();
         Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_List_SingleRowNextFirstFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured: one row, so the Next answers No (the cells measure Next, First, First on two, three and ten rows).
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenView();
+        Host.Next();
+        Host.First();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Document_PartLastFirst()
+    var
+        Host: TestPage "NB FS Document";
+    begin
+        // Not measured: a part moved with Last before the host's First on a Document host (the cells measure the List and
+        // the Card host).
+        Data.Seed();
+        Host.OpenView();
+        Host.Lines.Last();
+        Log.Take();
+        Host.First();
+        Error('part: %1 log: %2', Host.Lines.ChildNo.Value, Log.Take());
+    end;
+
+    [Test]
+    procedure Report_List_EditPartLastFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured: a part moved with Last before the host's First on a host opened with OpenEdit (the cells open it with
+        // OpenView).
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Lines.Last();
+        Log.Take();
+        Host.First();
+        Error('part: %1 log: %2', Host.Lines.ChildNo.Value, Log.Take());
+    end;
+
+    [Test]
+    procedure Report_List_PartLastPreviousFirst()
+    var
+        Host: TestPage "NB FS List";
+    begin
+        // Not measured: a part moved with two different calls (the cells move each part with one).
+        Data.Seed();
+        Host.OpenView();
+        Host.Lines.Last();
+        Host.Lines.Previous();
+        Log.Take();
+        Host.First();
+        Error('part: %1 log: %2', Host.Lines.ChildNo.Value, Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Worksheet_EditSetValueFirst()
+    var
+        Host: TestPage "NB FS Worksheet";
+    begin
+        // Not measured: a SetValue as the only call before First on a Worksheet host (the cells have a First before it).
+        Data.Seed();
+        Host.OpenEdit();
+        Host.Name.SetValue('Changed');
+        Log.Take();
+        Error('first: %1 name: %2 log: %3', Format(Host.First()), Host.Name.Value, Log.Take());
+    end;
+
+    [Test]
+    procedure Report_Worksheet_EditFirstThenLast()
+    var
+        Host: TestPage "NB FS Worksheet";
+    begin
+        // Not measured: Last after a First on a one-row Worksheet host opened with OpenEdit (the cells open it with OpenView).
+        Data.Seed();
+        Data.KeepFirstParent();
+        Host.OpenEdit();
+        Host.First();
+        Log.Take();
+        Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
     end;
 }
