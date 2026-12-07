@@ -1012,13 +1012,16 @@ impl InState {
     /// took every byte (`note_whole_read_text`): a read of another type answers as if that ReadText had not set `hit_end`.
     /// A raise that only that ReadText causes serves assumption `read-text-to-end-then-read-raises`.
     /// It takes the two fields, not the stream, so a caller that holds a borrow of the source can use it.
-    fn first_read_at_end(hit_end: &mut bool, ended_by_read_text: bool, at: bool, byte: bool) -> bool {
-        let served = ended_by_read_text && byte;
-        let hit_before = *hit_end && (served || !ended_by_read_text);
+    /// A read at the end that is not the served Byte read ends the stream like on main: the end is no longer the ReadText's alone.
+    fn first_read_at_end(hit_end: &mut bool, ended_by_read_text: &mut bool, at: bool, byte: bool) -> bool {
+        let served = *ended_by_read_text && byte;
+        let hit_before = *hit_end && (served || !*ended_by_read_text);
         let first = at && !hit_before;
         if at {
             if served && !first {
                 crate::assumptions::hit(crate::assumptions::Assumption::ReadTextToEndThenReadRaises);
+            } else {
+                *ended_by_read_text = false;
             }
             *hit_end = true;
         }
@@ -1805,7 +1808,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     };
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
     let at = s.pos >= len;
-    if InState::first_read_at_end(&mut s.hit_end, s.ended_by_read_text, at, byte) {
+    if InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, at, byte) {
         return Some(Ok(None));
     }
     // The read.
@@ -2040,6 +2043,8 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         let (enc, pos) = (s.enc, s.pos);
         if pos >= s.len() {
             s.hit_end = true;
+            // The end is main's now, not the whole ReadText's alone (`first_read_at_end`).
+            s.ended_by_read_text = false;
         }
         let unit = enc.unit();
         let text = s.with_data(|data| {
@@ -2328,7 +2333,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         // The first read at the end answers 0; one after another read already hit the end raises.
         Ok(InState::first_read_at_end(
             &mut s.hit_end,
-            s.ended_by_read_text,
+            &mut s.ended_by_read_text,
             at,
             byte,
         ))

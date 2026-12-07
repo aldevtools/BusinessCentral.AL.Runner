@@ -9,7 +9,7 @@ fn stream(bytes: &[u8]) -> InState {
 
 /// A typed read at the end, a Byte or not.
 fn read_at_end(s: &mut InState, byte: bool) -> bool {
-    InState::first_read_at_end(&mut s.hit_end, s.ended_by_read_text, true, byte)
+    InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, true, byte)
 }
 
 /// A `ReadText(Text)` from `from` that left the stream at `pos`.
@@ -63,6 +63,15 @@ fn another_type_than_a_byte_answers_as_on_main_after_the_read_text() {
         "an Integer read answers 0 first, as without the ReadText"
     );
     assert!(!read_at_end(&mut s, true), "a Byte read after it raises");
+}
+
+#[test]
+fn a_read_that_hit_the_end_after_the_read_text_makes_it_main_s_end() {
+    let mut s = stream(b"hello");
+    read_text(&mut s, 0, 5);
+    assert!(read_at_end(&mut s, false));
+    assert!(!s.ended_by_read_text, "the Integer read hit the end like on main");
+    assert!(!read_at_end(&mut s, false), "and a second read of any type raises");
 }
 
 #[test]
