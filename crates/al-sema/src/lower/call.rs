@@ -562,7 +562,7 @@ impl Lowerer<'_> {
                         // (corpus:"LT TxB TextAssign"/LT_BU_TextAssign_LongTextToCode20Parameter, LT_BU_TextAssign_LongTextToCode20Parameter). A Decimal or
                         // a BigInteger handed to an Integer parameter too: 2.5 and 3000000000 make it answer false with the conversion
                         // error (corpus:"LT TxB TextAssign"/PYC_TryFunction_NumberArgumentConversion, corpus:"LT TxB TextAssign"/OuterDecimal, corpus:"LT TxB TextAssign"/OuterBig, corpus:"LT TxB TextAssign"/TryTakeInteger PYC_TryFunction_NumberArgumentConversion; types/operators-expressions/
-                        // corpus:"LT P79 Enum From Numbers"/TryFromInt, corpus:"LT P79 Enum From Numbers"/TryEvalBig, corpus:"LT P79 Enum From Numbers"/TryFromBigViaInteger, corpus:"LT P79 Enum From Numbers"/Run, corpus:"LT P79 Enum From Numbers"/FromInteger_WithBigIntegerArgument FromInteger_WithBigIntegerArgument). The other types keep the conversion at the call:
+                        // corpus:"LT P79 Enum From Numbers"/TryFromInt, corpus:"LT P79 Enum From Numbers"/TryEvalBig, corpus:"LT P79 Enum From Numbers"/TryFromBigViaInteger, corpus:"LT P79 Enum From Numbers"/Run, corpus:"LT P79 Enum From Numbers"/FromInteger_WithBigIntegerArgument). The other types keep the conversion at the call:
                         // whether theirs runs inside the try is not pinned.
                         if try_call
                             && ((matches!(p.ty, Ty::Text(_) | Ty::Code(_))
@@ -1272,7 +1272,7 @@ impl Lowerer<'_> {
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
     /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"); a Text or Code variable of the routine, a
-    /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
+    /// concatenation with `+` or a `StrSubstNo` call (LastErrorTextExcludeTextVariable.al:16-54, :129,
     /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
     /// The catalog id of `Error(Label, ...)` or `Error(Variable, ...)`: the text `GetLastErrorText(true)` answers depends on
@@ -1344,7 +1344,7 @@ impl Lowerer<'_> {
         }
         match (self.res(a), ty) {
             // A local Label or TextConst answers as a global one does, for every argument type and property
-            // (corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelNoArgsOneArgTwoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelArgumentTypes, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelCommentLockedMaxLengthCrLf, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelHandedOnAsText, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelAsserterrorAndCodeunitRun; corpus:"LT LET TextConst"/ErrorTextConst_LocalTextConst_ExcludeFlag).
+            // (LastErrorTextExcludeLabel.al:423-540, :564-585; LastErrorTextExcludeTextConst.al:107-125).
             (Some(Res::Global(_) | Res::Local(_)), Ty::Label) => ErrorTextForm::Constant,
             (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) => ErrorTextForm::Computed,
             _ => ErrorTextForm::Other,

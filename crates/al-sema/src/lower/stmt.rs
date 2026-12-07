@@ -443,7 +443,7 @@ impl Lowerer<'_> {
     /// The OptionCaption entries of an Option table field passed as `arg`, as a comma list, when the field has a literal
     /// OptionCaption of as many entries as members that differs from them; for a field with OptionCaptionML, the property text
     /// and `true` (the captions of the session language are taken when it runs, format-evaluate/
-    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage CaptionML_ByLanguage). `None` for any other argument.
+    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage). `None` for any other argument.
     pub(crate) fn option_field_captions(&mut self, arg: &SyntaxNode) -> Option<(String, OptionCaptions)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -633,7 +633,7 @@ impl Lowerer<'_> {
     /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
     /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
     /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
-    /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs `1,234.5678`), except under the format strings measured
+    /// 684-723); a unit amount (type 2) without one keeps every digit (:684 `1,234.5678`), except under the format strings measured
     /// on fields, where it has 2:5 places on every BC version (mode 2: `.00` for `<Decimals>` of 5, :883-967 RO_FieldFormatStrings_
     /// AutoFormatFields_*). Mode 0: the places always hold. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
@@ -731,7 +731,7 @@ impl Lowerer<'_> {
 
     /// Whether `arg` is a Decimal table field whose AutoFormatExpression is an expression (not a text): `Format` of it in
     /// code applies the field's AutoFormat, evaluated with the record when it runs (format-evaluate/
-    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
+    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
     /// field's number, and 11 for AutoFormatType 11 (else 0): its expression, a text literal too, is the format string
     /// (corpus:"LT Y43 AF11 Tests").
     pub(crate) fn auto_format_expression_field(&mut self, arg: &SyntaxNode) -> Option<(ir::Place, usize, i32)> {

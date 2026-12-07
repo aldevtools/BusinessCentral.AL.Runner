@@ -233,7 +233,7 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
         target.enum_impls.extend(ext.enum_impls);
         target.procedures.extend(ext.procedures);
         // `modify(Field) { Caption = ...; }` changes properties of an existing field
-        // (corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_AnswersTheExtensionsCaption, corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_LeavesAnUnmodifiedFieldAlone, corpus:"Test Record Caption Separators"/Record_FieldCaption_ModifiedCaptionWithSemicolonAndQuotes_ReturnsWholeCaption).
+        // (corpus table-objects/extensions/TestTableExtFieldModify.al:40-67, record/TestRecordCaptionSeparators.al:79-85).
         if o.kind == ObjKind::TableExtension {
             for (name, props) in modify_properties(ws, e) {
                 let Some(field) = target.fields.iter_mut().find(|f| f.name.eq_ignore_ascii_case(&name)) else {

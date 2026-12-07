@@ -1559,7 +1559,7 @@ fn object_properties(obj: &ast::Object, request_section: Option<&ast::Section>) 
 /// is a control over a table field that carries the property (the control takes the field's guard, see `inherited`), and the
 /// property on the page or report object itself, which has no effect on a run (Y84_Abp_PageAndReportLevel). An actionref to a guarded
 /// action (in area(Promoted) or any other area, in a group, added by a page extension) changes nothing a test sees: the action is
-/// decided by its own guard (corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_NoSetAndNone, corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_RimdIndirectCodeunit, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsA, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsB for every guard kind, corpus:"LT Y94 Abp List"/Y94_List_GrantsA,
+/// decided by its own guard (Y90PermActionRef.al:31-53, Y94AbpActionRef.al:23-110 for every guard kind, Y94AbpList.al:19-41,
 /// corpus:"LT Y94 Abp Page Level"), and a TestPage call on the actionref itself is decided at run time (`Session::access_by_permission_check`).
 /// Any other mention is not pinned and refuses: a group (it does not compile), an actionref that states a guard of its own, a control
 /// with a guard of its own over a guarded field. Read from the object's text, so a mention in a comment refuses too: only a

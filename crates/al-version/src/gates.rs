@@ -31,7 +31,7 @@ const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[Evidence {
 
 /// Evidence of [`Gate::ThreeLineLeavesKeyOnceFrom28`] and [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`]: two journal lines
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
-/// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun TPV7821_TwoLines_PageRun).
+/// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
     Evidence {
         file: "pages/RtFilteredGoneRow.al",
@@ -48,7 +48,7 @@ const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
 ];
 
 /// Evidence of [`Gate::Base64TextIsWindows1252From28`]: also `Base64Convert.FromBase64` with `TextEncoding::Windows` and code
-/// page 0 (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages FromBase64_Windows_CodePages).
+/// page 0 (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages).
 const BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE: &[Evidence] = &[
     Evidence {
         file: "types/PVBase64.al",
@@ -386,7 +386,7 @@ pub enum Gate {
     /// error of corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure, corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls only from BC 29, the one major checked on Windows; BC 27
     /// and 28 stay held on Linux there (BC 27.5 gives a client callback error, corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure). From BC 29 the Max FlowField of an Enum
     /// field into an Option field formats as the Option member (or the number the Option lacks), BC 27 and 28 as the Enum member
-    /// (corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result Y20_Max_EnumIntoOption_Result; consumed by al-vm
+    /// (corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result; consumed by al-vm
     /// flowfields.rs). The System Application enum "Agent Metadata Provider" has the value "Personal Agent" from BC 29
     /// (corpus:"LT Y35 Agent Api Runner"/OnRun, a dependency app's source). From BC 29 the "not set up" error of the Key
     /// Vault client has the code `DotNetInvoke:InvalidOperation`, `DotNetInvoke:` before (al-language-onprem-dotnet/
@@ -471,7 +471,7 @@ pub enum Gate {
     JpegMediaSetKeptFrom29,
     /// From BC 29 the .NET trace of an error raised in a procedure of another codeunit that an OnRun calls has a
     /// `ValueTaskExtensions.ManualResetValueTaskSource`1.GetResult(Int16 token)` frame between the two codeunits; BC 27.5 and 28.5
-    /// do not (corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit ToString_OtherCodeunit). Consumed by `al-vm`
+    /// do not (corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit). Consumed by `al-vm`
     /// dotnet/last_error.rs `exception_text`.
     ExceptionTraceValueTaskFrameFrom29,
     /// The .NET runtime of the service tier is .NET 10 from BC 29, .NET 8 before: the error for a service-tier object assigned
@@ -510,7 +510,7 @@ pub enum Gate {
     MovedOntoDeletedRefreshesAgainFrom29,
     /// From BC 28 a TestPage read of `Value()` on a page-extension control whose source is a bare quoted name of a
     /// table-extension field (`field("LT WD Profile"; "LT WD Profile Code")`, no `Rec.`) raises TestFieldNotFound; on BC 27
-    /// it raises no error (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
+    /// it raises no error (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
     /// al-runner issue 6314). Consumed by `al-vm` pages/controls.rs.
     ExtControlBareQuotedSourceNotFoundFrom28,
     /// The end of [`Gate::ThreeLineLeavesKeyOnceFrom28`]: from BC 29 the triggers run twice again, as on BC 27
@@ -522,7 +522,7 @@ pub enum Gate {
     ReportLayoutListColumnsFrom28,
     /// In a list in a secondary key whose OnDrillDown turned MarkedOnly on, First and Next without an outside refresh give
     /// `true/1/1` and `false/1/1` on BC 28, and `true/2/2` and `true/1/1` on BC 27 and from BC 29 (pages/lt-y15/
-    /// corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
+    /// corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
     /// [`Gate::MarkedSecondaryKeyMovesAgainFrom29`] ends it. Not consumed yet: the test is refused on every major.
     MarkedSecondaryKeyMovesFrom28,
     /// The end of [`Gate::MarkedSecondaryKeyMovesFrom28`]: from BC 29 the moves give the BC 27 values again
@@ -530,8 +530,8 @@ pub enum Gate {
     MarkedSecondaryKeyMovesAgainFrom29,
     /// After an action of a list with OnAfterGetRecord and OnAfterGetCurrRecord filtered the view down to no row and called
     /// CurrPage.Update, OnAfterGetRecord runs for every other row of the old view on BC 28, and once, for the row before the
-    /// current one, on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves Action_NoRowsLeft_UpdateFalse_Moves,
-    /// corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
+    /// current one, on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves,
+    /// corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
     /// only: [`Gate::EmptyActionViewOneRowAgainFrom29`] ends it. Consumed by `al-vm` pages/empty_after_action.rs
     /// (`empty_view_after_action`).
     EmptyActionViewEveryRowFrom28,
@@ -1632,7 +1632,7 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
-    // (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
+    // (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
     // exist from BC 28 only (corpus:"B64 LineBreaks InStream"/ByteCodes, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
     Evidence {
         file: "streams/Base64LineBreaks.al",

@@ -491,7 +491,7 @@ impl Builder<'_> {
                 // (corpus:"Probe Query Contracts":Query_Average_IntegerColumnTruncates_...,
                 // :Query_ScalarAggregates_OverNoRows_...). BigInteger and Duration sources keep their type too, the
                 // Average truncated (corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues `3 BigInteger`, `1 BigInteger`;
-                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration Aggregates_OverDuration).
+                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration).
                 if !matches!(ty, Ty::Decimal | Ty::Integer | Ty::BigInteger | Ty::Duration) {
                     self.reason(format!(
                         "column {name}: Sum and Average over a field that is not Decimal, Integer, BigInteger or Duration"

@@ -1392,7 +1392,7 @@ impl Tree {
             }
             // movefirst / movelast into a group, moveafter / movebefore next to a control, of one control of the layout, inside one
             // group and from one group into another (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageOpensAndControlsWork
-            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures corpus:table:"LT QZ Move Row", corpus:page:"LT QZ Move Card", corpus:pageextension:"LT QZ Move Ext").
+            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows, fixtures corpus:table:"LT QZ Move Row", corpus:page:"LT QZ Move Card", corpus:pageextension:"LT QZ Move Ext").
             // Actions move the same way, one or several at once, into an action group or an area of `actions` too (al-runner
             // issue 6483): a test page names an action and never lists them, and no table reports their order, so the order a
             // move gives them is not observable (ADR-009); each one stays in the tree with what it holds. Several controls of
@@ -2210,7 +2210,7 @@ mod tests {
         }
     }
 
-    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
+    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
     #[test]
     fn moves_of_an_extension_reorder_the_controls_inside_and_across_groups() {
         let base = "page 50100 P { layout { area(Content) { group(G) { field(Id; Rec.Id) { } field(A; Rec.A) { } field(B; Rec.B) { } } group(D2) { field(C; Rec.C) { } field(D; Rec.D) { } field(E; Rec.E) { } } } } }";
@@ -2363,7 +2363,7 @@ mod tests {
 
     // A page that declares no `actions` still has the area an extension adds to. Microsoft's own extensions of
     // Base App pages do it and compile in real BC; the corpus tests that open them pass there
-    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
+    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
     // over "Error Messages" + `addfirst(Processing)`, RunModalOnNoSeries_HandlerInvokesOk_ReturnsActionOk over
     // "No. Series" + `addfirst(Prompting)`).
     #[test]

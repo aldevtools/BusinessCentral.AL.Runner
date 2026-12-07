@@ -1729,7 +1729,7 @@ fn has_explicit_reference(raw: &RawItem) -> bool {
 // addbefore and addafter of the owner's item nested in its top item: pinned at
 // corpus:"RPT Dependency Tests"/AssertDependencyDataset (`before|footer|after=2`). The pinned addafter item carries
 // DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it refuses. An addbefore
-// item with one refuses in `pinned_link_anchor` (the pinned one has none, corpus:reportextension:"RPT Dependency Uses Added Rows").
+// item with one refuses in `pinned_link_anchor` (the pinned one has none, :24-37).
 fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
     let ir::ItemAnchor::Foreign(item) = anchor else {
         return true;

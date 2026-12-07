@@ -577,7 +577,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             // `NsMgr.NameTable := Doc.NameTable` (al-runner issue 6526; assumption `nametable-assign-is-call` until corpus
             // writer Y29's pin lands, corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm).
             | ("XmlNamespaceManager", "NameTable")
-            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues Properties_EdgeValues,
+            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues,
             // SettingsAreCopies).
             | (
                 "SessionSettings",
@@ -611,10 +611,10 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
             | ("RecordRef", "ChangeCompany")
             | ("FieldRef", "Validate")
             | ("Dialog", "HideSubsequentDialogs")
-            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
+            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms).
             | ("System", "Sleep")
             // `currXMLport.Filename := 'probe.txt'` in OnPreXmlPort and `Xp.Filename := 'var.txt'` on an XmlPort variable are
-            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
+            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
             // AssignCall_XmlPortFilename_Variable; corpus:xmlport:"XP RTV Filename"/OnPreXmlPort RTV_Filename_OnPre_*;
             // al-runner issue 7714).
             | ("Xmlport", "Filename")

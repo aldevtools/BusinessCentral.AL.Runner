@@ -17,7 +17,7 @@ pub(super) fn container_tree_shape(layout: &Layout, i: usize) -> bool {
 
 /// A text element with text attributes only below it, every ancestor a text element (an e-document `EndpointID` below
 /// containers). Its OnBeforePassVariable runs before its attributes'; Skip there leaves out the element with its attributes
-/// (corpus:"LT Y67 TA Tests"/Export_NoSkip_And_SkipInElement Export_NoSkip_And_SkipInElement; the same shape as al-vm xmlports `attributed_outside_table`).
+/// (corpus:"LT Y67 TA Tests"/Export_NoSkip_And_SkipInElement; the same shape as al-vm xmlports `attributed_outside_table`).
 fn attributed_outside_table(layout: &Layout, i: usize) -> bool {
     let mut up = layout.nodes[i].parent;
     while let Some(p) = up {

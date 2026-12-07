@@ -384,7 +384,7 @@ impl<'a> Checker<'a> {
         }
         // A bare call in a table that declares a procedure of a built-in Record method's name is the built-in on Rec when it does
         // not fit the procedure, as `Rec.` is (`member`): bare `Insert()` and `Get(1)` next to own Insert(Integer; Text; Boolean)
-        // and Get(Record; Record) (corpus:table:"LT Y36 SameArity"/Delete, corpus:table:"LT Y36 SameArity"/Validate, corpus:table:"LT Y36 SameArity"/BareInsertAndGet, corpus:"LT Y36 SameArity"/Y36_SameArity_Insert_InsideTable), bare `Init()`
+        // and Get(Record; Record) (record/builtin-name-procedures/Y36BuiltinNameSameArity.al:46-56, :238-256), bare `Init()`
         // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures corpus:table:"LT QZ Init Row", corpus:table:"LT QZ Init Hide"). The procedures come
         // first, so they win a call both fit. Table extension code is not pinned.
         if !c.is_empty()

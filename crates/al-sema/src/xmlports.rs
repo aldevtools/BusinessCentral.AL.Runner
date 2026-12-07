@@ -354,7 +354,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     value.trim()
                 )),
             },
-            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace Import_PreserveWhitespace: an Xml import keeps the
+            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace: an Xml import keeps the
             // white space around a Text value (al-vm xmlports.rs). What an export writes is not pinned (corpus:"LT XpT Import Options"/Export_PreserveWhitespace reads only that the
             // UTF-16 output is no UTF-8); another format is not pinned.
             "preservewhitespace" => match bool_prop(&value) {
@@ -374,7 +374,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 .push(format!("xmlport property {other} is not supported yet")),
         }
     }
-    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
+    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
     // corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsUnmappable, corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength: the bytes a VariableText export writes for MSDOS, WINDOWS and UTF16. Another format or value is
     // not pinned.
     if let Some(enc) = out.text_encoding.clone() {
@@ -424,7 +424,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         }
     } else if use_default_namespace == Some(true) {
         // Without DefaultNamespace the port uses BC's own namespace `urn:microsoft-dynamics-nav/xmlports/x<id>` for every element
-        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
+        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
         // element and field elements, no Namespaces; also the export of corpus:"LT DG XmlPort Leads"/Item108_NamespaceRules) and
         // corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Export, corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Import (xmlport 89364: Encoding = UTF8, a field attribute
         // in no namespace). Text attributes, prefixes, Namespaces, UseLax, InlineSchema, XmlVersionNo = V11, PreserveWhiteSpace and
@@ -908,7 +908,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
             // pass (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests" TT_Confirm_Export_*; the VM registers
             // `xmlport-linked-once` and refuses its import).
             // With LinkFields the same pair runs on an export port: the lowest key of each pass, a pass without rows writes no
-            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
+            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
             let once_ok = linked
                 && (layout.property(i, "LinkFields").is_none() || layout.direction == ir::XmlDirection::Export)
                 && layout
@@ -1733,7 +1733,7 @@ mod tests {
         }
     }
 
-    // corpus:xmlport:"LT XT Export", corpus:xmlport:"LT XT Import" (tests :293-399): a nested table element with MinOccurs = Zero runs on export, and on
+    // XmlPortTriggerFlow.al:74959-74960 (tests :293-399): a nested table element with MinOccurs = Zero runs on export, and on
     // import below a parent with AutoReplace = true. RcXmlPortNestedImport.al (tests XmlPortTriggerFlow.al:452-566): also below
     // a parent without AutoReplace and AutoUpdate, on two and three levels. Below a parent with AutoUpdate or AutoSave = false
     // on import, and any MaxOccurs, stay refused.

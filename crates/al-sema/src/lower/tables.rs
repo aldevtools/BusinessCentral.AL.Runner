@@ -932,7 +932,7 @@ impl Lowerer<'_> {
                             // A member of the field's enum, by name; a blank-named member too
                             // (corpus:"BEI Blank Enum Init Tests").
                             // A member named in single quotes, `InitValue = 'G/L Account';` (al-runner issue 6585;
-                            // corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_AfterInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_FreshVariable, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_InsertGet, corpus:"LT Y47 Enum Init Quoted"/CountGl, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_RecordRefInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Lower, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Space).
+                            // record/crud/Y47EnumInitQuoted.al:146-209, :332, :458).
                             Ty::Enum(_) => {
                                 let file = self.ws.objects[f.declared_in.unwrap_or(oi)].file;
                                 let v = v.trim();
@@ -1123,7 +1123,7 @@ impl Lowerer<'_> {
                     // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
                     // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
-                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
+                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
                     // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
                     // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).

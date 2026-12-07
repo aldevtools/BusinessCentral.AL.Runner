@@ -55,8 +55,8 @@ impl Lowerer<'_> {
     /// PxCodeCoverageIds.al:7-8, :186) whose rule is not known; the runtime's own numbers would show. Kept, because refusing them
     /// loses baseline cases: an argument of `AreNotEqual`/`AreEqual` (corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan,
     /// TestLookup_TestStartedWhileRecording_HasTheMethodItRan, pinned: the two differ) and a comparison, directly or through an
-    /// Integer local that is only compared (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows MethodId_SameBody_DifferentNames_TestsRunRows,
-    /// corpus:"W6 Code Coverage Ids"/MethodId_TestsRunVersusTestLookup MethodId_TestsRunVersusTestLookup, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings MethodId_SameProcedure_TwoRecordings). Any other read is refused.
+    /// Integer local that is only compared (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows,
+    /// corpus:"W6 Code Coverage Ids"/MethodId_TestsRunVersusTestLookup, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings). Any other read is refused.
     pub(crate) fn coverage_lookup_method_id_read(&self, n: &SyntaxNode, table: usize, id: u32) -> L<()> {
         if id != 3 || !matches!(self.ws.objects[table].id, Some(2_000_000_288 | 2_000_000_289)) {
             return Ok(());
