@@ -1278,10 +1278,11 @@ impl Session {
             if Self::origin_facts(r) != Some((true, false, false, false, false, NoRead)) {
                 return None;
             }
-            return match r.row_origin.map(|o| o.temporary_writes) {
-                Some(InsertOnly) => Some(ValidateState::Temporary),
-                Some(Renamed | RenamedTwice) => Some(ValidateState::TemporaryRenamed),
-                Some(Modified) => Some(ValidateState::TemporaryModified),
+            // Exactly one of the logs the cells measure: every other sequence of writes keeps main's result.
+            return match r.temporary_writes {
+                InsertOnly => Some(ValidateState::Temporary),
+                Renamed | RenamedTwice => Some(ValidateState::TemporaryRenamed),
+                Modified => Some(ValidateState::TemporaryModified),
                 _ => None,
             };
         }

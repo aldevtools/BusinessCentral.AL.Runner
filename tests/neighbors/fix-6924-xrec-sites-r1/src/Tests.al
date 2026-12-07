@@ -1051,4 +1051,232 @@ codeunit 56358 "NXR Tests"
         R.Validate("Ext Before", 'b1');
         H.Expect('unmeasured');
     end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterDelete()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Delete();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterDelete()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Delete();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterDelete()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Delete();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterModifyAll()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.ModifyAll(Name, 'm1');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterModifyAll()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.ModifyAll(Name, 'm1');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterModifyAll()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.ModifyAll(Name, 'm1');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterSecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterSecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterSecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterModifySecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterModifySecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterModifySecondInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T."Code" := 'Y';
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterDeleteAllThenInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.DeleteAll();
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterDeleteAllThenInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.DeleteAll();
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterDeleteAllThenInsert()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.DeleteAll();
+        T.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
 }

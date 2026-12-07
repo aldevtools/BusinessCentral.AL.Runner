@@ -725,6 +725,9 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// What the variable wrote to its table, in order (`TemporaryWrites`); kept for a temporary record only. A Clear leaves it, as
+    /// the rows stay.
+    pub temporary_writes: TemporaryWrites,
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
@@ -1104,55 +1107,63 @@ pub struct RowOrigin {
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
     /// (al-vm `records/xrec_buffer_cells.rs`).
     pub read_at: Option<WriteLogMark>,
-    /// What a temporary record wrote since its own Insert (al-vm `stale_buffer_origin.rs` `note_temporary_write`). Always
-    /// `InsertOnly` for a database record and an origin no Insert gave.
-    pub temporary_writes: TemporaryWrites,
 }
 
-/// The writes of a temporary record after its own Insert, as the Validate cells of corpus PR 1870
-/// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`, `State_*_Temporary*`) measure them. A temporary record keeps no row
-/// version, so its writes show on no other fact of its origin. Read only by al-vm `records/running_call_xrec.rs`
+/// The writes a temporary record made through its variable, in order, as the Validate cells of corpus PR 1870
+/// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`, `State_*_Temporary*`) measure them: only the sequences below are
+/// measured, every other log is `Other`. A temporary record keeps no row version, so its writes show on no other fact of its
+/// origin. Kept in `RecordState::temporary_writes`, fed by al-vm `stale_buffer_origin.rs` `note_temporary_write` from the one
+/// place every write of a record passes (`record_op_inner`). Read only by al-vm `records/running_call_xrec.rs`
 /// `measured_validate_state`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TemporaryWrites {
-    /// No write after the Insert.
+    /// No write yet.
+    #[default]
+    Empty,
+    /// One Insert, then nothing.
     InsertOnly,
-    /// One plain Rename of the key, then nothing.
+    /// An Insert and one Rename of the key to another key, then nothing.
     Renamed,
-    /// Two plain Renames of the key, then nothing.
+    /// An Insert and two Renames of the key to other keys, then nothing.
     RenamedTwice,
-    /// One Modify, then nothing.
+    /// An Insert and one Modify, then nothing.
     Modified,
     /// Any other write or sequence of writes.
     Other,
 }
 
-/// A write of a temporary record after its own Insert, through a Record variable (`TemporaryWrites::then`).
+/// A write of a record through a Record variable (`TemporaryWrites::then`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemporaryWrite {
+    Insert,
     /// A Rename to another key.
     Rename,
     Modify,
-    /// A write no cell measures (a Rename to the key the record has).
+    /// A write no cell measures (ModifyAll, Delete, DeleteAll, Truncate, a Rename to the key the record has, any write through a
+    /// RecordRef).
     Other,
 }
 
 impl TemporaryWrite {
-    /// A Rename of a record whose key was (`same_key`) or was not the new one.
-    pub fn rename(same_key: bool) -> TemporaryWrite {
-        if same_key {
-            TemporaryWrite::Other
-        } else {
-            TemporaryWrite::Rename
+    /// The write of the record method `method`; `None` for a method that writes no row.
+    pub fn of(method: crate::record_op::RecordOp) -> Option<TemporaryWrite> {
+        use crate::record_op::RecordOp;
+        match method {
+            RecordOp::Insert => Some(TemporaryWrite::Insert),
+            RecordOp::Rename => Some(TemporaryWrite::Rename),
+            RecordOp::Modify => Some(TemporaryWrite::Modify),
+            m if m.writes() => Some(TemporaryWrite::Other),
+            _ => None,
         }
     }
 }
 
 impl TemporaryWrites {
-    /// The writes after `write` followed these.
+    /// The log after `write` followed it.
     pub fn then(self, write: TemporaryWrite) -> TemporaryWrites {
         use {TemporaryWrite::*, TemporaryWrites::*};
         match (self, write) {
+            (Empty, Insert) => InsertOnly,
             (InsertOnly, Rename) => Renamed,
             (Renamed, Rename) => RenamedTwice,
             (InsertOnly, Modify) => Modified,
@@ -1206,7 +1217,6 @@ impl PartialEq for RowOrigin {
             from_find,
             read_by: _,
             read_at: _,
-            temporary_writes,
         } = *self;
         (
             own_write,
@@ -1216,7 +1226,6 @@ impl PartialEq for RowOrigin {
             lock_only,
             own_modified,
             from_find,
-            temporary_writes,
         ) == (
             other.own_write,
             other.version,
@@ -1225,7 +1234,6 @@ impl PartialEq for RowOrigin {
             other.lock_only,
             other.own_modified,
             other.from_find,
-            other.temporary_writes,
         )
     }
 }
@@ -1245,7 +1253,6 @@ impl RowOrigin {
             from_find: false,
             read_by: ReadBy::NoRead,
             read_at: None,
-            temporary_writes: TemporaryWrites::InsertOnly,
         }
     }
 }
@@ -2801,6 +2808,7 @@ mod temporary_writes_tests {
     /// The sequences the Validate cells of corpus PR 1870 (`State_*_Temporary*`) measure are the only ones that stay measured.
     #[test]
     fn only_the_measured_sequences_stay_measured() {
+        assert_eq!(S::Empty.then(W::Insert), S::InsertOnly);
         assert_eq!(S::InsertOnly.then(W::Rename), S::Renamed);
         assert_eq!(S::Renamed.then(W::Rename), S::RenamedTwice);
         assert_eq!(S::InsertOnly.then(W::Modify), S::Modified);
@@ -2811,6 +2819,12 @@ mod temporary_writes_tests {
             S::Modified.then(W::Modify),
             S::InsertOnly.then(W::Other),
             S::Other.then(W::Rename),
+            S::Empty.then(W::Modify),
+            S::Empty.then(W::Other),
+            S::InsertOnly.then(W::Insert),
+            S::Renamed.then(W::Insert),
+            S::Modified.then(W::Insert),
+            S::InsertOnly.then(W::Other),
         ] {
             assert_eq!(other, S::Other);
         }

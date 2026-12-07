@@ -4,7 +4,7 @@
 use crate::Session;
 use crate::records::StaleVerdict;
 use al_builtins::native::Signal;
-use al_builtins::value::{ReadBy, RowOrigin, TemporaryWrite, TemporaryWrites, Value};
+use al_builtins::value::{ReadBy, RowOrigin, Value};
 use al_data::TableDef;
 
 use crate::records::same_key;
@@ -36,22 +36,6 @@ impl Session {
             own_modified: true,
             ..o
         });
-    }
-
-    /// The variable's own write `write` of `rec` was written; for a temporary `rec` its origin keeps what the record wrote since its
-    /// Insert (`TemporaryWrites`), which no row version tells, as a temporary record has none. A write through a RecordRef is
-    /// no cell's (`Other`).
-    pub(crate) fn note_temporary_write(&self, rec: &Rec, write: TemporaryWrite) {
-        let through_ref = self.through_recordref;
-        let mut r = rec.borrow_mut();
-        let temporary = r.temporary;
-        if let Some(o) = r.row_origin.as_mut().filter(|_| temporary) {
-            o.temporary_writes = if through_ref {
-                TemporaryWrites::Other
-            } else {
-                o.temporary_writes.then(write)
-            };
-        }
     }
 
     /// Gives `rec` the origin of the version `v` the variable's own Insert into `t` gave it, and its version entry

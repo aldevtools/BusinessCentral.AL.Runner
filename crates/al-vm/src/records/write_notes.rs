@@ -2,8 +2,34 @@
 
 use super::*;
 use crate::state::{TxWrite, TxWriteKind, WriteBy};
+use al_builtins::value::TemporaryWrite;
 
 impl Session {
+    /// The write choke point of `record_op_inner`: a method that writes rows of a temporary `rec` is appended to the record's
+    /// log (`TemporaryWrites`), which no row version tells, as a temporary record has none. A DeleteAll of a temporary table
+    /// nothing has written to yet changes no row and is left out: the cells of corpus PR 1870 begin with it (`H.Fresh`).
+    pub(super) fn note_record_write(&mut self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
+        let Some(write) = TemporaryWrite::of(method) else {
+            return Ok(());
+        };
+        if rec.borrow().temporary && !(method == RecordOp::DeleteAll && self.store_for(rec)?.writes() == 0) {
+            self.note_temporary_write(rec, write);
+        }
+        Ok(())
+    }
+
+    /// The write `write` of the temporary `rec` is about to run: appended to its log. A write through a RecordRef is no cell's
+    /// (`Other`).
+    pub(super) fn note_temporary_write(&self, rec: &Rec, write: TemporaryWrite) {
+        let write = if self.through_recordref {
+            TemporaryWrite::Other
+        } else {
+            write
+        };
+        let mut r = rec.borrow_mut();
+        r.temporary_writes = r.temporary_writes.then(write);
+    }
+
     /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`), with its writer and RunTrigger
     /// argument `run` (`TxWrite::by`); a temporary table's is not recorded, so its key is not worked out.
     pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
@@ -21,8 +47,7 @@ impl Session {
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
-    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`). A temporary `rec` also keeps
-    /// the Modify in its origin (`note_temporary_write`).
+    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
     pub(super) fn note_modify(
         &mut self,
         rec: &Rec,
@@ -31,7 +56,6 @@ impl Session {
         before: u64,
         (run, changed): (bool, Vec<u32>),
     ) {
-        self.note_temporary_write(rec, al_builtins::value::TemporaryWrite::Modify);
         self.note_write(
             rec,
             t,
