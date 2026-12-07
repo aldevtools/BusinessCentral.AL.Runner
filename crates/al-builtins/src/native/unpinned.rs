@@ -10,8 +10,9 @@ pub const CALL_STACK_MARK: char = '\u{FDD0}';
 /// and a file .NET saves with it is marked (`stream::PACKAGE_CARRIED`).
 pub const CARRIED_TEXT_MARK: char = '\u{FDD1}';
 
-/// The text `Format` gives for a SQL counter value (`crate::sqlcount`): its digits are not pinned, so no text function reads
-/// it (`Txt::has_marker`); it moves between Text slots, into collections and into telemetry (al-runner issue 6924).
+/// The text `Format` gives for a SQL counter value (`crate::sqlcount`), and `StrSubstNo` for the byte size of a placeholder report
+/// output (`placeholder_output::size_text`): the digits are not pinned, so no text function reads it (`Txt::has_marker`); it
+/// moves between Text slots, into collections and into telemetry (al-runner issues 6924 and 10446).
 pub const SQL_COUNT_TEXT_MARK: char = '\u{FDD3}';
 
 /// Every mark a text can hold for characters this runtime does not know (`Txt::has_marker`). The one list: the marker cache of

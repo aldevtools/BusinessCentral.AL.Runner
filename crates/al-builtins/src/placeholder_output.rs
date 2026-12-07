@@ -226,6 +226,24 @@ pub fn refuse_unanswered(outcome: Result<(), Signal>) -> Result<(), Signal> {
     }
 }
 
+/// The builtin that takes a size as a value of its text, not as its template ([`size_text`]).
+pub const STR_SUBST_NO: &str = "Text.StrSubstNo#1";
+
+/// The text `StrSubstNo` fills in for a size: a marked text ([`crate::native::SQL_COUNT_TEXT_MARK`], the digits are no one's
+/// to read), so it may be passed on and logged and no text function, `Message` or `Error` reads it. BC's `Format` of an Integer raises
+/// no error (corpus:"LT ScT Fmt Integer"/Integer_Extremes) and the size is greater than 0 (see [`size`]), so the text is not empty.
+/// A `#n` field of the template would count the digits against a width and is refused.
+pub fn size_text(mark: &str, template: &str) -> Result<Value, Signal> {
+    let field = template
+        .as_bytes()
+        .windows(2)
+        .any(|w| w[0] == b'#' && w[1].is_ascii_digit());
+    if field {
+        return Err(size_refusal(mark, "a #n field of StrSubstNo with a value"));
+    }
+    Ok(Value::Text(crate::native::SQL_COUNT_TEXT_MARK.to_string().into()))
+}
+
 /// Refuses a builtin or a .NET member (`name`, a builtin id name or `DotNet Type.Member`) given a placeholder's size as its
 /// receiver or an argument. The callee would compare the size with its own code and not through [`size_order`] (a record
 /// filter counts a value it cannot compare as not passing, a List or Dictionary as not equal) or read its number, so the
@@ -239,7 +257,12 @@ pub fn size_guard(name: &str, recv: Option<&Value>, args: &[Value]) -> Result<()
         Some(Value::PlaceholderSize(m, _)) => Some(m.clone()),
         _ => None,
     };
-    if let Some(m) = args.iter().find_map(|v| held(Some(v))) {
+    let allowed_from = if name == STR_SUBST_NO { 1 } else { args.len() };
+    let refused = args
+        .iter()
+        .enumerate()
+        .find_map(|(i, v)| held(Some(v)).filter(|_| i < allowed_from));
+    if let Some(m) = refused {
         return Err(size_refusal(&m, &format!("{name} given the value")));
     }
     match held(recv) {

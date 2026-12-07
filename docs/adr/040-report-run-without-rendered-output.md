@@ -342,6 +342,10 @@ none of them yet (a later change raises them in the pinned order).
   a List or Dictionary element, key or index, `placeholder_output::size_guard`; only `Variant.Is*` asks its type). This is the correction the 2026-11-12 amendment (A4) names. It is a value and
   not only the syntactic form `Blob.Length() > 0`, so that `Temp Blob.Length() > 0`, which returns the Blob's length through
   two procedures, answers too (corpus:"LT AM Report Output Tests"/Probe, corpus:"LT CI Report Run Leads"/TrySaveAsId).
+  One more use runs (al-runner issue 10446): `StrSubstNo` given the size as a value (never as the template, never with a `#n` field)
+  gives the marked text of `native::SQL_COUNT_TEXT_MARK` (`placeholder_output::size_text`), which no text function, `Message` or
+  `Error` reads and which may go to telemetry. Microsoft's Email code does this to log an attachment's size
+  (`EmailDispatcher.LogAttachments`). `Format` of the size stays refused.
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays
   refused" says. An Excel layout run checks the layout event subscribers and the layout selections before it raises its pinned
   error, as the RDLC and Word runs do.

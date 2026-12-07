@@ -1,0 +1,6 @@
+# key	entry
+# Main refused StrSubstNo given the byte size of a placeholder Pdf (a record field read back, as Email Message Attachment.Length).
+# Head gives the marked text that only telemetry reads, through the placeholder entry the Pdf already runs under (al-runner issue 10446).
+N46 T01::Reporter_SubstNoThenLogMessage	ASSUMED report-pdf-placeholder
+N46 T02::SubstNo_KeptInTextThenLogged	ASSUMED report-pdf-placeholder
+N46 T03::SubstNo_SecondValueIsTheSize	ASSUMED report-pdf-placeholder
