@@ -15,7 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{TransferApps, closed_own_enum, removed_pair_measured};
+use crate::records::transfer_removed::{AppRel, TransferApps, closed_own_enum, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1741,17 +1741,26 @@ impl Session {
         let fields = (self.field_app(t, dp), self.field_app(from, sp));
         let one_app = tables.0 == tables.1 && fields.0 == fields.1;
         // Asked only for a cell that reads it: an answer that rests on an implied dependency flags the test (`app_graph.rs`).
-        let depends = |(target, source): (u32, u32)| {
-            (self.engine.events.apps).answer(|graph| graph.depends(target as usize, source as usize))
+        let rel = |(target, source): (u32, u32)| {
+            if target == source {
+                AppRel::Same
+            } else if self.engine.events.apps.answer(|g| g.depends(target as usize, source as usize)) {
+                AppRel::TargetDependsOnSource
+            } else if self.engine.events.apps.answer(|g| g.depends(source as usize, target as usize)) {
+                AppRel::SourceDependsOnTarget
+            } else {
+                AppRel::Unrelated
+            }
         };
         let apps = TransferApps {
             one: one_app,
-            target_depends_on_source: &|| depends(tables) && depends(fields),
+            table_apps: tables,
+            tables: &|| rel(tables),
+            fields: &|| rel(fields),
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        let (app, _) = tables;
-        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e| closed_own_enum(objects, e, app)) {
+        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| closed_own_enum(objects, e, app)) {
             assume(entry);
             return Ok(None);
         }

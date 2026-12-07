@@ -117,3 +117,65 @@ tableextension 50520 "NXA Main Ext Src" extends "NXA A Ext Src"
         field(50520; "Main Removed Flag"; Boolean) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
     }
 }
+
+// Live targets of the types.
+table 50511 "NXA Tgt Dec"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Decimal) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50512 "NXA Tgt Text30"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Text[30]) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50513 "NXA Tgt Date"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Date) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50514 "NXA Tgt DateTime"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; DateTime) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50515 "NXA Tgt Option"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Option) { OptionMembers = None,Alpha,Beta; }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50516 "NXA Tgt Enum"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Enum "NXA A Kind") { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}

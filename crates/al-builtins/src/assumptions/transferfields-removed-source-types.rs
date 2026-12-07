@@ -1,0 +1,11 @@
+TransferFieldsRemovedSourceTypes => {
+    id: "transferfields-removed-source-types",
+    assumed: "TransferFields with a source field declared ObsoleteState = Removed and a live target field of the same number and the same type, for the cells corpus PR 0 measured: the target field keeps its value and nothing raises, with default arguments, with InitPrimaryKeyFields false, with InitPrimaryKeyFields true and SkipFieldsNotMatchingType true, and with InitPrimaryKeyFields false and SkipFieldsNotMatchingType true. A Boolean field into a Boolean field: the tables and the fields of one app; the app of the target table and of the target field depending on the app of the source table and of the source field; the source's apps depending on the target's; neither app depending on the other; the target's app depending on the source table's app with the removed field a field of a table extension of the target's own app; the two tables of one app with the two fields of a table extension of another app. An Integer, Code[10], Text[30], Decimal, Option, Enum, Date or DateTime field into a field of that type, the apps of the target's table and field depending on the app of the source's table and field, the source's Enum declared Extensible = false in the source table's app and extended by no enum extension of the run. Every other cell keeps the answer of transferfields-removed-source-other-app, of transferfields-removed-field, of transferfields-removed-source or main's.",
+    tests: "No Microsoft test. Corpus PR 0, record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al, the same values on the three supported majors. al-runner issue 6924: the reporter's suite transfers Base Application's Sales Header, whose Boolean field 720 is removed, into a table of its own app with a live Boolean field 720; the probe measures that table itself.",
+    probe: "Written: corpus PR 0. Not measured: a removed source field of another type with the apps in another relation, Code and Text of other lengths, SkipFieldsNotMatchingType true with a type that differs, a removed Time, Duration, Guid, BigInteger or Blob field, a removed field of the Record's own table extension in the source's app.",
+    awaiting: Awaiting {
+        issues: &[6924],
+        cases: &[r#"corpus-pr0:"REC TFR2 Removed XApp Tests""#],
+        since: "2026-12-07",
+    },
+}

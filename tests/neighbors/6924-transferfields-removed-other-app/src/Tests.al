@@ -240,4 +240,114 @@ codeunit 50510 "NXA Tests"
         Tgt.TransferFields(Src);
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
     end;
+
+    [Test]
+    procedure DecIntoDec_Default()
+    var Src: Record "NXA A Src Dec"; Tgt: Record "NXA Tgt Dec";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5.5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S35.5');
+    end;
+
+    [Test]
+    procedure Code10IntoCode10_Default()
+    var Src: Record "NXA A Src Code10"; Tgt: Record "NXA Tgt Code10";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
+    end;
+
+    [Test]
+    procedure Text30IntoText30_Default()
+    var Src: Record "NXA A Src Text30"; Tgt: Record "NXA Tgt Text30";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'keep';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3keep');
+    end;
+
+    [Test]
+    procedure DateIntoDate_Default()
+    var Src: Record "NXA A Src Date"; Tgt: Record "NXA Tgt Date";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := DMY2Date(5, 6, 2025);
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2, 0, 9), 'S32025-06-05');
+    end;
+
+    [Test]
+    procedure DateTimeIntoDateTime_Default()
+    var Src: Record "NXA A Src DateTime"; Tgt: Record "NXA Tgt DateTime";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := CreateDateTime(DMY2Date(5, 6, 2025), 120000T);
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2, 0, 9), 'S32025-06-05T12:00:00Z');
+    end;
+
+    [Test]
+    procedure OptionIntoOption_Default()
+    var Src: Record "NXA A Src Option"; Tgt: Record "NXA Tgt Option";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := Tgt.F2::Beta;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Beta');
+    end;
+
+    [Test]
+    procedure EnumIntoEnum_Default()
+    var Src: Record "NXA A Src Enum"; Tgt: Record "NXA Tgt Enum";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := "NXA A Kind"::Beta;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Beta');
+    end;
+
+    [Test]
+    procedure IntIntoInt_SkipTrueInitPkFalse()
+    var Src: Record "NXA A Src Int"; Tgt: Record "NXA Tgt Int";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5;
+        Tgt.TransferFields(Src, false, true);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'T35');
+    end;
+
+    [Test]
+    procedure IntSourceOfDependentApp_IntoLiveOfA_Default()
+    var Src: Record "NXA B Src Int"; Tgt: Record "NXA A Tgt Int";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S35');
+    end;
+
+    [Test]
+    procedure IntIntoIntOfUnrelatedApp_Default()
+    var Src: Record "NXA A Src Int"; Tgt: Record "NXA C Tgt Int";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S35');
+    end;
+
+    [Test]
+    procedure BoolSourceOfDependentApp_IntoLiveOfA_Default()
+    var Src: Record "NXA B Src Bool"; Tgt: Record "NXA A Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
 }

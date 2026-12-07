@@ -8,14 +8,33 @@
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::RtType;
 
+/// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AppRel {
+    Same,
+    TargetDependsOnSource,
+    SourceDependsOnTarget,
+    Unrelated,
+}
+
 /// The apps of the two tables and of the two fields of one field move of TransferFields.
 #[derive(Clone, Copy)]
 pub(crate) struct TransferApps<'a> {
     /// The two tables are of one app, and that app declares both fields.
     pub(crate) one: bool,
-    /// The target table's app depends on the source table's app, and the app that declares the target field depends on
-    /// the app that declares the source field.
-    pub(crate) target_depends_on_source: &'a dyn Fn() -> bool,
+    /// The app of the target table and of the source table.
+    pub(crate) table_apps: (u32, u32),
+    /// How the target table's app stands to the source table's app. Asked only by a cell that reads it.
+    pub(crate) tables: &'a dyn Fn() -> AppRel,
+    /// How the app that declares the target field stands to the app that declares the source field.
+    pub(crate) fields: &'a dyn Fn() -> AppRel,
+}
+
+impl TransferApps<'_> {
+    /// The app of the target table depends on the app of the source table, and so do the apps of the two fields.
+    fn target_depends_on_source(&self) -> bool {
+        (self.tables)() == AppRel::TargetDependsOnSource && (self.fields)() == AppRel::TargetDependsOnSource
+    }
 }
 
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
@@ -26,15 +45,17 @@ pub(crate) fn removed_pair_measured(
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
     apps: TransferApps<'_>,
-    measured_enum: impl Fn(u32) -> bool,
+    measured_enum: impl Fn(u32, u32) -> bool,
 ) -> Option<Assumption> {
     let one_app = apps.one;
     if one_app && removed_pair_pr1486(removed, from, to, args) {
         Some(Assumption::TransferFieldsRemovedField)
-    } else if one_app && removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
+    } else if one_app && removed == (true, false) && removed_source_pr1743(from, to, args, |e| measured_enum(e, apps.table_apps.0)) {
         Some(Assumption::TransferFieldsRemovedSource)
     } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
         Some(Assumption::TransferFieldsRemovedSourceOtherApp)
+    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| measured_enum(e, apps.table_apps.1)) {
+        Some(Assumption::TransferFieldsRemovedSourceTypes)
     } else {
         None
     }
@@ -52,10 +73,48 @@ fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: T
         // record :716-728, a removed field of a table extension :688-700.
         (T::Boolean, T::Boolean) => {
             matches!(args, (false, true) | (false, false) | (true, true))
-                && (apps.one || (apps.target_depends_on_source)())
+                && (apps.one || apps.target_depends_on_source())
         }
         // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
         (T::Boolean, T::Code(Some(5))) => apps.one && matches!(args, (false, true) | (false, false)),
+        _ => false,
+    }
+}
+
+/// The cells corpus PR 0 measured with a removed source field and a live target field of the same type
+/// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al, assumption transferfields-removed-source-types, the
+/// shapes PR 1796 lists as not measured). Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
+/// `(Src, false, true)`) with the same result, so the arguments are not read. A Boolean into a Boolean, by how the apps of the
+/// tables and of the fields stand to each other (target, source): both of one app (the fields of another app's table
+/// extensions included), the target's depending on the source's, the source's depending on the target's, neither depending on the
+/// other, and the tables of the target's depending on the source's with the fields of one app (the target's table extension).
+/// Every other type into the same type, the apps of the tables and of the fields of the target depending on the source's.
+fn removed_source_types(
+    from: &RtType,
+    to: &RtType,
+    apps: TransferApps<'_>,
+    closed_enum: impl Fn(u32) -> bool,
+) -> bool {
+    use RtType as T;
+    match (from, to) {
+        (T::Boolean, T::Boolean) => {
+            use AppRel::{Same, SourceDependsOnTarget as Sdt, TargetDependsOnSource as Tds, Unrelated};
+            let fields = (apps.fields)();
+            match (apps.tables)() {
+                Same => fields == Same,
+                Sdt => fields == Sdt,
+                Unrelated => fields == Unrelated,
+                Tds => matches!(fields, Same | Tds),
+            }
+        }
+        (T::Integer, T::Integer)
+        | (T::Decimal, T::Decimal)
+        | (T::Date, T::Date)
+        | (T::DateTime, T::DateTime)
+        | (T::Code(Some(10)), T::Code(Some(10)))
+        | (T::Text(Some(30)), T::Text(Some(30))) => apps.target_depends_on_source(),
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => apps.target_depends_on_source(),
+        (T::Enum(a), T::Enum(b)) => a == b && closed_enum(*a) && apps.target_depends_on_source(),
         _ => false,
     }
 }

@@ -10,3 +10,13 @@ table 50550 "NXA C Tgt Bool"
     keys { key(PK; "No.") { } }
 }
 
+table 50551 "NXA C Tgt Int"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Integer) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
