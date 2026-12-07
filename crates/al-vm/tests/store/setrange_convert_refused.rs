@@ -718,7 +718,10 @@ fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
 fn a_fieldref_value_and_a_temporary_record_run_where_the_cells_measure_them() {
     for (routine, want) in [
         ("GuidRecFilterFieldRefValue", "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
-        ("GuidFieldRefFilterNotEqualFieldRefValue", "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        (
+            "GuidFieldRefFilterNotEqualFieldRefValue",
+            "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}",
+        ),
         ("GuidTemporaryRecGreater", ">{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
     ] {
         clear_hits();
@@ -728,10 +731,16 @@ fn a_fieldref_value_and_a_temporary_record_run_where_the_cells_measure_them() {
     for routine in ["GuidRecFilterFieldRefValueInvalid", "GuidTemporaryRecRangeInvalid"] {
         clear_hits();
         let error = run_in(SRC, "T", routine).expect_err(routine);
-        assert!(format!("{error:?}").contains("Invalid format of GUID string"), "{routine}: {error:?}");
+        assert!(
+            format!("{error:?}").contains("Invalid format of GUID string"),
+            "{routine}: {error:?}"
+        );
         assert!(take_hits().contains(&Assumption::GuidFieldTextFilter), "{routine}");
     }
-    for routine in ["GuidRecFilterFieldRefValueGroup1", "GuidFieldRefFilterPct1FieldRefValue"] {
+    for routine in [
+        "GuidRecFilterFieldRefValueGroup1",
+        "GuidFieldRefFilterPct1FieldRefValue",
+    ] {
         refused(routine);
     }
 }

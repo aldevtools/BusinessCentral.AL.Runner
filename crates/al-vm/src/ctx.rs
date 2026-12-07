@@ -293,7 +293,11 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Text);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
-    fn record_setfilter_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         let written = Some(crate::setrange_convert::Written::FieldRefValue);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
