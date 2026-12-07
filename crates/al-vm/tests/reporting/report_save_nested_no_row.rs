@@ -895,9 +895,7 @@ fn branching_rdlc_trees_where_every_top_item_breaks_answer_true_and_write_nothin
 /// An item below a top-level one with a trigger: no cell measures it, main refuses.
 #[test]
 fn branching_trees_the_probe_did_not_measure_keep_main_s_refusal() {
-    for p in ["BranchChildTriggerPdf"] {
-        refused(p, "not measured on BC");
-    }
+    refused("BranchChildTriggerPdf", "not measured on BC");
 }
 
 /// Top-level items that yield no row in the same way (WrSaveAsBranchNoRows.al:1312 two breaking tops; WrSaveAsNestedNoRows.al:573
