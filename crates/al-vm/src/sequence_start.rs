@@ -186,7 +186,7 @@ impl SequenceStart {
 }
 
 /// The sequences of `start` that `now` (with its restart and delete flags `flags`) holds restarted, deleted or otherwise
-/// changed, sorted. Numbers taken by `Next` count as kept (SeqCarry.al:26-27).
+/// changed, sorted. Numbers taken by `Next` count as kept (the file header of corpus:"LT Y56 D1 Deletes").
 fn unkept(start: &SequenceStart, now: &HashMap<Key, Sequence>, flags: &HashMap<Key, (bool, bool)>) -> Vec<Key> {
     let mut unkept: Vec<Key> = start
         .sequences
@@ -595,12 +595,12 @@ impl Session {
 
     /// A test of a codeunit under TestIsolation = Codeunit failed: every sequence that `start` did not hold is gone,
     /// as its `NumberSequence.Insert` is rolled back with the failed test, also when an earlier test that passed made it
-    /// (tests/al-language-isolation-probe/src/IsolProbeAfterRollback.Codeunit.al:58-69 S3 inserts, S4 fails at :77-78,
-    /// and S8 :117-123, S9 :125-132 find the sequence gone: oracle/28/xunit-isolation-codeunit.xml, BC 28.4, runner
+    /// (corpus:"LT DJ Isol After Rollback"/S3_NextOnNumberSequence S3 inserts, S4 fails at corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack,
+    /// and S8 corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists, S9 corpus:"LT DJ Isol After Rollback"/S9_NumberSequenceNotReset find the sequence gone: oracle/28/xunit-isolation-codeunit.xml, BC 28.4, runner
     /// 61301). Without a failed test in between, a later test of the codeunit sees the new sequence
-    /// (codeunits/run-onrun/SeqCarry.al:20-21, under 130450).
+    /// (the file header of corpus:"LT Y56 D1 Deletes", under 130450).
     /// Numbers taken by `Next` from a sequence of `start` are kept, as they are when the codeunit's writes are rolled
-    /// back at its end (SeqCarry.al:26-27). `None`: no sequence was new. `Some(true)`: the new ones were removed.
+    /// back at its end (the file header of corpus:"LT Y56 D1 Deletes"). `None`: no sequence was new. `Some(true)`: the new ones were removed.
     /// `Some(false)`: a sequence of `start` was restarted, deleted or otherwise changed since, which no probe measures;
     /// the new ones are removed, `start`'s are left as they are.
     pub fn drop_sequences_inserted_since(&mut self, start: &SequenceStart) -> Option<bool> {
@@ -616,7 +616,7 @@ impl Session {
     }
 
     /// The sequences `start` did not hold, sorted. A failed test under TestIsolation = Codeunit is undone back to its
-    /// last `Commit()` (tests/al-language-isolation-probe/src/SdIsolCommitError.Codeunit.al:26-27 under runner 61301,
+    /// last `Commit()` (the file header of corpus:"LT SD Isol Commit Error" under runner 61301,
     /// measured for rows); what that leaves of a new sequence after a `Commit()` is not measured. Call before
     /// [`Session::drop_sequences_inserted_since`].
     pub fn sequences_inserted_since(&self, start: &SequenceStart) -> Vec<Key> {
@@ -632,7 +632,7 @@ impl Session {
 
     /// The sequences of `start` that were restarted, deleted or otherwise changed since, sorted: what a failed test's
     /// rollback leaves of them under TestIsolation = Codeunit is not measured. Numbers taken by `Next` count as kept
-    /// (SeqCarry.al:26-27).
+    /// (the file header of corpus:"LT Y56 D1 Deletes").
     pub fn unkept_sequences_since(&self, start: &SequenceStart) -> Vec<Key> {
         unkept(start, &self.sequences, &self.change_flags())
     }

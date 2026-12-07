@@ -1,28 +1,28 @@
 //! The AutoFormatExpression of a table field that calls a procedure, under a TestPage control that names no format of its own
 //! (al-runner issue 7850). BC runs the procedure when the page fetches a row, never when a control is read
-//! (pages/controls/AutoFormatProcedureControl.al:14-16; format-evaluate/QiTableFieldAutoFormat.al:449-455 for type 10).
+//! (the file header of corpus:"PG6 AF Procedure Control"; corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls for type 10).
 //!
-//! Pinned, for the shape of [`Session::format_procedure_open_pinned`] only (AutoFormatProcedureControl.al:223-257):
-//! - The open runs it on a blank record of the table, then on the row (Y17AfProcedure.al:491 `hdr();hdr();hdr(H1);hdr(H1);` for
-//!   types 1 and 2, QiTableFieldAutoFormat.al:449 `fmt();fmt(A);` for type 10): 2 runs at OpenView (AutoFormatProcedureControl.al:264).
+//! Pinned, for the shape of [`Session::format_procedure_open_pinned`] only (corpus:"PG6 AF Procedure Control"/RunBase):
+//! - The open runs it on a blank record of the table, then on the row (corpus:"LT Y17 AF Procedure"/AF_Proc_Control_Card `hdr();hdr();hdr(H1);hdr(H1);` for
+//!   types 1 and 2, corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls `fmt();fmt(A);` for type 10): 2 runs at OpenView (AutoFormatProcedureControl.al:264).
 //! - The GoToRecord after the open runs it once on the row (:265). After an OpenEdit only the sum of the open and the
 //!   GoToRecord is measured (:269, 3), so an OpenEdit runs its fill only when its next statement is that GoToRecord and no AL
 //!   code runs between them ([`Session::open_edit_then_go_to_record`]).
 //! - `Value()`, `AsDecimal()`, `SetValue` and `AssertEquals` run nothing (:266-273; QiTableFieldAutoFormat.al:432-437 reads
 //!   after the open); a read takes the precision of what the last run gave.
 //! - A `Close()` in mode View runs nothing (:268). A `Close()` in mode Edit that saves a changed row runs it once (:274
-//!   `calls=2`: the Close and the test's `Format(Amount, 0, 9)`, which runs it once, Y17AfProcedure.al:398 for types 1 and 2,
-//!   Y43AfType11.al:343 for the format of a type 11 field at number 0).
+//!   `calls=2`: the Close and the test's `Format(Amount, 0, 9)`, which runs it once, corpus:"LT Y17 AF Procedure"/AF_Proc_StrSubstNo for types 1 and 2,
+//!   corpus:"LT Y43 AF11 Tests"/Y43_G412_Ext11_CallCount for the format of a type 11 field at number 0).
 //!
 //! Any other fetch keeps main's answer: the procedure does not run, keeps no text, and a read of the control refuses
 //! ([`Session::format_procedure_text`]). Refusing those fetches too would refuse corpus cases that open Microsoft's pages
-//! with such controls and pass on BC (testpage/empty-standard-host/TestStandardEmptyPages.Codeunit.al:28,
-//! testpage/TestPageVariableControlCaption_Tests.al:131, testpage/TestPageActionRunObjectKindsPrecompiled_Tests.al:101,
-//! pages/client-features/BgClientFeatures.al:46). On a page whose open ran it every TestPage step outside the probe's refuses
+//! with such controls and pass on BC (corpus:"TPG Standard Empty Pages"/BankReconciliation_OpenView_ExposesCaption,
+//! corpus:"TP Var Control Caption"/PrecompiledPage_RecordFieldControl_DeclaredCaption_WinsOverFieldCaption, corpus:"TPAROKP Tests"/PrecompiledPageRunObjectNamingASharedNameAsAPageOpensThePage,
+//! corpus:"LT BG Role Center Open"/BG_TestPage_O365Activities_Opens). On a page whose open ran it every TestPage step outside the probe's refuses
 //! before it runs ([`Session::format_procedure_step`]).
 //!
 //! a table field's AutoFormatExpression that calls a procedure: run at the fetches
-//! pages/controls/AutoFormatProcedureControl.al pins; after such an open every other step refused;
+//! corpus:"PG6 AF Procedure Control" pins; after such an open every other step refused;
 //! other fetches run nothing, as before. Entries: `fill_format_procedures`, `format_procedure_step`,
 //! `format_procedure_text`.
 
@@ -101,7 +101,7 @@ impl Session {
         Ok(())
     }
 
-    /// The page stands on the one stored row of its view (the probe's tables hold one row, AutoFormatProcedureControl.al:188-198).
+    /// The page stands on the one stored row of its view (the probe's tables hold one row, corpus:"PG6 AF Procedure Control"/Initialize).
     fn on_the_one_row(&mut self, st: &St) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
@@ -267,7 +267,7 @@ impl Session {
 
     /// The statement that is calling `TestPage.OpenEdit` is a statement of its own, and the next one is the `GoToRecord` of the same
     /// TestPage variable on a plain variable, its answer unused: between the two no AL code runs, so what the OpenEdit alone ran
-    /// cannot be read (AutoFormatProcedureControl.al:239-241 reads only after both). A GoToRecord that fetches no row would let it be
+    /// cannot be read (corpus:"PG6 AF Procedure Control"/RunBase reads only after both). A GoToRecord that fetches no row would let it be
     /// read; today pages/gotokey_find.rs (`refuse_statement_miss_off_list`) refuses that on a Card, and
     /// [`Session::page_go_to_record`] refuses its answer or error itself.
     fn open_edit_then_go_to_record(&self) -> bool {
@@ -287,7 +287,7 @@ impl Session {
     }
 
     /// Runs the format procedure of `control` once on `rec` and keeps what it gave. An error the procedure raises refuses: it is
-    /// measured only for type 10 on the row (QiTableFieldAutoFormat.al:507-524).
+    /// measured only for type 10 on the row (corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_ErrorOnFirstRow_CardOpen).
     fn run_format_procedure(&mut self, st: &St, control: ProcedureControl, rec: Rec) -> Result<(), Signal> {
         let (idx, (object, routine)) = control;
         let value = match self.call_on_record(object, routine, rec, None, Vec::new()) {
@@ -306,7 +306,7 @@ impl Session {
     }
 
     /// A TestPage step on page `st` before it runs. On a page whose open ran a format procedure only the probe's steps run
-    /// (AutoFormatProcedureControl.al:223-257): reads of any control (`Value`, `AsDecimal`, `AssertEquals`); the first GoToRecord after
+    /// (corpus:"PG6 AF Procedure Control"/RunBase): reads of any control (`Value`, `AsDecimal`, `AssertEquals`); the first GoToRecord after
     /// the open; in mode Edit one SetValue of the format control after it; and `Close` after the GoToRecord in mode View, after the
     /// SetValue in mode Edit. Every other step refuses.
     pub(super) fn format_procedure_step(
@@ -385,7 +385,7 @@ impl Session {
     }
 
     /// After a `TestPage.Close()` of a page whose open ran a format procedure: the Close that saved a changed row
-    /// (`format_procedures_close_saves`) runs it once on the row (AutoFormatProcedureControl.al:274); the page forgets the steps.
+    /// (`format_procedures_close_saves`) runs it once on the row (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert); the page forgets the steps.
     pub(super) fn format_procedures_after_close(&mut self, st: &St, saved: bool) -> Result<(), Signal> {
         if st.borrow().format_procedure_step == FormatProcedureStep::None {
             return Ok(());
@@ -416,8 +416,8 @@ impl Session {
     }
 
     /// What control `idx`'s format procedure gave at the last fetch that ran it, in the texts the probe measured: a blank text
-    /// (AutoFormatProcedureControl.al:281-293), and `<precision, a:b><standard format, 0>`, which shows a places as
-    /// `<Precision,a:b><Standard Format,0>` does (:271 `value-after` `7.00` with 2:2, :304 `value` `3` and :309 `value-after` `8` with 0:0)
+    /// (corpus:"PG6 AF Procedure Control"/Base_EmptyFormat_ReadSetAssert), and `<precision, a:b><standard format, 0>`, which shows a places as
+    /// `<Precision,a:b><Standard Format,0>` does (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert#'value-after' `value-after` `7.00` with 2:2, corpus:"PG6 AF Procedure Control"/Base_ZeroDecimals_ReadSetAssert#'value' `value` `3` and corpus:"PG6 AF Procedure Control"/Base_ZeroDecimals_ReadSetAssert#'value-after' `value-after` `8` with 0:0)
     /// and is handed on in that spelling. No fetch ran it: main's refusal; it gave another text: that text refuses.
     pub(super) fn format_procedure_text(&self, st: &St, idx: usize, field: &str) -> Result<String, Signal> {
         let s = st.borrow();
@@ -465,7 +465,7 @@ pub(super) fn calls_procedure(text: &str) -> bool {
 }
 
 /// `<global>.<procedure>(<global>.FieldNo(<field>))`, the same global twice, as the probe writes it
-/// (AutoFormatProcedureControl.al:53, :89): (global, procedure).
+/// (corpus:table:"PG6 AF Thing", corpus:tableextension:"PG6 AF Thing Ext"): (global, procedure).
 fn probe_expression(text: &str) -> Option<(&str, &str)> {
     let (global, rest) = text.trim().split_once('.')?;
     let (procedure, args) = rest.split_once('(')?;
@@ -488,7 +488,7 @@ fn identifier(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Routine `r` is `exit(<codeunit local>.<procedure>(<parameter>, ...))` and nothing else (AutoFormatProcedureControl.al:34-39): it reads
+/// Routine `r` is `exit(<codeunit local>.<procedure>(<parameter>, ...))` and nothing else (corpus:table:"PG6 AF Setup"/GetFormat): it reads
 /// and writes no variable of its table and no field of its record. The codeunit procedure only counts ([`only_counts`]).
 fn hands_on_to_a_codeunit(objects: &ir::Objects, r: &ir::Routine) -> bool {
     let stmts: Vec<&Stmt> = r.body.stmts().iter().filter(|s| !matches!(s, Stmt::Pos(_))).collect();
@@ -516,7 +516,7 @@ fn hands_on_to_a_codeunit(objects: &ir::Objects, r: &ir::Routine) -> bool {
         && objects[*object].routines.get(*routine).is_some_and(only_counts)
 }
 
-/// Routine `r` of a codeunit is the probe's `Next` (AutoFormatProcedureControl.al:161-165, `Calls += 1; exit(FormatText);`): no
+/// Routine `r` of a codeunit is the probe's `Next` (corpus:"PG6 AF Counter"/Next, `Calls += 1; exit(FormatText);`): no
 /// attribute, statements that each add a constant to a global of the codeunit, then `exit(<global>)`. It calls nothing.
 fn only_counts(r: &ir::Routine) -> bool {
     let strip = Expr::unconverted;

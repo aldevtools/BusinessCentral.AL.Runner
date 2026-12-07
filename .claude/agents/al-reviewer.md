@@ -1,7 +1,7 @@
 ---
 name: al-reviewer
 description: Reviews one AL Runner draft pull request for wrong results and unpinned behavior by reading and reasoning only, and writes a hand-back with HIGH, MED and LOW findings. Mechanical checks run in PR CI, never in the review. The task prompt names the pull request and the branch.
-model: opus
+model: sonnet
 tools: Read, Grep, Glob, Bash, Write
 ---
 

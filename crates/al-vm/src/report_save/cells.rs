@@ -26,7 +26,7 @@ const RX_TENANT: &str = "reports/html-email-body/RxTenantLayoutBodyTests.al";
 const HT: &str = "reports/layouts-html-text/HtRenderedTextTests.al";
 
 /// The placeholders of the 2026-11-11 grid: a Word layout to Pdf, Word and Html, an Excel layout to Excel; RDLC to Word and
-/// Excel (CiReportRunLeads.al:674-692).
+/// Excel (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel).
 const GRID_WRITES: &[Pin] = &[
     pin(AM, 173),
     pin(AM, 187),
@@ -68,7 +68,7 @@ const NO_ROW_RDLC: &[Pin] = &[pin(RX, 937), pin(RX, 958)];
 const TEMP_EVENTS: &[&str] = &["selectedbuiltinlayouttype"];
 
 /// Events BC does not raise for a format the layout cannot give: SubstituteReport is raised by the caller, OnDocumentReady
-/// is not raised (AMReportOutputTests.al:221, :257).
+/// is not raised (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel, corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf).
 pub(super) const UNSUPPORTED_EVENTS: &[&str] = &["substitutereport", "ondocumentready", "onafterdocumentready"];
 
 const STATEMENT_UNSUPPORTED: &str = "as a statement, of a report whose layout cannot give the format (the layout events BC \
@@ -113,7 +113,7 @@ fn cells() -> Vec<Cell> {
     t
 }
 
-/// A report with `DefaultLayout` and no layout file: Pdf, Html, Word and Excel answer false (PRSaveAsFormats.al:44). With the
+/// A report with `DefaultLayout` and no layout file: Pdf, Html, Word and Excel answer false (corpus:"PR Save As Probe"/SaveAs_Formats_OfReportWithoutLayoutFile). With the
 /// answer dropped it is not pinned.
 fn no_valid_layout_rows(t: &mut Vec<Cell>) {
     let key = Key {
@@ -131,7 +131,7 @@ fn no_valid_layout_rows(t: &mut Vec<Cell>) {
 
 /// Owner decisions, not measurements: a layout of Type Custom hands the dataset to the merger (assumption
 /// custom-layout-merger); the company build runs SaveAsPdf to a file and writes nothing (owner, 2026-10-22); a processing-only
-/// report saved as Pdf goes on to its pinned answer (TestReportSaveAsColumnTypesContracts.al:372-388).
+/// report saved as Pdf goes on to its pinned answer (corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText).
 fn policy_rows(t: &mut Vec<Cell>) {
     for answer in SAVE_FORMS {
         let custom = Key {
@@ -205,11 +205,11 @@ fn policy_rows(t: &mut Vec<Cell>) {
     }
 }
 
-/// A stored Report Layout Selection row of the company, pinned in RxLayoutSelectionTests.al: a Word default
+/// A stored Report Layout Selection row of the company, pinned in corpus:"RX Layout Selection Tests": a Word default
 /// layout `DefaultRenderingLayout` names, no report extension, a stream, the answer used, `Report.SaveAs` by number with no
-/// request parameters (:116, :189). The RDLC row: Html answers false with `ReportUnsupportedFormat`, Pdf, Word and Excel
-/// render the RDLC layout (:452, :477), also with a RecordRef (:1082, :1116); with no dataset row it is not measured. The
-/// Custom Layout row with an unknown code, without a RecordRef: every format answers false with `ReportNoLayout` (:746, :771).
+/// request parameters (corpus:"RX Layout Selection Tests"/TrySave, corpus:"RX Layout Selection Tests"/TrySaveWithRecord). The RDLC row: Html answers false with `ReportUnsupportedFormat`, Pdf, Word and Excel
+/// render the RDLC layout (corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_WordExcel), also with a RecordRef (corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_HtmlPdfXml, corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_WordExcel); with no dataset row it is not measured. The
+/// Custom Layout row with an unknown code, without a RecordRef: every format answers false with `ReportNoLayout` (corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel).
 fn stored_rows(t: &mut Vec<Cell>) {
     let base = Key {
         answer: Is(AnswerForm::Used),
@@ -313,7 +313,7 @@ fn kept_declares(selection: Selection) -> K<Declares> {
 }
 
 /// A format the default layout cannot give answers false with `ReportUnsupportedFormat` (the 2026-11-11 grid; RDLC to Html:
-/// TestReportSaveAsDatasetContracts.al:410, where no subscriber is checked).
+/// corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused, where no subscriber is checked).
 fn unsupported_rows(t: &mut Vec<Cell>) {
     let base = Key {
         processing_only: Is(false),
@@ -521,7 +521,7 @@ fn temp_key(answer: AnswerForm) -> Key {
 }
 
 /// The Html of the user-defined Word layout a temporary selection named (HtRenderedTextTests.al:494, :530;
-/// RxTenantLayoutBodyTests.al:121, :154, :225).
+/// corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordRgba_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantPlainName_WordRgba_EmailBody).
 fn temp_rows(t: &mut Vec<Cell>) {
     for answer in SAVE_FORMS {
         t.push(cell(
@@ -535,9 +535,9 @@ fn temp_rows(t: &mut Vec<Cell>) {
 
 /// The renders the rgba replace of `Email Message.Create` was measured on (corpus pull request 1371): the Html of the default
 /// Word layout `DefaultRenderingLayout` names of a report with one data item and no extension, saved with no selection row
-/// naming the report and a dataset without `rgba(` (RxEmailBodyTests.al:86, :110, :158), and the four forms with one fact
-/// changed: `DefaultLayout = Word` (RxTenantLayoutBodyTests.al:319), one item inside one (:346), one extension adding columns
-/// (:373), the user-defined Word layout a temporary selection named (:121, :154, :225). The save itself is the grid's; the
+/// naming the report and a dataset without `rgba(` (corpus:"RX Email Body Tests"/WordDefault_OneRow_EmailBody, corpus:"RX Email Body Tests"/WordDefault_ThreeRows_EmailBody, corpus:"RX Email Body Tests"/WordAlpha_TransparentColors_EmailBody), and the four forms with one fact
+/// changed: `DefaultLayout = Word` (corpus:"RX Tenant Layout Body Tests"/LegacyDefaultLayoutWord_EmailBody), one item inside one (corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody), one extension adding columns
+/// (corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody), the user-defined Word layout a temporary selection named (corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordRgba_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantPlainName_WordRgba_EmailBody). The save itself is the grid's; the
 /// rgba column is that probe's, and the replace marks `email-body-rgba-replace-keeps-content` where it runs
 /// (`al_builtins::rendered_text::dotnet_guard`).
 fn rgba_rows(t: &mut Vec<Cell>) {
