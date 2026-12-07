@@ -5,7 +5,7 @@ use super::*;
 /// Checks the child elements of an imported element against the schema's sequence: the children
 /// in declaration order, each once (a table element any number of times) unless it is optional
 /// (`MinOccurs = Zero`). The messages are .NET's schema validation messages
-/// (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml).
+/// (corpus:"Probe XmlPort Contracts"/XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml).
 pub(super) struct Sequence {
     /// `UseLax = true` on the port.
     lax: bool,
@@ -103,12 +103,12 @@ impl Sequence {
         out
     }
 
-    /// Several possible elements are listed in one pair of quotes, `'Opt, Once'` (xmlports/W7XmlPortTests.al:129); with a
+    /// Several possible elements are listed in one pair of quotes, `'Opt, Once'` (corpus:"W7 XmlPort Probes"/Occurrence_TextElements_MissingAndOptional); with a
     /// namespace among them the form is not pinned.
     pub(super) fn list(&self, head: String) -> Result<String, Signal> {
         let expected = self.expected();
         // A UseLax port's schema allows an element of another namespace between its elements (xmlports/shapes-properties/
-        // Y83XpMiscTests.al:Lax_Nested_1..4, needs the corpus bump): the list ends `as well as any element in namespace
+        // corpus:"LT Y83 Misc Tests"/Lax_Nested_1, corpus:"LT Y83 Misc Tests"/Lax_Nested_2, corpus:"LT Y83 Misc Tests"/Lax_Nested_3, corpus:"LT Y83 Misc Tests"/Lax_Nested_4, needs the corpus bump): the list ends `as well as any element in namespace
         // '##other'`. Several names with it are not pinned.
         if self.lax {
             return match expected.len() {
@@ -156,14 +156,14 @@ impl Sequence {
 
     /// The schema node that reads child element `ce`, `None` for an element a UseLax port skips.
     /// An element that declares a default namespace (`xmlns="uri"`) is in that namespace, which no node of the port is: a strict
-    /// port names it in the error, a UseLax port skips it (YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements). A UseLax port's
+    /// port names it in the error, a UseLax port skips it (corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements). A UseLax port's
     /// schema ends every sequence with "any element in namespace '##other'", which its error lists. Both are pinned only for an
     /// element after the last element of the sequence; elsewhere the list is not pinned and is refused.
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
         let name = ce.name.as_str();
         if let Some(ns) = ce.attr("xmlns").filter(|ns| !ns.is_empty()) {
             // A UseLax port skips an element of another namespace wherever it stands (Lax_Nested_2 `lax other ns between
-            // children`, `lax other ns in child before field`; YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements); the
+            // children`, `lax other ns in child before field`; corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); the
             // element after it can no longer repeat the one before it.
             if self.lax {
                 if self.seen >= 1 {

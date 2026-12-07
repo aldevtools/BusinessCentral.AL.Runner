@@ -2,10 +2,10 @@
 //!
 //! While a page saves a changed row, its OnModifyRecord sees Rec as typed and xRec as the row the page read. A `Rec.Validate(Field)`
 //! the trigger calls on the page's own Rec hands the field's OnValidate that same xRec, not Rec as it was before the call: the
-//! table's trigger reads `xrec=1+1` while Rec holds `2+4+1` (pages/currpage/Y7428OnModifyRecordAfterUpdate.al:203 Y7428_T0, :225
-//! T1, :269 T3, :291 T4 and :313 Direct, the row saved by a move, CurrPage.Update, CurrPage.SaveRecord and a table-bound
-//! control; :337 Action_AssignUpdateTrue, :381 AssignSave, :425 ValidateUpdateTrue and :447 AssignOnly, the change made by an
-//! action; :471 TypedTwice_And_SameValue, the second save sees the first save's row; al-runner issue 7428).
+//! table's trigger reads `xrec=1+1` while Rec holds `2+4+1` (corpus:"LT K12 Formula Tests"/Y7428_T0, corpus:"LT K12 Formula Tests"/Y7428_T1
+//! T1, corpus:"LT K12 Formula Tests"/Y7428_T3 T3, corpus:"LT K12 Formula Tests"/Y7428_T4 T4 and corpus:"LT K12 Formula Tests"/Y7428_Direct Direct, the row saved by a move, CurrPage.Update, CurrPage.SaveRecord and a table-bound
+//! control; corpus:"LT K12 Formula Tests"/Y7428_Action_AssignUpdateTrue Action_AssignUpdateTrue, corpus:"LT K12 Formula Tests"/Y7428_Action_AssignSave AssignSave, corpus:"LT K12 Formula Tests"/Y7428_Action_ValidateUpdateTrue ValidateUpdateTrue and corpus:"LT K12 Formula Tests"/Y7428_Action_AssignOnly AssignOnly, the change made by an
+//! action; corpus:"LT K12 Formula Tests"/Y7428_TypedTwice_And_SameValue TypedTwice_And_SameValue, the second save sees the first save's row; al-runner issue 7428).
 //!
 //! Pinned: the page's own OnModifyRecord trigger of a ListPlus calls `Rec.Validate(Field)` (no value) on the page's Rec. Where the
 //! page's xRec and Rec before the call differ, every other Validate of the page's Rec while OnModifyRecord runs is refused: from

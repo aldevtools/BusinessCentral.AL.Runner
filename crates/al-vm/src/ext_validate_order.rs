@@ -3,8 +3,8 @@
 //! (`Session::ext_triggers_in_order`, where those run).
 //!
 //! - Two extensions of one app run in the order of their object ids, both before and after the field's own OnValidate
-//!   (record/crud/ModifyFieldTwoExtensions.al:148-169, P163_Validate_TwoExtensionsOnOneField_Order: 73328 "Ext A"
-//!   then 73329 "Ext B"; events/W4ValidateOrderAndCurrFieldNo.al:331 `ext1.before;ext2.before;base.onvalidate;ext1.after;ext2.after;`,
+//!   (corpus:"LT P163 Validate Ext"/P163_Validate_TwoExtensionsOnOneField_Order, P163_Validate_TwoExtensionsOnOneField_Order: 73328 "Ext A"
+//!   then 73329 "Ext B"; corpus:"W4 TE Tests"/TwoExtensions_ValidateFromCode `ext1.before;ext2.before;base.onvalidate;ext1.after;ext2.after;`,
 //!   68065 "Ext One" then 68066 "Ext Two"). In both pins the id order is also the order of the names.
 //! - When the name order differs from the id order, or with three extensions in one app, on a table of that same app, the
 //!   id order is assumed (`same-app-table-ext-order-by-id`: corpus PR 1739); `same_app_order` is the one predicate. On a
@@ -13,7 +13,7 @@
 //!   OnModify (`pinned_table_level_pair`).
 //! - Extensions of different apps run app by app (al-runner issue 6486), in the order BC visits the apps: an app before the
 //!   apps that depend on it, and two apps that do not depend on each other in ascending app id
-//!   (table-objects/extensions/Y20CrossAppValidateOrder.al:44-45, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
+//!   (corpus:"LT Y20 Cross App Validate"/Y20_CrossApp_ValidateOrder, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
 //!   and D, the test app on A, B and C; B (app id c87ced6d) runs before D (e92be076)). This is the visit order of the event
 //!   subscribers across apps (`dispatch::visit_orders`); where its readings that no probe tells apart give different orders
 //!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
