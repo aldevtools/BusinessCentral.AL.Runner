@@ -36,10 +36,7 @@ impl Session {
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row = self
-            .rec_of(st)
-            .filter(|_| st.borrow().host.is_some())
-            .map(|rec| rec.borrow().fields.to_vec());
+        let held_row = self.rec_values_if(st, st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (

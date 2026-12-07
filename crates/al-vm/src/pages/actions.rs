@@ -196,14 +196,10 @@ impl Session {
         };
         st.borrow_mut().refresh.cancel();
         let marked_only_before = !self.has_source(st) || self.page_rec(st)?.borrow().marked_only;
-        let shown_before = self
-            .rec_of(st)
-            .filter(|_| method == PageMethod::DrillDown)
-            .map(|rec| rec.borrow().fields.to_vec());
+        let shown_before = self.rec_values_if(st, method == PageMethod::DrillDown);
         let rec_before = self
-            .rec_of(st)
-            .filter(|_| method == PageMethod::AssistEdit)
-            .map(|rec| (rec.borrow().fields.to_vec(), st.borrow().dirty));
+            .rec_values_if(st, method == PageMethod::AssistEdit)
+            .map(|fields| (fields, st.borrow().dirty));
         let linked_key = self.seed_empty_card_part_assist_edit(st, idx, method)?;
         let result = if method == PageMethod::Lookup {
             self.on_lookup_trigger(st, idx, owner, routine)
@@ -1125,10 +1121,7 @@ impl Session {
                 other => other,
             };
         } else if let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") {
-            let before = self
-                .rec_of(st)
-                .filter(|_| st.borrow().cursor == Cursor::Row && !st.borrow().draft)
-                .map(|rec| rec.borrow().fields.to_vec());
+            let before = self.rec_values_if(st, st.borrow().cursor == Cursor::Row && !st.borrow().draft);
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
             let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);

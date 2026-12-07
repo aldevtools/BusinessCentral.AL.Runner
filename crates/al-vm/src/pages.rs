@@ -447,6 +447,13 @@ impl Session {
         self.table(&self.rec_of(st)?).ok()
     }
 
+    /// The values of the page's `Rec` row when `wanted` and the page has a source table.
+    pub(super) fn rec_values_if(&self, st: &St, wanted: bool) -> Option<Vec<Value>> {
+        self.rec_of(st)
+            .filter(|_| wanted)
+            .map(|rec| rec.borrow().fields.to_vec())
+    }
+
     /// Whether the page's source table is temporary; a page without a source table is not.
     pub(super) fn is_temporary_source(&self, st: &St) -> bool {
         self.rec_of(st).is_some_and(|rec| rec.borrow().temporary)
