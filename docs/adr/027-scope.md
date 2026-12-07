@@ -43,7 +43,7 @@ v3 executes these as BC does. The corpus oracle (ADR-007) settles them.
 | Area | Notes |
 |---|---|
 | AL language | Lexing, `#if`, parsing, type check, overload resolution, namespaces, extensions |
-| Value semantics | Text, Code, Decimal, Date, DateTime, Option, Enum, Guid, BigInteger, Duration; formatting and `Evaluate` (fixed en-US culture) |
+| Value semantics | Text, Code, Decimal, Date, DateTime, Option, Enum, Guid, BigInteger, Duration; formatting and `Evaluate` (en-US by default; other cultures only through the session culture option, see the [ADR-012](012-testpage-runtime.md) amendment 2026-12-08) |
 | Records | CRUD, filters, ranges, keys, FlowFields, AutoIncrement, SetLoadFields, rename propagation, `TransferFields`, RecordRef and FieldRef |
 | Triggers and events | Table, page and codeunit triggers; integration and business events; subscribers, manual binding, order |
 | Errors | `asserterror`, `TryFunction`, `GetLastError*`, error text and code, call depth ceiling (992) |
