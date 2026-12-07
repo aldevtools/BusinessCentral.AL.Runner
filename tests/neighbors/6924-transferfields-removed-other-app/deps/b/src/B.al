@@ -28,3 +28,24 @@ table 50542 "NXA B Src Bool"
     }
     keys { key(PK; "No.") { } }
 }
+
+tableextension 50543 "NXA B Ext Tgt" extends "NXA A Ext Tgt"
+{
+    fields { field(50540; "B Flag"; Boolean) { } }
+}
+
+tableextension 50544 "NXA B Ext Tgt5" extends "NXA A Ext Tgt5"
+{
+    fields { field(50540; "B Flag5"; Code[5]) { } }
+}
+
+// Host tables of app B and app C that the main app extends with a live field.
+table 50545 "NXA B Tgt Ext Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}

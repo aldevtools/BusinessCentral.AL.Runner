@@ -159,3 +159,35 @@ table 50565 "NXA A Tgt Bool"
     }
     keys { key(PK; "No.") { } }
 }
+
+// Tables of app A whose live target field is a field of an extension of app B (round 1 of PR 10431).
+table 50566 "NXA A Ext Tgt"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+table 50567 "NXA A Ext Tgt5"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+// A table whose primary key is the field with the number of the removed source field.
+table 50568 "NXA A Tgt PkBool"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; F2; Boolean) { }
+        field(9; Keep; Integer) { }
+    }
+    keys { key(PK; F2) { } }
+}

@@ -115,6 +115,7 @@ tableextension 50520 "NXA Main Ext Src" extends "NXA A Ext Src"
     fields
     {
         field(50520; "Main Removed Flag"; Boolean) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+        field(50521; "Main Removed Int"; Integer) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
     }
 }
 
@@ -178,4 +179,15 @@ table 50516 "NXA Tgt Enum"
         field(9; Keep; Integer) { }
     }
     keys { key(PK; "No.") { } }
+}
+
+// Live fields the main app adds to host tables of app B and app C (a third app declares both fields).
+tableextension 50521 "NXA Main Ext B Tgt" extends "NXA B Tgt Ext Host"
+{
+    fields { field(50521; "Main Live Int"; Integer) { } }
+}
+
+tableextension 50522 "NXA Main Ext C Tgt" extends "NXA C Tgt Ext Host"
+{
+    fields { field(50520; "Main Live Flag"; Boolean) { } }
 }

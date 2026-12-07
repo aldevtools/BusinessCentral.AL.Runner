@@ -350,4 +350,64 @@ codeunit 50510 "NXA Tests"
         Tgt.TransferFields(Src);
         Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
     end;
+
+    [Test]
+    procedure BoolIntoBool_TargetReadFromDatabase()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true; Tgt.Insert(); Tgt.Get('T');
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure RemovedSource_IntoPrimaryKeyField()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA A Tgt PkBool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure TablesOfOneApp_ExtFieldsOfOtherApp_BoolIntoBool()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA A Ext Tgt";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt."B Flag" := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt."B Flag"), 'S3Yes');
+    end;
+
+    [Test]
+    procedure TablesOfOneApp_ExtFieldsOfOtherApp_BoolIntoCode5()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA A Ext Tgt5";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt."B Flag5" := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt."B Flag5", 'S3KEEP');
+    end;
+
+    [Test]
+    procedure ExtFieldsOfThirdApp_TargetAppDepends_IntIntoInt()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA B Tgt Ext Host";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt."Main Live Int" := 5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt."Main Live Int"), 'S35');
+    end;
+
+    [Test]
+    procedure ExtFieldsOfThirdApp_UnrelatedTables_BoolIntoBool()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA C Tgt Ext Host";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt."Main Live Flag" := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt."Main Live Flag"), 'S3Yes');
+    end;
 }

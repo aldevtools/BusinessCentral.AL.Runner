@@ -235,6 +235,19 @@ codeunit 95895 T
         Src."No." := 'A'; Tgt.F9 := true; Tgt.TransferFields(Src, false, true); exit(Format(Tgt.F9));
     end;
 
+    procedure TwoExtFieldsMode(Mode: Integer): Text
+    var Src: Record "N Two Src"; Tgt: Record "N Two Tgt";
+    begin
+        Src."No." := 'A'; Tgt."No." := 'T'; Tgt.F9 := true;
+        case Mode of
+            1: Tgt.TransferFields(Src);
+            2: Tgt.TransferFields(Src, false);
+            3: Tgt.TransferFields(Src, true, true);
+            4: Tgt.TransferFields(Src, false, true);
+        end;
+        exit(Tgt."No." + ' ' + Format(Tgt.F9));
+    end;
+
     procedure TargetAppRemovedExtField(): Text
     var Src: Record "N Two Src"; Tgt: Record "X T Flag";
     begin
@@ -420,6 +433,23 @@ fn the_cells_of_the_second_probe_leave_the_live_target_field_flagged() {
         assert!(
             take_hits().contains(&Assumption::TransferFieldsRemovedSourceTypes),
             "{routine}"
+        );
+    }
+}
+
+/// Corpus PR 2026, TransferFieldsRemovedCrossApp3.al `H1*`: the two tables of one app, the two fields of table extensions of
+/// another app, in all four argument forms. The layout is one measured whole: the fields of the other app are served with
+/// the tables of one app (a field of the tables' own app is another layout).
+#[test]
+fn two_tables_of_one_app_with_ext_fields_of_another_app_serve_every_argument_form() {
+    let mut b = built();
+    for (mode, want) in [(1, "A Yes"), (2, "T Yes"), (3, "A Yes"), (4, "T Yes")] {
+        take_hits();
+        assert_eq!(served(&mut b, "TwoExtFieldsMode", vec![Value::Integer(mode)]), want, "mode {mode}");
+        assert_eq!(
+            take_hits(),
+            vec![Assumption::TransferFieldsRemovedSourceTypes],
+            "mode {mode}"
         );
     }
 }
