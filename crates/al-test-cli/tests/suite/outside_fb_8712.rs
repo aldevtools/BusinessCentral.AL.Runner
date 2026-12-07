@@ -21,9 +21,26 @@ pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {
     );
 }
 
+/// The outcome of each test of codeunit `codeunit` in `src`, with the assumptions it ran under.
 pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    outcomes_each(src, &[codeunit]).remove(0)
+}
+
+/// `outcomes` of each of `codeunits`, in their order, with `src` compiled once.
+pub(super) fn outcomes_each(src: &str, codeunits: &[&str]) -> Vec<Vec<(String, Outcome, Vec<Assumption>)>> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(src)]);
     let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    codeunits
+        .iter()
+        .map(|codeunit| run_outcomes(&l, &engine, codeunit))
+        .collect()
+}
+
+fn run_outcomes(
+    l: &al_sema::lower::Lowered,
+    engine: &std::sync::Arc<al_vm::Engine>,
+    codeunit: &str,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -32,8 +49,8 @@ pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<A
         .expect("the codeunit");
     let mut hits = Vec::new();
     let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
+        engine,
+        l,
         oi,
         None,
         al_testrun::isolation::TestIsolation::Codeunit,
