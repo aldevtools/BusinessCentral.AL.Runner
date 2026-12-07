@@ -749,7 +749,7 @@ impl Writer<'_> {
                     None => String::new(),
                     Some(r) => format!("{}.", self.arg(r, callees)?),
                 };
-                format!("{on}{}({})", id.method(), self.args(args, callees)?)
+                format!("{on}{}({})", id.written_base().method(), self.args(args, callees)?)
             }
             // `CurrPage.<Control>` in the page's own code.
             ir::Expr::Control {

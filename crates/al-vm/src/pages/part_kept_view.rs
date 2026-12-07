@@ -162,8 +162,9 @@ impl Session {
         };
         let (fresh, fields) = self.link_filters(host, idx, child, link)?;
         assume(LINK_ENTRY);
-        if quiet && self.opened_view_back(child) {
+        if let Some(opened) = quiet.then(|| self.opened_view_if_changed(child)).flatten() {
             assume(QUIET_ENTRY);
+            self.set_part_view(child, opened);
         }
         let rec = self.page_rec(child);
         let mut r = rec.borrow_mut();
@@ -231,15 +232,10 @@ impl Session {
     /// OnAfterGetCurrRecord over the part with the Update keeps `g0=I1`), in the measured cells only; elsewhere main's path.
     /// Whether it came back: the caller then puts the link first.
     pub(super) fn opened_view_at_host_open(&mut self, host: &St, idx: usize, child: &St) -> Result<bool, Signal> {
-        let differs = {
-            let c = child.borrow();
-            c.part_kept_view.opened().is_some_and(|opened| {
-                !Self::same_view_outside_link(&Self::view_outside_link(&self.page_rec(child).borrow()), opened)
-            })
-        };
-        if !differs {
+        // The view is compared before the page gates, which render the pages line for line.
+        let Some(opened) = self.opened_view_if_changed(child) else {
             return Ok(false);
-        }
+        };
         let (_, quiet_cells) = self.log_cells(host);
         let entry = if self.declares(host, "onaftergetcurrrecord")
             && Self::measured_route(host)
@@ -252,7 +248,8 @@ impl Session {
             return Ok(false);
         };
         assume(entry);
-        Ok(self.opened_view_back(child))
+        self.set_part_view(child, opened);
+        Ok(true)
     }
 
     /// The logging cells of `host`'s kind: the card with OnAfterGetCurrRecord or the one without, each over the part whose
@@ -265,18 +262,17 @@ impl Session {
         }
     }
 
-    /// Part `child`'s filters outside the link become the view it opened with. Whether they changed.
-    fn opened_view_back(&self, child: &St) -> bool {
-        let rec = self.page_rec(child);
+    /// The filters of the view part `child` opened with, when its view outside the link now differs from it.
+    fn opened_view_if_changed(&self, child: &St) -> Option<Vec<FieldFilter>> {
         let c = child.borrow();
-        let Some(opened) = c.part_kept_view.opened() else {
-            return false;
-        };
-        if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), opened) {
-            return false;
-        }
-        Self::set_view_outside_link(&mut rec.borrow_mut(), opened.filters.clone());
-        true
+        let opened = c.part_kept_view.opened()?;
+        let now = Self::view_outside_link(&self.page_rec(child).borrow());
+        (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
+    }
+
+    /// Part `child`'s filters outside the link become `filters`.
+    fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) {
+        Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), filters);
     }
 
     /// `rec` keeps its link filters and takes `filters` for every other filter group.
