@@ -1,8 +1,8 @@
 //! TestFilter.GetFilter of an Option or Enum field filtered by a part's SubPageLink: the part's TestPage Filter reads the member
 //! numbers, not the names: `filter(Open | "Bank Acc. Entry Applied" | "Check Entry Applied")` is `0|1|2`, `const("Check Entry Applied")`
 //! is `2`, `filter(<> "Bank Acc. Entry Applied")` is `<>1`, an Enum `filter("Inbound Transfer" | "Outbound Transfer")` is `0|1`
-//! (corpus pages/lt-y42-link-quoted-member/Y42LinkQuotedMember.al:318 Lq_Option_FilterQuoted, :364 Lq_Enum_FilterQuoted,
-//! :386 Lq_Option_ConstQuoted, :408 Lq_Option_NotEqualQuoted). The group of the link is the part's `LINK_GROUP`.
+//! (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_FilterQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Enum_FilterQuoted,
+//! corpus:"LT Y42 Lq Link Quoted"/Lq_Option_ConstQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_NotEqualQuoted). The group of the link is the part's `LINK_GROUP`.
 
 use al_builtins::filter::FilterExpr;
 use al_builtins::value::Value;

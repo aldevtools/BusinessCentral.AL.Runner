@@ -1,6 +1,6 @@
 //! `FieldRef.SetFilter` with a placeholder argument and `FieldRef.SetRange` on a Media or MediaSet field: BC cannot convert the
 //! argument to the field type and raises an error, for a Guid argument and for the text of a Guid alike
-//! (recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al:258-296 and :397-434, al-runner issue 7461). A filter text without
+//! (corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments, corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet, corpus:"RRF MediaGuid Tests"/Media_SetFilterAndSetRange_FixedGuidArguments, corpus:"RRF MediaGuid Tests"/Media_Filter_IdOfTheStoredMedia, al-runner issue 7461). A filter text without
 //! an argument is read by `al_builtins::filter`.
 //!
 //! the error of FieldRef.SetFilter with an argument and FieldRef.SetRange on a Media or MediaSet
