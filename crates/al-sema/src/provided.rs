@@ -451,8 +451,8 @@ pub fn check_identity(ws: &Workspace, n_dep: usize, src: &dyn DepSource) -> Resu
             src.len()
         ));
     }
-    for oi in 0..n_dep {
-        let (o, f) = (&ws.objects[oi], src.facts(oi));
+    for (oi, o) in ws.objects.iter().enumerate().take(n_dep) {
+        let f = src.facts(oi);
         if f.kind != Some(o.kind) || f.id != o.id || f.name != o.name || f.app as usize != o.app {
             return Err(format!(
                 "dependency object {oi} is `{} {}` in the run and `{} {}` in the cache",
