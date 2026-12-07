@@ -40,8 +40,8 @@ const SYSTEM_FIELD_BASE: u32 = 2_000_000_000;
 
 /// The field number AL code sees for a field. SystemRowVersion is field 0 there: the corpus pins that
 /// `KeyRef.FieldIndex(n).Number()` equals `FieldNo(SystemRowVersion)`
-/// (recordref-fieldref/recordref/TestKeyMetadataRowVersionRemoved.al:51, :85) and that the rowversion "sits at field id 0"
-/// (record/TestCalcFormulaSystemFieldsTests.Codeunit.al:213-215); a real project reads
+/// (corpus:"Test Key RowVersion Removed"/CountSingleFieldKeys, corpus:"Test Key RowVersion Removed"/AssertRowVersionKey) and that the rowversion "sits at field id 0"
+/// (corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion); a real project reads
 /// `KeyRef.FieldIndex(1).Number = 0` for a key that starts with it ("FieldRef 0 is rowversion").
 /// No corpus test names the number itself: docs/probes-needed.md, batch 7. The other system fields
 /// keep 2000000000 to 2000000004.
@@ -73,7 +73,7 @@ pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
 }
 
 /// A `RecordRef` handle on the record `rec` itself: a change the subscriber makes reaches the row being written and the caller's
-/// variable (events/platform-triggers/PeVTests.al:170 GlobalTriggers_SubscriberChangesTheRecordItIsHanded_RowI: `dbmut` and `dbmod`).
+/// variable (corpus:"LT V Platform Event Tests"/GlobalTriggers_SubscriberChangesTheRecordItIsHanded_RowI: `dbmut` and `dbmod`).
 pub(crate) fn record_ref_shared(rec: &crate::records::Rec) -> Value {
     handle("RecordRef", LibraryValue::RecordRef(rec.clone()))
 }
@@ -96,9 +96,9 @@ fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
 }
 
 /// The fields of key `k` of a RecordRef: a declared key, or the implicit key on `SystemId` that
-/// follows them (corpus recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:KeyRefAndFieldRef_Active_AreTrue_KeyCount
+/// follows them (corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount
 /// pins two keys for a table that declares only its primary key; tableextension/
-/// TestTableExtKeysAndInitValue.al names it the implicit SystemId key).
+/// corpus:"TableExt Keys And InitValue" names it the implicit SystemId key).
 fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
     if let Some(f) = t.keys.get(k) {
         return Some(f.clone());
@@ -129,8 +129,8 @@ fn forget_run_page_link_open(copy: &mut RecordState) {
 /// The table as the program declares it: without the ad hoc key a record may have appended.
 impl Session {
     /// A lock through a RecordRef: whether it starts the write transaction is pinned for Record only
-    /// (codeunits/TestCodeunitRunWriteTransaction.al:211-278), so a lock it started is marked as not pinned.
-    /// `RecordRef.SetTable(V)` with a RecordRef in the Variant V (types/WcSetTableVariant.al).
+    /// (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState), so a lock it started is marked as not pinned.
+    /// `RecordRef.SetTable(V)` with a RecordRef in the Variant V (corpus:"LT WC Set Table Variant").
     fn set_table_into_recordref(
         &mut self,
         rec: &Rc<RefCell<RecordState>>,
@@ -195,7 +195,7 @@ impl Session {
         let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
         self.lock_table_wait_check(t, temporary, args, via)?;
         // What a RecordRef's LockTable does to its ReadIsolation is not pinned (only Record's is,
-        // record/CvReadIsolationState.al:47-48).
+        // corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
         if read_isolation != 0 {
             return unsupported("RecordRef.LockTable after a ReadIsolation was set (not pinned)");
         }
@@ -203,7 +203,7 @@ impl Session {
         let locked = self.tx.open.locks.lock_tx;
         let r = self.record_meta_op(RecordOp::LockTable, rec, t, &mut a);
         // On an open database table it starts the write transaction, a read keeps it and a Commit ends it; on a
-        // temporary table it starts none (recordref-fieldref/WcRecordRefLockTable.al:28-87). What else follows from it
+        // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.
         let started = !locked && self.tx.open.locks.lock_tx;
         self.lock_through_recordref(locked, "a RecordRef.LockTable");
@@ -249,7 +249,7 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
     // `3, 1, 2` (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
     // is by number, as before.
     // The FlowFields come after the other fields: Custom Report Layout lists 1, 2, 4, ..., 15 and then its FlowField 3
-    // (metadata/platform-tables/CustomReportLayoutColumns.al:33-44). The FlowFilters come between the normal
+    // (corpus:"LT CRL Columns"/Columns_Schema). The FlowFilters come between the normal
     // fields and the FlowFields (the same file, PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`).
     let class = |i: usize| match s.field_property(t, i, "FieldClass") {
         Some(c) if c.trim().eq_ignore_ascii_case("FlowField") => 2,
@@ -280,10 +280,10 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
 }
 
 impl Session {
-    /// A field without `Enabled = false` (record/TestRowVersionFieldNumberFieldActiveContracts.al:
+    /// A field without `Enabled = false` (corpus:"Probe RowVer FieldActive":
     /// a disabled field is not counted, not listed, not `FieldExist` and not `FieldActive`).
     /// A field with `ObsoleteState = Removed`: RecordRef does not count it, list it or find it
-    /// (recordref-fieldref/recordref/PWRecordMisc.al:109-167, BC 27.5).
+    /// (corpus:"PW Record Misc Probe"/RemovedField_FieldCountExistAndIndex, corpus:"PW Record Misc Probe"/RemovedField_FieldNError, corpus:"PW Record Misc Probe"/RemovedField_RecordFieldNoAndFieldActive, corpus:"PW Record Misc Probe"/GeneralLedgerSetup_Field110_RecordRef, BC 27.5).
     pub(crate) fn field_removed(&self, t: &TableDef, pos: usize) -> bool {
         self.field_property(t, pos, "ObsoleteState")
             .is_some_and(|v| v.trim().eq_ignore_ascii_case("Removed"))
@@ -328,7 +328,7 @@ impl Session {
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
             // GetRecord answers a new RecordRef on the RecordId's table with the primary key set and
             // nothing else loaded; the row need not exist; a null RecordId raises (recordref/
-            // TestRecordIdGetRecordContracts.al).
+            // corpus:"Probe RecordId GetRecord").
             "RecordId" if sig.name == "GetRecord" => {
                 let (table, key) = match &*lib.borrow() {
                     LibraryValue::RecordId { table, key, .. } => (*table, key.clone()),
@@ -365,9 +365,9 @@ impl Session {
     }
 
     /// The text of a `SetFilter` on a RecordId field, `<table name>: <key values>` as `Format(RecordId)` writes it, alone or after
-    /// `<>` (record/WcRecordIdFilter.al, al-runner issue 6309): it filters on that RecordId, and `GetFilter` writes it back
-    /// (:118-137 WC_RecordIdFilter_FormatText, :166-186 WC_RecordIdFilter_PlaceholderAndRange `not equal`). The table is named by
-    /// its name, not its caption; a text that names no table raises the evaluate error (:139-164 WC_RecordIdFilter_EmptyAndWrongText);
+    /// `<>` (corpus:"LT WC Record Id Filter", al-runner issue 6309): it filters on that RecordId, and `GetFilter` writes it back
+    /// (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_PlaceholderAndRange `not equal`). The table is named by
+    /// its name, not its caption; a text that names no table raises the evaluate error (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_EmptyAndWrongText);
     /// a two-field key with one value given is accepted and keeps no row (`missing key part`). `None`: another filter text
     /// (operators, wildcards, ranges), read as before.
     pub(crate) fn record_id_filter_text(&mut self, text: &str) -> Result<Option<Result<FilterExpr, String>>, Signal> {
@@ -424,7 +424,7 @@ impl Session {
         };
         // `[<namespace>.<name>]` is what Format(RecordId, 0, 9) writes for a table in a namespace, and Evaluate reads it back
         // (`record_id_tables_bracketed`); the same text without the brackets names no table (language/namespaces/
-        // P69NsConsumers.al:202, :216; RecordIdFormat9Evaluate.al:313).
+        // corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format; corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_NamespacePart).
         let qualified = name.strip_prefix('[').and_then(|n| n.strip_suffix(']'));
         let tables: Vec<usize> = match qualified {
             Some(q) => self.record_id_tables_bracketed(q, prefix)?,
@@ -439,7 +439,7 @@ impl Session {
                 .map(|(i, _)| i)
                 .collect(),
         };
-        // `Table <number>` names the table by its id when no table has that name (format-evaluate/Y14Small.al:205
+        // `Table <number>` names the table by its id when no table has that name (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey_Forms
         // `eval table id`: `Table 91690: a b` reads back `LT Y14 SM Key: a b`, corpus master).
         let tables = match (
             tables.is_empty(),
@@ -536,8 +536,8 @@ impl Session {
                 let Some(t) = self.engine.tables.get(object).cloned().flatten() else {
                     return unsupported("Evaluate into a RecordId of a table without a compiled schema");
                 };
-                // No values after the colon: a RecordId with no key (format-evaluate/EvaluateRecordIdComposite.al:
-                // Evaluate_WrongNumberOfValues `noValues`, a two-field key; format-evaluate/Y14Small.al:205 `eval empty key`,
+                // No values after the colon: a RecordId with no key (corpus:"LT EVR Tests":
+                // Evaluate_WrongNumberOfValues `noValues`, a two-field key; corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey_Forms `eval empty key`,
                 // a one-field Text key, corpus master).
                 if k.is_empty() {
                     Vec::new()
@@ -586,8 +586,8 @@ impl Session {
                 "{what} on a RecordRef opened on system table {n} (the platform's system tables are not modelled)"
             )),
             // The methods below raise "The record is not open." on a RecordRef never opened or closed
-            // (recordref-fieldref/recordref/RfTOpen.al:Closed_Errors, lt-recordref-fieldref-members/P92Position.al:GetPosition_UnopenedAndNotFound,
-            // P92Counts.al:CountApprox_Unopened, P92ReadIsolation.al:ReadIsolation_Unopened, P92Fields.al:FieldExist).
+            // (corpus:"LT RfT Open"/Closed_Errors, corpus:"LT P92 Position"/GetPosition_UnopenedAndNotFound,
+            // corpus:"LT P92 Counts"/CountApprox_Unopened, corpus:"LT P92 ReadIsolation"/ReadIsolation_Unopened, P92Fields.al:FieldExist).
             l if not_open(l)
                 && what.strip_prefix("RecordRef.").is_some_and(|m| {
                     matches!(
@@ -615,15 +615,15 @@ impl Session {
                             | "CountApprox"
                             | "ReadIsolation"
                             | "FieldExist"
-                            // recordref-fieldref/recordref/P92Counts.al:189-199 (Truncate_Unopened).
+                            // corpus:"LT P92 Counts"/Truncate_Unopened (Truncate_Unopened).
                             | "Truncate"
-                            // P92SetTable.al:84-101 (never opened and closed), record/load-fields/
-                            // P81RecordRefTables.al:137-150 SetTable_ClosedRecordRef_Error; P92Locking.al:38-49.
+                            // corpus:"LT P92 SetTable"/SetTable_Unopened (never opened and closed), record/load-fields/
+                            // corpus:"LT P81 RecordRef Tables"/SetTable_ClosedRecordRef_Error; corpus:"LT P92 Locking"/RecordLevelLocking_Unopened.
                             | "SetTable"
                             | "RecordLevelLocking"
-                            // Never opened, Open(0) and closed (recordref-fieldref/WcRecordRefLockTable.al:89-137), with and without Wait.
+                            // Never opened, Open(0) and closed (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_NotOpen, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_TableZeroAndClosed), with and without Wait.
                             | "LockTable"
-                            // Cleared (record/Y70Probes.al:964-1018, RecordRefIsDirty_Shapes `after_clear`).
+                            // Cleared (corpus:"LT Y70 Probes"/RecordRefIsDirty_Shapes, RecordRefIsDirty_Shapes `after_clear`).
                             | "IsDirty"
                     )
                 }) =>
@@ -674,7 +674,7 @@ impl Session {
 
     /// `RecordRef.Open(No, Temp, CompanyName)`.
     pub(crate) fn rr_open(&mut self, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
-        // Open on a RecordRef that holds a table raises (types/variant/VaTIsChecks.al:Is_Record_RecordRef_FieldRef `af137`,
+        // Open on a RecordRef that holds a table raises (corpus:"LT VaT Is Objects"/Is_Record_RecordRef_FieldRef `af137`,
         // after GetTable).
         if matches!(&*lib.borrow(), LibraryValue::RecordRef(_)) {
             return Err(Signal::Error(Box::new(al_builtins::native::AlError {
@@ -686,7 +686,7 @@ impl Session {
         }
         // A Text reaches Open(Integer) only in a Variant (the checker picks this overload for one): a text of digits opens
         // that table, a table name raises TypeConversion:Format (misc/lt-open-overloads-collections-isolated/
-        // P107RecRefNames.al:269-278). Other texts (a sign, spaces, a digit first and letters after) are not pinned.
+        // corpus:"LT P107 RecRef Names"/BM_OpenVariantArgument). Other texts (a sign, spaces, a digit first and letters after) are not pinned.
         let no = match args.first() {
             Some(v @ (Value::Text(_) | Value::Code(_))) => {
                 let s = al_builtins::native::text_of(v).unwrap_or_default();
@@ -723,7 +723,7 @@ impl Session {
         self.recordref_open_target_check(no)?;
         let Some(table) = self.table_object(no) else {
             // A moved table: the open fails with AL:MetadataNotFound (AwTests.al:440). Opened by the test method itself, the
-            // text names the test runner (metadata/platform-tables/AwTests.al:434-438 MovedTable_OwnApp_ReadAndWrite).
+            // text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite).
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
                 if self.in_test_method_itself() {
@@ -740,7 +740,7 @@ impl Session {
                     *lib.borrow_mut() = LibraryValue::SystemTable(no);
                     Ok(Value::Null)
                 }
-                // recordref-fieldref/recordref/RecordRefOpenSystemTables.al:RecordRef_Open_SystemTables_ByNumber: no
+                // corpus:"LT RecordRef Open System"/RecordRef_Open_SystemTables_ByNumber: no
                 // table has these numbers (t2000000999, t2000000000); other numbers in the system range are not pinned.
                 2_000_000_999 | 2_000_000_000 => Err(self.missing_object("Table", no)),
                 n if n >= i64::from(SYSTEM_FIELD_BASE) => unsupported(format!(
@@ -759,9 +759,9 @@ impl Session {
                         "RecordRef.Open on table {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                     ))
                 }
-                // corpus recordref-fieldref/recordref/TestRecordRefOpenMissingTable.al:31-49 pins both halves; the full
-                // text and the code AL:MetadataNotFound: recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:30.
-                // Table 0 opens nothing and raises nothing (recordref-fieldref/recordref/RfTOpen.al:Open_InvalidTableNumbers `zero`).
+                // corpus:"Test RecordRef Open Missing"/RecordRef_Open_MissingTable_BareAsserterror_IsCaught, corpus:"Test RecordRef Open Missing"/RecordRef_Open_MissingTable_RaisesObjectDoesNotExist pins both halves; the full
+                // text and the code AL:MetadataNotFound: corpus:"Probe RecordRef Contracts"/RecordRef_Open_MissingTable_FullTextShapeAndCode.
+                // Table 0 opens nothing and raises nothing (corpus:"LT RfT Open"/Open_InvalidTableNumbers `zero`).
                 0 => Ok(Value::Null),
                 n => Err(self.missing_object("Table", n)),
             };
@@ -839,8 +839,8 @@ impl Session {
 
     /// `RecordRef.Get(RecordId)` where the RecordRef is not open or is open on another table than the RecordId's. Pinned:
     /// a found row opens the RecordRef on the RecordId's table, from a never opened or closed ref and from one open on another table
-    /// (recordref-fieldref/P131RecordRefGet.al:P131_Get_Unopened_ExistingRow, P131_Get_Closed_RecordRef, P131_Get_OpenOnAnotherTable
-    /// `A existing`; recordref-fieldref/P135RecordRefGet.al:P135_Get_RecordId_OtherTable_ThenOwn). A missing row leaves a ref that was
+    /// (corpus:"LT P131 RR Get"/P131_Get_Unopened_ExistingRow, P131_Get_Closed_RecordRef, P131_Get_OpenOnAnotherTable
+    /// `A existing`; corpus:"LT P135 RR Get"/P135_Get_RecordId_OtherTable_ThenOwn). A missing row leaves a ref that was
     /// not open closed, answering No (P131_Get_Unopened_MissingRow, P135 `get deleted`) or, with the result unused, raising "does not
     /// exist" (P131_Get_Unopened_ResultUnused `missing`). A blank RecordId answers No and changes nothing (P131_Get_EmptyRecordId).
     /// Returns `None` when the ref is open on the RecordId's table (the ordinary Get applies).
@@ -861,7 +861,7 @@ impl Session {
         };
         let Some((table, key)) = id else {
             if !self.ret_used {
-                // RecordRefGetRecordId.al:Get_BlankRecordId_AsStatement: the table with the ID 0 does not exist; it has no
+                // corpus:"LT RG Get RecordId"/Get_BlankRecordId_AsStatement: the table with the ID 0 does not exist; it has no
                 // call stack and the same text for GetLastErrorText(true), on a ref never opened and on one open on a table,
                 // under asserterror and in a codeunit Codeunit.Run runs (format-evaluate/RecordRefGetNoTableLastError.al:343;
                 // RecordRefGetNoTableForms.al:952-1010, corpus PR 1877).
@@ -875,7 +875,7 @@ impl Session {
                 return Ok(None);
             }
             let c = cur.borrow();
-            // The filters of the ref are gone with the table it leaves (RecordRefGetRecordId.al:Get_RecordIdOfAnotherTable);
+            // The filters of the ref are gone with the table it leaves (corpus:"LT RG Get RecordId"/Get_RecordIdOfAnotherTable);
             // marks and a temporary table are not pinned.
             if c.temporary || c.marked_only || !c.marks.is_empty() {
                 return unsupported(
@@ -916,7 +916,7 @@ impl Session {
         // The ref fetches the whole row whatever SetLoadFields asked for, and the Record form does not
         // (record/load-fields/Y87RecordRefLoadFields.al codeunit 94656 Ref_SetLoadFieldsNameThenGet and
         // Ref_SetLoadFieldsCntThenGet `YesYesYesYesYesYes` against Rec_SetLoadFieldsNameThenGet `YesYesNoYesYesYes`;
-        // record/W4PlatformAndMeta.al:497-516 `recref_loaded_txt` Yes). What a later fetch loads is not pinned: the
+        // corpus:"W4 Platform Tests"/PartialRecords_RecordRefLoadFields `recref_loaded_txt` Yes). What a later fetch loads is not pinned: the
         // request is kept for it.
         // A RecordId with fewer values than the key: the omitted fields it may hold are checked where the Get key is
         // built (`get_key_value.rs`).
@@ -924,7 +924,7 @@ impl Session {
         self.tenant_media_recordref_get_check(t, rec)?;
         let mut a = key;
         let aside = rec.borrow_mut().load.list.set_aside();
-        // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (AEDependencyTableReads.al
+        // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
         let got = self.record_op(RecordOp::Get, rec, &mut a);
@@ -943,7 +943,7 @@ impl Session {
 
     /// Whether the buffer differs from what the ref last read or wrote (`dirty_base`); a buffer that came from elsewhere
     /// (GetTable, Init) is compared with the row stored under its primary key, or with a fresh buffer when there is none
-    /// (record/Y70Probes.al:964-1018, RecordRefIsDirty_Shapes: after GetTable of a read row No, changed,
+    /// (corpus:"LT Y70 Probes"/RecordRefIsDirty_Shapes, RecordRefIsDirty_Shapes: after GetTable of a read row No, changed,
     /// Init'd or with only the key set Yes, a key with no stored row Yes, a blank buffer with no stored row No). Stored fields only (a FlowField is not part of the row). On a
     /// partial load a field that was written without being loaded is dirty whatever it holds, and one that was never
     /// loaded is not compared (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
@@ -962,7 +962,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?;
                 match stored {
                     // A row stored again since the record read it: BC compares with what the record read, not with the stored
-                    // row (recordref-fieldref/AsGetTableIsDirty.al:87-107 StoredRowChangedAfterRead `dirty_unchanged` No), and
+                    // row (corpus:"LT AS GetTable IsDirty"/StoredRowChangedAfterRead `dirty_unchanged` No), and
                     // the runtime does not keep that; refused.
                     Some(row)
                         if t.fields
@@ -1008,8 +1008,8 @@ impl Session {
                     continue;
                 }
             }
-            // A Blob field nothing wrote to on either side is not a change (recordref-fieldref/AsGetTableIsDirty.al: ReadUnchanged,
-            // ReadChangedAndSetBack, StoredRowChangedAfterRead, NeverRead; recordref-fieldref/recordref/P92DirtyRef.al:
+            // A Blob field nothing wrote to on either side is not a change (corpus:"LT AS GetTable IsDirty": ReadUnchanged,
+            // ReadChangedAndSetBack, StoredRowChangedAfterRead, NeverRead; corpus:"LT P92 Dirty Ref":
             // IsDirty_FieldChanges, with a Blob field the tests never touch). A Blob with content on either side is not pinned.
             if let (Value::Blob(a), Value::Blob(b)) = (&fields[i], &base[i]) {
                 let blank = |x: &al_builtins::stream::BlobRef| {
@@ -1035,7 +1035,7 @@ impl Session {
     }
 
     /// `The supplied field number '<supplied>' cannot be found in the '<table caption>' table.`, code FieldNotFound
-    /// (recordref-fieldref/recordref/RfTMeta.al:114-123 names the table by its caption; P107RecRefNames.al:52-60 by a name given as text).
+    /// (corpus:"LT RfT Meta"/Field_Invalid_Numbers names the table by its caption; corpus:"LT P107 RecRef Names"/P107_FieldByName by a name given as text).
     pub(crate) fn field_not_found(&self, t: &TableDef, supplied: &str) -> Signal {
         crate::transactions::al_error_code(
             &al_builtins::refs::field_not_found_text(supplied, &self.caption(t)),
@@ -1131,7 +1131,7 @@ impl Session {
             }
             // Doc (RecordRef.GetTable): the ref takes the record variable's table, buffer and
             // filters. The corpus pins the other half: the Record is left alone
-            // (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60).
+            // (corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_FieldValuesAreDefault_NoCopyFromBuffer, corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_RecordGetByPk_LoadsData).
             // A ref that was never opened takes its table from the record (Assert.RecordIsEmpty does this).
             "GetTable" => {
                 let from_variant = std::mem::take(&mut self.variant_refs.get_table);
@@ -1140,14 +1140,14 @@ impl Session {
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
-                    // (recordref-fieldref/CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
-                    // record/TestChangeCompanyFiltersCopyDeleteContracts.al:248 `variantGetTableCompany`).
+                    // (corpus:"LT CW Variant ChangeCompany"/CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
+                    // corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ#'variantGetTableCompany' `variantGetTableCompany`).
                     Some(Value::Record(src)) if from_variant => return variant_record_into_ref(self, lib, src),
                     Some(Value::Record(src)) => src.clone(),
                     // A RecordRef as the source (only through a Variant: B.GetTable(A) does not compile, must-not-compile
                     // case 1140): a copy of its table, buffer, filters and current row, not shared afterwards
-                    // (recordref-fieldref/AsRecRefGetTable.al:35-106). A ref that is not open is a Conversion error and
-                    // leaves the target unopened (AsRecRefGetTable.al:110 FromNotOpen).
+                    // (corpus:"LT AS RecRef GetTable Ref"). A ref that is not open is a Conversion error and
+                    // leaves the target unopened (corpus:"LT AS RecRef GetTable Ref"/FromNotOpen).
                     Some(Value::Library(name, other)) => {
                         self.get_table_ref_source(&lib.borrow(), name, &other.borrow(), from_variant, args.first())?
                     }
@@ -1161,7 +1161,7 @@ impl Session {
                 let mut copy = self.gettable_copy(&src, matches!(args.first(), Some(Value::Record(_))))?;
                 // A RecordRef copy of Rec in the OnOpenPage of a RunPageLink target holds Rec's view, the link included, and answers
                 // as any RecordRef: GetView, SetView, SetFilter, FindFirst (corpus
-                // testpage/RunPageLinkOpenSetView.al, RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
+                // corpus:"LT RSV RunPageLink SetView", RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
                 forget_run_page_link_open(&mut copy);
                 self.variant_refs
                     .install_get_table_buffer(lib, copy, record_source(from_variant, args))?;
@@ -1171,7 +1171,7 @@ impl Session {
             // RecordRef.Copy(FromRecordRef [, ShareTable]): the opened target takes the source's buffer, filters, key,
             // direction and current row as Record.Copy does; a target that was never opened raises "The record is
             // not open." (RecordNotOpened); ShareTable is accepted only for two temporary records, which then share
-            // the table (types/PWMisc.al:RecordRef_Copy_*, record/W4SortKeys.al:RecordRef_Ascending, BC 27.5 and
+            // the table (types/PWMisc.al:RecordRef_Copy_*, corpus:"W4 RecRef Sort Tests"/RecordRef_Ascending, BC 27.5 and
             // 29.0). A Record as the source: `recordref_copy::copy_source_record`.
             "Copy" => {
                 let dst = match &*lib.borrow() {
@@ -1199,14 +1199,14 @@ impl Session {
             "Number" => match &*lib.borrow() {
                 LibraryValue::SystemTable(n) => return Ok(Value::Integer(*n as i32)),
                 // A RecordRef never opened is table 0 (corpus branch al-runtime-rs-staging, ae3fe88,
-                // tests/al-language/types/PXEnumRecordRef.al:293-299).
+                // corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
                 l if not_open(l) => return Ok(Value::Integer(0)),
                 _ => {}
             },
             // A RecordRef that is not open (never opened, closed, cleared) answers the system field numbers without an error
             // (`unopened_system_field_no`).
             m if let Some(n) = unopened_system_field_no(lib, m) => return Ok(Value::Integer(n)),
-            // A RecordRef never opened answers false (PXEnumRecordRef.al:293-298); with the result
+            // A RecordRef never opened answers false (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef); with the result
             // unused nothing pins what it raises.
             "GetBySystemId" if not_open(&lib.borrow()) => {
                 return if self.ret_used {
@@ -1234,8 +1234,8 @@ impl Session {
             }
             _ => {}
         }
-        // Field/FieldExist by name on a RecordRef that is not open: only the number overloads are pinned (P92Fields.al).
-        // SetTable(Rec, ShareTable) likewise: only SetTable(Rec) is pinned there (P92SetTable.al:84-101).
+        // Field/FieldExist by name on a RecordRef that is not open: only the number overloads are pinned (corpus:"LT P92 Fields").
+        // SetTable(Rec, ShareTable) likewise: only SetTable(Rec) is pinned there (corpus:"LT P92 SetTable"/SetTable_Unopened).
         if not_open(&lib.borrow())
             && (matches!(method, "Field" | "FieldExist")
                 && !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_)))
@@ -1253,18 +1253,18 @@ impl Session {
             )? as i32)),
             "Name" => Ok(Value::Text(t.name.clone().into())),
             "Caption" => self.caption_checked(&t).map(|c| Value::Text(c.into())),
-            // corpus recordref-fieldref/recordref/TestRecordRefGetSet.al:16-30 pins only that it is not empty.
+            // corpus:"Test RecordRef GetSet"/RecordRef_CurrentCompany_ReturnsNonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty pins only that it is not empty.
             "CurrentCompany" => Ok(Value::Text(self.current_company_of(&rec).into())),
             "ChangeCompany" => self.change_company(&rec, args),
             "IsTemporary" => Ok(Value::Boolean(rec.borrow().temporary)),
             "HasFilter" => Ok(Value::Boolean(Self::has_filter(&rec))),
-            // Pinned: corpus recordref-fieldref/P107RecRefNames.al:101-135 and
+            // Pinned: corpus:"LT P107 RecRef Names"/P107_IsDirty and
             // recordref-fieldref/recordref/P92DirtyRef.al:21-95 (a fresh ref, a found row, a written
             // field with the same and with another value, after Modify, after Find, after Init, after Validate).
             "IsDirty" => self.rr_is_dirty(&rec, &t),
             "FilterGroup" => {
                 // The getter and the setter for any group are pinned (record/filters/W4Filters.al:RecordRef_FilterGroup_*,
-                // record/PWFilterGroupOr.al:OrGroup_RecordRef).
+                // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
             "GetFilters" => self.get_filters(&rec, &t, false).map(|s| Value::Text(s.into())),
@@ -1305,9 +1305,9 @@ impl Session {
             // Doc (RecordRef.Get): loads the row a RecordId names; the table must be the ref's own.
             "Get" => self.rr_get_own_table(&t, &rec, args),
             // As Record.GetBySystemId, and a miss with the result unused raises "The <table> does not
-            // exist" naming the Guid (PXEnumRecordRef.al:199-301).
+            // exist" naming the Guid (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
             "GetBySystemId" => {
-                // The same read as Record.GetBySystemId (AEDependencyTableReads.al `Customer_getbysystemid_*`).
+                // The same read as Record.GetBySystemId (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_*`).
                 if self.permission_checks() {
                     self.permission_gate_record(RecordOp::GetBySystemId, &rec, args, RecordCaller::RecordRef)?;
                 }
@@ -1318,7 +1318,7 @@ impl Session {
             }
             "Duplicate" => {
                 // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
-                // TestProbeRecordRefContracts.al:Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
+                // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
                 let copy = rec.borrow().clone();
                 Ok(handle(
                     "RecordRef",
@@ -1333,7 +1333,7 @@ impl Session {
                 }
             }
             // A RecordRef write inside a TryFunction whose result is used is not pinned in the default mode (only
-            // Record.Insert is, errors/CuTryTests.al:83-150). With DisableWriteInsideTryFunctions off it runs as a Record write
+            // Record.Insert is, corpus:"LT CU Try Tests"). With DisableWriteInsideTryFunctions off it runs as a Record write
             // does, through `record_op` (trywrite-allowed/TryWriteAllowed.al:150-244, the RecRef* tests; al-runner issue 7347).
             "Insert" | "Modify" | "Delete" | "DeleteAll" | "Rename"
                 if !self.tx.used_tries.is_empty() && !rec.borrow().temporary && !self.engine.write_in_try_allowed =>
@@ -1344,18 +1344,18 @@ impl Session {
             }
             "IsEmpty" | "Count" | "Init" | "Insert" | "Modify" | "Delete" | "DeleteAll" | "Find" | "FindFirst"
             | "FindLast" | "FindSet" | "Next" | "Reset" | "Rename" => {
-                // ADR-062: a RecordRef write is checked like a record write (Y19PermWrites.al Y19_P6_RecordRef).
+                // ADR-062: a RecordRef write is checked like a record write (corpus:"LT Y19 Perm Writes" Y19_P6_RecordRef).
                 self.recordref_permission_call();
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
             // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (recordref-fieldref/recordref/P92Counts.al:124-186, Truncate_Unfiltered, Truncate_WithFilter,
+            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
             // Truncate_WithoutTriggerArgument).
             "Truncate" => self.recordref_record_op(method, &rec, args),
             // Field(FieldName): the name is matched case-insensitively and as given, never trimmed, and a caption is not a
             // name; an unknown name raises FieldNotFound with the supplied text
-            // (recordref-fieldref/P107RecRefNames.al:25-60).
+            // (corpus:"LT P107 RecRef Names"/P107_FieldByName).
             "Field" if !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_))) => {
                 let pos = self.field_by_name(&t, args, "Field")?;
                 match pos {
@@ -1367,7 +1367,7 @@ impl Session {
                 }
             }
             // FieldExist(FieldName): the same match; a caption, a padded name, a number as text and '' do not exist
-            // (P107RecRefNames.al:65-97).
+            // (corpus:"LT P107 RecRef Names"/P107_FieldExistByName).
             "FieldExist" if !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_))) => {
                 Ok(Value::Boolean(self.field_by_name(&t, args, "FieldExist")?.is_some()))
             }
@@ -1377,7 +1377,7 @@ impl Session {
                     return Ok(r);
                 }
                 match t.fields.iter().position(|f| i64::from(al_field_no(f.id)) == no) {
-                    // A removed field raises the obsolete error with its reason (recordref-fieldref/recordref/PWRecordMisc.al:128-167).
+                    // A removed field raises the obsolete error with its reason (corpus:"PW Record Misc Probe"/RemovedField_FieldNError, corpus:"PW Record Misc Probe"/RemovedField_RecordFieldNoAndFieldActive, corpus:"PW Record Misc Probe"/GeneralLedgerSetup_Field110_RecordRef).
                     Some(pos) if self.field_removed(&t, pos) => {
                         let Some(reason) = self
                             .field_property(&t, pos, "ObsoleteReason")
@@ -1399,7 +1399,7 @@ impl Session {
                     }
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
-                    // (recordref-fieldref/recordref/RfTMeta.al:100-123). The rest of the system range is not pinned.
+                    // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
                         Err(self.field_not_found(&t, &no.to_string()))
                     }
@@ -1412,8 +1412,8 @@ impl Session {
             "FieldExist" => {
                 let no = int_arg(args, 0)?;
                 // 2000000005 (the rowversion) and the user-name fields 2000000006 to 2000000008 exist on BC 29 for every table
-                // kind and not before (recordref-fieldref/fieldref/Y80UserNameFieldExist.al:55-57, :74-78, :99-105, :131-141;
-                // recordref-fieldref/recordref/P92Fields.al:72, `#if BC29PLUS`).
+                // kind and not before (corpus:"LT Y80 UN Tests"/Y80_FieldExist_OwnTable, corpus:"LT Y80 UN Tests"/Y80_FieldExist_BaseApplicationTable, corpus:"LT Y80 UN Tests"/Y80_FieldExist_TemporaryAndGetTable, corpus:"LT Y80 UN Tests"/Y80_FieldExist_VirtualAndPlatformTables;
+                // corpus:"LT P92 Fields"/FieldExist_ByNumber, `#if BC29PLUS`).
                 if (i64::from(SYSTEM_ROW_VERSION_ID)..=i64::from(SYSTEM_ROW_VERSION_ID) + 3).contains(&no) {
                     return Ok(Value::Boolean(
                         self.has(al_version::Gate::PlatformMetadataColumnsFrom29),
@@ -1436,7 +1436,7 @@ impl Session {
                 // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...);
                 // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
-                // PnD12_RemovedFieldRecordRef.al:120-136 FieldByIndex `index0`).
+                // corpus:"LT PnD Removed Field Ref"/FieldByIndex `index0`).
                 if i == 0 {
                     if let Some(pos) = t.fields.iter().position(|f| f.id == SYSTEM_ROW_VERSION_ID) {
                         return Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)));
@@ -1454,7 +1454,7 @@ impl Session {
                 });
                 match reached {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
-                    // record/TestRowVersionFieldNumberFieldActiveContracts.al:84-86.
+                    // corpus:"Probe RowVer FieldActive"/FieldActive_FalseForADisabledField_TrueForPendingObsolete.
                     None => Err(Signal::Error(Box::new(al_builtins::native::AlError {
                         message: "Index out of bounds.".into(),
                         code: "IndexOutOfBounds".into(),
@@ -1465,7 +1465,7 @@ impl Session {
             }
             "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
-            // recordref-fieldref/recordref/TestRecordRefKeyIndexSetRecFilterContracts.al:75-176. Keys number from 1 in
+            // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
             // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
             "CurrentKeyIndex" => {
@@ -1514,7 +1514,7 @@ impl Session {
             }
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
-            // ref (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:78-104).
+            // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
             "SetTable" => self.rr_set_table(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
@@ -1552,11 +1552,11 @@ impl Session {
     }
 
     fn rr_set_table_into(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
-        // A Variant argument (types/WcSetTableVariant.al): an empty Variant and a RecordRef in it.
+        // A Variant argument (corpus:"LT WC Set Table Variant"): an empty Variant and a RecordRef in it.
         if args.len() == 1 {
             match args.first() {
                 Some(Value::Null) => {
-                    // :188-203 WC_SetTable_EmptyVariant.
+                    // corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant.
                     return Err(crate::recordref_variant::variant_not_initialized());
                 }
                 Some(Value::Library(name, other)) if name.eq_ignore_ascii_case("RecordRef") => {
@@ -1570,18 +1570,18 @@ impl Session {
         };
         let same_table = rec.borrow().table == dst.borrow().table;
         // Into a record of another table: the error, and the record keeps its buffer
-        // (record/load-fields/P81RecordRefTables.al:86-167, SetTable_OtherTable_Error,
-        // SetTable_OpenedOtherTable_Error, :430-450 GetTable_Variant_OfOtherTable_ThenSetTable).
+        // (corpus:"LT P81 RecordRef Tables"/SetTable_OtherTable_Error, corpus:"LT P81 RecordRef Tables"/GetTable_OtherTable_ReplacesRecordRef, corpus:"LT P81 RecordRef Tables"/SetTable_ClosedRecordRef_Error, corpus:"LT P81 RecordRef Tables"/SetTable_OpenedOtherTable_Error, SetTable_OtherTable_Error,
+        // SetTable_OpenedOtherTable_Error, corpus:"LT P81 RecordRef Tables"/GetTable_Variant_OfOtherTable_ThenSetTable).
         if !same_table {
             return Err(crate::transactions::al_error_code(
                 "The table IDs do not match.",
                 "TableIdMismatch",
             ));
         }
-        // SetTable(Rec, ShareTable) (recordref-fieldref/P107RecRefNames.al:175-253): another
-        // table raises TableIdMismatch whatever ShareTable is (:243-251); with ShareTable true two records that are
-        // not temporary raise the Copy error and the record keeps its buffer (:190-200); two temporary records share
-        // the table (:219-221); with false it is SetTable(Rec) (:187-189, :223-225). One temporary and one not is
+        // SetTable(Rec, ShareTable) (corpus:"LT P107 RecRef Names"/P107_SetTableShare, corpus:"LT P107 RecRef Names"/P107_SetTableShareTemporary, corpus:"LT P107 RecRef Names"/P107_SetTableWrongTable): another
+        // table raises TableIdMismatch whatever ShareTable is (corpus:"LT P107 RecRef Names"/P107_SetTableWrongTable); with ShareTable true two records that are
+        // not temporary raise the Copy error and the record keeps its buffer (corpus:"LT P107 RecRef Names"/P107_SetTableShare); two temporary records share
+        // the table (corpus:"LT P107 RecRef Names"/P107_SetTableShareTemporary); with false it is SetTable(Rec) (corpus:"LT P107 RecRef Names"/P107_SetTableShare, corpus:"LT P107 RecRef Names"/P107_SetTableShareTemporary). One temporary and one not is
         // not pinned.
         let share = match args.get(1) {
             Some(v) => {
@@ -1604,7 +1604,7 @@ impl Session {
         };
         // The record variable keeps its own rows and its own kind: a temporary RecordRef set into a permanent record leaves it
         // permanent on the table's rows, a permanent one set into a temporary record leaves it temporary and empty of them; only the
-        // current record and the filters pass (recordref-fieldref/recordref/SetTableTemporaryToPermanent.al:
+        // current record and the filters pass (corpus:"LT SetTblTmp Rows":
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
         // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
@@ -1613,7 +1613,7 @@ impl Session {
             // SetTable does not move the target either (:123-127); GetTable takes the company.
             let mut d = dst.borrow_mut();
             d.field_descending = s.field_descending;
-            // The ReadIsolation passes too (recordref-fieldref/recordref/P92ReadIsolation.al:ReadIsolation_FromRecordAndToRecord).
+            // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
             let before =
                 self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
@@ -1631,7 +1631,7 @@ impl Session {
             d.load.partial = s.load.partial;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
-            // (record/Y8RecordIsDirtyShapes.al:325-331 `settable_read_row` No, `settable_changed_row` Yes).
+            // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `settable_read_row` No, `settable_changed_row` Yes).
             d.is_dirty_base = match &s.dirty_base {
                 Some(base) => al_builtins::value::DirtyBase::Row {
                     base: base.clone(),
@@ -1674,8 +1674,8 @@ impl Session {
                     .and_then(|i| key_fields(&t, k).and_then(|f| f.get(i).copied()))
                 {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::KeyFieldRef(rec, pos))),
-                    // types/TestTypeSystemContracts.al:261 pins the fragment "Index out of bounds"
-                    // (recordref-fieldref/recordref/TestBCSumIndexFieldContracts.al:188-198 pins that it throws).
+                    // corpus:"Test Type System Contracts"/Boolean_AND_FalseLeftOperand_RightOperandThatRaises_StillRaises pins the fragment "Index out of bounds"
+                    // (corpus:"Test BC SumIndex Contracts"/KeyRef_FieldIndex_OutOfBounds_Throws pins that it throws).
                     None => Err(Signal::Error(Box::new(AlError {
                         message: "Index out of bounds".into(),
                         code: String::new(),
@@ -1722,10 +1722,10 @@ impl Session {
             return unsupported(why);
         }
         // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
-        // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
+        // nothing (corpus:"Test InOutStream" InOutStream_WriteText_BlobHasValue, corpus:"Test Blob"
         // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
         // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
-        // (recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
+        // (corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
         // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
         if let Value::Blob(b) = &v {
             let unloaded = {
@@ -1736,7 +1736,7 @@ impl Session {
                 return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
             }
         }
-        // A read loads a field the partial buffer left out (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
+        // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare).
         if rec.borrow().load.partial {
             rec.borrow_mut().load.touch(pos);
         }
@@ -1754,13 +1754,13 @@ impl Session {
         let (rec, pos) = match &*lib.borrow() {
             LibraryValue::FieldRef(r, p) | LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p),
             // Name, Number, Value(), Type, Length and Record raise on a FieldRef that was never assigned
-            // (types/PSUnassignedFieldRef.al UnassignedFieldRef_Members).
+            // (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
             _ if matches!(method, "Name" | "Number" | "Type" | "Length" | "Record")
                 || (method == "Value" && args.is_empty()) =>
             {
                 return Err(fieldref_not_initialized());
             }
-            LibraryValue::Empty if unassigned_filter_member_measured(method, args) => {
+            LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
             }
             _ => {
@@ -1774,17 +1774,17 @@ impl Session {
         let field = &t.fields[pos];
         match method {
             "Value" => match args.first() {
-                // An Option field reads with its OptionCaption, which Format shows (recordref-fieldref/recordref/RfTWrite.al:Init_ClearsFields
+                // An Option field reads with its OptionCaption, which Format shows (corpus:"LT RfT Write"/Init_ClearsFields
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
                 None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
-                    // (Code in upper case): types/enum-option/EnumToTextFieldRef.al:FieldRefValue_EnumToTextField_PerMember,
+                    // (Code in upper case): corpus:"LT Enum To Text FieldRef"/FieldRefValue_EnumToTextField_PerMember,
                     // FieldRefValue_EnumToCodeField. A number goes in as its Format text; one longer than the field raises and leaves
-                    // the field as it was (format-evaluate/NumberToTextIsFormat.al:239-246, FieldRefSetValue_NumberOnCodeAndText_Result).
+                    // the field as it was (corpus:"LT NumTxt Format"/FieldRefSetValue_NumberOnCodeAndText_Result, FieldRefSetValue_NumberOnCodeAndText_Result).
                     // A BigInteger beyond Integer into an Option or an Enum field raises Overflow, where an assignment to a
-                    // variable raises TypeConversion (types/enum-option/BigIntToEnumOption.al:401-413
-                    // QO_Variant_ToOptionFieldRef_Value, :433-447 QO_Variant_ToEnumFieldRef_Value).
+                    // variable raises TypeConversion (corpus:"LT BigInt To Option"/QO_Variant_ToOptionFieldRef_Value
+                    // QO_Variant_ToOptionFieldRef_Value, corpus:"LT BigInt To Option"/QO_Variant_ToEnumFieldRef_Value).
                     if let Value::BigInteger(n) = v {
                         if i32::try_from(*n).is_err() && matches!(field.ty, RtType::Option(_) | RtType::Enum(_)) {
                             return al_builtins::native::raise(
@@ -1795,7 +1795,7 @@ impl Session {
                     }
                     // A text into a TableFilter field raises, whatever the text, and the field keeps its value: from BC 28 the Evaluate
                     // error with code Evaluate:Argument, before `The supplied value is not valid.` with code Argument
-                    // (record/W4PlatformAndMeta.al TableFilterField_SetFromText: a WHERE text, `Id: 1` and the empty text;
+                    // (corpus:"W4 Platform Tests" TableFilterField_SetFromText: a WHERE text, `Id: 1` and the empty text;
                     // TableFilterEvaluate_StoredValue `roundtrip_fieldref`: the text Format gives back).
                     if let (Value::Text(s) | Value::Code(s), RtType::Library(k)) = (v, &field.ty) {
                         if k.as_str() == "TableFilter" {
@@ -1863,7 +1863,7 @@ impl Session {
             }
             "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
             "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
-            // recordref-fieldref/recordref/RfTFieldFilters.al:183 (GetRangeMinMax); the rules are the Record ones.
+            // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
                 let op = if method == "GetRangeMin" {
                     RecordOp::GetRangeMin
@@ -1873,12 +1873,12 @@ impl Session {
                 self.record_meta_op(op, &rec, &t, &mut [Value::Integer(pos as i32)])
             }
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
-            // recordref-fieldref/fieldref/TestRelationTargetNamespaceScope.al:63-75. Record.CalcFields raises a pinned
-            // error for a field that is not a FlowField (record/TestCalcFieldsFieldClass.Codeunit.al);
+            // corpus:"Test Relation Target NS Scope"/RelationScope_SameNamespace_FlowField_CountsTheLocalTable. Record.CalcFields raises a pinned
+            // error for a field that is not a FlowField (corpus:"CalcFields Field Class Tests");
             // whether FieldRef.CalcField says the same is not pinned, so it is refused.
             "CalcField" => {
                 // FieldRef.CalcField of a Blob of a row read without CalcFields loads the blob, as Record.CalcFields
-                // does (recordref-fieldref/AsFieldRefCalcField.al:41 Blob_ReadWithoutCalcFields_ThenCalcField).
+                // does (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField).
                 let blob = self.engine.program.objects[t.object as usize]
                     .table
                     .as_ref()
@@ -1909,10 +1909,10 @@ impl Session {
             }
             // FieldRef.CalcSum sums a stored Decimal or Integer field over the rows the RecordRef's filters pass, a field in
             // no SumIndexFields list as well, puts the sum into the field and answers Yes
-            // (recordref-fieldref/recordref/FieldRefCalcSumFilters.al:P184_FieldRefCalcSum_Decimal_NoFilter_And_GroupFilter,
+            // (corpus:"LT FCS CalcSum"/P184_FieldRefCalcSum_Decimal_NoFilter_And_GroupFilter,
             // _Integer_And_TwiceAndEmpty, _DecimalNotInSumIndex). A Text or Code field and a FlowField raise
             // `Cannot calculate a sum of the values in the <field> field in the <table> table because one or more values are not
-            // normal numeric fields.` (code DB:Ok; same file P184_FieldRefCalcSum_TextField_Errors, recordref-fieldref/recordref/RfTFieldFilters.al:
+            // normal numeric fields.` (code DB:Ok; same file P184_FieldRefCalcSum_TextField_Errors, corpus:"LT RfT Field Filters":
             // CalcSum_Variants for a Sum and a Count FlowField). Other types are not pinned.
             "CalcSum" => {
                 let (stored, flow_filter, ty) = {
@@ -1924,7 +1924,7 @@ impl Session {
                     (f.stored, f.flow_filter, f.ty.clone())
                 };
                 let flow_field = !stored && !flow_filter;
-                // Pinned for every type of FieldRefCalcSumTypes.al:CalcSum_NumericTypes, CalcSum_NonNumericTypes: a FlowFilter,
+                // Pinned for every type of corpus:"LT FCT CalcSum"/CalcSum_NumericTypes, CalcSum_NonNumericTypes: a FlowFilter,
                 // Option, Boolean, Date, Time, DateTime, Text and Code field raise too; BigInteger and Duration sum.
                 if flow_field
                     || flow_filter
@@ -1980,7 +1980,7 @@ impl Session {
             | "OptionCaption"
             | "OptionMembers"
             | "OptionString" => self.enum_metadata(method, &t, pos, args),
-            // A field with `Enabled = false` is not active (record/TestProbeRecordRefContracts.al:KeyRef_And_FieldRef_Active).
+            // A field with `Enabled = false` is not active (corpus:"PA RecordRef Contracts"/KeyRef_And_FieldRef_Active).
             "Active" => Ok(Value::Boolean(self.field_enabled(&t, pos))),
             "Length" => crate::fieldref_length::length(&field.ty),
             "SetRange" | "SetFilter" => {
@@ -1996,7 +1996,7 @@ impl Session {
     }
 }
 
-/// The error of a member called on a FieldRef that holds no field (types/PSUnassignedFieldRef.al UnassignedFieldRef_Members).
+/// The error of a member called on a FieldRef that holds no field (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
 pub(crate) fn fieldref_not_initialized() -> Signal {
     Signal::Error(Box::new(AlError {
         message: "Microsoft.Dynamics.Nav.Runtime.NavFieldRef variable not initialized.".into(),
@@ -2006,25 +2006,57 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
     }))
 }
 
-/// The filter members measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the runtime
-/// cannot tell apart (tests/al-language/recordref-fieldref/fieldref/FieldRefUnassignedFilters.al:88 Unassigned_SetRange_Forms,
-/// :106 Unassigned_SetFilter_GetFilter_Range, :127 Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with one Text and no placeholder value,
-/// GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''), GetRangeMax were measured only never
-/// assigned (:88, :106) and keep the refusal.
-fn unassigned_filter_member_measured(method: &str, args: &[Value]) -> bool {
+/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the
+/// runtime cannot tell apart. The error names the FieldRef handle the call goes through, so the value of an argument is not part
+/// of the shape; the argument types are.
+/// - The filter members (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
+///   corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
+///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
+///   GetRangeMax were measured only never assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
+/// - The setter Value(x) and `Value := x`: see [`unassigned_setter_measured`].
+fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {
         ("SetRange" | "GetFilter" | "GetRangeMin", []) => true,
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
+        ("Value", [v]) => unassigned_setter_measured(v),
+        _ => false,
+    }
+}
+
+/// Whether the setter `Value(v)` / `Value := v` on a FieldRef that holds no field raises NotInitialized for the value `v`.
+/// - Pinned, a clean pass: an Integer (recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al:31 Unassigned_ValueSetter `Value(5)`,
+///   `Value := 7`; :158 Unassigned_AfterRecordRefFindFoundNothing `Value(5)`; recordref/W4UnassignedFieldRefSetters.al:68 value_assign
+///   `Value := 5`; recordref/RfTValues.al:261 Value_Unassigned_FieldRef `Value := 1`) and a non-empty Text (PnD05 :31 `Value('x')`,
+///   :158 `Value('abc')`).
+/// - Measured by the open probe, a flagged pass (assumption `unassigned-setters`, corpus PR 2015,
+///   recordref-fieldref/recordref/P10419UnassignedSetters.al codeunit 58413: Never_Assign and Never_Call for a never assigned
+///   FieldRef, Cleared_Assign and Cleared_Call for one assigned and cleared), the same on BC 27.5, 28.5 and 29.0: an empty Text, a
+///   Code, a Decimal, a Boolean, a Date, a DateTime, a Guid, an Option and an Enum. A Variant holding an Integer or a Text and a Label
+///   reach the call as that Integer or Text. Every other value (a Time, BigInteger, Duration, Byte, Char, a Variant-held Label or
+///   option with captions, a list) is not measured and goes on to the refusal.
+fn unassigned_setter_measured(v: &Value) -> bool {
+    match v {
+        Value::Integer(_) => true,
+        Value::Text(t) if !t.is_empty() => true,
+        Value::Text(_)
+        | Value::Code(_)
+        | Value::Decimal(_)
+        | Value::Boolean(_)
+        | Value::Date(..)
+        | Value::DateTime(_)
+        | Value::Guid(_)
+        | Value::Option(..)
+        | Value::Enum(..) => al_builtins::assumptions::hit(al_builtins::assumptions::Assumption::UnassignedSetters),
         _ => false,
     }
 }
 
 impl Session {
     /// `FieldRef.Type`. An Enum field is an Option field at run time (corpus fieldref/
-    /// TestFieldRefEnumKeywordCase.al:95-106).
+    /// corpus:"Test FieldRef Enum Kwd Case"/EnumKeywordCase_FieldTypeIsOption_ForEveryCapitalization).
     /// A FieldRef to a user-name system FlowField (SystemCreatedByUserName 2000000005, SystemCreatedByFullName 2000000006,
     /// SystemModifiedByUserName 2000000007, SystemModifiedByFullName 2000000008). Pinned by
-    /// record/system-fields/W6SystemFieldStamps.al:216-248 (UserNameSystemFields_NormalAndTemporaryRecord, BC 29): Number, Class
+    /// corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord (UserNameSystemFields_NormalAndTemporaryRecord, BC 29): Number, Class
     /// FlowField, Type Text, Length 50 (user name) or 80 (full name), and the value after `CalcField`. On a normal record
     /// the user name fields equal `UserId()` and the full name fields the session user's User."Full Name" (not blank,
     /// not the user name); on a temporary record all four are blank. Everything else is refused: the value before
@@ -2048,8 +2080,8 @@ impl Session {
                 Ok(Value::Option(ord, members.into()))
             }
             "Length" => Ok(Value::Integer(len)),
-            // recordref-fieldref/fieldref/Y66FieldRefLengthTypes.al:99-108 (BC 29): SystemCreatedByUserName; all four in
-            // record/system-fields/Y64UserNameFilters.al:Y64_UserNameFields_FieldRefGetFilter_NoFilter.
+            // corpus:"LT Y66 FieldRef Length Types"/Y66_FieldRefLength_SystemFields (BC 29): SystemCreatedByUserName; all four in
+            // corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_FieldRefGetFilter_NoFilter.
             "Name" if args.is_empty() => Ok(Value::Text(name.into())),
             "CalcField" if args.is_empty() => {
                 let v = self.user_name_field_value(&rec, no, name)?;
@@ -2060,7 +2092,7 @@ impl Session {
             }
             // No filter on these fields can be set (SetFilter and SetRange on the FieldRef are refused below, a view that names one
             // is refused in `view_where_field`), so GetFilter is the empty text, as BC gives it with no filter (al-runner issue
-            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b, record/system-fields/Y64UserNameFilters.al:
+            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 UN Filter Tests":
             // 85-108).
             "GetFilter" if args.is_empty() => Ok(Value::Text("".into())),
             "Value" if args.is_empty() => match value {
@@ -2097,7 +2129,7 @@ impl Session {
 
     /// What `CalcField` puts into a user-name system FlowField of `rec` (see `user_name_fieldref_op`).
     pub(crate) fn user_name_field_value(&mut self, rec: &Rec, no: u32, name: &str) -> Result<String, Signal> {
-        // Temporary record: blank (W6SystemFieldStamps.al:243-246).
+        // Temporary record: blank (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord).
         if rec.borrow().temporary {
             return Ok(String::new());
         }
@@ -2120,7 +2152,7 @@ impl Session {
             ));
         }
         // The User row of the session user: User Name (field 2) for the user name fields, Full Name (field 3) for the full
-        // name fields (W6SystemFieldStamps.al:239-242 compares them with UserId() and User."Full Name").
+        // name fields (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord compares them with UserId() and User."Full Name").
         let column = if no % 2 == 1 { 2 } else { 3 };
         match self.table_def(crate::usertable::USER) {
             // The User table is not compiled, so no AL code reached it: the row is the platform seed (platform/seed.rs).
@@ -2161,8 +2193,8 @@ impl Session {
             RtType::Guid => "GUID",
             RtType::DateFormula => "DateFormula",
             RtType::Option(_) | RtType::Enum(_) => "Option",
-            // The names are those of recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:46-63 (13 is
-            // BLOB) and :66-76 (RecordID, TableFilter, MediaSet name themselves).
+            // The names are those of corpus:"Probe Platform Options"/FieldRef_Type_TextForEachFieldTypeOfALTUniversal (13 is
+            // BLOB) and corpus:"Probe Platform Options"/FieldType_Names_PrintAsTheTypeNames (RecordID, TableFilter, MediaSet name themselves).
             RtType::Library(n) => match n.to_ascii_lowercase().as_str() {
                 "blob" => "BLOB",
                 "recordid" => "RecordID",
@@ -2203,7 +2235,7 @@ impl Session {
     }
 
     /// [`Self::members_of_field`]; with `session_language`, a field with OptionCaptionML takes the captions of the session
-    /// language (record/table-properties/XTablePropsTests.al:175-232, `FieldRef.OptionCaption`), else it is refused: what the
+    /// language (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage, `FieldRef.OptionCaption`), else it is refused: what the
     /// other readers (reports, XMLports, filters, TestField) show for it is not pinned.
     pub(crate) fn members_of_field_in(
         &self,
@@ -2237,7 +2269,7 @@ impl Session {
             }
             RtType::Option(names) => {
                 // A table field's OptionCaptionML gives the captions of the session language (record/table-properties/
-                // XTablePropsTests.al:219-232).
+                // corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage).
                 let ml = self.field_property(t, pos, "OptionCaptionML");
                 // An OptionCaption a translation file of its app could change in the language in force (ADR-053 step 1); FieldRef.
                 // OptionCaption reads the file's unit (step 2, `option_caption_translation`).
@@ -2296,10 +2328,10 @@ impl Session {
     }
 
     /// `IsEnum`, `EnumValueCount`, `GetEnumValue*`, `OptionCaption/Members/String` of a FieldRef.
-    /// Corpus: recordref-fieldref/fieldref/TestFieldRefEnumOrdinalByIndex.al (index is a 1-based position, out of range
-    /// answers -1 / ''), TestFieldRefEnum.al, TestPrecompiledFieldOptionCaption.al:34-48.
+    /// Corpus: corpus:"FieldRef Enum Ordinal By Index" (index is a 1-based position, out of range
+    /// answers -1 / ''), corpus:"Test FieldRef Enum", corpus:"Precompiled Field Opt Caption"/FieldRef_OptionCaption_AnswersTheTableFieldCaption, corpus:"Precompiled Field Opt Caption"/Format_OptionValue_AnswersItsCaption.
     fn enum_metadata(&self, method: &str, t: &TableDef, pos: usize, args: &[Value]) -> Result<Value, Signal> {
-        // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (XTablePropsTests.al:192-196); the other methods
+        // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage); the other methods
         // are not.
         let session_language = matches!(method, "OptionCaption" | "OptionMembers");
         // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
@@ -2317,15 +2349,15 @@ impl Session {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),
-                // An empty text, not an error (corpus recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:
+                // An empty text, not an error (corpus:"Probe RecordRef Contracts":
                 // FieldRef_EnumMetadata_OnEnumOptionAndOtherFields).
                 "OptionCaption" | "OptionMembers" | "OptionString" => Ok(Value::Text(String::new().into())),
                 other => unsupported(format!("FieldRef.{other} on a field that is neither Option nor Enum")),
             };
         };
         // An Enum or Option value passed for the Integer argument is its ordinal (al-runner issue 7450: recordref-fieldref/
-        // fieldref/FieldRefEnumValueAsInteger.al:194 EnumFieldRefValue_FieldRefEnumMethods_EveryMember and :319 an Enum on the
-        // Enum field, :415 an Option on the Enum field, :471 an Enum on the Option field). An Option value by index on an
+        // corpus:"RRF EnVar Tests"/EnumFieldRefValue_FieldRefEnumMethods_EveryMember and corpus:"RRF EnVar Tests"/EnumVariableInVariant_FieldRefEnumMethods an Enum on the
+        // Enum field, corpus:"RRF EnVar Tests"/OptionValueInVariant_OnTheEnumField_Contrast an Option on the Enum field, corpus:"RRF EnVar Tests"/EnumFieldRefValue_OnTheOptionField_Contrast an Enum on the Option field). An Option value by index on an
         // Option field is not pinned and stays refused.
         let ordinal_arg = |args: &[Value], by_index: bool| -> Result<i64, Signal> {
             match args.first() {
@@ -2340,9 +2372,9 @@ impl Session {
         };
         // GetEnumValue{Caption,Name}FromOrdinalValue of an Option field: an Option value (FieldRef.Value of the field) is the ordinal
         // it holds, and an ordinal the field has no member for answers the number as its caption and an empty name (al-runner issue
-        // 5987: recordref-fieldref/fieldref/TestFieldRefEnumOrdinalByIndex.al SO_OptionField_ValueAsOrdinalArgument_ReproShape,
+        // 5987: corpus:"FieldRef Enum Ordinal By Index" SO_OptionField_ValueAsOrdinalArgument_ReproShape,
         // SO_OptionField_IntegerOrdinalArguments `-1`, `2`, `5`, SO_OptionField_IntegerAssigned `fieldref value 5 caption`).
-        // An Enum field answers an Integer ordinal it has no member for the same way (FieldRefEnumValueAsInteger.al:445
+        // An Enum field answers an Integer ordinal it has no member for the same way (corpus:"RRF EnVar Tests"/IntegerInVariant_OnTheEnumField_Contrast
         // IntegerInVariant_OnTheEnumField_Contrast `integer 7 (no member)`). An Enum or Option value whose ordinal an Enum field
         // lacks, and an Enum value whose ordinal an Option field lacks, are not pinned and stay refused.
         type Member = (i32, String, String);
@@ -2373,7 +2405,7 @@ impl Session {
                 Ok(Value::Text(m.map_or_else(|| o.to_string(), |m| m.2.clone()).into()))
             }
             // An Enum field answers the names and the captions of its members like an Option (record/
-            // TestProbeRecordRefContracts.al:FieldRef_EnumAndOptionInfo).
+            // corpus:"PA RecordRef Contracts"/FieldRef_EnumAndOptionInfo).
             "OptionMembers" | "OptionString" => Ok(Value::Text(
                 members
                     .iter()
@@ -2401,10 +2433,10 @@ fn record_method(method: &str) -> RecordOp {
 }
 
 /// `RecordRef.GetTable` of a Variant that holds a record: the RecordRef takes a copy of the record with its filters and without its
-/// ChangeCompany (recordref-fieldref/CwVariantChangeCompany.al:CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
-/// record/TestChangeCompanyFiltersCopyDeleteContracts.al:248 `variantGetTableCompany`). Rec of a page an action opened through
+/// ChangeCompany (corpus:"LT CW Variant ChangeCompany"/CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
+/// corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ#'variantGetTableCompany' `variantGetTableCompany`). Rec of a page an action opened through
 /// RunPageLink, handed to a Variant parameter: the RecordRef carries the link filter and answers as any RecordRef: GetFilters, Count,
-/// Get of the current row and of a row outside the link (testpage/R7138RunPageLinkCopyGet.al:117-134, :218 `rr[Project Code: P2]
+/// Get of the current row and of a row outside the link (corpus:page:"TP R7138 Order List"/FromVariant, corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet `rr[Project Code: P2]
 /// n=2;rr.get own O3;rr.get O1 O1`). A by-value copy of that Rec put into a Variant some other way is not pinned.
 fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<Value, Signal> {
     // A served extension trigger's xRec that corpus PR 1864 reads this way (`records/xrec_operation.rs`).
@@ -2445,7 +2477,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
 
 /// The copy `RecordRef.GetTable` takes holds its own buffer of each Blob the record read from the database without
 /// `CalcFields`: a `CalcField` through the ref loads that copy and leaves the record's Blob unloaded
-/// (record/flowfields/BlobCalcFieldsLength.al:369, `Temp Blob`.FromRecord, 'row after from record').
+/// (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TempBlobToRecord_Modify, `Temp Blob`.FromRecord, 'row after from record').
 fn own_unloaded_blobs(copy: &mut al_builtins::value::RecordState) {
     al_builtins::record_into_recordref::own_unloaded_blobs(copy);
 }

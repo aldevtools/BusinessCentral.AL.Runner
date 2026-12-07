@@ -1,5 +1,5 @@
 //! The .NET frames of `Exception.ToString()` for the shapes the corpus pins line by line
-//! (tests/al-language-onprem-dotnet/dotnet/tostring-frames/Y89ToStringFrames.al, BC 27, 28, 29): an error an asserterror caught,
+//! (corpus:"LT Y89 Frame Tests", BC 27, 28, 29): an error an asserterror caught,
 //! and an error a TryFunction caught, when the error is raised in procedures of one other codeunit that the caller (or the
 //! TryFunction) calls. Any other trace is written by `last_error::exception_text` under `exception-tostring-stack-frames`.
 
@@ -20,7 +20,7 @@ fn al_frame(id: u32, name: &str) -> String {
 /// The text of the exception when its call stack `frames` (innermost first, the last frame the procedure holding the
 /// asserterror or the call of the TryFunction) has a pinned shape, `None` otherwise.
 ///
-/// Pinned shapes (Y89ToStringFrames.al, the corpus lines are the five `Y89_*` tests):
+/// Pinned shapes (corpus:"LT Y89 Frame Tests", the corpus lines are the five `Y89_*` tests):
 /// - Y89_Asserterror_Plain: an Error() in the procedure that holds the asserterror: the head, the end-of-trace line, the
 ///   AssertErrorAsync frame;
 /// - Y89_Asserterror_Deep, Y89_Try_Deep: a dialog error raised in one or more procedures of another codeunit: their frames, from
@@ -37,7 +37,7 @@ pub(super) fn pinned_trace(session: &Session, type_name: &str, msg: &str, frames
     let parsed: Vec<(u32, &str)> = frames.iter().map(|f| codeunit_frame(f)).collect::<Option<_>>()?;
     let &(caller_id, caller) = parsed.last()?;
     let mut out = format!("{type_name}: {msg}");
-    // Error() in the procedure that holds the asserterror itself (Y89_Asserterror_Plain) is not written here: Y76DotNet.al:151-152
+    // Error() in the procedure that holds the asserterror itself (Y89_Asserterror_Plain) is not written here: corpus:"LT Y76 Lek Tests"/Y76_Asserterror_Error
     // Y76_Asserterror_Error reads the head up to the first `   at `, so a frame line stands right after the head, and that
     // generated line (`b__`) is not shown by the corpus. The generic trace keeps that baseline case passing.
     if parsed.len() == 1 {
