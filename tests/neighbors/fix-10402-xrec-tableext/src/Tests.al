@@ -417,8 +417,9 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A Validate in the table's own OnDelete in a row of a DeleteAll(true) on a table with six extensions of this app, a
-    // field each: the cells measure none to five extensions (T0_DeleteAll_Range :708 to T5_Delete :597), so the Validate
-    // keeps main's xRec.
+    // field each: the cells measure a row's own trigger with none, one, two and four such extensions (T0_DeleteAll_Range
+    // :708, T1_DeleteAll_NoFilter :812, T2_DeleteAll_SetRangeOneValue :867, T4_DeleteAll_FilterAlternatives :839), so
+    // the Validate keeps main's xRec.
     [Test]
     procedure OwnSix_DeleteAll_OwnValidates()
     var
@@ -432,6 +433,57 @@ codeunit 70407 "NXT Tests"
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
         Expect('OWN6.AUX', 'TRIG/');
+    end;
+
+    // The same with three extensions of this app, a field each: three lies between the measured counts, so the Validate
+    // keeps main's xRec.
+    [Test]
+    procedure OwnThree_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own Three";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWN3.AUX', 'ROW1/');
+    end;
+
+    // On a temporary record of a table with one extension of this app, a field only: a temporary row's own trigger is
+    // measured with no extension (T0_DeleteAll_Range_Temporary :937) or one that declares OnBeforeDelete
+    // (T1D_DeleteAll_Range_Temporary :965), so the Validate keeps main's xRec.
+    [Test]
+    procedure OwnOneTemp_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own One" temporary;
+    begin
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWN1.AUX', 'ROW1/');
+    end;
+
+    // With two extensions of this app that declare OnBeforeDelete: a row's own trigger is measured with one such
+    // extension only (T1D_DeleteAll_Range :782), so the Validate keeps main's xRec.
+    [Test]
+    procedure OwnTwoTrig_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own Two Trig";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWN2T.AUX', 'ROW1/');
     end;
 
     // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure

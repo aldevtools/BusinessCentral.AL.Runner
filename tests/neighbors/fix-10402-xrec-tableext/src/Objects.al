@@ -473,6 +473,155 @@ tableextension 70436 "NXT Dep Own Trig Ext" extends "NXT Dep Own Trig"
     end;
 }
 
+// Three extensions of this app, a field each, on a table whose own OnDelete validates: a row's own trigger is measured
+// with none, one, two and four such extensions, not three.
+table 70450 "NXT Own Three"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN3.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70451 "NXT Own Three E1" extends "NXT Own Three"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+tableextension 70452 "NXT Own Three E2" extends "NXT Own Three"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+tableextension 70453 "NXT Own Three E3" extends "NXT Own Three"
+{
+    fields
+    {
+        field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
+// One extension of this app, a field only, on a table whose own OnDelete validates: on a temporary record a row's own
+// trigger is measured with no extension or one that declares OnBeforeDelete, not with this one.
+table 70454 "NXT Own One"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN1.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70455 "NXT Own One E1" extends "NXT Own One"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+// Two extensions of this app that declare OnBeforeDelete, which writes nothing, on a table whose own OnDelete validates:
+// a row's own trigger is measured with one such extension only.
+table 70456 "NXT Own Two Trig"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN2T.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70457 "NXT Own Two Trig E1" extends "NXT Own Two Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+    end;
+}
+
+tableextension 70458 "NXT Own Two Trig E2" extends "NXT Own Two Trig"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {
