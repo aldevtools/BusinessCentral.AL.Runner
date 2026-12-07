@@ -48,6 +48,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         action_tally,
         saved_values,
         saved_values_committed,
+        saved_values_not_by_ok,
+        saved_values_forgotten,
         saved_rows,
         saved_row_pending,
         traps,
@@ -90,6 +92,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     action_tally.is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
+        && !saved_values_not_by_ok
+        && saved_values_forgotten.is_empty()
         && saved_rows.is_empty()
         && saved_row_pending.is_empty()
         && traps.is_empty()

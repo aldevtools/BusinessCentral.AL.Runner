@@ -107,8 +107,50 @@ impl Session {
         if self.is_request_page(st) {
             self.mirror_saved_row(st, &saved, by_ok);
         }
+        if !by_ok && !self.is_request_page(st) {
+            self.pages.saved_values_not_by_ok = true;
+        }
         self.pages.saved_values.insert(object, saved);
         Ok(())
+    }
+
+    /// A Function-isolation checkpoint is taken (al-testrun `isolation::Checkpoint`): gives whether no SaveValues page has
+    /// stored values, the state [`Session::forget_page_values`] needs, and starts counting the closes other than OK and the
+    /// pages taken back anew.
+    pub fn begin_page_values_checkpoint(&mut self) -> bool {
+        self.pages.saved_values_not_by_ok = false;
+        self.pages.saved_values_forgotten.clear();
+        self.pages.saved_values.is_empty() && self.pages.saved_values_committed.is_empty()
+    }
+
+    /// The end of a test under TestIsolation = Function (al-runner's own runner, BC's TestRunnerHub with
+    /// RequiredTestIsolation = Function) takes back what the pages stored: the next test opens them without the values
+    /// (assumption `page-save-values-function-isolation`). The caller checked that the checkpoint held none
+    /// ([`Session::begin_page_values_checkpoint`]). A request page's values stay (their rows are in the database, which the
+    /// checkpoint restores). Once a page closed by something other than OK stored values since the checkpoint, nothing is taken
+    /// back: that store is not measured, so main's result stands.
+    pub fn forget_page_values(&mut self) {
+        if self.pages.saved_values_not_by_ok {
+            return;
+        }
+        let objects = &self.engine.program.objects;
+        // The shape measured: a page without a source table (a report's request page is not one).
+        let pages = |o: &u32| {
+            let object = &objects[*o as usize];
+            object.report.is_none()
+                && !object
+                    .properties
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("SourceTable"))
+        };
+        self.pages
+            .saved_values_forgotten
+            .extend(self.pages.saved_values.keys().filter(|o| pages(o)));
+        self.pages
+            .saved_values_forgotten
+            .extend(self.pages.saved_values_committed.keys().filter(|o| pages(o)));
+        self.pages.saved_values.retain(|o, _| !pages(o));
+        self.pages.saved_values_committed.retain(|o, _| !pages(o));
     }
 
     pub(in crate::pages) fn restore_page_values(&mut self, st: &St) -> Result<(), Signal> {
@@ -124,6 +166,10 @@ impl Session {
             saved = self.saved_through_row(st, saved)?;
         }
         let Some(saved) = saved else {
+            // Without the end of an earlier test taking its stored values back, main would show them.
+            if self.pages.saved_values_forgotten.contains(&object) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageSaveValuesFunctionIsolation);
+            }
             return Ok(());
         };
         let Some(inst) = st.borrow().instance.clone() else {

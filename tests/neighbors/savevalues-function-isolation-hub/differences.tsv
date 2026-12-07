@@ -1,0 +1,6 @@
+# key	entry
+# The same cells on BC's TestRunnerHub (RequiredTestIsolation = Function). The modal codeunit has handlers, so it does not run through the hub: both binaries give its result, and no row differs.
+SV Card Tests::S2_AfterPassingTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S3_SetsAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S4_AfterCommittedTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S5_AsserterrorInSameTestKeepsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)

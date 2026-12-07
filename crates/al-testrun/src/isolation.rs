@@ -27,7 +27,8 @@
 //! shares nothing mutable with another unit; the parallel scheduler (not built yet) runs units on
 //! threads and needs nothing else from this module.
 //!
-//! TestIsolation of the runner codeunit; Checkpoint for Function isolation; `after_test` hands keys
+//! TestIsolation of the runner codeunit; Checkpoint for Function isolation (it also takes back what SaveValues pages
+//! stored, `Checkpoint::forget_page_values`); `after_test` hands keys
 //! and sequences whose rollback is not measured to the session (al-vm `storage_checkpoint.rs`). Entry
 //! points: `TestIsolation`, `runner_isolation`, `Checkpoint`, `after_test`.
 
@@ -110,7 +111,12 @@ pub fn runner_isolation(lowered: &al_sema::lower::Lowered, runner: u32) -> Resul
 /// Where a unit's database returns to when a test method ends. Cheap: the clone of a persistent
 /// map. Taken once per unit, after `OnRun` (probe `T6`: the rollback target is the state after
 /// `OnRun`, not before it).
-pub struct Checkpoint(al_data::memory::MemStore, al_vm::StorageCheckpoint);
+pub struct Checkpoint {
+    data: al_data::memory::MemStore,
+    storage: al_vm::StorageCheckpoint,
+    /// No SaveValues page had stored values at the checkpoint ([`Checkpoint::forget_page_values`]).
+    no_page_values: bool,
+}
 
 impl Checkpoint {
     /// The session's committed data now.
@@ -118,7 +124,22 @@ impl Checkpoint {
         session.commit_transaction();
         session.media_checkpoint();
         let storage = session.storage_checkpoint();
-        Checkpoint(al_data::SnapshotStore::snapshot(session.store_mut()), storage)
+        Checkpoint {
+            data: al_data::SnapshotStore::snapshot(session.store_mut()),
+            storage,
+            no_page_values: session.begin_page_values_checkpoint(),
+        }
+    }
+
+    /// What the pages with SaveValues stored during a test is taken back when the test ends, as a runner with
+    /// TestIsolation = Function does it (corpus PR 2030, `SdSaveValuesTestPage.Codeunit.al` and `SdSaveValuesModal.Codeunit.al`
+    /// under runner 61300, `SdSaveValuesRequiredFunction.Codeunit.al` on the TestRunnerHub; assumption
+    /// `page-save-values-function-isolation`). Only for a checkpoint that held no stored values: what BC does with values
+    /// stored before the first test is not measured, and main's result (the next test sees what this one stored) stands.
+    fn forget_page_values(&self, session: &mut Session) {
+        if self.no_page_values {
+            session.forget_page_values();
+        }
     }
 
     /// Discards everything since: the open transaction, and any commit the test made. The isolated storage and the
@@ -126,7 +147,7 @@ impl Checkpoint {
     pub fn restore(&self, session: &mut Session) {
         session.rollback_transaction();
         session.crm_restored();
-        al_data::SnapshotStore::restore(session.store_mut(), self.0.clone());
+        al_data::SnapshotStore::restore(session.store_mut(), self.data.clone());
         session.restore_media_checkpoint();
     }
 
@@ -139,7 +160,7 @@ impl Checkpoint {
     /// `end`: how the test ended, under a runner corpus PR 1624 ran (`runner_rollback.rs` in al-vm); `None` otherwise.
     pub fn restore_for_runner(&self, session: &mut Session, end: Option<al_vm::TestEnd>) -> Option<al_vm::Unkept> {
         self.restore(session);
-        session.restore_storage_checkpoint(&self.1, end)
+        session.restore_storage_checkpoint(&self.storage, end)
     }
 
     /// [`Checkpoint::restore`] as BC's TestRunnerHub with RequiredTestIsolation = Function does it: the isolated storage
@@ -147,7 +168,7 @@ impl Checkpoint {
     /// other key and the number sequences stay as the test left them (not measured there).
     pub fn restore_for_hub(&self, session: &mut Session, end: al_vm::TestEnd) {
         self.restore(session);
-        session.restore_hub_keys(&self.1, end);
+        session.restore_hub_keys(&self.storage, end);
     }
 }
 
@@ -200,6 +221,7 @@ pub fn after_test(
             // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; the tests of the
             // codeunit up to its thirtieth read them through assumption hub-function-storage.
             cp.restore_for_hub(session, end);
+            cp.forget_page_values(session);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
                 format!(
@@ -214,6 +236,9 @@ pub fn after_test(
         // A new key's IsolatedStorage.Set and a new NumberSequence.Insert are rolled back
         // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300); a key or sequence there before, by the cells of
         // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
+        if probe_ran {
+            cp.forget_page_values(session);
+        }
         let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;
         };

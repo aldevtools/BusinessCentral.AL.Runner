@@ -1,0 +1,11 @@
+# key	entry
+# Main keeps a page's SaveValues values for the next test under TestIsolation = Function; BC starts each test without them (al-runner issue 10450).
+# S3 and M3 pass on both: the head run flags them because the page they open shows no values only through the entry.
+# No row: N (Close()), O (stored by OnRun), R (a report's request page): main's result on both, the tests fail on both.
+SV Card Tests::S2_AfterPassingTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S3_SetsAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S4_AfterCommittedTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Card Tests::S5_AsserterrorInSameTestKeepsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Modal Tests::M2_AfterPassingTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Modal Tests::M3_SetsAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
+SV Modal Tests::M4_AfterCommittedTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, SdSaveValuesTestPage.Codeunit.al P2-P5 and SdSaveValuesModal.Codeunit.al M2-M5: the page opens without the values an earlier test stored)
