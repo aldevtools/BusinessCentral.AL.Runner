@@ -9,7 +9,7 @@ use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt, ProbedSource, RecordState,
-    RowOrigin, TableGlobals, TemporaryWrites, Value, VersionEntry, VersionSource,
+    RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -46,7 +46,6 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     fields_from_other: bool,
-    temporary_writes: TemporaryWrites,
     copied_in: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
@@ -212,7 +211,6 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
-            temporary_writes,
             copied_in,
             dirty_base,
             is_dirty_base,
@@ -328,7 +326,6 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
-            temporary_writes: *temporary_writes,
             copied_in: *copied_in,
             dirty_base,
             is_dirty_base,
@@ -511,7 +508,6 @@ impl Maker<'_> {
             assigned,
             inserted,
             fields_from_other,
-            temporary_writes,
             copied_in,
             dirty_base,
             is_dirty_base,
@@ -560,7 +556,6 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
-            temporary_writes: *temporary_writes,
             copied_in: *copied_in,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {

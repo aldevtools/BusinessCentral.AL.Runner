@@ -322,7 +322,6 @@ pub(crate) mod tests {
             assigned: false,
             inserted: false,
             fields_from_other: false,
-            temporary_writes: Default::default(),
             copied_in: false,
             dirty_base: None,
             is_dirty_base: Default::default(),

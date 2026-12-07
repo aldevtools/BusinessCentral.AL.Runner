@@ -6,7 +6,8 @@
 //! The token's notes go with the table, read through `TempId::image_parts`: the note of an Insert that stored a row while
 //! a Blob of the record was empty (al-vm `temp_blob_share.rs`), its key and the record that inserted it as a node while it
 //! lives; and each live `Record.Copy(x, true)` that gave a record the table (al-vm `clear_shared_codeunit.rs` `temp_hold`),
-//! the target and its source while it lives as record nodes. The thaw notes them again on the new table's token.
+//! the target and its source while it lives as record nodes. The thaw notes them again on the new table's token; the log of
+//! the writes of its records (`TempId::writes`) goes with it.
 
 use super::NotImaged;
 use super::arena::{Frozen, NodeId};
@@ -21,6 +22,8 @@ pub(crate) struct TempImage {
     pub(crate) empty_blob_insert: Option<(Vec<Frozen>, Option<NodeId>)>,
     /// `TempId::note_copy_target`: each live target that still holds the table, and its source while that lives.
     pub(crate) copy_targets: Vec<(NodeId, Option<NodeId>)>,
+    /// `TempId::writes`: what the records of the table wrote to it.
+    pub(crate) writes: al_builtins::value::TemporaryWrites,
 }
 
 /// One (company, table) of a temporary table's store, its rows in key order.
@@ -88,6 +91,7 @@ impl Walker<'_> {
             tables,
             empty_blob_insert,
             copy_targets,
+            writes: parts.writes,
         })
     }
 }

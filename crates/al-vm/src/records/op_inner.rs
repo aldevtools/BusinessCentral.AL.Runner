@@ -124,7 +124,7 @@ impl Session {
         }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
-        self.note_record_write(method, rec)?;
+        self.note_record_write(method, rec);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
@@ -2074,9 +2074,9 @@ impl Session {
                         // write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin
                         // is left behind, as before.
                         if rec.borrow().temporary {
-                            if same_key {
+                            if same_key && let Some(table) = rec.borrow().temp_id.clone() {
                                 // A Rename to the key the record has is no measured write (`TemporaryWrite::Other`).
-                                self.note_temporary_write(rec, TemporaryWrite::Other);
+                                self.note_temporary_write(&table, TemporaryWrite::Other);
                             }
                         } else if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                             let mut r = rec.borrow_mut();

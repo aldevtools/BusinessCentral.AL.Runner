@@ -1275,11 +1275,12 @@ impl Session {
         }
         if r.temporary {
             use al_builtins::value::TemporaryWrites::{InsertOnly, Modified, Renamed, RenamedTwice};
+            let Some(table) = r.temp_id.as_ref() else { return None };
             if Self::origin_facts(r) != Some((true, false, false, false, false, NoRead)) {
                 return None;
             }
-            // Exactly one of the logs the cells measure: every other sequence of writes keeps main's result.
-            return match r.temporary_writes {
+            // Exactly one of the logs the cells measure, the table's (every record that shares it wrote it): every other sequence of writes keeps main's result.
+            return match table.writes() {
                 InsertOnly => Some(ValidateState::Temporary),
                 Renamed | RenamedTwice => Some(ValidateState::TemporaryRenamed),
                 Modified => Some(ValidateState::TemporaryModified),

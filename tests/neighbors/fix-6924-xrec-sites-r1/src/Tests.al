@@ -1279,4 +1279,109 @@ codeunit 56358 "NXR Tests"
         ValidateTwoArguments(T, 3);
         H.Expect('unmeasured');
     end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterSharedCopyWrite()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2."Code" := 'C';
+        T2.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterSharedCopyWrite()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2."Code" := 'C';
+        T2.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_Plain_Temporary_AfterSharedCopyWrite()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2."Code" := 'C';
+        T2.Insert();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterDeleteAllWithRows()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2.DeleteAll();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterDeleteAllWithRows()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2.DeleteAll();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('unmeasured');
+    end;
+
+    // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.
+    [Test]
+    procedure State_Plain_Temporary_AfterDeleteAllWithRows()
+    var
+        T: Record "NXR Row" temporary;
+        T2: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T2.Copy(T, true);
+        T2.DeleteAll();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('unmeasured');
+    end;
 }

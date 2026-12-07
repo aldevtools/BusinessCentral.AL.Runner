@@ -147,6 +147,7 @@ pub(crate) fn thaw(session: &mut Session, image: &super::LoginImage) {
                 .map(|(r, _)| NodeId(r as u32));
             m.note_empty_blob_insert(t, &m.temp_id(table), holder);
             m.note_copy_targets(t, &m.temp_id(table));
+            m.temp_id(table).set_writes(t.writes);
         }
     }
     fill(&m);
