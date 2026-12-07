@@ -302,9 +302,9 @@ impl Session {
     }
 
     /// Whether `table` can run only the code the corpus fixture table "ALT Universal" runs in a corpus run, every fact
-    /// required: the table (_fixtures/tables/ALTUniversal.al:1) declares no trigger and no procedure; its one table extension
-    /// (_fixtures/tables/ALTUniversalValidated.TableExt.al:5) declares one routine, the OnValidate of a field it adds; its one
-    /// event subscriber (_fixtures/events/ALTManualTableEventSubscriber.al:28) is of OnAfterInsertEvent, in a codeunit with
+    /// required: the table (corpus:table:"ALT Universal") declares no trigger and no procedure; its one table extension
+    /// (corpus:tableextension:"ALT Universal Validated Ext") declares one routine, the OnValidate of a field it adds; its one
+    /// event subscriber (corpus:"ALT Manual Table Event Sub"/OnAfterInsertALTUniversal) is of OnAfterInsertEvent, in a codeunit with
     /// EventSubscriberInstance = Manual that has no bound instance.
     pub(super) fn universal_fixture_code(&mut self, table: usize) -> bool {
         let engine = self.engine();
