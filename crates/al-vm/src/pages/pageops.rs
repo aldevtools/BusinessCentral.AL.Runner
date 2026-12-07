@@ -1249,17 +1249,14 @@ impl Session {
                 self.restore_shown_row_on_close(st)?;
                 let a = self.close_action(st, "Close");
                 let restored = st.borrow().close_restored_row;
-                let fields = self
-                    .rec_of(st)
-                    .filter(|_| restored)
-                    .map(|rec| rec.borrow().fields.clone());
+                let fields = self.rec_values_if(st, restored);
                 let r = self.close_by_page_code(st, &a)?;
                 self.note_code_close_veto(st, &a)?;
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
                 // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
                 if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
-                    st.borrow_mut().selection = Some(fields.into_vec());
+                    st.borrow_mut().selection = Some(fields);
                 }
                 Ok(r)
             }
