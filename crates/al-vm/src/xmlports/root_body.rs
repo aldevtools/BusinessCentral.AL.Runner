@@ -3,7 +3,8 @@
 //! (`XpRootTableOnceZeroRows.al` at commit dec8e0f24, assumption `xmlport-root-once-zero-rows`). Any other statement, call or
 //! operation (Reset, a key field assigned, Rename, SetFilter or SetRange on a key field, Init, TransferFields, Validate, a
 //! procedure that touches a record) keeps main's refusal of the root: what the read ahead after such a body gives is not measured
-//! (al-runner issue 10438 asks for the cells).
+//! (al-runner issue 10438 asks for the cells). Modify and Delete are served only when the table has no OnModify / OnDelete
+//! trigger with a body and no subscriber to OnBefore/After Modify/Delete Event: those get the record by var and are not measured.
 //!
 //! The measured operations, on the root record (`Party`) unless said otherwise:
 //! - an assignment to a field in no key of the table, without Modify (ROR_Write_NameAssignedNoModify :673) and the same followed by
@@ -43,6 +44,7 @@ pub(super) fn measured(schema: &Schema, top: usize) -> bool {
         object: schema.object,
         party: Some((party, table as u32)),
         depth: 0,
+        events: &schema.engine.events,
     };
     cx.stmts(cx.routine.body.stmts())
 }
@@ -55,6 +57,7 @@ struct Cx<'a> {
     /// The global slot of the root record and the object index of its table; `None` in a callee, which touches no record.
     party: Option<(usize, u32)>,
     depth: usize,
+    events: &'a crate::events::Registry,
 }
 
 impl Cx<'_> {
@@ -124,7 +127,8 @@ impl Cx<'_> {
         let consts = |n: usize| args.len() == n && args.iter().all(|a| matches!(a, Arg::Value(Expr::Const(_))));
         let non_key = |a: &Arg| matches!(a, Arg::Value(Expr::Const(ir::Const::FieldPos(p))) if self.in_no_key(table, *p as usize));
         match id {
-            ids::RECORD_MODIFY_1 | ids::RECORD_DELETE_1 => on_same_table && args.is_empty(),
+            ids::RECORD_MODIFY_1 => on_same_table && args.is_empty() && self.no_write_hooks(table, "modify"),
+            ids::RECORD_DELETE_1 => on_same_table && args.is_empty() && self.no_write_hooks(table, "delete"),
             ids::RECORD_GET_1 => on_same_table && self.single_key(table) && consts(1),
             ids::RECORD_NEXT_1 => on_party && args.is_empty(),
             ids::RECORD_SETRANGE_1 => on_party && consts(2) && non_key(&args[0]),
@@ -177,6 +181,7 @@ impl Cx<'_> {
             object,
             party: None,
             depth: self.depth + 1,
+            events: self.events,
         };
         !r.is_trigger && cx.stmts(r.body.stmts())
     }
@@ -223,6 +228,20 @@ impl Cx<'_> {
             .table
             .as_ref()
             .is_some_and(|t| pos < t.fields.len() && t.keys.iter().all(|k| !k.contains(&pos)))
+    }
+
+    /// Table `table` has no OnModify / OnDelete trigger with a body (`op` is `modify` or `delete`) and no subscriber to
+    /// OnBefore/After<op>Event: they receive the record by var, and the cells do not measure what they leave in it
+    /// (al-runner issue 10438). The trigger and the events of the other write are not asked.
+    fn no_write_hooks(&self, table: u32, op: &str) -> bool {
+        let trigger = format!("on{op}");
+        let no_trigger = self.program.objects[table as usize].routines.iter().all(|r| {
+            !(r.is_trigger && r.field.is_none() && r.name.eq_ignore_ascii_case(&trigger) && !r.body.stmts().is_empty())
+        });
+        no_trigger
+            && ["onbefore", "onafter"]
+                .iter()
+                .all(|w| !self.events.is_subscribed(table as usize, &format!("{w}{op}event")))
     }
 
     /// The table has one primary key field, so a `Get` with one value reads one row.
