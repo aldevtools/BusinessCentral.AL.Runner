@@ -1,10 +1,10 @@
 //! The page tables: Page Metadata and Page Control Field.
 //!
-//! Pinned by corpus record/TestPageMetadataVirtualTable.al, TestPageMetadataProperties.al,
-//! TestPageMetadataSourceObject.al, TestPageControlFieldVirtualTable.al,
-//! TestPageControlFieldDefaults.al, TestPageControlFieldControlTree.al,
-//! TestPageControlFieldPageExtension.al and pageextensioncontrol/
-//! TestPageExtensionControlPrecompiledRows_Tests.al.
+//! Pinned by corpus:"Test Page Metadata Virt Table", corpus:"Test Page Metadata Properties",
+//! corpus:"Test Page Metadata Src Object", corpus:"Test Page Control Field Table",
+//! corpus:"Test Page Control Fld Defaults", corpus:"Test Page Control Field Tree",
+//! corpus:"Test Page Control Fld PageExt" and pageextensioncontrol/
+//! corpus:"PXCF Tests".
 //!
 //! The page platform tables. Entry points: `source_table`.
 
@@ -16,7 +16,7 @@ use al_data::{Row, TableDef};
 use al_ir::{Binding, ControlKind, Object, PropVal};
 
 /// The Page Metadata "PageType" ordinals (the column names 0 to 12; PromptDialog is 20,
-/// record/TestPageMetadataVirtualTable.al:33-60). Other page types are not pinned.
+/// corpus:"Test Page Metadata Virt Table"/Record_PageMetadata_Get_CardPage_ReturnsMatchingRow, corpus:"Test Page Metadata Virt Table"/Record_PageMetadata_Get_ListPage_ReturnsMatchingRow, corpus:"Test Page Metadata Virt Table"/Record_PageMetadata_Get_PromptDialogPage_ReportsAnOrdinalTheColumnDoesNotName). Other page types are not pinned.
 const PAGE_TYPES: &[(&str, i32)] = &[
     ("Card", 0),
     ("List", 1),
@@ -71,12 +71,12 @@ fn text_prop(o: &Object, name: &str, max: usize) -> String {
 }
 
 /// A source table view as BC formats it: `SORTING(Field2,Field1) ORDER(1) WHERE(Field2=CONST(1),Field3=FILTER(1..5))`.
-/// Pinned shapes (pages/W2PageMetadata.al:384 SourceTableView_Shapes, :461 RP_LookupPageSortedBySecondaryKey_CardPageId,
-/// TestPageMetadataSourceObject.al:61-80): `sorting` over one or more fields and `order(descending)`, each followed by a
+/// Pinned shapes (corpus:"W2 Meta Tests"/SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId,
+/// corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FivePropertyPage_ReportsEachDeclaredValue, corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FlagsPage_ReportsThreeDeclaredSourceObjectFlags): `sorting` over one or more fields and `order(descending)`, each followed by a
 /// space; `where` with one or more conditions, each `const` of an integer, option, enum or Text value or `filter` of an
 /// integer range `a .. b`, and on a Date field `filter('')`, `filter(0D)`, `filter(<> '')` and `const(0D)`
 /// (testpage/CdTestPageLeads.al:890), `order(ascending)`, a Code const and a Decimal `filter(> 0)`
-/// (metadata/platform-tables/AwTests.al:116-117), a Decimal const of a whole number, and the Option, Enum and Code `filter()`
+/// (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions), a Decimal const of a whole number, and the Option, Enum and Code `filter()`
 /// shapes of [`member_filter_text`]. Anything else (a const on another type, another filter) is not pinned.
 fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_ir::Objects) -> Result<String, String> {
     let Some(v) = prop(o, "SourceTableView") else {
@@ -120,7 +120,7 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
         out.push_str(&format!("SORTING({}) ", ids.join(",")));
     }
     if let Some(body) = order {
-        // `order(ascending)` adds nothing (metadata/platform-tables/AwTests.al:116 `SORTING(Field2,Field3) WHERE(...)`).
+        // `order(ascending)` adds nothing (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions `SORTING(Field2,Field3) WHERE(...)`).
         if body.trim().eq_ignore_ascii_case("descending") {
             out.push_str("ORDER(1) ");
         } else if !body.trim().eq_ignore_ascii_case("ascending") {
@@ -138,7 +138,7 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
                 .and_then(|r| r.strip_suffix(')'))
                 .filter(|_| matches!(f.ty, RtType::Decimal))
             {
-                // A Decimal const of a whole number reads as written (testpage/CdTestPageLeads.al
+                // A Decimal const of a whole number reads as written (corpus:"LT CD TestPage Leads"
                 // TD_SourceTableView_Const_Decimal `WHERE(Field2=CONST(0))`, `CONST(-2)`; al-runner issue 6030). A fraction
                 // (`CONST(1.5)` there) is not built yet.
                 let value = value.trim();
@@ -177,7 +177,7 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
                 .map(str::trim)
                 .filter(|n| n.parse::<u32>().is_ok())
             {
-                // A Decimal `filter(> 0)` reads `FILTER(>0)` (metadata/platform-tables/AwTests.al:117). Another operator
+                // A Decimal `filter(> 0)` reads `FILTER(>0)` (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions). Another operator
                 // or a fraction is not pinned.
                 conds.push(format!("Field{}=FILTER(>{n})", f.id));
             } else if let Some(text) = rest
@@ -187,7 +187,7 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
             {
                 conds.push(format!("Field{}=FILTER({text})", f.id));
             } else if let Some(value) = rest.strip_prefix_ci("filter(").and_then(|r| r.strip_suffix(')')) {
-                // An integer range, written `1 .. 5`, reads `1..5` (W2PageMetadata.al:395 E_filter_range).
+                // An integer range, written `1 .. 5`, reads `1..5` (corpus:"W2 Meta Tests"/SourceTableView_Shapes E_filter_range).
                 let (a, b) = value.split_once("..").ok_or_else(not_pinned)?;
                 let (a, b) = (a.trim(), b.trim());
                 if !matches!(f.ty, RtType::Integer) || a.parse::<i32>().is_err() || b.parse::<i32>().is_err() {
@@ -204,9 +204,9 @@ fn view_text(o: &Object, table: Option<&al_ir::ObjectHead>, table_objects: &al_i
 }
 
 /// The value of a `const(...)` as the view text shows it: an option or enum member by its ordinal
-/// (TestPageMetadataSourceObject.al:61-80 declares `Status = const(Active)` and expects `CONST(2)`), a number as written,
-/// a Text value without its quotes (W2PageMetadata.al:394 `CONST(x)`, :397 `CONST(a b)`).
-/// The text of a `filter()` on an Option, Enum or Code field, the shapes pinned by pages/SsPageMetaFilterView.al:97-113
+/// (corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FivePropertyPage_ReportsEachDeclaredValue, corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FlagsPage_ReportsThreeDeclaredSourceObjectFlags declares `Status = const(Active)` and expects `CONST(2)`), a number as written,
+/// a Text value without its quotes (corpus:"W2 Meta Tests"/SourceTableView_Shapes `CONST(x)`, corpus:"W2 Meta Tests"/SourceTableView_Shapes `CONST(a b)`).
+/// The text of a `filter()` on an Option, Enum or Code field, the shapes pinned by corpus:"LT SS Page Meta Filter View"/PageMetadata_SourceTableView_FilterShapes
 /// (PageMetadata_SourceTableView_FilterShapes; al-runner issue 6251): an Option member reads as its ordinal (`filter(Quote)`
 /// `FILTER(0)`), two Option members joined by `|` as their ordinals (`filter(Quote | Invoice)` `FILTER(0|2)`), `<>` and one Option
 /// member as `<>` and its ordinal (`filter(<> "Order")` `FILTER(<>1)`), one Enum member as its ordinal (`filter(Beta)`
@@ -247,7 +247,7 @@ fn const_text(f: &al_ir::Field, value: &str, table_objects: &al_ir::Objects) -> 
             let text = string_lit(value)?;
             (!text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ')).then_some(text)
         }
-        // A Code value without its quotes (metadata/platform-tables/AwTests.al:116 `const('A')` reads `CONST(A)`). Pinned
+        // A Code value without its quotes (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions `const('A')` reads `CONST(A)`). Pinned
         // for upper-case letters and digits; a lower-case letter (whether BC raises it) or another character is not.
         RtType::Code(_) => {
             let text = string_lit(value)?;
@@ -354,7 +354,7 @@ fn effective_prop<'a>(c: &'a Catalog, o: &'a Object, name: &str) -> Result<Optio
 }
 
 /// InsertAllowed, ModifyAllowed or DeleteAllowed as Page Metadata reports it: true unless the page or its
-/// extension declares false (ZPageExtProps.al:685-1110). A value that is not a literal is not pinned.
+/// extension declares false (corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryD2, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryD3, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryD4, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_4, corpus:"LT Z Page Ext Props Tests"/TryI1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryI2, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryI3, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryI4, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4, corpus:"LT Z Page Ext Props Tests"/TryM1, corpus:"LT Z Page Ext Props Tests"/TryCloseM1, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_1, corpus:"LT Z Page Ext Props Tests"/TryM2, corpus:"LT Z Page Ext Props Tests"/TryCloseM2, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_2, corpus:"LT Z Page Ext Props Tests"/TryM3, corpus:"LT Z Page Ext Props Tests"/TryCloseM3, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_3, corpus:"LT Z Page Ext Props Tests"/TryM4, corpus:"LT Z Page Ext Props Tests"/TryCloseM4, corpus:"LT Z Page Ext Props Tests"/ZModifyAllowed_4). A value that is not a literal is not pinned.
 fn allowed(c: &Catalog, o: &Object, name: &str) -> Result<bool, String> {
     match effective_prop(c, o, name)?.map(str::to_ascii_lowercase).as_deref() {
         None | Some("true") => Ok(true),
@@ -405,7 +405,7 @@ fn page_metadata_row(
             .map_err(|e| format!("page '{}': CardPageID {e}", o.name))
             .map(|id| Value::Integer(id as i32)),
     }));
-    // Editable: the declared literal, Yes when undeclared (pages/W2PageMetadata.al:461 RP_LookupPageSortedBySecondaryKey_CardPageId:
+    // Editable: the declared literal, Yes when undeclared (corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId:
     // a List with Editable = false reads No, a Card that declares none Yes). Other page types without the property are not
     // pinned (docs/probes-needed.md).
     r[pos(t, 4)] = col(allowed(c, o, "Editable").map(Value::Boolean));
@@ -413,7 +413,7 @@ fn page_metadata_row(
         Ok(n) => option(t, 5, n),
         Err(why) => Value::Unknown(why.into()),
     };
-    // BC's own placeholder for a declared DataCaptionExpression (TestPageMetadataProperties.al:23-26).
+    // BC's own placeholder for a declared DataCaptionExpression (the file header of corpus:"Test Page Metadata Properties").
     r[pos(t, 7)] = Value::Text(
         if prop(o, "DataCaptionExpression").is_some() {
             "DataCaptionExprCode"
@@ -448,7 +448,7 @@ fn page_metadata_row(
     r[pos(t, 22)] = Value::Boolean(has_source && lit_bool(o, "SaveValues", false));
     r[pos(t, 23)] = Value::Boolean(has_source && lit_bool(o, "AutoSplitKey", false));
     // DataCaptionFields that cannot be resolved leave only this column unknown, as an unpinned view does (al-runner issue
-    // 6251: pages/SsPageMetaFilterView.al:116 PageMetadata_FilteredRead_ApiPageOfTable reads the table beside such a page).
+    // 6251: corpus:"LT SS Page Meta Filter View"/PageMetadata_FilteredRead_ApiPageOfTable reads the table beside such a page).
     r[pos(t, 24)] = if has_source {
         match caption_fields(o, src) {
             Ok(text) => Value::Text(text.into()),
@@ -496,10 +496,10 @@ fn bool_prop(o: &Object, ctl: &al_ir::Control, name: &str, default: &str) -> Res
                 ));
             }
             // How BC spells a declared value is not pinned; Evaluate reads this form
-            // (TestPageControlFieldDefaults.al:52-80).
+            // (corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredVisible_IsTrue, corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEnabled_IsTrue, corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEditable_IsTrueCapitalized).
             Ok(Value::Text(t.into()))
         }
-        // An expression of a pinned form reads as BC writes it (P132PageControlVisible.al:134-264, AL Runner issue 5786).
+        // An expression of a pinned form reads as BC writes it (corpus:"LT P132 Ctl Tests"/P132_VisibleExpressions, corpus:"LT P132 Ctl Tests"/P132_EnabledEditableExpressions, corpus:"LT P132 Ctl Tests"/P132_GroupWithVisibleExpression, corpus:"LT P132 Ctl Tests"/ReadRvControl, corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions, AL Runner issue 5786).
         Some(_) if let Some((_, text)) = ctl.prop_texts.iter().find(|(k, _)| k == name) => Ok(Value::Text(text.clone().into())),
         Some(_) => Ok(Value::Unknown(
             format!(
@@ -512,12 +512,12 @@ fn bool_prop(o: &Object, ctl: &al_ir::Control, name: &str, default: &str) -> Res
 }
 
 /// A Page Control Field row that a read in key order chose between two controls of one page. The rows of a page come in ControlId
-/// order, an id the compiler derives, which the runtime's ids do not follow (record/TestPageControlFieldPageExtension.al:148), so a
+/// order, an id the compiler derives, which the runtime's ids do not follow (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows), so a
 /// column that tells the chosen row apart from the others is not pinned. Kept as it was before the expression texts were pinned:
 /// an expression text in Enabled, Editable or Visible reads as unknown, and the rest of the row is served, because a baseline case
-/// walks a page's controls that way without depending on their order (TestPageControlFieldPageExtension.al:58-85). A row of an
+/// walks a page's controls that way without depending on their order (corpus:"Test Page Control Fld PageExt"/Record_PageControlField_PageExtensionControls_AreMergedWithTheBasePages). A row of an
 /// expression shape of al-runner issue 7442 (`Control::expr_row_unordered`) was never served in such a read: its ControlName,
-/// SourceExpression and Sequence read as unknown too (pages/controls/PageControlFieldExpressionShapes.al:323-332 lists the
+/// SourceExpression and Sequence read as unknown too (corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames lists the
 /// controls in an order the runtime does not give).
 pub(super) fn page_control_field_chosen_in_key_order(p: &Providers, t: &TableDef, row: &mut Row) {
     let unknown = || {
@@ -594,13 +594,13 @@ pub(super) fn page_control_field_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             r[pos(t, 1)] = Value::Integer(id as i32);
             r[pos(t, 2)] = Value::Integer(n as i32 + 1);
             // The field controls number from 0 in declaration order, those inside a group
-            // included (record/TestTableRelationsSequenceMetadataContracts.al:107-122).
+            // included (corpus:"Probe Relations Sequence"/PageControlField_Sequence_FollowsDeclarationOrderFromZero).
             r[pos(t, 11)] = Value::Integer(sequence);
             sequence += 1;
             match control_row(&c, o, src, ctl, t, &mut r) {
                 Ok(false) => out.push(Entry::ok(r)),
                 // A row of an expression-bound control (`Control::expr_source`), pinned by
-                // record/TestPageControlFieldArraySource.al (codeunit 89002).
+                // corpus:"LT SC Control Field Arr Tests" (codeunit 89002).
                 Ok(true) => out.push(Entry::ok(r)),
                 Err(why) => {
                     let mut k = blank.row();
@@ -624,14 +624,14 @@ fn control_row(
 ) -> Result<bool, String> {
     r[pos(t, 3)] = Value::Text(ctl.name.clone().into());
     // TableNo is the page's source table, stated even for a control with no source field
-    // (TestPageControlFieldControlTree.al:59-61).
+    // (corpus:"Test Page Control Field Tree"/Record_PageControlField_TableBoundControl_SourceExpressionIsTheFieldName).
     let table_no = match src {
         Some(s) => s.id.ok_or_else(|| crate::object_ids::NO_DECLARED_ID.to_string())?,
         None => 0,
     };
     r[pos(t, 4)] = Value::Integer(table_no as i32);
     // Enabled and Visible report a lower-case `true` when undeclared, Editable a capitalised `True`
-    // (TestPageControlFieldDefaults.al:15-50).
+    // (corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredVisible_IsTrue).
     r[pos(t, 6)] = bool_prop(o, ctl, "enabled", "true")?;
     r[pos(t, 7)] = bool_prop(o, ctl, "editable", "True")?;
     r[pos(t, 8)] = bool_prop(o, ctl, "visible", "true")?;
@@ -651,7 +651,7 @@ fn control_row(
                 .ok_or_else(|| format!("page '{}' control '{}': no such source field", o.name, ctl.name))?;
             r[pos(t, 5)] = Value::Integer(f.id as i32);
             r[pos(t, 9)] = Value::Text(f.name.clone().into());
-            // The members of an option or enum field (TestPageControlFieldDefaults.al:60-72).
+            // The members of an option or enum field (corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEnabled_IsTrue, corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEditable_IsTrueCapitalized).
             r[pos(t, 10)] = Value::Text(match &f.ty {
                 RtType::Option(m) => m.join(",").into(),
                 RtType::Enum(e) => c.objects[*e as usize]
@@ -665,7 +665,7 @@ fn control_row(
             });
         }
         // A control bound to a page variable names the variable and has no source field
-        // (TestPageControlFieldControlTree.al:42-57).
+        // (corpus:"Test Page Control Field Tree"/Record_PageControlField_ControlNestedThreeGroupsDeep_IsARow, corpus:"Test Page Control Field Tree"/Record_PageControlField_TableBoundControl_SourceExpressionIsTheFieldName).
         Binding::Var(slot) => {
             let g = owner
                 .globals
@@ -676,9 +676,9 @@ fn control_row(
         // A control bound to an expression of a served form (`Control::expr_source`) has no source field and names the
         // expression as written; an undeclared Editable is `True` for an array element or a record variable's field and
         // `False` for an arithmetic expression (al-runner issue 5842, corpus writer's probe
-        // record/TestPageControlFieldArraySource.al; not on the pinned corpus yet). A call with an argument list and no space
+        // corpus:"LT SC Control Field Arr Tests"; not on the pinned corpus yet). A call with an argument list and no space
         // or text constant (`Format(Rec.Kind)`, `Rec.DisplayCode()`, `Names.NameOf(Rec."No.")`) names the call as written, `Rec.`
-        // kept, and an undeclared Editable is `False` (record/X3PageControlCalls.al:142-147 and :162-167, al-runner
+        // kept, and an undeclared Editable is `False` (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows, corpus:"LT X3 PCF Call Controls"/CardPage_CallControlRows, al-runner
         // issue 6368; corpus PR 874, branch al-runtime-rs-staging-x3 at 83d0857d, not yet on master).
         Binding::Expr(_) if let Some((text, editable)) = &ctl.expr_source => {
             r[pos(t, 9)] = Value::Text(text.clone().into());
@@ -687,7 +687,7 @@ fn control_row(
         }
         // A single call of another form (a built-in such as `field(companyName; CompanyName)`, a method call written with a space,
         // `Control::expr_call`): the row is served with no
-        // source field, FieldNo 0 (record/WbPageControlBuiltIn.al:46-70, al-runner issue 6284; corpus branch
+        // source field, FieldNo 0 (corpus:"LT WB PX Tests"/FieldNumbersOfAnApiPageWithABuiltInControl, corpus:"LT WB PX Tests"/FilterToTableBoundControlsOnly, al-runner issue 6284; corpus branch
         // al-runtime-rs-staging-wb at a07787b2, not yet on master). What BC stores as its SourceExpression, and an undeclared
         // Editable, are not pinned: a read of either is refused.
         Binding::Expr(_) if ctl.expr_call => {

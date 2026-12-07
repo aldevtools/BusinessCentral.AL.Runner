@@ -2,7 +2,7 @@
 //!
 //! BC queues the statement-form Inserts AL code makes into a table without a Blob or AutoIncrement field and sends the queue with
 //! its 5th row, with a Commit and with the next access to the table. A duplicate key shows when the queue is sent. Measured on BC 27.5, 28.5 and
-//! 29.0 and pinned by record/duplicate-insert/Y7407DuplicateInsertBuffer.al (:152-330): a duplicate that is the 5th insert after
+//! 29.0 and pinned by corpus:"LT DB Duplicate Buffer" (corpus:"LT DB Duplicate Buffer"): a duplicate that is the 5th insert after
 //! 4 queued rows raises at that Insert (Dup_5thInsert_OfFirstRow); a duplicate that is the 6th insert after 5 inserts, the 7th
 //! after 6, and one right after a Commit is pending until the next access (Dup_6thInsert_*, Dup_7thInsert_*,
 //! Dup_5thInsert_OfCommittedRow_CommitAfter4, Dup_6thInsert_OfCommittedRow_CommitAfter3); four inserts, then the same four keys
@@ -13,7 +13,7 @@
 //! Not measured, and so outside the queue or refused:
 //! - an Insert the platform makes itself (an XmlPort import, the row of a page, of a FlowField, a record link): it is not
 //!   counted, sends nothing and raises nothing here. Its duplicate key stays pending as before the queue (an XmlPort import:
-//!   xmlports/import/XpTImportBasic.al Import_DuplicateKeyExisting, Import_DuplicateKeyWithinInput);
+//!   corpus:"LT XpT Import Basic" Import_DuplicateKeyExisting, Import_DuplicateKeyWithinInput);
 //! - a valid row that sends the queue while a duplicate is pending (`K1, K2, K1, K3, K4`): in every measured cell the Insert
 //!   that sends the queue is itself a duplicate. Whether the valid row stays written is not known: refused;
 //! - a unique secondary key that a statement-form Insert into such a table breaks (al-runner issue 8287): refused at the Insert;
@@ -25,12 +25,12 @@
 //! - an `asserterror` body that ends without an error while an Insert error is deferred (al-runner issue 8267); one left by
 //!   exit, break or continue is refused where the leave runs (al-runner issue 8289). The slot holds a duplicate key or a Date or DateTime its SQL column cannot hold
 //!   (`sql_range.rs` `insert_sql_range`). In every measured cell the deferred error comes out inside the body: a duplicate at a
-//!   read of the table (Y7407DuplicateInsertBuffer.al:98-105, :386) or at the Insert that sends the queue (:277, :301); the
-//!   SQL-range kind at a read or a Commit, and every body of record/filters/SqlDateFloor1753.al ends in Error(). Whether the
+//!   read of the table (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead) or at the Insert that sends the queue (corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead); the
+//!   SQL-range kind at a read or a Commit, and every body of corpus:"LT SD Floor 1753" ends in Error(). Whether the
 //!   leave of the body sends it, so that the asserterror catches it, is not known: refused (`refuse_pending_at_assert_end`).
 //!
 //! the insert queue of a table (al-runner issue 7407; record/duplicate-
-//! insert/Y7407DuplicateInsertBuffer.al): which statement-form Inserts are queued, the 5th row,
+//! corpus:"LT DB Duplicate Buffer"): which statement-form Inserts are queued, the 5th row,
 //! Commit and the next access that send it, and where a pending duplicate-key Insert raises. A page
 //! background task's worker does not see the rows the queue holds, and its methods send nothing (al-
 //! runner issue 8491, assumption `bg-task-insert-queue`, corpus pull request 1459, merged, not pinned
@@ -47,7 +47,7 @@
 //! a valid row that sends the queue while a duplicate is pending, the end of an `asserterror` body
 //! without an error while an Insert error is deferred: a duplicate key, or a Date or DateTime its SQL
 //! column cannot hold from `records/sql_range.rs` (al-runner issue 8267;
-//! record/filters/SqlDateFloor1753.al), and the reads no case measures while one is deferred:
+//! corpus:"LT SD Floor 1753"), and the reads no case measures while one is deferred:
 //! GetBySystemId, CountApprox, a Query, a FlowField (al-runner issue 8288). One list of the methods
 //! that send the queue (`sends_queue`, also read by `record_op_inner`). Entry points:
 //! `record_op_of_al`, `defer_insert`, `insert_is_queued`, `note_insert_buffer`,
@@ -218,7 +218,7 @@ impl Session {
 
     /// The end of an `asserterror` body without an error (`op_assert`): an Insert error still deferred here (a duplicate key,
     /// or a value its SQL column cannot hold) is refused. In every measured cell it comes out inside the body
-    /// (Y7407DuplicateInsertBuffer.al:98-105, :277, :301, :386; record/filters/SqlDateFloor1753.al, whose bodies end in Error()).
+    /// (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
     /// No cell leaves the body with it deferred.
     pub(crate) fn refuse_pending_at_assert_end(&self) -> Result<(), Signal> {
         match &self.tx.open.deferred_insert {
@@ -425,7 +425,7 @@ impl Session {
             .is_some_and(|d| d.table == table as usize);
         if self.tx.open.insert_buffer[i].keys.len() < SEND_AT {
             // A duplicate that stays pending after the queue was sent once in this transaction is the other half of the rule
-            // (Y7407DuplicateInsertBuffer.al:229 Dup_6thInsert_OfCommittedRow_CommitAfter3).
+            // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3).
             return r;
         }
         self.tx.open.insert_buffer[i].send();

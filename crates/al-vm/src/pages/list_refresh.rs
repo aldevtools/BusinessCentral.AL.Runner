@@ -14,8 +14,8 @@ impl Session {
         read_first: bool,
     ) -> Result<(), Signal> {
         // A collapsed or expanded tree with row triggers reads the rows it hides too, as when it opens (corpus writer Y28, branch
-        // al-runtime-rs-staging-y28, pages/extensions/Y28CollapsedTreeTests.al:170 Y28_ActionResetAndUpdate
-        // `agr1;reset count=5;agr1;agr1;agr2;agr3;agr4;agr5;agr1;agr1;agcr1`, :130 Y28_ActionCountOnRoot).
+        // al-runtime-rs-staging-y28, corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionResetAndUpdate
+        // `agr1;reset count=5;agr1;agr1;agr2;agr3;agr4;agr5;agr1;agr1;agcr1`, corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionCountOnRoot).
         if self.tree_expand_all_with_row_triggers(st)
             && self.read_tree_rows_whole(st, |this| {
                 this.read_list_again_from_row_in_view(st, rec, key, read_first)
@@ -27,8 +27,8 @@ impl Session {
     }
 
     /// After a forward read that filled a window, a refresh by an action that changed the list's view reads one row more: an action that widens the view of a list standing on its second row
-    /// runs OnAfterGetRecord 25 times when 20 rows or more follow it and 24 times with 19 (testpage/Y15ActionWidensView.al:365
-    /// Y15_WV_FromLast25 `A02 25:A02-A01`, :381 Y15_WV_FromLast20 `A02 24:A02-A01`, :397 Y15_WV_FromLast21, :413
+    /// runs OnAfterGetRecord 25 times when 20 rows or more follow it and 24 times with 19 (corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25
+    /// Y15_WV_FromLast25 `A02 25:A02-A01`, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast20 `A02 24:A02-A01`, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast21, corpus:"LT Y15 WV Tests"/Y15_WV_FromLast40
     /// Y15_WV_FromLast40). Which row the extra read is for is not pinned (the first and the last read are): the runtime reads the last row of
     /// the window again (docs/probes-needed.md). Pinned for a page
     /// without OnFindRecord and OnAfterGetCurrRecord (`plain`); elsewhere the reads stay as they were.

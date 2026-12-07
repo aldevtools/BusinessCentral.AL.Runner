@@ -50,7 +50,7 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
 
 fn new_line(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     no_args(args, "NewLine")?;
-    // The CR in front is unpinned; the last character LF is pinned (Y58ServerHelpers.al:408-439).
+    // The CR in front is unpinned; the last character LF is pinned (corpus:"LT Y58 ALSearch"/SystemEnvironment_New_NewLine).
     assume(Assumption::TypeHelperNewLineCrlf);
     Ok(Value::Text("\r\n".into()))
 }

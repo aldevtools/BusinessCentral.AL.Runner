@@ -48,8 +48,8 @@ pub(super) struct ValidationFrame<'c> {
 ///
 /// Under 1043 the platform's own words are Dutch: the frame of the error and the reason an Integer entry could not be read
 /// (localization/app-xliff/lt-r7144-ext-caption/R7187PageCaption.al:107-122, :152-166, al-runner issue 7187); the sentence in
-/// front, built from the caption, stays English, as it does alone (localization/app-xliff/BaseAppPageExtCaption.al:274-275,
-/// :288-290, a Boolean and an Enum table-field entry on a PageType List page, al-runner issue 7327). Those cases show no
+/// front, built from the caption, stays English, as it does alone (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_UntouchedAndModified_Dutch,
+/// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_AddedControls_Dutch, a Boolean and an Enum table-field entry on a PageType List page, al-runner issue 7327). Those cases show no
 /// Refresh hint; any other text under 1043, or one with the hint, is not pinned and is refused.
 pub(super) fn validation_signal(
     engine: &Engine,
