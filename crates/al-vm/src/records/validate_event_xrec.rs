@@ -90,7 +90,7 @@ fn measured_caller_state(caller: ValidateCaller, state: ValidateState, with_valu
             (caller, state),
             (
                 TestRecordValidate,
-                OwnInsert | OwnRename | Get | Fresh | Temporary | FindFirst
+                OwnInsert | OwnRename | Get | Fresh | Temporary | TemporaryRenamed | TemporaryModified | FindFirst
             ) | (FieldRef, OwnInsert)
                 | (TestPageControl | PageAction, PageRead)
                 | (AfterModifySubscriber, OwnModify)

@@ -1104,6 +1104,50 @@ pub struct RowOrigin {
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
     /// (al-vm `records/xrec_buffer_cells.rs`).
     pub read_at: Option<WriteLogMark>,
+    /// What a temporary record wrote since its own Insert (al-vm `stale_buffer_origin.rs` `note_temporary_write`). Always
+    /// `InsertOnly` for a database record and an origin no Insert gave.
+    pub temporary_writes: TemporaryWrites,
+}
+
+/// The writes of a temporary record after its own Insert, as the Validate cells of corpus PR 1870
+/// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`, `State_*_Temporary*`) measure them. A temporary record keeps no row
+/// version, so its writes show on no other fact of its origin. Read only by al-vm `records/running_call_xrec.rs`
+/// `measured_validate_state`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporaryWrites {
+    /// No write after the Insert.
+    InsertOnly,
+    /// One plain Rename of the key, then nothing.
+    Renamed,
+    /// Two plain Renames of the key, then nothing.
+    RenamedTwice,
+    /// One Modify, then nothing.
+    Modified,
+    /// Any other write or sequence of writes.
+    Other,
+}
+
+/// A write of a temporary record after its own Insert, through a Record variable (`TemporaryWrites::then`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporaryWrite {
+    /// A Rename to another key.
+    Rename,
+    Modify,
+    /// A write no cell measures (a Rename to the key the record has).
+    Other,
+}
+
+impl TemporaryWrites {
+    /// The writes after `write` followed these.
+    pub fn then(self, write: TemporaryWrite) -> TemporaryWrites {
+        use {TemporaryWrite::*, TemporaryWrites::*};
+        match (self, write) {
+            (InsertOnly, Rename) => Renamed,
+            (Renamed, Rename) => RenamedTwice,
+            (InsertOnly, Modify) => Modified,
+            _ => TemporaryWrites::Other,
+        }
+    }
 }
 
 /// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
@@ -1151,6 +1195,7 @@ impl PartialEq for RowOrigin {
             from_find,
             read_by: _,
             read_at: _,
+            temporary_writes,
         } = *self;
         (
             own_write,
@@ -1160,6 +1205,7 @@ impl PartialEq for RowOrigin {
             lock_only,
             own_modified,
             from_find,
+            temporary_writes,
         ) == (
             other.own_write,
             other.version,
@@ -1168,6 +1214,7 @@ impl PartialEq for RowOrigin {
             other.lock_only,
             other.own_modified,
             other.from_find,
+            other.temporary_writes,
         )
     }
 }
@@ -1187,6 +1234,7 @@ impl RowOrigin {
             from_find: false,
             read_by: ReadBy::NoRead,
             read_at: None,
+            temporary_writes: TemporaryWrites::InsertOnly,
         }
     }
 }
@@ -2732,5 +2780,28 @@ mod version_entry_tests {
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;
         assert!(!before(&clean.carried(VersionVia::Assigned)));
+    }
+}
+
+#[cfg(test)]
+mod temporary_writes_tests {
+    use super::{TemporaryWrite as W, TemporaryWrites as S};
+
+    /// The sequences the Validate cells of corpus PR 1870 (`State_*_Temporary*`) measure are the only ones that stay measured.
+    #[test]
+    fn only_the_measured_sequences_stay_measured() {
+        assert_eq!(S::InsertOnly.then(W::Rename), S::Renamed);
+        assert_eq!(S::Renamed.then(W::Rename), S::RenamedTwice);
+        assert_eq!(S::InsertOnly.then(W::Modify), S::Modified);
+        for other in [
+            S::RenamedTwice.then(W::Rename),
+            S::Renamed.then(W::Modify),
+            S::Modified.then(W::Rename),
+            S::Modified.then(W::Modify),
+            S::InsertOnly.then(W::Other),
+            S::Other.then(W::Rename),
+        ] {
+            assert_eq!(other, S::Other);
+        }
     }
 }

@@ -919,7 +919,9 @@ impl Session {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
-                        if !rec.borrow().temporary {
+                        if rec.borrow().temporary {
+                            self.note_temporary_write(rec, al_builtins::value::TemporaryWrite::Modify);
+                        } else {
                             self.note_own_modify(&t, rec);
                             self.set_own_modify_origin(rec, version_before);
                             let company = rec.borrow().company.clone();
@@ -2071,9 +2073,14 @@ impl Session {
                         // The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
                         // write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin
                         // is left behind, as before.
-                        if !rec.borrow().temporary
-                            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005)
-                        {
+                        if rec.borrow().temporary {
+                            let write = if same_key {
+                                al_builtins::value::TemporaryWrite::Other
+                            } else {
+                                al_builtins::value::TemporaryWrite::Rename
+                            };
+                            self.note_temporary_write(rec, write);
+                        } else if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                             let mut r = rec.borrow_mut();
                             let (was, now) = match (&old[i], &r.fields[i]) {
                                 (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),

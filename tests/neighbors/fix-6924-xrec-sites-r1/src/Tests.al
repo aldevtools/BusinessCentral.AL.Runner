@@ -539,6 +539,138 @@ codeunit 56358 "NXR Tests"
     end;
 
     [Test]
+    procedure State_ExtPlain_Temporary_AfterRename()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterRename()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterRename()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterTwoRenames()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Rename('Y');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E1/T0;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterTwoRenames()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Rename('Y');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E0/T1;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterTwoRenames()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Rename('Y');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P1/E0/T0;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P1/E0/T0;');
+    end;
+
+    [Test]
+    procedure State_ExtPlain_Temporary_AfterModify()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('A x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P0/E1/T0;X x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure State_ExtTrig_Temporary_AfterModify()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 2);
+        H.Expect('A x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P0/E0/T1;X x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure State_Plain_Temporary_AfterModify()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 3);
+        H.Expect('A x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P1/E0/T0;X x=B:V0/mid/P0/E0/T0 r=B:V0/mid/P1/E0/T0;');
+    end;
+
+    [Test]
     procedure State_ExtPlain_FindFirst()
     var
         R: Record "NXR Row";
@@ -650,6 +782,102 @@ codeunit 56358 "NXR Tests"
         R.Name := 'mid';
         Log.Reset('rename');
         ValidateTwoArguments(R, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_ModifyThenRename()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T.Rename('Z');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_RenameThenModify()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Name := 'm1';
+        T.Modify();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_TwoModifies()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Name := 'm1';
+        T.Modify();
+        T.Name := 'm2';
+        T.Modify();
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_RenameToSameKey()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('B');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_ThreeRenames()
+    var
+        T: Record "NXR Row" temporary;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        T.Rename('Z');
+        T.Rename('Y');
+        T.Rename('X');
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Temporary_RenameThroughRecordRef()
+    var
+        T: Record "NXR Row" temporary;
+        RR: RecordRef;
+    begin
+        H.Fresh(T);
+        T.Insert();
+        RR.GetTable(T);
+        RR.Rename('Z');
+        RR.SetTable(T);
+        T.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(T, 1);
         H.Expect('unmeasured');
     end;
 

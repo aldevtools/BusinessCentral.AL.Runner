@@ -69,6 +69,10 @@ pub(super) enum ValidateState {
     Fresh,
     /// A temporary record after its own Insert.
     Temporary,
+    /// A temporary record after its own Insert and a plain Rename of its key, one or two (`TemporaryWrites`).
+    TemporaryRenamed,
+    /// A temporary record after its own Insert and Modify.
+    TemporaryModified,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -447,6 +451,8 @@ impl Session {
         let attributed = self.attributed_test_code(0, skip);
         let r = rc.borrow();
         let measured = match run.site {
+            // The handler mark of this branch is not set here (`then_some(false)`): `validate_callers` sets it, with the bare
+            // `only_test_codeunit_frames`, for the Validate from AL code.
             Some(ValidateSite::AlRecordValidate) => {
                 return self.measured_buffer(&r, Rc::as_ptr(rc) as usize).then_some(false);
             }
@@ -1262,9 +1268,22 @@ impl Session {
     /// PR 2020 measured `r` is, by equality on its origin facts; `None` for any other buffer. Read by `validate_event_xrec`.
     pub(super) fn measured_validate_state(&self, r: &RecordState) -> Option<ValidateState> {
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
+        // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
+        // write shows on no fact of the origin.
+        if r.fields_from_other {
+            return None;
+        }
         if r.temporary {
-            return (Self::origin_facts(r) == Some((true, false, false, false, false, NoRead)))
-                .then_some(ValidateState::Temporary);
+            use al_builtins::value::TemporaryWrites::{InsertOnly, Modified, Renamed, RenamedTwice};
+            if Self::origin_facts(r) != Some((true, false, false, false, false, NoRead)) {
+                return None;
+            }
+            return match r.row_origin.map(|o| o.temporary_writes) {
+                Some(InsertOnly) => Some(ValidateState::Temporary),
+                Some(Renamed | RenamedTwice) => Some(ValidateState::TemporaryRenamed),
+                Some(Modified) => Some(ValidateState::TemporaryModified),
+                _ => None,
+            };
         }
         if Self::buffer_of_own_insert(r) {
             use al_builtins::value::VersionHow::{OwnInsert, OwnRename};
