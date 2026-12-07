@@ -417,7 +417,8 @@ pub fn dependency_digest(apps: &[AppSource], lazy: &[Option<al_sema::LazySource>
 /// The key of serve's kept compile (`workspace_layer::warm_key`, ADR-028): the [`WorkspaceKey`] of the workspace apps without the
 /// texts of their files, over `dependencies` ([`dependency_digest`]) in place of the layer below, without the roots and
 /// the path (the kept compile is made without a selection). One owner of the field list for both keys. Each app comes
-/// with the [`manifest_digest`] of its manifest.
+/// with the [`manifest_digest`] of its manifest. The runs, which the layer key keeps in `path`, are not in this key:
+/// `Warm::run_with_resources` compares them with the runs of the kept compile (al-runner issue 10210).
 pub fn warm_key(
     apps: &[(&AppSource, [u8; 32], &str)],
     dependencies: [u8; 32],
