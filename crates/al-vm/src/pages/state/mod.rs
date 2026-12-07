@@ -790,7 +790,7 @@ pub struct PageState {
     pub test_calls_overflow: bool,
     /// Whether the last First or Last that `first_last_stays.rs` checked on this top-level host with parts landed on the row
     /// the host stood on. Other calls leave it as it is: `host_before` reads it only when that First or Last was the test's
-    /// only call on the host before the running one.
+    /// first call on the host before the running one.
     pub first_last_stay: bool,
     /// The running First or Last got BC's host answer from `first_last_stays.rs` `stay_answer`; `first_last_stayed` takes it.
     pub stay_answered: bool,

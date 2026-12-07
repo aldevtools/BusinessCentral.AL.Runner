@@ -1215,6 +1215,19 @@ codeunit 62554 "NB FS Report Tests"
     end;
 
     [Test]
+    procedure Report_FindCard_FirstStays()
+    var
+        Host: TestPage "NB FS Find Card";
+    begin
+        // Not measured: a First as the first call on a Card host that finds its own rows.
+        Data.Seed();
+        Host.OpenView();
+        Log.Take();
+        Host.First();
+        Error('log: %1', Log.Take());
+    end;
+
+    [Test]
     procedure Report_CardPart_LastFirst()
     var
         Host: TestPage "NB FS Card Part List";

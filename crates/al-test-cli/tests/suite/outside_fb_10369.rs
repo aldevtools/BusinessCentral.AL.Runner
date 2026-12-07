@@ -26,7 +26,7 @@ fn rows_of(codeunit: &str) -> Vec<(&'static str, &'static str)> {
 /// without a row runs through no assumption (main's outcome, a pass or a fail).
 #[test]
 fn issue_10369_neighbors_run_as_their_rows_say() {
-    // Each test alone: the test pins each neighbor's own result, not what an earlier refused one leaves (ADR-083).
+    // Each test alone: the test pins each neighbor's own result, not what an earlier one leaves (ADR-083).
     let o = al_testkit::outcomes_and_marks_alone_in(&format!("{OBJECTS}\n{TESTS}"), "NB FS Tests");
     let rows = rows_of("NB FS Tests");
     let unknown: Vec<_> = rows

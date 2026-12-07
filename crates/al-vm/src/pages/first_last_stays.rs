@@ -574,9 +574,6 @@ impl Session {
     /// First (`name`) or Last of `st` lands on the row it stands on: the first or the last row of its view has its key. A host
     /// that finds its own rows is left to its move.
     fn lands_on_its_row(&mut self, st: &St, name: PageMethod) -> Result<bool, Signal> {
-        if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
-            return Ok(false);
-        }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -679,11 +676,14 @@ impl Session {
         }))
     }
 
-    /// The stay is outside the measured cells in a way other than its host, open and earlier calls: from a new row, while a
+    /// The stay is outside the measured cells in a way other than its host, open and earlier calls: on a host that finds its
+    /// own rows (no cell's host declares OnFindRecord or OnNextRecord; neighbors Report_FindCard_*), from a new row, while a
     /// part waits for its refresh, after the host read the row of its part, or with a part outside them
     /// (`stay_part_unmeasured`).
     fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> bool {
-        if before.on_new
+        if self.declares(st, "onfindrecord")
+            || self.declares(st, "onnextrecord")
+            || before.on_new
             || !waiting.is_empty()
             || !self.parts_waiting_refresh(st).is_empty()
             || st.borrow().lookup_left.host_followed()
