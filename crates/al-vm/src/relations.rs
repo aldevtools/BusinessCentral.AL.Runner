@@ -210,6 +210,61 @@ impl Session {
         }
     }
 
+    /// `Record.Relation`: the table of the matched arm. A field without a TableRelation and a conditional relation no arm matches
+    /// raise NoRelationship: the unmatched arm pinned (metadata/platform-tables/FieldRelationFieldNo.al:337-351
+    /// Relation_NoRelationAndUnmatchedCondition), the field without a relation on assumption `record-relation-no-relationship`
+    /// (corpus PR 1477 metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472, :476-495). The measured tables are in
+    /// no namespace and their fields are the table object's own, neither with a caption; any other field without a
+    /// TableRelation refuses (main), and a conditional relation of any other one keeps the arm lookup's answer (main).
+    pub(crate) fn record_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+        let declared = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .is_some_and(|s| s.fields[pos].relation);
+        if declared && self.relation_arm(rec, t, pos)?.is_some() {
+            return self.field_relation(rec, t, pos);
+        }
+        let field = &t.fields[pos];
+        if !self.relation_text_measured(t, pos) {
+            if declared {
+                // A conditional relation no arm matches outside the measured tables keeps main's answer.
+                return self.field_relation(rec, t, pos);
+            }
+            return unsupported(format!(
+                "Record.Relation of {}.{} without a relation: the error text is measured only for a table in no namespace and a field of its own, without a caption",
+                t.name, field.name
+            ));
+        }
+        // The unmatched arm of a record built by assignment is pinned (:337-351); the record a Get read and the field without a
+        // relation are the probe's, and one assumption marks them all.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRelationNoRelationship);
+        Err(crate::transactions::al_error_code(
+            &format!(
+                "No relationship has been associated with the field {} in {}.",
+                field.name, t.name
+            ),
+            "NoRelationship",
+        ))
+    }
+
+    /// The fields whose NoRelationship text is measured: a field the table object declares itself, below the system field
+    /// range, whose caption is its name, of a table in no namespace whose caption is its name (FieldRelationFieldNo.al:80
+    /// table 75924 "RFN Source"; corpus PR 1477 FieldRelationFieldNoReaders.al:462-495).
+    fn relation_text_measured(&self, t: &TableDef, pos: usize) -> bool {
+        let object = &self.engine.program.objects[t.object as usize];
+        let field = &t.fields[pos];
+        let own = object
+            .table
+            .as_ref()
+            .and_then(|s| s.fields.get(pos))
+            .map(|f| f.declared_in)
+            == Some(Some(t.object));
+        own && object.namespace.is_none()
+            && field.id < 2_000_000_000
+            && self.field_caption(t, pos) == field.name
+            && self.caption(t) == t.name
+    }
+
     /// Before `Validate` assigns `value`: the related table must hold it, unless the field says
     /// `ValidateTableRelation = false` or the value is blank. A refused value is never stored
     /// (corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion).

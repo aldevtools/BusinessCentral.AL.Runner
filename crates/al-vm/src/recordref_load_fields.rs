@@ -106,7 +106,9 @@ impl Session {
                     )));
                 }
                 if zero && positions.is_empty() && method == "SetLoadFields" {
-                    rec.borrow_mut().load.request = Some(Vec::new());
+                    let mut r = rec.borrow_mut();
+                    r.load.list.replace(Some(Vec::new()));
+                    r.load.list.set_empty_served(false);
                     return Ok(Value::Null);
                 }
                 // AddLoadFields(0) adds nothing; it is not the call without fields, which goes back to the full load

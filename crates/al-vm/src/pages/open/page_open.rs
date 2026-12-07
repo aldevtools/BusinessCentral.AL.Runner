@@ -359,10 +359,10 @@ impl Session {
             s.set_controls = Vec::new();
             s.agr_xrec = None;
             s.agcr_xrec = None;
-            s.row_vars = Vec::new();
-            s.row_exprs = Vec::new();
+            s.row_vars = Default::default();
+            s.row_exprs = Default::default();
             s.row_exprs_live = false;
-            s.row_prop_vars = Vec::new();
+            s.row_prop_vars = Default::default();
             s.agcr_after_new = false;
             reset_host_row_flags(&mut s);
             s.expanded = Vec::new();
@@ -919,9 +919,14 @@ impl Session {
             self.no_source_open_current_record_event(st)?;
             return Ok(());
         }
-        if mode == PageMode::New && self.open_new_on_onopenpage_row(st)? {
-            // A NavigatePage over a temporary source whose OnOpenPage inserted its one row opens on that row as OpenEdit
-            // does (al-runner issue 7811; Microsoft's SMTP Account Auth Tests on page SMTP Account Wizard; not probed).
+        if let Some(with_record) = (mode == PageMode::New)
+            .then(|| self.open_new_on_onopenpage_row(st))
+            .transpose()?
+            .flatten()
+        {
+            // A NavigatePage whose OnOpenPage inserted its rows opens on the row Rec stands on as OpenEdit does with that
+            // record (al-runner issue 7811; OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close shows the
+            // second of two rows; corpus 4623dffc, not in the runner's pin yet).
             al_builtins::assumptions::assume(
                 al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
             );

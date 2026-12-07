@@ -24,8 +24,6 @@
 //!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
 //!   `table-ext-same-dependency-app`); where its readings differ, where the order moves only extensions whose trigger body
 //!   is empty, and for every other table-level shape across apps, main's id order runs, unflagged.
-//!   `Session::ext_trigger_order_measured` is the one answer to "is this order measured" for the readers whose result
-//!   depends on it (`records/insert_delete_xrec.rs` `ext_order_miss`).
 
 use crate::Session;
 use crate::dispatch::visit_orders;
@@ -213,42 +211,20 @@ impl Session {
         Some((sorted, assumption))
     }
 
-    /// Whether the order in which the table extensions of `t` run table-level trigger `name` is measured:
-    /// - at most one of them holds a statement in it ([`Self::order_of_code`]): no order to see;
-    /// - those with a statement are of one app, as [`same_app_order`] knows them (pinned, or assumed: the reader that
-    ///   serves a run on this answer notes it with [`Self::note_same_app_code_order`]);
-    /// - they are of several apps and [`Self::cross_app_order`] gives their order.
-    ///
-    /// Every other shape runs main's id order ([`Self::ext_triggers_in_order`]), which no cell measures: four or more
-    /// extensions of one app, two or more of one app next to another app (corpus PR 1829 "XA XSM Many8" and "Many10" expect
-    /// the app order there), an extension in a Microsoft app or in the table's own app outside `records/same_dep_cell.rs`,
-    /// and apps whose visit order the readings do not agree on.
-    pub(crate) fn ext_trigger_order_measured(&self, t: &TableDef, name: &str) -> bool {
-        let triggers = self.ext_triggers(t, name);
-        let code = self.order_of_code(&triggers);
-        if code.len() <= 1 {
-            return true;
-        }
-        if let Some((_, order)) = self.same_app_code_order(&triggers) {
-            return order != SameAppOrder::Unknown;
-        }
-        self.cross_app_order(t, name, &triggers).is_some()
-    }
-
     /// The extensions among `triggers` whose trigger holds a statement ([`Self::order_of_code`]), when there are two or
-    /// more and all are of one app, with what [`same_app_order`] knows of their order: the set the gate
-    /// ([`Self::ext_trigger_order_measured`]) reads and [`Self::note_same_app_code_order`] flags.
+    /// more and all are of one app, with what [`same_app_order`] knows of their order: the set
+    /// [`Self::note_same_app_code_order`] flags.
     fn same_app_code_order(&self, triggers: &[(usize, usize)]) -> Option<(Vec<usize>, SameAppOrder)> {
         self.one_app_order(self.order_of_code(triggers).iter().map(|&(e, _)| e).collect())
     }
 
-    /// Notes the assumption where trigger `name` of the table extensions of `t` runs in the id order of two or three
-    /// extensions of one app whose trigger holds code ([`Self::same_app_code_order`]), outside the pinned pair. Called
-    /// only where that order is what lets a run go beyond main's answer: the extension triggers of an insert or delete
-    /// call main's placement refused (`records/insert_delete_xrec.rs` `ext_order_miss`, `run_insert_delete_ext_trigger`;
-    /// review of PR 10203 r3, H1). Every other run is flagged from main's declaring set ([`Self::note_same_app_ext_order`]).
-    pub(crate) fn note_same_app_code_order(&self, t: &TableDef, name: &str) {
-        self.note_one_app_order(t, name, self.same_app_code_order(&self.ext_triggers(t, name)));
+    /// Whether trigger `name` of the table extensions of `t` runs in the id order of two or three extensions of one app
+    /// whose trigger holds code ([`Self::same_app_code_order`]) on the assumption, outside the pinned pair: asked for the
+    /// extension triggers of an insert or delete call outside the placements main served, whose xRec main refused to read
+    /// (`records/insert_delete_xrec.rs` `run_insert_delete_ext_trigger`; review of PR 10203 r3, H1). Every other run is
+    /// flagged from main's declaring set ([`Self::note_same_app_ext_order`]).
+    pub(crate) fn same_app_code_order_assumed(&self, t: &TableDef, name: &str) -> bool {
+        self.one_app_order_assumed(t, name, self.same_app_code_order(&self.ext_triggers(t, name)))
     }
 
     /// `exts` with what [`same_app_order`] knows of their order, when there are two or more and all are of one app.
@@ -299,20 +275,24 @@ impl Session {
         self.note_one_app_order(t, name, self.one_app_order(triggers.iter().map(|&(e, _)| e).collect()));
     }
 
-    /// Notes the assumption when the id order of `set` (two or more extensions of one app of table `t`, trigger `name`,
-    /// with what [`same_app_order`] knows of their order: [`Self::one_app_order`]) runs through it: assumed, or pinned
-    /// outside [`pinned_table_level_pair`].
+    /// Notes the assumption when the id order of `set` runs through it ([`Self::one_app_order_assumed`]).
     fn note_one_app_order(&self, t: &TableDef, name: &str, set: Option<(Vec<usize>, SameAppOrder)>) {
-        let Some((exts, order)) = set else { return };
+        if self.one_app_order_assumed(t, name, set) {
+            assume(Assumption::SameAppTableExtOrderById);
+        }
+    }
+
+    /// Whether the id order of `set` (two or more extensions of one app of table `t`, trigger `name`, with what
+    /// [`same_app_order`] knows of their order: [`Self::one_app_order`]) runs through the assumption: assumed, or pinned
+    /// outside [`pinned_table_level_pair`].
+    fn one_app_order_assumed(&self, t: &TableDef, name: &str, set: Option<(Vec<usize>, SameAppOrder)>) -> bool {
+        let Some((exts, order)) = set else { return false };
         let objects = &self.engine.program.objects;
         let table_in_ext_app = objects[t.object as usize].app == objects[exts[0]].app;
-        let assumed = match order {
+        match order {
             SameAppOrder::Pinned => !pinned_table_level_pair(name, table_in_ext_app),
             SameAppOrder::Assumed => true,
             SameAppOrder::Unknown => false,
-        };
-        if assumed {
-            assume(Assumption::SameAppTableExtOrderById);
         }
     }
 }

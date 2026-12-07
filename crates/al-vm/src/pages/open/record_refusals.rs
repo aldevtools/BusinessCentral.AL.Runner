@@ -24,7 +24,7 @@ impl Session {
         let Some(r) = record.filter(|_| has_source) else {
             return Ok(());
         };
-        if let Err(e) = Self::by_value_view_handed(r, || "a page opened on a record".into()) {
+        if let Err(e) = self.by_value_view_handed(r, || "a page opened on a record".into()) {
             self.mark_closed(st);
             return Err(e);
         }

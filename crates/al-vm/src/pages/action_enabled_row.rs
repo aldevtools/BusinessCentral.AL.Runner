@@ -134,7 +134,7 @@ impl Session {
         let read_here = {
             let s = st.borrow();
             let last_is_here = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
-            let read = s.row_prop_vars.iter().any(|(k, _)| Self::same_key(k, &key));
+            let read = s.row_prop_vars.contains(&key);
             read && !last_is_here
         };
         if !read_here {

@@ -674,10 +674,7 @@ impl Session {
             values.push((idx, self.control_routine(st, idx, r).ok()));
         }
         let mut s = st.borrow_mut();
-        match s.row_exprs.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.row_exprs.push((key, values)),
-        }
+        s.row_exprs.insert(key, values);
         Ok(())
     }
 
@@ -694,9 +691,8 @@ impl Session {
         let held = st
             .borrow()
             .row_exprs
-            .iter()
-            .find(|(k, _)| Self::same_key(k, &key))
-            .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+            .get(&key)
+            .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
         match held {
             None => Ok(None),
             Some(Some(v)) => Ok(Some(v)),

@@ -49,7 +49,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
-                let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+                let ran_for_it = s.agr_rows.contains(&key);
                 let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
                 drop(s);
                 // A row other than the one OnAfterGetRecord ran with last shows what the variable held for it (pages/
@@ -60,9 +60,8 @@ impl Session {
                     let s = st.borrow();
                     let shown = s
                         .row_vars
-                        .iter()
-                        .find(|(k, _)| Self::same_key(k, &key))
-                        .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+                        .get(&key)
+                        .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
                     drop(s);
                     return match shown {
                         Some(v) => Ok(v),
@@ -148,6 +147,9 @@ impl Session {
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
             return Ok(Value::default_for(to));
+        }
+        if let Some(answer) = self.failed_step_as(st, idx, to) {
+            return answer;
         }
         let read = match to {
             RtType::Integer => rfn::ControlRead::AsInteger,
@@ -976,7 +978,7 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) {
+        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text(st, idx, &actual)?
@@ -1566,6 +1568,9 @@ impl Session {
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_EditableAndEnabledFollowIt, corpus:"Test Page Editable Tests").
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
+        if self.failed_step_reads_blank(st, idx) {
+            return Ok(false);
+        }
         // A control bound to a page variable stays editable on a read-only page (corpus
         // corpus:"RSV Tests"/OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
@@ -1724,7 +1729,7 @@ impl Session {
         {
             let key = self.row_key(&self.page_rec(st))?;
             let s = st.borrow();
-            let ran_for_it = s.agr_rows.iter().any(|k| Self::same_key(k, &key));
+            let ran_for_it = s.agr_rows.contains(&key);
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             drop(s);
             if ran_for_it && !last {
@@ -1732,9 +1737,8 @@ impl Session {
                     Some(slots) if !self.declares(st, "onaftergetcurrrecord") => {
                         let s = st.borrow();
                         s.row_prop_vars
-                            .iter()
-                            .find(|(k, _)| Self::same_key(k, &key))
-                            .map(|(_, v)| v.clone())
+                            .get(&key)
+                            .cloned()
                             .filter(|v| slots.iter().all(|slot| v.iter().any(|(n, _)| n == slot)))
                     }
                     _ => None,

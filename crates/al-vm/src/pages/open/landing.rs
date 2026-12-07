@@ -351,8 +351,14 @@ impl Session {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)
         } else if st.borrow().new_line {
+            // After the failed step of `failed_step_blank.rs` the page shows the new-row line one time fewer.
+            let once = self.failed_step_lands_on_new_line(st);
             if st.borrow().host.is_some() {
-                self.land_on_part_open_line(st)?;
+                if once {
+                    self.land_on_part_open_line_runs(st, 2)?;
+                } else {
+                    self.land_on_part_open_line(st)?;
+                }
             } else {
                 self.land_on_new_line_over_empty_view(st)?;
             }
@@ -361,7 +367,7 @@ impl Session {
             // corpus:"LT PnG New Record"/HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
             // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
-            if self.is_list(st) && st.borrow().host.is_none() {
+            if self.is_list(st) && st.borrow().host.is_none() && !once {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
@@ -552,6 +558,7 @@ impl Session {
             s.draft = true;
             s.typed_before_key = false;
         }
+        self.failed_step_arrives_on_new_line(st)?;
         let held = self.page_xrec_fields(st);
         let blank_held = if st.borrow().host.is_some() {
             self.blank_held_xrec(st, &held)

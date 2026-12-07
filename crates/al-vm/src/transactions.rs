@@ -117,6 +117,22 @@ pub(crate) fn transaction_stopped() -> Signal {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
+/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit). The code
+/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:517-542 with
+/// a duplicate-key Insert still deferred; :545-682 with nothing written, after a plain Insert, from a callee, from a
+/// `[CommitBehavior(Error)]` callee, with a year-1700 Date deferred, in a TryFunction and in Codeunit.Run; on the three BC
+/// majors the corpus CI runs), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code`
+/// (`AlError::code_read_hit`).
+fn commit_under_auto_rollback() -> Signal {
+    use al_builtins::assumptions::Assumption;
+    Signal::Error(Box::new(AlError {
+        message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
+        code: "TestExplicitCommitNotAllowed".to_string(),
+        code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+        ..Default::default()
+    }))
+}
+
 /// corpus:"Probe Commit Behavior Err Text"/CommitBehaviorError_Commit_FullTextAndCode: the full text, with code `DB:Ok`.
 const COMMIT_PROHIBITED: &str =
     "Commit is prohibited in the current scope. The operation cannot continue. Contact your system administrator.";
@@ -136,10 +152,6 @@ fn nested_test_codeunit(id: u32, name: &str) -> Signal {
         ),
         "TestCodeUnitNestedInvocation",
     )
-}
-
-pub(crate) fn al_error(message: &str) -> Signal {
-    al_error_code(message, "")
 }
 
 /// How far the open transaction has started (`TxState::phase`).
@@ -221,7 +233,7 @@ impl Session {
             return Ok(());
         }
         if self.tx_model == TxModel::AutoRollback {
-            return Err(al_error(COMMIT_UNDER_AUTO_ROLLBACK));
+            return Err(commit_under_auto_rollback());
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));

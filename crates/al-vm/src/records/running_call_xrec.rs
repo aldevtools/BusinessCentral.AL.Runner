@@ -145,6 +145,13 @@ impl Session {
         }
     }
 
+    /// Another record's filters were written into `rec` (`CopyFilter` in `recmeta.rs`, after the write): a touch for the
+    /// watches of [`Self::note_record_touch`] and for the calls of `write_call_xrec.rs` (`Session::note_write_call_touch`).
+    pub(crate) fn note_filters_copied_in(&mut self, rec: &Rec) {
+        self.note_record_touch(None, rec, &[]);
+        self.note_write_call_touch(None, rec);
+    }
+
     /// Each running `WriteTriggerRun` of `rec` counts as touched (`Session::note_record_touch`). Every method counts: the
     /// cells' trigger and codeunit run none on the record before the call (record/validate/XRecTableProcThroughCodeunit.al:104-119
     /// `RunWriteTrigger`, :294-297 `XTC Mover.Handle`).
@@ -182,18 +189,25 @@ impl Session {
     /// - Else, and when no call on the record runs: a plain call (corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals XRecPlainProc_*).
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
-        // The chains of a measured Insert(true) or Delete(true) (`insert_delete_xrec.rs`).
-        if let Some(x) = self.insert_delete_proc_xrec(object, rc, f) {
-            return x;
+        let ext_trigger = self.ext_trigger_xrec_running(table, rc);
+        let own = self.table_or_its_extension(f.object, table);
+        // The pinned chains of record/validate/XRecTableProcThroughCodeunit.al answer first, as on main.
+        if own
+            && ext_trigger.is_none()
+            && let Some(x) = self.write_trigger_own_call_xrec(object, table, rc, f)
+        {
+            return ProcXrec::PlainWith(x.borrow().fields.clone());
+        }
+        // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record, or from the subscriber chain
+        // of an Insert or Delete (`write_call_xrec.rs`).
+        if let Some((call, place)) = self.write_call_proc_xrec(object, rc, f) {
+            return ProcXrec::OfWriteCall(call, place);
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
-        if let Some(mark) = self.ext_trigger_xrec_running(table, rc) {
+        if let Some(mark) = ext_trigger {
             return ProcXrec::PlainUnpinned(mark);
         }
-        if self.table_or_its_extension(f.object, table) {
-            if let Some(x) = self.write_trigger_own_call_xrec(object, table, rc, f) {
-                return ProcXrec::PlainWith(x.borrow().fields.clone());
-            }
+        if own {
             let Some(x) = self.shared_xrec_of_own_procedure(rc, f) else {
                 return ProcXrec::Plain;
             };
@@ -1172,23 +1186,27 @@ impl XrecView {
     }
 
     pub(crate) fn same(&self, o: &Self) -> bool {
-        crate::records::same_filters(&self.filters, &o.filters)
-            && (
-                self.filter_group,
-                self.marks,
-                self.marked_only,
-                self.key,
-                self.adhoc,
-                self.ascending,
-                self.field_descending,
-            ) == (
-                o.filter_group,
-                o.marks,
-                o.marked_only,
-                o.key,
-                o.adhoc,
-                o.ascending,
-                o.field_descending,
-            )
+        crate::records::same_filters(&self.filters, &o.filters) && self.same_beside_filters(o)
+    }
+
+    /// [`Self::same`] apart from the filters, which an xRec of `write_call_xrec.rs` takes from Rec.
+    pub(crate) fn same_beside_filters(&self, o: &Self) -> bool {
+        (
+            self.filter_group,
+            self.marks,
+            self.marked_only,
+            self.key,
+            self.adhoc,
+            self.ascending,
+            self.field_descending,
+        ) == (
+            o.filter_group,
+            o.marks,
+            o.marked_only,
+            o.key,
+            o.adhoc,
+            o.ascending,
+            o.field_descending,
+        )
     }
 }
