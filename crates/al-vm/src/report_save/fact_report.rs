@@ -19,7 +19,8 @@ pub(crate) struct ReportFacts {
     pub sole_layout: bool,
     pub init_triggers: bool,
     /// The data items of a run that writes no dataset row, when the tree has an item below a top-level one and every top-level
-    /// item yields no row in a way corpus pull requests 1717, 1991 and 2013 measure (`tops_empty_at_once`); no item below a top-level one only with more than three items; `None` otherwise. Applied after the run only
+    /// item yields no row in a way corpus pull requests 1717, 1991 and 2013 measure (`tops_empty_at_once`), for a report with an item below a top-level one or with more than three items (two or three top-level
+    /// items alone are the top-level cells); `None` otherwise. Applied after the run only
     /// (`Facts::with_rows`): a run that wrote rows keeps `data_items`.
     pub empty_tree: Option<DataItems>,
 }

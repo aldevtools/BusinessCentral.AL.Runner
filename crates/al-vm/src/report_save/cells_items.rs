@@ -221,22 +221,25 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
 /// A tree whose top-level items all yield no row, a Word layout: the answer used is false with
 /// `ReportResultEmpty`, nothing written; as a statement the error is raised. BC raises it exactly when no top-level item yields a
 /// row; a break below a top-level item never changes it, whatever the tree (WrSaveAsBranchNoRows.al:865-1507), and neither do the
-/// count and the mix of the ways (corpus pull request 2013, WrSaveAsMixedTops.al:403-:2514), so none is a shape. Measured as Pdf, Word and Html. The probes' reports declare one layout, in their rendering section, and no request page. Their RDLC copies,
-/// where the top-level items break, or break and are empty by a view (`TreeTopsBreakAndView`), answer true and write nothing as Pdf and as Word, in both forms. Every other format, layout
+/// count and the mix of the ways (corpus pull request 2013, WrSaveAsMixedTops.al:403-:2514), so none is a shape. Measured as Pdf, Word and Html. The probes' reports declare one layout, in their rendering section, and no
+/// request page. Their RDLC copies, where the top-level items break, or break and are empty by a view (`TreeTopsBreakAndView`),
+/// answer true and write nothing as Pdf and as Word, in both forms. Every other format, layout
 /// kind and form misses: Xml keeps its dataset (WrSaveAsBranchNoRows.al:961, :978; WrSaveAsNestedNoRows.al:760, :777).
 pub(super) fn tree_tops_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopEmpty, p);
-    for (data_items, format, pins) in [
+    let mut tables = vec![
         (DataItems::TreeTopsBreak, Format::Pdf, BREAK_PDF),
         (DataItems::TreeTopsBreak, Format::Word, BREAK_WORD),
         (DataItems::TreeTopsBreak, Format::Html, BREAK_HTML),
-        (DataItems::TreeTopsEmpty, Format::Pdf, EMPTY_PDF),
-        (DataItems::TreeTopsEmpty, Format::Word, EMPTY_WORD),
-        (DataItems::TreeTopsEmpty, Format::Html, EMPTY_HTML),
-        (DataItems::TreeTopsBreakAndView, Format::Pdf, EMPTY_PDF),
-        (DataItems::TreeTopsBreakAndView, Format::Word, EMPTY_WORD),
-        (DataItems::TreeTopsBreakAndView, Format::Html, EMPTY_HTML),
-    ] {
+    ];
+    for data_items in [DataItems::TreeTopsEmpty, DataItems::TreeTopsBreakAndView] {
+        tables.extend([
+            (data_items, Format::Pdf, EMPTY_PDF),
+            (data_items, Format::Word, EMPTY_WORD),
+            (data_items, Format::Html, EMPTY_HTML),
+        ]);
+    }
+    for (data_items, format, pins) in tables {
         for (form, pins) in [(AnswerForm::Used, pins[0]), (AnswerForm::Statement, pins[1])] {
             let key = Key {
                 own_layout: Is(true),
