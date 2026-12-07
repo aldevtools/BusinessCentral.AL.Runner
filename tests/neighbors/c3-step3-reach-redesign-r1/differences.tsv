@@ -16,8 +16,11 @@ RV Tests::X3_XmlChildElementWrite_ParentWriteTo_Jump	ASSUMED install-user-login-
 RV Tests::X4_XmlAttributesSet_ElementWriteTo_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: the attribute collection is a view on its element)
 RV Tests::H1_HttpHeadersTwoHandles_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: one header list per content)
 RV Tests::H2_HttpRequestHeadersTwoHandles_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: one header list per request)
-RV Tests::H3_HttpClientDefaultHeadersTwoHandles_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: one header list per client)
+RV Tests::H3_HttpClientDefaultHeadersTwoHandles_Jump	ASSUMED http-typed-header-value-shapes,install-user-login-other-company (corpus PR 1639; review H1: one header list per client; http-typed-header-value-shapes: the typed header value the test adds)
 RV Tests::L1_TelemetryTakesMarked_NoRead	ASSUMED install-user-login-other-company (corpus PR 1639; head clean: telemetry is on the list, no test can read it)
 RV Tests::T3_MarkedInsertNoTrigger	ASSUMED install-user-login-other-company (corpus PR 1639; control: the insert without the trigger)
 RV Tests::D5_ModifyAllMarkedFilter_OtherVariableRead_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; guard: ModifyAll writes rows, which store the marks)
 RV Tests::R4_SetTableHandBack_ExitField_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; review H4: a returned record reads its buffer marks)
+RV Refused Tests::D4_DeleteMarkedKey_ResultUsed_IsEmpty_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Record.Delete#1`
+RV Refused Tests::Q1_NumberSequenceMarkedStart_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `NumberSequence.Insert#1`
+RV Refused Tests::T2_TriggerUnderMarkedInsert_SetsStorage	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `IsolatedStorage.Set#2`

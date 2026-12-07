@@ -6,25 +6,11 @@
 use crate::json::Handle;
 use crate::value::LibraryValue;
 
-/// What a node of a tree is, read without keeping the handle borrowed.
-enum Node {
-    Json,
-    Xml,
-    Attrs(Handle),
-}
-
 /// The node `h` is a child of or a view on; `None` for a root, a value that is no tree node, or a handle that is
 /// borrowed.
 pub fn parent_of(h: &Handle) -> Option<Handle> {
-    let node = match &*h.try_borrow().ok()? {
-        LibraryValue::Json(_) => Node::Json,
-        LibraryValue::Xml(_) => Node::Xml,
-        LibraryValue::XmlAttrs(owner) => Node::Attrs(owner.clone()),
-        _ => return None,
-    };
-    match node {
-        Node::Json => crate::json::parent_of(h),
-        Node::Xml => crate::xml::parent_of(h),
-        Node::Attrs(owner) => Some(owner),
+    if let LibraryValue::XmlAttrs(owner) = &*h.try_borrow().ok()? {
+        return Some(owner.clone());
     }
+    crate::json::parent_of(h).or_else(|| crate::xml::parent_of(h))
 }

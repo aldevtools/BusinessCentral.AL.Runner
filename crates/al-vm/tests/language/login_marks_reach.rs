@@ -10,6 +10,7 @@ const SRC: &str = "codeunit 50100 C {
     procedure ForBound(): Integer var D: Date; I: Integer; N: Integer; begin D := WorkDate();
         for I := 1 to Date2DMY(D, 1) do N += 1; exit(1); end;
     procedure Raises() begin Error('%1', WorkDate()); end;
+    procedure Seeds(): Integer begin Randomize(Date2DMY(WorkDate(), 1)); exit(1); end;
     procedure Callee(D: Date): Boolean begin if D = 0D then exit(true); end;
     procedure ThroughCall(): Integer var D: Date; begin D := WorkDate(); Callee(D); exit(1); end;
     procedure ThroughRow(): Integer var R: Record T; R2: Record T; begin
@@ -181,4 +182,29 @@ fn a_marked_value_written_through_a_stream_travels_with_the_blob() {
 #[test]
 fn a_marked_blob_only_read_flags_nothing() {
     assert_eq!(stream_marks("OutOnly", Assumption::ALL[0]), Vec::<Assumption>::new());
+}
+
+/// Owner decision 2026-12-07 (exec/reach/tracked.rs): a value marked with install-user-login-other-company that reaches
+/// a builtin off the list (`Randomize` sets the session's seed, where no mark follows it) refuses the run; the mark of
+/// every other source passes it as before.
+#[test]
+fn an_install_user_login_value_refuses_at_a_builtin_whose_effects_are_not_followed() {
+    let run = |a: Assumption| {
+        let mut b = al_testkit::Built::from_source(SRC);
+        b.session.set_work_date(739_000);
+        b.session.mark_login_values(HitBits::EMPTY.with(a));
+        clear_hits();
+        b.run_in("C", "Seeds").map_err(|e| format!("{e:?}"))
+    };
+    let why = run(Assumption::InstallUserLoginOtherCompany).expect_err("refused");
+    assert!(
+        why.contains("reaches the builtin `System.Randomize#1`, whose effects the assumption marks do not follow"),
+        "{why}"
+    );
+    let other = Assumption::ALL
+        .iter()
+        .copied()
+        .find(|&a| a != Assumption::InstallUserLoginOtherCompany)
+        .expect("a second assumption");
+    assert!(matches!(run(other), Ok(al_builtins::value::Value::Integer(1))));
 }

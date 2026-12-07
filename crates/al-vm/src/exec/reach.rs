@@ -71,8 +71,8 @@ enum Effect {
     /// Its targets, buffers and rows only.
     #[default]
     Followed,
-    /// What the builtin does: followed when it is on the list (`tracked::tracked`).
-    Builtin(al_builtins::builtin_id::BuiltinId),
+    /// What the builtin does, called with this many arguments: followed when it is on the list (`tracked::tracked`).
+    Builtin(al_builtins::builtin_id::BuiltinId, usize),
     /// A .NET call: what the object keeps is not followed.
     DotNet,
 }
@@ -84,11 +84,11 @@ impl Effect {
             return None;
         }
         match self {
-            Effect::Builtin(id) if !tracked::tracked(id) => {
+            Effect::Builtin(id, args) if !tracked::tracked(id, args) => {
                 Some(tracked::refusal(&format!("the builtin `{}`", id.name())))
             }
             Effect::DotNet => Some(tracked::refusal("a .NET call")),
-            Effect::Builtin(_) | Effect::Followed => None,
+            Effect::Builtin(..) | Effect::Followed => None,
         }
     }
 }
@@ -713,7 +713,7 @@ impl Reach {
                 if let Some(root) = root {
                     f.targets.push(root);
                 }
-                f.effect = Effect::Builtin(site.id);
+                f.effect = Effect::Builtin(site.id, usize::from(site.arg.is_some()));
             }
             Op::JumpUnlessEqInt { a, b, .. }
             | Op::JumpUnlessNeInt { a, b, .. }
@@ -774,7 +774,7 @@ impl Reach {
                 by_value_call(f, (site.receiver_arg.as_ref(), &site.args), Some(site.id), (nl, d));
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
                 sink = stores_into_field(site) || raises_unless_used(site);
-                f.effect = Effect::Builtin(site.id);
+                f.effect = Effect::Builtin(site.id, site.args.len());
             }
             Op::DotNet { s, d } => {
                 let site = &chunk.dotnets[s as usize];

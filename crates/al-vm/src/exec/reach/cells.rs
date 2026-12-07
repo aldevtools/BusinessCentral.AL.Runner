@@ -38,7 +38,7 @@ pub(super) fn cells_of(v: &Value) -> Chain {
 pub(super) struct Chain {
     own: Option<Cell>,
     /// The next node up the tree.
-    up: Option<Rc<std::cell::RefCell<LibraryValue>>>,
+    up: Option<al_builtins::json::Handle>,
 }
 
 impl Iterator for Chain {

@@ -324,20 +324,13 @@ const BLOB: &[&str] = &["CreateInStream", "CreateOutStream", "HasValue", "Length
 /// `Codeunit.Run`: it starts the codeunit's OnRun, an AL routine, and hands its record back into the `var` place.
 const CODEUNIT: &[&str] = &["Run"];
 
-/// The methods that hand out the header list of their owner (`cells::cell_of`: the list is the owner's buffer).
-const HEADERS_OF: &[(&str, &[&str])] = &[
+/// The listed methods per type. The four Http rows hand out the header list of their owner (`cells::cells_of`: the
+/// list is the owner's buffer).
+const METHODS: &[(&str, &[&str])] = &[
     ("HttpClient", &["DefaultRequestHeaders"]),
     ("HttpContent", &["GetHeaders"]),
     ("HttpRequestMessage", &["GetHeaders"]),
     ("HttpResponseMessage", &["Headers"]),
-];
-
-/// The listed methods per type.
-const METHODS: &[(&str, &[&str])] = &[
-    HEADERS_OF[0],
-    HEADERS_OF[1],
-    HEADERS_OF[2],
-    HEADERS_OF[3],
     ("Blob", BLOB),
     ("Codeunit", CODEUNIT),
     ("Database", DATABASE),
@@ -347,12 +340,17 @@ const METHODS: &[(&str, &[&str])] = &[
     ("System", SYSTEM),
 ];
 
-/// Whether the marks follow every effect of builtin `id` (see the module comment).
-pub(super) fn tracked(id: BuiltinId) -> bool {
+/// The state setters whose form without an argument only reads the state. `WorkDate()` gives the session's work date,
+/// whose marks the login keeps (`login_marks.rs`): the read carries them into its result and changes nothing.
+const READS_WITHOUT_ARGUMENT: &[(&str, &str)] = &[("System", "WorkDate")];
+
+/// Whether the marks follow every effect of builtin `id` called with `args` arguments (see the module comment).
+pub(super) fn tracked(id: BuiltinId, args: usize) -> bool {
     let Some((ty, _)) = id.name().split_once('.') else {
         return false;
     };
     WHOLE_TYPES.contains(&ty)
+        || (args == 0 && READS_WITHOUT_ARGUMENT.contains(&(ty, id.method())))
         || METHODS
             .iter()
             .any(|&(t, methods)| t == ty && methods.contains(&id.method()))
@@ -387,6 +385,9 @@ mod tests {
         for ty in WHOLE_TYPES {
             assert!(has(ty, None), "no builtin of type {ty}");
         }
+        for &(ty, m) in READS_WITHOUT_ARGUMENT {
+            assert!(has(ty, Some(m)), "no builtin {ty}.{m}");
+        }
         for (ty, methods) in METHODS {
             for m in *methods {
                 assert!(has(ty, Some(m)), "no builtin {ty}.{m}");
@@ -411,7 +412,7 @@ mod tests {
             "TestField.SetValue#1",
         ] {
             let id = BuiltinId::of(name).unwrap_or_else(|| panic!("{name} is a builtin id"));
-            assert!(!tracked(id), "{name}");
+            assert!(!tracked(id, 1), "{name}");
         }
     }
 }
