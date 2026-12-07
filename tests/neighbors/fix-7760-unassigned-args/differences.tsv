@@ -1,0 +1,8 @@
+# key	entry
+N7760 Tests::XmlSetAttr_EmptyTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
+N7760 Tests::XmlSetAttr_FormattedInteger	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
+N7760 Tests::XmlSetAttr_OtherTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
+N7760 Tests::XmlSetAttr_PinnedTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
+N7760 Tests::FieldRefValue_AssignInteger	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code
+N7760 Tests::FieldRefValue_AssignText	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code
+N7760 Tests::FieldRefValue_CallFormInteger	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code

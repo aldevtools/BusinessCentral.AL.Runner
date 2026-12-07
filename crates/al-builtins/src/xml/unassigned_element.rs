@@ -29,12 +29,11 @@ fn measured(member: Member, a: &[Value], used: bool) -> Option<&'static str> {
         // :28-29 `innerxml`, test :94; :35-39 `getchildelements` (Count of the list), test :114; :65-69 `getchildnodes`,
         // test :184; :72-73 `isempty`, test :204. The result is used.
         InnerXml | GetChildElements | GetChildNodes | IsEmpty if used && none => Some("XmlElement"),
-        // :30-34 `setattribute`, `E.SetAttribute('a', 'b')` as a statement, test :104.
-        SetAttribute
-            if !used && matches!(a, [Value::Text(n), Value::Text(v)] if n.as_str() == "a" && v.as_str() == "b") =>
-        {
-            Some("XmlAttributeCollection")
-        }
+        // :30-34 `setattribute`, `E.SetAttribute('a', 'b')` as a statement, test :104. The error names the attribute
+        // collection the call goes through, so the two Text arguments' values are not part of the shape (al-runner issue 7760,
+        // `E.SetAttribute('Name', 'Value')` and `SetAttribute(Name, Format(Value, 0, 9))`). The overload with a namespace
+        // (three arguments) and any other argument type are not measured and go on to the native, which refuses.
+        SetAttribute if !used && matches!(a, [Value::Text(_), Value::Text(_)]) => Some("XmlAttributeCollection"),
         // :40-44 `attributes` and :70-71 `hasattributes` (`E.Attributes().Count()`), tests :124, :194. The result is used.
         Attributes if used && none => Some("XmlAttributeCollection"),
         // :74-78 `remove`, a statement, test :214.

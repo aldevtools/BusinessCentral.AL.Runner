@@ -1760,7 +1760,7 @@ impl Session {
             {
                 return Err(fieldref_not_initialized());
             }
-            LibraryValue::Empty if unassigned_filter_member_measured(method, args) => {
+            LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
             }
             _ => {
@@ -2006,15 +2006,22 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
     }))
 }
 
-/// The filter members measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the runtime
-/// cannot tell apart (tests/al-language/recordref-fieldref/fieldref/FieldRefUnassignedFilters.al:88 Unassigned_SetRange_Forms,
-/// :106 Unassigned_SetFilter_GetFilter_Range, :127 Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with one Text and no placeholder value,
-/// GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''), GetRangeMax were measured only never
-/// assigned (:88, :106) and keep the refusal.
-fn unassigned_filter_member_measured(method: &str, args: &[Value]) -> bool {
+/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the
+/// runtime cannot tell apart. The error names the FieldRef handle the call goes through, so the value of an argument is not part
+/// of the shape; the argument types are.
+/// - The filter members (tests/al-language/recordref-fieldref/fieldref/FieldRefUnassignedFilters.al:88 Unassigned_SetRange_Forms,
+///   :106 Unassigned_SetFilter_GetFilter_Range, :127 Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
+///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
+///   GetRangeMax were measured only never assigned (:88, :106) and keep the refusal.
+/// - The setter Value(x) and `Value := x` with an Integer or a Text (recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al:31
+///   Unassigned_ValueSetter: `Value(5)`, `Value('x')`, `Value := 7`; recordref/W4UnassignedFieldRefSetters.al:68 value_assign
+///   `Value := 5`; recordref/RfTValues.al:261 Value_Unassigned_FieldRef `Value := 1`). Every other argument type (a Code, a
+///   Decimal, a Boolean, a Date) is not measured and goes on to the refusal.
+fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {
         ("SetRange" | "GetFilter" | "GetRangeMin", []) => true,
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
+        ("Value", [Value::Integer(_) | Value::Text(_)]) => true,
         _ => false,
     }
 }
