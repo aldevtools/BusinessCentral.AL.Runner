@@ -149,7 +149,13 @@ impl Session {
     /// outside the caller's write transaction (testpage/TestPageBgTaskTx_Tests.al): see
     /// `in_write_transaction` and `codeunit_run`. A direct `Commit` and an unguarded `Codeunit.Run`
     /// are not pinned and end the run as unsupported.
-    fn bg_run_worker(&mut self, codeunit: i32, params: V, watch: bool, card: bool) -> Result<Result<V, AlError>, Signal> {
+    fn bg_run_worker(
+        &mut self,
+        codeunit: i32,
+        params: V,
+        watch: bool,
+        card: bool,
+    ) -> Result<Result<V, AlError>, Signal> {
         let engine = self.engine();
         let Some(object) = engine
             .program

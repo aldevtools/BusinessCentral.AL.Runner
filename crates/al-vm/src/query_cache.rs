@@ -1290,7 +1290,9 @@ impl Session {
                 }
                 None
             }
-            Some((Holds::Unknown | Holds::Absent, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
+            Some((Holds::Unknown | Holds::Absent, row)) if !same_row(row, &fresh) => {
+                return unsupported(Self::UNKNOWN_ROW);
+            }
             _ => match cache.test_rows.get(&at).map(|then| in_worker(*then)) {
                 Some(Holds::Yes) => self.store_for(rec)?.committed_get(cx, t, pk),
                 // The test session read the row missing; a commit of another row of the table since changes no answer
