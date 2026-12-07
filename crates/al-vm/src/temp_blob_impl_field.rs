@@ -1,7 +1,7 @@
 //! The Blob fields System Application's "Temp Blob Impl." opened a stream on: the field `Blob` of its temporary record
 //! `TempBlob` (TempBlobImpl.Codeunit.al: `TempBlob.Blob.CreateInStream(InStream)`, `TempBlob.Blob.CreateOutStream(OutStream)`).
 //! `Base64Convert.ToBase64(InStream, true ...)` asks whether a stream's buffer is such a field now
-//! (`al_builtins::stream_line_breaks`, tests/al-language/streams/Base64LineBreaks.al:53-61): a record that went away (a
+//! (`al_builtins::stream_line_breaks`, corpus:"B64 LineBreaks InStream"/FillStream): a record that went away (a
 //! `Clear` of the Temp Blob) or a field given another buffer since does not count.
 //!
 //! The same question for the Blob field of a record of a `TableType = Temporary` table in a local variable of a `[Test]`

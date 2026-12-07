@@ -1,7 +1,7 @@
 //! The request page that al-sema `lower/ext_request_triggers.rs` admits with triggers on the request pages of run-changing
 //! reportextensions (`ir::Report::request_page_ext_triggers`). The corpus measured it for extensions that had no state before
 //! the run: the static Report.Run, Report.RunModal and Report.RunRequestPage of the report id
-//! (reports/extensions/Y64LocalProcNames.al:465-477, W3RpExtRequestPage.al:228-320), with no error raised while the page was
+//! (corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals, corpus:"W3 RpExt Probe"/Run_ExtensionControls_ReachTheVariablesAndTheRunIsUnchanged, corpus:"W3 RpExt Probe"/SetAllHandler, corpus:"W3 RpExt Probe"/Run_Cancel_OnlyTheRequestPageTriggersRun, corpus:"W3 RpExt Probe"/CancelHandler, corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls, corpus:"W3 RpExt Probe"/RunRequestPage_SeededWithExtensionControlValues, corpus:"W3 RpExt Probe"/ReadHandler), with no error raised while the page was
 //! open. A call on a report variable (whose extensions may hold state from a procedure of theirs called before, or from an
 //! earlier run) and an error raised while the page is open are refused here. Entry points: `request_ext_triggers_call` (the
 //! variable Run and RunModal in reports.rs, `RunRequestPage`), `request_ext_triggers_open` (`run_request_page`).

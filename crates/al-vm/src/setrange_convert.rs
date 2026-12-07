@@ -585,7 +585,7 @@ impl Session {
             // Code123_Dec) and, into a Decimal, `1.5` and `1,000` (Txt15_Dec, Code1000_Dec) are main's answer. Digits into an
             // Integer or BigInteger field run through the assumption text-digits-to-integer (al-builtins `ops.rs`) in every
             // shape; into a Decimal field no other entry covers them, so they run in the measured shape only. The Text `1.5` in a
-            // Variant given to FieldRef.SetRange alone is pinned: FieldRefFilterMatrix.al:819,822 (Filter_Dec_Range `rtext.Dec`);
+            // Variant given to FieldRef.SetRange alone is pinned: corpus:"LT FRM Numeric Tests"/Filter_Dec_Range, corpus:"LT FRM Numeric Tests"/Filter_Dec_Range#'rtext.Dec' (Filter_Dec_Range `rtext.Dec`);
             // a Code or another Decimal text there runs through the entry.
             RtType::Integer | RtType::BigInteger | RtType::Decimal => {
                 let s = text?;
@@ -707,8 +707,8 @@ fn variant_setrange(at: CellAt) -> bool {
 /// Guid format error itself for `ABC`, `123` and `XY`, without the filter error around it; 32 hexadecimal digits without
 /// hyphens (main's Guid for an assignment) are not measured there. `Record.SetRange` of one Text that
 /// holds a Guid filters on that Guid (main's answer) in every shape: a text literal in
-/// tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al:221, a Label in
-/// tests/al-language-onprem/metadata/platform-tables/Y35StoredTables.al:569.
+/// corpus:"XP TSDC Tests"/TSDC_DeleteAllOtherApp, a Label in
+/// corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites.
 fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
     let guid = || al_builtins::ops::parse_guid(s).is_some();
     let hex32 = || al_builtins::ops::parse_guid_without_hyphens(s).is_some();
@@ -730,7 +730,7 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
 /// runs in which shape and record state is `NUMBER_INTO_CODE` and `NUMBER_INTO_TEXT`. A Format text longer than a Code field
 /// raises the string-length error with that text (`NUMBER_LONGER_THAN_CODE`) from the one owner of that error,
 /// `ops::number_into_text_field`, which raises it for a text of any length longer than its Code field
-/// (types/TestProbeScalarContracts.al:286 `too_long_11`, text/text-methods/Y49FieldRefIntoText.al:229,263); longer than a
+/// (corpus:"PA Scalar Contracts"/CodeAssign_UpperAndTrim `too_long_11`, corpus:"LT Y49 FieldRef Text"/FrEnum_IntoText250Param, corpus:"LT Y49 FieldRef Text"/FrEnum_IntoTextVariable); longer than a
 /// Text field is not measured: refused.
 fn number_into_text(v: &Value, ty: &RtType, ctx: &Session) -> Cell {
     let code = matches!(ty, RtType::Code(_));

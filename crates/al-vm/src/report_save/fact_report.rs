@@ -81,7 +81,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     };
     // corpus pull request 1579 (reports/layouts-saveas/SaveAsTriggerErrors.al): its reports have no OnInitReport and no request
     // page; the Word, RDLC and Excel ones declare one layout, "SAE Processing Rpt" and "SAE No Layout Rpt" declare none. The
-    // processing-only report of streams/PnH6SaveAs.al:32 declares no layout, no OnInitReport and no request page; the Html hash
+    // processing-only report of corpus:report:"LT PnH SaveAsPO" declares no layout, no OnInitReport and no request page; the Html hash
     // cells (`html_cell`) one layout.
     let sole_layout = report.layout_properties.is_empty()
         && report.rendering_layouts.len() == 1
@@ -106,7 +106,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         } else {
             Decl::Legacy
         },
-        // reports/html-email-body/RxdDeclFixtures.al:31, report 80040.
+        // corpus:report:"RXD Decl Word", report 80040.
         declares: if report.rendering_layouts.is_empty() && report.layout_properties == ["rdlc", "word"] {
             Declares::WordAndRdlcProperties
         } else {
@@ -242,7 +242,7 @@ fn extension_shape(
     })
 }
 
-/// Whether every data item is as the false answers measured it (reports/html-email-body/RxdDeclFixtures.al:39-43): it declares
+/// Whether every data item is as the false answers measured it (corpus:report:"RXD Decl Word"): it declares
 /// no OnPreDataItem, OnAfterGetRecord or OnPostDataItem, and every column's source is a stored field of the item's own table
 /// (`column(RowId; Id)`, `column(RowTxt; Txt)`), so a run before the false answer runs no AL code.
 pub(super) fn data_items_as_measured_for_false(
