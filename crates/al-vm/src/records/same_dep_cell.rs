@@ -146,7 +146,7 @@ fn same_dep_cell(
     let app = |a: u32| program.apps.get(a as usize);
     let partner_dependency = |a: u32| app(a).is_some_and(|i| i.dependency) && !microsoft(a);
     let under_test = |a: u32| app(a).is_some_and(|i| !i.dependency);
-    let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+    let exts = super::insert_delete_xrec::extensions_of(program, table);
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();

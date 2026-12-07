@@ -372,7 +372,7 @@ tableextension 70427 "NXT Dep Row Ext" extends "NXT Dep Row"
     end;
 }
 
-// Its own OnDelete validates, and six extensions of this app add a field only: more extensions than the cells measure.
+// Its own OnDelete validates, and six extensions of this app add a field only (T6_DeleteAll_Range :1709 measures six).
 table 70428 "NXT Own Six"
 {
     fields
@@ -474,7 +474,7 @@ tableextension 70436 "NXT Dep Own Trig Ext" extends "NXT Dep Own Trig"
 }
 
 // Three extensions of this app, a field each, on a table whose own OnDelete validates: a row's own trigger is measured
-// with none, one, two and four such extensions, not three.
+// with none to six such extensions.
 table 70450 "NXT Own Three"
 {
     fields
@@ -525,6 +525,53 @@ tableextension 70453 "NXT Own Three E3" extends "NXT Own Three"
     fields
     {
         field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
+// Two extensions of this app, a field each, on a table whose own OnDelete sets a filter on Rec before it validates.
+table 70437 "NXT Own Two Flt"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN2F.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        SetFilter("Entry No.", '1..9');
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70438 "NXT Own Two Flt E1" extends "NXT Own Two Flt"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+tableextension 70439 "NXT Own Two Flt E2" extends "NXT Own Two Flt"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
     }
 }
 
