@@ -269,6 +269,22 @@ codeunit 51042 "N10400 Refused Tests"
     end;
 
     [Test]
+    procedure ListPlus_ColumnOfTemporaryTablePart_ThenSet()
+    var
+        Row: Record "N10400 Row";
+        P: TestPage "N10400 ListPlus";
+    begin
+        Init(Row, true);
+        P.OpenEdit();
+        Log.Take();
+        Check(P.TempLines.Capacity.Visible(), true);
+        P.ViewBy.SetValue(Enum::"N10400 Period"::Month);
+        Log.Expect('page.ViewBy(Month);ext.after.ViewBy(Month);');
+        CheckMonth(P.ViewBy.Value());
+        P.Close();
+    end;
+
+    [Test]
     procedure ListPlus_ColumnOfExtensionListPart_ThenSet()
     var
         Row: Record "N10400 Row";

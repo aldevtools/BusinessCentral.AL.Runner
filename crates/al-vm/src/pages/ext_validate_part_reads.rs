@@ -6,9 +6,9 @@
 //! `ext-validate-variable-control-after-part-reads`.
 //!
 //! Every fact of the probe's parts is compared by equality (`part_read_measured`): the page's own ListPart (no
-//! `Visible` or `Editable` of its own, no SubPageLink, no code) and an extension's CardPart over a temporary table (no
-//! `Visible`, or `Visible` from the extension's code: ExtCard's variable, false, and ExtExpr's expression of it, true), each
-//! read with `Visible()` or `Editable()`; and of the ListPart, a column in its repeater bound to a field of Rec that declares no
+//! `Visible` or `Editable` of its own, no SubPageLink, no code) and an extension's CardPart that SourceTableTemporary makes
+//! temporary (no `Visible`, or `Visible` from the extension's code: ExtCard's variable, false, and ExtExpr's expression of
+//! it, true), both over a normal table (TableType absent or Normal), each read with `Visible()` or `Editable()`; and of the ListPart, a column in its repeater bound to a field of Rec that declares no
 //! property but ApplicationArea, read with `Visible()` or `Editable()`. A read that raised, a read of another part or column,
 //! and a read of any other property keep main's refusal. So does a part read on a page the test opened with OpenNew
 //! (`ext_validate_on_variable_assumed`): BC inserts the new host at that read (..._ListPlus_OpenNew `rows = 2`), the test
@@ -77,7 +77,9 @@ fn part_declaration_measured(part: &ir::Control) -> bool {
 
 /// The part's page: a ListPart over a table (the page's own part) or a CardPart over a temporary table (the extension's), with
 /// no code of its own, no extension and no action, and only fields bound to Rec that declare no property but ApplicationArea
-/// (the ListPart's in one repeater).
+/// (the ListPart's in one repeater). The table itself is a normal one in both (77676 "XA ModVarPR Line" declares no
+/// TableType, and `TableType = Normal` is the same type): the CardPart's records are temporary through the page's
+/// SourceTableTemporary only.
 fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool {
     let obj = &engine.program.objects[object];
     let Some(page) = obj.page.as_ref() else {
@@ -112,7 +114,20 @@ fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool 
         }
         _ => false,
     });
+    let normal_table = obj
+        .rec_slot
+        .and_then(|s| obj.globals.get(s))
+        .is_some_and(|g| match g.ty {
+            al_builtins::value::RtType::Record(t, _) => {
+                matches!(
+                    engine.object_facts[t as usize].table_type,
+                    None | Some(al_ir::TableType::Normal)
+                )
+            }
+            _ => false,
+        });
     engine.object_facts[object].page_type == Some(al_ir::PageType::from_text(page_type))
+        && normal_table
         && properties == expected
         && (temporary == Some(true)) == (shape == PartShape::ExtensionCardPart)
         && page.triggers.is_empty()

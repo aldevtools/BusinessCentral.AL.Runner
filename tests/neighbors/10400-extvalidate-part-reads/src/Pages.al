@@ -1,6 +1,6 @@
 // The pages of the neighbor shapes of al-runner issue 10400: a ListPlus page with a source table, two controls bound to
-// protected Enum page variables, each with its own OnValidate, and three parts of its own: a plain ListPart, a ListPart with
-// code and the plain ListPart again with a SubPageLink. A pageextension of this app gives the ViewBy control an
+// protected Enum page variables, each with its own OnValidate, and four parts of its own: a plain ListPart, a ListPart with
+// code, the plain ListPart again with a SubPageLink, and a plain ListPart over a table declared TableType = Temporary. A pageextension of this app gives the ViewBy control an
 // OnAfterValidate through modify() and adds a CardPart with Visible = a variable of the extension (false) and a plain
 // ListPart. A List page with the same Enum control and the plain ListPart.
 table 51030 "N10400 Row"
@@ -17,6 +17,36 @@ table 51031 "N10400 Line"
         field(2; Capacity; Decimal) { }
     }
     keys { key(PK; "Line No.") { Clustered = true; } }
+}
+
+table 51044 "N10400 Temp Line"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Capacity; Decimal) { }
+    }
+    keys { key(PK; "Line No.") { Clustered = true; } }
+}
+
+page 51045 "N10400 Temp Lines"
+{
+    PageType = ListPart;
+    SourceTable = "N10400 Temp Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
 }
 
 enum 51032 "N10400 Period"
@@ -148,6 +178,7 @@ page 51037 "N10400 ListPlus"
             part(Lines; "N10400 Lines") { ApplicationArea = All; }
             part(Coded; "N10400 Coded Lines") { ApplicationArea = All; }
             part(Linked; "N10400 Lines") { ApplicationArea = All; SubPageLink = "Line No." = const(1); }
+            part(TempLines; "N10400 Temp Lines") { ApplicationArea = All; }
         }
     }
 

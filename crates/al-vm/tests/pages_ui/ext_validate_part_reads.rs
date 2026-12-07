@@ -37,6 +37,35 @@ codeunit 50823 "EVP Log"
     procedure Take(): Text var R: Text; begin R := Entries; Entries := ''; exit(R); end;
 }
 
+table 50832 "EVP Temp Line"
+{
+    TableType = Temporary;
+    fields { field(1; "Line No."; Integer) { } field(2; Capacity; Decimal) { } }
+    keys { key(PK; "Line No.") { Clustered = true; } }
+}
+
+page 50833 "EVP Temp Lines"
+{
+    PageType = ListPart; SourceTable = "EVP Temp Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50834 "EVP Temp Card"
+{
+    PageType = CardPart; SourceTable = "EVP Temp Line"; SourceTableTemporary = true;
+    layout { area(Content) { field(Capacity; Rec.Capacity) { ApplicationArea = All; } } }
+}
+
 page 50824 "EVP Lines"
 {
     PageType = ListPart; SourceTable = "EVP Line";
@@ -102,6 +131,7 @@ page 50828 "EVP ListPlus"
             part(Coded; "EVP Coded Lines") { ApplicationArea = All; }
             part(Shown; "EVP Shown Lines") { ApplicationArea = All; }
             part(Linked; "EVP Lines") { ApplicationArea = All; SubPageLink = "Line No." = const(1); }
+            part(TempLines; "EVP Temp Lines") { ApplicationArea = All; }
         }
     }
     var Log: Codeunit "EVP Log";
@@ -117,6 +147,7 @@ pageextension 50829 "EVP ListPlus Ext" extends "EVP ListPlus"
         {
             part(ExtCard; "EVP Card") { ApplicationArea = All; Visible = ShowExtCard; }
             part(ExtLines; "EVP Lines") { ApplicationArea = All; }
+            part(ExtTempCard; "EVP Temp Card") { ApplicationArea = All; }
         }
     }
     var Log: Codeunit "EVP Log"; ShowExtCard: Boolean;
@@ -272,6 +303,36 @@ codeunit 50832 C
         exit(Read + Log.Take());
     end;
 
+    procedure TemporaryTablePartColumnVisibleThenSet(): Text
+    var P: TestPage "EVP ListPlus"; Read: Text;
+    begin
+        Rows();
+        P.OpenEdit();
+        Read := Answer(P.TempLines.Capacity.Visible());
+        P.ViewBy.SetValue(Enum::"EVP Period"::Month);
+        exit(Read + Log.Take());
+    end;
+
+    procedure TemporaryTablePartVisibleThenSet(): Text
+    var P: TestPage "EVP ListPlus"; Read: Text;
+    begin
+        Rows();
+        P.OpenEdit();
+        Read := Answer(P.TempLines.Visible());
+        P.ViewBy.SetValue(Enum::"EVP Period"::Month);
+        exit(Read + Log.Take());
+    end;
+
+    procedure TemporaryTableExtensionPartVisibleThenSet(): Text
+    var P: TestPage "EVP ListPlus"; Read: Text;
+    begin
+        Rows();
+        P.OpenEdit();
+        Read := Answer(P.ExtTempCard.Visible());
+        P.ViewBy.SetValue(Enum::"EVP Period"::Month);
+        exit(Read + Log.Take());
+    end;
+
     procedure OpenNewPartVisibleThenSet(): Text
     var P: TestPage "EVP ListPlus"; Read: Text;
     begin
@@ -360,7 +421,9 @@ fn a_read_of_the_pages_own_control_does_not_mark_the_part_read_assumption() {
 
 /// The probe reads only `Visible()` and `Editable()`, of its parts and of the own ListPart's column, on a ListPlus page:
 /// `Enabled()` and the value of a column, a column of a ListPart with code or of a column that declares Visible, a part with a
-/// SubPageLink, a column of an extension's part, and a part read on a List stay refused, as on main.
+/// SubPageLink, a column of an extension's part, a part or column over a table declared `TableType = Temporary` (the probe's
+/// tables are normal ones; its CardPart is temporary through the page's SourceTableTemporary only), and a part read on a List
+/// stay refused, as on main.
 #[test]
 fn part_reads_the_probe_does_not_measure_are_still_refused() {
     refused("ColumnEnabledThenSet");
@@ -369,6 +432,9 @@ fn part_reads_the_probe_does_not_measure_are_still_refused() {
     refused("ShownColumnVisibleThenSet");
     refused("LinkedPartVisibleThenSet");
     refused("ExtensionPartColumnVisibleThenSet");
+    refused("TemporaryTablePartColumnVisibleThenSet");
+    refused("TemporaryTablePartVisibleThenSet");
+    refused("TemporaryTableExtensionPartVisibleThenSet");
     refused("ListColumnVisibleThenSet");
 }
 
