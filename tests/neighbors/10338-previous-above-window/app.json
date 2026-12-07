@@ -1,0 +1,13 @@
+{
+  "id": "b1c6f7a2-5d3e-4f80-9a1b-103380000001",
+  "name": "Neighbors 10338 Previous on the top row a list holds after its open read stepped back",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    { "from": 98030, "to": 98049 },
+    { "from": 130000, "to": 130000 }
+  ],
+  "dependencies": []
+}
