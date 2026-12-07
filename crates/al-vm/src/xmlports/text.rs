@@ -429,15 +429,15 @@ impl Session {
         if schema.node(node).unbound {
             return unsupported("a VariableText export of an unbound text element column (not pinned)");
         }
-        let text = match self.xp_pass_variable(inst, schema, node) {
-            Err(Signal::Exit(None)) if Self::xp_flow(inst).is_some() => None,
-            other => Some(other?),
-        };
-        match text {
-            Some(v) if Self::xp_flow(inst).is_none() => Ok(FieldPass::Value(v)),
-            _ => unsupported(
+        let refused = || {
+            unsupported(
                 "Skip, Break or Quit in OnBeforePassVariable of a text element column of a VariableText export (not pinned)",
-            ),
+            )
+        };
+        match self.xp_pass_variable(inst, schema, node) {
+            Err(Signal::Exit(None)) if Self::xp_flow(inst).is_some() => refused(),
+            Ok(_) if Self::xp_flow(inst).is_some() => refused(),
+            other => other.map(FieldPass::Value),
         }
     }
 
