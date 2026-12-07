@@ -911,7 +911,9 @@ impl Session {
                 // before (crates/al-test-cli/tests/suite/list_read_order.rs, Microsoft's ERM Base Calendar 134233).
                 if skipped_unlinked && !hidden && !linked {
                     child.borrow_mut().refresh.cancel();
-                    self.sync_part(st, i, &child)?;
+                    if !self.refill_part_after_host_next(st, i, &child)? {
+                        self.sync_part(st, i, &child)?;
+                    }
                 }
                 continue;
             }

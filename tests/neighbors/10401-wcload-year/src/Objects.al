@@ -32,12 +32,14 @@ codeunit 51402 "NB10401 Walker"
         LastDayNo: Integer;
         StartDayNo: Integer;
         NoForward: Boolean;
+        NoRows: Boolean;
 
     procedure SetDays(NewLastDayNo: Integer; NewStartDayNo: Integer)
     begin
         LastDayNo := NewLastDayNo;
         StartDayNo := NewStartDayNo;
         NoForward := false;
+        NoRows := false;
         Log := '';
     end;
 
@@ -45,6 +47,12 @@ codeunit 51402 "NB10401 Walker"
     procedure SetNoForward()
     begin
         NoForward := true;
+    end;
+
+    // OnFindRecord finds nothing from here on.
+    procedure SetNoRows()
+    begin
+        NoRows := true;
     end;
 
     procedure Take() Result: Text
@@ -93,7 +101,7 @@ codeunit 51402 "NB10401 Walker"
         if Pos = 0D then
             No := StartDayNo;
         for i := 1 to StrLen(Which) do
-            if not Found then
+            if (not Found) and (not NoRows) then
                 case Which[i] of
                     '=':
                         if IsStart(No, Length) then begin

@@ -13,18 +13,22 @@
 //! (`rows.rs` `populate_window`) after its `=>`; that read lets a part's short window with rows before it through while
 //! `HostRefill::Reading` (`read_rows_before_the_first`).
 //!
-//! Served only for the measured shape, under assumption `part-refill-from-host-variable` until the probe is pinned: a
-//! top-level ListPlus host on a stored row, opened by the test's OpenEdit or run by `Page.RunModal(Id, Rec)` under a
-//! ModalPageHandler; a control bound to a page variable whose OnValidate asked one `Update(false)` of the part and no
-//! refresh of the host; an unlinked ListPart over a temporary table, not editable, without insert or delete, with
-//! OnFindRecord, OnNextRecord and OnAfterGetRecord and without OnAfterGetCurrRecord, no extension or subscriber; the test's
-//! calls since the host opened only that control's SetValue and value reads of the part. The same part and ask after other
-//! calls is refused; any other part keeps main's path. After a refill the test may read the part's values, move the part
-//! once by Next, Previous or First, set the same control again, and OK or Close the host (`refuse_after_host_refill`).
+//! Served for the measured shapes, under assumption `part-refill-from-host-variable` until the probe is pinned
+//! (`refill_parts_after_host_validate`): a top-level ListPlus or Card host on a stored row, on a route of the cells
+//! (OpenEdit, OpenView, `TestPage.Trap` with `Page.Run(Id, Rec)`, `Page.RunModal` with and without a record); a control bound
+//! to a page variable whose OnValidate asked the part's `Update`, with or without save, once or more, and no refresh of the
+//! host; an unlinked ListPart over a temporary table, not editable, without insert or delete, with OnFindRecord,
+//! OnNextRecord and OnAfterGetRecord and without OnAfterGetCurrRecord, no extension or subscriber; the test's calls since the
+//! host opened only value reads and SetValue of the host's controls and value reads and Next of the part. The host's
+//! OnAfterGetCurrRecord, close triggers, a second part and an extension's validate triggers of the control are measured.
+//! Every other shape keeps main's path: the part is not read again. After a refill the test's calls run as they do after the
+//! open read (the cells read nothing at value reads and writes of the host and at Next, Previous, First and Last of the
+//! part); the host's Next whose OnAfterGetRecord asks the part's Update refills it again (`refill_part_after_host_next`), and
+//! the host's close reads the row the part stands on (`read_refilled_parts_on_close`).
 //!
 //! Entry points: `note_part_update_in_host_validate` (by `pageops.rs` `ask_update_refresh`), `part_updates_in_validate`
-//! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refuse_after_host_refill` (by
-//! `dirty_step.rs`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`).
+//! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
+//! `parts.rs` `refresh_parts_asked_by_host`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -34,33 +38,16 @@ use al_builtins::page_op::PageMethod;
 const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
 
 /// Where a part stands with a refill asked by its host's control.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HostRefill {
     #[default]
     None,
     /// The part reads its window for the refill now.
     Reading,
-    /// The part was refilled after the OnValidate of a host control.
-    Done(Refilled),
+    /// The part was refilled after the OnValidate of a host control: its host's close reads the row it stands on
+    /// (`read_refilled_parts_on_close`).
+    Done,
 }
-
-/// What a refilled part notes for the calls after it.
-#[derive(Debug, Clone)]
-pub struct Refilled {
-    /// The host control whose OnValidate asked for the refill.
-    control: usize,
-    /// The test moved the part since.
-    moved: bool,
-    /// A move is measured from the rows the refill read: not after a short first window whose step back stopped at 20 rows.
-    moves_measured: bool,
-    /// The key of the row the part read last; `None`: the row it stands on.
-    last_read: Option<Vec<Value>>,
-}
-
-/// The refusal of a call the probe does not make after a refill.
-const AFTER_REFILL: &str = "a test call after a ListPart read its rows again for the CurrPage.Update(false) a host control's \
-     OnValidate asked for, other than a value read of the part, one Next, Previous or First of the part, SetValue of the same \
-     control, OK or Close (not pinned)";
 
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate of its top-level host, the host's running
@@ -91,6 +78,7 @@ impl Session {
 
     /// After the OnValidate of control `idx` of `host` returned, which asked `part_updates`: each part of the measured shape
     /// reads its rows again (see the module); `host_refreshed`: the OnValidate asked for the host's own refresh or saved it.
+    /// Any other part, host, route or ask keeps main's path: the part is not read again.
     pub(super) fn refill_parts_after_host_validate(
         &mut self,
         host: &St,
@@ -98,23 +86,18 @@ impl Session {
         part_updates: &[(usize, bool)],
         host_refreshed: bool,
     ) -> Result<(), Signal> {
+        if host_refreshed {
+            return Ok(());
+        }
         let parts = host.borrow().parts.clone();
         for (part_idx, part) in parts {
-            let asked: Vec<bool> = part_updates
-                .iter()
-                .filter(|(p, _)| *p == part_idx)
-                .map(|(_, s)| *s)
-                .collect();
-            if asked.is_empty() || !self.refill_part_shape(host, part_idx, &part) {
-                continue;
+            // Update(true) refills as Update(false), and two updates as one (`RunModal_UpdateTrue_RefillsAsUpdateFalse`,
+            // `RunModal_TwoUpdates_RefillsOnce` and their OpenEdit cells: `U(S/10):10;R30;F(=>)=Y:31;...`).
+            let asked = part_updates.iter().any(|(p, _)| *p == part_idx);
+            if asked && self.refill_part_shape(host, part_idx, &part) && self.refill_host_measured(host, idx, part_idx)
+            {
+                self.refill_part(&part)?;
             }
-            if asked != [false] || host_refreshed || !self.refill_host_measured(host, idx, part_idx) {
-                return unsupported(
-                    "a ListPart that serves its rows from OnFindRecord asked CurrPage.Update in a host control's OnValidate, \
-                     on a host, a route, an Update or after test calls the probe does not measure (not pinned)",
-                );
-            }
-            self.refill_part(&part, idx)?;
         }
         Ok(())
     }
@@ -163,39 +146,91 @@ impl Session {
             && !p.dirty
     }
 
-    /// The host side of the measured shape: a top-level ListPlus page on a stored row, opened by the test's OpenEdit or run by
-    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler; control `idx` is bound to a page variable; the test's calls since the
-    /// open are SetValue of that control and value reads of part `part_idx`, the running SetValue last.
+    /// The host side of the measured shape: a top-level ListPlus or Card page on a stored row it holds no edit of, opened on a
+    /// route of the cells (`opened_by_a_validate_cell_route`: OpenEdit, OpenView, `TestPage.Trap` with `Page.Run(Id, Rec)`,
+    /// `Page.RunModal` with and without a record), control `idx` bound to a page variable; the test's calls since the open are
+    /// value reads and SetValue of the host's controls, value reads and Next of part `part_idx`, the running SetValue last
+    /// (`..._HostReadBeforeSet_SameRefill`, `..._HostWriteBeforeSet_SameRefill`, `..._PartNextBeforeSet_RefillReadsTheRowItStandsOn`).
+    /// The host's OnAfterGetCurrRecord, OnQueryClosePage and OnClosePage, a second part and a page extension's OnBeforeValidate
+    /// and OnAfterValidate of the control are measured (`..._CurrHost_LengthTen_HostCurrRecordNotAsked`, `_CloseHost_`,
+    /// `_TwoPartHost_`, `_ExtHost_LengthTen_RefillAfterOnAfterValidate`).
     fn refill_host_measured(&self, host: &St, idx: usize, part_idx: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
-        let list_plus = engine.object_facts[object].page_type == Some(ir::PageType::ListPlus);
+        let page_type = matches!(
+            engine.object_facts[object].page_type,
+            Some(ir::PageType::ListPlus | ir::PageType::Card)
+        );
         let variable = matches!(page_of(&engine, host).controls[idx].binding, ir::Binding::Var(_));
         let h = host.borrow();
-        let route = h.test_open_edit() || (h.still_as_opened() && h.static_run_modal_with_record());
         // The test's own writes between the calls (`tree_calls_unknown`) are no fact here: the refill asks the part's triggers
         // again, and the probe's handlers take their log between the calls.
         let calls = super::pinned_shape::tree_calls_all_kept(&h)
             && h.tree_calls.iter().all(|c| match (c.part, c.call) {
-                (None, TestCall::Write(i)) => i == idx,
-                (Some(p), TestCall::Read) => p == part_idx,
+                (None, TestCall::Write(_) | TestCall::Read) => true,
+                (None, TestCall::Other(m)) => Self::field_read(m),
+                (Some(p), TestCall::Read | TestCall::Page(PageMethod::Next)) => p == part_idx,
                 (Some(p), TestCall::Other(m)) => p == part_idx && Self::field_read(m),
                 _ => false,
             })
             && h.tree_calls.last().is_some_and(|c| c.part.is_none());
-        list_plus && variable && route && calls && h.cursor == Cursor::Row && !h.draft && !h.dirty
+        page_type
+            && variable
+            && h.opened_by_a_validate_cell_route()
+            && calls
+            && h.cursor == Cursor::Row
+            && !h.draft
+            && !h.dirty
+    }
+
+    /// The host moved by Next and its OnAfterGetRecord asked for the Update of part `part`, which a host control's OnValidate
+    /// refilled before: the part reads its rows again as after that OnValidate (`OpenEdit_HostNextAfterSet_HostReadRefillsThePart`
+    /// `hostnext` `Yes|31|U(G/10):1;R31;F(=>)=Y:31;R31;N(1)=1:41;...`), not as its open read (main's path, `parts.rs`
+    /// `refresh_parts_asked_by_host`). Measured on a ListPlus host the test opened with OpenEdit or ran by `Page.RunModal(Id, Rec)`
+    /// (`RunModal_HostNextAfterSet_HostReadRefillsThePart`, the same reads); `true` when it read.
+    pub(super) fn refill_part_after_host_next(
+        &mut self,
+        host: &St,
+        part_idx: usize,
+        part: &St,
+    ) -> Result<bool, Signal> {
+        let measured = {
+            let h = host.borrow();
+            let object = h.object as usize;
+            self.engine().object_facts[object].page_type == Some(ir::PageType::ListPlus)
+                && h.still_as_opened()
+                && (h.test_open_edit() || h.static_run_modal_with_record())
+                && h.tree_calls
+                    .last()
+                    .is_some_and(|c| c.part.is_none() && c.call == TestCall::Page(PageMethod::Next))
+        };
+        if !measured || part.borrow().host_refill != HostRefill::Done || !self.refill_part_shape(host, part_idx, part) {
+            return Ok(false);
+        }
+        self.refill_part(part)?;
+        Ok(true)
     }
 
     /// Part `part` reads the row it stands on, asks OnFindRecord(`=>`) and reads its window from the row found as its open read
-    /// does (see the module).
-    fn refill_part(&mut self, part: &St, control: usize) -> Result<(), Signal> {
+    /// does; when `=>` finds nothing it asks `=><` as its open read does and reads from there
+    /// (`..._FindForwardFindsNothing_FindsAsTheOpenRead` `R30;F(=>)=N:30;F(=><)=Y:21;R21;N(1)=1:31;...`); when that finds
+    /// nothing too, the part shows no row.
+    fn refill_part(&mut self, part: &St) -> Result<(), Signal> {
         assume(ENTRY);
         part.borrow_mut().refresh.cancel();
         self.page_trigger(part, "onaftergetrecord", vec![])?;
-        if !self.nav_find(part, "=>")? {
-            return unsupported(
-                "OnFindRecord('=>') finds no row when a ListPart reads its rows again for a host control's OnValidate (not pinned)",
-            );
+        if !self.nav_find(part, "=>")? && !self.nav_find(part, "=><")? {
+            // Neither finds a row: the part shows none, and its host's close reads nothing
+            // (`RunModal_FindFindsNothing_PartShowsNoRow` `||U(V/10):10;R30;F(=>)=N:30;F(=><)=N:30;`, `after` empty).
+            let rec = self.page_rec(part);
+            let fresh = self.initial_fields(rec.borrow().table as usize);
+            rec.borrow_mut().fields = fresh;
+            let mut p = part.borrow_mut();
+            p.cursor = Cursor::None;
+            p.window.clear();
+            p.window_from_start = false;
+            p.stale = false;
+            return Ok(());
         }
         {
             let mut p = part.borrow_mut();
@@ -204,101 +239,38 @@ impl Session {
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;
         }
-        let r = self
-            .populate_window(part)
-            .and_then(|()| self.row_key(&self.page_rec(part)));
+        let r = self.populate_window(part);
         let mut p = part.borrow_mut();
         p.landing_first = false;
         p.window_from_start = true;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
-        if r.is_err() {
-            p.host_refill = HostRefill::None;
-        }
-        drop(p);
-        let stands_on = r?;
-        let mut p = part.borrow_mut();
-        // The read ends on the top row it holds (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `...;R1;N(-1)=0:1;`).
-        let last_read = p.window.first().map(|w| w.key.clone());
-        let above = p.window.iter().position(|w| Self::same_key(&w.key, &stands_on));
-        let moves_measured = p.window_held_above.is_some() || above.is_some_and(|n| n < Self::WINDOW);
-        p.host_refill = HostRefill::Done(Refilled {
-            control,
-            moved: false,
-            moves_measured,
-            last_read,
-        });
-        Ok(())
+        p.host_refill = if r.is_ok() { HostRefill::Done } else { HostRefill::None };
+        r
     }
 
-    /// Host `host` closes: a part it refilled reads the row it stands on when it read another row last, as BC's client does at
-    /// any close (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `after` `R31;`, `RunModal_LengthTenThenNext` `R41;`,
-    /// `RunModal_LengthTenThenFirst` empty; corpus PR 1823 testpage/PnF06FindListMoves.al
-    /// WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;` after the open read). Before the host's close triggers,
-    /// whose order against this read is not measured: a host that declares them is refused.
+    /// Host `host` closes: a part it refilled reads the row it stands on when its OnAfterGetRecord ran for another row last
+    /// (`agr_row`), as BC's client does at any close (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `after` `R31;`,
+    /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
+    /// `R51;`; corpus PR 1823 testpage/PnF06FindListMoves.al WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
+    /// after the open read). Before the host's OnQueryClosePage and OnClosePage
+    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {
-            let HostRefill::Done(done) = std::mem::take(&mut part.borrow_mut().host_refill) else {
-                continue;
-            };
-            let stands_on = self.row_key(&self.page_rec(&part))?;
-            if done.last_read.is_none_or(|k| Self::same_key(&k, &stands_on)) {
+            if std::mem::take(&mut part.borrow_mut().host_refill) != HostRefill::Done {
                 continue;
             }
-            if self.declares(host, "onqueryclosepage") || self.declares(host, "onclosepage") {
-                return unsupported(
-                    "a host with OnQueryClosePage or OnClosePage closes after its ListPart read its rows again for a host \
-                     control's OnValidate (the order of the part's read and those triggers is not measured)",
-                );
+            let stands_on = self.row_key(&self.page_rec(&part))?;
+            if part
+                .borrow()
+                .agr_row
+                .as_ref()
+                .is_none_or(|k| Self::same_key(k, &stands_on))
+            {
+                continue;
             }
             self.page_trigger(&part, "onaftergetrecord", vec![])?;
         }
         Ok(())
-    }
-
-    /// After a part of the page tree of `st` was refilled, only the calls the probe makes after it are let through (see the
-    /// module); `call` is the test's call on `st`.
-    pub(super) fn refuse_after_host_refill(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        let (root, part) = Self::tree_root(st);
-        let refilled = root
-            .borrow()
-            .parts
-            .iter()
-            .find_map(|(i, c)| match &c.borrow().host_refill {
-                HostRefill::Done(done) => Some((*i, done.control, done.moved || !done.moves_measured)),
-                _ => None,
-            });
-        let (Some((refilled, host_control, moved)), Some(call)) = (refilled, call) else {
-            return Ok(());
-        };
-        let on_part = part == Some(refilled);
-        let let_through = match call {
-            TestCall::Read => on_part,
-            TestCall::Other(m) if Self::field_read(m) => on_part,
-            // Next and Previous move in the rows the refill read and read nothing (`RunModal_LengthTenThenNext`,
-            // `RunModal_LengthTenThenPrevious`, `RunModal_FullWindows_ThenNext` and `_ThenPrevious`: `Next:Yes|41|`); First ends on
-            // the row it read last (`RunModal_LengthTenThenFirst` `First:Yes|1|`, `RunModal_FullWindows_ThenFirst` up to `R1;`).
-            TestCall::Page(m @ (PageMethod::Next | PageMethod::Previous | PageMethod::First)) if on_part && !moved => {
-                if let HostRefill::Done(done) = &mut st.borrow_mut().host_refill {
-                    done.moved = true;
-                    if m == PageMethod::First {
-                        done.last_read = None;
-                    }
-                }
-                true
-            }
-            TestCall::Write(i) => part.is_none() && i == host_control && !moved,
-            TestCall::Page(PageMethod::OK | PageMethod::Close) => part.is_none(),
-            // The OK action's Invoke right after `OK()`.
-            TestCall::Other(PageMethod::Invoke) => {
-                let calls = &root.borrow().tree_calls;
-                part.is_none()
-                    && calls.len() >= 2
-                    && calls[calls.len() - 2].part.is_none()
-                    && calls[calls.len() - 2].call == TestCall::Page(PageMethod::OK)
-            }
-            _ => false,
-        };
-        if let_through { Ok(()) } else { unsupported(AFTER_REFILL) }
     }
 }

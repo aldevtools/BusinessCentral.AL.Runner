@@ -117,84 +117,247 @@ codeunit 51410 "NB10401 Tests"
     end;
 }
 
-// Each shape below the head refuses: one codeunit each, so a refusal leaves the others alone.
-codeunit 51411 "NB10401 Refused Save"
+// The shapes next to the reported one that corpus PR 2007 measures (the head gives BC's values; main kept the rows of the
+// old length), and the ones it does not (main's path on both sides).
+codeunit 51411 "NB10401 Next To It"
 {
     Subtype = Test;
 
-    // The part's Update(true) from the host control's OnValidate: not measured.
-    [Test]
-    procedure OpenEdit_UpdateTrue()
+    local procedure Seed()
     var
         HostRow: Record "NB10401 Host";
         Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
     begin
         HostRow.DeleteAll();
         HostRow.Code := 'A';
         HostRow.Insert();
         Walker.SetDays(60, 30);
+    end;
+
+    local procedure Open(var Host: TestPage "NB10401 Host")
+    var
+        Walker: Codeunit "NB10401 Walker";
+    begin
+        Seed();
         Host.OpenEdit();
+        Walker.Take();
+    end;
+
+    local procedure OpenCard(var Host: TestPage "NB10401 Card Host")
+    var
+        Walker: Codeunit "NB10401 Walker";
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.Take();
+    end;
+
+    // Update(true) and two updates refill as one Update(false) (corpus PR 2007 OpenEdit_UpdateTrue_RefillsAsUpdateFalse, _TwoUpdates_RefillsOnce).
+    [Test]
+    procedure OpenEdit_UpdateTrue_RefillsAsUpdateFalse()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
         Host.SavedLength.SetValue(10);
-        if Host.Lines."Day No.".Value() = '' then
-            Error('no row');
+        if Host.Lines."Day No.".Value() <> '31' then
+            Error('shown %1', Host.Lines."Day No.".Value());
         Host.Close();
+        HostRow.DeleteAll();
     end;
-}
 
-codeunit 51412 "NB10401 Refused Twice"
-{
-    Subtype = Test;
-
-    // Two Update(false) calls in the one OnValidate: not measured.
     [Test]
-    procedure OpenEdit_UpdateTwice()
+    procedure OpenEdit_TwoUpdates_RefillsOnce()
     var
         HostRow: Record "NB10401 Host";
         Walker: Codeunit "NB10401 Walker";
         Host: TestPage "NB10401 Host";
     begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
+        Open(Host);
         Host.TwiceLength.SetValue(10);
-        if Host.Lines."Day No.".Value() = '' then
-            Error('no row');
+        if Walker.Take() <> 'U(10);R30;F(=>)=Yes:31;R31;N(1)=1:41;R41;N(1)=1:51;R51;N(1)=0:51;R31;N(-1)=-1:21;R21;N(-1)=-1:11;R11;N(-1)=-1:1;R1;N(-1)=0:1;' then
+            Error('log %1', Walker.Take());
         Host.Close();
+        HostRow.DeleteAll();
     end;
-}
 
-codeunit 51413 "NB10401 Refused Card"
-{
-    Subtype = Test;
-
-    // A Card host: not measured.
+    // The part moved before the SetValue: the refill reads the row it stands on (OpenEdit_PartNextBeforeSet_RefillReadsTheRowItStandsOn).
     [Test]
-    procedure OpenEdit_CardHost()
+    procedure OpenEdit_PartNextBeforeSet_RefillReadsTheRowItStandsOn()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.Lines.Next();
+        Walker.Take();
+        Host.Length.SetValue(10);
+        if Walker.Take() <> 'U(10);R31;F(=>)=Yes:31;R31;N(1)=1:41;R41;N(1)=1:51;R51;N(1)=0:51;R31;N(-1)=-1:21;R21;N(-1)=-1:11;R11;N(-1)=-1:1;R1;N(-1)=0:1;' then
+            Error('log %1', Walker.Take());
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // OnFindRecord('=>') finds nothing: the part asks '=><' and reads from there (OpenEdit_FindForwardFindsNothing_FindsAsTheOpenRead).
+    [Test]
+    procedure OpenEdit_FindForwardFindsNothing_FindsAsTheOpenRead()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Walker.SetNoForward();
+        Host.Length.SetValue(10);
+        if Host.Lines."Day No.".Value() <> '21' then
+            Error('shown %1', Host.Lines."Day No.".Value());
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // OnFindRecord finds no row at all: the part shows none and the close reads nothing (OpenEdit_FindFindsNothing_PartShowsNoRow).
+    [Test]
+    procedure OpenEdit_FindFindsNothing_PartShowsNoRow()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Walker.SetNoRows();
+        Host.Length.SetValue(10);
+        if Host.Lines."Day No.".Value() + '|' + Walker.Take() <> '|U(10);R30;F(=>)=No:30;F(=><)=No:30;' then
+            Error('set');
+        Host.Close();
+        if Walker.Take() <> '' then
+            Error('close');
+        HostRow.DeleteAll();
+    end;
+
+    // Moves after the refill read nothing (OpenEdit_NextTwiceAfterSet_MovesInTheRowsRead).
+    [Test]
+    procedure OpenEdit_NextTwiceAfterSet_MovesInTheRowsRead()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.Length.SetValue(10);
+        Walker.Take();
+        Host.Lines.Next();
+        Host.Lines.Next();
+        if Host.Lines."Day No.".Value() + '|' + Walker.Take() <> '51|' then
+            Error('next %1', Host.Lines."Day No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // A host read after the refill reads nothing (OpenEdit_HostReadAfterSet_ReadsNothing).
+    [Test]
+    procedure OpenEdit_HostReadAfterSet_ReadsNothing()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.Length.SetValue(10);
+        Walker.Take();
+        if Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take() <> 'A|31|' then
+            Error('read %1', Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // A Card host (OpenEdit_CardHost_LengthTen_PartShowsNextStart).
+    [Test]
+    procedure OpenEdit_CardHost_LengthTen_PartShowsNextStart()
     var
         HostRow: Record "NB10401 Host";
         Walker: Codeunit "NB10401 Walker";
         Host: TestPage "NB10401 Card Host";
     begin
+        OpenCard(Host);
+        Host.Length.SetValue(10);
+        if Host.Lines."Day No.".Value() <> '31' then
+            Error('shown %1', Host.Lines."Day No.".Value());
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // A host with OnQueryClosePage: the part reads the row it stands on at the close, before the trigger
+    // (RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers).
+    [Test]
+    procedure OpenEdit_QueryCloseHost_LengthTen_ReadsAtTheClose()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Query Host";
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.Length.SetValue(10);
+        Walker.Take();
+        Host.Close();
+        if Walker.Take() <> 'R31;' then
+            Error('close %1', Walker.Take());
+        HostRow.DeleteAll();
+    end;
+
+    // The part moved by Previous before the SetValue: not measured, main's path.
+    [Test]
+    procedure OpenEdit_PartPreviousBeforeSet_MainsPath()
+    var
+        HostRow: Record "NB10401 Host";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.Lines.Previous();
+        Host.Length.SetValue(10);
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+}
+
+codeunit 51412 "NB10401 Last"
+{
+    Subtype = Test;
+
+    // Main refuses this Last (its open read stepped back from a full first window): its own codeunit, so the refusal flags no
+    // other test.
+    // Moves after the refill read nothing (OpenEdit_LastAfterSet_MovesToTheLastRowRead).
+    [Test]
+    procedure OpenEdit_LastAfterSet_MovesToTheLastRowRead()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Host";
+    begin
         HostRow.DeleteAll();
         HostRow.Code := 'A';
         HostRow.Insert();
         Walker.SetDays(60, 30);
         Host.OpenEdit();
+        Walker.Take();
         Host.Length.SetValue(10);
-        if Host.Lines."Day No.".Value() = '' then
-            Error('no row');
+        Walker.Take();
+        Host.Lines.Last();
+        if Host.Lines."Day No.".Value() + '|' + Walker.Take() <> '51|' then
+            Error('last %1', Host.Lines."Day No.".Value() + '|' + Walker.Take());
         Host.Close();
+        HostRow.DeleteAll();
     end;
 }
 
-codeunit 51414 "NB10401 Refused Field"
+codeunit 51414 "NB10401 Field"
 {
     Subtype = Test;
 
-    // A host control bound to a field of Rec: not measured.
+    // A host control bound to a field of Rec: not measured, main's path (refused on main).
     [Test]
     procedure OpenEdit_FieldControl()
     var
@@ -214,145 +377,3 @@ codeunit 51414 "NB10401 Refused Field"
     end;
 }
 
-codeunit 51415 "NB10401 Refused MovedFirst"
-{
-    Subtype = Test;
-
-    // The part moved before the SetValue: not measured.
-    [Test]
-    procedure OpenEdit_PartNextThenSet()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Host.Lines.Next();
-        Host.Length.SetValue(10);
-        if Host.Lines."Day No.".Value() = '' then
-            Error('no row');
-        Host.Close();
-    end;
-}
-
-codeunit 51416 "NB10401 Refused NoForward"
-{
-    Subtype = Test;
-
-    // OnFindRecord('=>') finds nothing: not measured.
-    [Test]
-    procedure OpenEdit_FindForwardFindsNothing()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Walker.SetNoForward();
-        Host.Length.SetValue(10);
-        if Host.Lines."Day No.".Value() = '' then
-            Error('no row');
-        Host.Close();
-    end;
-}
-
-codeunit 51417 "NB10401 Refused Last"
-{
-    Subtype = Test;
-
-    // Last of the part after the refill: not measured.
-    [Test]
-    procedure OpenEdit_SetThenPartLast()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Host.Length.SetValue(10);
-        Host.Lines.Last();
-        Host.Close();
-    end;
-}
-
-codeunit 51418 "NB10401 Refused NextNext"
-{
-    Subtype = Test;
-
-    // A second move of the part after the refill: not measured.
-    [Test]
-    procedure OpenEdit_SetThenPartNextTwice()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Host.Length.SetValue(10);
-        Host.Lines.Next();
-        Host.Lines.Next();
-        Host.Close();
-    end;
-}
-
-codeunit 51419 "NB10401 Refused HostRead"
-{
-    Subtype = Test;
-
-    // A read of a host control after the refill: not measured.
-    [Test]
-    procedure OpenEdit_SetThenHostRead()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Host.Length.SetValue(10);
-        if Host.Code.Value() <> 'A' then
-            Error('code');
-        Host.Close();
-    end;
-}
-
-codeunit 51420 "NB10401 Refused QueryClose"
-{
-    Subtype = Test;
-
-    // A host with OnQueryClosePage closes after the refill: the order of the part's read and the trigger is not measured.
-    [Test]
-    procedure OpenEdit_QueryCloseHost_SetThenClose()
-    var
-        HostRow: Record "NB10401 Host";
-        Walker: Codeunit "NB10401 Walker";
-        Host: TestPage "NB10401 Query Host";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetDays(60, 30);
-        Host.OpenEdit();
-        Host.Length.SetValue(10);
-        Host.Close();
-    end;
-}
