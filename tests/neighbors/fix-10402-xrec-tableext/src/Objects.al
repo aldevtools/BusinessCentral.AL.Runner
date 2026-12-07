@@ -712,7 +712,7 @@ tableextension 70460 "NXT Own Ext OnDelete E1" extends "NXT Own Ext OnDelete"
     end;
 }
 
-// The log of the T1D cells (XRecOwnValidateObjects.al:445-471), its Add as the cell's.
+// The log of the T1D cells (XRecOwnValidateObjects.al:448-474), its Add as the cell's.
 codeunit 70465 "NXT Line Log"
 {
     SingleInstance = true;
@@ -741,7 +741,7 @@ codeunit 70466 "NXT Line Log Two"
     end;
 }
 
-// T1D_DeleteAll_Range :782's extension (XRecOwnValidateObjects.al:387-407), its triggers and bodies as the cell's.
+// T1D_DeleteAll_Range :792's extension (XRecOwnValidateObjects.al:390-410), its triggers and bodies as the cell's.
 table 70475 "NXT Own T1D"
 {
     fields
@@ -1187,7 +1187,7 @@ codeunit 70406 "NXT Subscribers"
         Log.Note('JOB.WPM', xRec."No.");
     end;
 
-    // The body of the cell's subscriber (XRecOwnValidateObjects.al:617-620), under this app's names.
+    // The body of the cell's subscriber (XRecOwnValidateObjects.al:620-623), under this app's names.
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
     local procedure GLBELockTable(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
     begin

@@ -56,7 +56,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
-    // filters (corpus PR 2010, XRecOwnValidateTests.al TP_DeleteAll_Range_Direct :1085).
+    // filters (corpus PR 2010, XRecOwnValidateTests.al TP_DeleteAll_Range_Direct :1095).
     [Test]
     procedure Plain_DeleteAll_Range()
     var
@@ -76,7 +76,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A procedure called on Rec, qualified, in the OnDelete of a DeleteAll(true) row of an app table: the row's fields (corpus
-    // PR 2010 XRecOwnValidateTests.al:728 P.D) with the caller's filters (a chain: the trigger's xRec in a row,
+    // PR 2010 XRecOwnValidateTests.al:738 P.D) with the caller's filters (a chain: the trigger's xRec in a row,
     // XRecPartialDepTests.al:280 DepBI_DeleteAll_True; a procedure on Rec from a trigger gets that xRec, corpus PR 1938
     // Chain_* from :2619); main's blank xRec came from no call running.
     [Test]
@@ -226,8 +226,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The row as DeleteAll read it, with no filters: a row of a DeleteAll(true) on a temporary record of a table without
-    // extensions, a chain of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary :937 (the row with no filters on a
-    // temporary record) and TP_DeleteAll_Range_Direct :1085 (a Validate called straight from the own OnDelete).
+    // extensions, a chain of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary :947 (the row with no filters on a
+    // temporary record) and TP_DeleteAll_Range_Direct :1095 (a Validate called straight from the own OnDelete).
     [Test]
     procedure Plain_DeleteAll_Temporary()
     var
@@ -246,8 +246,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The row with the caller's filters: a Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true), the
-    // chain of XRecOwnValidateTests.al ER_DeleteAll_Range :1043 (one extension beside the own OnDelete) and
-    // E3_DeleteAll_Range_FirstExt :1215 (the Validate in an extension's OnBeforeDelete).
+    // chain of XRecOwnValidateTests.al ER_DeleteAll_Range :1053 (one extension beside the own OnDelete) and
+    // E3_DeleteAll_Range_FirstExt :1225 (the Validate in an extension's OnBeforeDelete).
     [Test]
     procedure ExtRow_DeleteAll_ExtValidates()
     var
@@ -280,7 +280,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the row with
-    // the caller's filters, the shape of XRecOwnValidateTests.al EO_DeleteAll_Range_ExtProc :1176.
+    // the caller's filters, the shape of XRecOwnValidateTests.al EO_DeleteAll_Range_ExtProc :1186.
     [Test]
     procedure ExtRowProc_DeleteAll_ProcValidates()
     var
@@ -327,7 +327,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // FieldNo on Rec in the subscriber of OnInsertOnAfterUpdateDimSets: the cell measures FieldNo by Microsoft's code only
-    // (GLBudgetEntry_Insert :358), so the Validate keeps main's xRec.
+    // (GLBudgetEntry_Insert :368), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberFieldNo()
     begin
@@ -336,7 +336,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // LockTable on Rec in a procedure the subscriber calls: the cell measures it in the subscriber's own body only
-    // (GLBudgetEntry_Insert_SubscriberLocksRec :913), so the Validate keeps main's xRec.
+    // (GLBudgetEntry_Insert_SubscriberLocksRec :923), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberProcLocksRec()
     begin
@@ -345,7 +345,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // LockTable on Rec in a subscriber whose body differs from the cell's in its text only (it writes Rec first, and calls
-    // no procedure): the cell measures its own body only (XRecOwnValidateObjects.al:617-620), so the Validate keeps main's
+    // no procedure): the cell measures its own body only (XRecOwnValidateObjects.al:620-623), so the Validate keeps main's
     // xRec.
     [Test]
     procedure GLBE_Insert_SubscriberOtherBody()
@@ -355,7 +355,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The cell's body in a subscriber that also subscribes to a second event: the cell's subscriber subscribes to
-    // OnInsertOnAfterUpdateDimSets only (XRecOwnValidateObjects.al:615), so the Validate keeps main's xRec.
+    // OnInsertOnAfterUpdateDimSets only (XRecOwnValidateObjects.al:618), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberTwoEvents()
     begin
@@ -364,7 +364,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true) on a table with three extensions of this
-    // app: the row with the caller's filters (E3_DeleteAll_Range_FirstExt :1215).
+    // app: the row with the caller's filters (E3_DeleteAll_Range_FirstExt :1225).
     [Test]
     procedure ExtRowThree_DeleteAll_ExtValidates()
     var
@@ -380,7 +380,7 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW3.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
-    // The same with six extensions of this app: the cells measure one to five (E5_DeleteAll_Range_FirstExt :1269), so the
+    // The same with six extensions of this app: the cells measure one to five (E5_DeleteAll_Range_FirstExt :1279), so the
     // copy follows Rec's view, as on main; the test reads its fields only.
     [Test]
     procedure ExtRowSix_DeleteAll_ExtValidates()
@@ -450,8 +450,9 @@ codeunit 70407 "NXT Tests"
     end;
 
     // With two extensions of this app, a field each, and a SetFilter on Rec in the table's own OnDelete before the Validate:
-    // the row's fields with Rec's filters at the Validate. A chain: TV_DeleteAll_SetFilterInTrigger :1575 and
-    // TV1_DeleteAll_SetFilterInTrigger :1619 (none and one extension), T2_DeleteAll_SetRangeOneValue :867 (two).
+    // the cells measure that SetFilter with none and one extension only (TV_DeleteAll_SetFilterInTrigger :1575,
+    // TV1_DeleteAll_SetFilterInTrigger :1619), so the SetFilter ends the measured shape and the Validate keeps main's xRec.
+    // Only its filters, Rec's at the Validate in both cells, are asserted: main's fields there come from the bug.
     [Test]
     procedure OwnTwoFlt_DeleteAll_SetFilterInTrigger()
     var
@@ -464,12 +465,12 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWN2F.AUX', 'ROW1/Entry No.: 1..9');
+        ExpectFilters('OWN2F.AUX', 'Entry No.: 1..9');
     end;
 
     // On a temporary record of a table with one extension of this app, a field only: a temporary row's own trigger is
-    // measured with no extension (T0_DeleteAll_Range_Temporary :937) or one that declares OnBeforeDelete
-    // (T1D_DeleteAll_Range_Temporary :965), so the Validate keeps main's xRec.
+    // measured with no extension (T0_DeleteAll_Range_Temporary :947) or one that declares OnBeforeDelete
+    // (T1D_DeleteAll_Range_Temporary :975), so the Validate keeps main's xRec.
     [Test]
     procedure OwnOneTemp_DeleteAll_OwnValidates()
     var
@@ -485,7 +486,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // With two extensions of this app that declare OnBeforeDelete: a row's own trigger is measured with one such
-    // extension only (T1D_DeleteAll_Range :782), so the Validate keeps main's xRec.
+    // extension only (T1D_DeleteAll_Range :792), so the Validate keeps main's xRec.
     [Test]
     procedure OwnTwoTrig_DeleteAll_OwnValidates()
     var
@@ -502,7 +503,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // With one extension of this app that declares OnDelete: a row's own trigger is measured with a declaring extension only
-    // as T1D_DeleteAll_Range :782 has it (OnBeforeInsert and OnBeforeDelete, its bodies), so the Validate keeps main's xRec.
+    // as T1D_DeleteAll_Range :792 has it (OnBeforeInsert and OnBeforeDelete, its bodies), so the Validate keeps main's xRec.
     [Test]
     procedure OwnExtOnDelete_DeleteAll_OwnValidates()
     var
@@ -518,9 +519,9 @@ codeunit 70407 "NXT Tests"
         ExpectFields('OWNOD.AUX', 'ROW1');
     end;
 
-    // With one extension of this app as T1D_DeleteAll_Range :782's, its triggers and bodies the cell's: the Validate gets
+    // With one extension of this app as T1D_DeleteAll_Range :792's, its triggers and bodies the cell's: the Validate gets
     // the row with the caller's filters. A chain: this table's OnDelete validates straight, as TP_DeleteAll_Range_Direct
-    // :1085's, where the cell's reads xRec first.
+    // :1095's, where the cell's reads xRec first.
     [Test]
     procedure OwnT1D_DeleteAll_OwnValidates()
     var
@@ -618,7 +619,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // One extension of this app whose field declares OnValidate: the field-only cells' extensions declare no trigger
-    // (T1_DeleteAll_Range :1522), so the Validate keeps main's xRec.
+    // (T1_DeleteAll_Range :1532), so the Validate keeps main's xRec.
     [Test]
     procedure OwnFieldTrig_DeleteAll_OwnValidates()
     var
@@ -691,7 +692,7 @@ codeunit 70407 "NXT Tests"
 
     // A Validate in the OnBeforeDelete of a table extension of this app on Standard Text, a Microsoft table, in a row of a
     // DeleteAll(true): the cells measure extensions in the table's own app on a table outside Microsoft's apps
-    // (ER_DeleteAll_Range :1043), so the copy follows Rec's view, as on main.
+    // (ER_DeleteAll_Range :1053), so the copy follows Rec's view, as on main.
     [Test]
     procedure ST_DeleteAll_ExtValidates()
     var
@@ -753,8 +754,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // For a layout no cell measures, where the Validate keeps main's xRec: reads xRec's fields only. Every measured layout
-    // gives the row's fields with the caller's filters (T0_DeleteAll_Range :708 to T6_DeleteAll_Range :1709,
-    // ER_DeleteAll_Range :1043), so main's empty filters there come from the bug and are not asserted.
+    // gives the row's fields with the caller's filters (T0_DeleteAll_Range :718 to T6_DeleteAll_Range :1709,
+    // ER_DeleteAll_Range :1053), so main's empty filters there come from the bug and are not asserted.
     local procedure ExpectFields(Site: Text; Expected: Text)
     begin
         if FieldsOf(Log.Get(Site)) <> Expected then
@@ -766,5 +767,14 @@ codeunit 70407 "NXT Tests"
         if StrPos(Logged, '/') = 0 then
             exit(Logged);
         exit(CopyStr(Logged, 1, StrPos(Logged, '/') - 1));
+    end;
+
+    local procedure ExpectFilters(Site: Text; Expected: Text)
+    var
+        Logged: Text;
+    begin
+        Logged := Log.Get(Site);
+        if CopyStr(Logged, StrPos(Logged, '/') + 1) <> Expected then
+            Error('%1: expected filters ''%2'', got ''%3''', Site, Expected, Logged);
     end;
 }
