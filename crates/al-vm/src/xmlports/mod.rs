@@ -62,6 +62,7 @@ mod linked_view;
 mod pass;
 mod plain_tree;
 mod prefixed_import;
+mod root_body;
 mod root_nested;
 mod run_request;
 mod sequence;

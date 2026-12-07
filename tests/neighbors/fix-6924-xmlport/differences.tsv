@@ -35,3 +35,5 @@ NB XM Tests 55::Root_Zero_Write_W6_NextInBody	ASSUMED xmlport-root-once-zero-row
 NB XM Tests 56::Root_Zero_Write_W7_SetRangeExcludesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetRangeExcludesSecondRow)
 NB XM Tests 57::Root_Zero_Write_W8_SetCurrentKeyDescending	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetCurrentKeyDescending)
 NB XM Tests 58::Root_Zero_Write_TwoRows_NoPost	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_OtherVariableDeletesSecondRow)
+# OnAfterGetRecord of that root calls a procedure that touches no record (the log codeunit of the cells): main refused the root.
+NB XM Tests 59::Root_Zero_LogCall	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_LoggingTrigger_ZeroToThreeRows)

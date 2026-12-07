@@ -382,6 +382,7 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
         && n.source_view.is_none()
         && n.calc_fields.is_empty()
         && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
+        && super::root_body::measured(schema, top)
         && !kids.is_empty()
         && kids.iter().all(|&k| {
             let m = schema.node(k);
@@ -395,8 +396,9 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
 
 /// Marks `xmlport-root-once-zero-rows` unless the export is one of the six pinned cases of `zero_once_table_root`: at most two rows,
 /// no OnPostXmlPort, no Skip, Break or Quit, and an OnAfterGetRecord that is empty or one assignment of a constant to a variable or
-/// text element (ROZ_Fields_*: empty body; ROZ_Warning_*: `Warning := 'Record Deleted'`). Everything else, whatever the body does to
-/// the record, goes through the read ahead (`Next()` on the record as the body left it) that only the assumption covers.
+/// text element (ROZ_Fields_*: empty body; ROZ_Warning_*: `Warning := 'Record Deleted'`). Everything else goes through the read
+/// ahead (`Next()` on the record as the body left it) that only the assumption covers; `root_body::measured` lets only the
+/// measured operations of the body reach it, every other body keeps the refusal.
 pub(super) fn assume_once_zero_rows(schema: &Schema, node: usize, rows_read: usize, flowed: bool) {
     let post = schema.engine.program.objects[schema.object]
         .routines
