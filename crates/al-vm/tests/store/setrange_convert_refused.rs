@@ -24,6 +24,7 @@ table 50290 SRC
         field(10; Cod1; Code[1]) { }
         field(11; Txt2; Text[2]) { }
         field(12; Cod10; Code[10]) { }
+        field(13; Cod50; Code[50]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -411,6 +412,75 @@ codeunit 50291 T
         R.SetFilter(G, '<>%1', T);
         exit(R.GetFilter(G));
     end;
+
+    procedure GuidRecFilterFieldRefValue(): Text
+    var R: Record SRC; RR: RecordRef; FR: FieldRef;
+    begin
+        R.Cod50 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        RR.GetTable(R);
+        FR := RR.Field(13);
+        R.SetFilter(G, '<>%1', FR.Value());
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterFieldRefValueInvalid(): Text
+    var R: Record SRC; RR: RecordRef; FR: FieldRef;
+    begin
+        R.Cod50 := 'XY';
+        RR.GetTable(R);
+        FR := RR.Field(13);
+        R.SetFilter(G, '>%1', FR.Value());
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterFieldRefValueGroup1(): Text
+    var R: Record SRC; RR: RecordRef; FR: FieldRef;
+    begin
+        R.Cod50 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        RR.GetTable(R);
+        FR := RR.Field(13);
+        R.FilterGroup(1);
+        R.SetFilter(G, '<>%1', FR.Value());
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidFieldRefFilterPct1FieldRefValue(): Text
+    var R: Record SRC; RR: RecordRef; FR: FieldRef; F: FieldRef;
+    begin
+        R.Cod50 := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        RR.GetTable(R);
+        FR := RR.Field(13);
+        F := RR.Field(7);
+        F.SetFilter('%1', FR.Value());
+        exit(F.GetFilter());
+    end;
+
+    procedure GuidFieldRefFilterNotEqualFieldRefValue(): Text
+    var R: Record SRC; RR: RecordRef; FR: FieldRef; F: FieldRef;
+    begin
+        R.Cod50 := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
+        RR.GetTable(R);
+        FR := RR.Field(13);
+        F := RR.Field(7);
+        F.SetFilter('<>%1', FR.Value());
+        exit(F.GetFilter());
+    end;
+
+    procedure GuidTemporaryRecGreater(): Text
+    var R: Record SRC temporary; T: Text[100];
+    begin
+        T := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
+        R.SetFilter(G, '>%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidTemporaryRecRangeInvalid(): Text
+    var R: Record SRC temporary; T: Code[20];
+    begin
+        T := 'XY';
+        R.SetRange(G, T);
+        exit(R.GetFilter(G));
+    end;
 }
 "#;
 
@@ -639,4 +709,29 @@ fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
         "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
     );
     assert!(take_hits().contains(&Assumption::GuidFieldTextFilter));
+}
+
+/// GuidFieldTextFilterMore.al (corpus PR 2022): one `FieldRef.Value()` of a Text or Code field, and a temporary record, in each
+/// call of `GUID_TEXT_ROWS`, run through the entry guid-field-text-filter; a call that is no row (another filter group, `%1` of
+/// `FieldRef.SetFilter`) keeps its refusal.
+#[test]
+fn a_fieldref_value_and_a_temporary_record_run_where_the_cells_measure_them() {
+    for (routine, want) in [
+        ("GuidRecFilterFieldRefValue", "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ("GuidFieldRefFilterNotEqualFieldRefValue", "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ("GuidTemporaryRecGreater", ">{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+    ] {
+        clear_hits();
+        assert_eq!(filter(routine), want, "{routine}");
+        assert!(take_hits().contains(&Assumption::GuidFieldTextFilter), "{routine}");
+    }
+    for routine in ["GuidRecFilterFieldRefValueInvalid", "GuidTemporaryRecRangeInvalid"] {
+        clear_hits();
+        let error = run_in(SRC, "T", routine).expect_err(routine);
+        assert!(format!("{error:?}").contains("Invalid format of GUID string"), "{routine}: {error:?}");
+        assert!(take_hits().contains(&Assumption::GuidFieldTextFilter), "{routine}");
+    }
+    for routine in ["GuidRecFilterFieldRefValueGroup1", "GuidFieldRefFilterPct1FieldRefValue"] {
+        refused(routine);
+    }
 }

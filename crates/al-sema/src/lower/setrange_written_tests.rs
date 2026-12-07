@@ -100,7 +100,6 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("V: Variant;", "F.SetRange(V, F2.Value());", "FieldRef.SetRange#1"),
         ("", "F.SetRange(F2);", "FieldRef.SetRange#1"),
         ("V: Variant;", "F.SetFilter('%1|%2', V, V);", "FieldRef.SetFilter#1"),
-        ("", "F.SetFilter('%1', F2.Value());", "FieldRef.SetFilter#1"),
         ("", "F.SetFilter('a');", "FieldRef.SetFilter#1"),
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
@@ -111,7 +110,11 @@ fn every_other_shape_keeps_the_catalog_id() {
             "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
             "Record.SetFilter#1",
         ),
-        ("", "Rec.SetFilter(D, '%1', F2.Value());", "Record.SetFilter#1"),
+        // Two values, a Record.SetRange of three values, a value of a type lowering does not know: the catalog id.
+        ("", "Rec.SetFilter(D, '%1|%2', F2.Value(), F2.Value());", "Record.SetFilter#1"),
+        ("X: Text;", "Rec.SetRange(D, X, X, X);", "Record.SetRange#1"),
+        ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);", "Record.SetFilter#1"),
+        ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, F2.Value());", "Record.SetFilter#1"),
         ("", "Rec.SetFilter(D, 'a');", "Record.SetFilter#1"),
         (
             "X: Integer;",
@@ -151,6 +154,27 @@ fn the_shapes_of_corpus_pr_1677_take_their_ids() {
             "Rec.SetRange(D, V, F2.Value());",
             "Record.SetRangeVariantFieldRefValue#1",
         ),
+    ] {
+        assert_eq!(first_call_id(vars, body), id, "{body}");
+    }
+}
+
+/// A Text, Code or Label value of `Record.SetRange` and `Record.SetFilter`, and one `FieldRef.Value()` of `Record.SetFilter`
+/// and `FieldRef.SetFilter` (al-runner issue 9656, corpus PR 2022: GuidFieldTextFilter.al, GuidFieldTextFilterMore.al).
+#[test]
+fn a_text_value_and_a_fieldref_value_take_their_ids() {
+    for (vars, body, id) in [
+        ("X: Text[100];", "Rec.SetRange(D, X);", "Record.SetRangeText#1"),
+        ("X: Code[50];", "Rec.SetRange(D, X);", "Record.SetRangeText#1"),
+        ("", "Rec.SetRange(D, '{00000000-0000-0000-0000-000000000000}');", "Record.SetRangeText#1"),
+        ("L: Label 'x', Locked = true;", "Rec.SetRange(D, L);", "Record.SetRangeText#1"),
+        ("X: Text;", "Rec.SetFilter(D, '<>%1', X);", "Record.SetFilterText#1"),
+        ("X: Code[50];", "Rec.SetFilter(D, '>%1', X);", "Record.SetFilterText#1"),
+        ("", "Rec.SetFilter(D, '%1', 'x');", "Record.SetFilterText#1"),
+        ("L: Label 'x', Locked = true;", "Rec.SetFilter(D, '<>%1', L);", "Record.SetFilterText#1"),
+        ("", "Rec.SetFilter(D, '<>%1', F2.Value());", "Record.SetFilterFieldRefValue#1"),
+        ("", "F.SetFilter('<>%1', F2.Value());", "FieldRef.SetFilterFieldRefValue#1"),
+        ("", "F.SetFilter('%1', F2.Value());", "FieldRef.SetFilterFieldRefValue#1"),
     ] {
         assert_eq!(first_call_id(vars, body), id, "{body}");
     }
