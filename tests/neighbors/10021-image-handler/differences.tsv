@@ -67,5 +67,5 @@ NB10021 Stream Kinds::GetResource_Text_Copy_PositionThenEos	ASSUMED image-handle
 NB10021 Stream Kinds::GetResource_Text_CopyTwice_WholeAgain	ASSUMED image-handler-measured-images (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_Text_Copy_ThenReadText	ASSUMED image-handler-measured-images (corpus PR 1978)
 NB10021 Stream Kinds::LegacyWordLayout_CopyAfterSize_Eos	ASSUMED image-handler-measured-images (corpus PR 1978)
-NB10021 Stream Kinds::LegacyRdlcLayout_Copy_Eos_Position	ASSUMED image-handler-measured-images (corpus PR 1978)
+NB10021 Stream Kinds::LegacyRdlcLayout_Copy_Eos_Position	ASSUMED image-handler-measured-images,rdlc-layout-stream-is-the-layout-file (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_NoLineFeed_ReadText_ThenReadByte_Error	ASSUMED image-handler-measured-images (corpus PR 1978)
