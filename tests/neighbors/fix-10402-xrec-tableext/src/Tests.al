@@ -517,7 +517,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNBD.AUX', '?');
+        Expect('OWNBD.AUX', 'ROW1/');
     end;
 
     // With one extension of this app that declares OnBeforeInsert and OnBeforeDelete as T1D_DeleteAll_Range :782's, its
@@ -534,7 +534,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNT1DW.AUX', '?');
+        Expect('OWNT1DW.AUX', 'ROW1/');
     end;
 
     // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure
