@@ -53,7 +53,7 @@ pub(super) fn lower(
 /// (corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Import: the parent is inserted before its children either way) and for
 /// `true` on an unlinked one with one table element right below it, linked to it with LinkFields (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedForcedChild_Import,
 /// corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedForcedChild_Import_ParentExists_EmptyRoot, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import_ParentExists_EmptyRoot against the control corpus:"LT XLF Force Insert Unlinked"/NoForce_Import_Control, corpus:"LT XLF Force Insert Unlinked"/NoForce_Import_Control_ParentExists_EmptyRoot). Other imports are refused: `false` on a linked one stores the children before
-/// their parent (corpus:"LT XLF Force Insert Unlinked"/ForceFalse_Import) and a failed insert of an unlinked one without linked children fails only at the next
+/// their parent (:667 ForceFalse_Import) and a failed insert of an unlinked one without linked children fails only at the next
 /// read of the table (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedNestedChild_Import, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_NoChildTable_Import); neither is
 /// modelled. A FixedText port is not pinned.
 fn force_insert(layout: &Layout, i: usize, reasons: &mut Vec<String>, import_reasons: &mut Vec<String>) {
