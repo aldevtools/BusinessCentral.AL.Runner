@@ -291,10 +291,9 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// Whether every table has the four user-name system FlowFields (`members::USER_NAME_FIELDS`): the target is BC 29 or
-    /// later. The default is the corpus symbol of the gate's BC major (`BC<major>PLUS`); a compile with a target sets it from the target's runtime
-    /// ([`Workspace::set_user_name_fields_for`]).
-    user_name_fields: bool,
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`]), else the highest `BC<major>PLUS`
+    /// symbol of the load, else none.
+    bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
@@ -330,13 +329,18 @@ impl Workspace {
 
     /// Whether every table has the user-name system FlowFields (SystemCreatedByUserName and the others, BC 29 and later).
     pub fn user_name_fields(&self) -> bool {
-        self.user_name_fields
+        self.bc_major.is_some_and(|m| m >= USER_NAME_FIELDS_GATE.since_bc())
     }
 
-    /// Sets [`Workspace::user_name_fields`] from the run target's BC major; `None` (no target) keeps the default.
-    pub fn set_user_name_fields_for(&mut self, bc_major: Option<u16>) {
-        if let Some(m) = bc_major {
-            self.user_name_fields = m >= USER_NAME_FIELDS_GATE.since_bc();
+    /// The BC major the compile targets, if known (see the field).
+    pub fn bc_major(&self) -> Option<u16> {
+        self.bc_major
+    }
+
+    /// Sets [`Workspace::bc_major`] to the run target's; `None` (no target) keeps the one of the load's symbols.
+    pub fn set_bc_major(&mut self, bc_major: Option<u16>) {
+        if bc_major.is_some() {
+            self.bc_major = bc_major;
         }
     }
 
@@ -472,7 +476,7 @@ impl Workspace {
             loaders,
             lazy_text: Vec::new(),
             loaded_files: 0,
-            user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
+            bc_major: al_version::corpus_symbols_major(symbols),
             internals_granted: Vec::new(),
             propagate_dependencies: Vec::new(),
             implied: Default::default(),

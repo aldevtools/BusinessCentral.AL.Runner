@@ -436,3 +436,10 @@
 29 0339-page-layout-without-area
 29 1379-braces-and-nested-block-comments
 29 1445-internal-interface-keyword
+# The pinned cases hold the AL 30 compiler's AL0926 on every major. BC 27's and 28's own compilers (AL 16.4, AL 17.0) give
+# AL0104 and AL0198 at the section, as the front end does: corpus PR 1982 gates both to BC 29 and twins them (4886, 4887).
+# Delete these lines at that bump.
+27 1376-table-metadata-after-procedure
+28 1376-table-metadata-after-procedure
+27 1500-table-fieldgroups-before-keys
+28 1500-table-fieldgroups-before-keys

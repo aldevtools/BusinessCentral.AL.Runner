@@ -221,6 +221,57 @@ fn table_extension_keys_before_fields() {
     assert!(order("tableextension 50000 E extends T { keys { } procedure A() begin end; }").is_empty());
 }
 
+/// The AL0926, AL0198, AL0107 and AL0104 of `src` compiled for BC `major`.
+fn order_on(src: &str, major: u16) -> Vec<(String, usize)> {
+    let mut ws = load(&[src]);
+    ws.set_bc_major(Some(major));
+    check_workspace(&ws)
+        .into_iter()
+        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104"].contains(&d.code))
+        .map(|d| (d.code.to_string(), d.offset))
+        .collect()
+}
+
+// Corpus PR 1982 cases 4780-4885: the compilers of BC 27 and 28 have no AL0926. The first section out of its place, in
+// the object body or in a request page (4809), is the pair at its keyword and ends the object; the table AL0104 of a
+// missing `fields` come first (4821). BC 29 gives AL0926 there (4200).
+#[test]
+fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
+    let page = "page 50000 P { actions { } layout { } Caption = 'A'; views { } }";
+    let request = "report 50000 R { dataset { } requestpage { actions { } layout { } } rendering { } dataset { } }";
+    let table = "table 50000 T { keys { } fields { } }";
+    for major in [27, 28] {
+        assert_eq!(order_on(page, major), pair(at(page, "layout", 0)), "{major}");
+        assert_eq!(order_on(request, major), pair(at(request, "layout", 0)), "{major}");
+        let mut missing = order_on(table, major);
+        assert_eq!(missing.split_off(3), pair(at(table, "fields", 0)), "{major}");
+    }
+    assert_eq!(
+        order_on(page, 29),
+        vec![al0926(page, "layout", 0), al0926(page, "views", 0)]
+    );
+}
+
+// Right after a plain var section the compilers of BC 27 and 28 read layout, views, schema, fields and requestpage as a
+// variable name (corpus PR 1982 cases 4788, 4791, 4817, 4823, 4882), a recovery no rule serves, so AL0926 stays there and
+// at the sections after it, and the object is still rejected. `actions` there is the pair (corpus PR 1992 case 4904), and
+// so is a section after `protected var` (4796) or after a property read as a variable (4915).
+#[test]
+fn before_bc_29_a_section_right_after_var_keeps_al0926() {
+    let after_var = "page 50000 P { var X: Integer; layout { } actions { } }";
+    assert_eq!(
+        order_on(after_var, 28),
+        vec![al0926(after_var, "layout", 0), al0926(after_var, "actions", 0)]
+    );
+    let actions = "page 50000 P { layout { } var X: Integer; actions { } }";
+    assert_eq!(order_on(actions, 28), pair(at(actions, "actions", 0)));
+    let protected = "page 50000 P { protected var X: Integer; layout { } }";
+    assert_eq!(order_on(protected, 27), pair(at(protected, "layout", 0)));
+    let after_property = "page 50000 P { layout { } var X: Integer; Caption = 'A'; actions { } }";
+    let mut got = order_on(after_property, 28);
+    assert_eq!(got.split_off(3), pair(at(after_property, "actions", 0)));
+}
+
 /// AL0104 `'}' expected` and AL0198 at `offset`.
 fn pair(offset: usize) -> Vec<(String, usize)> {
     vec![("AL0104".to_string(), offset), ("AL0198".to_string(), offset)]

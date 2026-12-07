@@ -26,7 +26,7 @@ pub use gates::{
     platform_table_scopes_known, test_runner_root_scope,
 };
 pub use inherit::{Key, Resolved, Source, Span, resolve, resolve_for};
-pub use symbols::{ReleasedMinors, corpus_symbols};
+pub use symbols::{ReleasedMinors, corpus_symbols, corpus_symbols_major};
 
 use std::fmt;
 
