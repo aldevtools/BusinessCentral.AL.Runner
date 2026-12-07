@@ -1,7 +1,7 @@
 //! The reader of a table data file of a package (`TAB<id>.navxdata`, `NavApp.LoadPackageData`). Pure: bytes in, rows out
 //! (ADR-006). The layout is pinned by what the platform reads back in the corpus fixtures
 //! tests/al-language-xapp-a/Y85XaPackageData.al (file layout and value encodings in its head comment) and the tests of
-//! tests/al-language/install-upgrade/install-triggers/Y85PackageData.al:
+//! corpus:"LT Y85 Package Data":
 //!
 //! - header: u32 0xDA7A, u32 1, u32 table id, u32 field count, then that many field names (BinaryWriter strings, ignored);
 //! - per row: byte 0x01, one value per stored column, 16 bytes SystemId (`Guid.ToByteArray`); the file ends with byte 0x00;
@@ -108,7 +108,7 @@ pub(crate) fn read(bytes: &[u8], table: u32, columns: &[Column]) -> R<Vec<Row>> 
     }
     // The names are ignored (tests/al-language-xapp-a/Y85XaPackageData.al:2-3). A header may also list the column `$systemId`
     // last, one more name than the table has stored fields; the rows are the same (the SystemId follows the values either way)
-    // (tests/al-language-xapp-a/Y88XaPackageData.al 94692, 94693; al-language install-upgrade/install-triggers/Y88PackageData.al
+    // (tests/al-language-xapp-a/Y88XaPackageData.al 94692, 94693; al-language corpus:"LT Y88 Package Data"
     // Y88_SystemIdColumn_*; AL Runner issue 7366).
     let system_id_listed = listed == columns.len() + 1 && names.last().is_some_and(|n| n == "$systemId");
     if listed != columns.len() && !system_id_listed {
@@ -152,7 +152,7 @@ fn value(c: &mut Cursor, col: &Column) -> R<Value> {
         RtType::Decimal => decimal(c),
         RtType::Guid => Ok(Value::Guid(guid(c)?)),
         RtType::Duration => Ok(Value::Duration(c.i64()?)),
-        // An ordinal the field or enum does not define loads as it is (Y88PackageData.al, Y88_Option_UndefinedOrdinal:
+        // An ordinal the field or enum does not define loads as it is (corpus:"LT Y88 Package Data", Y88_Option_UndefinedOrdinal:
         // 7 of Zero,One,Two; Y88_Enum_UndefinedOrdinal: 9 and -1).
         RtType::Option(names) => Ok(Value::Option(c.i32()?, names.clone())),
         RtType::Enum(id) => Ok(Value::Enum(*id, c.i32()?)),
@@ -188,7 +188,7 @@ fn code(c: &mut Cursor, len: Option<u32>, key: bool) -> R<String> {
 }
 
 /// A Guid as `Guid.ToByteArray` writes it: the first three groups little-endian. Held in the order Format prints it
-/// (Y85PackageData.al, Y85_Types_DurationGuidOptionEnumDateFormulaBlob, T1).
+/// (corpus:"LT Y85 Package Data", Y85_Types_DurationGuidOptionEnumDateFormulaBlob, T1).
 fn guid(c: &mut Cursor) -> R<[u8; 16]> {
     let b: [u8; 16] = c.take(16)?.try_into().expect("16 bytes");
     let mut g = b;
@@ -201,7 +201,7 @@ fn guid(c: &mut Cursor) -> R<[u8; 16]> {
 fn decimal(c: &mut Cursor) -> R<Value> {
     let (lo, mid, hi, flags) = (c.u32()?, c.u32()?, c.u32()?, c.u32()?);
     let (scale, negative) = ((flags >> 16) & 0xFF, flags >> 31 == 1);
-    // The file's 1E-28 (lo 1, scale 28, positive) loads as 0 (corpus install-upgrade/install-triggers/Y88PackageData.al:220,
+    // The file's 1E-28 (lo 1, scale 28, positive) loads as 0 (corpus:"LT Y88 Package Data"/Y88_Decimal_OutOfRange,
     // fixture tests/al-language-xapp-a/Y88XaPackageData.al:8). Only that value is pinned; every other Decimal with a scale
     // above 9 is refused below.
     if (lo, mid, hi, flags) == (1, 0, 0, 28 << 16) {
@@ -280,7 +280,7 @@ fn date_formula(c: &mut Cursor) -> R<Value> {
     ) {
         return Err("a DateFormula text that Evaluate does not accept (not pinned)".into());
     }
-    // The platform reads `<CM+1D>` back as `<CM+1D>` with brackets (Y85PackageData.al, Y85_Types_DurationGuidOptionEnumDateFormulaBlob,
+    // The platform reads `<CM+1D>` back as `<CM+1D>` with brackets (corpus:"LT Y85 Package Data", Y85_Types_DurationGuidOptionEnumDateFormulaBlob,
     // T1), where Format of a formula made by Evaluate prints it without. This runtime's Format drops one pair of brackets, so a
     // text with brackets is held inside a second pair (the assumption package-data-dateformula-brackets).
     Ok(Value::DateFormula(if s.starts_with('<') || s.ends_with('>') {
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn a_guid_is_read_in_the_order_of_guid_to_byte_array() {
-        // Y85PackageData.al T1: {11223344-5566-7788-99AA-BBCCDDEEFF00}.
+        // corpus:"LT Y85 Package Data" T1: {11223344-5566-7788-99AA-BBCCDDEEFF00}.
         let mut f = header(7, &["G"]);
         f.push(1);
         f.extend_from_slice(&[
@@ -399,7 +399,7 @@ mod tests {
         assert!(one(1, 12 << 16).is_err());
     }
 
-    /// The file's 1E-28 (scale 28) loads as 0 (corpus install-upgrade/install-triggers/Y88PackageData.al:220, fixture
+    /// The file's 1E-28 (scale 28) loads as 0 (corpus:"LT Y88 Package Data"/Y88_Decimal_OutOfRange, fixture
     /// tests/al-language-xapp-a/Y88XaPackageData.al:8). Any other value with a scale above 9 is not pinned and is refused.
     #[test]
     fn only_the_pinned_tiny_decimal_loads_as_zero() {
@@ -426,7 +426,7 @@ mod tests {
         assert!(one(1, (28 << 16) | (1 << 31)).is_err());
     }
 
-    /// Y88PackageData.al, Y88_Option_UndefinedOrdinal and Y88_Enum_UndefinedOrdinal: an ordinal the field does not define
+    /// corpus:"LT Y88 Package Data", Y88_Option_UndefinedOrdinal and Y88_Enum_UndefinedOrdinal: an ordinal the field does not define
     /// loads as it is (7 of an Option Zero,One,Two; 9 and -1 of an enum).
     #[test]
     fn an_undefined_option_or_enum_ordinal_loads_as_it_is() {

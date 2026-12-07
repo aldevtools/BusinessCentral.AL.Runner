@@ -43,7 +43,7 @@ const EMPTY_FIELD_MID: &str = " must have a value in ";
 const EMPTY_FIELD_END: &str = ". It cannot be zero or empty.";
 
 /// The TestField error of a field that holds no value, code TestField: "<field> must have a value in <table>: <key>. It
-/// cannot be zero or empty." The flag hides the key (P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141).
+/// cannot be zero or empty." The flag hides the key (corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms).
 fn empty_field_error(caption: &str, table: &str, key: &str) -> Signal {
     error_redacted(
         format!("{caption}{EMPTY_FIELD_MID}{table}: {key}{EMPTY_FIELD_END}"),
@@ -119,8 +119,8 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         Value::Option(o, _) => *o == 0,
         Value::Enum(_, o) => *o == 0,
         // A RecordId field is blank while nothing was assigned; the id of an initialized record that holds no key
-        // is a value (recordref-fieldref/P135RecordIdTestField.al:P135_TestField_BlankRecordId,
-        // P135_TestField_AssignedRecordId; record/testfield/P128TestFieldRecordId.al:P128_TestField_RecordIdField_Blank).
+        // is a value (corpus:"LT P135 Rid TestField"/P135_TestField_BlankRecordId,
+        // P135_TestField_AssignedRecordId; corpus:"LT P128 TF RecordId"/P128_TestField_RecordIdField_Blank).
         Value::Library(al_builtins::library_kind::LibraryKind::RecordId, cell) => match *cell.borrow() {
             al_builtins::value::LibraryValue::RecordIdNoTable(_) => {
                 return Err(Signal::unsupported(
@@ -131,8 +131,8 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         },
         Value::Integer(_) | Value::BigInteger(_) | Value::Byte(_) | Value::Char(_) => false,
         // A Blob with no content is blank, after CalcFields or not; one with content is a value, written through a stream and not
-        // saved, fetched by CalcFields, or read by Get or Find without CalcFields (recordref-fieldref/PnE08RecordMisc.al:
-        // TestField_Blob noDataNoCalc, noDataCalc, dataNoCalcPassed; record/testfield/TestFieldBlobDecimal.al:
+        // saved, fetched by CalcFields, or read by Get or Find without CalcFields (corpus:"LT PnE Record Misc":
+        // TestField_Blob noDataNoCalc, noDataCalc, dataNoCalcPassed; corpus:"LT TF Blob Decimal":
         // TestField_Blob_StoredContent `after_get_without_calcfields`, `after_calcfields`, `after_clear_saved_and_calcfields`;
         // TestField_Blob_AutoCalcAndSetLoadFields).
         Value::Blob(b) => {
@@ -165,7 +165,7 @@ impl Session {
     /// `Format(Record)`, `Format(RecordRef)` and `Format(FieldRef)`. A record formats as the
     /// `Format` of its fields joined by a TAB: the normal fields in field-number order, then the
     /// FlowFields in field-number order with the value they hold, system fields left out
-    /// (record/TestFormatRecordContracts.al:111-145). A FlowFilter field is left out: nothing
+    /// (corpus:"Probe Format Record"/FormatRecord_IsTheFieldsJoinedByTab_FlowFieldsLast, corpus:"Probe Format Record"/TabText, corpus:"Probe Format Record"/FormatRecord_ClearedRecord_ShowsInitialValues, corpus:"Probe Format Record"/FormatRecord_DiffersWithAnyOneField_AndNotForCopies). A FlowFilter field is left out: nothing
     /// pins it (docs/probes-needed.md).
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
         let (rec, only) = match v {
@@ -242,14 +242,14 @@ impl Session {
         order.sort_by_key(|&i| t.fields[i].id);
         // The stored fields come first, then the FlowFilter fields and then the FlowFields, each in field number
         // order; a FlowFilter field shows the value the field holds (0 for an Integer) whatever filter was set on it
-        // (types/ProbeTypeFormsAndFilters.al:FormatRecord_WithFlowFilter_BeforeAndAfterSetRange and
-        // types/W7FormatRecord.al:FormatRecord_FlowFilterField, BC 27.5 and 29.0).
+        // (corpus:"Probe Type Forms"/FormatRecord_WithFlowFilter_BeforeAndAfterSetRange and
+        // corpus:"W7 Format Record"/FormatRecord_FlowFilterField, BC 27.5 and 29.0).
         // All FlowFilter fields come before the FlowFields, whatever their numbers
-        // (recordref-fieldref/PnE08RecordMisc.al:FormatRecord_FlowFilterPlacement `afterCalc`: filter 2, FlowField 3,
+        // (corpus:"LT PnE Record Misc"/FormatRecord_FlowFilterPlacement `afterCalc`: filter 2, FlowField 3,
         // filter 4 show as `0 0 1`).
         let (mut normal, calculated): (Vec<usize>, Vec<usize>) = order.into_iter().partition(|&i| t.fields[i].stored);
         // The primary key fields come first, in key order, then the other stored fields in field number order: a key on the
-        // last field gives `7<TAB>Last<TAB>3` (format-evaluate/record-format/RecordAsSubstitutionArg.al:246
+        // last field gives `7<TAB>Last<TAB>3` (corpus:"FMT Record Subst Arg"/RecordArg_KeyOnLastField_EmptyAndFilled
         // RecordArg_KeyOnLastField_EmptyAndFilled `filled format`).
         if let Some(key) = t.keys.first() {
             let rest: Vec<usize> = normal.iter().copied().filter(|i| !key.contains(i)).collect();
@@ -276,7 +276,7 @@ impl Session {
     ) -> Result<String, Signal> {
         let written = self.field_caption_written(t, pos, true)?;
         // With an OnAfterCaptionClassResolve subscriber an area 3 CaptionClass is translated as well, which raises the event
-        // (Y71CaptionClassEvents.al:168-170; FieldCaption: record/captions/WcExtFieldAfterResolve.al
+        // (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030; FieldCaption: corpus:"LT WC Ext Caption Resolve"
         // WcExtField_Area3_FieldCaption). `3,` alone raises nothing and gives the Caption (WcExtField_ThreeAlone_FieldCaption).
         if matches!(written, WrittenCaption::Text(_)) && self.after_resolve_subscribed() {
             if let Some(class) = self
@@ -285,7 +285,7 @@ impl Session {
             {
                 if class.len() > 2 && class.starts_with("3,") {
                     // FieldCaption raises no CaptionClassTranslate of UI Helper Triggers (events/platform-triggers/
-                    // PtObserve.al:135-150 `Captions`, `fieldcap` log=[]).
+                    // corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap` log=[]).
                     return self.caption_class_translate_silent(&class);
                 }
             }
@@ -311,8 +311,8 @@ impl Session {
                     ExprCaption::Text(c) => self.expression_text_caption(&class, c),
                     ExprCaption::Translate => self.caption_class_translate(&class),
                     // A subscriber that resolves the text to the empty caption leaves the field's Caption on a table read
-                    // (record/captions/CaptionClassOwnArea.al:375 FieldCaption, :416 FieldRef.Caption, :477 `fc` after the Card;
-                    // a control shows the empty text, :477 `cap1`).
+                    // (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms FieldCaption, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldRef.Caption, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `fc` after the Card;
+                    // a control shows the empty text, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `cap1`).
                     ExprCaption::Plain => {
                         match self.expression_plain_caption(&t.fields[pos].name, &class, |_| Ok(true))? {
                             caption if caption.is_empty() && class.contains(',') => Ok(self.field_caption(t, pos)),
@@ -350,12 +350,12 @@ impl Session {
         // or an empty area goes to the platform's translation, which raises OnResolveCaptionClass and keeps what it translated
         // for the session (record/captions/QdCaptionClassAreas.al:233-258 Literals_FieldCaption: '2,0,x' reads
         // `x Excl. VAT`, '5,3,' `Bill-to County` through Base Application's subscribers; pages/triggers/
-        // P84Captions.al: a text no subscriber resolves stays as written, and a second read raises no event). A non-numeric
+        // corpus:"LT P84 Cap Tests": a text no subscriber resolves stays as written, and a second read raises no event). A non-numeric
         // area goes the same way: OnResolveCaptionClass with the area, the rest and the session language, the caption a
         // subscriber resolves, else the whole text (also with a Caption property), kept for the session and shared with
-        // CaptionClassTranslate (corpus branch al-runtime-rs-staging-r6985, record/captions/R6985FieldCaptionArea.al:
+        // CaptionClassTranslate (corpus branch al-runtime-rs-staging-r6985, corpus:"R6985 FieldCaption Area":
         // FieldCaption_ClaimedArea, _SecondRead, _UnclaimedArea, FieldRefCaption_ClaimedArea, FieldCaption_ThenCaptionClassTranslate,
-        // FieldCaption_InOnValidate; on master testpage/AnTestPageTests.al:583-589 An19_TableFieldCaptionClass_NonNumericArea,
+        // FieldCaption_InOnValidate; on master corpus:"LT AN TestPage Tests"/An19_TableFieldCaptionClass_NonNumericArea,
         // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: refused otherwise.
         let declared = self.field_property(t, pos, "CaptionClass");
         if let Some(v) = declared.as_ref().filter(|v| string_literal(v).is_none()) {
@@ -426,7 +426,7 @@ impl Session {
         }
     }
 
-    /// A field's caption: its `Caption` property, else the ENU entry of its `CaptionML` (record/crud/RcBInit.al:
+    /// A field's caption: its `Caption` property, else the ENU entry of its `CaptionML` (corpus:"LT RcB Init":
     /// Props_BlankZero_Option_Caption `field caption`), else its name.
     pub(crate) fn field_caption(&self, t: &TableDef, pos: usize) -> String {
         self.engine.program.objects[t.object as usize]
@@ -465,19 +465,19 @@ impl Session {
             | Value::Enum(..)
             | Value::Guid(_)
             | Value::Date(..)
-            // A DateTime reads as Format gives it, to the minute (record/testfield/FieldRefTestFieldTypedTemporalCode.al:
+            // A DateTime reads as Format gives it, to the minute (corpus:"LT TFT FRef Temporal":
             // P189_FldRef_DateTime_Value, `03/15/24 12:00 PM` for 12:00:00 and 12:00:01).
             | Value::DateTime(_)
             // A Time reads as Format gives it: a 12-hour clock with the hour padded by a space, no milliseconds, the undefined
-            // time as nothing (record/testfield/P96Temporal.al:111-128, recordref-fieldref/fieldref/
-            // FieldRefTestFieldTime.al:36 ` 1:00:00 PM`).
+            // time as nothing (corpus:"LT P96 Temporal"/Temporal_Time_DateTime_1, recordref-fieldref/fieldref/
+            // corpus:"LT FRTF Time"/Time_Plain_EqualAndDifferent ` 1:00:00 PM`).
             | Value::Time(_)
             // A Duration reads as Format gives it: `41 days 16 hours`, `1 second`, the zero Duration as nothing (`''` in a filter
-            // text; recordref-fieldref/fieldref/TestFieldRefFilter.al FieldRef_SetFilter_Zero_Duration, corpus PR 1248).
+            // text; corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration, corpus PR 1248).
             | Value::Duration(_)
             | Value::DateFormula(_) => al_builtins::format::try_format(v, 0, 0, self).map_err(Signal::unsupported),
-            // A RecordId reads as Format gives it (`Table: key`, record/TestProbeRecordRefContracts.al:472-502); an error
-            // message shows it the same way (record/filters/RecordIdInMessage.al:P168_Error_RecordIdAsArgument_PlainKey and siblings).
+            // A RecordId reads as Format gives it (`Table: key`, corpus:"PA RecordRef Contracts"/RecordId_FormatForms); an error
+            // message shows it the same way (corpus:"LT P168 RecordId Message"/P168_Error_RecordIdAsArgument_PlainKey and siblings).
             Value::Library(al_builtins::library_kind::LibraryKind::RecordId, _) => {
                 al_builtins::format::try_format(v, 0, 0, self).map_err(Signal::unsupported)
             }
@@ -488,7 +488,7 @@ impl Session {
     /// `Code=ABC` style identification of the row's primary key, as in TestField errors
     /// (corpus record/TestRecordTestFieldLookupPageId_Tests.al:54-72 pins the single-field form).
     /// The platform's insert trigger of Document Service (2000000114): with an empty Folder it raises the TestField error of
-    /// the Folder, code TestField (al-language-onprem/metadata/PtOnPremTables.al:103-123, `Folder must have a value in
+    /// the Folder, code TestField (corpus:"LT PT OnPrem Tables"/DocumentService_InsertModifyDelete, `Folder must have a value in
     /// Document Service: Service ID=LTPT. It cannot be zero or empty.`). What it does with a Folder is not pinned: refused.
     pub(crate) fn document_service_insert(&self, t: &TableDef, rec: &crate::records::Rec) -> Result<(), Signal> {
         if self.engine.program.objects[t.object as usize].id != Some(2_000_000_114) || rec.borrow().temporary {
@@ -559,8 +559,8 @@ impl Session {
                     let before = r.read_isolation;
                     r.read_isolation = *i;
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
-                    // read under it does not (codeunits/TestCodeunitRunWriteTransaction.al:254-278 `updlock_set`,
-                    // :340-355; corpus PR 896 format-evaluate/Np4Misc.al Y9_UpdLock_SetAfterCommit_FirstRead,
+                    // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
+                    // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
                     // Y9_RepeatableRead_SetAfterCommit_FirstRead `before=Yes`). Assigning the level the record already
                     // has opens none (Y9_ReadIsolation_ValueAcrossCommit `after setting again UpdLock|tx=No`); another
                     // level does, also on a fresh record (Y9_ReadIsolation_SetAgainAfterCommit `different level`,
@@ -621,7 +621,7 @@ impl Session {
                 .field_caption_checked(t, arg_pos(args, 0)?, Some(rec))
                 .map(|s| Value::Text(s.into())),
             RecordOp::FieldNo => Ok(Value::Integer(crate::refs::al_field_no(t.fields[arg_pos(args, 0)?].id))),
-            // True for an enabled field (corpus record/TestRecordTriggers.al:223-231). What a field
+            // True for an enabled field (corpus:"Test Record Triggers"/Record_FieldActive_EnabledField_ReturnsTrue). What a field
             // with `Enabled = false` answers is not pinned: refused (docs/probes-needed.md).
             RecordOp::FieldActive => {
                 let pos = arg_pos(args, 0)?;
@@ -640,7 +640,7 @@ impl Session {
                 match args.first() {
                     None => Ok(Value::Boolean(at.is_some())),
                     // Mark(SetMark) returns the new state
-                    // (record/TestRecordViewCopyMarkContracts.al:113, Mark_ReturnsTheNewState).
+                    // (corpus:"Probe Record View Copy Mark"/Mark_ReturnsTheNewState, Mark_ReturnsTheNewState).
                     Some(v) => {
                         let want = ops::truthy(v)?;
                         let mut r = rec.borrow_mut();
@@ -669,7 +669,7 @@ impl Session {
                 Ok(Value::Null)
             }
             // The bounds of a range filter on the field, whatever filter group it sits in (corpus record/filters/
-            // GetRangeFilterGroups.al: P168_GetRange_FilterOnlyInGroup2, P168_GetRange_FilterInGroup0ReadFromGroup2). The filters of
+            // corpus:"LT P168 GetRange Groups": P168_GetRange_FilterOnlyInGroup2, P168_GetRange_FilterInGroup0ReadFromGroup2). The filters of
             // several groups on the field intersect; an empty intersection and a field with no filter raise the errors that file pins.
             RecordOp::GetRangeMin | RecordOp::GetRangeMax => {
                 use al_builtins::filter::FilterExpr as F;
@@ -691,8 +691,8 @@ impl Session {
                         ..Default::default()
                     })));
                 }
-                // One filter that is not a closed range (record/filters/P68B_RangeMinMax.al: RangeFilters_* and
-                // NonRangeFilters_Text_Date; FieldRef: recordref-fieldref/recordref/RfTFieldFilters.al:183 GetRangeMinMax). A filter of
+                // One filter that is not a closed range (corpus:"LT P68 Range MinMax": RangeFilters_* and
+                // NonRangeFilters_Text_Date; FieldRef: corpus:"LT RfT Field Filters"/GetRangeMinMax). A filter of
                 // several ranges (`<>`, `|`) raises the one-range error; `>` and `>=` have no upper bound, `<` and `<=` no lower
                 // bound, a wildcard neither. The bound of `>2` is 2 itself.
                 if let [only] = found.as_slice() {
@@ -719,8 +719,8 @@ impl Session {
                         F::Lt(v) | F::Le(v) if want_max => return Ok(v.clone()),
                         F::Lt(_) | F::Le(_) => return no_bound("lower"),
                         F::Like(..) => return no_bound(if want_max { "upper" } else { "lower" }),
-                        // An open range `..b` or `a..` (recordref-fieldref/fieldref/RangeMinMaxTypes.al:167-208
-                        // Integer, :301-386 Code, :479-565 Date, :657-743 Option, :835-921 Enum): the missing side
+                        // An open range `..b` or `a..` (corpus:"LT RMM Range MinMax Types"/GetRange_Int_Record_Open
+                        // Integer, corpus:"LT RMM Range MinMax Types"/GetRange_Code_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Code_FieldRef_Open Code, corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Open Date, corpus:"LT RMM Range MinMax Types"/GetRange_Opt_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Opt_FieldRef_Open Option, corpus:"LT RMM Range MinMax Types"/GetRange_Enum_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Enum_FieldRef_Open Enum): the missing side
                         // raises the no-bound error, the other side answers.
                         F::Range(None, _) if !want_max => return no_bound("lower"),
                         F::Range(_, None) if want_max => return no_bound("upper"),
@@ -758,7 +758,7 @@ impl Session {
                         }
                     }
                 }
-                // One reversed range gives its bounds as written (record/filters/P68B_RangeMinMax.al: RangeFilters_Integer,
+                // One reversed range gives its bounds as written (corpus:"LT P68 Range MinMax": RangeFilters_Integer,
                 // `4..2`); only the filters of several groups can be empty together.
                 if let (true, Some(l), Some(h)) = (found.len() > 1, &lo, &hi) {
                     if ops::compare(l, h).is_ok_and(|o| o.is_gt()) {
@@ -786,10 +786,10 @@ impl Session {
             RecordOp::LockTable => {
                 let temporary = rec.borrow().temporary;
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
-                // LockTable sets ReadIsolation back to Default (record/CvReadIsolationState.al:47-48, :59).
+                // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
                 rec.borrow_mut().read_isolation = 0;
                 // On a database table it starts the write transaction, on a temporary one not
-                // (codeunits/TestCodeunitRunWriteTransaction.al:211-252 RN_LockTable_WriteTransactionState, _Temporary_).
+                // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
@@ -830,9 +830,9 @@ impl Session {
             RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
-            // without one reads it (corpus record/TestRecordSort.al:111, TestCopyOntoTemporaryRecord.al).
+            // without one reads it (corpus:"Test Record Sort"/Record_Ascending_Default_IsAscending, corpus:"ALT Copy Onto Temporary Tests").
             RecordOp::Ascending => {
-                // After a per-field SetAscending(Field, false) the record reads as descending (record/TestProbeRecordRefContracts.al:
+                // After a per-field SetAscending(Field, false) the record reads as descending (corpus:"PA RecordRef Contracts":
                 // GetTable_CopiesBufferFiltersKeyDirection, `rr_ascending` No).
                 match args.first() {
                     None => Ok(Value::Boolean({
@@ -852,11 +852,11 @@ impl Session {
             }
             // The direction of one field of the current sorting: the key's fields, then the primary key's. A field outside
             // it raises `Cannot call <method> on field <field> because it is not part of the current sorting.` (code DB:Ok;
-            // record/filters/P68D_Ascending.al:Field_Not_In_Key, Composite_Key_Default). Each field of a
-            // composite key has a direction of its own, the rest of the sorting stays ascending (P68D_Ascending.al:
+            // corpus:"LT P68 Ascending"/Field_Not_In_Key, Composite_Key_Default). Each field of a
+            // composite key has a direction of its own, the rest of the sorting stays ascending (corpus:"LT P68 Ascending":
             // Composite_Key_First_Descending, _Second_Descending, _Both_Descending; record/W4SortKeys.al:
-            // SetAscending_TwoFieldKey_OneFieldAtATime). Single field: record/TestRecordSort.al:184-203 (SetAscending(Amount, false)
-            // makes FindFirst return the largest), :158-181 (GetAscending).
+            // SetAscending_TwoFieldKey_OneFieldAtATime). Single field: corpus:"Test Record Sort"/Record_SetAscending_SetFalse_DescendingOrder (SetAscending(Amount, false)
+            // makes FindFirst return the largest), corpus:"Test Record Sort"/Record_Ascending_DescendingOrder_FindFirstReturnsLast, corpus:"Test Record Sort"/Record_GetAscending_AscendingField_ReturnsTrue, corpus:"Test Record Sort"/Record_GetAscending_DescendingField_ReturnsFalse (GetAscending).
             // The companies are the session company and the rows of the Company table; a record in
             // another company reads and writes that company's rows (record/TestRecordChangeCompanyRows.al).
             RecordOp::ChangeCompany => self.change_company(rec, args),
@@ -869,7 +869,7 @@ impl Session {
                     } else {
                         "SetAscending"
                     };
-                    // The field's name, not its caption (record/lt-filters-keys-finds/SetAscendingEdges.al:
+                    // The field's name, not its caption (corpus:"LT SA Edges":
                     // SetAscending_FieldOutsideTheKey_ErrorText, `Qty` for the field captioned 'LT Quantity').
                     return Err(crate::transactions::al_error_code(
                         &format!(
@@ -880,9 +880,9 @@ impl Session {
                     ));
                 };
                 // A primary key field that only follows the current key can be read but not set
-                // (SetAscendingEdges.al:SetAscending_PrimaryKeyFieldFollowingTheKey; record/keys-sorting/
-                // SetAscendingTies.al:153-154, :174). Asking it for the direction it already runs in after a per-field
-                // SetAscending(KeyField, false) is accepted and changes nothing (SetAscendingTies.al:155 `grp_desc_id_asc`).
+                // (corpus:"LT SA Edges"/SetAscending_PrimaryKeyFieldFollowingTheKey; record/keys-sorting/
+                // corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending, corpus:"LT AD SetAscending Ties"/Ties_ExplicitPrimaryKeyInKey). Asking it for the direction it already runs in after a per-field
+                // SetAscending(KeyField, false) is accepted and changes nothing (corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending#'grp_desc_id_asc' `grp_desc_id_asc`).
                 // The other requests for the direction it already has are not pinned.
                 if method == RecordOp::SetAscending && bit >= t.keys[key].len() {
                     let wanted = match args.get(1) {
@@ -927,14 +927,14 @@ impl Session {
                     None => return unsupported("SetAscending without a direction"),
                 };
                 // The direction holds for this record until a page hands its view back and forth
-                // (testpage/TestPageViewRoundTripRoutes.al:Action_SetAscending_ReadInTheSameTrigger_IsDescending
+                // (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending
                 // against ..._ReadByALaterAction); `Ascending` keeps its own, view-borne flag.
                 let mut r = rec.borrow_mut();
                 if !r.ascending {
                     // After Ascending(false) every field of the key reads as descending, and the one field changes
-                    // (SetAscendingEdges.al:SetAscending_AfterAscendingFalse, `then_grp_true_view`). The primary key
+                    // (corpus:"LT SA Edges"/SetAscending_AfterAscendingFalse, `then_grp_true_view`). The primary key
                     // fields that follow the key run descending too, so rows with equal key values stay in descending
-                    // order (record/keys-sorting/RecordSortAscendingViews.al:P161_SetAscending_Single_AscendingMethodAndTies
+                    // order (corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies
                     // `back.walk`).
                     r.ascending = true;
                     let fields = t.keys[key].len() + t.keys[0].iter().filter(|p| !t.keys[key].contains(p)).count();
@@ -947,8 +947,8 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            // The key's field names (corpus record/TestCopyOntoTemporaryRecord.al:93 `'No.'`,
-            // TestBCMetadataContracts.al:196-208 contains the names).
+            // The key's field names (corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows `'No.'`,
+            // corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
             RecordOp::CurrentKey => {
                 let key = rec.borrow().key;
                 Ok(Value::Text(
@@ -988,10 +988,10 @@ impl Session {
             // record/TestRecordRuntimeTextsAndViews.al:Record_FilterGroup_ReturnsTheGroupJustSet_...).
             RecordOp::FilterGroup => Self::filter_group(rec, args),
             // Doc (Record.SetRecFilter): filters the primary key fields to the current values; the
-            // filters on other fields stay (record/TestRecordViewCopyMarkContracts.al:41,
+            // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
             // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
             // With another current key it also filters that key's fields, after the primary key's
-            // (record/W4SortKeys.al:RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives
+            // (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives
             // `Id: 3, Txt: b`, on a Record and on a RecordRef, BC 27.5 and 29.0).
             RecordOp::SetRecFilter => {
                 let group = rec.borrow().filter_group;
@@ -1022,7 +1022,7 @@ impl Session {
             // `CopyFilter(FromField, Target.ToField)` (the lowerer passes the target record and the
             // position): the filter of the source field arrives on the target field and replaces
             // what that field had; a source field without a filter clears the target's
-            // (record/TestRecordFilter.al:226-239, TestFilterAdvancedContracts.al:216-223). Both
+            // (corpus:"Test Record Filter"/Record_CopyFilter_CopiesFilterToAnotherField, corpus:"Test Filter Advanced Contracts"/CopyFilter_FromUnfilteredField_IsNoOp). Both
             // fields have to be of one type, and only the group 0 filters are copied: how a filter
             // group or a conversion between types behaves is not pinned.
             RecordOp::CopyFilter => {
@@ -1032,7 +1032,7 @@ impl Session {
                 let (from, to) = (*from as usize, *to as usize);
                 let dt = self.table(dst)?;
                 // A Code field's filter cannot go to a Text field: the constant must be compatible with the
-                // target field (types/ProbeTypeFormsAndFilters.al:361-395, BC 27.5). The other combinations of
+                // target field (corpus:"Probe Type Forms"/CopyFilter_InsideFilterGroupTwo_AndAcrossFieldTypes, BC 27.5). The other combinations of
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
                     if matches!(
@@ -1065,8 +1065,8 @@ impl Session {
                             .collect(),
                     )
                 };
-                self.note_record_touch(None, dst, &[]);
                 Self::put_copied_filters(dst, to, to_group, copied);
+                self.note_filters_copied_in(dst);
                 Ok(Value::Null)
             }
             RecordOp::CopyFilters => Self::copy_filters(rec, args),
@@ -1088,7 +1088,7 @@ impl Session {
         self.record_copy(rec, args, false)
     }
 
-    /// `Record.Copy(Source [, ShareTable])`. Doc (Record.Copy) and corpus record/TestCopyOntoTemporaryRecord.al:66-110: the
+    /// `Record.Copy(Source [, ShareTable])`. Doc (Record.Copy) and corpus:"ALT Copy Onto Temporary Tests"/SeedTableAndBuffer, corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows, corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_WithoutTheCopy_TheBufferIsUnfilteredAndAscending: the
     /// buffer, filters, key and direction come over; a temporary target keeps its own rows and stays temporary.
     /// `by_record` notes a shared target for ClearAll (`TempId::note_copy_target`): its cells measure `Record.Copy(x, true)`
     /// only (ClearSharedCodeunitTempArrayShare.al:39), so a `RecordRef.Copy` target (`record_ref_copy`) counts as another
@@ -1112,11 +1112,11 @@ impl Session {
             (src.clone(), self.holder(&src))
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company
-        // (record/TestChangeCompanyFiltersCopyDeleteContracts.al:117-121).
+        // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
         let mut d = rec.borrow_mut();
         // shareTable needs both records temporary; a plain Copy of a temporary record onto
         // a normal one copies values and filters only
-        // (record/TestRecordViewCopyMarkContracts.al:89, Copy_ShareTable_RequiresBothRecordsToBeTemporary).
+        // (corpus:"Probe Record View Copy Mark"/Copy_ShareTable_RequiresBothRecordsToBeTemporary, Copy_ShareTable_RequiresBothRecordsToBeTemporary).
         if share && !(s.temporary && d.temporary) {
             return Err(error(
                 "The COPY function can only be used with the shareTable argument set to true if both records are temporary.".into(),
@@ -1124,7 +1124,7 @@ impl Session {
             ));
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
-        // Y76StaleBuffers.al Y76_Part1_Copy_TransferFromRecord, `copy/*`).
+        // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1152,21 +1152,21 @@ impl Session {
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
-        // ReadIsolation comes over with Copy (record/CvReadIsolationState.al:49-51, :61); SecurityFiltering stays the
-        // target's (al-language/reports/runtime/ACAttributes.al:385-387).
+        // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
+        // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
         // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
         // Mark_Separate_Variables_Do_Not_Share `copied`).
         d.marks = s.marks;
         d.marked_only = s.marked_only;
-        // The SetAutoCalcFields set comes over (record/crud/RcBFlowFields.al:SetAutoCalcFields_AfterInsertRead
+        // The SetAutoCalcFields set comes over (corpus:"LT RcB FlowFields"/SetAutoCalcFields_AfterInsertRead
         // `copy keeps autocalc`).
         d.auto_calc = s.auto_calc;
         // So does the by-value copy's lack of its caller's set (record/filters/ByValueAutoCalcFields.al
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
-        // SetLoadFields comes over with Copy (record/crud/RcAMisc.al:SetLoadFields_Copy_And_Assignment).
+        // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
@@ -1180,7 +1180,7 @@ impl Session {
     }
 
     /// `TestField(Field [, Value])`. The "must have a value" text is pinned by the corpus
-    /// (record/TestRecordTestFieldLookupPageId_Tests.al:54-72); the mismatch text is Assert.al's
+    /// (record/TestRecordTestFieldLookupPageId_Tests.al:54-72); the mismatch text is corpus:"Assert"'s
     /// documented "new format" (docs/probes-needed.md).
     /// A value as TestField shows it: an Option or Enum member by its caption (a member without one by
     /// its name), anything else as in any error message.
@@ -1221,7 +1221,7 @@ impl Session {
         // was. A failing one raises the same text and code as the form without an ErrorInfo, whatever Message the
         // ErrorInfo carries; in a collecting scope a collectible ErrorInfo is collected instead (a copy with its own
         // Message, the tested FieldNo and the TableId), and a call that is not collectible keeps FieldNo and TableId
-        // 0 on the caller's variable (types/PUTestFieldErrorInfo.al, BC 27.5 and 29.0).
+        // 0 on the caller's variable (corpus:"PU TestField Probe", BC 27.5 and 29.0).
         if let Some((info @ Value::Library(kind, _), plain)) = args.split_last()
             && kind.as_str() == "ErrorInfo"
         {
@@ -1235,7 +1235,7 @@ impl Session {
                             t.fields[pos].id as i32,
                         );
                         // No Message on the ErrorInfo: the collected one says what the uncollected call raises. The
-                        // given Message is pinned (types/PUTestFieldErrorInfo.al:143-166), the empty one is not. An Internal one
+                        // given Message is pinned (corpus:"PU TestField Probe"/TestField_ErrorInfo_InCollectScope), the empty one is not. An Internal one
                         // of a measured shape gets the generic text with a correlation id instead (al-builtins errorinfo).
                         if collectible && self.collect_error_if_collecting() {
                             let internal = al_builtins::errorinfo::is_internal(info)
@@ -1275,12 +1275,12 @@ impl Session {
             None => {
                 if is_blank(&current)? {
                     // "<field> must not be <caption of the zero member> in <table>: <key>", code TestField
-                    // (record/TestTestFieldOptionEnumContracts.al:TestField_ZeroMember_RaisesMustNotBeTheCaption).
+                    // (corpus:"Probe TestField Option Enum"/TestField_ZeroMember_RaisesMustNotBeTheCaption).
                     if matches!(current, Value::Option(..) | Value::Enum(..)) {
                         let key = self.key_text(t, &row)?;
                         let member = self.member_caption(t, pos, &current)?;
                         // The flag hides the key and keeps the member (errors/last-error/
-                        // TestFieldOptionEnumExcludeFlag.al:80, :83, :111, :114).
+                        // corpus:"LT TFE TestField Flag"/TestFieldOption_ZeroAndMismatch_ExcludeFlag, corpus:"LT TFE TestField Flag"/TestFieldEnum_ZeroAndMismatch_ExcludeFlag).
                         return Err(error_redacted(
                             format!("{caption} must not be {member} in {table}: {key}"),
                             "TestField",
@@ -1288,16 +1288,16 @@ impl Session {
                         ));
                     }
                     let key = self.key_text(t, &row)?;
-                    // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141.
+                    // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     return Err(empty_field_error(&caption, &table, &key));
                 }
             }
             Some(want) => {
                 // Text against a text field and a number against a number field are compared as given, without converting to the
                 // field's type: a Code field is not upper-cased or trimmed, a Text longer than the field raises no overflow, a Decimal
-                // against an Integer field is not an overflow (record/testfield/P96Text.al, P96LongText.al,
-                // P96Numbers.al). The message shows the value as given.
-                // A one-character text that came through a Variant is a Char: it is compared as the text it is (P96Text.al
+                // against an Integer field is not an overflow (corpus:"LT P96 Text", corpus:"LT P96 LongText",
+                // corpus:"LT P96 Numbers"). The message shows the value as given.
+                // A one-character text that came through a Variant is a Char: it is compared as the text it is (corpus:"LT P96 Text"
                 // `ref_empty_cd_blank`).
                 let want_owned;
                 let want = match want {
@@ -1319,9 +1319,9 @@ impl Session {
                     )
                 );
                 // The expected value as the message writes it, for the typed values the corpus pins (record/testfield/):
-                // an Enum on an Integer field shows its member (`One`, RecordTestFieldWrongTypeEnumOnInteger.al); a Byte is written as an
-                // escaped character from BC 28 (`\u0008`, FieldRefTestFieldTypedNumeric.al:P189_FldRef_Byte_Value; a number before);
-                // a Guid on a Text field is never equal and is written with braces from BC 28 (RecordTestFieldWrongTypeGuidOnText.al).
+                // an Enum on an Integer field shows its member (`One`, corpus:"LT TFT Wrong Enum on Int"); a Byte is written as an
+                // escaped character from BC 28 (`\u0008`, corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_Value; a number before);
+                // a Guid on a Text field is never equal and is written with braces from BC 28 (corpus:"LT TFT Wrong Guid on Text").
                 // Other Byte values and a Guid against another field type are not pinned.
                 let from28 = self.has(al_version::Gate::TestFieldTypedValueTexts);
                 let mut shown: Option<String> = None;
@@ -1359,14 +1359,14 @@ impl Session {
                         never_equal = true;
                     }
                     // A Guid field against a different Guid: the wanted value is braced from BC 28 and unbraced before, the current
-                    // value is braced on every version (record/testfield/RecordTestFieldGroupB.al:Guid_Plain,
-                    // recordref-fieldref/fieldref/FieldRefTestFieldGroupB.al:Guid_Plain; `#if BC28PLUS`).
+                    // value is braced on every version (corpus:"LT R RTF B"/Guid_Plain,
+                    // corpus:"LT R FRTF B"/Guid_Plain; `#if BC28PLUS`).
                     (Value::Guid(_), Value::Guid(g)) if !from28 => {
                         shown = Some(al_builtins::format::format_guid(g).trim_matches(['{', '}']).to_string());
                     }
-                    // Only the pinned values: 6 and 8 as `\u000N` (recordref-fieldref/fieldref/FieldRefTestFieldGroupA.al:254-260,
-                    // record/testfield/FieldRefTestFieldTypedNumeric.al:166), 10 as `\n` (record/lt-as-records/
-                    // AsTestFieldTexts.al:41-42) and 200 as U+02DC small tilde (:60-62). An equal value shows nothing, so only a
+                    // Only the pinned values: 6 and 8 as `\u000N` (corpus:"LT R FRTF A"/Byte_Plain,
+                    // corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_Value), 10 as `\n` (record/lt-as-records/
+                    // corpus:"LT AS TestField Texts"/Byte10) and 200 as U+02DC small tilde (corpus:"LT AS TestField Texts"/Byte200). An equal value shows nothing, so only a
                     // mismatch of another value is refused (below).
                     (_, Value::Byte(b)) if from28 && matches!(current, Value::Integer(_)) => match *b {
                         6 | 8 => shown = Some(format!("\\u{:04X}", b)),
@@ -1375,7 +1375,7 @@ impl Session {
                         _ => byte_unpinned = true,
                     },
                     // A number against a Text or Code field is equal when the field's text reads as that number
-                    // (record/testfield/FieldRefTestFieldMismatchedType.al:206-211 and :223,
+                    // (corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnTextField,
                     // P189_FldRefMismatch_OnTextField: Big, Dec and Int 5 against '5' are Yes). The number is not converted to the
                     // field's type (a number into a Text is a type-conversion error). A number that is not equal has no pinned
                     // message, so it is refused below.
@@ -1418,7 +1418,7 @@ impl Session {
                     true
                 } else if text_pair {
                     // Exact, case and trailing blanks included; a Code field reads the value as Code does upper-cased
-                    // (P96Text.al: `cd_lower` is equal, `cd_trailing_blank` and `txt_case` are not).
+                    // (corpus:"LT P96 Text": `cd_lower` is equal, `cd_trailing_blank` and `txt_case` are not).
                     let (a, b) = (
                         al_builtins::native::text_of(&current),
                         al_builtins::native::text_of(&want),
@@ -1433,9 +1433,9 @@ impl Session {
                         return unsupported("TestField against a Byte whose escaped form is not pinned");
                     }
                     let key = self.key_text(t, &row)?;
-                    // record/TestRecordRuntimeTextsAndViews.al:Record_TestField_MismatchTexts: the
+                    // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
-                    // The flag hides the key and both values: P86LastError.al:229, :233, P70_02LastErrFlag.al:129, :135.
+                    // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
@@ -1457,8 +1457,8 @@ impl Session {
     }
 
     /// `GetPosition`: the primary key fields, whatever the current key is, as `Caption=CONST(value)`
-    /// (`Field<n>=0(value)` with `UseNames = false`); corpus record/TestRecordRuntimeTextsAndViews.al:
-    /// RecordId_Format_And_GetPosition, recordref-fieldref/recordref/P92Position.al:GetPosition_NamesAndDefault
+    /// (`Field<n>=0(value)` with `UseNames = false`); corpus:"Probe Record Texts":
+    /// RecordId_Format_And_GetPosition, corpus:"LT P92 Position"/GetPosition_NamesAndDefault
     /// (the field's caption, else its name). A value with a parenthesis is written in double quotes; a comma and an
     /// apostrophe stay as they are (:GetPosition_CompositeKey, :GetPosition_SpecialCharactersInKey).
     fn get_position(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
@@ -1487,7 +1487,7 @@ impl Session {
     /// `Name=CONST(value)` or `Field<n>=0(value)` items; a value with a parenthesis is in double quotes. A text that
     /// is no such list is an "Invalid expression of type: position" error; a list that is not exactly the primary key
     /// fields in order is "not a valid position specification" (both code DB:Ok); then each value is evaluated into its
-    /// field (recordref-fieldref/recordref/P92Position.al:SetPosition_Malformed, :SetPosition_FromOtherTable).
+    /// field (corpus:"LT P92 Position"/SetPosition_Malformed, corpus:"LT P92 Position"/SetPosition_FromOtherTable).
     fn set_position(&self, rec: &Rec, t: &TableDef, text: &str) -> Result<(), Signal> {
         let db_ok = |message: String| {
             Signal::Error(Box::new(al_builtins::native::AlError {
@@ -1579,7 +1579,7 @@ impl Session {
 
     /// `TransferFields(From [, InitPrimaryKeyFields [, SkipFieldsNotMatchingType]])`: normal fields
     /// are matched by field number; a primary key field is only taken when asked for; a field of
-    /// another type is skipped or refused (corpus record/TestRecordTransferFields.al:14-95).
+    /// another type is skipped or refused (corpus:"Test Record TransferFields").
     fn transfer_fields(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("TransferFields from {}", args.first().describe()));
@@ -1593,7 +1593,7 @@ impl Session {
             None => false,
         };
         // The target keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
-        // SFSecurityFilteringFlow.al:185-208); Base Application tests read it after a TransferFields (codeunit 137409
+        // corpus:"LT SF Flow"/SF_TransferFields); Base Application tests read it after a TransferFields (codeunit 137409
         // CalcAnalysisReportValueUnitPrice, 137400 SalesUnitPriceFromCustomerPriceLineGroup).
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
@@ -1627,7 +1627,7 @@ impl Session {
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         for (dp, df) in t.fields.iter().enumerate() {
             // Within one table a FlowField's value moves too, assigned or calculated; from or into another table it does not
-            // (record/flowfields/DiFwWriteTests.al:504-513, `assigned to normal`, `normal to flow`).
+            // (corpus:"LT DI FW Write Tests"/DI_TransferFieldsAndAssign, `assigned to normal`, `normal to flow`).
             if df.id < 2_000_000_000 && !df.stored && !schema.fields[dp].flow_filter && src_table == t.object as usize {
                 updates.push((dp, src_fields[dp].clone()));
                 continue;
@@ -1686,7 +1686,7 @@ impl Session {
             r.version_entry = Default::default();
         }
         // The row version came over from the source (above), which a Commit may have left behind. Where it came from decides the
-        // stale write (record/crud/Y76StaleBuffers.al Y76_Part1_Copy_TransferFromRecord, _GetThenTransferFields,
+        // stale write (corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, _GetThenTransferFields,
         // _TransferFromTemp): from a temporary copy never written; from a record read by Get or Find, written only after a LockTable
         // and Get of the row (a buffer that read the row by Get itself keeps its Get rule).
         if init_pk
@@ -1719,7 +1719,7 @@ impl Session {
 
     /// The value TransferFields moves into field `dp` of the target from field `sp` of the source, or `None` when the field
     /// keeps its value. A field declared ObsoleteState = Removed on either side is no field of its table at run time (to
-    /// RecordRef: recordref-fieldref/PnD12_RemovedFieldRecordRef.al:80-99,
+    /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names,
     /// source and target fields of one app, the field keeps its value on the assumption
     /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
@@ -1785,7 +1785,7 @@ impl Session {
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         let same_kind = |a: &RtType, b: &RtType| std::mem::discriminant(a) == std::mem::discriminant(b);
-        // The kinds the probes of a skipped field across apps cover (Y38TransferXApp.al, RcBTransfer.al:553); others stay refused.
+        // The kinds the probes of a skipped field across apps cover (corpus:"LT Y38 TF XApp Tests", corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ); others stay refused.
         let skipped_across_apps = |a: &RtType, b: &RtType| {
             let probed = |ty: &RtType| {
                 matches!(
@@ -1804,13 +1804,13 @@ impl Session {
         };
         // Fields of one number declared by different apps count as fields of different apps, also on two tables of one app:
         // a table extension's field against another app's extension field or against the table's own field
-        // (record/transferfields-cross-app/TransferFieldsFieldApps.al:131-163 on corpus master
+        // (corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Forward, corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Backward on corpus master
         // 3eb812ed, al-runner issue 6982).
         let cross_app = cx.cross_app || self.field_app(t, dp) != self.field_app(from, sp);
         // An Enum field and an Option field with the same field number are the same kind of field to
         // TransferFields: Base Application's "Sales Order Entity Buffer" holds `Shipping Advice` as an
         // Option and `Sales Header` as an Enum, and its TransferFields from the header works in BC
-        // (corpus record/TransferEnumOption.al). The ordinal moves.
+        // (corpus:"LT P98 TransferEnumOpt"). The ordinal moves.
         let enum_option = |a: &al_builtins::value::RtType, b: &al_builtins::value::RtType| {
             use al_builtins::value::RtType as T;
             matches!((a, b), (T::Enum(_), T::Option(_)) | (T::Option(_), T::Enum(_)))
@@ -1828,22 +1828,22 @@ impl Session {
             let moved = match &df.ty {
                 al_builtins::value::RtType::Option(m) => Value::Option(ordinal, m.clone()),
                 // An ordinal the Enum lacks moves too, with no error (corpus record/lt-record-conversion-assumptions/
-                // TransferEnumOption.al: P98_OptionToEnum_MissingOrdinal, P98_EnumToOption_MissingOrdinal).
+                // corpus:"LT P98 TransferEnumOpt": P98_OptionToEnum_MissingOrdinal, P98_EnumToOption_MissingOrdinal).
                 al_builtins::value::RtType::Enum(id) => Value::Enum(*id, ordinal),
                 _ => unreachable!("enum_option"),
             };
             return Ok(Some(moved));
         }
         // A Code field moves into a Text field and a Text field into a Code field, within one app and across apps, with
-        // and without SkipFieldsWithoutCheck (record/transferfields-cross-app/Y38TransferXApp.al:449-512 `Cod`, `Txt`; :549 p41,
-        // :565 p43, :589-591; RcBTransfer.al:553 `search`).
+        // and without SkipFieldsWithoutCheck (corpus:"LT Y38 TF XApp Tests" `Cod`, `Txt`; corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip p41,
+        // corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p43, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_Skip; corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ `search`).
         let textual = |ty: &RtType| matches!(ty, RtType::Text(_) | RtType::Code(_));
         let text_pair = textual(&from.fields[sp].ty) && textual(&df.ty);
         if let (RtType::Text(_), RtType::Code(Some(to_len)), Value::Text(s)) =
             (&from.fields[sp].ty, &df.ty, &src_fields[sp])
             && Value::text_len(s) > *to_len as usize
         {
-            // Across apps it is skipped, with and without SkipFieldsWithoutCheck (TransferFieldsFieldApps.al:147-148,
+            // Across apps it is skipped, with and without SkipFieldsWithoutCheck (corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Forward,
             // `mode 1 long text`, `mode 3 long text`).
             if cross_app {
                 return Ok(None);
@@ -1855,8 +1855,8 @@ impl Session {
         }
         if !same_kind(&from.fields[sp].ty, &df.ty) && !text_pair {
             // Across apps BC skips a field of another kind, whatever SkipFieldsWithoutCheck says: the target keeps its value
-            // (Y38TransferXApp.al:449-499 X1-X5: Boolean, Integer into Decimal, Option into Integer, Date into DateTime,
-            // Decimal into Boolean; RcBTransfer.al:553 Transfer_From_Another_Apps_Table_Type_Mismatch_BQ: Text into Integer).
+            // (corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey_FalseFlag, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_WithKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Skip, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Modify X1-X5: Boolean, Integer into Decimal, Option into Integer, Date into DateTime,
+            // Decimal into Boolean; corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ: Text into Integer).
             if cross_app && skipped_across_apps(&from.fields[sp].ty, &df.ty) {
                 return Ok(None);
             }
@@ -1878,9 +1878,9 @@ impl Session {
             return Ok(Some(src_fields[sp].clone()));
         }
         // A Code value too long for the Text field: across apps (both flags) and with SkipFieldsWithoutCheck the field is
-        // skipped and keeps its value; within one app without it the size error below (Y38TransferXApp.al:504-512
-        // XA_TF_LongCode, :569 and :594 p41_long). A Text one across apps with SkipFieldsWithoutCheck is skipped too
-        // (RcBTransfer.al:553 `longAddressSkip`); across apps without it is not pinned.
+        // skipped and keeps its value; within one app without it the size error below (corpus:"LT Y38 TF XApp Tests"/XA_TF_LongCode
+        // XA_TF_LongCode, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_Skip p41_long). A Text one across apps with SkipFieldsWithoutCheck is skipped too
+        // (corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ `longAddressSkip`); across apps without it is not pinned.
         if let (
             RtType::Text(Some(_)) | RtType::Code(Some(_)),
             RtType::Text(Some(to_len)),
@@ -1930,7 +1930,7 @@ impl Session {
 
     /// Two fields of one number and different types, between two tables of the same app: DB:TypeMisMatch naming the fields, the
     /// tables and the types, whatever the value, and the fields copied before the failing one stay copied
-    /// (record/crud/RcBTransfer.al:265-357, Transfer_TypeDifferences_Narrowing, _DecimalFraction, _Widening,
+    /// (corpus:"LT RcB Transfer"/Transfer_TypeDifferences_Narrowing, corpus:"LT RcB Transfer"/Transfer_TypeDifferences_DecimalFraction, corpus:"LT RcB Transfer"/Transfer_TypeDifferences_Widening, corpus:"LT RcB Transfer"/Transfer_DifferentPrimaryKey, Transfer_TypeDifferences_Narrowing, _DecimalFraction, _Widening,
     /// Transfer_DifferentPrimaryKey). Pinned for Decimal into Integer or BigInteger, Integer into Code, and Boolean and Text either way, between tables whose
     /// captions are their names; anything else gives `None` and stays refused. Between tables of different apps BC skips the field
     /// instead (Transfer_From_Another_Apps_Table_Type_Mismatch_BQ; `transfer_fields`).
@@ -1972,9 +1972,9 @@ impl Session {
             _ => None,
         };
         let (to_ty, from_ty) = (name(&t.fields[dp].ty)?, name(&from.fields[sp].ty)?);
-        // Text and Boolean either way: record/crud/PnF07TransferEnumOption.al:185-206 Transfer_BooleanAndText.
+        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText.
         // Boolean or Integer into Decimal, Option into Integer, Date into DateTime, Decimal into Boolean:
-        // record/transferfields-cross-app/Y38TransferXApp.al:517-523 S1, :539-570 p33, p40, p42, p44, p45.
+        // corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal S1, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p33, p40, p42, p44, p45.
         if !matches!(
             (to_ty, from_ty),
             ("Integer" | "BigInteger", "Decimal")
@@ -1985,7 +1985,7 @@ impl Session {
                 | ("Integer", "Option")
                 | ("DateTime", "Date")
                 | ("Boolean", "Decimal")
-                // Two extension fields of one app: TransferFieldsFieldApps.al:204-205 (corpus master 3eb812ed).
+                // Two extension fields of one app: corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp (corpus master 3eb812ed).
                 | ("Code", "Boolean")
         ) {
             return None;
@@ -2021,7 +2021,7 @@ impl Session {
     /// A Text or Code value longer than the target Text field: DB:TypeMisMatch with the size text, the target field keeps its value,
     /// and the fields copied before it stay copied (record/crud/P130TransferTypes.al:424-480
     /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; :366 for the text; record/transferfields-cross-app/
-    /// Y38TransferXApp.al:569 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
+    /// corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
     /// whose caption differs is not pinned.
     fn transfer_too_small(
         &mut self,
@@ -2052,7 +2052,7 @@ impl Session {
             r.fields[p] = v;
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        // `Type: Text5 <-- Code10` for a Code source (Y38TransferXApp.al:569 p41_long).
+        // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
         let kind = |ty: &RtType| match ty {
             RtType::Text(Some(n)) => format!("Text{n}"),
             RtType::Code(Some(n)) => format!("Code{n}"),
@@ -2070,8 +2070,8 @@ impl Session {
 
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is
     /// `false` and leaves the buffer. A miss with the result unused raises, for a Record
-    /// (record/PnD04_GetBySystemId.al:36-47, :111-124 the null Guid) and a RecordRef
-    /// (types/PXEnumRecordRef.al:199-301). The null Guid is a miss, except on the Field table without
+    /// (corpus:"LT PnD GetBySystemId"/Record_Miss_ResultUnused, corpus:"LT PnD GetBySystemId"/Record_NullGuid the null Guid) and a RecordRef
+    /// (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef). The null Guid is a miss, except on the Field table without
     /// `Gate::FieldRowSystemIdFrom28` and on a temporary record ([`Session::null_system_id_measured`]). `caller` says
     /// whether a Record variable or a RecordRef calls.
     pub(crate) fn get_by_system_id(
@@ -2089,7 +2089,7 @@ impl Session {
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
         }
         // A Text argument binds to the Guid parameter as a Text assigns to a Guid
-        // (PXEnumRecordRef.al:232 passes the null Guid as a text literal).
+        // (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound passes the null Guid as a text literal).
         let parsed = match args.first() {
             Some(Value::Guid(g)) => Some(*g),
             Some(Value::Text(s) | Value::Code(s)) => ops::parse_guid(s),
@@ -2097,7 +2097,7 @@ impl Session {
         };
         let Some(g) = &parsed else {
             return match args.first() {
-                // GetWithTextArgument.al:GetBySystemId_TextAndGuid, `empty_text`, `text_not_a_guid`, `integer`.
+                // corpus:"LT GT Get Text"/GetBySystemId_TextAndGuid, `empty_text`, `text_not_a_guid`, `integer`.
                 Some(Value::Text(_) | Value::Code(_)) => Err(crate::transactions::al_error_code(
                     al_builtins::native::INVALID_GUID_FORMAT,
                     "InvalidGuidFormat",
@@ -2110,7 +2110,7 @@ impl Session {
             };
         };
         // On BC 27 every row of the platform table Field has the null Guid as its SystemId, and GetBySystemId of the null Guid finds
-        // the first row, table 3 field 1 (metadata/platform-tables/FieldRowSystemId.al:146-172, the `#else` branch).
+        // the first row, table 3 field 1 (corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId, the `#else` branch).
         let null_field_rows = self.engine.program.objects[t.object as usize].id == Some(2_000_000_041)
             && !self.has(al_version::Gate::FieldRowSystemIdFrom28);
         let found = if *g == [0; 16] && !null_field_rows {
@@ -2149,7 +2149,7 @@ impl Session {
             )),
             None if self.ret_used => Ok(Value::Boolean(false)),
             // "The PX Row does not exist. Identification fields and values: {x}" / DB:RecordNotFound
-            // (PXEnumRecordRef.al:264-267; the probe masks what stands between the braces, here
+            // (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused; the probe masks what stands between the braces, here
             // the Guid as Format writes it: docs/probes-needed.md).
             None => {
                 let id = al_builtins::format::try_format(&Value::Guid(*g), 0, 0, self).map_err(Signal::unsupported)?;
@@ -2170,8 +2170,8 @@ impl Session {
     }
 
     /// GetBySystemId of the null Guid on a temporary record reads the first row in primary key order whose SystemId is
-    /// null, as a row an Insert() of a buffer with the null SystemId leaves (record/PnASystemFields.al:50,
-    /// record/TestSystemFieldStampsContracts.al:115). It skips rows with another SystemId and ignores the record's view
+    /// null, as a row an Insert() of a buffer with the null SystemId leaves (corpus:"LT PnA SF Tests"/TemporaryRecord_IsNotStamped,
+    /// corpus:"Probe System Field Stamps"/TemporaryRecord_HasNoStampsAndNoSystemId). It skips rows with another SystemId and ignores the record's view
     /// (filters of every filter group, marks and MarkedOnly, the key, ad hoc or declared, and the order) and its
     /// position, in the statement form and the Boolean form through a Record and in the statement form through a
     /// RecordRef (the Boolean form through a RecordRef is not measured and keeps the miss), for a variable declared
@@ -2182,7 +2182,7 @@ impl Session {
     /// TableTypeTemporary_ThreeRows, SourceTableTemporary_PageRec, FilterGroup2_WithFilter, MarkedOnly_NoMarks,
     /// MarkedOnly_T2Marked, AdHocKey_Amount, SetAscending_IdFalse and RecordRef_GetTableThenGetBySystemId: assumption
     /// `temp-getbysystemid-null-first-row`. A database record keeps the miss
-    /// (events/binding-senders/DbtSystemFields.al:311-321).
+    /// (corpus:"LT DbT SystemFields"/GetBySystemId_NullGuid).
     fn null_system_id_measured(&self, rec: &Rec, caller: RecordCaller) -> bool {
         rec.borrow().temporary
             && matches!(
@@ -2237,8 +2237,8 @@ impl Session {
     fn modify_all_noted(&mut self, rec: &Rec, t: &TableDef, args: &[Value], of_al: bool) -> Result<Value, Signal> {
         let pos = arg_pos(args, 0)?;
         if t.fields[pos].id == 2_000_000_000 {
-            // Wording after the pinned fragment: record/TestRecordSystemId.al:230-262, docs/probes-needed.md.
-            // record/TestSystemFieldStampsContracts.al:153 (SystemId_Duplicate_And_ModifyAll_Texts).
+            // Wording after the pinned fragment: corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnSystemId_Fails, docs/probes-needed.md.
+            // corpus:"Probe System Field Stamps"/SystemId_Duplicate_And_ModifyAll_Texts (SystemId_Duplicate_And_ModifyAll_Texts).
             return Err(error(cannot_change_value_text("SystemId", &self.caption(t)), "Dialog"));
         }
         let value = ops::convert(args.get(1).cloned().unwrap_or(Value::Null), &t.fields[pos].ty)?;
@@ -2252,7 +2252,7 @@ impl Session {
             after = Some(al_data::position(t, key, &row));
             rows.push(row);
         }
-        // A field of the primary key is refused (events/binding-senders/DbtTransactions.al:ModifyAll_PrimaryKeyField, two rows, names as
+        // A field of the primary key is refused (corpus:"LT DbT Transactions"/ModifyAll_PrimaryKeyField, two rows, names as
         // captions). Over no rows, and for a name that differs from its caption, the text is not pinned.
         if t.keys[0].contains(&pos) {
             let (field, table) = (t.fields[pos].name.clone(), t.name.clone());
@@ -2268,7 +2268,7 @@ impl Session {
                 "DB:Ok",
             ));
         }
-        // An AutoIncrement field outside the key cannot be changed (record/TestAutoIncrementEdges.al:569-580, two rows, names as
+        // An AutoIncrement field outside the key cannot be changed (corpus:"Test AutoInc Counter Edge"/AutoInc_NonKeyField_ModifyAll_BQ, two rows, names as
         // captions). Over no rows, and for a name that differs from its caption, the text is not pinned.
         if self.auto_increment_field(t)? == Some(pos) {
             let (field, table) = (t.fields[pos].name.clone(), t.name.clone());
@@ -2284,7 +2284,7 @@ impl Session {
         // probe TableGlobals_ModifyAll_WhatTheTriggersAndSubscribersSee).
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Without triggers run, modify-event subscribers and database triggers, ModifyAll writes every row, also a row that has the
-        // value already: its SystemModifiedAt changes (record/crud/RcBTriggers.al:682-722 ModifyAll_Equal_Value_Rows_BQ,
+        // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ,
         // `row1StampChangedFalse`), while ModifyAll(.., true) leaves such a row as a Modify does (`row1StampChanged`). A declared
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
@@ -2302,13 +2302,13 @@ impl Session {
         r
     }
 
-    /// `ModifyAll` of an audit field. The one shape measured (record/system-fields/AssignedAuditFields.al:594-631,
+    /// `ModifyAll` of an audit field. The one shape measured (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt,
     /// ModifyAll_CreatedAt) raises the "cannot change" error with code DB:Ok: SystemCreatedAt, SystemCreatedBy or
-    /// SystemModifiedAt; a table that holds one row; the variable as `Reset` leaves it (:604, no filter, marks, other filter
+    /// SystemModifiedAt; a table that holds one row; the variable as `Reset` leaves it (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt, no filter, marks, other filter
     /// group, SetLoadFields or ReadIsolation), with no ChangeCompany call (also none to the session's own company or '', nor
     /// on a record it took a `Copy` from), on the primary key ascending, not temporary; no RunTrigger
-    /// argument; a value that is not blank and differs from the stored one (FixedAt :98, FixedBy :105); called from a codeunit
-    /// (:602); the table as table 61800 declares it (:17-27): no Caption, no trigger of its own or of a field, no table
+    /// argument; a value that is not blank and differs from the stored one (FixedAt corpus:"REC Audit Assign Tests"/FixedAt, FixedBy corpus:"REC Audit Assign Tests"/FixedBy); called from a codeunit
+    /// (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt); the table as table 61800 declares it (corpus:table:"REC Audit Assign Row"): no Caption, no trigger of its own or of a field, no table
     /// extension, data per company, and no Insert, Modify or Rename event subscriber or global trigger. Every other shape of
     /// the four audit fields is refused. Any other field: `Ok`.
     fn modify_all_audit_field(
@@ -2355,7 +2355,7 @@ impl Session {
         ))
     }
 
-    /// The table facts of AssignedAuditFields.al:17-27 (table 61800) that `modify_all_audit_field` requires.
+    /// The table facts of corpus:table:"REC Audit Assign Row" (table 61800) that `modify_all_audit_field` requires.
     fn table_as_61800(&self, t: &TableDef, name: &str) -> bool {
         use crate::globaltriggers::GlobalOp;
         let object = &self.engine.program.objects[t.object as usize];
@@ -2368,7 +2368,7 @@ impl Session {
                 .all(|op| self.audit_write_plain(t, op, false))
     }
 
-    /// The innermost running object is a codeunit (the test codeunit of AssignedAuditFields.al:602).
+    /// The innermost running object is a codeunit (the test codeunit of corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt).
     fn caller_is_codeunit(&self) -> bool {
         let heads = self.engine.program.objects.heads();
         self.frames
@@ -2412,7 +2412,7 @@ impl Session {
                 RecordState {
                     fields: row.into(),
                     // The caller's filters and current key stay: the Rec and xRec of the modify events show them (corpus
-                    // record/events/Y7408XRecInModifyEvent.al:310 `ModifyAll(true) under a filter`, al-runner issue 7408).
+                    // corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename#'ModifyAll(true) under a filter' `ModifyAll(true) under a filter`, al-runner issue 7408).
                     filters: r.filters.clone(),
                     marks: Vec::new(),
                     marked_only: false,
@@ -2452,7 +2452,7 @@ impl Session {
     pub(crate) fn record_id(&self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
         let mut key = t.primary_key(&rec.borrow().fields);
         // An Option key field with an OptionCaption shows its caption in the RecordId's text (format-evaluate/
-        // OptionEvaluateCaptions.al:392 RecordId_OptionKeyWithCaption `format`: `LT Option Key Cap: Credit Memo cap,D-1`).
+        // corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption `format`: `LT Option Key Cap: Credit Memo cap,D-1`).
         for (k, &p) in key.iter_mut().zip(&t.keys[0]) {
             if let (Value::Option(o, _), Some(captions)) = (&*k, self.option_key_captions(t, p)) {
                 *k = Value::Option(*o, captions);
@@ -2471,11 +2471,11 @@ impl Session {
 
     /// The primary key values read from the text after the colon of `Evaluate` into a RecordId: the values as Format writes them,
     /// split at the commas outside double quotes (a quoted value may hold `""` for a quote). Fewer values than the key has fields
-    /// give a shorter key, more are `Ok(None)` (format-evaluate/EvaluateRecordIdComposite.al:Evaluate_WrongNumberOfValues
+    /// give a shorter key, more are `Ok(None)` (corpus:"LT EVR Tests"/Evaluate_WrongNumberOfValues
     /// `tooFew`, `tooFew3`, `tooMany`, `tooMany1`; RoundTrip_KeyValueWithComma). Each value is read as Evaluate reads its field's
     /// type; a value that is none raises that type's error (`badInteger`, `badEnum`, `badDate`, `codeTooLong`). A Code, Integer, Enum
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
-    /// refused, a one-field key of another type reads as Evaluate reads it (format-evaluate/P128EvalRecordId.al).
+    /// refused, a one-field key of another type reads as Evaluate reads it (corpus:"LT P128 Eval RecordId").
     ///
     /// `reader`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
     /// as it says (`Session::measured_key_values`); every other text, and every other place, takes the path of any other place.
@@ -2536,7 +2536,7 @@ impl Session {
         let mut key = Vec::new();
         for ((v, quoted), &p) in parts.iter().zip(fields) {
             let ty = &t.fields[p].ty;
-            // An Option key field of a composite key (errors/WcUnpinnedSingles.al:112-146, al-runner issue 6322).
+            // An Option key field of a composite key (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey, al-runner issue 6322).
             if let (RtType::Option(members), true) = (ty, fields.len() > 1) {
                 key.push(self.evaluate_option_key_part(t, p, members, v)?);
                 continue;
@@ -2550,7 +2550,7 @@ impl Session {
                 RtType::Code(_) | RtType::Integer | RtType::Enum(..) | RtType::Date => {
                     // The error of a value that is none is raised whether the result is used or not; the caller decides.
                     // A Code value with blanks around it is read trimmed, and the length check counts the trimmed text
-                    // (record/Y70Probes.al:661-713 EvaluateRecordId_BlanksAroundCodeKey).
+                    // (corpus:"LT Y70 Probes"/TryAsDate, corpus:"LT Y70 Probes"/AsDate, corpus:"LT Y70 Probes"/EvaluateRecordId_BlanksAroundCodeKey, corpus:"LT Y70 Probes"/EvalRid, corpus:"LT Y70 Probes"/OptionInitValue_Ordinal EvaluateRecordId_BlanksAroundCodeKey).
                     let v = if matches!(ty, RtType::Code(_)) && v.trim() != v.as_str() {
                         v.trim()
                     } else {
@@ -2562,7 +2562,7 @@ impl Session {
                     key.push(r?);
                 }
                 // A one-field Text key value that is not quoted is read trimmed: `Key:  lead` and `Key: a b ` give `lead` and
-                // `a b` (format-evaluate/Y14Small.al:205 `eval leading blank`, `eval trailing blank`, corpus master).
+                // `a b` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey_Forms `eval leading blank`, `eval trailing blank`, corpus master).
                 RtType::Text(_) if fields.len() == 1 && !quoted => {
                     match al_builtins::evaluate::evaluate_typed(self, ty, v.trim(), number)? {
                         Some(x) => key.push(x),
@@ -2607,14 +2607,14 @@ impl Session {
     }
 
     /// The value of the Option key field at `p` of a composite key, read from `v` by `Evaluate` into a RecordId
-    /// (errors/WcUnpinnedSingles.al:112-146, under languages 1033 and 1031 alike): a member name (`Invoice`, `Credit Memo`)
+    /// (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey, under languages 1033 and 1031 alike): a member name (`Invoice`, `Credit Memo`)
     /// or an ordinal (`1`; `9`, past the members, is kept and Format shows `9`) gives that member; an empty value that is not
     /// quoted gives ordinal 0 (Format shows `" "`); another text raises `'Quote' is not an option. The existing options are:
     /// <members>` with code InvalidOptionString, and Evaluate answers false.
-    /// format-evaluate/OptionEvaluateCaptions.al pins more:
-    /// - :392 RecordId_OptionKeyWithCaption: with an OptionCaption the name, the caption and the ordinal all give the member,
+    /// corpus:"LT Option Evaluate Captions" pins more:
+    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption: with an OptionCaption the name, the caption and the ordinal all give the member,
     ///   and the error lists the captions;
-    /// - :414 RecordId_OptionKeyShapes: a name in another case and blanks around the value read, a quoted `""` or `" "` gives
+    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyShapes: a name in another case and blanks around the value read, a quoted `""` or `" "` gives
     ///   ordinal 0, a quoted name gives that member, `2147483647` is kept, `2147483648` and `-1` raise the error.
     ///
     /// A caption in another case, and a text that is the caption of one member and the name of another, are not pinned.
@@ -2689,7 +2689,7 @@ impl Session {
 
     /// `FieldError(Field [, Text])`. With a text: `<caption> <text> in <table> <key>.`; without:
     /// `<caption> must not be <value> in <table> <key>.` The key is `Name='value'` pairs joined by
-    /// commas, no colon after the table (corpus record/TestRecordRuntimeTextsAndViews.al:
+    /// commas, no colon after the table (corpus:"Probe Record Texts":
     /// Record_FieldError_Texts). The code is `NCLCSRTS:TableErrorStr`.
     fn field_error(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let form = self
@@ -2709,11 +2709,11 @@ impl Session {
         let key = parts.join(",");
         // FieldError(Field, ErrorInfo) raises the same text with the ErrorInfo's message, code NCLCSRTS:TableErrorStr,
         // and leaves the ErrorInfo as it was; a collectible one is collected in a collecting scope as a copy
-        // that holds the full text (recordref-fieldref/PWRefusedBuiltins.al:113-168, BC 27.5).
+        // that holds the full text (corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_TextAndCode, corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_FieldRef, corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_InCollectScope, BC 27.5).
         let mut info = None;
         // No text, an empty text and an ErrorInfo with an empty message all say what is wrong with the value: a blank Text, Code
-        // (errors/last-error/FieldErrorTextVariable.al:122), Date or DateTime "You must specify <field>", any other value "<field> must not be <value>" (record/testfield/
-        // P96FieldError.al:FieldError_NoText_Empty_Row; P96LongText.al:LongText_FieldError_Message `fe_empty`).
+        // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag), Date or DateTime "You must specify <field>", any other value "<field> must not be <value>" (record/testfield/
+        // corpus:"LT P96 FieldError"/FieldError_NoText_Empty_Row; corpus:"LT P96 LongText"/LongText_FieldError_Message `fe_empty`).
         let mut what = match args.get(1) {
             Some(v) => match (al_builtins::native::text_of(v), al_builtins::errorinfo::message_of(v)) {
                 (Some(text), _) => Some(text.into_string()),
@@ -2757,15 +2757,15 @@ impl Session {
                 info_shape = al_builtins::errorinfo::built_of(&info).map(|built| (collectible, built));
             }
         }
-        // The flag: P86LastError.al:270, :276, :282 (no text); "You must specify" of a blank Text, Code or Date field
-        // (errors/last-error/FieldErrorTextVariable.al:106, :112, :121); a text written as a literal,
+        // The flag: corpus:"LT P86 Last Error"/FieldError_Exclude (no text); "You must specify" of a blank Text, Code or Date field
+        // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag); a text written as a literal,
         // a local Text or Code variable or a concatenation (P86LastError.al:273, :279, FieldErrorTextVariable.al:65-82,
-        // :142-150); a global Label or TextConst (lt-last-error-text-exclude/LastErrorTextExcludeLabel.al:246,
-        // FieldErrorTextConst.al:51, :54); a blank DateTime with no text (errors/last-error/SnLastErrorTextMoreForms.al:167).
-        // An ErrorInfo is pinned only on a Text field that holds a value (SnLastErrorTextMoreForms.al:121-133): with a
-        // message and not collectible (`ErrorInfo.Create('ErrorInfo message')`, :161), and with no message, collectible and
-        // raised outside a collecting scope (`ErrorInfo.Create()`, :164). The message there is one string literal given to
-        // `Create` (:130), and nothing is set after `Create` (:128-131). A text of another form and any other ErrorInfo are
+        // corpus:"LT FET FieldError Text"/FieldErrorBlank_TextVariable_ExcludeFlag); a global Label or TextConst (corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue,
+        // corpus:"LT FETC FieldError Const"/FieldErrorTextConst_FilledAndBlank_ExcludeFlag); a blank DateTime with no text (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
+        // An ErrorInfo is pinned only on a Text field that holds a value (corpus:"LT SN LET More Forms"/TryFieldErrorInfo): with a
+        // message and not collectible (`ErrorInfo.Create('ErrorInfo message')`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag), and with no message, collectible and
+        // raised outside a collecting scope (`ErrorInfo.Create()`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag). The message there is one string literal given to
+        // `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo), and nothing is set after `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo). A text of another form and any other ErrorInfo are
         // not pinned.
         use al_builtins::native::ErrorTextForm;
         use al_builtins::value::ErrorInfoBuilt;
@@ -2813,7 +2813,7 @@ pub(crate) enum WrittenCaption {
     Expr(String),
 }
 
-/// What a CaptionClass expression's result reads as (QdCaptionClassAreas.al:7-21).
+/// What a CaptionClass expression's result reads as (the file header of corpus:"LT QD CaptionClass Areas").
 pub(crate) enum ExprCaption {
     /// An empty result and `3,`: the field's Caption on a table read (Expressions_FieldCaption `exprEmpty`, `expr3`), the empty
     /// text on a page control (Page_ControlCaptions `exprEmpty`, `expr3`).
@@ -2980,7 +2980,7 @@ fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
 }
 
 /// The error of an Option key value `v` that is no member: `'<v>' is not an option. The existing options are: <captions>`
-/// with code InvalidOptionString (errors/WcUnpinnedSingles.al:112-146).
+/// with code InvalidOptionString (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
 fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
     al_builtins::native::raise(
         format!(

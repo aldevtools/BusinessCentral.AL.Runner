@@ -11,17 +11,17 @@
 //! `TextEncoding`, the static `Export`, `Import` and `Run`) that `xmlport_builtin` dispatches to,
 //! `assigned` the separator getters and setters (`xp_separator_builtin`, one decoder with export and
 //! import: `text::text_separator`); `legacy_guid` decides the import of a text into a Guid field
-//! without FormatEvaluate in the cells XpLegacyGuidImport.al measures (al-runner issue 7854);
+//! without FormatEvaluate in the cells corpus:"XP LGI Tests" measures (al-runner issue 7854);
 //! `root_nested` says which root table elements holding a header table element import through
-//! `xp_import_record` (al-runner issue 6924, pinned by XpRootTableNested.al and
-//! XpRootTableNestedVariants.al); `import_encoding` says which encoding a VariableText import decodes
-//! its source with (al-runner issue 7775, XpVarTextWindowsImport.al); `shape::childless_table_root`
+//! `xp_import_record` (al-runner issue 6924, pinned by corpus:"XP Root Table Tests" and
+//! corpus:"XP RTV Tests"); `import_encoding` says which encoding a VariableText import decodes
+//! its source with (al-runner issue 7775, corpus:"XP VTW Tests"); `shape::childless_table_root`
 //! is the root table element without child elements that an export writes once per row (al-runner
 //! issue 7396). `after_assign` runs OnAfterAssignField before the validation of the value it leaves
-//! in the import shapes XpAfterAssignTableRelation.al measures (al-runner issue 7863) and validates
+//! in the import shapes corpus:"XP AAR Tests" measures (al-runner issue 7863) and validates
 //! nothing for a field node without triggers on a temporary table element there; `text_attr_export`
 //! writes a text element with one field attribute and its own text below a temporary table element
-//! (al-runner issue 7865, XpTextElemFieldAttrExport.al). al-sema `xmlports/measured_shapes.rs`
+//! (al-runner issue 7865, corpus:"XP TEA Tests"). al-sema `xmlports/measured_shapes.rs`
 //! decides the layout of both and marks the IR node (`after_assign_layout`, `plain_import_layout`,
 //! `text_attr_export`).
 
@@ -99,12 +99,12 @@ fn xerr(message: impl Into<String>, code: &str) -> Signal {
 }
 
 /// The schema error of an attribute `name` (`uri:local` for one in a namespace) that its element does not declare
-/// (lt-xmlport-query-datatransfer/XpTImportBasic.al:682 Import_AttributeOnItem).
+/// (corpus:"LT XpT Import Basic"/Import_AttributeOnItem).
 fn attribute_not_declared(name: &str) -> Signal {
     schema_error(format!("The '{name}' attribute is not declared."))
 }
 
-/// xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml
+/// corpus:"Probe XmlPort Contracts"/XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml
 fn schema_error(why: impl AsRef<str>) -> Signal {
     xerr(
         format!("Imported XML cannot validate with the schema: {}", why.as_ref()),
@@ -112,7 +112,7 @@ fn schema_error(why: impl AsRef<str>) -> Signal {
     )
 }
 
-/// xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_BadInteger_ThrowsEvaluate
+/// corpus:"Probe XmlPort Contracts"/XmlPortImport_BadInteger_ThrowsEvaluate
 fn evaluate_error(text: &str, type_name: &str) -> Signal {
     xerr(
         format!("The value \"{text}\" can't be evaluated into type {type_name}."),
@@ -154,7 +154,7 @@ impl Schema {
 
 impl Session {
     /// The xmlport object of a static `Xmlport.Export` or `Xmlport.Import` with the id `n`: an id no xmlport declares is a
-    /// missing-object error, also one of another object kind, 0 and 2000000000 (xmlports/shapes-properties/Y83XpMiscTests.al:
+    /// missing-object error, also one of another object kind, 0 and 2000000000 (corpus:"LT Y83 Misc Tests":
     /// Static_Undeclared_Id, needs the corpus bump); one of a dependency app that was not compiled is refused. `args`: the argument count of the call.
     fn xp_static_object(&self, id: al_ir::BuiltinId, n: i32, args: usize) -> Result<usize, Signal> {
         let heads = self.engine.program.objects.heads();
@@ -223,8 +223,8 @@ impl Session {
                 Ok(Value::Text(path.into()))
             }
             // ImportFile(): true while the port imports, false while it exports, read in OnPreXmlPort and OnPostXmlPort
-            // (xmlports/import/XmlPortFixtures.al:265 and :275, xmlport 73421: XpTExportBasic.al:211
-            // Export_TextAndAttributeElements, XpTImportOptions.al:268-307). Outside a run and the setter are not pinned.
+            // (corpus:xmlport:"LT XpT Xml Text"/OnPreXmlPort, corpus:xmlport:"LT XpT Xml Text"/OnPostXmlPort, xmlport 73421: corpus:"LT XpT Export Basic"/Export_TextAndAttributeElements
+            // Export_TextAndAttributeElements, corpus:"LT XpT Import Options"/Import_TextElementsAndAttributes, corpus:"LT XpT Import Options"/Import_TextElementsMissingAttribute, corpus:"LT XpT Import Options"/Import_TextElementEmpty). Outside a run and the setter are not pinned.
             ids::XMLPORT_IMPORTFILE_1 => {
                 let inst = self.xp_instance(receiver)?;
                 if !args.is_empty() {
@@ -304,10 +304,10 @@ impl Session {
 
     /// `SetTableView`: the filters of the given record go to the first table element, in schema order and nested ones included,
     /// whose table is the record's table; a second element of the same table keeps all its rows
-    /// (xmlports/TestXmlPortObject.al:XmlPort_SetTableView_RestrictsExportedRows; xmlports/set-table-view/
-    /// XmlPortSetTableViewElement.al:128 SetTableView_RecordOfLaterSiblingElement_Export, :186 _RecordOfNestedChildElement_Export,
-    /// :248 _TwoElementsOfTheSameTable_Export). A record of a table no element uses
-    /// raises XmlPortNodeNotFound (same file, :226 SetTableView_RecordOfTableNoElementUses).
+    /// (corpus:"Test XmlPort Object"/XmlPort_SetTableView_RestrictsExportedRows; xmlports/set-table-view/
+    /// corpus:"XP SetTableView Element"/SetTableView_RecordOfLaterSiblingElement_Export, corpus:"XP SetTableView Element"/SetTableView_RecordOfNestedChildElement_Export _RecordOfNestedChildElement_Export,
+    /// corpus:"XP SetTableView Element"/SetTableView_TwoElementsOfTheSameTable_Export _TwoElementsOfTheSameTable_Export). A record of a table no element uses
+    /// raises XmlPortNodeNotFound (same file, corpus:"XP SetTableView Element"/SetTableView_RecordOfTableNoElementUses).
     fn xp_set_view(&mut self, inst: &Inst, view: Option<&Value>) -> Result<(), Signal> {
         let schema = self.xp_schema(inst)?;
         if !schema.xp().nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table) {
@@ -319,7 +319,7 @@ impl Session {
         let Some(Value::Record(view)) = view else {
             return unsupported(format!("SetTableView with {}", view.describe()));
         };
-        Self::by_value_view_handed(view, || "XmlPort.SetTableView of a record".into())?;
+        self.by_value_view_handed(view, || "XmlPort.SetTableView of a record".into())?;
         let view_table = view.borrow().table;
         let mut target = None;
         for node in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
@@ -360,7 +360,7 @@ impl Session {
             return unsupported("SetTableView with a temporary or marked record (not pinned)");
         }
         // The view's key and direction order the export, ties included
-        // (xmlports/TestXmlPortTriggersReplaceViewContracts.al:Export_OnBeforePassField_Runs_AndSetTableViewFiltersAndOrders,
+        // (corpus:"Probe XmlPort More"/Export_OnBeforePassField_Runs_AndSetTableViewFiltersAndOrders,
         // corpus: .
         let mut t = target.borrow_mut();
         t.filters = v.filters.clone();
@@ -386,7 +386,7 @@ impl Session {
 
     fn xp_run_tx(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
         // An export started inside a TryFunction whose result is used: its triggers' Insert and Modify are the export's, not
-        // writes of the try (xmlports/shapes-properties/YXmlPortProps.al:861, RS_XmlPortRequestPageRec_Export: in
+        // writes of the try (corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Export, RS_XmlPortRequestPageRec_Export: in
         // OnPreXmlPort Modify answers false and Insert writes the row the export then lists), as an import's are
         // (`used_try_nested_world`). Other writes there are refused (`refuse_used_try_write`).
         if dir == Dir::Export
@@ -406,7 +406,7 @@ impl Session {
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
         let schema = self.xp_schema(inst)?;
-        // xmlports/TestXmlPortExportImportContracts.al:XmlPort_WrongDirection_Throws
+        // corpus:"Probe XmlPort Contracts"/XmlPort_WrongDirection_Throws
         match (dir, schema.xp().direction) {
             (Dir::Import, ir::XmlDirection::Export) => {
                 return Err(xerr(
@@ -436,7 +436,7 @@ impl Session {
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
         }
-        // ADR-062: an export reads its table elements with the xmlport's own Permissions (Y24PermObjectReads.al Y24_P16_*).
+        // ADR-062: an export reads its table elements with the xmlport's own Permissions (corpus:"LT Y24 Perm Object Reads" Y24_P16_*).
         if dir == Dir::Export && self.permission_checks() {
             let mut tables = Vec::new();
             for node in &schema.xp().nodes {
@@ -450,7 +450,7 @@ impl Session {
             self.permission_gate_object_read(schema.object, &tables)?;
         }
         // OnPreXmlPort runs when the port starts, in both directions
-        // (testpage/TestPageActionRunObjectKinds_Tests.al:ProbeControlEachTargetRecordsItsOwnExecution pins
+        // (corpus:"TPAROK Tests"/ProbeControlEachTargetRecordsItsOwnExecution pins
         // it for an export); the other object triggers are not pinned and refused.
         let routines = &schema.engine.program.objects[schema.object].routines;
         let mut pre = None;
@@ -480,7 +480,7 @@ impl Session {
         Self::xp_clear_flow(inst);
         assigned::mark_run_start(inst);
         // OnInitXmlPort runs once, when the variable is first used: a second Export or Import of the same variable does not
-        // run it again, a static call makes a new instance (corpus P112XpXml.al:P112_Export_RoundTrip_SameInstance,
+        // run it again, a static call makes a new instance (corpus:"LT P112 Xml Tests"/P112_Export_RoundTrip_SameInstance,
         // P112_Static_Export_Import). A Quit in it ends the run with nothing written (P112_Export_Init_Quit); Skip and Break
         // only end the trigger (P112_Import_Init_Actions).
         if let Some(r) = init {
@@ -495,7 +495,7 @@ impl Session {
                 Self::xp_clear_flow(inst);
             }
         }
-        // The source of a text-format import is read, and found empty, before OnPreXmlPort runs (P112XpCsv.al:
+        // The source of a text-format import is read, and found empty, before OnPreXmlPort runs (corpus:"LT P112 Csv Tests":
         // P112_Import_EmptySource, `init 1;init done;`); the text waits for the import.
         if dir == Dir::Import
             && import_encoding::defers_decoding(schema.xp())
@@ -512,7 +512,7 @@ impl Session {
         } else if dir == Dir::Import && schema.xp().format != ir::XmlFormat::Xml {
             let text = match self.xp_read_source(inst, schema.xp()) {
                 // A table-rooted text port fails with the root error whatever the bytes are, also ones that are no UTF-8 or
-                // UTF-16 text (XpTEncoding.al:165 Encoding_ImportCsvWindows, :179 Encoding_ImportCsvUtf16; no trigger runs there).
+                // UTF-16 text (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16; no trigger runs there).
                 Err(Signal::Unsupported(_)) if import_xml::text_port_with_table_root(schema.xp()) => {
                     return Err(import_xml::root_type_error());
                 }
@@ -538,13 +538,13 @@ impl Session {
             self.xp_run_object_trigger(inst, r)?;
             unmark(inst);
             // Break, BreakUnbound and Quit in OnPreXmlPort end an import there: nothing is read, OnPostXmlPort does not run and
-            // the import succeeds (xmlports/shapes-properties/AyXmlPortFlowTriggers.al:352-389, Import_pre_*: `pre1;`, no rows).
-            // An export writes the declaration alone (:584-624); whether a line break follows it is not pinned. Skip there,
+            // the import succeeds (corpus:"LT AY Flow Trigger Tests"/Import_pre_Break, corpus:"LT AY Flow Trigger Tests"/Import_pre_BreakUnbound, corpus:"LT AY Flow Trigger Tests"/Import_pre_Quit, Import_pre_*: `pre1;`, no rows).
+            // An export writes the declaration alone (corpus:"LT AY Flow Trigger Tests"/Export_pre_Break, corpus:"LT AY Flow Trigger Tests"/Export_pre_BreakUnbound, corpus:"LT AY Flow Trigger Tests"/Export_pre_Quit); whether a line break follows it is not pinned. Skip there,
             // and the value of a guarded import, are not pinned either.
             if let Some(flow) = Self::xp_flow(inst) {
                 Self::xp_clear_flow(inst);
                 // An export whose result is used writes the declaration alone and returns true, for an Xml port with Encoding = UTF8
-                // (xmlports/shapes-properties/AyXmlPortFlowTriggers.al:586-625 Export_pre_Break, _BreakUnbound, _Quit, and :790-835 _Bytes:
+                // (corpus:"LT AY Flow Trigger Tests"/Export_pre_Break, corpus:"LT AY Flow Trigger Tests"/Export_pre_BreakUnbound, corpus:"LT AY Flow Trigger Tests"/Export_pre_Quit Export_pre_Break, _BreakUnbound, _Quit, and corpus:"LT AY Flow Trigger Tests"/Export_pre_Break_Bytes, corpus:"LT AY Flow Trigger Tests"/Export_pre_BreakUnbound_Bytes, corpus:"LT AY Flow Trigger Tests"/Export_pre_Quit_Bytes, corpus:"LT AY Flow Trigger Tests"/Export_head_Break_Bytes _Bytes:
                 // 54 bytes, no line break, no OnPostXmlPort). Other ports and encodings are not pinned.
                 if dir == Dir::Export
                     && ret_used
@@ -584,12 +584,12 @@ impl Session {
             return unsupported("Break, BreakUnbound, Skip or Quit in a trigger the corpus does not pin (not pinned)");
         }
         // OnPostXmlPort runs after the data was passed, in both directions (metadata/session-system/
-        // P94XpPathFlow.al and P94XpFilename.al log it last); after an error it does not run. After a guarded run that
+        // P94XpPathFlow.al and corpus:"LT P94 Xp Filename" log it last); after an error it does not run. After a guarded run that
         // returned false it is not pinned.
         if let Some(r) = post {
             if matches!(result, Value::Boolean(false)) {
                 // A guarded import of a `root_holding_table` port whose read of the document failed does not run it (al-runner
-                // issue 6924; xmlports/shapes-properties/XpRootTableNested.al:604, :622, :640, the log ends before `post`). A false
+                // issue 6924; corpus:"XP Root Table Tests"/RT_Full_DecimalWithComma_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutLines_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutReference_Import, the log ends before `post`). A false
                 // without a read (the static form with a pending write, `xp_import`) is not pinned.
                 let read_failed = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_IMPORT_FAILED);
                 if dir == Dir::Import && read_failed && port_with_root_holding_table(&schema) {
@@ -661,7 +661,7 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 }
 
 /// Whether text element `c` inside table element `table` is a container of table elements linked to it and nothing else,
-/// declared last in the table element: the shape xmlports/shapes-properties/QrXpContainerOccurs.al:91-104 pins
+/// declared last in the table element: the shape corpus:xmlport:"LT QR XP Containers" pins
 /// (`<lines>` in `<head>`, exported once per row, also when empty: QR_Export_OneHead_NoLines, QR_Export_TwoHeads_LinesOnSecond).
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;

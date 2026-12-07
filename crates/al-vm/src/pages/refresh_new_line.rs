@@ -107,9 +107,9 @@ impl Session {
     ///
     /// From the untouched new-row line of an empty view, to a view with rows, the page leaves the line and refreshes as from a
     /// stored row: it stands on the row Rec is on, else the next row of the view after Rec's key, else the one before
-    /// (pages/triggers/Y50UpdateFromNewLine.al:556 G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
-    /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000` as Y17JournalBatchSwitch.al:466 from a row; :574 _NoFind, Rec still the
-    /// new-line buffer, lands on 20000; :592 _ThenLast; :610 _UpdateTrue; :646 the same on a List). To a view without rows it
+    /// (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
+    /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000` as corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows from a row; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_NoFindInCode_ToEmptyBatch _NoFind, Rec still the
+    /// new-line buffer, lands on 20000; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_FilterGroup0 _ThenLast; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_WithFactBox _UpdateTrue; corpus:"LT Y17 JB Tests"/SwitchBack the same on a List). To a view without rows it
     /// shows the new-row line of that view, as from a stored row (`show_new_line_of_empty_view`; measured, see
     /// `new_line_to_empty_view`).
     pub(super) fn validate_refresh_start(&mut self, st: &St, without_curr: bool) -> Result<Option<bool>, Signal> {
@@ -141,7 +141,7 @@ impl Session {
     /// worksheet without lines, al-runner issue 6924): BC shows the new-row line of the new view. OnNewRecord and
     /// OnAfterGetCurrRecord run twice after the OnValidate, Rec holding the values of the new filters; no row is read or
     /// stored, and page code that reads Rec next (an action) sees the new view. Pinned by pages/journal-batch-switch/
-    /// EmptyToEmptyBatchSwitch.al:402 (MovementWs_EmptyToEmpty_ThenAction `V:start;V:done;N:B/L2;C:B/L2;N:B/L2;C:B/L2;`, current
+    /// corpus:"LT EE Batch Switch Tests"/MovementWs_EmptyToEmpty_ThenAction (MovementWs_EmptyToEmpty_ThenAction `V:start;V:done;N:B/L2;C:B/L2;N:B/L2;C:B/L2;`, current
     /// `T1/B/L2/10000`, action `A:B/L2;...`, result `T1/B/L2`; _NoAction; _SecondTest; JournalWs_EmptyToEmpty_ThenAction with
     /// AutoSplitKey, current `T1/B/L2/0`). Microsoft's Tests-SCM 137293 RequisitionLineForItemWithSKU passes through it. A
     /// refresh that leaves OnAfterGetCurrRecord out is not measured and stays refused.
@@ -155,7 +155,7 @@ impl Session {
     }
 
     /// The same OnValidate when the filters it set are the ones the page had (the name the page already shows): the new-row
-    /// line is shown again all the same, OnNewRecord and OnAfterGetCurrRecord twice (EmptyToEmptyBatchSwitch.al:459
+    /// line is shown again all the same, OnNewRecord and OnAfterGetCurrRecord twice (corpus:"LT EE Batch Switch Tests"/MovementWs_SameName_ThenAction
     /// MovementWs_SameName_ThenAction `V:start;V:done;N:A/L1;C:A/L1;N:A/L1;C:A/L1;`). `false` for every other page or state:
     /// the refresh runs as before.
     pub(super) fn same_filters_on_empty_new_line(
@@ -236,7 +236,7 @@ impl Session {
     /// The refresh after a control's OnValidate from the stored row Rec stands on: the client reads the view from its first row
     /// (the rows it held do not matter), the row again unless `read_row_again` is false, then OnAfterGetCurrRecord
     /// (`refresh_after_validate_filter`, and the new line the table code inserted, `code_inserted_new_line.rs`:
-    /// ListNewLineCodeInsertUpdate.al:419 `ExpectedSetName`).
+    /// corpus:"LT NI Tests"/ExpectedSetName `ExpectedSetName`).
     pub(super) fn reread_view_from_row(
         &mut self,
         st: &St,
@@ -266,7 +266,7 @@ impl Session {
 
     /// `CurrPage.Update(true)` in a control's OnValidate, on the untouched new-row line, after page code moved Rec onto a stored
     /// row (the batch switch with Find('-')): the page leaves the line and modifies that row, OnModifyRecord and the table's
-    /// OnModify running inside the OnValidate (Y50UpdateFromNewLine.al:610 G520_FromNewLine_ToBatchWithRows_UpdateTrue
+    /// OnModify running inside the OnValidate (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue
     /// `V:start 0;M:B2/10000;L.OnModify:B2/10000;V:done 10000;...`). `CurrPage.SaveRecord()` in the same place saves the row
     /// too, then the page refreshes as after Update(true): assumption `new-line-saverecord-found-row` (corpus pull request 1470,
     /// pages/failed-update/StaleUpdateNewLine.al:498, :914, :1242, :1318), only in `found_row_cell` and only when the save was
@@ -387,7 +387,7 @@ impl Session {
     }
 
     /// Whether `refresh_after_validate_filter` runs on this page: one that offers the new-row line is pinned on a Worksheet
-    /// (Y17JournalBatchSwitch.al), and on a List from that line (`validate_refresh_start`); from a row a List that offers it keeps
+    /// (corpus:"LT Y17 JB Tests"), and on a List from that line (`validate_refresh_start`); from a row a List that offers it keeps
     /// the refresh after it. A List the OnValidate's save moved from that line (`ValidateStart::left_new_line`) reads the view
     /// from its first row as from the line: assumption `new-line-found-row-list-refresh` (corpus pull request 1470,
     /// StaleUpdateNewLine.al:1242 SaveRecord and :1280 Update(true), `R:B2/10000;R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000`).
