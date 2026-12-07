@@ -607,7 +607,7 @@ impl Session {
                 app_info(app).is_some_and(|a| a.dependency) && !self.of_microsoft_app(app) && app != o.app;
             under_test(app) || other_dependency
         };
-        let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        let exts = self.extensions_of(table);
         let mut layout = ExtLayout::default();
         let mut placed = true;
         for &e in exts {
@@ -801,12 +801,9 @@ impl Session {
             .then(|| self.same_app_extensions(t.object as usize))
             .flatten();
         let objects = &self.engine.program.objects;
-        let extensions = objects[t.object as usize]
-            .table
-            .as_ref()
-            .map_or(&[][..], |s| &s.extensions[..]);
-        let declared = (extensions.iter()).any(|e| objects[*e].routines.iter().any(|r| r.is_trigger));
-        let own_measured = |n: usize| match (declared, c.temporary) {
+        let declares_any_trigger =
+            (self.extensions_of(t.object as usize).iter()).any(|e| objects[*e].routines.iter().any(|r| r.is_trigger));
+        let own_measured = |n: usize| match (declares_any_trigger, c.temporary) {
             (true, _) => n == 1 && self.declares_as_t1d(t),
             (false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),
             (false, true) => n == 0,
@@ -823,21 +820,22 @@ impl Session {
     /// name says nothing about what runs). Its OnBeforeInsert never runs in a row.
     fn declares_as_t1d(&self, t: &TableDef) -> bool {
         use crate::pages::pinned_body::{Names, extension_triggers_are};
-        let extensions = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .map(|s| &s.extensions[..]);
-        let Some(&[e]) = extensions else {
+        let &[e] = self.extensions_of(t.object as usize) else {
             return false;
         };
         extension_triggers_are(&self.engine, e, &T1D_TRIGGERS, &[T1D_CALLEE], &mut Names::default())
+    }
+
+    /// The table extension objects of table object `table`.
+    fn extensions_of(&self, table: usize) -> &[usize] {
+        (self.engine.program.objects[table].table.as_ref()).map_or(&[][..], |s| &s.extensions[..])
     }
 
     /// The number of table extensions of table object `table`, if every one is in the table's app.
     fn same_app_extensions(&self, table: usize) -> Option<usize> {
         let objects = &self.engine.program.objects;
         let app = objects[table].app;
-        let extensions = objects[table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        let extensions = self.extensions_of(table);
         extensions
             .iter()
             .all(|e| objects[*e].app == app)
@@ -902,10 +900,7 @@ impl Session {
         metadata: bool,
     ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
-        let in_extension = self.frames.last().is_some_and(|o| {
-            let objects = &self.engine.program.objects;
-            objects[table].table.as_ref().is_some_and(|s| s.extensions.contains(o))
-        });
+        let in_extension = (self.frames.last()).is_some_and(|o| self.extensions_of(table).contains(o));
         let measured = match method {
             RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => {
                 in_extension && args.is_empty()

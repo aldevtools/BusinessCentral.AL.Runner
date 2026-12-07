@@ -504,7 +504,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // With one extension of this app as T1D_DeleteAll_Range :782's, its triggers and bodies the cell's: the Validate gets
-    // the row with the caller's filters.
+    // the row with the caller's filters. A chain: this table's OnDelete validates straight, as TP_DeleteAll_Range_Direct
+    // :1085's, where the cell's reads xRec first.
     [Test]
     procedure OwnT1D_DeleteAll_OwnValidates()
     var
