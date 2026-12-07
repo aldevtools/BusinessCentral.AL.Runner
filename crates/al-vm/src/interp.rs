@@ -1917,10 +1917,18 @@ impl Session {
         if let (Value::SqlCount(_), ir::Place::Field(..)) = (&v, p) {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
-        if self.sql.active && matches!(p, ir::Place::Field(..)) && al_builtins::sqlcount::formatted(&v) {
-            return Err(al_builtins::sqlcount::refusal(
-                "storing the formatted value in a record field",
-            ));
+        if matches!(p, ir::Place::Field(..)) {
+            if self.sql.active && al_builtins::sqlcount::formatted(&v) {
+                return Err(al_builtins::sqlcount::refusal(
+                    "storing the formatted value in a record field",
+                ));
+            }
+            // The text of a placeholder's size would reach the database and every reader of the row, with counters or without.
+            if al_builtins::placeholder_output::is_size_text(&v) {
+                return Err(al_builtins::placeholder_output::size_text_refusal(
+                    "storing in a record field",
+                ));
+            }
         }
         // `:=` between FilterPageBuilders copies the control collection and shares the records
         // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).

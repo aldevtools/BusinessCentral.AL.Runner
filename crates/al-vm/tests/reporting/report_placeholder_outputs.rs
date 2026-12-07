@@ -627,7 +627,7 @@ fn report_placeholder_the_size_answers_only_against_0() {
     assert_eq!(text("LengthThroughAWrapper"), "Yes|No|Yes|Yes");
     // `StrSubstNo('%1 bytes', size)` is no number either: it gives a marked text no function reads (al-runner issue 10446,
     // placeholder_output::size_text), so the digits are not the placeholder's.
-    assert_eq!(text("LengthAsANumber"), "\u{fdd3} bytes");
+    assert_eq!(text("LengthAsANumber"), "\u{fdd5} bytes");
     for p in [
         "LengthOverAThousand",
         "FormatOfLength",

@@ -50,3 +50,18 @@ codeunit 97603 "N46 Lib"
         Session.LogMessage('0000CTS', Msg, Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'N46');
     end;
 }
+
+table 97604 "N46 TextRow"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } field(2; Txt; Text[100]) { } field(3; Short; Text[10]) { } field(4; C; Code[20]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 97605 "N46 P"
+{
+    procedure T(): Text
+    var Lib: Codeunit "N46 Lib";
+    begin
+        exit(StrSubstNo('size %1', Lib.PdfSize()));
+    end;
+}

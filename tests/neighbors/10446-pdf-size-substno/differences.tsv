@@ -4,3 +4,10 @@
 N46 T01::Reporter_SubstNoThenLogMessage	ASSUMED report-pdf-placeholder
 N46 T02::SubstNo_KeptInTextThenLogged	ASSUMED report-pdf-placeholder
 N46 T03::SubstNo_SecondValueIsTheSize	ASSUMED report-pdf-placeholder
+# Review round 1: the size text kept in an unbounded Text and logged (as T02), compared with '' or made by a template that does not use the size.
+N46 R07::ConcatThenLog	ASSUMED report-pdf-placeholder
+N46 R25::NotEmpty	ASSUMED report-pdf-placeholder
+N46 R35::UnusedValue	ASSUMED report-pdf-placeholder
+N46 R36::PercentTwoOnly	ASSUMED report-pdf-placeholder
+N46 R37::HashInPlainText	ASSUMED report-pdf-placeholder
+N46 R38::VariantHoldsSize	ASSUMED report-pdf-placeholder

@@ -12,7 +12,7 @@ dotnet { assembly("mscorlib") { type("System.String"; DnString) { } } }
 
 table 50993 "RPS Attachment"
 {
-    fields { field(1; Id; Integer) { } field(2; Length; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Length; Integer) { } field(3; Txt; Text[50]) { } }
     keys { key(PK; Id) { } }
 }
 
@@ -151,6 +151,16 @@ codeunit 50992 "RPS Tests"
     procedure SubstAsTemplate(): Text begin exit(StrSubstNo(PdfSizeThroughField(), 'x')); end;
     procedure MessageWithSize() begin Message('size %1', PdfSizeThroughField()); end;
     procedure FormatOfSize(): Text begin exit(Format(PdfSizeThroughField())); end;
+    // Review round 1: the text is no value of Message, Error or Confirm, no Text[n] and no record field, with SQL counters inactive.
+    procedure SubstAsMessageValue() begin Message('%1', StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstAsErrorValue() begin Error('%1', StrSubstNo('size %1', PdfSizeThroughField())); end;
+    procedure SubstAsConfirmValue(): Boolean begin exit(Confirm('%1', false, StrSubstNo('size %1', PdfSizeThroughField()))); end;
+    procedure SubstIntoShortText(): Text var S: Text[5]; begin S := StrSubstNo('a long text of more than five %1', PdfSizeThroughField()); exit(S); end;
+    procedure SubstIntoField()
+    var Att: Record "RPS Attachment";
+    begin
+        Att.Txt := StrSubstNo('size %1', PdfSizeThroughField());
+    end;
     procedure SubstOrdinary(): Text begin exit(StrSubstNo('size %1', 5)); end;
 
     // Neighbors that keep their answers: an ordinary number in the same filter and List after a size was made, the size against
@@ -248,6 +258,11 @@ fn report_placeholder_size_in_strsubstno_is_refused_where_its_digits_would_be_re
         "SubstAsTemplate",
         "MessageWithSize",
         "FormatOfSize",
+        "SubstAsMessageValue",
+        "SubstAsErrorValue",
+        "SubstAsConfirmValue",
+        "SubstIntoShortText",
+        "SubstIntoField",
     ] {
         match run(p) {
             Err(Signal::Unsupported(_)) => {}
