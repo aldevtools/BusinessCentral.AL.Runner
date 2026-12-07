@@ -1983,8 +1983,8 @@ mod tests {
         let mut c = Content::default();
         c.wild[0] = [1, 1, 1, 1, 0];
         assert!(!c.grants_everything(), "SUPER (DATA) alone grants no Execute");
-        for slot in 1..KINDS {
-            c.wild[slot][4] = 1;
+        for wild in c.wild.iter_mut().take(KINDS).skip(1) {
+            wild[4] = 1;
         }
         assert!(c.grants_everything());
         c.wild[7][4] = 0;

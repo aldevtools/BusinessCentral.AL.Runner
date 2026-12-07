@@ -1,0 +1,1 @@
+Lint fixes only (iterator forms clippy 1.100 asks for, and one returned bool); behavior is unchanged, so no AL code sees a difference.
