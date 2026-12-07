@@ -685,7 +685,7 @@ pub struct PageState {
     pub tree_hidden: Vec<WindowRow>,
     /// The level of each row of a tree whose IndentationColumn is a page variable, by primary key: the variable's value after
     /// OnAfterGetRecord last ran for the row (`pages/open/tree_var.rs`).
-    pub tree_levels: Vec<(Vec<Value>, i32)>,
+    pub tree_levels: RowKeyed<i32>,
     /// The page is in lookup mode (what `LookupMode()` answers). What put it there is `lookup_kind`.
     pub lookup: bool,
     /// What put the page into lookup mode; it stays when the page's code switches the mode off with `LookupMode(false)`.
