@@ -1043,7 +1043,9 @@ impl Session {
             } else {
                 RowsAfter::ViewLeft
             };
-            // A row runs a call only between `start_row_views` and `end_row_views`, which hold its caller's mark.
+            // A row runs a call only between `start_row_views` and `end_row_views`, which hold its caller's mark
+            // (during a `DeleteAll` on the same caller that its code runs, the inner one, which `end_row_views` passes
+            // on).
             if let Some((_, mark)) = marks.iter_mut().find(|(c, _)| *c == row.caller)
                 && !matches!(mark, RowsAfter::ViewLeft)
             {
@@ -1098,9 +1100,15 @@ impl Session {
     }
 
     /// The rows of the `DeleteAll` on `caller` ended: its mark goes, and the mark `outer` [`Self::start_row_views`] set
-    /// aside comes back.
+    /// aside comes back, as [`RowsAfter::ViewLeft`] once code wrote a view in these rows: which view the outer rows
+    /// left still enter with no cell measures (an outer row may run this `DeleteAll` after it moved a later row out of
+    /// the caller's filter, so that row is still to come).
     pub(crate) fn end_row_views(&mut self, caller: &Rec, outer: Option<RowsAfter>) {
-        self.take_row_view(caller);
+        let inner = self.take_row_view(caller);
+        let outer = match (outer, inner) {
+            (Some(_), Some(inner)) if !matches!(inner, RowsAfter::Running) => Some(RowsAfter::ViewLeft),
+            (outer, _) => outer,
+        };
         let handle = Rc::as_ptr(caller) as usize;
         self.row_views.borrow_mut().extend(outer.map(|m| (handle, m)));
     }
