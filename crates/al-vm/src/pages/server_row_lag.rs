@@ -2,14 +2,14 @@
 //!
 //! A `Next` of a list or list part whose only read trigger is OnAfterGetRecord runs no trigger, and a `Page` variable that holds the
 //! page keeps answering for the row the page last read: the held sender of a page extension's event still reads `First` after
-//! two `Next` on a list and `Line A` after `Next` on a list part (events/extension-events/PageExtensionSender.al:643
-//! List_SenderPerRow `held base after next`, :678 Document_HeaderAndLinesSenders `held lines after next`). A trigger the page
+//! two `Next` on a list and `Line A` after `Next` on a list part (corpus:"LT PES Page Extension Sender"/List_SenderPerRow
+//! List_SenderPerRow `held base after next`, corpus:"LT PES Page Extension Sender"/Document_HeaderAndLinesSenders `held lines after next`). A trigger the page
 //! runs afterwards reads the row again (`page_call` clears the lag), and so do the rows a refresh loads. The runtime keeps its own
 //! Rec on the moved row; only a procedure called through a `Page` variable sees the row the server still has. Other moves and
 //! other reads of the held page are not pinned and are not lagged.
 //!
 //! The row a list page's server-side Rec keeps while the test client moves with `Next` over rows it
-//! holds and no read trigger runs (al-runner issue 6924; PageExtensionSender.al List_SenderPerRow,
+//! holds and no read trigger runs (al-runner issue 6924; corpus:"LT PES Page Extension Sender" List_SenderPerRow,
 //! Document_HeaderAndLinesSenders): a procedure called through a held `Page` variable reads that row.
 //! Entry points: `page_move_noting_server_row` (called by the move), `enter_server_row` (by
 //! `call_site`); `page_call` clears the lag.

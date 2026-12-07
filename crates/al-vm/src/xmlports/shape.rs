@@ -4,7 +4,7 @@ use super::*;
 
 /// The two shapes of a text element right below a table element that the corpus pins with its triggers and text
 /// (
-/// xmlports/shapes-properties/QrXpContainerOccurs.al TO_AttrItem_*, TO_TextContent_*, objects
+/// corpus:"LT QR XP Container Tests" TO_AttrItem_*, TO_TextContent_*, objects
 /// ToXpTextInTableObjects.al xmlports 90001-90003; the same test as al-sema xmlports.rs `text_in_table_shape`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TextInTable {
@@ -13,7 +13,7 @@ pub(super) enum TextInTable {
     /// Text attributes and leaf text and field elements, at least one element (xmlport 90003).
     Content,
     /// Field and text attributes and exactly one text element whose nodes are only text attributes (
-    /// QrXpContainerOccurs.al TP_Nested_*, xmlport
+    /// corpus:"LT QR XP Container Tests" TP_Nested_*, xmlport
     /// 90022 in TpXpNestedObjects.al): `<entry no="R1" status="open"><admission option_value="1">A1</admission></entry>`.
     Nested,
 }
@@ -23,7 +23,7 @@ pub(super) fn text_in_table(schema: &Schema, c: usize) -> Option<TextInTable> {
     let kids = schema.children(c);
     let below_table = n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table);
     // One text element further down, only text attributes below it: `<a:Party><b:EndpointID schemeID="0088">E1</b:EndpointID>`
-    // with an OnBeforePassVariable on both (xmlports/shapes-properties/Y17XmlPortNamespacesTests.al:60, the PEPPOL shape).
+    // with an OnBeforePassVariable on both (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export, the PEPPOL shape).
     let below_text_in_table = n.parent.is_some_and(|p| {
         let p = schema.node(p);
         p.kind == ir::XmlNodeKind::Text && p.parent.is_some_and(|g| schema.node(g).kind == ir::XmlNodeKind::Table)
@@ -56,7 +56,7 @@ pub(super) fn text_in_table(schema: &Schema, c: usize) -> Option<TextInTable> {
 
 /// A text element right below a table element with no triggers and no attributes, whose elements are leaf text and field
 /// elements and text elements with only text attributes, at least one of those: written as any container
-/// (xmlports/shapes-properties/Y17XmlPortNamespacesTests.al:60, `<a:Party><b:EndpointID schemeID="0088">E1</b:EndpointID>
+/// (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export, `<a:Party><b:EndpointID schemeID="0088">E1</b:EndpointID>
 /// <Plain>p</Plain></a:Party>`).
 pub(super) fn plain_container(schema: &Schema, c: usize) -> bool {
     let n = schema.node(c);
@@ -106,7 +106,7 @@ pub(super) fn attr_container(schema: &Schema, c: usize) -> bool {
 /// A text element right below a temporary table element, without triggers, with `MinOccurs = Zero` and `MaxOccurs = Once`,
 /// holding only one temporary table element without LinkTable and with `MinOccurs = Zero` whose nodes are only field
 /// attributes (
-/// xmlports/shapes-properties/QrXpContainerOccurs.al TP_Unlinked_*, xmlport 90023 in TpXpNestedObjects.al).
+/// corpus:"LT QR XP Container Tests" TP_Unlinked_*, xmlport 90023 in TpXpNestedObjects.al).
 pub(super) fn unlinked_container(schema: &Schema, c: usize, table: usize) -> bool {
     let n = schema.node(c);
     let kids = schema.children(c);
@@ -135,7 +135,7 @@ pub(super) fn unlinked_container(schema: &Schema, c: usize, table: usize) -> boo
 /// For export only: a text element right below a temporary table element, without triggers, with `MinOccurs = Zero` and
 /// `MaxOccurs = Once`, holding only one temporary table element without LinkTable that is optional (`MinOccurs = Zero`) or
 /// required and repeating (`MinOccurs = Once`, `MaxOccurs = Unbounded`), with any nodes the export supports below it
-/// (QrXpContainerOccurs.al TR_Booking_*, xmlport
+/// (corpus:"LT QR XP Container Tests" TR_Booking_*, xmlport
 /// 90064 in TrXpReplyObjects.al: `details` > `line` with text attributes and `parts` > `Part`). Leaf field elements of the
 /// outer table without triggers may come before the inner table (TR_Member_*, xmlport 90065: `member` > `membernumber`,
 /// `email`, `card`).
@@ -173,7 +173,7 @@ pub(super) fn unlinked_reply_container(schema: &Schema, c: usize, table: usize) 
 /// For export only: a text element with the default MinOccurs and MaxOccurs, without triggers, right below a temporary table
 /// element, holding only one temporary table element without LinkTable with `MaxOccurs = Once` and `MinOccurs = Zero`: written
 /// empty without rows, with the first row only otherwise (former assumption `xmlport-default-container-unlinked` (pinned on corpus master since bump 1030); corpus branch
-/// al-runtime-rs-staging-pub-ts, QrXpContainerOccurs.al TS_Cards_DefaultOccurs_Export, xmlport 90084 in TsXpObjects.al).
+/// al-runtime-rs-staging-pub-ts, corpus:"LT QR XP Container Tests" TS_Cards_DefaultOccurs_Export, xmlport 90084 in TsXpObjects.al).
 pub(super) fn default_unlinked_container(schema: &Schema, c: usize, table: usize) -> bool {
     let n = schema.node(c);
     let [inner] = schema.children(c)[..] else {
@@ -199,7 +199,7 @@ pub(super) fn default_unlinked_container(schema: &Schema, c: usize, table: usize
 /// element with `MaxOccurs = Once`, holding one or more text attributes and then one text element without triggers, with
 /// `MinOccurs = Zero` and `MaxOccurs = Once`, that holds only one temporary table element without LinkTable with `MinOccurs = Once`
 /// and `MaxOccurs = Unbounded` (former assumption `xmlport-attrs-over-unlinked` (pinned on corpus master since bump 1030); corpus writer TT's branch al-runtime-rs-staging-tt,
-/// QrXpContainerOccurs.al TT_Change_Export_*, xmlport 90104 in TtXpObjects.al: `Ticket` > `Admissions` > `Admission`).
+/// corpus:"LT QR XP Container Tests" TT_Change_Export_*, xmlport 90104 in TtXpObjects.al: `Ticket` > `Admissions` > `Admission`).
 pub(super) fn attrs_over_unlinked(schema: &Schema, c: usize, table: usize) -> bool {
     let n = schema.node(c);
     let tn = schema.node(table);
@@ -237,7 +237,7 @@ pub(super) enum XmlGuid {
     Unpinned,
 }
 
-/// The XML forms of a Guid an import takes (QrXpContainerOccurs.al TS_Guid_Import_Element, TS_Guid_Import_Attribute on branch
+/// The XML forms of a Guid an import takes (corpus:"LT QR XP Container Tests" TS_Guid_Import_Element, TS_Guid_Import_Attribute on branch
 /// al-runtime-rs-staging-pub-ts): the 8-4-4-4-12 form bare, in braces or in parentheses, or the 32 digits bare, in any case, with
 /// spaces around; empty is the null Guid. A text with a character that is no hex digit, dash, bracket or space (`not-a-guid`),
 /// or the 8-4-4-4-12 form one digit short, is invalid. Other forms (mismatched brackets, digits in brackets, other lengths) are
@@ -293,7 +293,7 @@ pub(super) fn linked_container(schema: &Schema, c: usize, table: usize) -> bool 
 }
 
 /// Whether node `c` may come more than once in a row: its `MaxOccurs`, else a table element and a leaf text element may
-/// (a leaf text element without MaxOccurs is read twice: xmlports/W7XmlPortTests.al:141,149, `required twice`), a field element
+/// (a leaf text element without MaxOccurs is read twice: corpus:"W7 XmlPort Probes"/Occurrence_TextElements_RepeatedAndMisplaced, `required twice`), a field element
 /// and a container text element may not (as before the MaxOccurs pins), except one right below a table element that holds only
 /// field elements and has no triggers: it is read again into the same record, the last one wins (misc/lt-y13-triage/
 /// Y13XmlPortContainer.al:120, :134, :156, corpus master: `twice` gives one row with the second container's values).
@@ -313,11 +313,11 @@ pub(super) fn repeats(schema: &Schema, c: usize) -> bool {
 }
 
 /// A root table element of an Xml port with no child elements: nothing below it, or one field attribute of its own record
-/// without triggers (al-runner issue 7396; xmlports/shapes-properties/XpRootTableNoChildren.al xmlports 75062-75068). Its export
+/// without triggers (al-runner issue 7396; corpus:"LT XRT Root Table No Children" xmlports 75062-75068). Its export
 /// writes one empty root element per row, `<MyRequest />`, one with the record as it stands when there is no row unless
 /// MinOccurs = Zero, one at most with MaxOccurs = Once, each root declaring the port's namespace prefix or default namespace
-/// (:302-354 RootTableNoChildren_*_Export, :391 RootTableOnlyAttribute_Export_Control, BC 27, 28, 29). Its triggers among
-/// OnPreXmlItem and OnAfterGetRecord run as for any table element (:367 RootTableNoChildren_Triggers_Export
+/// (corpus:"LT XRT Root Table No Children" RootTableNoChildren_*_Export, corpus:"LT XRT Root Table No Children"/RootTableOnlyAttribute_Export_Control, BC 27, 28, 29). Its triggers among
+/// OnPreXmlItem and OnAfterGetRecord run as for any table element (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Triggers_Export
 /// `pre port;pre;get P1;get P2;post port;`); the import triggers of that port are allowed as no export runs them.
 pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
     const TRIGGERS: [&str; 5] = [

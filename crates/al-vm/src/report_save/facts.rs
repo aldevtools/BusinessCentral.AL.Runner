@@ -63,7 +63,7 @@ pub(crate) enum Decl {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Declares {
     /// Exactly a `WordLayout` and an `RDLCLayout` property, no `ExcelLayout` property and no rendering section
-    /// (reports/html-email-body/RxdDeclFixtures.al:31, report 80040).
+    /// (corpus:report:"RXD Decl Word", report 80040).
     WordAndRdlcProperties,
     Other,
 }

@@ -5,7 +5,7 @@ use super::*;
 impl Session {
     /// One element per row of the table element, in the order of the table view (primary key
     /// order by default), after the table view and the link to the record above
-    /// (xmlports/TestXmlPortAdvanced.al:XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute).
+    /// (corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute).
     pub(super) fn xp_export_table(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<Vec<Elem>, Signal> {
         let unlinked = unlinked_below_table(schema, node);
         if unlinked {
@@ -19,7 +19,7 @@ impl Session {
     }
 
     /// The start of a pass of table element `node` without LinkTable right below another table element (writer TU's branch
-    /// al-runtime-rs-staging-tu, QrXpContainerOccurs.al TU_NestedReal_ItemFilterFirstPass `pre item f= at=12` at the second
+    /// al-runtime-rs-staging-tu, corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass `pre item f= at=12` at the second
     /// line after the first pass set a filter, TU_NestedTemp_TwoTwoTwoFiltered; former assumption `xmlport-nested-unlinked` (pinned on corpus master since bump 1030)): a later
     /// pass starts without the filters an earlier pass left, and the record keeps its row. Pinned only when nothing changed
     /// the record's filters or key between the passes and the key is the one of the first pass; filters of a SourceTableView,
@@ -45,7 +45,7 @@ impl Session {
         {
             None => {
                 // The filters of the element's own SourceTableView are no filters of the code's own
-                // (streams/Y72XpEInvoiceShapes.al TableContainer_ItemAndPrice, _BreakAndSkipInInnerTable: the
+                // (corpus:"LT Y72 XP EInvoice Shapes" TableContainer_ItemAndPrice, _BreakAndSkipInInnerTable: the
                 // InvoiceLine element over Integer with `where(Number = filter(1 ..))` below the root table element, one pass).
                 // A later pass with a SourceTableView starts from the view again (below).
                 if rec.borrow().filters.iter().any(|f| f.group != XP_VIEW_GROUP) {
@@ -63,7 +63,7 @@ impl Session {
                     // With a SourceTableView every pass starts from the view alone, as the first pass did: its filters, its key,
                     // ascending, whatever OnPreXmlItem of an earlier pass set: a filter at every pass or at the first only, a
                     // SetCurrentKey, Ascending(false) or a Reset (corpus branch al-runtime-rs-staging-r6924x, corpus PR 1144,
-                    // xmlports/shapes-properties/R6924xNestedView.al NestedView_Export_NoCode, _FilterEachPass, _FilterFirstPass,
+                    // corpus:"LT R6924x Nested View Tests" NestedView_Export_NoCode, _FilterEachPass, _FilterFirstPass,
                     // _KeyFirstPass, _DescendingFirstPass, _ResetFirstPass, IntegerView_Export_OneEachPass, _GrowEachPass: `pre h2 f=
                     // n=4 k=Kind a=Yes` at every later pass). Pinned for a view with a sorting and no ORDER, on the first export of
                     // the instance (a later export keeps the record's key, `xp_apply_source_views`).
@@ -83,7 +83,7 @@ impl Session {
                 if last.first_key != now.first_key {
                     return refuse("a key or direction other than at the first pass");
                 }
-                // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
+                // Pinned by corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
                 if n.source_view.is_some() || rec.borrow().filters.iter().any(|f| f.group == XP_VIEW_GROUP) {
                     return refuse("a SourceTableView");
                 }
@@ -121,7 +121,7 @@ impl Session {
         let mut rows = Vec::new();
         self.xp_pass_start(inst, schema, node)?;
         // A linked element is filtered to its parent's row before OnPreXmlItem: it counts the parent's rows only
-        // (xmlports/shapes-properties/XmlPortTriggerFlow.al:325 `Chi.PreXmlItem count=2`, then `count=1`).
+        // (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild `Chi.PreXmlItem count=2`, then `count=1`).
         self.xp_link_filter(inst, schema, node)?;
         // A Break in OnPreXmlItem leaves the element without rows and without the empty pass (P112_Export_Break, preItem1); a Quit
         // leaves what was written so far.
@@ -134,7 +134,7 @@ impl Session {
         }
         // MaxOccurs = Once keeps the first row and below tells two, three and more rows apart: four are enough to read, which
         // also ends the read of an Integer root over `Number = filter(1 ..)` (xmlports/shapes-properties/Y17XmlPortNamespaces.al).
-        // The Integer table holds two billion rows, and its element ends at a Break of OnAfterGetRecord (Y72XpEInvoiceShapes.al
+        // The Integer table holds two billion rows, and its element ends at a Break of OnAfterGetRecord (corpus:"LT Y72 XP EInvoice Shapes"
         // `subloop`, `Number = filter(1 ..)`): its rows are read one at a time, as the loop below needs them.
         let lazy = n.max_unbounded != Some(false) && self.xp_integer_table(inst, n)?;
         let cap = if n.max_unbounded == Some(false) {
@@ -154,8 +154,8 @@ impl Session {
             ));
         }
         // LinkTable naming the table element right before it: the lines of the header element's record as its loop left it (the
-        // last header) are written, and none without a header row (xmlports/shapes-properties/R6924eLinkSibling.al:224
-        // LinkSibling_Export_TwoHeaders, :240 LinkSibling_Export_NoHeader). A header record whose link fields hold their initial
+        // last header) are written, and none without a header row (corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_TwoHeaders
+        // LinkSibling_Export_TwoHeaders, corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_NoHeader). A header record whose link fields hold their initial
         // values cannot tell a header row with blank link values from no header row; with lines that match those values it is not
         // pinned.
         if !rows.is_empty() && link_sibling(schema, node) && self.xp_link_values_initial(inst, schema, node)? {
@@ -171,7 +171,7 @@ impl Session {
         };
         // MaxOccurs = Once writes the first row only (xmlports/shapes-properties/SgXmlPortOccurs.al:259 SG_OnceTemp_Export_TwoRowsEach,
         // :390 SG_OnceReal_Export `two`). Pinned without export triggers; whether a trigger sees the rows after the first is not.
-        // With export triggers and two rows (QrXpContainerOccurs.al TR_Booking_TwoReplyRows on branch al-runtime-rs-staging-tr):
+        // With export triggers and two rows (corpus:"LT QR XP Container Tests" TR_Booking_TwoReplyRows on branch al-runtime-rs-staging-tr):
         // only the first row's OnAfterGetRecord runs and the record holds the second row afterwards. With three rows only the
         // first is written, with one OnAfterGetRecord (TS_Again_TrMember on branch al-runtime-rs-staging-pub-ts); the row the
         // record holds afterwards is not pinned, so its buffer is marked ([`crate::records::XP_ROW_AFTER_ONCE`]).
@@ -184,13 +184,13 @@ impl Session {
         let mut flowed = false;
         let nested_once = n.max_unbounded == Some(false) && nested_table(schema, node) && n.link_node.is_some();
         if nested_once {
-            // A linked one below another table element (writer TT's branch al-runtime-rs-staging-tt, QrXpContainerOccurs.al
+            // A linked one below another table element (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests"
             // TT_Confirm_Export_NoPreFilter: five rows, `get detail 1` only): the first row of each pass, one OnAfterGetRecord; the row
             // the record holds afterwards is not pinned.
-            // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_NoPreFilter (was assumption `xmlport-linked-once`).
+            // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_NoPreFilter (was assumption `xmlport-linked-once`).
             // With LinkFields, MinOccurs = Once and no export triggers, the record holds the second of two rows afterwards and a
             // later pass without rows writes it; a first pass without rows writes the record blank (corpus PR 896,
-            // streams/Np4XmlPort.al Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10`,
+            // corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10`,
             // _TwoRowsThenNone `<Line head="1" no="10">` under heads 2 and 3, _OneRowThenNone). Of three or more rows it is not
             // pinned.
             let pinned_two =
@@ -213,9 +213,9 @@ impl Session {
             rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
             // Without export triggers, a table element without LinkTable below another one with MinOccurs = Once holds the second of
-            // two rows afterwards: the next pass without rows writes it (streams/Np4XmlPort.al:365
+            // two rows afterwards: the next pass without rows writes it (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows
             // NP4_XmlPort_OnceOnce_TwoRows `<Child cid="12">` under head 2, corpus master), and the second of three as well (corpus
-            // PR 896, Np4XmlPort.al Y9_XmlPort_OnceOnce_ThreeRowsThenNone `<Child cid="12">`). Of four or more it is not pinned.
+            // PR 896, corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_OnceOnce_ThreeRowsThenNone `<Child cid="12">`). Of four or more it is not pinned.
             let once_once = unlinked_below_table(schema, node) && !n.min_zero && !export_triggers_below(schema, node);
             if once_once && (rows.len() == 2 || rows.len() == 3) {
                 ends_on = Some(rows[1].clone());
@@ -224,12 +224,12 @@ impl Session {
             } else if export_triggers_below(schema, node) {
                 if rows.len() > 2 && unlinked_below_table(schema, node) {
                     // Below another table element without LinkTable the record holds the second row afterwards, also of six
-                    // (QrXpContainerOccurs.al TU_NestedReal_SlotNoFilter on writer TU's branch: `get slot 101;get item 12;pre slot
+                    // (corpus:"LT QR XP Container Tests" TU_NestedReal_SlotNoFilter on writer TU's branch: `get slot 101;get item 12;pre slot
                     // f= at=102`).
-                    // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
+                    // Pinned by corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
                     ends_on = Some(rows[1].clone());
                 } else if rows.len() > 2 {
-                    // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+                    // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
                     ends_unpinned = true;
                 } else {
                     ends_on = rows.pop();
@@ -245,8 +245,8 @@ impl Session {
             ));
         }
         // A table element without rows still passes its fields once, without a row: OnBeforePassField runs and no
-        // OnAfterGetRecord (P94XpPathFlow.al:Export_PathsNoRows). Unless it is optional, the element is written once with the
-        // values of the record as it stands (xmlports/import/XpTExportBasic.al:Export_StaticWithRecordNoRows,
+        // OnAfterGetRecord (corpus:"LT P94 Xp Path"/Export_PathsNoRows). Unless it is optional, the element is written once with the
+        // values of the record as it stands (corpus:"LT XpT Export Basic"/Export_StaticWithRecordNoRows,
         // Export_EmptyTable: 462 bytes, a row of `0`, empty text, `0.00`, `No`).
         if rows.is_empty() && !n.min_zero {
             let mut e = Elem::new(&doc_name(schema, node));
@@ -257,15 +257,15 @@ impl Session {
                 other => other?,
             }
         } else if rows.is_empty() && n.link_node.is_some() {
-            // An optional linked element without rows passes no field (XmlPortTriggerFlow.al:353 Export_TriggerOrder_EmptyTables:
+            // An optional linked element without rows passes no field (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables:
             // `Chi.PreXmlItem count=0` and no `Chi.Id.BeforePassField`).
         } else if rows.is_empty() && !n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table) {
             // An optional element that is not linked and not below another table element runs no trigger of its nodes without rows:
-            // only its OnPreXmlItem ran (corpus writer TT's branch al-runtime-rs-staging-tt, QrXpContainerOccurs.al
+            // only its OnPreXmlItem ran (corpus writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests"
             // TT_Optional_Unlinked_NoRows: `pre opt;` and no `pass opt no;`; former assumption `xmlport-optional-no-rows` (pinned on corpus master since bump 1030)).
-            // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TT_Optional_Unlinked_NoRows (was assumption `xmlport-optional-no-rows`).
+            // Pinned by corpus:"LT QR XP Container Tests" TT_Optional_Unlinked_NoRows (was assumption `xmlport-optional-no-rows`).
         } else if rows.is_empty() {
-            // P94XpPathFlow.al:Export_PathsNoRows pins the empty pass for an element that is not optional only; for an optional
+            // corpus:"LT P94 Xp Path"/Export_PathsNoRows pins the empty pass for an element that is not optional only; for an optional
             // element below another table element that is not linked, whether its fields are passed is not pinned.
             let passes = schema.children(node).into_iter().any(|c| {
                 let k = schema.node(c);
@@ -370,7 +370,7 @@ impl Session {
     /// applied, before the first row of the export is read (`xp_pass_start`). Only the view's sorting (ascending; a later export on
     /// the same instance keeps the record's key, pinned only while it is the view's) or the primary key ascending without a
     /// sorting in the view is pinned (writer TU's branch
-    /// al-runtime-rs-staging-tu, QrXpContainerOccurs.al TU_LinkedKey_NoChange `pre c1 [VERSION(1) SORTING(Field2)]` with
+    /// al-runtime-rs-staging-tu, corpus:"LT QR XP Container Tests" TU_LinkedKey_NoChange `pre c1 [VERSION(1) SORTING(Field2)]` with
     /// `sorting(A)`, `pre d1 [VERSION(1) SORTING(Field1)]` without a view).
     pub(super) fn xp_pass_key_snapshots(
         &mut self,
@@ -414,11 +414,11 @@ impl Session {
 
     /// The start of a pass of table element `node` with LinkTable and no LinkFields below another table element: LinkTable adds no
     /// filter, and every pass after the first starts from the filters the record had at the first, its SourceTableView included,
-    /// whatever OnPreXmlItem of an earlier pass set or reset (writer TT's branch al-runtime-rs-staging-tt, QrXpContainerOccurs.al
+    /// whatever OnPreXmlItem of an earlier pass set or reset (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests"
     /// TT_Confirm_Export_NpFilters `pre detail a2 filters= count=5` after a1's Reset and filters, TT_Confirm_Export_TwoReplies
     /// `pre ticket filters=` at reply 2; former assumption `xmlport-link-pass-reset` (pinned on corpus master since bump 1030)), and from the SourceTableView's key, or the primary
     /// key without a sorting in the view, ascending, whatever key or direction OnPreXmlItem of an earlier pass set (writer TU's
-    /// branch al-runtime-rs-staging-tu, QrXpContainerOccurs.al TU_LinkedKey_KeyAtFirstPass, _KeyDescendingAtFirstPass,
+    /// branch al-runtime-rs-staging-tu, corpus:"LT QR XP Container Tests" TU_LinkedKey_KeyAtFirstPass, _KeyDescendingAtFirstPass,
     /// _DescendingAtFirstPass, _ResetAtFirstPass, _KeyAtSecondPass, _KeyAtEveryPass). Filters, marks, a key or a direction of the
     /// code's own on the record at the first pass are not pinned.
     pub(super) fn xp_pass_start(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
@@ -436,7 +436,7 @@ impl Session {
         };
         let v = self.xp_pass_views[pos].2.clone();
         if v.started {
-            // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
+            // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
             let mut r = rec.borrow_mut();
             r.filters = v.filters;
             r.filter_group = v.filter_group;
@@ -724,7 +724,7 @@ pub(super) fn export_triggers_below(schema: &Schema, node: usize) -> bool {
 
 impl Session {
     /// The FlowFields a table element's `CalcFields` lists, calculated on the row an export just read, before its
-    /// OnAfterGetRecord (xmlports/shapes-properties/Y68XmlPortShapes.al:567-621: `CalcFields = Total` gives `total=3.5
+    /// OnAfterGetRecord (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_NestedLinkedTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement_NoProperty: `CalcFields = Total` gives `total=3.5
     /// cnt=0` there, also on a temporary table element whose rows OnPreXmlItem copied).
     fn xp_calc_listed_fields(&mut self, schema: &Schema, node: usize, rec: &Rec) -> Result<(), Signal> {
         let listed = &schema.node(node).calc_fields;

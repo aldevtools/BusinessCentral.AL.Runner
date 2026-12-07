@@ -6,9 +6,9 @@ use super::*;
 impl Session {
     /// The root and table element of a text-format port: `Root > tableelement > fieldelements`.
     /// `text_columns`: a leaf text element may be a column too (the import of a VariableText port, xmlports/shapes-properties/
-    /// AjRunAndXmlPort.al:QS_VariableText_TempInteger_AutoSaveFalse: its value goes into the variable).
+    /// corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse: its value goes into the variable).
     /// The table elements of a text-format port with the columns of each. `many`: an export of a VariableText port may have two
-    /// table elements below the root (streams/DgXmlPortLeads.al:Item106_TwoTablesDefaultSeparator); an import
+    /// table elements below the root (corpus:"LT DG XmlPort Leads"/Item106_TwoTablesDefaultSeparator); an import
     /// and other counts are not pinned.
     pub(super) fn xp_text_tables(
         &self,
@@ -18,7 +18,7 @@ impl Session {
         many: bool,
     ) -> Result<Vec<(usize, Vec<usize>)>, Signal> {
         // A text-format port may have its table element at the top, with no root element
-        // (P94Fixtures.al: "LT P94 Csv Plain", exported by P94XpDelim.al:Export_NothingDeclared).
+        // (P94Fixtures.al: "LT P94 Csv Plain", exported by corpus:"LT P94 Xp Delim"/Export_NothingDeclared).
         let direct = schema.node(top).kind == ir::XmlNodeKind::Table;
         let kids = if direct { vec![top] } else { schema.children(top) };
         // A FixedText port has two table elements only as the pair a LinkTable ties together (`linked_pair`).
@@ -53,7 +53,7 @@ impl Session {
             fields.pop();
         }
         // A field attribute of a FixedText port is a column in schema order like a field element, cut and padded to its Width
-        // (xmlports/shapes-properties/AyXmlPortAttributeWidth.al:163 export, :181 attributes only, :244 import).
+        // (corpus:"LT AY Width Tests"/Width_FixedText_FieldAttribute_Export export, corpus:"LT AY Width Tests"/Width_FixedText_AttributesOnly_Export attributes only, corpus:"LT AY Width Tests"/Width_FixedText_FieldAttribute_Import import).
         let fixed = schema.xp().format == ir::XmlFormat::FixedText;
         let column = |f: usize| {
             let n = schema.node(f);
@@ -84,7 +84,7 @@ impl Session {
         let [first, second] = &tables[..] else {
             return self.xp_import_text_table(inst, schema, (tables[0].0, &tables[0].1), text);
         };
-        // Two table elements: the table separator ends the records of the first (Y83XpMiscTests.al:VariableText_TwoTables
+        // Two table elements: the table separator ends the records of the first (corpus:"LT Y83 Misc Tests"/VariableText_TwoTables
         // `roundtrip two tables`, `two tables doc one` to `three`, needs the corpus bump). Without it the second table element
         // is expected where the document ends; with the separator twice the document is not pinned.
         let tsep = non_empty(assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?)?;
@@ -120,8 +120,8 @@ impl Session {
     ) -> Result<(), Signal> {
         let xp = schema.xp();
         // An encoding the triggers set on an import is pinned for a port that declares WINDOWS, set in OnPreXmlPort before the source
-        // was decoded with it (`import_encoding`, XpVarTextWindowsImport.al:337, :349, :385); for other ports it is not
-        // (Y67XpSeparators.al pins it on an export only).
+        // was decoded with it (`import_encoding`, corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetWindows_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import); for other ports it is not
+        // (corpus:"LT Y67 Sep Tests" pins it on an export only).
         if assigned::set_in_run(inst).is_some() && !import_encoding::decoded_in_run(inst) {
             return unsupported("a VariableText import whose TextEncoding the program set (not pinned)");
         }
@@ -161,7 +161,7 @@ impl Session {
                     return Err(e);
                 }
                 // An empty first line of a VariableText document is a record of one empty value
-                // (xmlports/shapes-properties/Y83XpMiscTests.al:VariableText_ImportValueCount_1 `vt empty first line`, needs the
+                // (corpus:"LT Y83 Misc Tests"/VariableText_ImportValueCount_1 `vt empty first line`, needs the
                 // corpus bump); pinned when the second column is a field element that must occur, so the import fails there. An
                 // empty line elsewhere is not pinned.
                 let second_needed = fields
@@ -193,7 +193,7 @@ impl Session {
                 };
                 (values, Vec::new())
             };
-            // A TAB inside a value: the evaluate error of such a value shows the TAB as a space (XpSeparatorTokens.al
+            // A TAB inside a value: the evaluate error of such a value shows the TAB as a space (corpus:"XP Separator Tokens"
             // VariableText_Import_SepTabLower_Plain, corpus branch al-runtime-rs-staging-r6963, `1 Alpha`); where BC changes it is not
             // pinned.
             if variable && values.iter().any(|v| v.contains('\t')) {
@@ -232,11 +232,11 @@ impl Session {
                         Some(RtType::Text(_) | RtType::Code(_))
                     )
                 };
-                // A line feed inside a field value, not at its end (a trailing one is dropped, AgXmlPortImport.al:678), reads as
+                // A line feed inside a field value, not at its end (a trailing one is dropped, corpus:"LT AG XP Import"/QX_VariableText_TextElementEvaluateAndShortLines), reads as
                 // a space: `b<LF>2` under a CR/LF record separator gives `b 2`
-                // (xmlports/shapes-properties/Y67XpSeparators.al:Assign_Import `record sep crlf token`). A carriage return
+                // (corpus:"LT Y67 Sep Tests"/Assign_Import `record sep crlf token`). A carriage return
                 // inside the value is not pinned and refused. Also for a Decimal: `7.25<LF>8` fails as `7.25 8`
-                // (Y83XpMiscTests.al:VariableText_ImportValueCount_2 `vt lf only`, needs the corpus bump).
+                // (corpus:"LT Y83 Misc Tests"/VariableText_ImportValueCount_2 `vt lf only`, needs the corpus bump).
                 let spaced;
                 let v = if variable && v.trim_end_matches(['\n', '\r']).contains(['\n', '\r']) {
                     let body = v.trim_end_matches(['\n', '\r']);
@@ -260,7 +260,7 @@ impl Session {
                 };
                 let (pos, flow) = self.xp_assign_field_flow(inst, schema, f, v, quoted.get(k) == Some(&true))?;
                 assigned.push(pos);
-                // A Break after a field is assigned leaves the other fields of the record unassigned (P112XpCsv.al:
+                // A Break after a field is assigned leaves the other fields of the record unassigned (corpus:"LT P112 Csv Tests":
                 // P112_Import_Break, idAfter2: `2=/0`); the record is still stored.
                 if flow == Some(Flow::Break) {
                     broke = true;
@@ -276,7 +276,7 @@ impl Session {
             }
             // A line with fewer values than the port has columns fails at the first missing column that must occur, a field
             // element: `The Element <Amt> is expected by Min Occurs value: Once. Element received: <Item>.` before anything of the
-            // record is stored (Y83XpMiscTests.al:VariableText_ImportValueCount_1 `vt two values`, `vt one value`; needs the corpus
+            // record is stored (corpus:"LT Y83 Misc Tests"/VariableText_ImportValueCount_1 `vt two values`, `vt one value`; needs the corpus
             // bump). Several values too many are left out (`vt five values`, VariableText_ImportValueCount_2 `vt five values two
             // rows`).
             if !broke && variable && values.len() < fields.len() {
@@ -315,7 +315,7 @@ impl Session {
         let variable = xp.format == ir::XmlFormat::VariableText;
         let tables = self.xp_text_tables(schema, top, variable, true)?;
         // The separators are read for each row after its OnAfterGetRecord: one set there applies from that row on
-        // (Y67XpSeparators.al:420-439 Assign_InOnAfterGetRecord_Export, m101, m111, m114).
+        // (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export, m101, m111, m114).
         let nested = match &tables[..] {
             [(table, _)] if variable => text_nested::child_table(schema, *table),
             _ => None,
@@ -352,11 +352,11 @@ impl Session {
             if let [(only, _)] = &parts[..] {
                 only.clone()
             } else {
-                // The table separator takes the place of the record separator between two tables (DgXmlPortLeads.al:
+                // The table separator takes the place of the record separator between two tables (corpus:"LT DG XmlPort Leads":
                 // Item106_TwoTablesDefaultSeparator `export`: `"2","Beta"\r\n\r\n"7"`, _TwoTablesNewLineSeparator); the last record has
                 // none. A table without a record is not pinned.
                 // Pinned for the pair a LinkTable ties together when the first has no record, so the second has none either:
-                // the text is the table separator alone (R6924eLinkSibling.al:956 VT_Export_NoHeader `||`, :1028 FT_Export_NoHeader).
+                // the text is the table separator alone (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader `||`, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
                 let no_header =
                     parts.iter().all(|(_, empty)| *empty) && linked_pair(schema, &[tables[0].0, tables[1].0]);
                 if !no_header && parts.iter().any(|(_, empty)| *empty) {
@@ -368,8 +368,8 @@ impl Session {
                 parts.into_iter().map(|(t, _)| t).collect::<Vec<_>>().join(&tsep)
             }
         };
-        // An encoding the program set wins over the declared one (Y67XpSeparators.al:393-418 TextEncoding_AssignForms_Export:
-        // UTF16 72 bytes, MSDos and Windows 35 without a byte order mark, UTF8 38 with one; :420 m121 set in OnAfterGetRecord).
+        // An encoding the program set wins over the declared one (corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export:
+        // UTF16 72 bytes, MSDos and Windows 35 without a byte order mark, UTF8 38 with one; corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export m121 set in OnAfterGetRecord).
         let (utf8, encoding) = match assigned::set_in_run(inst) {
             Some(_) if !variable => {
                 return unsupported("a FixedText export whose TextEncoding the program set (not pinned)");
@@ -387,13 +387,13 @@ impl Session {
             out.extend_from_slice(text.as_bytes());
             Ok(out)
         } else if variable && encoding == Some("utf16") {
-            // UTF-16 little endian after FF FE (xmlports/W7XmlPortTests.al:368; XpTEncoding.al:135, 31 characters in 64 bytes).
+            // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; XpTEncoding.al:135, 31 characters in 64 bytes).
             let mut out = vec![0xFF, 0xFE];
             out.extend(Encoding::Utf16.encode(&text));
             Ok(out)
         } else if variable && encoding == Some("windows") {
-            // Code page 1252, `?` for a character it lacks (W7XmlPortTests.al:366 `E9`; XpTEncoding.al:90 `ü` and `ß`, :105
-            // `€` as 80, :120 `✓` as `?`). A character outside the basic plane is not pinned.
+            // Code page 1252, `?` for a character it lacks (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding `E9`; corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength `ü` and `ß`, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength
+            // `€` as 80, corpus:"LT XpT Encoding"/Encoding_CsvWindowsUnmappable `✓` as `?`). A character outside the basic plane is not pinned.
             if text.chars().any(|c| (c as u32) > 0xFFFF) {
                 return unsupported(
                     "a VariableText export with TextEncoding = WINDOWS of a character outside the basic plane (not pinned)",
@@ -407,7 +407,7 @@ impl Session {
             && !text.contains('€')
             && Encoding::MsDos.encode_pinned(&text)
         {
-            // Code page 437, also without a TextEncoding (W7XmlPortTests.al:365 and :369, `é` as 82; XpTEncoding.al:150
+            // Code page 437, also without a TextEncoding (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding, `é` as 82; corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength
             // `ü` and `ß`). The euro sign and a character the code page lacks are not pinned for an xmlport.
             Ok(Encoding::MsDos.encode(&text))
         } else {
@@ -544,17 +544,17 @@ pub(super) fn text_separator(value: Option<&str>, default: &str) -> Result<Strin
             break;
         };
         // The tokens are case-sensitive, and <> is no token: <>, <tab> and <none> are written as these characters
-        // (xmlports/shapes-properties/XpSeparatorTokens.al, corpus branch al-runtime-rs-staging-r6963:
+        // (corpus:"XP Separator Tokens", corpus branch al-runtime-rs-staging-r6963:
         // VariableText_Export_DelimEmptySepTab, _DelimNoneSepEmpty, _SepTabLower, _DelimNoneLower). Other spellings are not
         // pinned.
         match &rest[start + 1..start + end] {
             "LF" => out.push('\n'),
             "CR" => out.push('\r'),
             "TAB" => out.push('\t'),
-            // <NewLine> and <CR/LF> write CR LF (XpTVariableText.al:Csv_ExportThreeRows reads the lines back as <NL>-separated;
-            // XpSeparatorTokens.al VariableText_Export_SepNewLine, _SepCRLF).
+            // <NewLine> and <CR/LF> write CR LF (corpus:"LT XpT Variable Text"/Csv_ExportThreeRows reads the lines back as <NL>-separated;
+            // corpus:"XP Separator Tokens" VariableText_Export_SepNewLine, _SepCRLF).
             "NewLine" | "CR/LF" => out.push_str("\r\n"),
-            // <None> is the empty text (XmlPortFixtures.al "LT XpT Csv Semi" has no field delimiter; XpSeparatorTokens.al
+            // <None> is the empty text (XmlPortFixtures.al "LT XpT Csv Semi" has no field delimiter; corpus:"XP Separator Tokens"
             // VariableText_Export_SepNone).
             "None" => {}
             literal @ ("" | "tab" | "none") => {
@@ -572,7 +572,7 @@ pub(super) fn text_separator(value: Option<&str>, default: &str) -> Result<Strin
 
 /// The text a text element of a VariableText import gets for `v` (`quoted`: it stood in the field delimiter). A port without
 /// TextEncoding keeps the value as it is, spaces too, as before. A port that declares WINDOWS (no encoding set, no PreserveWhiteSpace) drops the
-/// one space at the end of a quoted value: `"say ""hi"""` gives `say`, not `say ` (xmlports/import/XpVarTextWindowsImport.al:409
+/// one space at the end of a quoted value: `"say ""hi"""` gives `say`, not `say ` (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_Semicolon_Quotes_Import
 /// VTW_Columns_WindowsFile_Semicolon_Quotes_Import `1/3=[say {}]`). Other spaces around a value of a WINDOWS port are not pinned
 /// and refused. A FixedText import keeps the value as it was.
 fn text_element_value(inst: &Inst, xp: &ir::XmlPort, variable: bool, v: &str, quoted: bool) -> Result<String, Signal> {
@@ -592,7 +592,7 @@ fn text_element_value(inst: &Inst, xp: &ir::XmlPort, variable: bool, v: &str, qu
 /// Splits a VariableText record at `sep`. A value that starts with the delimiter runs to the next
 /// delimiter and may hold the separator; a doubled delimiter is not an escape, so the text after
 /// the closing delimiter starts the next value
-/// (xmlports/TestXmlPortTextFormatsContracts.al:VariableText_Import_DoubledQuoteInsideAQuotedValue_IsNotAnEscape).
+/// (corpus:"Probe XmlPort Text Formats"/VariableText_Import_DoubledQuoteInsideAQuotedValue_IsNotAnEscape).
 /// Each value comes with whether it stood in the delimiter.
 pub(super) fn split_variable_marked(line: &str, sep: &str, delim: &str) -> Vec<(String, bool)> {
     if delim.is_empty() {
@@ -637,7 +637,7 @@ pub(super) fn split_variable_marked(line: &str, sep: &str, delim: &str) -> Vec<(
 
 /// Reads a VariableText document separator by separator when the field separator and the record separator overlap (the field
 /// separator `<NewLine>` with the record separator `<LF>`): at each place the field separator is tried before the record separator
-/// (xmlports/shapes-properties/Y83XpMiscTests.al:VariableText_NewLineSeparator `roundtrip newline`, `newline doc crlf`, needs
+/// (corpus:"LT Y83 Misc Tests"/VariableText_NewLineSeparator `roundtrip newline`, `newline doc crlf`, needs
 /// the corpus bump: `7<CR/LF>seven<CR/LF>7.25<CR/LF>` is one record). A value that starts with the delimiter runs to the next one.
 pub(super) fn split_overlapping(text: &str, fsep: &str, rsep: &str, delim: &str) -> Vec<Vec<String>> {
     let mut records: Vec<Vec<String>> = Vec::new();

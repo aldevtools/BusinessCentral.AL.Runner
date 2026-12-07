@@ -1,11 +1,11 @@
-//! The page triggers of the List hosts of tests/al-language/pages/parts/EmptyPartRecListHostTriggers.al (codeunit 76872, 85
-//! tests :575-2380): the reporter's host of al-runner issue 6924 has an
+//! The page triggers of the List hosts of corpus:"PG EPT Tests" (codeunit 76872, 85
+//! tests corpus:"PG EPT Tests"): the reporter's host of al-runner issue 6924 has an
 //! OnOpenPage that sets CurrPage.Editable from a value read at run time and sends a notification, and an OnAfterGetCurrRecord that
 //! sends the same notification. The probe measured Rec of the empty part on hosts with exactly those triggers, both or one of them
 //! (pages 76865-76870). `host_trigger_cell` compares each trigger body, statement by statement, with the probe's, and each called
 //! procedure with the probe's procedure; the SendNotificationHandler of the test with the probe's (`notification_handler_measured`).
 //!
-//! the trigger bodies of the List hosts of pages/parts/EmptyPartRecListHostTriggers.al, compared
+//! the trigger bodies of the List hosts of corpus:"PG EPT Tests", compared
 //! statement by statement with the probe's, and the called table procedures and the test's
 //! SendNotificationHandler with the probe's. Entry points: `host_trigger_cell`,
 //! `notification_handler_measured`.
@@ -20,11 +20,11 @@ use al_ir as ir;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HostStmt {
     /// `Log.AddSeq('open')`: a procedure of a codeunit variable of the trigger that only appends its text argument to a Text
-    /// global of the codeunit (EmptyPartRecListHostTriggers.al:257, the procedure :508-513, `text_log_routine`).
+    /// global of the codeunit (corpus:page:"PG EPT List Both"/OnOpenPage, the procedure corpus:"PG EPT Log"/AddSeq, `text_log_routine`).
     Log,
-    /// `CurrPage.Editable := Setup.IsLicensed()` (:258): the result of `licensed_routine` on a Record variable of the trigger.
+    /// `CurrPage.Editable := Setup.IsLicensed()` (corpus:page:"PG EPT List Both"/OnOpenPage): the result of `licensed_routine` on a Record variable of the trigger.
     Editable,
-    /// `Setup.ShowDisabledNotification()` (:259): `notify_routine` on a Record variable of the trigger.
+    /// `Setup.ShowDisabledNotification()` (corpus:page:"PG EPT List Both"/OnOpenPage): `notify_routine` on a Record variable of the trigger.
     Notify,
 }
 
@@ -204,7 +204,7 @@ fn rec_boolean_field(program: &ir::Program, t: u32, rec: usize, e: &ir::Expr) ->
             .is_some_and(|f| f.ty == RtType::Boolean)
 }
 
-/// Procedure `r` of table `t` is the probe's `IsLicensed` (EmptyPartRecListHostTriggers.al:79-84): no parameter, a Boolean
+/// Procedure `r` of table `t` is the probe's `IsLicensed` (corpus:table:"PG EPT Setup"/IsLicensed): no parameter, a Boolean
 /// result, no local, and the body `if not Get() then exit(false); exit(<Boolean field>);`.
 fn licensed_routine(program: &ir::Program, t: u32, r: usize) -> bool {
     let o = &program.objects[t as usize];
@@ -230,7 +230,7 @@ fn licensed_routine(program: &ir::Program, t: u32, r: usize) -> bool {
     signature(routine, Some(RtType::Boolean)) && no_locals && body
 }
 
-/// Procedure `r` of table `t` is the probe's `ShowDisabledNotification` (EmptyPartRecListHostTriggers.al:86-98): no parameter,
+/// Procedure `r` of table `t` is the probe's `ShowDisabledNotification` (corpus:table:"PG EPT Setup"/ShowDisabledNotification): no parameter,
 /// no result, a codeunit and a Notification local, and the body `if Get() then if <Boolean field> then exit;`, a log call
 /// (`text_log_call`), `N.Message := <text constant>; N.Scope := NotificationScope::LocalScope; N.Send();`. A notification with
 /// an Id, an action or GlobalScope is not measured.
@@ -298,7 +298,7 @@ fn notify_routine(program: &ir::Program, t: u32, r: usize) -> bool {
     signature(routine, None) && two_locals && body
 }
 
-/// Whether routine `r` of test codeunit `object` is the probe's SendNotificationHandler (EmptyPartRecListHostTriggers.al:567-572):
+/// Whether routine `r` of test codeunit `object` is the probe's SendNotificationHandler (corpus:"PG EPT Tests"/NotificationHandler):
 /// a log call on a codeunit global of the test codeunit (`text_log_routine`), then `exit(true)`.
 pub(super) fn notification_handler_measured(program: &ir::Program, object: usize, r: usize) -> bool {
     let o = &program.objects[object];

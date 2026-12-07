@@ -97,12 +97,7 @@ fn keyref_members_with_other_arguments_refuse() {
 
 #[test]
 fn xml_element_members_in_forms_the_probe_did_not_use_refuse() {
-    for call in [
-        "E.SetAttribute('c', 'd');",
-        "E.SetAttribute('a', 'b', 'urn:x');",
-        "Nodes := E.GetChildElements('a');",
-        "B := E.HasAttributes();",
-    ] {
+    for call in ["Nodes := E.GetChildElements('a');", "B := E.HasAttributes();"] {
         refused(&format!(
             "procedure F(): Text var E: XmlElement; Nodes: XmlNodeList; B: Boolean; begin {call} end;"
         ));

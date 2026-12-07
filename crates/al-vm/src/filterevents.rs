@@ -1,6 +1,6 @@
 //! `Filter Helper Triggers.MakeDateFilter`: the platform asks subscribers to repair a Date filter text it cannot read.
 //!
-//! Pinned by events/platform-triggers/PtObserve.al (`Filter_Date`, `Bad_Date`), against PtFixtures.al (the subscriber)
+//! Pinned by corpus:"LT W Pt Observe" (`Filter_Date`, `Bad_Date`), against PtFixtures.al (the subscriber)
 //! and PtObjects.al (`datefiltertext`, `baddate`):
 //! - The event fires once for each piece of the text that does not read as a date, with that piece (`311220` of
 //!   `010120..311220`), before any error is raised.
@@ -47,7 +47,7 @@ impl Session {
         }
         // Microsoft's own subscriber (System Application "Filter Tokens") is not run: it reads date formulas, which are not
         // pinned, and running it turned a passing corpus case into a refusal (record/filters/
-        // DateFilterTextForms.al:GetRange_DayAboveTwelve_English). So only the subscribers of the app under test run.
+        // corpus:"LT DTF Tests"/GetRange_DayAboveTwelve_English). So only the subscribers of the app under test run.
         self.events.skip_dependency_subscribers = true;
         let raised = self.raise(&call, &mut args);
         self.events.skip_dependency_subscribers = false;
@@ -95,12 +95,12 @@ impl Session {
         {
             return Ok(None);
         }
-        // Pinned for an English session and a filter without placeholders (events/platform-triggers/PtObserve.al:227-231
+        // Pinned for an English session and a filter without placeholders (corpus:"LT W Pt Observe"/Bad_Date
         // `baddate`). Whether BC raises it for a filter with placeholders is not pinned (al-runner issue 7632); a Manual
         // subscriber codeunit that is not bound receives nothing, so then the error stands as it did before. In another
         // language the event is not raised, as before. Not pinned either, but kept: refusing it stops the German cases of
-        // types/date-time/P143Date_DePlain.al, P143Date_DeRanges.al, P143Date_DeFormulas.al and record/filters/
-        // DateFilterTextForms.al (GetRange_DayAboveTwelve_German_*), which pass that way.
+        // corpus:"LT P143 DePlain", corpus:"LT P143 DeRanges", corpus:"LT P143 DeFormulas" and record/filters/
+        // corpus:"LT DTF Tests" (GetRange_DayAboveTwelve_German_*), which pass that way.
         if placeholders {
             if self.has_listeners(crate::events::FILTER_HELPER_TRIGGERS, "makedatefilter", None)? {
                 return Err(Signal::unsupported(
@@ -121,7 +121,7 @@ impl Session {
     fn repair_date_filter_text(&mut self, text: &str, reads: &dyn Fn(&str) -> bool) -> Result<Option<String>, Signal> {
         let t = text.trim();
         // Only the inputs the corpus pins raise the event: a single word of letters (`abc`), or a range of two six-digit
-        // numbers (`010120..311220`). In both, Microsoft's Filter Tokens subscriber leaves the text alone (PtObserve.al:157,
+        // numbers (`010120..311220`). In both, Microsoft's Filter Tokens subscriber leaves the text alone (corpus:"LT W Pt Observe"/Filter_Date,
         // Bad_Date), which is why it is not run. Any other text did not raise the event before and still does not.
         let letters = !t.is_empty() && t.chars().all(|c| c.is_ascii_alphabetic());
         let range = t.split_once("..").is_some_and(|(a, b)| {
@@ -165,12 +165,12 @@ impl Session {
 
     /// `MakeIntFilter` and `MakeTimeFilter`: a filter text of one word of letters (`abc`) that does not read is asked about as
     /// `MakeDateFilter` asks about a piece: once (m1), again with a changed text that does not read (m2), and the text a
-    /// subscriber repairs is parsed instead (m3) (events/platform-triggers/PtObserve.al:Bad_Int, Bad_Time).
+    /// subscriber repairs is parsed instead (m3) (corpus:"LT W Pt Observe"/Bad_Int, Bad_Time).
     ///
     /// A range or two alternatives (`1..x`, `x|1`, `abc..xyz`) ask about the piece that does not read, by the same rule, and
     /// only about it: the whole text is not asked about after a failure (unlike `MakeDateFilter`). A repaired piece goes back
     /// into the text, and the next piece that does not read is asked about in turn. `MakeIntFilter` is also asked about `1.5`
-    /// and `1 2` (events/table-events/BdFilterEvents.al:BdFilter_Int_1 to _4 and _8, BdFilter_Time_1 and _2).
+    /// and `1 2` (corpus:"BD Filter Event Tests"/BdFilter_Int_1, corpus:"BD Filter Event Tests"/BdFilter_Int_2, corpus:"BD Filter Event Tests"/BdFilter_Int_3, corpus:"BD Filter Event Tests"/BdFilter_Int_4, corpus:"BD Filter Event Tests"/BdFilter_Int_8, BdFilter_Time_1 and _2).
     /// Whether BC raises the event for another text that does not evaluate (`*`, a word with hyphens, other filter syntax) is
     /// not pinned: with a subscriber present it is refused rather than answered with the evaluate error (docs/probes-needed.md).
     pub(crate) fn repair_word_filter_text(
