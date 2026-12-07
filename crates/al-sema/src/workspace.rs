@@ -291,8 +291,8 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`]), else the highest `BC<major>PLUS`
-    /// symbol of the load, else none.
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`]), else the highest
+    /// `BC<major>PLUS` symbol of the load, else none.
     bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).

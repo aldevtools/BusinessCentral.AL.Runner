@@ -1,7 +1,8 @@
 //! The order of the members of an object body (al-runner issue 10375): AL0926 for a metadata section out of its place,
 //! the three AL0104 of a table whose body does not start with `fields`, and the diagnostics of a property in a body
 //! that takes no property or after a member that is not a property. Each major's own compiler is the evidence (AL 16.4
-//! on BC 27, AL 17.0 on BC 28, AL 18.0 on BC 29); the three differ only where a section is out of its place.
+//! on BC 27, AL 17.0 on BC 28, AL 18.0 on BC 29). They give other codes only where a section is out of its place; BC
+//! 27's AL0107 text is shorter, so the cases hold the start the three share.
 //!
 //! Sections (pinned must-not-compile 1376, and 1500, whose `@expect` stops before the message's last sentence; corpus PR
 //! 1982 cases 4200-4320, every pair of a kind's list in the wrong order and every section twice in 4257-4305):
@@ -21,8 +22,10 @@
 //!   empty, 4246 properties only, 4307 the next object's keyword). A table extension needs no `fields` (4251-4253).
 //! - AL0926 is BC 29's ([`al_version::section_order_al0926`]). On BC 27 and 28 the first section out of its place ends
 //!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310);
-//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). BC 27's compiler does not know
-//!   `analysisviews` and reads it as a property (4255, 4256, 4311-4320); this check reads it as a section on every major.
+//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). Two shapes keep AL0926 there,
+//!   which is not those compilers' code: a section they read as the next variable after a var section (4788, 4791,
+//!   4817, 4823, 4882), and `analysisviews`, which BC 27's compiler does not know and reads as a property (4255, 4256,
+//!   4311-4320; al-runner issue 10412). The object is rejected on every major either way.
 //!
 //! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
@@ -612,17 +615,17 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
 ];
 
 /// What alc does not read in an object, by position, which no other check judges: a property right after the var
-/// section that is read as a variable declaration, and every member from a pair on, a property or a section, nested ones
-/// included, which alc skips with the rest of the object. A foreign property gives no AL0124 there, a `Permissions` value no `'tabledata'
-/// expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query data item's `OrderBy` no AL0124 and
-/// its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the property's values no AL0169 (4656, 4658), and a
-/// text attribute alc skips no AL0335 (4657). A shape the walk leaves unchecked records nothing, so the other checks
-/// judge it as before.
+/// section that is read as a variable declaration, and every member from a pair on, a property or a section, nested
+/// ones included, which alc skips with the rest of the object. A foreign property gives no AL0124 there, a
+/// `Permissions` value no `'tabledata' expected` (4641-4644), an xmlport table element's `AutoCalcField` and a query
+/// data item's `OrderBy` no AL0124 and its `DataItemLink` no AL0365 (4654, 4655), a value that is none of the
+/// property's values no AL0169 (4656, 4658), and a text attribute alc skips no AL0335 (4657). A shape the walk leaves
+/// unchecked records nothing, so the other checks judge it as before.
 #[derive(Default)]
 pub(crate) struct Unread {
     /// Where each property read as a variable declaration starts.
     variables: Vec<usize>,
-    /// Where the first pair's property starts.
+    /// Where the member of the first pair starts, a property or a section.
     from: Option<usize>,
 }
 
@@ -636,7 +639,7 @@ impl Unread {
     }
 }
 
-/// The member-order diagnostics of object `oi`, and its properties alc does not read as properties.
+/// The member-order diagnostics of object `oi`, and what alc does not read in it.
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) -> Unread {
     // Until corpus pull requests 1982 and 1992 are pinned. A compile refusal ends before any test runs, so it carries
     // no flagged-pass mark; naming the entries here makes their deletion at the pin lead to this check.
@@ -670,8 +673,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     walk.unread
 }
 
-/// One object's file, for the diagnostics of a walk over its bodies, and the properties the walk finds alc does not
-/// read as properties.
+/// One object's file, for the diagnostics of a walk over its bodies, and what the walk finds alc does not read.
 struct Walk<'a> {
     ws: &'a Workspace,
     file: usize,
@@ -725,7 +727,8 @@ impl Walk<'_> {
                     let at = body.list.iter().position(|s| *s == name);
                     if let Some(at) = at {
                         if last.is_some_and(|l| at <= l) {
-                            if state != State::Misplaced && self.section_ends_object(body.keyword, &member, out) {
+                            if state != State::Misplaced && self.section_ends_object(body.keyword, &name, &member, out)
+                            {
                                 return ControlFlow::Break(());
                             }
                             (last, state) = (Some(body.list.len()), State::Misplaced);
@@ -788,19 +791,18 @@ impl Walk<'_> {
         true
     }
 
-    /// The pair at the keyword of `section` in a body of `kind`, the first section out of its place, where the compiler
-    /// has no AL0926 (BC 27 and 28, [`al_version::section_order_al0926`]): it ends the object as a late property does
-    /// (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page
-    /// 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or protected, directly or after
-    /// properties read as variables, only a page's `actions` is measured as the pair (4904 after `var`, 4796 after
-    /// `protected var`, 4915 after such a property): the compiler reads layout, views, schema, fields and requestpage
-    /// after `var` as the next variable (4788, 4791, 4817, 4823, 4882, a recovery no rule serves), and no case measures
-    /// another section or kind there. Nor where the skipped text holds an object keyword. AL0926 stays in each of those,
-    /// there and after it, so the object is still rejected. Whether it gave the pair.
-    fn section_ends_object(&mut self, kind: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
+    /// The pair at the keyword of `section`, named `name`, in a body of `kind`, the first section out of its place,
+    /// where the compiler has no AL0926 (BC 27 and 28, [`al_version::section_order_al0926`]): it ends the object as a
+    /// late property does (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500;
+    /// in a request page 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or
+    /// protected, directly or after properties read as variables, only a page's `actions` is measured as the pair (4904
+    /// after `var`, 4796 after `protected var`, 4915 after such a property). The compiler reads layout, views, schema,
+    /// fields and requestpage there as the next variable (4788, 4791, 4817, 4823, 4882), a recovery no rule serves, and
+    /// no case measures another section or kind there. Nor where the skipped text holds an object keyword. AL0926 stays
+    /// in each of those, there and after it, so the object is still rejected. Whether it gave the pair.
+    fn section_ends_object(&mut self, kind: &str, name: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let has_al0926 = al_version::section_order_al0926(self.ws.bc_major()).value;
-        let page_actions = kind == "page"
-            && ast::Section::cast(section.clone()).is_some_and(|s| s.name().eq_ignore_ascii_case("actions"));
+        let page_actions = kind == "page" && name == "actions";
         let after_var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
             .find(|n| ast::Property::cast(n.clone()).is_none())
             .is_some_and(|n| ast::VarSection::cast(n).is_some());

@@ -4,6 +4,9 @@
 //! ([`resolve_for`], owner decision 2026-12-01). No target means the newest behavior, as [`crate::has`] does; a probe measured
 //! on some versions alone gives `None` there, as main refused it ([`measured_on`]).
 //!
+//! A must-not-compile difference is the exception: its cases carry `@from`/`@until`, not `#if` guards, so no gate can
+//! hold it and its function stays here after the bump, citing the pinned cases (`section_order_al0926`).
+//!
 //! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
 
 use crate::Target;
@@ -144,12 +147,12 @@ pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bo
     resolve_for(TABLE, target, 0)
 }
 
-/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL 18.0); `false`
-/// on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with AL0104 and AL0198 (open
-/// corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887 `@until 28`; open corpus PR 1992,
-/// cases 4381-4395 and 4408 and their twins 4900-4915). A must-not-compile case holds no `#if` guard, so this stays here
-/// after the bump. Another major inherits the nearest measured one; no major is the newest, 29 (al-sema
-/// `alcodes/member_order.rs`).
+/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL
+/// 18.0); `false` on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with
+/// AL0104 and AL0198 (open corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887
+/// `@until 28`; open corpus PR 1992, cases 4381-4395 and 4408 and their twins 4900-4915). Another major inherits the
+/// nearest measured one; no major is the newest, 29 (al-sema `alcodes/member_order.rs`). A must-not-compile case
+/// holds no `#if` guard, so this one stays here after the bump (see the module header).
 pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
