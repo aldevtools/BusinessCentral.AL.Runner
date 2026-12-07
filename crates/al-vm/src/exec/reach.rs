@@ -29,12 +29,12 @@
 //! W4 to Z2b of `tests/neighbors/c3-step3-reach-redesign-r1`). Every later instruction of the test counts, not only the
 //! ones inside the branch: the branch may have raised or left the routine instead.
 //!
-//! What the test writes after that decision into a place that outlives the instruction's routine takes the mark too
-//! (ADR-086 step 4 for this one source, [`implicit`]): a global, a shared buffer, a stored row. Whether the write ran,
-//! and what it wrote, depended on the marked value, so a later test that reads the place uses a marked value (neighbor
-//! rows V2b to V8b of `tests/neighbors/c3-step3-reach-redesign-r1`). A place of sink 4 takes it the same way, and
-//! refuses or leaks as for a marked value. A routine's own variables take none: they end with the test, which the
-//! decision flagged. A write the decision left out marks nothing (an absence mark, a later slice; row V10b).
+//! The decision itself is such an effect (review round 2, V2b; orchestrator decision 2026-12-07): what the test wrote
+//! or left out after it (a global, a row, a buffer, also the write of the branch it did not take) depended on the
+//! marked value, and no mark says so. So the tests after a test that made one run after a refused step, as on main,
+//! which refuses the test that read the source ([`decide`]; neighbor rows V2b to V10b of
+//! `tests/neighbors/c3-step3-reach-redesign-r1`). The writes take no mark from the decision (ADR-086 step 4 is not
+//! built).
 //!
 //! A use outside every routine (runner code between routines), and every use inside an install routine
 //! (`assumptions::carrying`) or a value scope (`assumptions::value_scope`), flags or scopes as before: the collection is
@@ -85,7 +85,7 @@ mod sinks;
 mod tests;
 mod tracked;
 use cells::{Cell, Cells};
-use leak::unfollowed;
+use leak::{decide, unfollowed};
 use sinks::{picks_rows_to_write, raises_unless_used, reads_last_error, reads_only, stores_into_field};
 
 /// Whether the marks follow what the running instruction changes ([`tracked`]).
@@ -182,11 +182,10 @@ struct Reach {
     /// `GetLastError*` builtins give them to their result (review round 1, M3).
     last_error: HitSet,
     /// The mark of `tracked::REFUSED_SOURCE` once a value that carries it decided the course of the running test
-    /// ([`implicit`]), from the test's start or from the start of the outermost routine running: it was among the
+    /// ([`decide`]), from the test's start or from the start of the outermost routine running: it was among the
     /// operands of a conditional jump, of a check or of an instruction that raises or may raise (sinks 1 to 3). An
     /// effect the marks do not follow that runs after it is refused or leaks as one its value reached
-    /// ([`Effect::refusal`]; review round 2, W3), and a place that outlives the routine takes the mark with every
-    /// write.
+    /// ([`Effect::refusal`]; review round 2, W3).
     decided: HitSet,
 }
 
@@ -440,24 +439,10 @@ impl Drop for TestUnit {
             s.frames = runner;
             s.decided = HitSet::NONE;
             if let Some(f) = s.frames.last() {
-                assumptions::set_write_marks(f.write_marks(s.decided));
+                assumptions::set_write_marks(f.write_marks());
                 assumptions::reach_collect(true);
             }
         });
-    }
-}
-
-/// The mark a decision by `m` leaves on the writes after it (`Reach::decided`; ADR-086 step 4, built for one source):
-/// the mark of `tracked::REFUSED_SOURCE` when it is among `m`, else none. Whether the write ran, and what it wrote,
-/// depended on the value that decided. Main refuses the test that read that source and runs the tests after
-/// it as after a refused step, so a later reader that gains the id here is no clean pass of main. The marks of every
-/// other source decide without marking a write, as before: their false cleans of this kind stay open inside the
-/// owner's limits on flagged passes (ADR-086, "Effects the marks do not follow").
-fn implicit(m: HitSet) -> HitSet {
-    if tracked::refused(m) {
-        HitSet::of(assumptions::HitBits::EMPTY.with(tracked::REFUSED_SOURCE))
-    } else {
-        HitSet::NONE
     }
 }
 
@@ -522,9 +507,9 @@ impl FrameMarks {
         rs.iter().fold(self.ctx, |m, &r| m | self.reg(r))
     }
 
-    /// The marks a row written by the running instruction stores; `decided` is `Reach::decided`.
-    fn write_marks(&self, decided: HitSet) -> HitSet {
-        self.ctx | self.operands | self.inner | decided
+    /// The marks a row written by the running instruction stores.
+    fn write_marks(&self) -> HitSet {
+        self.ctx | self.operands | self.inner
     }
 }
 
@@ -570,7 +555,7 @@ impl Reach {
             cells: Vec::new(),
             effect: Effect::Followed,
         });
-        assumptions::set_write_marks(ctx | self.decided);
+        assumptions::set_write_marks(ctx);
     }
 
     fn leave(&mut self, raised: bool) {
@@ -597,7 +582,7 @@ impl Reach {
         }
         self.call_in = None;
         match self.frames.last() {
-            Some(f) => assumptions::set_write_marks(f.write_marks(self.decided)),
+            Some(f) => assumptions::set_write_marks(f.write_marks()),
             None => {
                 self.returned = None;
                 self.decided = HitSet::NONE;
@@ -618,7 +603,7 @@ impl Reach {
             None => uses,
         };
         flag(m);
-        self.decided = self.decided | implicit(m);
+        decide(&mut self.decided, &mut self.leaked, m);
         self.last_error = m;
     }
 
@@ -647,7 +632,7 @@ impl Reach {
             refused = refused.or_else(|| set(f, &mut self.globals, root, v, decided));
         }
         for c in f.cells.drain(..) {
-            self.cells.join(&c, v | decided);
+            self.cells.join(&c, v);
         }
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
@@ -660,7 +645,7 @@ impl Reach {
         }
         if f.check {
             flag(f.operands);
-            self.decided = self.decided | implicit(f.operands);
+            decide(&mut self.decided, &mut self.leaked, f.operands);
         }
         (f.operands, f.call, f.picks, f.check) = (HitSet::NONE, false, HitSet::NONE, false);
     }
@@ -913,9 +898,9 @@ impl Reach {
         let refused = f.effect.refusal(f.operands, self.decided);
         if sink {
             flag(f.operands);
-            self.decided = self.decided | implicit(f.operands);
+            decide(&mut self.decided, &mut self.leaked, f.operands);
         }
-        assumptions::set_write_marks(f.write_marks(self.decided));
+        assumptions::set_write_marks(f.write_marks());
         unfollowed(&mut self.leaked, refused)
     }
 }
@@ -1048,9 +1033,9 @@ fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
 /// it (a record's view through `:=`, codeunits/procedures/P69ProcResultField.al:389; what `Clear` and `Copy` leave, see
 /// the module comment), and a join never loses a mark. A register above the routine's variables holds an instruction's
 /// result, a value of its own: it takes `m` alone.
-/// A global, which outlives the routine, also takes `decided`, the mark that decided the test's course before the write
-/// ([`implicit`]). A place this module does not follow takes both as a sink: it flags the test, and gives the refusal
-/// when they hold the mark of `tracked::REFUSED_SOURCE`: the value stays there for a later test to read without it.
+/// A place this module does not follow flags the test with `m`, and gives the refusal when `m` holds the mark of
+/// `tracked::REFUSED_SOURCE`, or when that mark decided the test's course before the write (`decided`,
+/// `Reach::decided`): the value stays there for a later test to read without it.
 fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet, decided: HitSet) -> Option<String> {
     match root {
         Root::Reg(r) => {
@@ -1061,12 +1046,11 @@ fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet, decided
         }
         Root::Global(i) => {
             let slot = globals.slot(&f.instance, i);
-            *slot = *slot | m | decided;
+            *slot = *slot | m;
         }
         Root::Untracked => {
-            let m = m | decided;
             flag(m);
-            return tracked::refusal(m, HitSet::NONE, "a base or extension global");
+            return tracked::refusal(m, decided, "a base or extension global");
         }
     }
     None

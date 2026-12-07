@@ -206,7 +206,7 @@ carries login marks; all of them but one answer all-false and are dropped, so th
 gap; a later slice gives the all-false answer its marks as an absence mark.
 
 Step 4 (precise implicit flow: mark only what a branch on a marked value computes, instead of flagging at the branch)
-was not built in general. It is built for one source, see "Implicit flow for the refused source" below. It could release at most part of the jump column (989 / 986 / 1121), only where the jump decides nothing
+was not built. It could release at most part of the jump column (989 / 986 / 1121), only where the jump decides nothing
 that reaches an output, and the count cannot say how much: it does not separate the test's own checks from jumps in the
 code it calls. It needs a marks stack per frame and every flow closed precisely, at the full seam cost of this ADR. The
 read-only column, the bulk of the over-flagging, leaves without it.
@@ -236,27 +236,15 @@ leaves the value where a later read is clean. Two parts close this:
   `WorkDate(..)` under a marked `if` set) carries no mark. Every such effect after the decision counts, up to the end
   of the test method, not only the ones inside the branch: the branch may have raised or left the routine instead.
   This closes the leak into later tests through effects the marks do not follow.
-- Implicit flow for the refused source (step 4 for `install-user-login-other-company`, orchestrator decision
-  2026-12-07 after review round 2 of PR 10360, row V2b). After a value of that source decided the test's course
-  (`Reach::decided`), every write into a carrier that outlives the instruction's routine takes the mark, with the
-  marks of the written value: a global of a codeunit, table or page instance, a shared buffer (a record buffer, a
-  List, a Dictionary, a Json value, a Blob, a .NET object), a stored row. One owner computes the mark
-  (`exec/reach.rs` `implicit`); the three writes read it (`set`, the buffer join of `finish`, `write_marks` for
-  rows). A later test that reads the carrier then uses a marked value: it is flagged at its sink, and refuses or leaks
-  at an effect the marks do not follow, as for any value of that source. A write to a base or extension global after
-  the decision is the same case: the place takes the mark and is the sink it was. Whether the write ran, and what it
-  wrote, depended on the marked value. Every write after the decision counts, up to the end of the test method, as
-  for the effects above.
-  - A routine's own variables and an instruction's result take no mark from the decision: they end with the test,
-    and the decision flagged that test already.
-  - Main refuses the test that read the source's row and runs the tests after it as after a refused step, so a
-    reader that gains the id here was no clean pass of main (neighbor rows V2b, V4b, V6b, V6c, V8b of
-    `tests/neighbors/c3-step3-reach-redesign-r1`).
-  - Open: a write the decision left out. The branch not taken writes nothing, the carrier keeps its old value
-    without a mark, and its later reader runs clean (row V10b). This is an absence mark, a later slice.
-  - The decisions of every other source mark no write, as before: with them, every test of a codeunit whose first
-    test jumped on a marked value and then set a global (an `IsInitialized` flag) would be flagged. That is the jump
-    column above, and it needs the owner's limits raised or the precise step 4. Not measured.
+- The decision itself counts as such an effect for the tests after it (orchestrator decision 2026-12-07, review
+  round 2 of PR 10360, rows V2b and V10b). What the test writes after the decision into a carrier (a global, a row,
+  a buffer) takes no mark from it, and neither does the carrier the branch not taken would have written. So a test
+  one of whose jumps, checks or raises a value of `install-user-login-other-company` decided is followed by tests
+  that run as after a test refused while it ran (`ran-after-refused-step`; `exec/reach/leak.rs` `decide`). That is
+  main's result: main refuses the test that read the source and runs the tests after it that way, so this loses no
+  pass of main. Carrier marks for the writes after the decision (step 4 for this source) were built first and
+  deleted for this one rule: they marked the written carriers, not the ones left alone. The decisions of every
+  other source change nothing for later tests, as before.
 - The write-side twin of the `DeleteAll` case: `ModifyAll` under a marked filter, and `Modify` or `Insert` with a
   marked key and a used result, write no row when the filter or key matches none, and raise nothing. The rows they
   leave alone carry no mark. These three stay on the list (the rows they do write carry the write marks), and their

@@ -400,6 +400,14 @@ pub(super) fn refusal(m: HitSet, decided: HitSet, what: &str) -> Option<String> 
     ))
 }
 
+/// Why the tests after a test run as after a refused step: a value marked with [`REFUSED_SOURCE`] decided its course.
+pub(super) fn decision() -> String {
+    format!(
+        "a value that comes from the assumed read `{}` decided a jump, a check or a raise of an earlier test: what that test wrote or left out after it carries no assumption mark (ADR-086 step 4 is not built)",
+        REFUSED_SOURCE.info().id
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
