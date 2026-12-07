@@ -1444,6 +1444,9 @@ impl<'a> Compiler<'a> {
         if self.variant_copy(p, e, single)? {
             return Ok(());
         }
+        if record_of_variant(e) {
+            return self.store_record_of_variant(p, e, single);
+        }
         match p {
             // `FieldRef.Value` into a local, parameter or named return value of type Date, Time or DateTime (al-builtins
             // `fieldref_value_temporal`, which owns the measured cells and refuses the rest). A global, a field, an array element,
@@ -1601,6 +1604,28 @@ impl<'a> Compiler<'a> {
             _ => None,
         };
         self.emit(Op::StorePlace { p: pi, a, fr, own });
+        Ok(())
+    }
+
+    /// `p := V`, `V` a Variant, into a Record slot (`record_of_variant`): `Op::StoreRecordOfVariant`, which writes as
+    /// `Op::StorePlace` does and names the Variant as the source.
+    fn store_record_of_variant(
+        &mut self,
+        p: &'a ir::Place,
+        e: &'a ir::Expr,
+        single: Option<(u32, SingleWriteKind)>,
+    ) -> R<()> {
+        let a = if has_index(p) {
+            self.expr_copy(e)?
+        } else {
+            self.expr_any(e)?
+        };
+        let rp = self.rplace(p)?;
+        let pi = self.place(&rp);
+        if let Some((i, kind)) = single {
+            self.emit(Op::SingleWrite { i, kind });
+        }
+        self.emit(Op::StoreRecordOfVariant { p: pi, a });
         Ok(())
     }
 
@@ -1783,6 +1808,18 @@ fn is_field_value_conversion(t: &RtType, inner: &ir::Expr) -> bool {
         || matches!(t, RtType::Library(n) if n.eq_ignore_ascii_case("Blob"))
         || al_builtins::fieldref_value_temporal::is_number_target(t))
         && is_fieldref_value(inner)
+}
+
+/// Whether `e`, the right side of an assignment, is a Variant going into a Record slot: the `Variant.Into#1` the lowering
+/// puts around it there (al-sema `variant_into_assigned`, al-builtins `conv::assigned_record_slot`).
+fn record_of_variant(e: &ir::Expr) -> bool {
+    matches!(
+        e.unconverted(),
+        ir::Expr::Builtin { id, args, .. }
+            if *id == ids::VARIANT_INTO_1
+                && matches!(args.get(1), Some(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(code))))
+                    if al_builtins::conv::assigned_record_slot(*code))
+    )
 }
 
 fn is_fieldref_value(e: &ir::Expr) -> bool {

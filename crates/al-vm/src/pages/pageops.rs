@@ -1185,7 +1185,7 @@ impl Session {
                 }
                 dst.borrow_mut().filters.clear();
                 let fields = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWrite::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
