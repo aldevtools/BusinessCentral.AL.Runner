@@ -1703,7 +1703,9 @@ impl Session {
                     | "FieldIndex"
                     | "FieldExist"
                     // The key's fields are table metadata, as the key count is (corpus:"LT RfT Meta"/Keys_Basics, the KeyIndex
-                    // loop; CurrentKeyIndex stays the view's); the KeyRef it gives reads no view.
+                    // loop; CurrentKeyIndex stays the view's); the KeyRef it gives reads no view. That a by-value event copy
+                    // reaches the RecordRef through GetTable with its row and fields: corpus master 6a6aea14 (PR 1591, merged,
+                    // not pinned yet) record/filters/ByValueEventView.al:528-565 (EventView_VariantGetTable_*).
                     | "KeyIndex"
             ),
             "FieldRef" => matches!(
