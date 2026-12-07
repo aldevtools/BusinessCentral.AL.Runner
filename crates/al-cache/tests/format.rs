@@ -60,8 +60,8 @@ fn a_set_survives_the_round_trip() {
     assert!(LayerSource::heads_owned(&e) == set.heads, "owned heads differ");
     e.verify().expect("verifies");
     assert_eq!(e.len(), set.facts.len());
-    for i in 0..e.len() {
-        assert_eq!(e.facts(i), &set.facts[i], "facts of object {i}");
+    for (i, expected) in set.facts.iter().enumerate().take(e.len()) {
+        assert_eq!(e.facts(i), expected, "facts of object {i}");
         assert_eq!(e.head(i), &set.heads[i], "head of object {i}");
     }
     assert!(blocks(&e) == set.blocks, "blocks differ");
@@ -247,8 +247,8 @@ fn one_and_two_report_extensions_round_trip_in_object_id_order() {
     let bytes = build(&set, &key());
     let e = Entry::open(bytes, &key()).expect("opens");
     e.verify().expect("verifies");
-    for i in 0..e.len() {
-        assert_eq!(e.facts(i), &set.facts[i], "facts of object {i}");
+    for (i, expected) in set.facts.iter().enumerate().take(e.len()) {
+        assert_eq!(e.facts(i), expected, "facts of object {i}");
     }
 }
 

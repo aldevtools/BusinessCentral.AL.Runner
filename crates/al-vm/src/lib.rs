@@ -2238,10 +2238,7 @@ impl Session {
     /// A record type whose default value has no state of its own (no temporary table): a record of a stored table.
     fn record_without_state(&self, t: &RtType) -> bool {
         let RtType::Record(table, false) = t else { return false };
-        if self.engine.object_facts[*table as usize].temporary() {
-            return false;
-        }
-        true
+        !self.engine.object_facts[*table as usize].temporary()
     }
 
     pub(crate) fn ensure_initialized(&mut self, inst: &Rc<RefCell<Instance>>) {
