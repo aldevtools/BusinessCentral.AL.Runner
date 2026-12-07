@@ -1,12 +1,23 @@
 //! al-runner issues 10397, 10398 and 10399: AL0124 for a property a page layout member does not take, AL0577 for a view
-//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4774 of corpus pull
+//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4775 of corpus pull
 //! request 2009). The cases pin which shapes are refused; these tests pin where the diagnostic is and the shapes the checks
 //! leave alone because no case measured them.
 
 use super::*;
-use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
+use crate::workspace::AppKind::{self, Dependency, Workspace as InWorkspace};
 
 const TABLE: &str = "table 50000 T { fields { field(1; No; Code[20]) { } } keys { key(PK; No) { } } }";
+
+/// The apps of the List pages of another app that 4770 (the System Application), 4773 (the Base Application) and 4774
+/// (cross-app fixture A, not Microsoft's) measure. alc reads every other app as a dependency; the must-not-compile check
+/// (al-test-cli `mnc.rs` `compile`) loads 4774's fixture A from source into the workspace, so a page of another app of the
+/// same workspace is judged the same.
+const OTHER_APPS: [(&str, AppKind); 4] = [
+    (al_ir::SYSTEM_APPLICATION_APP_ID, Dependency),
+    (al_ir::BASE_APPLICATION_APP_ID, Dependency),
+    ("dep", Dependency),
+    ("other", InWorkspace),
+];
 
 /// `(code, the source text at the diagnostic, up to the next blank or '=')` of `src` next to [`TABLE`], for `code`.
 fn at(src: &str, code: &str) -> Vec<(String, String)> {
@@ -118,12 +129,7 @@ fn al0537_is_not_judged_for_an_empty_views_or_an_extension_that_only_modifies() 
 
 /// The AL0537 and AL0577 diagnostics, as "code message", sorted, of `objects` in a workspace app that depends on an app
 /// with id `base_app` of kind `kind` holding a page P of type `page_type`.
-fn views_on_a_page_of_another_app(
-    base_app: &str,
-    kind: crate::workspace::AppKind,
-    page_type: &str,
-    objects: &[&str],
-) -> Vec<String> {
+fn views_on_a_page_of_another_app(base_app: &str, kind: AppKind, page_type: &str, objects: &[&str]) -> Vec<String> {
     let app = |id: &str, deps: &[&str], files: Vec<String>| AppSource {
         id: id.into(),
         name: id.into(),
@@ -141,11 +147,7 @@ fn views_on_a_page_of_another_app(
             app(base_app, &[], vec![base]),
             app(crate::workspace::PLATFORM_APP_ID, &[], vec![]),
         ],
-        vec![
-            crate::workspace::AppKind::Workspace,
-            kind,
-            crate::workspace::AppKind::Dependency,
-        ],
+        vec![InWorkspace, kind, Dependency],
         &Default::default(),
     );
     let mut found: Vec<String> = check_workspace(&ws)
@@ -162,7 +164,7 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
     // Cases 4770 (the System Application), 4773 (the Base Application) and 4774 (cross-app fixture A, not Microsoft's): an
     // extension and a customization of a List page of another app, the views with SharedLayout absent, false and true;
     // AL0577 at the first and the third, no AL0537. The app of the page does not change the answer, so a List page of any
-    // other app is judged; alc sees every other app as a dependency, so one of the same workspace is judged the same.
+    // other app is judged (`OTHER_APPS`).
     let views = |v: &str| {
         format!(
             "views {{ addfirst {{ view({v}1) {{ layout {{ }} }} view({v}2) {{ SharedLayout = false; layout {{ }} }} \
@@ -176,13 +178,7 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
             "AL0577 The view '{v}' cannot define layout changes because its property 'SharedLayout' is not set to false."
         )
     };
-    let sa = al_ir::SYSTEM_APPLICATION_APP_ID;
-    for (base_app, kind) in [
-        (sa, Dependency),
-        (al_ir::BASE_APPLICATION_APP_ID, Dependency),
-        ("dep", Dependency),
-        ("other", InWorkspace),
-    ] {
+    for (base_app, kind) in OTHER_APPS {
         let found = views_on_a_page_of_another_app(base_app, kind, "List", &[&ext, &cust]);
         assert_eq!(found, ["C1", "C3", "E1", "E3"].map(al0577), "{base_app}");
     }
@@ -192,7 +188,7 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
                addlast { view(\"Q Name\") { layout { modify(No) { Visible = false; } } } \
                view(U) { sharedlayout = TRUE; layout { } } view(L) { sharedlayout = FALSE; layout { } } } \
                addafter(A) { view(B) { layout { } } } addbefore(A) { view(F) { SharedLayout = false; layout { } } } } }";
-    let found = views_on_a_page_of_another_app(sa, Dependency, "List", &[ext]);
+    let found = views_on_a_page_of_another_app(al_ir::SYSTEM_APPLICATION_APP_ID, Dependency, "List", &[ext]);
     assert_eq!(found, ["B", "Q Name", "U"].map(al0577));
 }
 
@@ -200,12 +196,7 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
 fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_that_is_not_a_list() {
     // Cases 4770, 4771, 4773 and 4774 measure List pages of other apps only.
     let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } } } }";
-    for (base_app, kind) in [
-        (al_ir::SYSTEM_APPLICATION_APP_ID, Dependency),
-        (al_ir::BASE_APPLICATION_APP_ID, Dependency),
-        ("dep", Dependency),
-        ("other", InWorkspace),
-    ] {
+    for (base_app, kind) in OTHER_APPS {
         let found = views_on_a_page_of_another_app(base_app, kind, "Card", &[ext]);
         assert!(found.is_empty(), "{base_app}: {found:?}");
     }
