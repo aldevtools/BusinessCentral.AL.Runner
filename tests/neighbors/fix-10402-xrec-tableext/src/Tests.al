@@ -517,7 +517,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNT1D.AUX', '?');
+        Expect('OWNT1D.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
     // The T1D extension without its OnBeforeInsert: the trigger set is not the cell's, so the Validate keeps main's xRec.
@@ -566,7 +566,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNT1DBI.AUX', '?');
+        Expect('OWNT1DBI.AUX', 'ROW1/');
     end;
 
     // The T1D extension calling a log whose Add differs: the procedure is not the cell's, so the Validate keeps main's xRec.
@@ -582,7 +582,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNT1DC.AUX', '?');
+        Expect('OWNT1DC.AUX', 'ROW1/');
     end;
 
     // The T1D extension whose field declares OnValidate: the trigger set is not the cell's, so the Validate keeps main's xRec.
@@ -598,7 +598,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNT1DF.AUX', '?');
+        Expect('OWNT1DF.AUX', 'ROW1/');
     end;
 
     // One extension of this app whose field declares OnValidate: the field-only cells' extensions declare no trigger
@@ -615,7 +615,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNFT.AUX', '?');
+        Expect('OWNFT.AUX', 'ROW1/');
     end;
 
     // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure
