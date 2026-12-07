@@ -469,10 +469,10 @@ const ROUND_CARD_CALLEES: &[&str] = &[
      ComponentNo; Rec.\"Round\" := NewRound; Rec.Insert(); end",
 ];
 
-/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open): :151 "LT PFT Card",
+/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open): :155 "LT PFT Card",
 /// whose part is empty at the open and fills itself only from the host: the Demand field's OnValidate calls `SetDemand`, the
 /// Demand Date field's `SetDemandDate` and `ShowData`; Propose calls `SetDemand` and `ShowData` and the host's Update of the
-/// part, Propose Host Update `SetDemand` and only the host's Update. Its part :67 "LT PFT Lines" reads as `SELECT_CARD_PART`
+/// part, Propose Host Update `SetDemand` and only the host's Update. Its part :71 "LT PFT Lines" reads as `SELECT_CARD_PART`
 /// over a table that reads as `SELECT_LINE_TABLE`.
 const HEADER_CARD_HOST: &[&str] = &[
     "PageType = Card",
@@ -665,8 +665,8 @@ const CELLS: &[Cell] = &[
     // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:488) and OpenView (:511), and the
     // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
     // view (:761), and after the test's SetValue on the held row before the action (:784, :809). Corpus PR 2008
-    // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:282, :342 with the other component's
-    // filter after it, :409 with the write) and the trapped static Page.Run (:302, :430 with the write).
+    // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:286, :346 with the other component's
+    // filter after it, :413 with the write) and the trapped static Page.Run (:306, :434 with the write).
     Cell {
         host: CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -712,7 +712,7 @@ const CELLS: &[Cell] = &[
     },
     // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
     // held row before the action), opened with OpenEdit (:713) and OpenView (:738), and in corpus PR 2008 (PartRefillTrappedRun.al)
-    // by the trapped Page variable Run() (:365) and the trapped static Page.Run (:386): Value reads of Component No., Round and
+    // by the trapped Page variable Run() (:369) and the trapped static Page.Run (:390): Value reads of Component No., Round and
     // Selected after First.
     Cell {
         host: ROUND_CARD_HOST,
@@ -740,8 +740,8 @@ const CELLS: &[Cell] = &[
     // Corpus PR 2008 (al-runner issue 10407): the header card opened with OpenEdit and by a trapped Page variable Run(), the
     // header's two SetValues before the test's filter, Propose (the part's code filter left) or Propose Host Update (none),
     // without a write or with `true` into Selected on the held row: Value reads of Component No., Round and Selected after First.
-    // Propose: OpenEdit :509, :551 (Selected); trapped :530, :576 (Selected). Propose Host Update: OpenEdit :684, :662
-    // (Selected); trapped :641, :619 (Selected).
+    // Propose: OpenEdit :513, :555 (Selected); trapped :534, :580 (Selected). Propose Host Update: OpenEdit :688, :666
+    // (Selected); trapped :645, :623 (Selected).
     Cell {
         host: HEADER_CARD_HOST,
         host_table: CARD_HOST_TABLE,

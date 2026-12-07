@@ -1,7 +1,7 @@
 // A copy of the corpus probe pages/parts/PartRefillTrappedRun.al (al-runner issue 10407), one copy for the neighbor check and
 // the Rust test crates/al-test-cli/tests/suite/part_refill_trapped_run.rs. The controls, which never reach the gate (no test
-// filter before the action, and the reads after each header SetValue), are in codeunits of their own, "LT PFT Route Controls"
-// and "LT PFT Header Controls", so no test that main refuses runs before them.
+// filter before the action, and the reads after each header SetValue on both routes), are in codeunits of their own, "LT PFT
+// Route Controls" and "LT PFT Header Controls", so no test that main refuses runs before them.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/testpage/testpage-trap-method
 // Scope: in-scope
 // local object: a part that fills itself from its host's header fields and keeps the rows it finds again, and a Card host
@@ -30,7 +30,11 @@
 //   the Demand SetValue and WHEEL round 2 after the Demand Date SetValue; the test's filter finds SADDLE round 2 before
 //   either action and SADDLE round 3 after it, with Selected Yes when the test set it before the action and No otherwise;
 //   after Propose the filter on the other component finds WHEEL round 3, Selected No.
-// BC versions: 27, 28, 29
+// Not measured (a runner must refuse these, not serve them on this file's authority): the header cells on a static
+//   Page.Run(Id, Rec) behind Trap and on OpenView; the Round Card of PartRefillCardAction.al on a trapped route; a trapped
+//   Page variable Run() without SetTableView; Selected set to false; the test's filter on another field than Component No.;
+//   Next, or a field read, after the probe's last First.
+// BC versions: 27-29
 table 79084 "LT PFT Line"
 {
     DataClassification = CustomerContent;
@@ -752,6 +756,15 @@ codeunit 79091 "LT PFT Header Controls"
         exit(Name + '=F:' + Shown + ';');
     end;
 
+    local procedure OpenCardForEdit(var Card: TestPage "LT PFT Card")
+    var
+        Host: Record "LT PFU Host";
+    begin
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+    end;
+
     local procedure RunCardTrapped(var Card: TestPage "LT PFT Card")
     var
         Host: Record "LT PFU Host";
@@ -797,6 +810,23 @@ codeunit 79091 "LT PFT Header Controls"
     begin
         Initialize();
         RunCardTrapped(Card);
+        Seen := 'open=' + Format(Card.Lines.First()) + ';';
+        Card.DemandQty.SetValue(5);
+        Seen += 'qty=' + Format(Card.Lines.First()) + ':' + Card.Lines."Component No.".Value() + ':' + Card.Lines.Round.Value() + ';';
+        Card.DemandDate.SetValue(DMY2Date(1, 3, 2030));
+        Seen += 'date=' + Format(Card.Lines.First()) + ':' + Card.Lines."Component No.".Value() + ':' + Card.Lines.Round.Value() + ';';
+        Card.Close();
+        Assert.AreEqual('open=No;qty=Yes:WHEEL:1;date=Yes:WHEEL:2;', Seen, 'the part after each header SetValue');
+    end;
+
+    [Test]
+    procedure OpenEdit_HeaderSetValues_ReadAtEachStep()
+    var
+        Card: TestPage "LT PFT Card";
+        Seen: Text;
+    begin
+        Initialize();
+        OpenCardForEdit(Card);
         Seen := 'open=' + Format(Card.Lines.First()) + ';';
         Card.DemandQty.SetValue(5);
         Seen += 'qty=' + Format(Card.Lines.First()) + ':' + Card.Lines."Component No.".Value() + ':' + Card.Lines.Round.Value() + ';';

@@ -78,8 +78,8 @@ fn issue_10407_the_trapped_routes_find_the_filtered_row() {
 
 /// The header card, opened with OpenEdit and by a trapped Page variable Run(), its part filled by the header's SetValues:
 /// both actions, without a write and with Selected set on the held row before the action, pass through the assumption; the
-/// control without the test's filter before the action and the reads after each header SetValue (in the copy's codeunit "LT PFT
-/// Header Controls") never meet the refusal.
+/// control without the test's filter before the action and the reads after each header SetValue on both routes (in the copy's
+/// codeunit "LT PFT Header Controls") never meet the refusal.
 #[test]
 fn issue_10407_the_header_card_finds_the_filtered_row() {
     let list = outcomes(PROBE, "LT PFT Header Tests");
@@ -99,6 +99,7 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
     for name in [
         "TrappedPageVarRun_HeaderSetValues_NoFilterBeforeAction_FirstFindsFilteredRow",
         "TrappedPageVarRun_HeaderSetValues_ReadAtEachStep",
+        "OpenEdit_HeaderSetValues_ReadAtEachStep",
     ] {
         assert_control_pass(&controls, name);
     }

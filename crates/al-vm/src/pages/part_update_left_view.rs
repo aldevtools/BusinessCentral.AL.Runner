@@ -270,8 +270,8 @@ impl Session {
     /// Their tests also wrote the held row before the action (`writes_measured`): a code outside the test's filter into Component
     /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write. The
     /// header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open) measured both states of
-    /// that filter: its Propose action leaves `ShowData`'s `SetRange` (:509, :530), its Propose Host Update action none (:641,
-    /// :684); and `true` into Selected (:551, :576, :619, :662).
+    /// that filter: its Propose action leaves `ShowData`'s `SetRange` (:513, :534), its Propose Host Update action none (:645,
+    /// :688); and `true` into Selected (:555, :580, :623, :666).
     ///
     /// The cell, which the steps keep (`TestFilterReread::On`), when all of them hold.
     fn measured_reread(&mut self, st: &St) -> Result<Option<&'static Cell>, Signal> {
