@@ -27,6 +27,7 @@ mod pure;
 use pure::CONSTRUCT;
 mod business_chart_data;
 mod key_vault;
+mod permission_set_relations;
 mod query_metadata;
 pub mod registry;
 mod rendered;
