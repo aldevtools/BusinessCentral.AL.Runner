@@ -416,7 +416,7 @@ impl Session {
             return false;
         };
         let from_test =
-            || run.depth == trigger && run.with_value && self.only_test_codeunit_frames(0, self.frames.len() - trigger);
+            || run.depth == trigger && run.with_value && self.xrec_test_codeunit_frames(0, self.frames.len() - trigger);
         let r = rc.borrow();
         match run.site {
             Some(ValidateSite::AlRecordValidate) => self.measured_buffer(&r, Rc::as_ptr(rc) as usize),
@@ -550,7 +550,7 @@ impl Session {
                 && self.is_al_record_call(op, rc)
                 && self.write_trigger_untouched(rc, &r.fields, t)
                 && self.own_procedures_between(table, t, end)
-                && self.only_test_codeunit_frames(0, self.frames.len() - t);
+                && self.xrec_test_codeunit_frames(0, self.frames.len() - t);
             shape.then_some(trigger_object)
         })
     }
@@ -634,8 +634,7 @@ impl Session {
             return false;
         }
         if i == base {
-            let measured = |a: &al_ir::Attribute| named(a, &["Test", "HandlerFunctions"]) || Self::scope_on_prem(a);
-            return Self::has_attribute(r, "Test") && r.attributes.iter().all(measured);
+            return Self::xrec_test_method(r);
         }
         if o == self.frames[base] {
             return !r.is_trigger && r.attributes.is_empty();
@@ -672,6 +671,25 @@ impl Session {
     /// not pinned yet: `Caller_ScopeOnPremTest_IntegrationEvent`, `Caller_ScopeOnPremTestWithHandler_Nested`).
     pub(crate) fn scope_on_prem(a: &al_ir::Attribute) -> bool {
         a.name.eq_ignore_ascii_case("Scope") && a.args == [al_ir::Const::Text("OnPrem".to_string())]
+    }
+
+    /// Whether `r` is the test method of the xRec cells: `[Test]` with `[HandlerFunctions]` and `[Scope('OnPrem')]` allowed, any
+    /// other attribute not. A handler registration is no AL frame: BC's stack below the Validate is the test method's own, with
+    /// or without handlers (the owner's reading of the cells of issue 6924, whose tests carry `[HandlerFunctions]`). One owner of
+    /// "the test code" for every xRec check (`xrec_test_codeunit_frames`).
+    pub(crate) fn xrec_test_method(r: &Routine) -> bool {
+        let measured = |a: &al_ir::Attribute| {
+            ["Test", "HandlerFunctions"]
+                .iter()
+                .any(|n| a.name.eq_ignore_ascii_case(n))
+                || Self::scope_on_prem(a)
+        };
+        Self::has_attribute(r, "Test") && r.attributes.iter().all(measured)
+    }
+
+    /// [`Session::only_test_codeunit_frames`] for the xRec checks: the test method is one `xrec_test_method` accepts.
+    pub(crate) fn xrec_test_codeunit_frames(&self, by: usize, skip: usize) -> bool {
+        self.only_test_codeunit_frames_with(by, skip, |_, r| Self::xrec_test_method(r))
     }
 
     /// The object and the routine frame `d` runs.

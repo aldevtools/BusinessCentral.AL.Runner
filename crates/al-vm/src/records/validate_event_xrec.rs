@@ -270,7 +270,7 @@ impl Session {
         let routes = helper || !untouched;
         let routes_measured = ev.sole_subscriber
             && run.site == Some(ValidateSite::AlRecordValidate)
-            && self.only_test_codeunit_frames(0, n - run.depth);
+            && self.xrec_test_codeunit_frames(0, n - run.depth);
         // The cells of the assumed field kinds hold a record untouched since the Validate started.
         let measured = measured && (untouched && !helper || assumed.is_none() && routes_measured);
         if measured && routes {
@@ -382,7 +382,7 @@ impl Session {
     /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
     ///   card's `New()` started) from a test codeunit's own procedures.
     fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
-        let test_code = || depth > 0 && self.only_test_codeunit_frames(0, self.frames.len() - depth);
+        let test_code = || depth > 0 && self.xrec_test_codeunit_frames(0, self.frames.len() - depth);
         match self.sole_validate_site(handle) {
             Some(ValidateSite::AlRecordValidate) => {
                 test_code() || self.page_action_at(depth - 1) || self.after_modify_subscriber_at(depth - 1, table)

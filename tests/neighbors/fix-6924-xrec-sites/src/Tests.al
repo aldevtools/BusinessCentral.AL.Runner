@@ -162,6 +162,31 @@ codeunit 56311 "NXS A Tests"
         R.Validate(Val, 'V1');
         R.Modify(true);
     end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure A_HandlerTest_AfterInsert_ValFromTest()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        if Confirm('go') then
+            Message('done');
+        R.Name := 'mid';
+        R.Validate(Val, 'v1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Message: Text[1024])
+    begin
+    end;
 }
 
 codeunit 56312 "NXS B Tests"
@@ -360,5 +385,44 @@ codeunit 56312 "NXS B Tests"
         R.Get('A');
         R.Validate("Ext Plain", 'e1');
         H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure B_HandlerTest_AfterValidate_ExtFieldOwnTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        if Confirm('go') then
+            Message('done');
+        R.Name := 'mid';
+        R.Validate("Ext Trig", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure B_HandlerTest_AfterValidate_ExtFieldNoTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        if Confirm('go') then
+            Message('done');
+        R.Name := 'mid';
+        R.Validate("Ext Plain", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Message: Text[1024])
+    begin
     end;
 }

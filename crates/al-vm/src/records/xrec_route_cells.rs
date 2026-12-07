@@ -325,7 +325,7 @@ impl Session {
         table: usize,
         tries_above: usize,
     ) -> Option<Callers> {
-        if self.only_test_codeunit_frames(0, self.frames.len() - caller) {
+        if self.xrec_test_codeunit_frames(0, self.frames.len() - caller) {
             return Some(Callers::Test);
         }
         let base = self.test_frame_base();
