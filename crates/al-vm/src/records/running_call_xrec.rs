@@ -674,9 +674,9 @@ impl Session {
     }
 
     /// Whether `r` is the test method of the xRec cells: `[Test]` with `[HandlerFunctions]` and `[Scope('OnPrem')]` allowed, any
-    /// other attribute not. A handler registration is no AL frame: BC's stack below the Validate is the test method's own, with
-    /// or without handlers (the owner's reading of the cells of issue 6924, whose tests carry `[HandlerFunctions]`). One owner of
-    /// "the test code" for every xRec check (`xrec_test_codeunit_frames`).
+    /// other attribute not. A handler registration is no AL frame: the stack below the Validate is the test method's own, with
+    /// or without handlers (the tests of issue 6924 carry `[HandlerFunctions]` and call Validate in the test method; the
+    /// neighbor tests `*_HandlerTest_*`). One owner of "the test code" for every xRec check (`xrec_test_codeunit_frames`).
     pub(crate) fn xrec_test_method(r: &Routine) -> bool {
         let measured = |a: &al_ir::Attribute| {
             ["Test", "HandlerFunctions"]
