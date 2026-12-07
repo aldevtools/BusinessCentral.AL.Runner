@@ -583,7 +583,7 @@ tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
 }
 
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 8 flip one fact of a cell each.
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 14 flip one fact of a cell each.
 table 70479 "NXT Own View"
 {
     fields
@@ -620,16 +620,39 @@ table 70479 "NXT Own View"
                 SetFilter(Note, '<>X');
             6:
                 SetFilterOnKey();
-            7:
+            7, 12:
                 SetFilter("Entry No.", '1');
             8:
                 SetRange("Entry No.", 1, 9);
+            9:
+                begin
+                    SetFilter("Entry No.", '1..9');
+                    SetFilter("Entry No.", '1..9');
+                end;
+            10:
+                begin
+                    SetRange("Entry No.", 1, 2);
+                    SetFilter("Entry No.", '1..9');
+                end;
+            11:
+                SetFilter("Entry No.", '1..9');
+            14:
+                SetFilter("Entry No.", Format("Entry No."));
         end;
         Note := 'TRIG';
+        if Mode in [11, 12] then
+            Rec.ReadX();
         if Mode = 5 then
             ValidateAux()
         else
             Validate(Aux, 7);
+    end;
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('VIEWP' + Format(Mode), xRec.Note + '/' + xRec.GetFilters());
     end;
 
     local procedure SetFilterOnKey()
@@ -639,6 +662,46 @@ table 70479 "NXT Own View"
 
     local procedure ValidateAux()
     begin
+        Validate(Aux, 7);
+    end;
+}
+
+// One extension of this app (ER's layout, ER_DeleteAll_Range :1053) whose OnBeforeDelete runs SetRange on Rec before it
+// validates: the TV cells write the view in the table's own trigger only.
+table 70402 "NXT Ext View"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('EXTVIEW.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 70408 "NXT Ext View E1" extends "NXT Ext View"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        SetRange("Entry No.", 1);
+        Note := 'TRIG';
         Validate(Aux, 7);
     end;
 }

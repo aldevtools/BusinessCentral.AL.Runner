@@ -138,16 +138,18 @@ pub(crate) struct WriteCall {
 }
 
 /// What code did to Rec's view since the call ([`WriteCall::row_view`]); in a row of a `DeleteAll` it decides who still
-/// reads the copy of the call ([`WriteCall::row_view_written`]).
+/// reads the copy of the call ([`Session::row_view_serves`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RowView {
     /// Nothing.
     Unwritten,
-    /// `SetRange`, or `SetFilter`, and no other write of the view, on Rec in the table's own trigger of a row whose
-    /// [`RowCopy::view_write_measured`] holds: the act of the TV cells (corpus PR 2010 XRecOwnValidateTests.al
-    /// `TV_DeleteAll_SetRangeInTrigger` :1561, `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634).
-    OwnTrigger(RecordOp),
-    /// Any other write of Rec's view.
+    /// One `SetRange` on Rec in the table's own trigger of a row whose [`RowCopy::view_write_measured`] holds, and no
+    /// other write of the view: the act of `TV_DeleteAll_SetRangeInTrigger` :1561 and `TV1_*` :1605 (corpus PR 2010
+    /// XRecOwnValidateTests.al).
+    OwnSetRange,
+    /// The same with one `SetFilter`: `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1619.
+    OwnSetFilter,
+    /// Any other write of Rec's view, a second one included: each TV cell writes it once.
     Other,
 }
 
@@ -167,8 +169,8 @@ pub(crate) struct RowCopy {
     pub(crate) filters: Vec<FieldFilter>,
     /// In the table's own trigger, directly or in a procedure it called.
     pub(crate) own_trigger: bool,
-    /// A `SetRange` or `SetFilter` on Rec in the table's own trigger keeps the copy for a Validate there in the
-    /// views of the TV cells ([`RowView::OwnTrigger`], [`Session::row_view_measured`]).
+    /// A `SetRange` or `SetFilter` on Rec in the table's own trigger keeps the copy for a reader there in the views of the
+    /// TV cells ([`RowView::OwnSetRange`], [`RowView::OwnSetFilter`], [`Session::row_view_serves`]).
     pub(crate) view_write_measured: bool,
     /// For an OnValidate in a trigger of a table extension, or in a procedure such a trigger called.
     pub(crate) ext_triggers: ExtRowCopy,
@@ -478,8 +480,7 @@ impl WriteCall {
         }
     }
 
-    /// Whether code wrote Rec's view in this call, a row of a `DeleteAll`: then only the Validate of
-    /// [`Session::row_view_measured`] still gets the copy, and every other reader keeps main's answer, which no cell reads.
+    /// Whether code wrote Rec's view in this call, a row of a `DeleteAll` ([`Session::row_view_serves`]).
     fn row_view_written(&self) -> bool {
         matches!(self.scope, CallScope::Row(_)) && self.row_view.get() != RowView::Unwritten
     }
@@ -790,21 +791,23 @@ impl Session {
     /// xRec, in the same trigger, in later triggers or in procedures called on Rec"), or from the subscriber chain of an
     /// insert or delete ([`Self::subscriber_of_call_at`]). From a procedure of an extension that the extension's trigger of an
     /// insert or delete called, the copy is read under main's `xrec-insert-delete-call` ([`CopyPlace::ExtProcedure`]). A
-    /// call from other code keeps main's answer.
+    /// call from other code keeps main's answer, and so does one after code wrote Rec's view in a row of a `DeleteAll`
+    /// outside the act and the views of the TV cells ([`Self::row_view_serves`]: the chain of those cells and the
+    /// procedure on Rec of `T0_DeleteAll_Range` :718 `P.D`).
     pub(super) fn write_call_proc_xrec(
-        &self,
+        &mut self,
         object: usize,
         rc: &Rec,
         f: &Frame,
     ) -> Option<(Rc<WriteCall>, CopyPlace)> {
         let call = self.live_write_call(rc)?;
-        if call.row_view_written() {
-            return None;
-        }
         let d = self.frames.len().checked_sub(1)?;
         if let Some(t) = self.trigger_of_call_at(&call, rc, d, Reader::ProcedureOrModify) {
             let place = self.copy_place(&call, rc, t, d);
-            return Some((call, place));
+            return self.row_view_serves(&call, rc, place).then_some((call, place));
+        }
+        if !self.row_view_serves(&call, rc, CopyPlace::Subscriber) {
+            return None;
         }
         self.subscriber_of_call_at(&call, object, rc, f)
             .then_some((call, CopyPlace::Subscriber))
@@ -828,8 +831,7 @@ impl Session {
     /// unqualified ([`Self::call_of_running_trigger`]), newer than every Validate running on it (`Session::validate_sites`): a copy of the
     /// call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer
     /// xRec"). A Validate in other code keeps main's answer, and so does one after code wrote Rec's view in a row of a
-    /// `DeleteAll`, outside the act and the views of the TV cells ([`WriteCall::row_view_written`],
-    /// [`Self::row_view_measured`]).
+    /// `DeleteAll`, outside the act and the views of the TV cells ([`Self::row_view_serves`]).
     pub(crate) fn write_call_validate_xrec(&mut self, rec: &Rec) -> Option<Rec> {
         let (call, t) = self.call_of_running_trigger(rec)?;
         let handle = Rc::as_ptr(rec) as usize;
@@ -838,26 +840,30 @@ impl Session {
         }
         let d = self.frames.len().checked_sub(1)?;
         let place = self.copy_place(&call, rec, t, d);
-        if call.row_view_written() {
-            let RowView::OwnTrigger(method) = call.row_view.get() else {
-                return None;
-            };
-            if !(place == CopyPlace::OwnTrigger && self.row_view_measured(&call, rec, method)) {
-                return None;
-            }
-        }
-        Some(call.xrec(rec, place))
+        self.row_view_serves(&call, rec, place).then(|| call.xrec(rec, place))
     }
 
-    /// Whether Rec's view after the `SetRange` or `SetFilter` (`method`) in the table's own trigger of the row of `call` is
-    /// the view of the TV cells: every filter of Rec in the standard filter group and on a primary key field, the row in the
-    /// view, and of the rows of the caller's view still in the table, after a `SetRange` this row only, after a `SetFilter`
+    /// Whether a reader at `place` still gets the copy of `call` on `rec`: always while code has not written Rec's view in
+    /// the call's row ([`WriteCall::row_view_written`]). After that, where main ran the call (its measured insert or
+    /// delete, `call.insert_delete`) for a reader main served (not a Microsoft table's own trigger, whose readers are this
+    /// change's, [`XrecReaders::ValidateOnly`]), main's answer: the copy, its view Rec's. Else only in the table's own
+    /// trigger (directly or in a procedure it called, a hop being no shape) after the act of the TV cells, while Rec's
+    /// view is theirs: every filter of Rec in the standard filter group and on a primary key field, the row in the view,
+    /// and of the rows of the caller's view still in the table, after a `SetRange` this row only, after a `SetFilter`
     /// every one (corpus PR 2010 XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger`
     /// :1561, `TV_DeleteAll_ValidateSetRangeValidate` :1590 and `TV1_*` :1605, :1634, `SetRange("Entry No.", 1)`;
-    /// `TV_DeleteAll_SetFilterInTrigger` :1575 and `TV1_*` :1619, `SetFilter("Entry No.", '1..9')`). A row BC would not
-    /// run after the view leaves it, a filter the match cannot read and a store that cannot count are other views.
-    fn row_view_measured(&mut self, call: &WriteCall, rec: &Rec, method: RecordOp) -> bool {
-        let CallScope::Row(row) = &call.scope else {
+    /// `TV_DeleteAll_SetFilterInTrigger` :1575 and `TV1_*` :1619, `SetFilter("Entry No.", '1..9')`). Every other reader
+    /// keeps main's answer, no copy, which no cell reads; a filter the match cannot read and a store that cannot count
+    /// are other views.
+    fn row_view_serves(&mut self, call: &WriteCall, rec: &Rec, place: CopyPlace) -> bool {
+        if !call.row_view_written() {
+            return true;
+        }
+        let main_served = place != CopyPlace::OwnTrigger || call.own_trigger == XrecReaders::Every;
+        if call.insert_delete.is_some() && main_served {
+            return true;
+        }
+        let (CallScope::Row(row), true) = (&call.scope, place == CopyPlace::OwnTrigger) else {
             return false;
         };
         let Ok(t) = self.table(rec) else {
@@ -882,11 +888,45 @@ impl Session {
         let (Ok(caller), Ok(kept)) = (store.count(&cx, &t, &row.filters), store.count(&cx, &t, &both)) else {
             return false;
         };
-        match method {
-            RecordOp::SetRange => kept == 1 && caller > 1,
-            RecordOp::SetFilter => kept == caller,
-            _ => false,
+        match call.row_view.get() {
+            RowView::OwnSetRange => kept == 1 && caller > 1,
+            RowView::OwnSetFilter => kept == caller,
+            RowView::Unwritten | RowView::Other => false,
         }
+    }
+
+    /// After the `Delete` of `row`, a row of a `DeleteAll` on `caller` (table `t`, `delete_all.rs`): when Rec's view left
+    /// out a row of the caller's view still in the table, BC runs no such row (corpus PR 2010 XRecOwnValidateTests.al
+    /// `TV_DeleteAll_SetRangeInTrigger` :1561, `TV1_*` :1605: `lines 1`, `left 1`), and which rows it runs after that no
+    /// cell measures, so every later row of the statement keeps main's answer ([`Self::row_view_left`]). A view that keeps
+    /// every such row leaves the rows after it as they were (`TV_DeleteAll_SetFilterInTrigger` :1575: `x=ROW2/4`). A store
+    /// that cannot count counts as a view that left a row out.
+    pub(crate) fn note_row_view_end(&mut self, caller: &Rec, t: &TableDef, row: &Rec) {
+        let handle = Rc::as_ptr(caller) as usize;
+        let callers = caller.borrow().filters.clone();
+        let view = row.borrow().filters.clone();
+        if view.is_empty() || same_filters(&view, &callers) || self.view_left_rows.contains(&handle) {
+            return;
+        }
+        let both: Vec<FieldFilter> = callers.iter().chain(&view).cloned().collect();
+        let counts = self.cx_for(caller, t).ok().and_then(|cx| {
+            let store = self.store_for(caller).ok()?;
+            Some((store.count(&cx, t, &callers).ok()?, store.count(&cx, t, &both).ok()?))
+        });
+        if counts.is_none_or(|(all, kept)| kept < all) {
+            self.view_left_rows.push(handle);
+        }
+    }
+
+    /// Whether a row of the `DeleteAll` on `caller` left a later row out of Rec's view ([`Self::note_row_view_end`]).
+    pub(crate) fn row_view_left(&self, caller: &Rec) -> bool {
+        self.view_left_rows.contains(&(Rc::as_ptr(caller) as usize))
+    }
+
+    /// The rows of the `DeleteAll` on `caller` ended: its mark goes ([`Self::note_row_view_end`]).
+    pub(crate) fn end_row_views(&mut self, caller: &Rec) {
+        let handle = Rc::as_ptr(caller) as usize;
+        self.view_left_rows.retain(|&h| h != handle);
     }
 
     /// Before a read of `x`'s view (`Session::record_op` on it or with it as an argument, `by_value_view.rs`
@@ -932,9 +972,9 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
             let mine = own.as_ref().is_some_and(|o| Rc::ptr_eq(o, call));
-            call.row_view.set(match call.row_view.get() {
-                RowView::Unwritten if mine => RowView::OwnTrigger(m),
-                RowView::OwnTrigger(p) if mine && p == m => RowView::OwnTrigger(m),
+            call.row_view.set(match (call.row_view.get(), m) {
+                (RowView::Unwritten, RecordOp::SetRange) if mine => RowView::OwnSetRange,
+                (RowView::Unwritten, _) if mine => RowView::OwnSetFilter,
                 _ => RowView::Other,
             });
             call.follow_rec_view();

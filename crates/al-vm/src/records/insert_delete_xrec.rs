@@ -830,6 +830,7 @@ impl Session {
         let id = self.base_application_table_id(table);
         (OWN_VALIDATE_CELLS.iter())
             .find(|c| Some(c.table) == id && c.kind == kind && c.row == row.is_some() && c.temporary == temporary)
+            .filter(|_| row.is_none_or(|r| r.own_trigger))
             .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
     }
 
@@ -845,12 +846,13 @@ impl Session {
     ///   runs the call only here) none on a table of the app under test (`T0_DeleteAll_Range_Temporary` :947). With a
     ///   trigger, the one of the T1D cells in the table's app on a table of the app under test, normal or temporary
     ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary` :975);
-    /// - a `SetRange` or `SetFilter` on Rec there keeps the copy for a Validate there (each directly or in a procedure the
-    ///   trigger called, a hop being no shape)
-    ///   ([`RowCopy::view_write_measured`]) with none or one field-only extension on a table of the app under test, on a
-    ///   normal record, in the views of the TV cells only (`write_call_xrec.rs` `Session::row_view_measured`:
-    ///   `TV_DeleteAll_SetRangeInTrigger` :1561, `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other
-    ///   reader after a write of Rec's view in a row keeps main's answer;
+    /// - one `SetRange` or one `SetFilter` on Rec there keeps the copy for a Validate or a procedure on Rec there (each
+    ///   directly or in a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with none
+    ///   or one field-only extension on a table of the app under test, on a normal record, in the views of the TV cells
+    ///   only (`write_call_xrec.rs` `Session::row_view_serves`: `TV_DeleteAll_SetRangeInTrigger` :1561,
+    ///   `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other reader after a write of Rec's view in
+    ///   a row keeps main's answer, and so does every row after one whose view left a later row out
+    ///   (`Session::note_row_view_end`);
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
     ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, as many as [`EXT_ROW_EXTENSIONS`] in
@@ -860,6 +862,9 @@ impl Session {
         let Some(c) = delete_all else {
             return CallScope::Statement;
         };
+        // A row after one whose view left a later row out keeps main's answer everywhere (`write_call_xrec.rs`
+        // `Session::note_row_view_end`).
+        let left = self.row_view_left(c);
         let c = c.borrow();
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
@@ -879,14 +884,15 @@ impl Session {
             && !declares_any_trigger
             && !c.temporary;
         let ext_triggers = match layout {
+            _ if left => ExtRowCopy::No,
             Some(RowLayout::UnderTest(n)) if EXT_ROW_EXTENSIONS.contains(&n) => ExtRowCopy::TriggersAndProcedures,
             Some(RowLayout::OneFromAppUnderTest) if self.declares_as_dr(t) => ExtRowCopy::Triggers,
             _ => ExtRowCopy::No,
         };
         CallScope::Row(RowCopy {
             filters: c.filters.clone(),
-            own_trigger: self.microsoft_table(table) || own_measured,
-            view_write_measured,
+            own_trigger: !left && (self.microsoft_table(table) || own_measured),
+            view_write_measured: !left && view_write_measured,
             ext_triggers,
         })
     }

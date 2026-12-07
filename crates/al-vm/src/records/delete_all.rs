@@ -65,6 +65,44 @@ impl Session {
         self.truncate(t, rec, reset)
     }
 
+    /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events. `flags`: `run`,
+    /// whether the rows are those of a `DeleteAll` statement of AL code (`take_write_of_al`), and whether each row's record
+    /// keeps the caller's filters.
+    fn delete_rows_one_by_one(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        (run, rows_of_al, keep_filters): (bool, bool, bool),
+        rows: Vec<Vec<Value>>,
+        shared: &al_builtins::value::TableGlobals,
+    ) -> Result<(), Signal> {
+        for row in rows {
+            // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
+            // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
+            // (Tests-SCM-Manufacturing B42538_UserIDOnReqLine; assumption delete-all-skips-rows-deleted-meanwhile).
+            let pk: Vec<Value> = t.keys[0].iter().map(|&f| row[f].clone()).collect();
+            let still_there = self
+                .store_for(rec)?
+                .get(cx, t, &pk)
+                .map_err(|e| Signal::unsupported(format!("{e}")))?
+                .is_some();
+            if !still_there {
+                // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
+                continue;
+            }
+            let row = row_record(rec, row, shared);
+            if keep_filters {
+                row.borrow_mut().filters = rec.borrow().filters.clone();
+            }
+            self.delete_row(t, &row, run, rows_of_al.then_some(rec))?;
+            if rows_of_al {
+                self.note_row_view_end(rec, t, &row);
+            }
+        }
+        Ok(())
+    }
+
     /// The rows `delete_all` deletes, after its refusals.
     fn delete_all_selected(
         &mut self,
@@ -163,26 +201,10 @@ impl Session {
             // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
             let keep_filters = rows_of_al
                 && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))? == BulkServe::Row;
-            for row in rows {
-                // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
-                // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
-                // (Tests-SCM-Manufacturing B42538_UserIDOnReqLine; assumption delete-all-skips-rows-deleted-meanwhile).
-                let pk: Vec<Value> = t.keys[0].iter().map(|&f| row[f].clone()).collect();
-                let still_there = self
-                    .store_for(rec)?
-                    .get(cx, t, &pk)
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?
-                    .is_some();
-                if !still_there {
-                    // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
-                    continue;
-                }
-                let row = row_record(rec, row, &shared);
-                if keep_filters {
-                    row.borrow_mut().filters = rec.borrow().filters.clone();
-                }
-                self.delete_row(t, &row, run, rows_of_al.then_some(rec))?;
-            }
+            let done = self.delete_rows_one_by_one(t, rec, cx, (run, rows_of_al, keep_filters), rows, &shared);
+            // The mark of a row whose view left a later row out lasts for the rows of this statement only.
+            self.end_row_views(rec);
+            done?;
             return Ok(Value::Null);
         }
         if self.is_company_table(t) && !temporary {

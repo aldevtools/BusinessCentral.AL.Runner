@@ -954,6 +954,90 @@ codeunit 70407 "NXT Tests"
         ExpectFilters('VIEW8.AUX', 'Entry No.: 1..9');
     end;
 
+    // The cells' SetFilter written twice: each TV cell writes Rec's view once, so the Validate keeps main's xRec.
+    [Test]
+    procedure View_DeleteAll_SetFilterTwice()
+    begin
+        DeleteAllView(9);
+        ExpectFilters('VIEW9.AUX', 'Entry No.: 1..9');
+    end;
+
+    // A SetRange, then the cells' SetFilter: the same.
+    [Test]
+    procedure View_DeleteAll_SetRangeThenSetFilter()
+    begin
+        DeleteAllView(10);
+        ExpectFilters('VIEW10.AUX', 'Entry No.: 1..9');
+    end;
+
+    // The cells' SetFilter, then a procedure on Rec reads its xRec: the chain of TV_DeleteAll_SetFilterInTrigger :1575 and
+    // T0_DeleteAll_Range :718 (P.D, the row's fields): the row's fields with Rec's filters.
+    [Test]
+    procedure View_DeleteAll_SetFilterThenProcReads()
+    begin
+        DeleteAllView(11);
+        Expect('VIEWP11', 'ROW1/Entry No.: 1..9');
+    end;
+
+    // A SetFilter that keeps this row and drops the next, then a procedure on Rec reads its xRec: the procedure keeps
+    // main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_SetFilterNarrowsThenProcReads()
+    begin
+        DeleteAllView(12);
+        ExpectFilters('VIEWP12', 'Entry No.: 1');
+    end;
+
+    // A SetFilter on each row's own key: it leaves row 2 out of row 1's view, so BC runs no row after row 1, and row 2,
+    // which the runner still runs, keeps main's xRec as row 1 does (a narrowing SetFilter). Only row 1's filters are
+    // asserted.
+    [Test]
+    procedure View_DeleteAll_SetFilterOnOwnKey()
+    begin
+        DeleteAllView(14);
+        ExpectFilters('VIEW14.AUX', 'Entry No.: 1');
+    end;
+
+    // The cells' SetFilter on a temporary record: the TV cells delete normal rows, so the Validate keeps main's xRec; the
+    // test reports that it ran.
+    [Test]
+    procedure View_DeleteAll_TemporarySetFilter()
+    var
+        R: Record "NXT Own View" temporary;
+    begin
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Mode := 2;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectNoted('VIEW2.AUX');
+    end;
+
+    // A SetRange in a table extension's OnBeforeDelete, then the Validate there: the TV cells write the view in the table's
+    // own trigger only, so the Validate keeps main's xRec. Only its filters are asserted.
+    [Test]
+    procedure ExtView_DeleteAll_SetRangeInExtTrigger()
+    var
+        R: Record "NXT Ext View";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectFilters('EXTVIEW.AUX', 'Entry No.: 1');
+    end;
+
     // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
 
     // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
@@ -1048,6 +1132,14 @@ codeunit 70407 "NXT Tests"
     begin
         if DepLog.Get(Site) <> Expected then
             Error('%1: expected ''%2'', got ''%3''', Site, Expected, DepLog.Get(Site));
+    end;
+
+    // For a layout no cell measures, where main's xRec there may come from the bug: reports only that the OnValidate ran
+    // (principle: a neighbor never asserts a value a cell shows BC does not give).
+    local procedure ExpectNoted(Site: Text)
+    begin
+        if Log.Get(Site) = '<not noted>' then
+            Error('%1: the OnValidate did not run', Site);
     end;
 
     // For a layout no cell measures, where main's xRec there may come from the bug: reports only that the OnValidate ran

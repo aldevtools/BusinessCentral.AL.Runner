@@ -364,6 +364,8 @@ macro_rules! session_fields {
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
                 insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
                 write_calls => |s: &Session| s.write_calls.borrow().is_empty(),
+                // Pushed and removed around the rows of a DeleteAll (`records/delete_all.rs`).
+                view_left_rows => |s: &Session| s.view_left_rows.is_empty(),
                 statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
