@@ -351,3 +351,41 @@ pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
         && n.triggers.iter().all(|(name, _)| TRIGGERS.contains(&name.as_str()))
         && only_attr
 }
+
+/// A root table element of an Xml export port with `MaxOccurs = Once` and `MinOccurs = Zero`, whose nodes are leaf field elements and
+/// leaf text elements without triggers, and whose only trigger is OnAfterGetRecord: one row writes the root with its elements, no
+/// row writes the XML declaration alone, two rows write the first row only (xmlports/shapes-properties/XpRootTableOnceZeroExport.al
+/// ROZ_Fields_SetRecFilterOneRow, ROZ_Fields_NoRow, ROZ_Fields_TwoRows with field elements only; ROZ_Warning_* with a text element set in
+/// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export and
+/// reads a real table, with no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or attributes; any other port
+/// keeps the refusal.
+pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
+    let (xp, n) = (schema.xp(), schema.node(top));
+    let kids = schema.children(top);
+    xp.format == ir::XmlFormat::Xml
+        && xp.direction == ir::XmlDirection::Export
+        && xp.xml_utf8
+        && xp.format_evaluate_declared
+        && !xp.format_evaluate_xml
+        && xp.namespaces.is_empty()
+        && xp.default_ns.is_none()
+        && !xp.inline_schema
+        && !xp.preserve_whitespace
+        && n.kind == ir::XmlNodeKind::Table
+        && n.parent.is_none()
+        && n.min_zero
+        && n.max_unbounded == Some(false)
+        && !n.use_temporary
+        && n.link_node.is_none()
+        && n.source_view.is_none()
+        && n.calc_fields.is_empty()
+        && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
+        && !kids.is_empty()
+        && kids.iter().all(|&k| {
+            let m = schema.node(k);
+            matches!(m.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
+                && m.triggers.is_empty()
+                && !m.min_zero
+                && schema.children(k).is_empty()
+        })
+}

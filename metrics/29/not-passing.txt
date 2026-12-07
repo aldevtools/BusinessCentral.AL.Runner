@@ -1092,12 +1092,6 @@
 75191 TSDC_DeleteTrue
 75191 TSDC_RecRefDelete
 75191 TSDC_RecRefDeleteAll
-75197 ROZ_Fields_NoRow
-75197 ROZ_Fields_SetRecFilterOneRow
-75197 ROZ_Fields_TwoRows
-75197 ROZ_Warning_NoRow
-75197 ROZ_Warning_SetRecFilterOneRow
-75197 ROZ_Warning_TwoRows
 75238 ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText
 75240 ToBase64_InStream_EmptyPartReadAndSecondCall
 75246 MemberlessVar_CalleeFormat_RecordField
@@ -2572,7 +2566,6 @@
 96685 RHK_DatasetReportWithRequestPage
 96685 RHK_DatasetReportWithoutRequestPage
 96695 XTM_VariableText_FieldAttributeInTableElement
-96695 XTM_VariableText_TextElementInTableElement
 96695 XTM_Xml_NestedTableElementMinOccursOnce
 96765 UDA_Word_ReportIdOfNoReport
 96775 RLN_ProcedureOfAReportNotRunning_Language2067

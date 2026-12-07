@@ -135,6 +135,7 @@ impl Session {
         let table_root = root_table_element(schema, top)
             || childless
             || (declares && table_root_with_content(schema, top))
+            || zero_once_table_root(schema, top)
             || plain_export_root(schema, top);
         if !table_top && !table_root && (xp.nodes[top].kind != ir::XmlNodeKind::Text || schema.children(top).is_empty())
         {

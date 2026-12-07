@@ -1,0 +1,7 @@
+# key	entry
+# VariableText export of a leaf text element as a column: main refused every text element in a table element of a text-format port.
+NB XM Tests 1::VT_TextColumn_TwoRows	PINNED corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement
+# Root table element with MaxOccurs = Once and MinOccurs = Zero on an Xml export: main refused every such root.
+NB XM Tests 11::Root_Zero_OneRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow
+NB XM Tests 12::Root_Zero_NoRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_NoRow
+NB XM Tests 13::Root_Zero_TwoRows	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows
