@@ -11,8 +11,6 @@
 //! is the interface the typed instructions get their static types from. Entry points:
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
-#[cfg(test)]
-mod builtin_log_tests;
 mod compile;
 mod run;
 mod types;
@@ -363,7 +361,7 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_reach::lone_write`).
+    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
     Assert {
         end: u32,
         from: u16,
@@ -458,119 +456,6 @@ pub(crate) enum Op {
     /// A `break` or `continue` outside every loop of this routine: the signal goes to the caller.
     RaiseBreak,
     RaiseContinue,
-}
-
-/// What an op does to the state `fieldref_reach.rs` reads (the slot's trail and counts), for the dispatch test
-/// (`exec/builtin_log_tests.rs`). No catch-all arm: a new op does not compile (in the test build) until it is classed here.
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Effect {
-    /// Dispatches a builtin, a DotNet call or (through the call) a subscriber; it passes `Session::note_dispatch` first.
-    Logged,
-    /// Calls an AL routine; `Session::calls_made` counts it.
-    CountedCall,
-    /// Runs an `asserterror` body; `Session::rollbacks` counts the error it catches, `tx.assert_frames` the body.
-    CountedRollback,
-    /// Moves, computes or tests values, jumps, or marks coverage and positions. It writes registers and variables only;
-    /// an error it raises ends the test unless a counted call or `asserterror` catches it.
-    Pure,
-}
-
-#[cfg(test)]
-impl Op {
-    /// The class of this op (see [`Effect`]).
-    pub(crate) fn session_effect(&self) -> Effect {
-        match self {
-            Op::Call { .. } => Effect::CountedCall,
-            Op::Builtin { .. } => Effect::Logged,
-            Op::DotNet { .. } => Effect::Logged,
-            Op::Assert { .. } => Effect::CountedRollback,
-            Op::IfaceCall { .. } => Effect::CountedCall,
-            Op::Special { .. } => Effect::Logged,
-            Op::Move { .. }
-            | Op::Const { .. }
-            | Op::ConstBesideLiteral { .. }
-            | Op::LoadGlobal { .. }
-            | Op::LoadGlobalUnread { .. }
-            | Op::SingleWrite { .. }
-            | Op::ReadPlace { .. }
-            | Op::StoreLocal { .. }
-            | Op::StorePlace { .. }
-            | Op::StoreVarSectionValue { .. }
-            | Op::StoreVariantCopy { .. }
-            | Op::Bin { .. }
-            | Op::BinI { .. }
-            | Op::ConstI { .. }
-            | Op::AddInt { .. }
-            | Op::SubInt { .. }
-            | Op::MulInt { .. }
-            | Op::DivInt { .. }
-            | Op::ModInt { .. }
-            | Op::AddIntK { .. }
-            | Op::EqInt { .. }
-            | Op::NeInt { .. }
-            | Op::LtInt { .. }
-            | Op::LeInt { .. }
-            | Op::GtInt { .. }
-            | Op::GeInt { .. }
-            | Op::JumpUnlessEqInt { .. }
-            | Op::JumpUnlessNeInt { .. }
-            | Op::JumpUnlessLtInt { .. }
-            | Op::JumpUnlessLeInt { .. }
-            | Op::JumpUnlessGtInt { .. }
-            | Op::JumpUnlessGeInt { .. }
-            | Op::JumpIfNotBool { .. }
-            | Op::NotBool { .. }
-            | Op::AndBool { .. }
-            | Op::OrBool { .. }
-            | Op::XorBool { .. }
-            | Op::Un { .. }
-            | Op::Convert { .. }
-            | Op::ConvertFieldValue { .. }
-            | Op::Jump { .. }
-            | Op::JumpIfNot { .. }
-            | Op::CheckStop
-            | Op::SavePos { .. }
-            | Op::RestorePos { .. }
-            | Op::Pos { .. }
-            | Op::ForStart { .. }
-            | Op::ForInit { .. }
-            | Op::ForTest { .. }
-            | Op::ForSet { .. }
-            | Op::ForNext { .. }
-            | Op::CharAt { .. }
-            | Op::BlobFieldRead { .. }
-            | Op::AppendText { .. }
-            | Op::JumpEq { .. }
-            | Op::JumpLt { .. }
-            | Op::JumpGt { .. }
-            | Op::ThisInstance { .. }
-            | Op::BaseInstance { .. }
-            | Op::Aux { .. }
-            | Op::TryArgs { .. }
-            | Op::ForeachInit { .. }
-            | Op::ForeachNext { .. }
-            | Op::IfaceResolve { .. }
-            | Op::Clear { .. }
-            | Op::DbgHit { .. }
-            | Op::CapHit { .. }
-            | Op::CapBegin { .. }
-            | Op::CapEnd { .. }
-            | Op::CapPop
-            | Op::CapLoopEnter { .. }
-            | Op::CapLoopPass { .. }
-            | Op::CapLoopExit { .. }
-            | Op::Fault { .. }
-            | Op::DotNetClear
-            | Op::DotNetCoerce { .. }
-            | Op::DotNetOperand { .. }
-            | Op::Assume { .. }
-            | Op::Ret
-            | Op::RetVal { .. }
-            | Op::RaiseBreak
-            | Op::RaiseContinue => Effect::Pure,
-        }
-    }
 }
 
 impl Op {

@@ -9,8 +9,8 @@
 //! the field's type and its Evaluate error raises, before BC 28 a conversion error of the .NET types. `None`: a value the probe
 //! does not pin, converted as before.
 //!
-//! An Integer of 0, 1 or 31 on a Date field, in the record states a cell measured, is [`integer_into_date_field`] (corpus PRs
-//! 1979 and 1629, issue 9264), next to [`never_temporal`], which answers every number above 31.
+//! An Integer of 0, 1 or 31 on a Date field, in the frames a cell measured, is [`integer_into_date_field`] (corpus PRs 1979,
+//! 1629 and 1984, issue 9264), next to [`never_temporal`], which answers every number above 31.
 
 use crate::format::FormatCtx;
 use crate::native::{AlError, Signal};
@@ -178,7 +178,7 @@ fn no_number(s: &str) -> bool {
 
 /// Whether the Format text of `v` cannot be a date, a time or a datetime, so that BC's Evaluate of it fails: a text with a
 /// letter or empty, a Guid, a Boolean, a Duration, a caption, a negative or fractional number or one above 31. An Integer of
-/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979 and 1629 measured on a Date field.
+/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1629 and 1984 measured on a Date field.
 fn never_temporal(v: &Value) -> bool {
     match v {
         Value::Text(s) | Value::Code(s) => {
@@ -205,49 +205,43 @@ pub enum WrittenArg {
     FieldRefValueVariant,
 }
 
-/// The record state a `FieldRef.Value` write goes into, as al-vm `fieldref_reach` names it: only the states a cell measured.
+/// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MeasuredReach {
-    /// A RecordRef that `RecordRef.Open(Table)` built, nothing done since but `RecordRef.Field`: the cells of corpus PR 1629
-    /// (FvcTemporalIntoNumberPlaces.al:707-723 `CellsInt`, :800-815 `CellsVar`) and the `control` state of corpus PR 1979
-    /// (FvcIntegerIntoDateRecordStates.al:70-71).
-    Opened,
-    /// One of the other eight record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:72-115).
-    RecordState1979,
-    /// A RecordRef that `RecordRef.Open(Table)` built, nothing done since but `RecordRef.Field`, the write the one statement
-    /// of an `asserterror` in the `[Test]` method that opened it: the cells of corpus PR 1984
-    /// (recordref-fieldref/fieldref-value-convert/FvcIntegerIntoDateAssertError.al:42-66).
-    AssertErrorOpened,
+pub enum WriteFrame {
+    /// The body of a TryFunction whose result its caller uses, with no `asserterror` running: the cells of corpus PRs 1979
+    /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119) and 1629 (FvcTemporalIntoNumberPlaces.al:694-723, :787-815).
+    UsedTry,
+    /// The one statement of an `asserterror`, with no used TryFunction running: the cells of corpus PR 1984
+    /// (FvcIntegerIntoDateAssertError.al:42-66).
+    AssertError,
 }
 
-/// How a `FieldRef.Value` write reached the field: the facts [`integer_into_date_field`] reads.
+/// The facts of a `FieldRef.Value` write that [`integer_into_date_field`] reads.
 #[derive(Debug, Clone, Copy)]
 pub struct FieldWrite {
-    /// What lowering saw of the value (`None`: a value of another static type, or a write no AL call wrote).
+    /// What lowering saw of the value (`None`: a value of another static type or form, or a write no AL call wrote).
     pub written: Option<WrittenArg>,
-    /// The field's class is Normal.
-    pub normal_field: bool,
-    /// The measured record state the write goes into (`None`: any other).
-    pub reach: Option<MeasuredReach>,
+    /// The field is Normal and outside the primary key, of a non-temporary record of the session's company.
+    pub measured_field: bool,
+    /// The frame the write runs in (`None`: any other).
+    pub frame: Option<WriteFrame>,
 }
 
-/// `FieldRef.Value(X)` and `FieldRef.Value := X` on a Normal (`w.normal_field`, the probes' field class) Date field `t`, from BC
-/// 28 (`from28`, the gate FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US
-/// session: the date-format error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged. The
-/// measured cells, each by equality (issue 9264, assumption `fieldref-value-integer-into-date`):
-/// - the Integer 1 written as an Integer, in each of the nine record states of corpus PR 1979 (open, not yet pinned),
-///   recordref-fieldref/fieldref-value-convert/FvcIntegerIntoDateRecordStates.al:152-374 (`w.reach` any measured state);
-/// - the Integers 0, 1 and 31 written as an Integer or in a Variant, on a RecordRef `RecordRef.Open` built (`w.reach`
-///   [`MeasuredReach::Opened`]): corpus PR 1629 (merged at 778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856
-///   DateField_TypedInteger, :860-884 DateField_TypedInteger3132, :888-915 DateField_VariantInteger and :919-938
-///   DateField_VariantInteger31, the `_value` and `_assign` cells;
-/// - the Integers 0, 1 and 31 written as an Integer or in a Variant, by `Value(X)` and `:= X`, as the one statement of an
-///   `asserterror` on a RecordRef `RecordRef.Open` built (`w.reach` [`MeasuredReach::AssertErrorOpened`]): corpus PR 1984
-///   (open, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92 TypedInteger_Value, :135-159 TypedInteger_Assign,
-///   :202-226 VariantInteger_Value and :269-293 VariantInteger_Assign.
+/// `FieldRef.Value(X)` and `FieldRef.Value := X` into a Date field `t`, from BC 28 (`from28`, the gate
+/// FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session: the date-format
+/// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
+/// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
+/// by-value parameter of static type Integer or Variant (`w.written`), the field Normal, outside the key, of a non-temporary
+/// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
+/// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
+///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
+///   record states, corpus PR 1979 (open, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374;
+/// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (open, not
+///   yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
-/// `None` for every other value, written type, record state, field type or class, major or session: the caller converts as
-/// before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
+/// Both frames measured the same values, so one match serves both. The record state is no fact: 1979's nine states give
+/// the same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
+/// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
 pub fn integer_into_date_field(
     v: &Value,
     t: &RtType,
@@ -256,25 +250,22 @@ pub fn integer_into_date_field(
     supported_major: bool,
     ctx: &dyn crate::format::FormatCtx,
 ) -> Option<Signal> {
-    let (Value::Integer(n), RtType::Date) = (v, t) else {
+    let (Value::Integer(n @ (0 | 1 | 31)), RtType::Date) = (v, t) else {
         return None;
     };
-    let cell = matches!(
-        (*n, w.written, w.reach),
-        (1, Some(WrittenArg::FieldRefValueInteger), Some(_))
-            | (
-                0 | 1 | 31,
-                Some(WrittenArg::FieldRefValueInteger | WrittenArg::FieldRefValueVariant),
-                Some(MeasuredReach::Opened | MeasuredReach::AssertErrorOpened),
-            )
+    let written = matches!(
+        w.written,
+        Some(WrittenArg::FieldRefValueInteger | WrittenArg::FieldRefValueVariant)
     );
+    let frame = matches!(w.frame, Some(WriteFrame::UsedTry | WriteFrame::AssertError));
     let measured = (
-        cell,
-        w.normal_field,
+        written,
+        frame,
+        w.measured_field,
         from28,
         supported_major,
         crate::format::en_us_session(ctx),
-    ) == (true, true, true, true, true);
+    ) == (true, true, true, true, true, true);
     measured.then(|| {
         crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueIntegerIntoDate);
         temporal_value_error("NavInteger", &n.to_string(), t, from28)

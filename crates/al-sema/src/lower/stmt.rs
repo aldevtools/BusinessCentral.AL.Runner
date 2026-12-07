@@ -1659,9 +1659,7 @@ impl Lowerer<'_> {
                 };
                 let rhs = self.expr(&kids[1])?;
                 let id = match id.as_str() {
-                    "FieldRef.Value#1" => self
-                        .fieldref_value_written_id(&kids[1], true)
-                        .map_or(id, str::to_string),
+                    "FieldRef.Value#1" => self.fieldref_value_written_id(&kids[1]).map_or(id, str::to_string),
                     _ => id,
                 };
                 return Ok(ir::Stmt::Expr(ir::Expr::Builtin {
@@ -2544,7 +2542,8 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
 
 /// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
 /// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
-/// statements, so only the id tells al-vm `fieldref_reach` the two forms apart (`Lowerer::fieldref_value_written_id`).
+/// statements, so only the id tells al-vm `fieldref_value_into::lone_write` the two forms apart
+/// (`Lowerer::fieldref_value_written_id`).
 fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {

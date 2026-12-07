@@ -1719,5 +1719,258 @@ codeunit 50334 "FND Same Tests"
         I := 1;
         asserterror FR.SetRange(I);
         Lib.Expect(Lib.DateText('1'));
+    end
+
+    // The steps between the Open and the write that the steps probe measures (pending), one test per probe cell and in the
+    // probe's shape: X := 1 a typed local, ClearLastError, RR.Open, the step and RR.Field, then the write in a used
+    // TryFunction (Ok := TryW(FR, X)) or as asserterror FR.Value := X. Head serves each by the facts at the write.
+    [TryFunction]
+    local procedure TryW(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+
+    local procedure DoNothing()
+    begin
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Step_Commit_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Commit();
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Step_Commit_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Commit();
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_Reopen_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        RR.Close();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Step_Reopen_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        RR.Close();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_SecondRecordRef_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        RR2: RecordRef;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        RR2.Open(Database::"FND Row");
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Step_SecondRecordRef_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        RR2: RecordRef;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        RR2.Open(Database::"FND Row");
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_DateFirst_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        FR.Value := 20260115D;
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-01-15');
+    end;
+
+    [Test]
+    procedure Step_DateFirst_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        FR.Value := 20260115D;
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '2026-01-15' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_NoOpCall_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        DoNothing();
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Step_NoOpCall_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        DoNothing();
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_RolledBackError_TryFunction()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror Error('x');
+        Ok := TryW(FR, X);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Step_RolledBackError_AssertError()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror Error('x');
+        asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 }

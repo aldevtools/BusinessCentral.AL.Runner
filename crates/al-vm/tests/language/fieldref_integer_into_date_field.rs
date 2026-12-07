@@ -1,9 +1,13 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264, assumption
-//! `fieldref-value-integer-into-date`). Corpus PR 1979, recordref-fieldref/fieldref-value-convert/
-//! FvcIntegerIntoDateRecordStates.al:152-374, measured the Integer 1 written as an Integer in nine record states; corpus PR 1629
-//! (merged at 778b8fc1), FvcTemporalIntoNumberPlaces.al:832-938, measured 0, 1 and 31, as an Integer and in a Variant, on a
-//! RecordRef `RecordRef.Open` built. From BC 28 each raises the date-format error of its text and the field keeps its value.
-//! Every other record state, written type and shape keeps main's answer.
+//! `fieldref-value-integer-into-date`), served by the facts at the write: `X` a local variable or by-value parameter of
+//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field outside the primary key of a
+//! non-temporary record of the session's company, the write run directly in a used TryFunction or as the one statement of
+//! an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
+//! the Integer 1 in nine record states in a used TryFunction, corpus PR 1629 (FvcTemporalIntoNumberPlaces.al:832-938)
+//! 0, 1 and 31, typed and in a Variant, in a used TryFunction, and corpus PR 1984 (FvcIntegerIntoDateAssertError.al:68-293)
+//! the same under `asserterror`: the date-format error of the text, the field unchanged. The steps between the Open and the
+//! write are no fact (the steps probe, pending). Every other operand, value, field, record kind, frame, major and session
+//! keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
@@ -117,7 +121,39 @@ codeunit 50773 AssertT
         asserterror FR.Value(I);
         exit(GetLastErrorText());
     end;
-    // Shapes next to the cells: each keeps main's refusal.
+    local procedure DoNothing()
+    begin
+    end;
+    // A step of the steps probe between the Open and the write, in its shape, then the typed Integer 1 by `asserterror
+    // FR.Value := X`.
+    [Test]
+    procedure Step(Step: Text): Text
+    var RR: RecordRef; RR2: RecordRef; FR: FieldRef; X: Integer;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::IntoDateRow);
+        if Step = 'reopen' then begin
+            RR.Close();
+            RR.Open(Database::IntoDateRow);
+        end;
+        FR := RR.Field(2);
+        case Step of
+            'commit':
+                Commit();
+            'second_recordref':
+                RR2.Open(Database::IntoDateRow);
+            'date_first':
+                FR.Value := 20260115D;
+            'noop_call':
+                DoNothing();
+            'rolled_back_error':
+                asserterror Error('x');
+        end;
+        asserterror FR.Value := X;
+        exit(GetLastErrorText() + ' | after ' + Format(FR.Value, 0, 9));
+    end;
+    // Shapes next to the cells.
     [Test]
     procedure Shape(Shape: Text): Text
     var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer;
@@ -1064,6 +1100,38 @@ codeunit 50770 C {
         Row.K := 1;
         Row.Insert(true);
     end;
+    [TryFunction]
+    local procedure TryW(var FR: FieldRef; X: Integer)
+    begin
+        FR.Value := X;
+    end;
+    // A step of the steps probe between the Open and the write, in its shape, then the typed Integer 1 by `Ok := TryW(FR, X)`.
+    procedure Step(Step: Text): Text
+    var RR: RecordRef; RR2: RecordRef; FR: FieldRef; X: Integer; Ok: Boolean;
+    begin
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::IntoDateRow);
+        if Step = 'reopen' then begin
+            RR.Close();
+            RR.Open(Database::IntoDateRow);
+        end;
+        FR := RR.Field(2);
+        case Step of
+            'commit':
+                Commit();
+            'second_recordref':
+                RR2.Open(Database::IntoDateRow);
+            'date_first':
+                FR.Value := 20260115D;
+            'noop_call':
+                Noop();
+            'rolled_back_error':
+                asserterror Error('x');
+        end;
+        Ok := TryW(FR, X);
+        exit(Outcome(Ok) + ' | after ' + Format(FR.Value, 0, 9));
+    end;
     procedure German(): Text
     var RR: RecordRef; FR: FieldRef; I: Integer;
     begin
@@ -1082,6 +1150,15 @@ fn date_error(text: &str) -> String {
          year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the \
          format 'yyyy-mm-dd'. | Evaluate:Conversion"
     )
+}
+
+/// The date-format text of `text` alone (`GetLastErrorText`).
+fn date_text(text: &str) -> String {
+    date_error(text)
+        .strip_prefix("E: ")
+        .and_then(|t| t.strip_suffix(" | Evaluate:Conversion"))
+        .unwrap()
+        .to_string()
 }
 
 fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
@@ -1108,10 +1185,14 @@ const MEASURED_STATES: [&str; 10] = [
     "reopen",
 ];
 
-/// Record states no cell measured (the review's list, by group): each keeps main's refusal. Among them a first write the
-/// cells do not make (a Boolean, a BigInteger, a Variant, the call form, another Integer, an Integer variable, a Date in a
-/// Variant, another date), the first write after an Open that follows a Close, and GetTable of a global Variant.
-const UNMEASURED_STATES: [&str; 44] = [
+/// Record states whose kind or field the gate reads: a temporary record, a Date field in the primary key. Each keeps main's
+/// refusal.
+const REFUSED_STATES: [&str; 3] = ["temporary", "gettable_temporary", "date_key"];
+
+/// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field outside
+/// the key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
+const SERVED_STATES: [&str; 44] = [
+    "open_company",
     "reopen_otherfield",
     "first_variable",
     "first_boolean",
@@ -1122,9 +1203,6 @@ const UNMEASURED_STATES: [&str; 44] = [
     "first_date_variant",
     "first_other_date",
     "gettable_variant_global",
-    "temporary",
-    "gettable_temporary",
-    "open_company",
     "rr_insert",
     "rr_init",
     "rr_findfirst",
@@ -1141,7 +1219,6 @@ const UNMEASURED_STATES: [&str; 44] = [
     "field_index",
     "blob_table",
     "text_table",
-    "date_key",
     "gettable_global",
     "gettable_var_param",
     "gettable_filtered",
@@ -1156,11 +1233,23 @@ const UNMEASURED_STATES: [&str; 44] = [
     "keyref_between",
     "record_method_between",
     "clear_between",
+    "rr_assign",
+    "fieldref_copy",
+    "fieldref_in_variant",
 ];
 
-/// A cell's steps with a variable assignment between them that copies the RecordRef or FieldRef handle: an assignment is no
-/// builtin and no call, so the trail does not count it and the write is served as the fresh Open's.
-const INERT_STATES: [&str; 3] = ["rr_assign", "fieldref_copy", "fieldref_in_variant"];
+/// The steps between the Open and the write that the steps probe measures (corpus PR 2021, pending,
+/// FvcIntegerIntoDateSteps.al): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the Date
+/// field written first through the same FieldRef, a call of a local procedure that does nothing, an error an asserterror
+/// rolled back.
+const STEPS: [&str; 6] = [
+    "commit",
+    "reopen",
+    "second_recordref",
+    "date_first",
+    "noop_call",
+    "rolled_back_error",
+];
 
 fn state_args(state: &str, call: &str, x: i32, typed: bool) -> Vec<Value> {
     vec![
@@ -1175,9 +1264,13 @@ fn rec_state(state: &str, call: &str, x: i32, typed: bool) -> Result<Value, al_b
     al_testkit::run_with(SRC, "C", "RecState", state_args(state, call, x, typed)).map(|r| r.0)
 }
 
-/// The field's value after the failed call: blank, or the date the `samefield` state wrote first.
+/// The field's value after the failed call: blank, or the date written first.
 fn after(state: &str) -> &'static str {
-    if state == "samefield" { "2026-01-15" } else { "" }
+    if matches!(state, "samefield" | "date_first") {
+        "2026-01-15"
+    } else {
+        ""
+    }
 }
 
 /// Runs `routine` of codeunit C on a target of BC `version`.
@@ -1215,23 +1308,51 @@ fn refusal(r: Result<Value, al_builtins::native::Signal>) -> String {
     }
 }
 
-/// FvcIntegerIntoDateRecordStates.al:152-374 (the BC 28.5 and 29.0 readings of `_value` and `_assign` and their `_after`), and
-/// 1629's reopened RecordRef: the date-format error of `1` and the field unchanged, flagged.
+/// Runs `run` and checks that it gave the date-format error of the Integer 1 (as the routine's text or as the error it
+/// raised) through the entry: `None`, or what it gave instead.
+fn served_1(run: impl FnOnce() -> Result<Value, al_builtins::native::Signal>) -> Option<String> {
+    clear_hits();
+    let r = run();
+    let hits = take_hits();
+    let text = match &r {
+        Ok(Value::Text(s)) => s.to_string(),
+        Err(al_builtins::native::Signal::Error(e)) => e.message.to_string(),
+        other => return Some(format!("{other:?}")),
+    };
+    let flagged = hits.contains(&Assumption::FieldRefValueIntegerIntoDate);
+    ((text.contains(&date_text("1")), flagged) != (true, true)).then(|| format!("{text} {hits:?}"))
+}
+
+/// Runs `run` and checks that it refused the conversion into the Date field, as main does: `None`, or what it gave instead.
+fn refused(run: impl FnOnce() -> Result<Value, al_builtins::native::Signal>) -> Option<String> {
+    match run() {
+        Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("to Date") => None,
+        other => Some(format!("{other:?}")),
+    }
+}
+
+/// FvcIntegerIntoDateRecordStates.al:152-374 (the Integer 1 typed in nine states) and FvcTemporalIntoNumberPlaces.al:832-938
+/// (0, 1 and 31, typed and in a Variant, in a used TryFunction): the date-format error of the text and the field unchanged,
+/// flagged. The record state is no fact, so every value of the used-TryFunction frame is served in every measured state.
 #[test]
-fn an_integer_1_into_a_date_field_raises_the_date_format_error_in_every_measured_record_state() {
+fn a_used_try_serves_0_1_and_31_typed_or_in_a_variant_in_every_measured_record_state() {
     for state in MEASURED_STATES {
-        for call in ["value", "assign"] {
-            clear_hits();
-            assert_eq!(
-                al_testkit::text(rec_state(state, call, 1, true)),
-                format!("{} | after {}", date_error("1"), after(state)),
-                "{state} {call}"
-            );
-            assert_eq!(
-                take_hits(),
-                vec![Assumption::FieldRefValueIntegerIntoDate],
-                "{state} {call}"
-            );
+        for x in [0, 1, 31] {
+            for call in ["value", "assign"] {
+                for typed in [true, false] {
+                    clear_hits();
+                    assert_eq!(
+                        al_testkit::text(rec_state(state, call, x, typed)),
+                        format!("{} | after {}", date_error(&x.to_string()), after(state)),
+                        "{state} {x} {call} typed={typed}"
+                    );
+                    assert_eq!(
+                        take_hits(),
+                        vec![Assumption::FieldRefValueIntegerIntoDate],
+                        "{state} {x} {call} typed={typed}"
+                    );
+                }
+            }
         }
     }
 }
@@ -1257,68 +1378,69 @@ fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_or
     }
 }
 
-/// A record state no cell measured keeps main's refusal, also when it reaches the record by a method outside
-/// `RecordRef`'s entry (a KeyRef or Record method, `Clear`, a handle copied by `:=`).
+/// FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226, :269-293 (the BC 28.5 and 29.0 readings): `asserterror
+/// FR.Value(X)` and `asserterror FR.Value := X`, X 0, 1 or 31 as an Integer or in a Variant: the date-format error, code
+/// Evaluate:Conversion, the field blank, flagged.
 #[test]
-fn an_unmeasured_record_state_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
-    for state in UNMEASURED_STATES {
+fn the_issues_asserterror_write_raises_the_date_format_error() {
+    for x in [0, 1, 31] {
         for call in ["value", "assign"] {
-            match rec_state(state, call, 1, true) {
-                Err(al_builtins::native::Signal::Unsupported(why))
-                    if why.contains("conversion of Integer 1 to Date") => {}
-                other => not_refused.push(format!("{state} {call}: {other:?}")),
+            for typed in [true, false] {
+                clear_hits();
+                let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(typed)];
+                assert_eq!(
+                    al_testkit::text(al_testkit::run_with(SRC, "AssertT", "Cell", args).map(|r| r.0)),
+                    format!("{} | Evaluate:Conversion | after ", date_text(&x.to_string())),
+                    "{x} {call} typed={typed}"
+                );
+                assert_eq!(
+                    take_hits(),
+                    vec![Assumption::FieldRefValueIntegerIntoDate],
+                    "{x} {call} typed={typed}"
+                );
             }
         }
     }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
 }
 
-/// A handle copied by a variable assignment between the cells' steps reaches the same buffer by the same builtins: served as
-/// the fresh Open's cell (FvcTemporalIntoNumberPlaces.al:707-723), flagged.
+/// The steps between the Open and the write that the steps probe measures (corpus PR 2021, pending), each with the typed
+/// Integer 1 in a used TryFunction and under asserterror: served by the facts at the write, flagged, the field unchanged.
 #[test]
-fn a_handle_copied_by_an_assignment_between_the_steps_is_served_as_the_fresh_open() {
-    for state in INERT_STATES {
-        for call in ["value", "assign"] {
-            clear_hits();
-            assert_eq!(
-                al_testkit::text(rec_state(state, call, 1, true)),
-                format!("{} | after ", date_error("1")),
-                "{state} {call}"
-            );
-            assert_eq!(
-                take_hits(),
-                vec![Assumption::FieldRefValueIntegerIntoDate],
-                "{state} {call}"
-            );
-        }
+fn a_step_between_the_open_and_the_write_is_served_in_both_frames() {
+    for step in STEPS {
+        clear_hits();
+        assert_eq!(
+            al_testkit::text(al_testkit::run_with(SRC, "C", "Step", vec![Value::Text(step.into())]).map(|r| r.0)),
+            format!("{} | after {}", date_error("1"), after(step)),
+            "try {step}"
+        );
+        assert_eq!(
+            take_hits(),
+            vec![Assumption::FieldRefValueIntegerIntoDate],
+            "try {step}"
+        );
+        let got = al_testkit::run_with(SRC, "AssertT", "Step", vec![Value::Text(step.into())]).map(|r| r.0);
+        assert_eq!(
+            al_testkit::text(got),
+            format!("{} | after {}", date_text("1"), after(step)),
+            "asserterror {step}"
+        );
+        assert!(
+            take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
+            "asserterror {step}"
+        );
     }
 }
 
-/// `Row.N := 5` on the Record a GetTable copied is a field assignment on another buffer: 1979's `gettable_new` state
-/// (FvcIntegerIntoDateRecordStates.al:70-115), flagged.
+/// Record states, steps, frames and handles the gate does not read: each is served by the facts at the write, flagged.
 #[test]
-fn a_field_assignment_on_the_record_after_gettable_is_served_as_the_never_used_record() {
-    clear_hits();
-    assert_eq!(
-        al_testkit::text(al_testkit::run_with(SRC, "C", "Between", between_args("row_assigned", true)).map(|r| r.0)),
-        date_error("1")
-    );
-    assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate]);
-}
-
-fn between_args(shape: &str, via_gettable: bool) -> Vec<Value> {
-    vec![Value::Text(shape.into()), Value::Boolean(via_gettable)]
-}
-
-/// Between `RR.Field` and the write the cells run `ClearLastError` only, and call one TryFunction of the same codeunit
-/// whose result they use (FvcIntegerIntoDateRecordStates.al:39-47, :116-119): a Commit, a call of another codeunit, an
-/// asserterror, an insert an asserterror rolled back, GlobalLanguage set and set back, a call inside the TryFunction, a
-/// TryFunction whose result is not used or that another codeunit declares, and the steps in a table trigger keep main's
-/// refusal.
-#[test]
-fn a_builtin_a_call_or_a_rollback_between_the_steps_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
+fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
+    let mut wrong = Vec::new();
+    for state in SERVED_STATES {
+        for call in ["value", "assign"] {
+            wrong.extend(served_1(|| rec_state(state, call, 1, true)).map(|w| format!("{state} {call}: {w}")));
+        }
+    }
     for via_gettable in [false, true] {
         for shape in [
             "commit",
@@ -1327,60 +1449,168 @@ fn a_builtin_a_call_or_a_rollback_between_the_steps_keeps_mains_refusal() {
             "rollback",
             "global_language",
             "call_in_try",
-            "try_unused",
             "try_other_codeunit",
+            "row_assigned",
         ] {
-            match al_testkit::run_with(SRC, "C", "Between", between_args(shape, via_gettable)).map(|r| r.0) {
-                Err(al_builtins::native::Signal::Unsupported(why))
-                    if why.contains("conversion of Integer 1 to Date") => {}
-                other => not_refused.push(format!("{shape} gettable={via_gettable}: {other:?}")),
-            }
+            let args = vec![Value::Text(shape.into()), Value::Boolean(via_gettable)];
+            wrong.extend(
+                served_1(|| al_testkit::run_with(SRC, "C", "Between", args).map(|r| r.0))
+                    .map(|w| format!("between {shape} gettable={via_gettable}: {w}")),
+            );
         }
     }
-    match al_testkit::run_with(SRC, "C", "Between", between_args("inserted_then_commit", true)).map(|r| r.0) {
-        Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
-        other => not_refused.push(format!("inserted_then_commit: {other:?}")),
+    let args = vec![Value::Text("inserted_then_commit".into()), Value::Boolean(true)];
+    wrong.extend(
+        served_1(|| al_testkit::run_with(SRC, "C", "Between", args).map(|r| r.0))
+            .map(|w| format!("inserted_then_commit: {w}")),
+    );
+    for shape in [
+        "by_value_fieldref",
+        "global_fieldref",
+        "global_in_var_try",
+        "local_copy_in_try",
+        "field_in_callee",
+        "open_in_callee",
+        "second_try",
+        "loop_no_reopen",
+        "loop_reopen",
+        "global_recordref",
+        "gettable_global_recordref",
+        "try_globals_first",
+        "try_two_params",
+        "arg_expression",
+        "handle_to_global",
+        "first_handle",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            served_1(|| al_testkit::run_with(SRC, "C", "Reached", args).map(|r| r.0))
+                .map(|w| format!("reached {shape}: {w}")),
+        );
     }
-    match al_testkit::run_in(SRC, "C", "InTrigger") {
-        Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
-        other => not_refused.push(format!("table trigger: {other:?}")),
+    for shape in [
+        "global_fieldref",
+        "callee_var_param",
+        "clear_between",
+        "gettable",
+        "reopened",
+        "test_method_as_helper",
+        "global_recordref",
+        "after_asserterror",
+        "after_commit",
+        "after_insert",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            served_1(|| al_testkit::run_with(SRC, "AssertT", "Shape", args).map(|r| r.0))
+                .map(|w| format!("asserterror {shape}: {w}")),
+        );
     }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
-}
-
-/// Corpus PR 1984 measured the issue's statements in a `[Test]` method of a test codeunit (FvcIntegerIntoDateAssertError.al:
-/// 42-66); in a procedure of a codeunit that is no test codeunit they keep main's refusal.
-#[test]
-fn the_issues_asserterror_write_outside_a_test_method_keeps_mains_refusal() {
+    // The lone asserterror nested in a block's asserterror: served; then the outer block's own error is the last one.
+    clear_hits();
+    let nested = al_testkit::run_with(
+        SRC,
+        "AssertT",
+        "Shape",
+        vec![Value::Text("nested_open_inside_outer".into())],
+    );
+    let hits = take_hits();
+    if (al_testkit::text(nested.map(|r| r.0)) != "outer") || !hits.contains(&Assumption::FieldRefValueIntegerIntoDate) {
+        wrong.push(format!("nested_open_inside_outer: {hits:?}"));
+    }
     for call in ["value", "assign"] {
-        let why = refusal(al_testkit::run_with(SRC, "C", "IssueRepro", vec![Value::Text(call.into())]).map(|r| r.0));
-        assert!(why.contains("conversion of Integer 1 to Date"), "{call}: {why}");
+        let args = vec![Value::Text(call.into())];
+        wrong.extend(
+            served_1(|| al_testkit::run_with(SRC, "C", "IssueRepro", args).map(|r| r.0))
+                .map(|w| format!("IssueRepro {call}: {w}")),
+        );
     }
+    for routine in ["FromParam", "VariantParam", "InTrigger"] {
+        wrong.extend(served_1(|| al_testkit::run_in(SRC, "C", routine)).map(|w| format!("{routine}: {w}")));
+    }
+    assert!(wrong.is_empty(), "not served: {wrong:#?}");
 }
 
-/// Corpus PR 1629 measured the Integer in a Variant on a fresh `RecordRef.Open` only, and 0 and 31 there only: in the other
-/// eight states of corpus PR 1979 they keep main's refusal.
+/// A temporary record and a Date field in the primary key keep main's refusal.
 #[test]
-fn a_variant_or_0_or_31_outside_a_fresh_open_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
-    for state in &MEASURED_STATES[1..9] {
-        for (x, typed) in [(1, false), (0, true), (31, true)] {
-            match rec_state(state, "assign", x, typed) {
-                Err(al_builtins::native::Signal::Unsupported(why))
-                    if why.contains(&format!("conversion of Integer {x} to Date")) => {}
-                other => not_refused.push(format!("{state} {x} typed={typed}: {other:?}")),
-            }
+fn a_record_kind_or_field_the_cells_do_not_have_keeps_mains_refusal() {
+    let mut wrong = Vec::new();
+    for state in REFUSED_STATES {
+        for call in ["value", "assign"] {
+            wrong.extend(refused(|| rec_state(state, call, 1, true)).map(|w| format!("{state} {call}: {w}")));
         }
     }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
+    assert!(wrong.is_empty(), "not refused: {wrong:#?}");
 }
 
-/// A value whose static type is no Integer or Variant (`FR2.Value`, a FieldRef), `FieldRef.Validate` through a FieldRef, a
-/// second write after a failed one, a RecordRef handed by value, GetTable of a `var` parameter and GetTable of a Variant
-/// parameter keep main's refusal.
+/// The write outside the two frames keeps main's refusal: in the frame that opened, in a callee that is no TryFunction, two
+/// calls below the TryFunction, a TryFunction whose result is not used, a used TryFunction called inside an asserterror, a
+/// procedure handed the RecordRef by value, and an asserterror whose body is a block or holds more than the write.
 #[test]
-fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
+fn a_write_outside_a_used_try_or_a_lone_asserterror_keeps_mains_refusal() {
+    let mut wrong = Vec::new();
+    for shape in ["same_frame", "not_try", "two_deep", "try_in_asserterror"] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "C", "Reached", args).map(|r| r.0))
+                .map(|w| format!("reached {shape}: {w}")),
+        );
+    }
+    for via_gettable in [false, true] {
+        let args = vec![Value::Text("try_unused".into()), Value::Boolean(via_gettable)];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "C", "Between", args).map(|r| r.0))
+                .map(|w| format!("try_unused gettable={via_gettable}: {w}")),
+        );
+    }
+    for routine in ["ByValueRef", "SecondWrite"] {
+        wrong.extend(refused(|| al_testkit::run_in(SRC, "C", routine)).map(|w| format!("{routine}: {w}")));
+    }
+    for shape in ["plain", "block_before_open", "block_two_statements", "block_one_write"] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "AssertT", "Shape", args).map(|r| r.0))
+                .map(|w| format!("asserterror {shape}: {w}")),
+        );
+    }
+    assert!(wrong.is_empty(), "not refused: {wrong:#?}");
+}
+
+/// A written value that is no plain local variable or by-value parameter keeps `FieldRef.Value#1` and main's refusal: a
+/// literal, an expression, a global, a `var` parameter, a field, a parenthesized name, a FieldRef's value or a FieldRef.
+#[test]
+fn a_written_value_that_is_no_plain_local_keeps_mains_refusal() {
+    let mut wrong = Vec::new();
+    for shape in [
+        "source_value",
+        "source_value_call",
+        "source_fieldref",
+        "source_validate",
+        "try_literal_value",
+        "try_literal_assign",
+        "try_var_integer",
+        "try_global_integer",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "C", "Reached", args).map(|r| r.0))
+                .map(|w| format!("reached {shape}: {w}")),
+        );
+    }
+    for shape in [
+        "literal_value",
+        "literal_assign",
+        "expression",
+        "global_integer",
+        "record_field",
+        "parens",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "AssertT", "Shape", args).map(|r| r.0))
+                .map(|w| format!("asserterror {shape}: {w}")),
+        );
+    }
     for shape in [
         "fieldref_value",
         "fieldref_value_call",
@@ -1390,64 +1620,20 @@ fn a_value_written_as_another_type_or_a_shape_no_cell_measured_keeps_mains_refus
         "validate_fieldref",
         "validate_fieldref_value",
     ] {
-        match al_testkit::run_with(SRC, "C", "Written", vec![Value::Text(shape.into())]).map(|r| r.0) {
-            Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("to Date") => {}
-            other => not_refused.push(format!("{shape}: {other:?}")),
-        }
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "C", "Written", args).map(|r| r.0))
+                .map(|w| format!("written {shape}: {w}")),
+        );
     }
-    for routine in ["SecondWrite", "ByValueRef", "FromParam", "VariantParam"] {
-        match al_testkit::run_in(SRC, "C", routine) {
-            Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
-            other => not_refused.push(format!("{routine}: {other:?}")),
-        }
-    }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
+    assert!(wrong.is_empty(), "not refused: {wrong:#?}");
 }
 
-/// The cells write in a [TryFunction] the frame that built the state passed the FieldRef to by `var`
-/// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119): a write in that frame, through a FieldRef passed by value, in a callee
-/// that is no TryFunction, two calls deep, through a global or a local copy instead of the `var` parameter, after `RR.Field`
-/// or `RR.Open` ran in a callee, a second time, a literal, a `var` parameter or a global as the written value, on a global
-/// RecordRef, or with the TryFunction called inside an asserterror keeps main's refusal.
+/// Shapes no cell measured keep main's refusal: the Integers 2 and 30 (also under asserterror), a FlowFilter or FlowField
+/// Date field, Validate, a BigInteger or a Decimal, an Integer into a Time or DateTime field, Record.Validate with a Variant,
+/// another session language.
 #[test]
-fn a_write_reached_another_way_than_the_cells_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
-    for shape in [
-        "same_frame",
-        "by_value_fieldref",
-        "not_try",
-        "two_deep",
-        "global_fieldref",
-        "global_in_var_try",
-        "local_copy_in_try",
-        "field_in_callee",
-        "open_in_callee",
-        "second_try",
-        "loop_no_reopen",
-        "source_value",
-        "source_value_call",
-        "source_fieldref",
-        "source_validate",
-        "try_literal_value",
-        "try_literal_assign",
-        "try_var_integer",
-        "try_global_integer",
-        "try_in_asserterror",
-        "global_recordref",
-        "gettable_global_recordref",
-    ] {
-        match al_testkit::run_with(SRC, "C", "Reached", vec![Value::Text(shape.into())]).map(|r| r.0) {
-            Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("conversion of Integer 1 to Date") => {}
-            other => not_refused.push(format!("{shape}: {other:?}")),
-        }
-    }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
-}
-
-/// Shapes no cell measured keep main's refusal: the Integers 2 and 30, a FlowFilter or FlowField Date field, Validate, a
-/// BigInteger or a Decimal, an Integer into a Time or DateTime field, Record.Validate with a Variant, another session language.
-#[test]
-fn an_unmeasured_shape_keeps_mains_refusal() {
+fn an_unmeasured_value_field_or_session_keeps_mains_refusal() {
     for x in [2, 30] {
         let why = refusal(al_testkit::run_with(SRC, "C", "Cell", cell_args(2, "assign", x, true)).map(|r| r.0));
         assert!(
@@ -1455,6 +1641,8 @@ fn an_unmeasured_shape_keeps_mains_refusal() {
             "{x}: {why}"
         );
     }
+    let why = refusal(al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text("two".into())]).map(|r| r.0));
+    assert!(why.contains("conversion of Integer 2 to Date"), "asserterror 2: {why}");
     // The probe's Date field is a Normal one: a FlowFilter and a FlowField keep main's refusal.
     for field in [5, 6] {
         let why = refusal(al_testkit::run_with(SRC, "C", "Cell", cell_args(field, "assign", 1, true)).map(|r| r.0));
@@ -1519,126 +1707,4 @@ fn a_variant_write_keeps_mains_conversion_and_ends_before_the_next_write() {
 fn on_a_major_the_corpus_does_not_cover_an_integer_into_a_date_field_refuses() {
     let why = refusal(on_version("30.0", "Cell", cell_args(2, "assign", 1, true)));
     assert!(why.contains("conversion of Integer 1 to Date"), "{why}");
-}
-
-/// The date-format text of `text` alone (`GetLastErrorText`).
-fn date_text(text: &str) -> String {
-    date_error(text)
-        .strip_prefix("E: ")
-        .and_then(|t| t.strip_suffix(" | Evaluate:Conversion"))
-        .unwrap()
-        .to_string()
-}
-
-/// FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226, :269-293 (the BC 28.5 and 29.0 readings): `asserterror
-/// FR.Value(X)` and `asserterror FR.Value := X` right after `FR := RR.Field(5)` on a fresh Open, in the `[Test]` method that
-/// opened it, X 0, 1 or 31 as an Integer or in a Variant: the date-format error, code Evaluate:Conversion, the field blank,
-/// flagged.
-#[test]
-fn the_issues_asserterror_write_in_the_test_method_that_opened_raises_the_date_format_error() {
-    for x in [0, 1, 31] {
-        for call in ["value", "assign"] {
-            for typed in [true, false] {
-                clear_hits();
-                let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(typed)];
-                assert_eq!(
-                    al_testkit::text(al_testkit::run_with(SRC, "AssertT", "Cell", args).map(|r| r.0)),
-                    format!("{} | Evaluate:Conversion | after ", date_text(&x.to_string())),
-                    "{x} {call} typed={typed}"
-                );
-                assert_eq!(
-                    take_hits(),
-                    vec![Assumption::FieldRefValueIntegerIntoDate],
-                    "{x} {call} typed={typed}"
-                );
-            }
-        }
-    }
-}
-
-/// Next to corpus PR 1984's cells: the write without asserterror, an asserterror block begun before the Open (also with the
-/// cell's asserterror nested in it), a block of two statements or of the write alone, a global FieldRef or RecordRef, the
-/// write in a callee through a `var` parameter, the cell in a [Test] method called as a helper, ClearLastError between, a
-/// GetTable instead of the Open, an Open after a Close, the Integer 2, and a literal, an expression, a global, a field or a
-/// parenthesized variable as the written value keep main's refusal.
-#[test]
-fn a_write_next_to_the_issues_asserterror_cells_keeps_mains_refusal() {
-    let mut not_refused = Vec::new();
-    for shape in [
-        "plain",
-        "block_before_open",
-        "block_two_statements",
-        "global_fieldref",
-        "callee_var_param",
-        "clear_between",
-        "gettable",
-        "reopened",
-        "two",
-        "nested_open_inside_outer",
-        "test_method_as_helper",
-        "global_recordref",
-        "block_one_write",
-        "literal_value",
-        "literal_assign",
-        "expression",
-        "global_integer",
-        "record_field",
-        "parens",
-    ] {
-        match al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text(shape.into())]).map(|r| r.0) {
-            Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("to Date") => {}
-            other => not_refused.push(format!("{shape}: {other:?}")),
-        }
-    }
-    assert!(not_refused.is_empty(), "not refused: {not_refused:#?}");
-}
-
-/// Statements that change no record, session or error state do not count (FvcIntegerIntoDateRecordStates.al:116-119 with
-/// them added): a global assigned and an `if` in the TryFunction, a TryFunction with one more `var` parameter, an argument
-/// expression with no call, the FieldRef handed through a global by `var`, the samefield state (:110-115) written
-/// through the handle that wrote the date first, and a loop whose every pass opens the RecordRef again (corpus PR 1629's
-/// loop, FvcTemporalIntoNumberPlaces.al:707-723). Each is served, flagged.
-#[test]
-fn a_statement_that_changes_no_state_is_not_counted() {
-    for shape in [
-        "try_globals_first",
-        "try_two_params",
-        "arg_expression",
-        "handle_to_global",
-        "first_handle",
-        "loop_reopen",
-    ] {
-        clear_hits();
-        let want = if shape == "loop_reopen" {
-            date_text("1").repeat(2)
-        } else {
-            date_text("1")
-        };
-        assert_eq!(
-            al_testkit::text(al_testkit::run_with(SRC, "C", "Reached", vec![Value::Text(shape.into())]).map(|r| r.0)),
-            want,
-            "{shape}"
-        );
-        assert!(
-            take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
-            "{shape}"
-        );
-    }
-}
-
-/// An asserterror, a Commit or an Insert that ended before the Open changes nothing the fresh Open's buffer or the write reads
-/// (the slot is set at the Open, FvcIntegerIntoDateAssertError.al:42-48): served as corpus PR 1984's cell, flagged.
-#[test]
-fn a_statement_that_ended_before_the_open_is_not_counted_for_the_issues_asserterror_write() {
-    for shape in ["after_asserterror", "after_commit", "after_insert"] {
-        clear_hits();
-        assert_eq!(
-            al_testkit::text(
-                al_testkit::run_with(SRC, "AssertT", "Shape", vec![Value::Text(shape.into())]).map(|r| r.0)
-            ),
-            date_text("1"),
-            "{shape}"
-        );
-        assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate], "{shape}");
-    }
 }

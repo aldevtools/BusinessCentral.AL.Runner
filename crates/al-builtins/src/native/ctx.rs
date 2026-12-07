@@ -298,7 +298,7 @@ pub trait Ctx: FormatCtx {
     fn set_value_from_variant(&mut self, _on: bool) {}
 
     /// Set around a call lowering picked by the written type of its argument (`fieldref_variant_cells::WrittenArg`), `None`
-    /// after it: read by al-vm `fieldref_reach` and `fieldref_variant_cells::integer_into_date_field`.
+    /// after it: read by `fieldref_variant_cells::integer_into_date_field` (through al-vm `fieldref_value_into`).
     fn written_arg(&mut self, _w: Option<crate::fieldref_variant_cells::WrittenArg>) {}
 
     /// `Query` variable methods: the VM executes the query (`al-vm/src/queries.rs`).

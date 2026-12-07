@@ -227,8 +227,6 @@ macro_rules! session_fields {
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
-                // Read only by the FieldRef.Value write into the record it holds (kept by a weak handle; `fieldref_reach.rs`).
-                fieldref_reach,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,
@@ -393,7 +391,6 @@ macro_rules! session_fields {
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
-                reach_operand => |s: &Session| s.reach_operand == crate::fieldref_reach::ReachOperand::Other,
                 lone_assert => |s: &Session| s.lone_assert.is_none(),
                 host_new_running => |s: &Session| s.host_new_running.is_none(),
                 part_open_running => |s: &Session| !s.part_open_running,

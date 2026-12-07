@@ -1072,16 +1072,6 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        let reach = self.recordref_reach(method, lib, args);
-        let r = self.recordref_op_counted(method, lib, args);
-        if let (Some(reach), Ok(_)) = (reach, &r) {
-            self.set_fieldref_reach(reach, lib);
-        }
-        r
-    }
-
-    /// [`Self::recordref_op`] without the slot of `fieldref_reach.rs`.
-    fn recordref_op_counted(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;

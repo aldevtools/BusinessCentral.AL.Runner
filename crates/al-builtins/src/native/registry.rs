@@ -50,8 +50,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
     // `FieldRef.Value(X)` and `FieldRef.Value := X` as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
-    // as `FieldRef.Value#1` does; an Integer or Variant variable sets `WrittenArg` while it runs
-    // (`fieldref_variant_cells::integer_into_date_field`), a literal by `:=` marks al-vm `fieldref_reach`'s first write only.
+    // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
     ("FieldRef.ValueInteger#1", |c, r, a| {
         written(
             c,
@@ -60,12 +59,6 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             r,
             a,
         )
-    }),
-    ("FieldRef.ValueIntegerAssign#1", |c, r, a| {
-        c.ref_op("FieldRef.Value#1", r, a)
-    }),
-    ("FieldRef.ValueDateAssign#1", |c, r, a| {
-        c.ref_op("FieldRef.Value#1", r, a)
     }),
     ("FieldRef.ValueVariant#1", |c, r, a| {
         written(
