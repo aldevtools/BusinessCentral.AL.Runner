@@ -6,7 +6,10 @@
 //! area, a group, a repeater and a field of a page of each of the 19 page types and of one without `PageType`, and 4765
 //! on each of the other seven kinds there; 4760
 //! puts one on each member kind the areas FactBoxes, RoleCenter, Prompt and PromptOptions take, and 4761 on each kind
-//! they do not take, where alc gives the AL0124 alone and none of AL0216, AL0217, AL0429, AL0812 and AL0817. Not judged:
+//! they do not take, where alc gives the AL0124 alone and none of AL0216, AL0217, AL0429, AL0812 and AL0817. The value
+//! does not change it either: 4772 sets such names on an area, a group and a usercontrol to a page variable, a `Rec`
+//! field comparison, a name and a `Rec` field that do not exist, a negation and a procedure call, and alc gives the
+//! AL0124 alone, so the value is not read. Not judged:
 //! [`NOT_JUDGED`], names no list has, the layout of a page extension or page customization, actions and request pages
 //! (assumption `page-member-rules`). `InitValue` on a page field, a name no list has, is AL0124 of `object_properties`
 //! in alcodes.rs (corpus 0315).

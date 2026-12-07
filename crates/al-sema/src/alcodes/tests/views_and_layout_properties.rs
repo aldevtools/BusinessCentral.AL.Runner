@@ -1,5 +1,5 @@
 //! al-runner issues 10397, 10398 and 10399: AL0124 for a property a page layout member does not take, AL0577 for a view
-//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4771 of corpus pull
+//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4773 of corpus pull
 //! request 2009). The cases pin which shapes are refused; these tests pin where the diagnostic is and the shapes the checks
 //! leave alone because no case measured them.
 
@@ -157,9 +157,11 @@ fn views_on_a_page_of_another_app(
 }
 
 #[test]
-fn al0577_is_judged_for_views_added_to_a_list_page_of_the_system_application() {
-    // Case 4770: an extension and a customization of a List page of the System Application, the views with SharedLayout
-    // absent, false and true; AL0577 at the first and the third, no AL0537.
+fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
+    // Cases 4770 (the System Application) and 4773 (the Base Application): an extension and a customization of a List
+    // page of another app, the views with SharedLayout absent, false and true; AL0577 at the first and the third, no
+    // AL0537. The app of the page does not change the answer, so a List page of any other app is judged.
+    use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
     let views = |v: &str| {
         format!(
             "views {{ addfirst {{ view({v}1) {{ layout {{ }} }} view({v}2) {{ SharedLayout = false; layout {{ }} }} \
@@ -174,33 +176,38 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_the_system_application() {
         )
     };
     let sa = al_ir::SYSTEM_APPLICATION_APP_ID;
-    let found = views_on_a_page_of_another_app(sa, crate::workspace::AppKind::Dependency, "List", &[&ext, &cust]);
-    assert_eq!(found, ["C1", "C3", "E1", "E3"].map(al0577));
+    for (base_app, kind) in [
+        (sa, Dependency),
+        (al_ir::BASE_APPLICATION_APP_ID, Dependency),
+        ("dep", Dependency),
+        ("other", InWorkspace),
+    ] {
+        let found = views_on_a_page_of_another_app(base_app, kind, "List", &[&ext, &cust]);
+        assert_eq!(found, ["C1", "C3", "E1", "E3"].map(al0577), "{base_app}");
+    }
     // Case 4771: the other add blocks, anchored on the extension's own view; a quoted name is named without its quotes,
     // and the letter case of the property and its value does not matter.
     let ext = "pageextension 50002 E extends P { views { addfirst { view(A) { Filters = where(No = const('X')); } } \
                addlast { view(\"Q Name\") { layout { modify(No) { Visible = false; } } } \
                view(U) { sharedlayout = TRUE; layout { } } view(L) { sharedlayout = FALSE; layout { } } } \
                addafter(A) { view(B) { layout { } } } addbefore(A) { view(F) { SharedLayout = false; layout { } } } } }";
-    let found = views_on_a_page_of_another_app(sa, crate::workspace::AppKind::Dependency, "List", &[ext]);
+    let found = views_on_a_page_of_another_app(sa, Dependency, "List", &[ext]);
     assert_eq!(found, ["B", "Q Name", "U"].map(al0577));
 }
 
 #[test]
-fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_but_a_list_page_of_the_system_application() {
-    // Cases 4770 and 4771 measure a List page of the System Application only.
+fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_that_is_not_a_list() {
+    // Cases 4770, 4771 and 4773 measure List pages of other apps only.
     use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
     let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } } } }";
-    let sa = al_ir::SYSTEM_APPLICATION_APP_ID;
-    for (base_app, kind, page_type) in [
-        ("dep", Dependency, "List"),
-        ("other", InWorkspace, "List"),
-        (sa, Dependency, "Card"),
-        ("dep", Dependency, "Card"),
-        ("other", InWorkspace, "Card"),
+    for (base_app, kind) in [
+        (al_ir::SYSTEM_APPLICATION_APP_ID, Dependency),
+        (al_ir::BASE_APPLICATION_APP_ID, Dependency),
+        ("dep", Dependency),
+        ("other", InWorkspace),
     ] {
-        let found = views_on_a_page_of_another_app(base_app, kind, page_type, &[ext]);
-        assert!(found.is_empty(), "{base_app} {page_type}: {found:?}");
+        let found = views_on_a_page_of_another_app(base_app, kind, "Card", &[ext]);
+        assert!(found.is_empty(), "{base_app}: {found:?}");
     }
 }
 

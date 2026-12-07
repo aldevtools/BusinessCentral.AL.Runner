@@ -70,7 +70,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0577",
-        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of the System Application, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750 and 4767-4771 of corpus pull request 2009, assumption `page-member-rules`)",
+        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771 and 4773 of corpus pull request 2009, assumption `page-member-rules`)",
     ),
     (
         "AL0172",
@@ -114,7 +114,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0124",
-        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and cases 4700-4716, 4760, 4761 and 4765 of corpus pull request 2009, assumption `page-member-rules`)",
+        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and cases 4700-4716, 4760, 4761, 4765 and 4772 of corpus pull request 2009, assumption `page-member-rules`)",
     ),
     (
         "AL0132",

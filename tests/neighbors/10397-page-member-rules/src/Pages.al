@@ -284,8 +284,9 @@ pagecustomization "NB Views Customization" customizes "NB Views List"
 }
 
 // The same views added by a page extension and by a page customization of a List page of another app, and a view with
-// filters only: they compile. Cases 4770 and 4771 measure the AL0577 of SharedLayout absent and true on a List page of the
-// System Application; a page of any other app is left unchecked.
+// filters only: they compile. Cases 4770, 4771 and 4773 measure the AL0577 of SharedLayout absent and true on a List page
+// of the System Application and of the Base Application; the check judges a List page of any other app, and these views
+// give no AL0577.
 pageextension 50112 "NB Dep Layout View Ext" extends "NB Dep Views List"
 {
     views
