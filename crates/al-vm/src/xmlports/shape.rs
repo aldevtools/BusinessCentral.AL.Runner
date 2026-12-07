@@ -414,7 +414,12 @@ fn pinned_body(schema: &Schema, node: usize) -> bool {
         return false;
     };
     let routine = &schema.engine.program.objects[schema.object].routines[r];
-    let stmts: Vec<&ir::Stmt> = routine.body.stmts().iter().filter(|s| !matches!(s, ir::Stmt::Pos(_))).collect();
+    let stmts: Vec<&ir::Stmt> = routine
+        .body
+        .stmts()
+        .iter()
+        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+        .collect();
     match stmts.as_slice() {
         [] => true,
         [ir::Stmt::Assign(ir::Place::Global(_), e)] => is_constant(e),
