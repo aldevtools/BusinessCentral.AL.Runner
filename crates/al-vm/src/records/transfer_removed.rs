@@ -38,8 +38,9 @@ impl TransferApps<'_> {
 }
 
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
-/// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
-/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
+/// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with
+/// its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType and InitPrimaryKeyFields, as measured,
+/// identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
 pub(crate) fn removed_pair_measured(
     removed: (bool, bool),
     (from, to): (&RtType, &RtType),
@@ -47,14 +48,17 @@ pub(crate) fn removed_pair_measured(
     apps: TransferApps<'_>,
     measured_enum: impl Fn(u32, u32) -> bool,
 ) -> Option<Assumption> {
-    let one_app = apps.one;
-    if one_app && removed_pair_pr1486(removed, from, to, args) {
+    if apps.one && removed_pair_pr1486(removed, from, to, args) {
         Some(Assumption::TransferFieldsRemovedField)
-    } else if one_app && removed == (true, false) && removed_source_pr1743(from, to, args, |e| measured_enum(e, apps.table_apps.0)) {
+    } else if apps.one
+        && removed == (true, false)
+        && removed_source_pr1743(from, to, args, |e| measured_enum(e, apps.table_apps.0))
+    {
         Some(Assumption::TransferFieldsRemovedSource)
     } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
         Some(Assumption::TransferFieldsRemovedSourceOtherApp)
-    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| measured_enum(e, apps.table_apps.1)) {
+    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| measured_enum(e, apps.table_apps.1))
+    {
         Some(Assumption::TransferFieldsRemovedSourceTypes)
     } else {
         None
@@ -89,12 +93,7 @@ fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: T
 /// extensions included), the target's depending on the source's, the source's depending on the target's, neither depending on the
 /// other, and the tables of the target's depending on the source's with the fields of one app (the target's table extension).
 /// Every other type into the same type, the apps of the tables and of the fields of the target depending on the source's.
-fn removed_source_types(
-    from: &RtType,
-    to: &RtType,
-    apps: TransferApps<'_>,
-    closed_enum: impl Fn(u32) -> bool,
-) -> bool {
+fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, closed_enum: impl Fn(u32) -> bool) -> bool {
     use RtType as T;
     match (from, to) {
         (T::Boolean, T::Boolean) => {

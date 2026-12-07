@@ -398,8 +398,16 @@ fn the_cells_of_the_second_probe_leave_the_live_target_field_flagged() {
         take_hits();
         let got = served(&mut b, "CrossTypes", vec![Value::Integer(mode)]);
         let keep = "5 KEEP keep 5.5 Beta Beta 2025-06-05 2025-06-05T12:00:00Z";
-        assert_eq!(got, format!("{} {keep}", if [1, 3].contains(&mode) { "A" } else { "T" }), "mode {mode}");
-        assert_eq!(take_hits(), vec![Assumption::TransferFieldsRemovedSourceTypes], "mode {mode}");
+        assert_eq!(
+            got,
+            format!("{} {keep}", if [1, 3].contains(&mode) { "A" } else { "T" }),
+            "mode {mode}"
+        );
+        assert_eq!(
+            take_hits(),
+            vec![Assumption::TransferFieldsRemovedSourceTypes],
+            "mode {mode}"
+        );
     }
     for (routine, want) in [
         ("CrossRemovedBoolReverse", "Yes"),
@@ -409,7 +417,10 @@ fn the_cells_of_the_second_probe_leave_the_live_target_field_flagged() {
     ] {
         take_hits();
         assert_eq!(served(&mut b, routine, vec![]), want, "{routine}");
-        assert!(take_hits().contains(&Assumption::TransferFieldsRemovedSourceTypes), "{routine}");
+        assert!(
+            take_hits().contains(&Assumption::TransferFieldsRemovedSourceTypes),
+            "{routine}"
+        );
     }
 }
 
