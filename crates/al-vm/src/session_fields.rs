@@ -57,6 +57,8 @@
 //!   `static COLLECT`, `static REACHED`, `static WRITE`, `static EVERY_USE`: transient, set while AL routines run (al-vm `exec/reach.rs`)
 //!   or the OnRun step runs (`every_use_flags`),
 //!   taken per instruction; none is left when the outermost routine returns.
+//!   `static INSTALL_ROWS_READ`: transient, the marks of install-written rows the running test read; cleared at each
+//!   test start (`clear_install_rows_read`, al-vm `exec/reach.rs` `start_test`).
 //! - `crates/al-vm/src/exec/reach.rs` `static STATE`: transient, the marks of the running routines' values (ADR-086 step
 //!   3); its frames end with their routines; the marks of an instance's globals are dropped at the first test start after
 //!   the instance died (`start_test`, `Globals::drop_dead`), and a live instance keeps them from one test to the next.
