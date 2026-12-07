@@ -9,12 +9,13 @@
 //! and none of AL0216, AL0217, AL0429, AL0812 and AL0817. The matrix cases set each name to a literal or an enum word.
 //! 4772 (an area, a group, a usercontrol) and 4775 (the other eight kinds) set such names to expressions instead: a
 //! page variable, a `Rec` field comparison, a name or a `Rec` field that does not exist, a negation, a procedure call
-//! (the group four of them, the area five, every other kind all six, the repeater, which takes the group's list,
-//! included); 4775 also sets names whose literal has a syntax of its own (SubPageView, TableRelation, DrillDownPageId,
-//! DecimalPlaces, ...) on a group to a variable, a field, an unknown name or a call. alc gives the AL0124 alone there
-//! too: it does not read the value of a name the member does not take. Not judged: [`NOT_JUDGED`], names no list has,
-//! the layout of a page extension or page customization, actions and request pages (assumption `page-member-rules`).
-//! `InitValue` on a page field, a name no list has, is AL0124 of `object_properties` in alcodes.rs (corpus 0315).
+//! (the group four of them, the area five, every other kind all six, the repeater, cue group, fixed and grid, which
+//! take the group's list, included); 4775 also sets names whose literal has a syntax of its own (SubPageView,
+//! TableRelation, DrillDownPageId, DecimalPlaces, ...) on a group to a variable, a field, an unknown name, a comparison
+//! or a call. alc gives the AL0124 alone there too: it does not read the value of a name the member does not take. Not
+//! judged: [`NOT_JUDGED`], names no list has, the layout of a page extension or page customization, actions and request
+//! pages (assumption `page-member-rules`). `InitValue` on a page field, a name no list has, is AL0124 of
+//! `object_properties` in alcodes.rs (corpus 0315).
 //! Two cells are pinned already: ApplicationArea on a group (corpus/tests/must-not-compile/cases/
 //! 1091-group-applicationarea.al:23) and AccessByPermission on a group (2785-accessbypermission-group.al:17).
 
