@@ -236,7 +236,9 @@ impl Session {
             pc < end
         } {
             let op = code[pc];
-            super::reach::step(chunk, &op, &f.locals);
+            if let Some(why) = super::reach::step(chunk, &op, &f.locals) {
+                return Err(Signal::unsupported(why));
+            }
             pc += 1;
             match op {
                 Op::Move { d, a } => {

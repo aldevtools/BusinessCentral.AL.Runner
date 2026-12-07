@@ -2666,8 +2666,10 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             let entered = exec::reach::enter(chunk, &frame.instance, r);
             let ran = self.run_chunk(chunk, &mut frame);
-            entered.leave(matches!(ran, Err(Signal::Error(_))));
-            ran
+            match entered.leave(matches!(ran, Err(Signal::Error(_)))) {
+                Some(why) => Err(Signal::unsupported(why)),
+                None => ran,
+            }
         } else {
             // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
             Err(Signal::unsupported(format!(

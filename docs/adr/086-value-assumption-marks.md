@@ -211,6 +211,21 @@ that reaches an output, and the count cannot say how much: it does not separate 
 code it calls. It needs a marks stack per frame and every flow closed precisely, at the full seam cost of this ADR. The
 read-only column, the bulk of the over-flagging, leaves without it.
 
+Effects the marks do not follow (owner, 2026-12-07, after review round 1 of the writes-join redesign). The marks follow
+a fixed set of carriers: variables, globals, shared buffers, rows. A builtin that changes anything else (WorkDate, the
+random seed, IsolatedStorage, a number sequence, the collected errors, a file, a page, the rows a `DeleteAll` removes)
+leaves the value where a later read is clean. Two parts close this:
+
+- One list of the builtins whose every effect is a carrier (`exec/reach/tracked.rs` `tracked`), and one resolver from a
+  value to the buffers that hold what it shows (`exec/reach/cells.rs` `cells_of`: a Json or Xml node and every node
+  above it, a header list and its owner).
+- A value marked with `install-user-login-other-company` that is an operand of a builtin off the list or of a .NET
+  call, that such an instruction used while it ran, or that is written to a base or extension global, refuses the test
+  (`Signal::Unsupported`). Main refuses the install code that makes this mark, so no test main runs is lost. This is
+  the owner-approved exception to "no interim refusal": it stops the false clean passes the review named.
+- The marks of every other source pass such an instruction as before; their false cleans of this kind stay open, inside
+  the owner's limits on flagged passes. Making every source refuse or flag there is a later slice.
+
 ## Consequences
 
 - A flagged pass then means: a value that came from an assumed read reached what the test checks. The count of flagged
@@ -221,7 +236,9 @@ read-only column, the bulk of the over-flagging, leaves without it.
 
 ## Conformance
 
-- al-builtins: one test per builtin family that a marked operand gives a marked result.
+- al-builtins: one test per builtin family that a marked operand gives a marked result. Not built (2026-12-07): the
+  list of `exec/reach/tracked.rs` names the builtins by type and method and was checked by reading, not by a run per
+  builtin; its own tests only keep the names real and the known state setters off it.
 - al-data: the store contract suite (`contract.rs`) gains marks round trips for every write, read and copy path.
 - al-vm: a test per source and transfer of sections 2 and 3, and the C3 cases: the 16 subscriber tests clean, 60293
   `UnregisteredTable_IsFalse` flagged, the 30 REAL rows flagged.

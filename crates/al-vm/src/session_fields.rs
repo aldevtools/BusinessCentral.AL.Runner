@@ -58,7 +58,8 @@
 //!   or the OnRun step runs (`every_use_flags`),
 //!   taken per instruction; none is left when the outermost routine returns.
 //! - `crates/al-vm/src/exec/reach.rs` `static STATE`: transient, the marks of the running routines' values (ADR-086 step
-//!   3); its frames end with their routines, its globals' marks are dropped at every test start (`start_test`).
+//!   3); its frames end with their routines; the marks of an instance's globals are dropped at the first test start after
+//!   the instance died (`start_test`, `Globals::drop_dead`), and a live instance keeps them from one test to the next.
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.

@@ -14,6 +14,11 @@
 //! 4. it is written where this module does not follow it: a base or extension global (`Place::BaseGlobal`,
 //!    `Place::ExtGlobal`).
 //!
+//! An instruction changes more than its targets when it is a builtin off the list of [`tracked`] or a .NET call: session
+//! or platform state, a page, the rows it removes. A value marked with `tracked::REFUSED_SOURCE` that is its operand, or
+//! that it used while it ran, refuses the test, and so does one written to a place of sink 4 (owner, 2026-12-07). The
+//! marks of every other source pass such an instruction as before.
+//!
 //! A use outside every routine (runner code between routines), and every use inside an install routine
 //! (`assumptions::carrying`) or a value scope (`assumptions::value_scope`), flags or scopes as before: the collection is
 //! al-builtins `assumptions::marks_reach`. Implicit flow is coarse (no precise step 4): a routine that starts inside an
@@ -22,7 +27,7 @@
 //! returned value, its parameters, its object's globals) joins the instruction's result. A row written while the running
 //! instruction's operands or its routine's context are marked stores them (`assumptions::set_write_marks`, read by
 //! `assumptions::carried`), and a later read of the row is a use again. A buffer that several variables share carries its
-//! own marks ([`cells`], one resolver `cells::cell_of` for a Blob and its streams, a record, a List, a Dictionary, a Json
+//! own marks ([`cells`], one resolver `cells::cells_of` for a Blob and its streams, a record, a List, a Dictionary, a Json
 //! value and a .NET handle): a read, an assignment or a move of a variable that holds it reads the buffer's marks. A
 //! builtin or .NET call writes its own into the buffers of its receiver, of the `var` arguments it writes and of every
 //! value it takes by value that holds one, a record and an array included ([`held`]); only a source it only reads
@@ -57,7 +62,36 @@ use std::rc::{Rc, Weak};
 mod cells;
 #[cfg(test)]
 mod tests;
+mod tracked;
 use cells::{Cell, Cells};
+
+/// Whether the marks follow what the running instruction changes ([`tracked`]).
+#[derive(Clone, Copy, Default)]
+enum Effect {
+    /// Its targets, buffers and rows only.
+    #[default]
+    Followed,
+    /// What the builtin does: followed when it is on the list (`tracked::tracked`).
+    Builtin(al_builtins::builtin_id::BuiltinId),
+    /// A .NET call: what the object keeps is not followed.
+    DotNet,
+}
+
+impl Effect {
+    /// The refusal when the instruction, taking or using `m`, changes something the marks do not follow.
+    fn refusal(self, m: HitSet) -> Option<String> {
+        if !tracked::refused(m) {
+            return None;
+        }
+        match self {
+            Effect::Builtin(id) if !tracked::tracked(id) => {
+                Some(tracked::refusal(&format!("the builtin `{}`", id.name())))
+            }
+            Effect::DotNet => Some(tracked::refusal("a .NET call")),
+            Effect::Builtin(_) | Effect::Followed => None,
+        }
+    }
+}
 
 /// Where an instruction writes.
 #[derive(Clone, Copy)]
@@ -100,6 +134,8 @@ struct FrameMarks {
     inner: HitSet,
     /// The shared buffers the instruction writes into ([`cells`]).
     cells: Vec<Cell>,
+    /// Whether the marks follow what the instruction changes.
+    effect: Effect,
 }
 
 #[derive(Default)]
@@ -115,6 +151,9 @@ struct Reach {
     raises: Vec<Raise>,
     /// The marks of the shared buffers ([`cells`]).
     cells: Cells,
+    /// The refusal of an instruction that ended: a value marked with `tracked::REFUSED_SOURCE` reached an effect the
+    /// marks do not follow. The next [`step`] or the routine's [`Entered::leave`] hands it to the run.
+    refused: Option<String>,
 }
 
 /// An event raise that a user call started (its call site targets a publisher, so no routine of the call site runs).
@@ -185,10 +224,14 @@ pub(crate) fn enter(chunk: &Chunk, instance: &Rc<RefCell<Instance>>, r: &ir::Rou
 pub(crate) struct Entered(());
 
 impl Entered {
-    /// The routine ended; `raised`: with an error.
-    pub(crate) fn leave(self, raised: bool) {
+    /// The routine ended; `raised`: with an error. Gives the refusal its last instruction left ([`Reach::refused`]).
+    pub(crate) fn leave(self, raised: bool) -> Option<String> {
         std::mem::forget(self);
-        STATE.with(|s| s.borrow_mut().leave(raised));
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.leave(raised);
+            s.refused.take()
+        })
     }
 }
 
@@ -310,10 +353,11 @@ pub(crate) fn fields_written(dst: &crate::records::Rec, src: &crate::records::Re
     });
 }
 
-/// Instruction `op` of `chunk` is about to run.
+/// Instruction `op` of `chunk` is about to run. `Some`: the run refuses with this text, because a value marked with
+/// `tracked::REFUSED_SOURCE` reaches an effect the marks do not follow (`tracked`).
 #[inline]
-pub(crate) fn step(chunk: &Chunk, op: &Op, locals: &[Value]) {
-    STATE.with(|s| s.borrow_mut().step(chunk, op, locals));
+pub(crate) fn step(chunk: &Chunk, op: &Op, locals: &[Value]) -> Option<String> {
+    STATE.with(|s| s.borrow_mut().step(chunk, op, locals))
 }
 
 /// A test starts: the globals of instances that no longer live drop their marks; a live instance's globals keep theirs as
@@ -327,6 +371,7 @@ pub fn start_test() -> TestUnit {
         s.cells.drop_dead();
         s.call_in = None;
         s.returned = None;
+        s.refused = None;
         let uses = HitSet::of(assumptions::take_reached());
         if let Some(f) = s.frames.last_mut() {
             f.inner = f.inner | uses;
@@ -464,6 +509,7 @@ impl Reach {
             check: false,
             inner: HitSet::NONE,
             cells: Vec::new(),
+            effect: Effect::Followed,
         });
         assumptions::set_write_marks(ctx);
     }
@@ -530,8 +576,10 @@ impl Reach {
             None => inner | f.operands,
         } | f.ctx;
         let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
+        // What ran inside the instruction (a trigger, a marked row the builtin read) may have marked it only now.
+        let mut refused = std::mem::take(&mut f.effect).refusal(v);
         for &root in &targets {
-            set(f, &mut self.globals, root, v);
+            refused = refused.or_else(|| set(f, &mut self.globals, root, v));
         }
         for c in f.cells.drain(..) {
             self.cells.join(&c, v);
@@ -539,8 +587,11 @@ impl Reach {
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
                 let m = params.get(k).copied().unwrap_or_default() | inner | f.picks | f.ctx;
-                set(f, &mut self.globals, root, m);
+                refused = refused.or_else(|| set(f, &mut self.globals, root, m));
             }
+        }
+        if self.refused.is_none() {
+            self.refused = refused;
         }
         if f.check {
             flag(f.operands);
@@ -548,18 +599,21 @@ impl Reach {
         (f.operands, f.call, f.picks, f.check) = (HitSet::NONE, false, HitSet::NONE, false);
     }
 
-    fn step(&mut self, chunk: &Chunk, op: &Op, locals: &[Value]) {
+    fn step(&mut self, chunk: &Chunk, op: &Op, locals: &[Value]) -> Option<String> {
         self.finish();
-        let Some(f) = self.frames.last_mut() else {
-            return;
-        };
+        if let Some(why) = self.refused.take() {
+            return Some(why);
+        }
+        let f = self.frames.last_mut()?;
         let cells = &self.cells;
         let nl = chunk.nlocals;
         let mut u = HitSet::NONE;
         let mut sink = false;
         match *op {
             // A copy of a value carries the marks of the buffer it holds, as a read of the variable does.
-            Op::Move { d, a } => {
+            // `Aux` also reads a field of a call's result (`GetPicked().N`): the record's buffer may hold marks the
+            // register does not (the row `Page.RunModal(Id, Rec)` handed back into it).
+            Op::Move { d, a } | Op::Aux { d, a, .. } => {
                 u = reg_held(f, cells, locals, a);
                 f.targets.push(Root::Reg(d));
             }
@@ -568,8 +622,7 @@ impl Reach {
             | Op::Un { d, a, .. }
             | Op::ConvertFieldValue { d, a, .. }
             | Op::DotNetCoerce { d, a, .. }
-            | Op::DotNetOperand { d, a, .. }
-            | Op::Aux { d, a, .. } => {
+            | Op::DotNetOperand { d, a, .. } => {
                 u = f.reg(a);
                 f.targets.push(Root::Reg(d));
             }
@@ -660,6 +713,7 @@ impl Reach {
                 if let Some(root) = root {
                     f.targets.push(root);
                 }
+                f.effect = Effect::Builtin(site.id);
             }
             Op::JumpUnlessEqInt { a, b, .. }
             | Op::JumpUnlessNeInt { a, b, .. }
@@ -720,6 +774,7 @@ impl Reach {
                 by_value_call(f, (site.receiver_arg.as_ref(), &site.args), Some(site.id), (nl, d));
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
                 sink = stores_into_field(site) || raises_unless_used(site);
+                f.effect = Effect::Builtin(site.id);
             }
             Op::DotNet { s, d } => {
                 let site = &chunk.dotnets[s as usize];
@@ -735,9 +790,16 @@ impl Reach {
                         (None, nl),
                     );
                 by_value_call(f, (None, &site.args), None, (nl, d));
+                f.effect = Effect::DotNet;
             }
-            Op::RetVal { a } => f.ret = Some(f.reg(a)),
-            Op::Ret => f.ret = None,
+            // A returned record's buffer may hold marks its register does not (see `Aux`).
+            Op::RetVal { a } => f.ret = Some(reg_held(f, cells, locals, a)),
+            Op::Ret => {
+                f.ret = f
+                    .ret_local
+                    .and_then(|l| u16::try_from(l).ok())
+                    .map(|l| reg_held(f, cells, locals, l))
+            }
             Op::SingleWrite { .. }
             | Op::Jump { .. }
             | Op::CheckStop
@@ -770,6 +832,7 @@ impl Reach {
             flag(f.operands);
         }
         assumptions::set_write_marks(f.write_marks());
+        f.effect.refusal(f.operands)
     }
 }
 
@@ -825,7 +888,7 @@ fn store(f: &mut FrameMarks, place: &ir::Place, nl: u16, locals: &[Value]) {
     if let Some(root) = place_root(place, nl) {
         f.targets.push(root);
         f.cells
-            .extend(with_root(f, Some(root), locals, cells::cell_of).flatten());
+            .extend(with_root(f, Some(root), locals, cells::cells_of).into_iter().flatten());
     }
 }
 
@@ -864,13 +927,13 @@ fn held(
     let mut m = HitSet::NONE;
     if let Some(v) = receiver.and_then(local) {
         m = m | cells.of(v);
-        f.cells.extend(cells::cell_of(v));
+        f.cells.extend(cells::cells_of(v));
     }
     for (k, &r) in arg_regs.iter().enumerate() {
         let Some(v) = local(r) else { continue };
         m = m | cells.of(v);
         if !reads_only(id, k) {
-            f.cells.extend(cells::cell_of(v));
+            f.cells.extend(cells::cells_of(v));
         }
     }
     let places = receiver_arg
@@ -881,7 +944,10 @@ fn held(
         ir::Arg::Ref(p) => Some((p, o)),
         _ => None,
     }) {
-        if let Some(c) = with_root(f, place_root(p, nl), locals, cells::cell_of).flatten() {
+        for c in with_root(f, place_root(p, nl), locals, cells::cells_of)
+            .into_iter()
+            .flatten()
+        {
             m = m | cells.marks(&c);
             if !only_read {
                 f.cells.push(c);
@@ -893,7 +959,7 @@ fn held(
 
 /// The marks of register `r` and of the buffer its value holds (a read of the variable).
 fn reg_held(f: &FrameMarks, cells: &Cells, locals: &[Value], r: u16) -> HitSet {
-    f.reg(r) | cells.of(&locals[usize::from(r)])
+    f.reg(r) | locals.get(usize::from(r)).map_or(HitSet::NONE, |v| cells.of(v))
 }
 
 /// A record or array argument the builtin takes but only reads: the runtime writes only the target, never this source.
@@ -956,7 +1022,9 @@ fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
 /// it (a record's view through `:=`, codeunits/procedures/P69ProcResultField.al:389; what `Clear` and `Copy` leave, see
 /// the module comment), and a join never loses a mark. A register above the routine's variables holds an instruction's
 /// result, a value of its own: it takes `m` alone.
-fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) {
+/// A place this module does not follow flags the test with `m`, and gives the refusal when `m` holds the mark of
+/// `tracked::REFUSED_SOURCE`: the value stays there for a later test to read without it.
+fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) -> Option<String> {
     match root {
         Root::Reg(r) => {
             let result = r >= f.nlocals;
@@ -968,6 +1036,10 @@ fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) {
             let slot = globals.slot(&f.instance, i);
             *slot = *slot | m;
         }
-        Root::Untracked => flag(m),
+        Root::Untracked => {
+            flag(m);
+            return tracked::refused(m).then(|| tracked::refusal("a base or extension global"));
+        }
     }
+    None
 }

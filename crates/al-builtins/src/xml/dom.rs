@@ -236,7 +236,7 @@ pub(super) fn with<T>(h: &Handle, f: impl FnOnce(&mut XData) -> T) -> T {
     }
 }
 
-pub(super) fn parent_of(h: &Handle) -> Option<Handle> {
+pub(crate) fn parent_of(h: &Handle) -> Option<Handle> {
     match &*h.borrow() {
         LibraryValue::Xml(c) => c.parent.clone(),
         _ => None,
