@@ -1,9 +1,9 @@
 //! A text of one space, the Integer 0 or the blank member itself typed into an Enum control on the rows of a list, where the
 //! enum's first member has the caption ' ' (al-runner issue 7380). It selects that member as on a card with a row
-//! (`pinned_card` in `controls.rs`), and the control then shows ' ' (pages/enum-setvalue-blank/EnumBlankCaptionListRows.al,
+//! (`pinned_card` in `controls.rs`), and the control then shows ' ' (corpus:"ENB Enum Blank List Tests",
 //! BC 27, 28 and 29):
-//! - a ListPart on a Card the test opened with OpenEdit (:408-:577 EnumBlank_Part_*), and a List the test opened with OpenEdit
-//!   (:582-:754 EnumBlank_List_*);
+//! - a ListPart on a Card the test opened with OpenEdit (corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_ExistingRowWithReplace_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_ExistingRowWithReplace_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_ExistingRowWithBlank_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_ExistingRowWithBlank_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLineAfterOtherField_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLineAfterOtherField_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NoRows_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NoRows_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_New_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_New_SetValue EnumBlank_Part_*), and a List the test opened with OpenEdit
+//!   (corpus:"ENB Enum Blank List Tests"/EnumBlank_List_ExistingRowWithReplace_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_ExistingRowWithReplace_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_ExistingRowWithBlank_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_ExistingRowWithBlank_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NewRowLine_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NewRowLine_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NewRowLineAfterOtherField_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NewRowLineAfterOtherField_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NoRows_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_NoRows_SetValue, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_New_Value, corpus:"ENB Enum Blank List Tests"/EnumBlank_List_New_SetValue EnumBlank_List_*);
 //! - on every position the file measured: an existing row holding another member (A) or the blank one (B), the new-row line after
 //!   Last and Next (C), the same after another control of the line was set (D), no rows (E), and New() (F).
 //!
@@ -16,7 +16,7 @@
 //!
 //! A text of one space, the Integer 0 or the member itself typed into an Enum control on the rows of
 //! a List or of a ListPart on a Card, where the enum has two members and the first has the caption '
-//! ' (al-runner issue 7380, EnumBlankCaptionListRows.al): it selects that member; on a new-row line
+//! ' (al-runner issue 7380, corpus:"ENB Enum Blank List Tests"): it selects that member; on a new-row line
 //! that holds nothing typed the line stays unchanged. Only the pinned pages, control, enum and a
 //! table that runs no code for the field. Entry points: `blank_enum_list_rows_pinned` and
 //! `blank_enum_new_line_unchanged` (by `control_set_value_now` in `controls.rs`).
@@ -24,8 +24,8 @@
 use super::pinned_shape::PinnedPart;
 use super::*;
 
-/// The ListPart and its Card of the pin (EnumBlankCaptionListRows.al:84-:103 ListPart 62431 with AutoSplitKey and DelayedInsert,
-/// no trigger, controls over fields of Rec; :105-:123 Card 62432 with a field and the part, `SubPageLink = "Head No." =
+/// The ListPart and its Card of the pin (corpus:page:"ENB Line Part" ListPart 62431 with AutoSplitKey and DelayedInsert,
+/// no trigger, controls over fields of Rec; corpus:page:"ENB Head Card" Card 62432 with a field and the part, `SubPageLink = "Head No." =
 /// field("No.")`).
 const PART_PAGES: PinnedPart = PinnedPart {
     host_type: ir::PageType::Card,

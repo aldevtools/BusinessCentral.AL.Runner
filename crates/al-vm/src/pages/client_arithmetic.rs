@@ -241,7 +241,7 @@ impl Session {
     /// assumption is marked and `e` stands: on a row, and a Card's Visible by OpenView on a row or on none, the only
     /// measured shape whose page triggers run after the freeze (page 82053,
     /// VisibleDivZero_CardLogged_OpenView_ReadsYesTriggersAsUsualFrom29); OpenView raises a trigger's error itself
-    /// (testpage/lifecycle/TestPageTeardown.al:1130-1156). Elsewhere (a row read that failed, say) the page goes back
+    /// (corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_Act_RaisesNotOpen, corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_SetValue_RaisesNotOpen, corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_First_RaisesNotOpen). Elsewhere (a row read that failed, say) the page goes back
     /// to main's way (`arithmetic_back_to_main`): a refusal where main's Visible raises, and otherwise `e`. An error
     /// before any Visible was answered (OnInit, OnOpenPage) stands as it is, with no mark: BC runs those triggers
     /// before the client compile (EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers). A row trigger's
