@@ -583,8 +583,8 @@ tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
 }
 
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16 and 18 to 22 flip one fact of a cell each, mode 17 runs a
-// DeleteAll on the caller and mode 23 writes the caller's view.
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16, 18 to 22 and 24 flip one fact of a cell each, mode 17
+// runs a DeleteAll on the caller and modes 23 and 25 write the caller's view.
 table 70479 "NXT Own View"
 {
     fields
@@ -665,6 +665,10 @@ table 70479 "NXT Own View"
                 Modify(true);
             23:
                 Holder.SetCallerFilter();
+            24:
+                ModifyOther();
+            25:
+                Holder.ClearCallerMarks();
         end;
         Note := 'TRIG';
         if Mode in [11, 12] then
@@ -686,6 +690,17 @@ table 70479 "NXT Own View"
         Log: Codeunit "NXT Log";
     begin
         Log.Note('VIEWP' + Format(Mode), xRec.Note + '/' + xRec.GetFilters());
+    end;
+
+    local procedure ModifyOther()
+    var
+        Other: Record "NXT View Other";
+    begin
+        if not Other.Get(1) then begin
+            Other."Entry No." := 1;
+            Other.Insert(false);
+        end;
+        Other.Modify(true);
     end;
 
     local procedure SetFilterOnKey()
@@ -725,6 +740,41 @@ codeunit 70401 "NXT View Holder"
     procedure SetCallerFilter()
     begin
         R.SetFilter("Entry No.", '1..9');
+    end;
+
+    // DeleteAll(true) of rows 1 to Count with row 1 marked and MarkedOnly off (the runner gives no call to a row of
+    // such a caller).
+    procedure DeleteAllRowsMarked(Count: Integer)
+    begin
+        R.SetRange("Entry No.", 1, Count);
+        R.FindFirst();
+        R.Mark(true);
+        R.DeleteAll(true);
+    end;
+
+    // The other write of the caller's view: its marks go.
+    procedure ClearCallerMarks()
+    begin
+        R.ClearMarks();
+    end;
+}
+
+// A table whose OnModify writes its xRec's view: a trigger xRec of a table other than the row's.
+table 70403 "NXT View Other"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        xRec.SetFilter("Entry No.", '1..9');
     end;
 }
 

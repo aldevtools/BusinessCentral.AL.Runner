@@ -154,7 +154,8 @@ enum RowView {
     /// The same with one `SetFilter`, also in a row that inherited the view ([`Self::Inherited`]):
     /// `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1619.
     OwnSetFilter,
-    /// Any other write of Rec's view, a second one included: each TV cell writes it once.
+    /// Any other write of Rec's view, a second one included (each TV cell writes it once), and in a row a write of the
+    /// view of an xRec of Rec or of the `DeleteAll`'s caller ([`Session::note_view_write`]).
     Other,
 }
 
@@ -162,6 +163,8 @@ enum RowView {
 /// caller's record handle; [`Session::note_view_write`], [`Session::note_row_view_end`]).
 #[derive(Clone)]
 pub(crate) enum RowsAfter {
+    /// The rows run and none wrote Rec's view yet ([`Session::start_row_views`]).
+    Running,
     /// The running row wrote it with the TV cells' `SetFilter` only ([`RowView::OwnSetFilter`]): at the row's end the
     /// mark becomes [`Self::Kept`] or [`Self::ViewLeft`] ([`Session::note_row_view_end`]).
     Written,
@@ -171,11 +174,11 @@ pub(crate) enum RowsAfter {
     /// ([`Session::row_view_serves`]).
     Kept(Vec<FieldFilter>),
     /// Code in a row wrote Rec's view in any other way ([`writes_view`]: a `SetRange`, a second write, a write outside
-    /// the table's own trigger, a write of a handed-out xRec's view), which view the rows after it enter with no cell
+    /// the table's own trigger, a write of the view of an xRec of Rec), which view the rows after it enter with no cell
     /// reads; or the view a row ended with left out a row of the caller's view still in the table, where BC runs no
     /// such row (`TV_DeleteAll_SetRangeInTrigger` :1561: `lines 1`, `left 1`) and which rows it runs after that no cell
-    /// measures; or code wrote the view of the `DeleteAll`'s caller, which the later rows' copies hold. Every later row
-    /// keeps main's answer (`insert_delete_xrec.rs` `Session::call_scope`).
+    /// measures; or code wrote the view of the `DeleteAll`'s caller, which the later rows' copies hold, also while no
+    /// row ran a call. Every later row keeps main's answer (`insert_delete_xrec.rs` `Session::call_scope`).
     ViewLeft,
 }
 
@@ -208,6 +211,16 @@ fn writes_view(method: Option<RecordOp>) -> bool {
                 | RecordOp::ClearMarks
         )
     )
+}
+
+/// The table of `rec`, when it can be read now: a record method may run with it borrowed.
+fn table_of(rec: &Rec) -> Option<u32> {
+    rec.try_borrow().ok().map(|r| r.table)
+}
+
+/// Whether two tables of [`table_of`] are one; one that cannot be read counts as the same.
+fn same_table(a: Option<u32>, b: Option<u32>) -> bool {
+    a.zip(b).is_none_or(|(a, b)| a == b)
 }
 
 /// Whether a call is one statement or a row of a `DeleteAll`, decided once at the call (`insert_delete_xrec.rs`
@@ -978,51 +991,51 @@ impl Session {
 
     /// A record method `method` on `rec` that writes its view ([`writes_view`]), to the calls running on it, on the Rec
     /// of an xRec it is (BC shares one view both ways in a statement, corpus PR 1938 XRecCallShapesLayoutTests.al
-    /// `Plain_Xw_*`; in a row no cell measures it: there an xRec a trigger of Rec's table was given counts too, such as
-    /// that of a `Modify` of Rec the row ran, `Session::live_xrecs`), or on the caller of their `DeleteAll` row. A
-    /// `SetRange` or `SetFilter` on Rec in the table's own trigger of a row whose [`RowCopy::view_write_measured`] holds
-    /// (`own`, [`Self::own_row_view_write`]) is the act of the TV cells ([`RowView::OwnSetRange`],
-    /// [`RowView::OwnSetFilter`]); every other `SetRange` or `SetFilter` on Rec, and in a row every other write of Rec's
-    /// view or of the caller's (whose filters the copies hold), is another write ([`RowView::Other`]). In a row, the TV
-    /// cells' `SetFilter` waits for the row's end ([`RowsAfter::Written`]); every other write keeps main's answer for
-    /// the rows after it ([`RowsAfter::ViewLeft`]).
+    /// `Plain_Xw_*`; in a row no cell measures it: there an xRec a trigger or table event of Rec's table was given
+    /// counts too, such as that of a `Modify` of Rec the row ran, `Session::live_xrecs`), or on the caller of a running
+    /// `DeleteAll`. A `SetRange` or `SetFilter` on Rec in the table's own trigger of a row whose
+    /// [`RowCopy::view_write_measured`] holds (`own`, [`Self::own_row_view_write`]) is the act of the TV cells
+    /// ([`RowView::OwnSetRange`], [`RowView::OwnSetFilter`]); every other `SetRange` or `SetFilter` on Rec, and in a
+    /// row every other of these writes, is another write ([`RowView::Other`]). In a row, the TV cells' `SetFilter`
+    /// waits for the row's end ([`RowsAfter::Written`]); every other write, and every write of the caller's view, keeps
+    /// main's answer for the rows after it ([`RowsAfter::ViewLeft`]).
     fn note_view_write(&self, method: Option<RecordOp>, rec: &Rec, own: Option<&Rc<WriteCall>>) {
         if !writes_view(method) {
             return;
         }
         let handle = Rc::as_ptr(rec) as usize;
-        let calls = self.write_calls.borrow();
-        let xrec_of: Vec<usize> = (calls.iter()).filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
-        // A record method may run with `rec` or the call's Rec borrowed: one that cannot be read counts as the same table.
-        let trigger_xrec = (self.live_xrecs.iter()).any(|w| w.as_ptr() == Rc::as_ptr(rec));
-        let table = trigger_xrec.then(|| rec.try_borrow().ok().map(|r| r.table)).flatten();
-        let of_table = |call: &WriteCall| {
-            let theirs = call.rec.upgrade().and_then(|r| r.try_borrow().ok().map(|r| r.table));
-            table.zip(theirs).is_none_or(|(a, b)| a == b)
-        };
-        let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         let mut marks = self.row_views.borrow_mut();
+        for (_, mark) in marks.iter_mut().filter(|(c, _)| *c == handle) {
+            *mark = RowsAfter::ViewLeft;
+        }
+        let calls = self.write_calls.borrow();
+        let xrec_of: Vec<usize> = calls.iter().filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
+        let trigger_xrec = self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec));
+        let xrec_table = table_of(rec);
+        let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         for call in calls.iter() {
+            let on_rec = call.handle == handle;
             let row = match &call.scope {
                 CallScope::Row(row) => Some(row),
                 CallScope::Statement => None,
             };
-            let on_rec = call.handle == handle;
-            let caller = row.is_some_and(|r| r.caller == handle);
-            let of_rec = on_rec || caller || xrec_of.contains(&call.handle) || (trigger_xrec && of_table(call));
-            let views_rec = (on_rec && filter_act) || (row.is_some() && of_rec);
-            if views_rec {
-                let mine = on_rec && own.is_some_and(|o| Rc::ptr_eq(o, call));
-                call.row_view.set(match (call.row_view.get(), method) {
-                    (RowView::Unwritten, Some(RecordOp::SetRange)) if mine => RowView::OwnSetRange,
-                    (RowView::Unwritten | RowView::Inherited, Some(RecordOp::SetFilter)) if mine => {
-                        RowView::OwnSetFilter
-                    }
-                    _ => RowView::Other,
-                });
-                call.follow_rec_view();
+            let writes_rows_view = row.is_some_and(|r| {
+                on_rec
+                    || r.caller == handle
+                    || xrec_of.contains(&call.handle)
+                    || (trigger_xrec && same_table(xrec_table, call.rec.upgrade().and_then(|r| table_of(&r))))
+            });
+            if !writes_rows_view && !(on_rec && filter_act) {
+                continue;
             }
-            let Some(row) = row.filter(|_| views_rec) else {
+            let mine = on_rec && own.is_some_and(|o| Rc::ptr_eq(o, call));
+            call.row_view.set(match (call.row_view.get(), method) {
+                (RowView::Unwritten, Some(RecordOp::SetRange)) if mine => RowView::OwnSetRange,
+                (RowView::Unwritten | RowView::Inherited, Some(RecordOp::SetFilter)) if mine => RowView::OwnSetFilter,
+                _ => RowView::Other,
+            });
+            call.follow_rec_view();
+            let Some(row) = row else {
                 continue;
             };
             let after = if call.row_view.get() == RowView::OwnSetFilter {
@@ -1073,21 +1086,32 @@ impl Session {
             .map(|(_, m)| m.clone())
     }
 
-    /// The rows of a `DeleteAll` on `caller` start: the mark of a `DeleteAll` on it whose row's code runs this one goes
-    /// aside until they end ([`Self::end_row_views`]), so that this one starts with none.
+    /// The rows of a `DeleteAll` on `caller` start ([`RowsAfter::Running`]): the mark of a `DeleteAll` on it whose
+    /// row's code runs this one goes aside until they end ([`Self::end_row_views`]).
     pub(crate) fn start_row_views(&mut self, caller: &Rec) -> Option<RowsAfter> {
         let handle = Rc::as_ptr(caller) as usize;
         let mut marks = self.row_views.borrow_mut();
-        let at = marks.iter().position(|(c, _)| *c == handle)?;
-        Some(marks.remove(at).1)
+        let outer = marks
+            .iter()
+            .position(|(c, _)| *c == handle)
+            .map(|at| marks.remove(at).1);
+        marks.push((handle, RowsAfter::Running));
+        outer
     }
 
     /// The rows of the `DeleteAll` on `caller` ended: its mark goes, and the mark `outer` [`Self::start_row_views`] set
-    /// aside comes back ([`RowsAfter`]).
+    /// aside comes back, as [`RowsAfter::ViewLeft`] when this one ended so (a write of the caller's view among them).
     pub(crate) fn end_row_views(&mut self, caller: &Rec, outer: Option<RowsAfter>) {
         let handle = Rc::as_ptr(caller) as usize;
         let mut marks = self.row_views.borrow_mut();
-        marks.retain(|(c, _)| *c != handle);
+        let inner = marks
+            .iter()
+            .position(|(c, _)| *c == handle)
+            .map(|at| marks.remove(at).1);
+        let outer = match (outer, inner) {
+            (Some(_), Some(RowsAfter::ViewLeft)) => Some(RowsAfter::ViewLeft),
+            (outer, _) => outer,
+        };
         marks.extend(outer.map(|m| (handle, m)));
     }
 
@@ -1116,11 +1140,11 @@ impl Session {
     /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
     /// running on it: a write of a view goes to [`Self::note_view_write`]; one outside [`MEASURED_ACTS`] ends their
     /// measured shape ([`WriteCall::touched`]), except the act of the TV cells; their xRecs' view keeps following Rec.
-    /// In the table's own
-    /// trigger of a call that handed its xRec out to the Validate only, one of the cell's record methods ([`CellActs`]: by
-    /// Microsoft's code, or by the cell's subscriber) waits for the trigger's return ([`WriteCall::cell_touched`]).
+    /// In the table's own trigger of a call that handed its xRec out to the Validate only, one of the cell's record
+    /// methods ([`CellActs`]: by Microsoft's code, or by the cell's subscriber) waits for the trigger's return
+    /// ([`WriteCall::cell_touched`]).
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
-        if self.write_calls.borrow().is_empty() {
+        if self.write_calls.borrow().is_empty() && self.row_views.borrow().is_empty() {
             return;
         }
         let own = match method {
