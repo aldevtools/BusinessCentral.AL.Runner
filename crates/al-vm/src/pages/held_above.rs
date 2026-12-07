@@ -72,7 +72,7 @@ impl Session {
 
     /// Previous on the top row held, after an open read whose step back stopped at a window of rows above: the client steps up
     /// as First does from that row (`step_up_from_the_rows_held`), holds the rows it read above the rows it held, but answers
-    /// false and leaves the cursor on the row it stood on (corpus PR 1969 testpage/PnF06FindListMoves.al
+    /// false and leaves the cursor on the row it stood on (corpus PR 1969 corpus:"LT PnF Find List Moves"
     /// WD_DayList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close `PNo:10[N(-1)=-1:9;R9;...;N(-1)=-1:1;R1;N(-1)=0:1;]`; one
     /// row above, WD_DayList_OpensOnDayTwentyTwo_TwentyPrevious_ThenPrevious_OneRowAbove `PNo:2[N(-1)=-1:1;R1;N(-1)=0:1;]`; no
     /// row above, WD_DayList_OpensOnDayTwentyOne_TwentyPrevious_ThenPrevious_NoRowAbove `PNo:1[N(-1)=0:1;]`; after a read-on,
@@ -80,7 +80,7 @@ impl Session {
     /// list opened by OpenEdit, a descending view, the part of a ListPlus host behind TestPage.Trap and by Page.RunModal, and a
     /// list of a table's rows by Page.Run under a PageHandler and by SetRecord and Run behind TestPage.Trap
     /// (WD_DayList_OpenEdit_..., WD_DayListDesc_..., WD_DayHost_Trap_PartTwentyPrevious_..., WD_DayHost_RunModal_PartTwentyPrevious_...;
-    /// pages/list-order/AiListOrderTests.al PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_TwentyPrevious_...). Close then
+    /// corpus:"LT AI List Paging Order" PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_TwentyPrevious_...). Close then
     /// reads the cursor row (`rows_held_above_read_at_close`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.refuse_close_code_around(st)?;
@@ -272,7 +272,7 @@ impl Session {
     /// corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirty_First_StepsUpToDayOne `first` =
     /// `Yes|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=-1:1;R1;N(-1)=0:1;`, after Next and after Previous `R31;R10;...` and `R29;R10;...`;
     /// the part of a ListPlus host, WD_DayHost_RunModal_PartFirst_StepsUpToDayOne and WD_DayHost_Trap_PartFirst_StepsUpToDayOne;
-    /// a table's rows by two routes, pages/list-order/AiListOrderTests.al PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
+    /// a table's rows by two routes, corpus:"LT AI List Paging Order" PageRun_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow
     /// and PageVarTrap_RecordOnThirtiethOfSixty_First_StepsUpToTheFirstRow; assumption list-first-above-held-rows). The rows it then
     /// holds start at the first row of the view; Close reads nothing then (`close` empty in each of those tests). From a row a
     /// read-on read it reads the same (corpus PR 1911 WD_DayList_TwentyNextThenFirst_FromARowTheReadOnRead `FYes:1[R50;R10;...]`,
@@ -344,7 +344,7 @@ impl Session {
     /// reads no row (corpus PR 1916 WD_DayList_OfSixtyNine_ReadOnOfExactlyTwentyRowsToTheLastDay `NYes:69[R68;R69;N(1)=0:69;],NNo:69[],`;
     /// after an open whose first window ends there, WD_DayList_OfFortyNine_NextOntoTheLastDayHeld; the part reads the same). The
     /// same on the list opened by OpenEdit, on a descending view whose triggers serve the rows, on the part of a ListPlus host (by
-    /// Page.Run behind TestPage.Trap and by Page.RunModal) and on a list of a table's rows (pages/list-order/AiListOrderTests.al
+    /// Page.Run behind TestPage.Trap and by Page.RunModal) and on a list of a table's rows (corpus:"LT AI List Paging Order"
     /// PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep): WD_DayList_OpenEdit_NextStepByStep,
     /// WD_DayListDesc_NextStepByStep, WD_DayHost_Trap_PartOfHundred_NextOntoTheLastRowHeldTwice,
     /// WD_DayHost_RunModal_PartNextStepByStep. Close then reads the cursor row on BC (`close` = `R51;`), which is not modeled
