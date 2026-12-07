@@ -583,7 +583,8 @@ tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
 }
 
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 14 flip one fact of a cell each.
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16 and 18 to 20 flip one fact of a cell each, and mode 17
+// runs a DeleteAll on the caller.
 table 70479 "NXT Own View"
 {
     fields
@@ -648,7 +649,16 @@ table 70479 "NXT Own View"
             16:
                 SetRange("Entry No.", "Entry No.");
             17:
-                Holder.DeleteNone();
+                Holder.DeleteRowTen();
+            18:
+                SetRecFilter();
+            19:
+                xRec.SetFilter("Entry No.", '1..9');
+            20:
+                begin
+                    SetFilter("Entry No.", '1..9');
+                    MarkedOnly(false);
+                end;
         end;
         Note := 'TRIG';
         if Mode in [11, 12] then
@@ -692,10 +702,10 @@ codeunit 70401 "NXT View Holder"
         R.DeleteAll(true);
     end;
 
-    // A DeleteAll(true) on the same record that finds no row, the filters of DeleteAllRows(3) set back after it.
-    procedure DeleteNone()
+    // A DeleteAll(true) on the same record of row 10 only, the filters of DeleteAllRows(3) set back after it.
+    procedure DeleteRowTen()
     begin
-        R.SetRange("Entry No.", 99);
+        R.SetRange("Entry No.", 10);
         R.DeleteAll(true);
         R.SetRange("Entry No.", 1, 3);
     end;

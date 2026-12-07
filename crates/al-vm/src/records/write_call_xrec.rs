@@ -147,9 +147,9 @@ enum RowView {
     /// ([`RowsAfter::Kept`]): BC's row enters with that view, which no cell reads before the row writes its own
     /// (`TV_DeleteAll_SetFilterInTrigger` :1575 reads row 2 after its own `SetFilter` only).
     Inherited,
-    /// One `SetRange` on Rec in the table's own trigger of a row whose [`RowCopy::view_write_measured`] holds, and no
-    /// other write of the view, in this row or an earlier one: the act of `TV_DeleteAll_SetRangeInTrigger` :1561 and
-    /// `TV1_*` :1605 (corpus PR 2010 XRecOwnValidateTests.al).
+    /// One `SetRange` on Rec in the table's own trigger of a row whose [`RowCopy::view_write_measured`] holds (no
+    /// earlier row left Rec's view), and no other write of the view: the act of `TV_DeleteAll_SetRangeInTrigger` :1561
+    /// and `TV1_*` :1605 (corpus PR 2010 XRecOwnValidateTests.al).
     OwnSetRange,
     /// The same with one `SetFilter`, also in a row that inherited the view ([`Self::Inherited`]):
     /// `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1619.
@@ -162,8 +162,8 @@ enum RowView {
 /// caller's record handle; [`Session::note_row_view_write`], [`Session::note_row_view_end`]).
 #[derive(Clone)]
 pub(crate) enum RowsAfter {
-    /// The running row wrote it with the TV cells' `SetFilter` only ([`RowView::OwnSetFilter`]): at the row's end the mark
-    /// becomes [`Self::Kept`] or [`Self::ViewLeft`] ([`Session::note_row_view_end`]).
+    /// The running row wrote it with the TV cells' `SetFilter` only ([`RowView::OwnSetFilter`]): at the row's end the
+    /// mark becomes [`Self::Kept`] or [`Self::ViewLeft`] ([`Session::note_row_view_end`]).
     Written,
     /// The view a row ended with after that `SetFilter`, which kept every row of the caller's view still in the table
     /// (`TV_DeleteAll_SetFilterInTrigger` :1575: `x=ROW2/4`): a later row starts as [`RowView::Inherited`], and its own
@@ -171,10 +171,11 @@ pub(crate) enum RowsAfter {
     /// ([`Session::row_view_serves`]).
     Kept(Vec<FieldFilter>),
     /// Code in a row wrote Rec's view in any other way ([`writes_view`]: a `SetRange`, a second write, a write outside
-    /// the table's own trigger), which view the rows after it enter with no cell reads; or the view a row ended with left
-    /// out a row of the caller's view still in the table, where BC runs no such row (`TV_DeleteAll_SetRangeInTrigger`
-    /// :1561: `lines 1`, `left 1`) and which rows it runs after that no cell measures. Every later row keeps main's answer
-    /// (`insert_delete_xrec.rs` `Session::call_scope`).
+    /// the table's own trigger, a write of a handed-out xRec's view), which view the rows after it enter with no cell
+    /// reads; or the view a row ended with left out a row of the caller's view still in the table, where BC runs no
+    /// such row (`TV_DeleteAll_SetRangeInTrigger` :1561: `lines 1`, `left 1`) and which rows it runs after that no cell
+    /// measures; or it left no filter. Every later row keeps main's answer (`insert_delete_xrec.rs`
+    /// `Session::call_scope`).
     ViewLeft,
 }
 
@@ -182,13 +183,17 @@ pub(crate) enum RowsAfter {
 pub(crate) type RowViews = RefCell<Vec<(usize, RowsAfter)>>;
 
 /// Whether record method `method` on Rec (`None`: a whole record or another record's filters written into it) writes its
-/// view, the filters, the filter group, the key or the marks a `DeleteAll` reads its next row through.
+/// view, the filters, the filter group, the key, the marks or the company a `DeleteAll` reads its next row through.
 fn writes_view(method: Option<RecordOp>) -> bool {
     matches!(
         method,
         None | Some(
             RecordOp::SetRange
                 | RecordOp::SetFilter
+                | RecordOp::SetRecFilter
+                | RecordOp::Copy
+                | RecordOp::ChangeCompany
+                | RecordOp::SecurityFiltering
                 | RecordOp::Reset
                 | RecordOp::Clear
                 | RecordOp::CopyFilter
@@ -531,6 +536,11 @@ impl WriteCall {
     /// Code wrote Rec's view or ended the measured shape: a copy given with the caller's filters follows Rec's view from
     /// now on, main's answer, which no cell measures for a copy given before (`TV_DeleteAll_ValidateSetRangeValidate` :1590
     /// measures the copy given after: `xf=Entry No.: 1`).
+    /// Whether `x` is an xRec the call handed out.
+    fn handed_out(&self, x: &Rec) -> bool {
+        (self.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+    }
+
     fn follow_rec_view(&self) {
         for h in self.xrecs.borrow_mut().iter_mut().filter(|h| h.row_copy) {
             h.follows = true;
@@ -906,15 +916,15 @@ impl Session {
     }
 
     /// Whether a reader at `place` still gets the copy of `call` on `rec`: always while no code wrote Rec's view in the
-    /// call's row or an earlier row of its `DeleteAll` ([`WriteCall::row_view_written`]). After that, where main ran the
-    /// call (its measured insert or delete, `call.insert_delete`) for a reader main served (an extension's trigger or a
-    /// procedure it called, a subscriber, or a table's own trigger that hands its xRec to every reader,
-    /// [`XrecReaders::Every`]), main's answer: the copy, its view Rec's. Else only in the table's own trigger (directly or
-    /// in a procedure it called, a hop being no shape) after the row's own act of the TV cells, while Rec's view is
+    /// call's row or an earlier row of its `DeleteAll` ([`WriteCall::row_view_written`]). After that, where main ran
+    /// the call (its measured insert or delete, `call.insert_delete`) for a reader main served (an extension's trigger
+    /// or a procedure it called, a subscriber, or a table's own trigger that hands its xRec to every reader,
+    /// [`XrecReaders::Every`]), main's answer: the copy, its view Rec's. Else only in the table's own trigger (directly
+    /// or in a procedure it called, a hop being no shape) after the row's own act of the TV cells, while Rec's view is
     /// theirs: every filter of Rec in the standard filter group and on a primary key field, the row in the view, and of
     /// the rows of the caller's view still in the table, after a `SetRange` this row only (of two or more), after a
-    /// `SetFilter` every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it inherited (corpus
-    /// PR 2010 XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger` :1561,
+    /// `SetFilter` every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it inherited
+    /// (corpus PR 2010 XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger` :1561,
     /// `TV_DeleteAll_ValidateSetRangeValidate` :1590 and `TV1_*` :1605, :1634, `SetRange("Entry No.", 1)`;
     /// `TV_DeleteAll_SetFilterInTrigger` :1575 and `TV1_*` :1619, `SetFilter("Entry No.", '1..9')`, row 2 after row 1's
     /// write as row 1). Every other reader keeps main's answer, no copy, which no cell reads; a filter the match cannot
@@ -955,25 +965,37 @@ impl Session {
         match call.row_view.get() {
             RowView::OwnSetRange => kept == 1 && caller > 1,
             RowView::OwnSetFilter => {
-                kept == caller && (row.inherited_view.as_ref()).is_none_or(|v| same_filters(v, &filters))
+                kept == caller && row.inherited_view.as_ref().is_none_or(|v| same_filters(v, &filters))
             }
             RowView::Unwritten | RowView::Inherited | RowView::Other => false,
         }
     }
 
-    /// A record method `method` on `rec` that writes its view ([`writes_view`]) while a row of a `DeleteAll` runs on it,
-    /// after [`WriteCall::row_view`] took it: the TV cells' `SetFilter` waits for the row's end ([`RowsAfter::Written`]),
-    /// every other write keeps main's answer for the rows after it ([`RowsAfter::ViewLeft`]).
+    /// A record method `method` on `rec` that writes its view ([`writes_view`]) while a row of a `DeleteAll` runs on it
+    /// or on an xRec the row handed out (BC shares one view both ways in a statement, corpus PR 1938
+    /// XRecCallShapesLayoutTests.al `Plain_Xw_*`; in a row no cell measures it), after [`WriteCall::row_view`] took a
+    /// `SetRange` or `SetFilter` on Rec: every other write is another write of the row's view ([`RowView::Other`]); the
+    /// TV cells' `SetFilter` waits for the row's end ([`RowsAfter::Written`]), every other write keeps main's answer
+    /// for the rows after it ([`RowsAfter::ViewLeft`]).
     fn note_row_view_write(&self, method: Option<RecordOp>, rec: &Rec) {
         if !writes_view(method) {
             return;
         }
         let handle = Rc::as_ptr(rec) as usize;
+        let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         let mut marks = self.row_views.borrow_mut();
-        for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
+        for call in self.write_calls.borrow().iter() {
             let CallScope::Row(row) = &call.scope else {
                 continue;
             };
+            let on_rec = call.handle == handle;
+            if !on_rec && !call.handed_out(rec) {
+                continue;
+            }
+            if !(on_rec && filter_act) {
+                call.row_view.set(RowView::Other);
+                call.follow_rec_view();
+            }
             let after = if method == Some(RecordOp::SetFilter) && call.row_view.get() == RowView::OwnSetFilter {
                 RowsAfter::Written
             } else {
@@ -987,12 +1009,13 @@ impl Session {
         }
     }
 
-    /// After the `Delete` of `row`, a row of a `DeleteAll` on `caller` (table `t`, `delete_all.rs`) that wrote Rec's view
-    /// with the TV cells' `SetFilter` ([`RowsAfter::Written`]): when the view it ended with keeps every row of the caller's
-    /// view still in the table, the rows after it inherit it ([`RowsAfter::Kept`]; corpus PR 2010 XRecOwnValidateTests.al
-    /// `TV_DeleteAll_SetFilterInTrigger` :1575: `x=ROW2/4`); when it left one out they keep main's answer
-    /// ([`RowsAfter::ViewLeft`]; `TV_DeleteAll_SetRangeInTrigger` :1561, `TV1_*` :1605: `lines 1`, `left 1`). A store that
-    /// cannot count counts as a view that left a row out.
+    /// After the `Delete` of `row`, a row of a `DeleteAll` on `caller` (table `t`, `delete_all.rs`) that wrote Rec's
+    /// view with the TV cells' `SetFilter` ([`RowsAfter::Written`]): when the view it ended with keeps every row of the
+    /// caller's view still in the table, the rows after it inherit it ([`RowsAfter::Kept`]; corpus PR 2010
+    /// XRecOwnValidateTests.al `TV_DeleteAll_SetFilterInTrigger` :1575: `x=ROW2/4`); when it left one out they keep
+    /// main's answer ([`RowsAfter::ViewLeft`]; `TV_DeleteAll_SetRangeInTrigger` :1561, `TV1_*` :1605: `lines 1`,
+    /// `left 1`), and so they do after a view with no filter, which no cell leaves. A store that cannot count counts as
+    /// a view that left a row out.
     pub(crate) fn note_row_view_end(&mut self, caller: &Rec, t: &TableDef, row: &Rec) {
         if !matches!(self.row_views_after(caller), Some(RowsAfter::Written)) {
             return;
@@ -1005,12 +1028,12 @@ impl Session {
             Some((store.count(&cx, t, &callers).ok()?, store.count(&cx, t, &both).ok()?))
         });
         let after = match counts {
-            Some((all, kept)) if kept == all => RowsAfter::Kept(view),
+            Some((all, kept)) if kept == all && !view.is_empty() => RowsAfter::Kept(view),
             _ => RowsAfter::ViewLeft,
         };
         let handle = Rc::as_ptr(caller) as usize;
-        for mark in self.row_views.borrow_mut().iter_mut().filter(|(c, _)| *c == handle) {
-            mark.1 = after.clone();
+        if let Some(mark) = self.row_views.borrow_mut().iter_mut().find(|(c, _)| *c == handle) {
+            mark.1 = after;
         }
     }
 
@@ -1025,10 +1048,10 @@ impl Session {
     /// The rows of a `DeleteAll` on `caller` start: the mark of a `DeleteAll` on it whose row's code runs this one goes
     /// aside until they end ([`Self::end_row_views`]), so that this one starts with none.
     pub(crate) fn start_row_views(&mut self, caller: &Rec) -> Option<RowsAfter> {
-        let outer = self.row_views_after(caller);
         let handle = Rc::as_ptr(caller) as usize;
-        self.row_views.borrow_mut().retain(|(c, _)| *c != handle);
-        outer
+        let mut marks = self.row_views.borrow_mut();
+        let at = marks.iter().position(|(c, _)| *c == handle)?;
+        Some(marks.remove(at).1)
     }
 
     /// The rows of the `DeleteAll` on `caller` ended: its mark goes, and the mark `outer` [`Self::start_row_views`] set
