@@ -53,6 +53,15 @@ const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listp
 /// (corpus:"LT PNS Events"/NoSourceCard_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_RunModal_Cancel_EventLog Worksheet, corpus:"LT PNS Events"/NoSourceListPlus_RunModal_Cancel_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceStdDialog_RunModal_Cancel_EventLog StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
+/// The `Editable` values of a List over no table that corpus PR 2024 measured for a static run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) enum NoSourceListEditable {
+    /// No Editable property (the pins of corpus:"LT PNS Events"/NoSourceList_RunModal_OK_EventLog are this page).
+    Unset,
+    /// `Editable = false`.
+    False,
+}
+
 /// What OpenNew does on a page over no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum NoSourceNew {
@@ -77,6 +86,62 @@ impl Session {
         !self.has_source(st)
             && !self.is_request_page(st)
             && types.contains(&self.engine.object_facts[object].page_type_lower())
+    }
+
+    /// The `Editable` of a List over no table that a static `Page.Run` or `Page.RunModal` runs, when it is one of the two values
+    /// the probe of corpus PR 2024 measured (`Unset`, `False`); a List with Editable = true or a property the probe pages lacked, another page type, a page with a
+    /// source table and a request page give `None` and keep what they had.
+    pub(in crate::pages) fn no_source_static_list(&self, st: &St) -> Option<NoSourceListEditable> {
+        if !self.no_source_of(st, &["list"]) {
+            return None;
+        }
+        let object = st.borrow().object as usize;
+        let only_measured_properties = self.engine.program.objects[object].properties.iter().all(|(k, _)| {
+            ["PageType", "ApplicationArea", "UsageCategory", "Editable"]
+                .iter()
+                .any(|p| k.eq_ignore_ascii_case(p))
+        });
+        if !only_measured_properties {
+            return None;
+        }
+        match self.object_property(object, "Editable") {
+            None => Some(NoSourceListEditable::Unset),
+            Some(v) if v.eq_ignore_ascii_case("false") => Some(NoSourceListEditable::False),
+            Some(_) => None,
+        }
+    }
+
+    /// A static `Page.Run` or `Page.RunModal` of a List over no table (`no_source_static_list`), checked before anything opens.
+    /// A record handed to it is of another table than the page's, which BC refuses with `The table IDs do not match.` before a
+    /// trigger, an event or the handler runs, whatever the record holds and whether the result is used (corpus PR 2024:
+    /// Unset_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch, Unset_RunModalIdRec_Statement_TableIdMismatch, Unset_RunModalIdRec_InIf_TableIdMismatch,
+    /// Unset_RunIdRec_TableIdMismatch and the same for False; `assumption sourceless-list-record-table-mismatch`). `Page.RunModal(Id)` of a
+    /// List with `Editable = false` whose result is used opens as the pinned Editable-unset page does (corpus:"LT PNS Events"/NoSourceList_RunModal_OK_EventLog,
+    /// corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog; Editable = false: corpus PR 2024 False_RunModalId_OK_ActionAndEventLog,
+    /// False_RunModalId_Cancel_ActionAndEventLog; `assumption sourceless-list-readonly-runmodal`). The other shapes (a field argument, id 0, Editable = true,
+    /// another page type, `Page.RunModal(Id)` with its result discarded) keep what they had.
+    pub(in crate::pages) fn sourceless_static_list_run(
+        &self,
+        st: &St,
+        record: bool,
+        field: bool,
+        modal_result_used: bool,
+        id_zero: bool,
+    ) -> Result<(), Signal> {
+        let Some(editable) = self.no_source_static_list(st) else {
+            return Ok(());
+        };
+        if id_zero || field {
+            return Ok(());
+        }
+        if record {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessListRecordTableMismatch);
+            return Err(table_id_mismatch());
+        }
+        if modal_result_used && editable == NoSourceListEditable::False {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessListReadonlyRunmodal);
+        }
+        Ok(())
     }
 
     /// A page over no table of a page type corpus:"LT PNS Events" pins for open and close.

@@ -254,7 +254,7 @@ impl Session {
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st)?.borrow().table != r.borrow().table {
-                        return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                        return Err(table_id_mismatch());
                     }
                     if let Some(Value::Integer(no)) = args.get(2) {
                         let table = self.table(r)?;
@@ -269,6 +269,7 @@ impl Session {
                         }
                     }
                 }
+                self.sourceless_static_list_run(&st, record.is_some(), field, modal && used, n == 0)?;
                 // `--dev-endpoint-ui` (al-runner issue 3697): the measured shape gets the dev endpoint's answer.
                 if let Some(v) =
                     self.dev_endpoint_page_run(&st, method == PageOp::PageRunModalStatic, record.is_some() || field)

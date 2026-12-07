@@ -58,6 +58,12 @@ fn row_not_found() -> Signal {
     error_code("The row does not exist on the TestPage.", "TestRowNotFound")
 }
 
+/// A record of another table than the page's was handed to `Page.Run` or `Page.RunModal` (corpus:"LT P106 Run Errors": Err_WrongTableRecord;
+/// a List without a source table: corpus PR 2024).
+fn table_id_mismatch() -> Signal {
+    error_code("The table IDs do not match.", "TableIdMismatch")
+}
+
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: message.into(),
