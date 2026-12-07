@@ -78,8 +78,9 @@ fn issue_10407_the_trapped_routes_find_the_filtered_row() {
 
 /// The header card, opened with OpenEdit and by a trapped Page variable Run(), its part filled by the header's SetValues:
 /// both actions, without a write and with Selected set on the held row before the action, pass through the assumption; the
-/// control without the test's filter before the action and the reads after each header SetValue on both routes (in the copy's
-/// codeunit "LT PFT Header Controls") never meet the refusal.
+/// control without the test's filter before the action, the reads after each header SetValue, the test's filter and First
+/// without an action, and Propose without a header SetValue, each on both routes (in the copy's codeunit "LT PFT Header
+/// Controls"), never meet the refusal.
 #[test]
 fn issue_10407_the_header_card_finds_the_filtered_row() {
     let list = outcomes(PROBE, "LT PFT Header Tests");
@@ -100,6 +101,10 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
         "TrappedPageVarRun_HeaderSetValues_NoFilterBeforeAction_FirstFindsFilteredRow",
         "TrappedPageVarRun_HeaderSetValues_ReadAtEachStep",
         "OpenEdit_HeaderSetValues_ReadAtEachStep",
+        "OpenEdit_HeaderSetValues_FilterWithoutAction_FirstFindsFilteredRow",
+        "TrappedPageVarRun_HeaderSetValues_FilterWithoutAction_FirstFindsFilteredRow",
+        "OpenEdit_NoHeaderSetValue_FilterBeforeAction_FirstFindsFilteredRow",
+        "TrappedPageVarRun_NoHeaderSetValue_FilterBeforeAction_FirstFindsFilteredRow",
     ] {
         assert_control_pass(&controls, name);
     }
@@ -107,7 +112,8 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
 
 /// A fact no cell measured keeps the refusal: the Round Card on a trapped route, a Page variable run without SetTableView, the
 /// header card on a route it was not measured on (a trapped static Page.Run, OpenView), Selected set to false, a filter on
-/// Line No., and a move or read after First no cell made.
+/// Line No., a move or read after First no cell made, and an Update asked by a host step other than an action (a header
+/// SetValue on the header card, GoToRecord on the Card).
 #[test]
 fn issue_10407_shapes_no_cell_measured_stay_refused() {
     let list = outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT PFT Neighbors");
@@ -120,6 +126,8 @@ fn issue_10407_shapes_no_cell_measured_stay_refused() {
         ("HeaderCardFilterOnLineNo", "First"),
         ("HeaderCardNextAfterFirst", "Next"),
         ("HeaderCardValueOfLineNoAfterFirst", "Value"),
+        ("HeaderCardDateSetValueInPlaceOfAction", "First"),
+        ("CardGoToRecordInPlaceOfAction", "First"),
     ] {
         assert_refused(&list, name, how);
     }

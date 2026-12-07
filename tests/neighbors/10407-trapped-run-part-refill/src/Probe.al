@@ -1,7 +1,8 @@
 // A copy of the corpus probe pages/parts/PartRefillTrappedRun.al (al-runner issue 10407), one copy for the neighbor check and
 // the Rust test crates/al-test-cli/tests/suite/part_refill_trapped_run.rs. The controls, which never reach the gate (no test
-// filter before the action, and the reads after each header SetValue on both routes), are in codeunits of their own, "LT PFT
-// Route Controls" and "LT PFT Header Controls", so no test that main refuses runs before them.
+// filter before the action, the reads after each header SetValue on both routes, the filter without an action and Propose
+// without a header SetValue), are in codeunits of their own, "LT PFT Route Controls" and "LT PFT Header Controls", so no
+// test that main refuses runs before them.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/testpage/testpage-trap-method
 // Scope: in-scope
 // local object: a part that fills itself from its host's header fields and keeps the rows it finds again, and a Card host
@@ -29,11 +30,12 @@
 //   Header cells, on OpenEdit and on the trapped Page variable Run(): the part shows no row at the open, WHEEL round 1 after
 //   the Demand SetValue and WHEEL round 2 after the Demand Date SetValue; the test's filter finds SADDLE round 2 before
 //   either action and SADDLE round 3 after it, with Selected Yes when the test set it before the action and No otherwise;
-//   after Propose the filter on the other component finds WHEEL round 3, Selected No.
+//   after Propose the filter on the other component finds WHEEL round 3, Selected No. Without an action the test's filter
+//   finds SADDLE round 2; Propose without a header SetValue first finds no row before it and SADDLE round 1 after it.
 // Not measured (a runner must refuse these, not serve them on this file's authority): the header cells on a static
 //   Page.Run(Id, Rec) behind Trap and on OpenView; the Round Card of PartRefillCardAction.al on a trapped route; a trapped
 //   Page variable Run() without SetTableView; Selected set to false; the test's filter on another field than Component No.;
-//   Next, or a field read, after the probe's last First.
+//   Next, or a field read, after the probe's last First; a host step other than an action between the test's two filters.
 // BC versions: 27-29
 table 79084 "LT PFT Line"
 {
@@ -834,5 +836,77 @@ codeunit 79091 "LT PFT Header Controls"
         Seen += 'date=' + Format(Card.Lines.First()) + ':' + Card.Lines."Component No.".Value() + ':' + Card.Lines.Round.Value() + ';';
         Card.Close();
         Assert.AreEqual('open=No;qty=Yes:WHEEL:1;date=Yes:WHEEL:2;', Seen, 'the part after each header SetValue');
+    end;
+
+    [Test]
+    procedure OpenEdit_HeaderSetValues_FilterWithoutAction_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        OpenCardForEdit(Card);
+        SetHeader(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := Fact('first', Found, Card);
+        Card.Close();
+        Assert.AreEqual('first=T:SADDLE:2:No;', Seen, 'the filtered row after the header SetValues, without an action');
+    end;
+
+    [Test]
+    procedure TrappedPageVarRun_HeaderSetValues_FilterWithoutAction_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        RunCardTrapped(Card);
+        SetHeader(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen := Fact('first', Found, Card);
+        Card.Close();
+        Assert.AreEqual('first=T:SADDLE:2:No;', Seen, 'the filtered row after the header SetValues, without an action');
+    end;
+
+    [Test]
+    procedure OpenEdit_NoHeaderSetValue_FilterBeforeAction_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        OpenCardForEdit(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Seen := 'before=' + Format(Card.Lines.First()) + ';';
+        Card.Propose.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card);
+        Card.Close();
+        Assert.AreEqual('before=No;after=T:SADDLE:1:No;', Seen, 'the filtered row after Propose without a header SetValue');
+    end;
+
+    [Test]
+    procedure TrappedPageVarRun_NoHeaderSetValue_FilterBeforeAction_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        RunCardTrapped(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Seen := 'before=' + Format(Card.Lines.First()) + ';';
+        Card.Propose.Invoke();
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card);
+        Card.Close();
+        Assert.AreEqual('before=No;after=T:SADDLE:1:No;', Seen, 'the filtered row after Propose without a header SetValue');
     end;
 }

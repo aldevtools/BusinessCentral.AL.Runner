@@ -808,6 +808,9 @@ pub struct PageState {
     /// The calls the test made on this part since its own `Filter.SetFilter` read its rows again while the refresh of its own
     /// `CurrPage.Update` waits (`part_update_left_view.rs`).
     pub left_view_test_filter: crate::pages::part_update_left_view::TestFilterReread,
+    /// The part's own `CurrPage.Update` that left its view (`RefreshRequest::update_left_view`) was asked while an action of
+    /// its host ran (`part_update_left_view.rs` `note_part_update_left_view`).
+    pub left_view_in_host_action: bool,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank
@@ -1413,6 +1416,7 @@ impl PageState {
         self.factbox_line = Default::default();
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
+        self.left_view_in_host_action = false;
         self.part_kept_view = Default::default();
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;

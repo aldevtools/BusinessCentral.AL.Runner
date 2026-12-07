@@ -18,3 +18,5 @@ LT PFT Header Tests::OpenEdit_HeaderSetValues_HostUpdateOnly_FirstFindsFilteredR
 # First is now answered (flagged), and the next call, one no header card cell made, keeps the refusal.
 LT PFT Neighbors::HeaderCardNextAfterFirst	REFUSED Next() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked
 LT PFT Neighbors::HeaderCardValueOfLineNoAfterFirst	REFUSED Value() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked
+# Main served this Card shape through part-left-view-test-filter, but no cell measured it: a host GoToRecord, not the action, asked the part's Update before the test's second filter. The head refuses it (the Update must come from a host action, Cell::update_in_host_action).
+LT PFT Neighbors::CardGoToRecordInPlaceOfAction	REFUSED First() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked

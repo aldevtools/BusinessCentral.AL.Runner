@@ -52,6 +52,9 @@ pub(crate) struct Cell {
     pub(super) read_without_move: bool,
     /// The writes the cell's tests made on the part before the action, one entry per measured shape: `None`, no write.
     pub(super) writes: &'static [Option<MeasuredWrite>],
+    /// An action of the host asked the part's Update that left its view, in every test of the cell (the Card cells of
+    /// al-runner issues 10256 and 10407); `false` for the cells of issue 8537, whose gate never read the host step.
+    pub(super) update_in_host_action: bool,
 }
 
 /// How a cell's tests opened the host. On every route the host is still as it opened (`PageState::still_as_opened`).
@@ -469,10 +472,10 @@ const ROUND_CARD_CALLEES: &[&str] = &[
      ComponentNo; Rec.\"Round\" := NewRound; Rec.Insert(); end",
 ];
 
-/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open): :155 "LT PFT Card",
+/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, open): :156 "LT PFT Card",
 /// whose part is empty at the open and fills itself only from the host: the Demand field's OnValidate calls `SetDemand`, the
 /// Demand Date field's `SetDemandDate` and `ShowData`; Propose calls `SetDemand` and `ShowData` and the host's Update of the
-/// part, Propose Host Update `SetDemand` and only the host's Update. Its part :71 "LT PFT Lines" reads as `SELECT_CARD_PART`
+/// part, Propose Host Update `SetDemand` and only the host's Update. Its part :72 "LT PFT Lines" reads as `SELECT_CARD_PART`
 /// over a table that reads as `SELECT_LINE_TABLE`.
 const HEADER_CARD_HOST: &[&str] = &[
     "PageType = Card",
@@ -521,6 +524,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: true,
         next_previous: true,
         value_reads: &[],
@@ -540,6 +544,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -559,6 +564,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -578,6 +584,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
@@ -598,6 +605,7 @@ const CELLS: &[Cell] = &[
         filter_field: 1,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &["QtyText", "Scope"],
@@ -617,6 +625,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -636,6 +645,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -655,6 +665,7 @@ const CELLS: &[Cell] = &[
         filter_field: 0,
         code_filters: &[None],
         routes: None,
+        update_in_host_action: false,
         last: false,
         next_previous: false,
         value_reads: &[],
@@ -665,8 +676,8 @@ const CELLS: &[Cell] = &[
     // Corpus PR 1918 (al-runner issue 10256): the Card host opened with OpenEdit (:488) and OpenView (:511), and the
     // reporter's repro: a Value read of Component No. after First; also when the filtered row is the first of the refilled
     // view (:761), and after the test's SetValue on the held row before the action (:784, :809). Corpus PR 2008
-    // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:286, :346 with the other component's
-    // filter after it, :413 with the write) and the trapped static Page.Run (:306, :434 with the write).
+    // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:287, :347 with the other component's
+    // filter after it, :414 with the write) and the trapped static Page.Run (:307, :435 with the write).
     Cell {
         host: CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -689,6 +700,7 @@ const CELLS: &[Cell] = &[
         fact_reads: &[],
         read_without_move: false,
         writes: &[None, Some(MeasuredWrite::OutOfTestFilter("Component No."))],
+        update_in_host_action: true,
     },
     // Corpus PR 1918: the Round Card opened with OpenEdit (:554) and OpenView (:577): Value reads of Component No. and
     // Round after First, also when the filtered row is the first of the refilled view (:644).
@@ -709,10 +721,11 @@ const CELLS: &[Cell] = &[
         fact_reads: &[],
         read_without_move: false,
         writes: &[None],
+        update_in_host_action: true,
     },
     // Corpus PR 1918: the Select Card (the Round Card's host over a part with an editable Selected that the test sets on the
     // held row before the action), opened with OpenEdit (:713) and OpenView (:738), and in corpus PR 2008 (PartRefillTrappedRun.al)
-    // by the trapped Page variable Run() (:369) and the trapped static Page.Run (:390): Value reads of Component No., Round and
+    // by the trapped Page variable Run() (:370) and the trapped static Page.Run (:391): Value reads of Component No., Round and
     // Selected after First.
     Cell {
         host: ROUND_CARD_HOST,
@@ -736,12 +749,13 @@ const CELLS: &[Cell] = &[
         fact_reads: &[],
         read_without_move: false,
         writes: &[Some(MeasuredWrite::True("Selected"))],
+        update_in_host_action: true,
     },
     // Corpus PR 2008 (al-runner issue 10407): the header card opened with OpenEdit and by a trapped Page variable Run(), the
     // header's two SetValues before the test's filter, Propose (the part's code filter left) or Propose Host Update (none),
     // without a write or with `true` into Selected on the held row: Value reads of Component No., Round and Selected after First.
-    // Propose: OpenEdit :513, :555 (Selected); trapped :534, :580 (Selected). Propose Host Update: OpenEdit :688, :666
-    // (Selected); trapped :645, :623 (Selected).
+    // Propose: OpenEdit :514, :556 (Selected); trapped :535, :581 (Selected). Propose Host Update: OpenEdit :689, :667
+    // (Selected); trapped :646, :624 (Selected).
     Cell {
         host: HEADER_CARD_HOST,
         host_table: CARD_HOST_TABLE,
@@ -759,6 +773,7 @@ const CELLS: &[Cell] = &[
         fact_reads: &[],
         read_without_move: false,
         writes: &[None, Some(MeasuredWrite::True("Selected"))],
+        update_in_host_action: true,
     },
 ];
 
