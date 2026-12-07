@@ -1,7 +1,7 @@
 //! A whole `CopyStream` of a resource or legacy report layout stream does not move the stream (assumption
 //! `image-handler-measured-images`). Corpus PR 1978 ImageHandlerResourceStreamsEos.al measured, on each major the corpus CI runs, with and
 //! without the ImageHandler constructor first, the streams of `NavApp.GetResource` without an encoding (a text :168-368, a binary
-//! file :370-568, a Word document :570-766) and of `Report.RdlcLayout` :768-964 and `Report.WordLayout` :966-1162, each at its start:
+//! file :370-570, a Word document :572-768) and of `Report.RdlcLayout` :770-966 and `Report.WordLayout` :968-1164, each at its start:
 //! after one whole copy `EOS` is No however often it is asked, `Position` is still 1, a second whole copy copies the whole file
 //! again, and a read starts at the beginning. The copy of what is left after a read (`ImageHandlerResourceStreams.al` :103-104 and
 //! its likes: `EOS` Yes) is not this rule: the stream is then not at its start and keeps the end-of-stream position of main.
