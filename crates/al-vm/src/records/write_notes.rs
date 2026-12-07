@@ -15,7 +15,8 @@ impl Session {
             return;
         };
         let table = rec.borrow().temp_id.clone();
-        if let Some(table) = table.filter(|t| !(method == RecordOp::DeleteAll && t.writes() == TemporaryWrites::Empty)) {
+        if let Some(table) = table.filter(|t| !(method == RecordOp::DeleteAll && t.writes() == TemporaryWrites::Empty))
+        {
             self.note_temporary_write(&table, write);
         }
     }
