@@ -1,0 +1,4 @@
+# key	entry
+# No row differs: main panics ("page with a source table") on the three tests that call the sourceless part's CurrPage.Update(false) inside the host's
+# action, control OnValidate or OnAfterGetCurrRecord, and the head refuses them (the Rec of page "PRP Fact Part", which has no source table), both
+# "not run". Draft PR 10371 serves that shape; this PR lands after it.

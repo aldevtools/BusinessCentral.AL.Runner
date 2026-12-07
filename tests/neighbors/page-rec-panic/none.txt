@@ -1,1 +1,0 @@
-No AL shape reaches the new refusal (every sourceless page, part and action shape tried ran or refused as on main); the change only turns a Rust panic into a refusal and changes nothing for a page with a source table (Rust test pages/page_rec_refusal.rs).

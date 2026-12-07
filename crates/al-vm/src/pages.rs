@@ -15,7 +15,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::pagefmt::{self, Blank, ControlFormat};
 use al_builtins::value::{RecordState, RtType, Value};
-use al_data::Store as _;
+use al_data::{Store as _, TableDef};
 use al_ir as ir;
 use rust_decimal::prelude::ToPrimitive;
 use std::cell::RefCell;
@@ -422,26 +422,47 @@ impl Session {
         self.engine.clone()
     }
 
-    /// The page's `Rec`. A page without a source table has none: that is refused, naming the page and the calling line,
-    /// never a panic that takes the rest of the test codeunit down.
-    #[track_caller]
-    fn page_rec(&self, st: &St) -> Result<Rec, Signal> {
+    /// The page's `Rec`, `None` for a page without a source table (it has no `Rec` slot). The one reader of the slot:
+    /// a rule that holds only for a sourced page asks here and answers "not that shape" (`false`, `None`) on `None`, which
+    /// is the runner's answer for a sourceless page before this accessor existed; a step that must go on with a row uses
+    /// [`Self::page_rec`].
+    pub(super) fn rec_of(&self, st: &St) -> Option<Rec> {
         let object = st.borrow().object as usize;
-        let obj = &self.engine.program.objects[object];
-        let Some(slot) = obj.rec_slot else {
-            return Err(Signal::unsupported(format!(
-                "the Rec of page {} \"{}\", which has no source table (read at {})",
-                obj.id.map_or_else(|| "?".to_string(), |id| id.to_string()),
-                obj.name,
-                std::panic::Location::caller()
-            )));
-        };
+        let slot = self.engine.program.objects[object].rec_slot?;
         let inst = st.borrow().instance.clone().expect("open page");
         let v = inst.borrow().globals[slot].clone();
         match v {
-            Value::Record(r) => Ok(r),
+            Value::Record(r) => Some(r),
             other => panic!("Rec is {}", other.describe()),
         }
+    }
+
+    /// The table of the page's source table, `None` for a page without one.
+    pub(super) fn source_table(&self, st: &St) -> Option<usize> {
+        self.rec_of(st).map(|r| r.borrow().table as usize)
+    }
+
+    /// The definition of the page's source table, `None` for a page without one.
+    pub(super) fn source_table_def(&self, st: &St) -> Option<Arc<TableDef>> {
+        self.table(&self.rec_of(st)?).ok()
+    }
+
+    /// Whether the page's source table is temporary; a page without a source table is not.
+    pub(super) fn is_temporary_source(&self, st: &St) -> bool {
+        self.rec_of(st).is_some_and(|rec| rec.borrow().temporary)
+    }
+
+    /// The page's `Rec` for a step that cannot go on without a row. A page without a source table is refused, naming the
+    /// page, never a panic that takes the rest of the test codeunit down.
+    pub(super) fn page_rec(&self, st: &St) -> Result<Rec, Signal> {
+        self.rec_of(st).ok_or_else(|| {
+            let obj = &self.engine.program.objects[st.borrow().object as usize];
+            Signal::unsupported(format!(
+                "the Rec of page {} \"{}\", which has no source table",
+                obj.id.map_or_else(|| "?".to_string(), |id| id.to_string()),
+                obj.name
+            ))
+        })
     }
 
     /// The values of the page's `Rec` row when `wanted`.
@@ -450,13 +471,6 @@ impl Session {
             .then(|| self.page_rec(st))
             .transpose()
             .map(|r| r.map(|r| r.borrow().fields.clone()))
-    }
-
-    /// The page's `Rec` where the page has a source table by the code before: `has_source` was checked, or the code runs
-    /// only with a row. Anywhere else use [`Self::page_rec`], which refuses.
-    #[track_caller]
-    fn sourced_rec(&self, st: &St) -> Rec {
-        self.page_rec(st).unwrap_or_else(|_| panic!("page with a source table"))
     }
 
     fn require_open(&self, st: &St) -> Result<(), Signal> {
@@ -868,8 +882,10 @@ impl Session {
         if engine.program.objects[object].rec_slot.is_none() {
             return;
         }
-        if st.borrow().instance.is_some() {
-            self.sourced_rec(st).borrow_mut().field_descending = 0;
+        if st.borrow().instance.is_some()
+            && let Some(rec) = self.rec_of(st)
+        {
+            rec.borrow_mut().field_descending = 0;
         }
     }
 

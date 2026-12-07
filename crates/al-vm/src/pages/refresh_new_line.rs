@@ -746,7 +746,9 @@ impl Session {
     fn found_row_code_is(&self, st: &St, worksheet: bool) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let mut want = vec![if worksheet {
             "PageType = Worksheet"
         } else {

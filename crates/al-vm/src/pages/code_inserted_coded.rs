@@ -1051,7 +1051,9 @@ impl Session {
             .iter()
             .find(|(n, _)| n == "onvalidate")
             .is_some_and(|&(_, r)| Self::routine_calls(&engine, object, r, &[ids::PAGE_SAVERECORD_1]));
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         saves && Self::field_inserts(&engine, table, field)
     }
 
@@ -1257,7 +1259,9 @@ impl Session {
         let control_validate = control
             .trigger("onvalidate")
             .and_then(|r| crate::callstack::frame_head(&engine.program, page, r));
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let routines = &engine.program.objects[table].routines;
         let head = |found: Option<usize>| found.and_then(|r| crate::callstack::frame_head(&engine.program, table, r));
         let on_insert = head(
@@ -1366,8 +1370,8 @@ impl Session {
         let Some(ir::Binding::Field(f)) = page_of(&engine, st).controls.get(idx).map(|c| c.binding.clone()) else {
             return false;
         };
-        self.table(&self.sourced_rec(st))
-            .is_ok_and(|t| matches!(t.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_))))
+        self.source_table_def(st)
+            .is_some_and(|t| matches!(t.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_))))
     }
 
     /// Whether a stored row of the table a plain `TableRelation` `relation` names (`Table` or `Table.Field`, the field its
@@ -1449,7 +1453,7 @@ impl Session {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
             _ => return false,
         };
-        let Ok(table) = self.table(&self.sourced_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return false;
         };
         let engine = self.engine();
@@ -1468,7 +1472,7 @@ impl Session {
 
     /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
     fn related_value_control(&self, st: &St) -> bool {
-        self.table(&self.sourced_rec(st)).is_ok_and(|table| {
+        self.source_table_def(st).is_some_and(|table| {
             let engine = self.engine();
             page_of(&engine, st)
                 .controls
@@ -1481,7 +1485,7 @@ impl Session {
     /// (`coded_landing_related_field`): the cells land through that control, so its page is flagged from the open on
     /// (`coded_open_on_empty_view`), and a landing through another control keeps main's way (`coded_write_may_land`).
     fn landing_relation_controls(&self, st: &St) -> Vec<usize> {
-        let Ok(table) = self.table(&self.sourced_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return Vec::new();
         };
         let engine = self.engine();
@@ -1501,7 +1505,7 @@ impl Session {
     /// Whether the table field behind control `idx` of host `st` declares a TableRelation of its own: for a control of
     /// `landing_relation_controls`, the shape of `coded_landing_field_relation`.
     fn landing_field_related(&self, st: &St, idx: usize) -> bool {
-        let Ok(table) = self.table(&self.sourced_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return false;
         };
         let engine = self.engine();
@@ -1759,7 +1763,7 @@ impl Session {
         idx != landing
             && control.trigger("onvalidate").is_some()
             && control.prop("tablerelation").is_some()
-            && self.table(&self.sourced_rec(st)).is_ok_and(|t| !t.keys[0].contains(&f))
+            && self.source_table_def(st).is_some_and(|t| !t.keys[0].contains(&f))
     }
 
     /// The refresh of the page with code after its new line landed, or after a later SetValue saved the row

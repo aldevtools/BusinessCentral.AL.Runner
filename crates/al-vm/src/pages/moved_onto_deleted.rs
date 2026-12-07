@@ -31,7 +31,7 @@ impl Session {
 
     /// The shape the corpus pins (see the module comment).
     fn moved_onto_deleted_shape(&self, st: &St) -> bool {
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let s = st.borrow();
         self.is_list(st)

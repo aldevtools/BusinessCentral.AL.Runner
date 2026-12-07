@@ -210,7 +210,9 @@ impl Session {
     /// over. Inside a measured read (`reading_empty_list_rec`) the values leave Rec with it.
     pub(super) fn end_empty_list_landing(&mut self, st: &St) {
         if st.borrow_mut().empty_list_landing.take().is_some_and(|l| l.reading) {
-            unknown_filtered_fields(&self.sourced_rec(st), OUTSIDE_READ);
+            if let Some(rec) = self.rec_of(st) {
+                unknown_filtered_fields(&rec, OUTSIDE_READ);
+            }
         }
     }
 

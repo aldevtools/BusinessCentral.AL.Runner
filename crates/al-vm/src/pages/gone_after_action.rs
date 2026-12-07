@@ -35,7 +35,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.tree_indentation(st).is_none()
             && {
-                let rec = self.sourced_rec(st);
+                let Some(rec) = self.rec_of(st) else { return false };
                 let r = rec.borrow();
                 !r.marked_only && !r.temporary
             }

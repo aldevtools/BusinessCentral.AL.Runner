@@ -193,7 +193,9 @@ impl Session {
         let ir::Binding::Field(pos) = page.controls[idx].binding else {
             return None;
         };
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return None;
+        };
         engine.program.objects[table]
             .table
             .as_ref()
@@ -336,7 +338,10 @@ impl Session {
                                 f.name
                             ));
                         }
-                        let rec = format_rec.clone().unwrap_or_else(|| self.sourced_rec(st));
+                        let rec = match format_rec.clone() {
+                            Some(rec) => rec,
+                            None => self.page_rec(st)?,
+                        };
                         field_expression = match self.call_on_record(object, routine, rec, None, Vec::new())?.0 {
                             Value::Text(t) | Value::Code(t) => Some(t.into_string()),
                             other => {

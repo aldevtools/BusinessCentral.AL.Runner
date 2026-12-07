@@ -459,7 +459,7 @@ impl Session {
     /// The xRec a part's blank line validates its link value with: `held` when it is the table's blank record (the part held
     /// no row), else `None` (see `stamp_from_filters_seen_as`).
     pub(in crate::pages) fn blank_held_xrec(&mut self, st: &St, held: &[Value]) -> Option<Vec<Value>> {
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let table = self.source_table(st)?;
         let fresh = self.initial_fields(table);
         Self::same_values(held, &fresh).then_some(fresh.into_vec())
     }

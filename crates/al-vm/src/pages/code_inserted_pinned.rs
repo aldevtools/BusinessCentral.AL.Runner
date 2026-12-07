@@ -299,7 +299,9 @@ impl Session {
     /// Application's of `CODED_OUTSIDE`. Nothing may subscribe to the parts, the other tables or the codeunits; the host page and
     /// its table may have manual subscribers, which `code_inserted_coded.rs` checks.
     fn coded_set_is(&self, st: &St, set: &CodedSet) -> bool {
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let host = st.borrow().object as usize;
         let engine = self.engine();
         let program = &engine.program;

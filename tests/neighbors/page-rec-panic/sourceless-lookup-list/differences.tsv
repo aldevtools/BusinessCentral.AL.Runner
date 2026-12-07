@@ -1,0 +1,7 @@
+# key	entry
+# Main panicked at "page with a source table" (empty_open_probe_list); the head takes the shape's own path: a page without a source table is not the
+# measured cell of that probe, so the open hands back as for the other sourceless Lists. The corpus pin is the sourceless List with Editable unset;
+# Editable = false is not read by the sourceless path (the same path the EditableList test takes on main and on head).
+PRP Lookup RO Ok::ReadOnlyList_RunModalResultUsed_HandlerOk	PINNED corpus:"LT PNS Events"/NoSourceList_RunModal_OK_EventLog
+PRP Lookup RO Cancel::ReadOnlyList_RunModalResultUsed_HandlerCancel	PINNED corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog
+PRP Lookup RO Rec::ReadOnlyList_RunModalWithRecordResultUsed_HandlerCancel	PINNED corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog

@@ -257,7 +257,9 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         engine.program.objects[table]
             .table
             .as_ref()
@@ -397,12 +399,11 @@ impl Session {
 
     /// The control bound to the first field of the primary key.
     pub(super) fn key_control(&self, st: &St) -> usize {
-        if !self.has_source(st) {
+        let Some(table) = self.source_table(st) else {
             return 0;
-        }
+        };
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.sourced_rec(st).borrow().table as usize;
         let key0 = engine.program.objects[table].table.as_ref().map(|t| t.keys[0][0]);
         page.controls
             .iter()
@@ -412,10 +413,10 @@ impl Session {
 
     /// xRec := Rec, the row as the client read it.
     pub(super) fn set_xrec(&mut self, st: &St) {
-        if !self.has_source(st) {
+        let Some(rec) = self.rec_of(st) else {
             return;
-        }
-        let fields = self.sourced_rec(st).borrow().fields.clone();
+        };
+        let fields = rec.borrow().fields.clone();
         self.set_xrec_fields(st, fields.into_vec());
     }
 

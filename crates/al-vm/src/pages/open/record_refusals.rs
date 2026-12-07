@@ -71,8 +71,7 @@ impl Session {
         navigate
             && st.borrow().host.is_none()
             && st.borrow().set_record.is_some()
-            && self.has_source(st)
-            && self.sourced_rec(st).borrow().temporary
+            && self.is_temporary_source(st)
             && !self.declares(st, "onnewrecord")
             && !self.declares(st, "onaftergetcurrrecord")
     }

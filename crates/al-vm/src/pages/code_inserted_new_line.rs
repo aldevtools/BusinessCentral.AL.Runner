@@ -202,8 +202,7 @@ impl Session {
         let card_parts = parts.len() == 2
             && parts.iter().all(|(idx, part)| {
                 engine.object_facts[part.borrow().object as usize].page_type_lower() == "cardpart"
-                    && self.has_source(part)
-                    && self.sourced_rec(part).borrow().table == host_rec.borrow().table
+                    && self.source_table(part) == Some(host_rec.borrow().table as usize)
                     && Self::part_linked_on_key(&page.controls[*idx], key)
             });
         if part_controls.len() == 2 && card_parts {
@@ -1404,7 +1403,7 @@ impl Session {
         let ir::Binding::Field(f) = control.binding else {
             return false;
         };
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let Ok(table) = self.table(&rec) else {
             return false;
         };

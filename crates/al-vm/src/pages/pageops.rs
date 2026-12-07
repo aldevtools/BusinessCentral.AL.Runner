@@ -676,7 +676,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
-        self.keep_part_view(st);
+        self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
@@ -1249,7 +1249,10 @@ impl Session {
                 self.restore_shown_row_on_close(st)?;
                 let a = self.close_action(st, "Close");
                 let restored = st.borrow().close_restored_row;
-                let fields = restored.then(|| self.sourced_rec(st).borrow().fields.clone());
+                let fields = self
+                    .rec_of(st)
+                    .filter(|_| restored)
+                    .map(|rec| rec.borrow().fields.clone());
                 let r = self.close_by_page_code(st, &a)?;
                 self.note_code_close_veto(st, &a)?;
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with

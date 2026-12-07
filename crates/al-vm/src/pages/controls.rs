@@ -36,8 +36,10 @@ impl Session {
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.sourced_rec(st).borrow().fields.to_vec());
+        let held_row = self
+            .rec_of(st)
+            .filter(|_| st.borrow().host.is_some())
+            .map(|rec| rec.borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (
@@ -2102,7 +2104,9 @@ impl Session {
         };
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let key_field = engine.tables[table]
             .as_ref()
             .is_some_and(|t| matches!(page.controls[*key_ctl].binding, ir::Binding::Field(pos) if t.keys[0] == [pos]));

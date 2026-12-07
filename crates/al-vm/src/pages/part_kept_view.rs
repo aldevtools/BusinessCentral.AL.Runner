@@ -95,22 +95,26 @@ enum CellMove {
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
     /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
-    pub(super) fn keep_part_view(&mut self, st: &St) {
+    ///
+    /// A part without a source table holds no view to keep. What BC does with its own Update there is not served here (draft
+    /// PR 10371 serves it): the step is refused, not a panic.
+    pub(super) fn keep_part_view(&mut self, st: &St) -> Result<(), Signal> {
         if self.host_move_running.is_some() || self.part_open_running {
-            return;
+            return Ok(());
         }
         let (host, _) = Self::tree_root(st);
         if Rc::ptr_eq(&host, st) || host.borrow().host.is_some() {
-            return;
+            return Ok(());
         }
         let asked_by_host = {
             let h = host.borrow();
             h.open && (h.control_onvalidate.is_some() || h.in_action)
         };
         if asked_by_host {
-            let view = Self::view_outside_link(&self.sourced_rec(st).borrow());
+            let view = Self::view_outside_link(&self.page_rec(st)?.borrow());
             st.borrow_mut().part_kept_view.keep(view);
         }
+        Ok(())
     }
 
     /// The refresh of top-level `host` after a SetValue whose control's own OnValidate ran: each part applies the link of the
@@ -177,10 +181,11 @@ impl Session {
 
     /// Part `child` opened inside its host: the view its Rec holds now, outside the link, is the view it opened with.
     pub(super) fn note_part_opened_view(&self, child: &St) {
-        if !child.borrow().open || !self.has_source(child) {
+        if !child.borrow().open {
             return;
         }
-        let view = Self::view_outside_link(&self.sourced_rec(child).borrow());
+        let Some(rec) = self.rec_of(child) else { return };
+        let view = Self::view_outside_link(&rec.borrow());
         child.borrow_mut().part_kept_view.open(view);
     }
 
@@ -234,7 +239,8 @@ impl Session {
         let differs = {
             let c = child.borrow();
             c.part_kept_view.opened().is_some_and(|opened| {
-                !Self::same_view_outside_link(&Self::view_outside_link(&self.sourced_rec(child).borrow()), opened)
+                let Some(rec) = self.rec_of(child) else { return false };
+                !Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), opened)
             })
         };
         if !differs {
@@ -267,7 +273,7 @@ impl Session {
 
     /// Part `child`'s filters outside the link become the view it opened with. Whether they changed.
     fn opened_view_back(&self, child: &St) -> bool {
-        let rec = self.sourced_rec(child);
+        let Some(rec) = self.rec_of(child) else { return false };
         let c = child.borrow();
         let Some(opened) = c.part_kept_view.opened() else {
             return false;
@@ -288,7 +294,7 @@ impl Session {
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the
     /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_PartFilterIsI2`).
     pub(super) fn kept_view_link_first(&self, child: &St) {
-        let rec = self.sourced_rec(child);
+        let Some(rec) = self.rec_of(child) else { return };
         let mut r = rec.borrow_mut();
         let (mut link, rest): (Vec<FieldFilter>, Vec<FieldFilter>) = std::mem::take(&mut r.filters)
             .into_iter()

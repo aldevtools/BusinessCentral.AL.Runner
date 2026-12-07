@@ -488,7 +488,7 @@ impl Session {
     /// read).
     pub(super) fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
         Self::part_steps(st) == Some(vec![PartStep::Host(TestCall::Page(method))])
-            && self.sourced_rec(host).borrow().filters.is_empty()
+            && self.rec_of(host).is_some_and(|rec| rec.borrow().filters.is_empty())
     }
 
     /// The landing of a `FORM_CELLS` form: the open, a GoToRecord that moved the host to the last of its rows, or a GoToRecord

@@ -261,7 +261,9 @@ impl Session {
 
     /// Whether the table of page `st` declares one of the record triggers `names` (lower case).
     fn declares_record_trigger(&self, st: &St, names: &[&str]) -> bool {
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let engine = self.engine();
         engine.program.objects[table]
             .routines
@@ -515,7 +517,7 @@ impl Session {
         if !on_line || !self.has_source(st) {
             return None;
         }
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return None };
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
         self.row_written_at(&rec, &table, &stored).ok()?

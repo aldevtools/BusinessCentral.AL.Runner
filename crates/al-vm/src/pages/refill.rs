@@ -19,7 +19,7 @@ impl Session {
         if !self.declares(st, "onaftergetcurrrecord") || !self.has_source(st) || st.borrow().instance.is_none() {
             return false;
         }
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let cut: Vec<_> = rec
             .borrow()
             .filters
@@ -54,7 +54,7 @@ impl Session {
         {
             return false;
         }
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         r.temporary && r.key == 0 && r.ascending && r.filters.is_empty()
     }

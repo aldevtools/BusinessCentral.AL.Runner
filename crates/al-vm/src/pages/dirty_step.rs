@@ -120,7 +120,7 @@ impl Session {
             let s = st.borrow();
             s.open && !s.draft && s.cursor == Cursor::Row
         };
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return };
         // A Rec moved to another row (its key changed) is no edit of the row.
         let Ok(key) = self.table(&rec).map(|t| t.keys[0].clone()) else {
             return;

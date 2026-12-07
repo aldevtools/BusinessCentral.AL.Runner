@@ -609,7 +609,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.sourced_rec(st)).as_ref());
+            crate::consistent_marks::page_view_opened(st, self.rec_of(st).as_ref());
             if unattended {
                 return Ok(());
             }
@@ -682,7 +682,7 @@ impl Session {
         (self.find_page_filtered_view(st) || self.sorted_find_list_pinned(st))
             && !self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && (self.sourced_rec(st).borrow().ascending || self.descending_find_list_pinned(st))
+            && (self.rec_of(st).is_some_and(|rec| rec.borrow().ascending) || self.descending_find_list_pinned(st))
     }
 
     /// A List page (not a part), Editable = false, with OnFindRecord and a SourceTableView without a WHERE part: the shape of writer
@@ -1473,7 +1473,7 @@ impl Session {
     /// A Worksheet page over a temporary source whose OnOpenPage left Rec as it stood before the open.
     pub(in crate::pages) fn temp_worksheet_set_before_open(&self, st: &St) -> bool {
         st.borrow().onopenpage_kept_rec
-            && self.sourced_rec(st).borrow().temporary
+            && self.is_temporary_source(st)
             && matches!(
                 self.engine.object_facts[st.borrow().object as usize].page_type,
                 Some(al_ir::PageType::Worksheet)

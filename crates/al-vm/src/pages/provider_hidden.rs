@@ -372,7 +372,9 @@ impl Session {
                 && !s.draft
                 && !s.refresh.asked()
                 && !s.save_record_called
-                && Self::same_values(&self.sourced_rec(st).borrow().fields, rec_before)
+                && self
+                    .rec_of(st)
+                    .is_some_and(|rec| Self::same_values(&rec.borrow().fields, rec_before))
                 && Self::open_parts_with_hidden(st)
                     .iter()
                     .all(|(_, c)| !c.borrow().refresh.asked() && !c.borrow().save_record_called)

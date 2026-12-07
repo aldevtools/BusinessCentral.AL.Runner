@@ -196,10 +196,14 @@ impl Session {
         };
         st.borrow_mut().refresh.cancel();
         let marked_only_before = !self.has_source(st) || self.page_rec(st)?.borrow().marked_only;
-        let shown_before = (method == PageMethod::DrillDown && self.has_source(st))
-            .then(|| self.sourced_rec(st).borrow().fields.to_vec());
-        let rec_before = (method == PageMethod::AssistEdit && self.has_source(st))
-            .then(|| (self.sourced_rec(st).borrow().fields.to_vec(), st.borrow().dirty));
+        let shown_before = self
+            .rec_of(st)
+            .filter(|_| method == PageMethod::DrillDown)
+            .map(|rec| rec.borrow().fields.to_vec());
+        let rec_before = self
+            .rec_of(st)
+            .filter(|_| method == PageMethod::AssistEdit)
+            .map(|rec| (rec.borrow().fields.to_vec(), st.borrow().dirty));
         let linked_key = self.seed_empty_card_part_assist_edit(st, idx, method)?;
         let result = if method == PageMethod::Lookup {
             self.on_lookup_trigger(st, idx, owner, routine)
@@ -225,9 +229,10 @@ impl Session {
         // corpus:"LT P115 Lookups"/P115_AssistEdit_Trigger `after = assisted`).
         // A trigger that changed Rec gets no refresh: OnAfterGetRecord does not run (pages/assistedit-refresh/
         // corpus:"LT SN AE Tests"/AssistEdit_Card_Refresh, corpus:"LT SN AE Tests"/AssistEdit_List_Refresh `set = OnAssistEdit(Set)`, on a card and on a list).
-        let changed_by_trigger = rec_before
-            .as_ref()
-            .is_some_and(|(before, _)| !Self::same_values(before, &self.sourced_rec(st).borrow().fields));
+        let changed_by_trigger = rec_before.as_ref().is_some_and(|(before, _)| {
+            self.rec_of(st)
+                .is_some_and(|rec| !Self::same_values(before, &rec.borrow().fields))
+        });
         if method == PageMethod::AssistEdit
             && !changed_by_trigger
             && st.borrow().open
@@ -294,8 +299,7 @@ impl Session {
         let again_with_part = marked_only_before && with_parts && self.has_source(st);
         if !shape
             || (marked_only_before && !again_with_part)
-            || !self.has_source(st)
-            || !self.sourced_rec(st).borrow().marked_only
+            || !self.rec_of(st).is_some_and(|rec| rec.borrow().marked_only)
             || !self.is_list(st)
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
@@ -326,8 +330,10 @@ impl Session {
         // branch al-runtime-rs-staging-y1, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartNoTriggers
         // `after drilldown` `4` with Rec left on row 1, then `goto 2 filtered` `false/1`; al-runner issue 6289). In the primary key
         // it is not pinned and stays as it was.
-        if update_false && !row_triggers && with_parts && self.sourced_rec(st).borrow().key != 0 {
-            let rec = self.sourced_rec(st);
+        if let Some(rec) = self
+            .rec_of(st)
+            .filter(|rec| update_false && !row_triggers && with_parts && rec.borrow().key != 0)
+        {
             let moved = shown_before.as_ref().is_some_and(|shown| {
                 self.table(&rec)
                     .is_ok_and(|t| !Self::same_key(&t.primary_key(shown), &t.primary_key(&rec.borrow().fields)))
@@ -349,7 +355,7 @@ impl Session {
         // corpus:"LT SC Marked DrillDown Tests" pins for the moves after it (below), but a field read before any move still shows the old
         // row (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord `drilldown` `1:`, Rec left on row 5): that read is refused.
         let rec_moved = shown_before.as_ref().is_some_and(|shown| {
-            let rec = self.sourced_rec(st);
+            let Some(rec) = self.rec_of(st) else { return false };
             self.table(&rec)
                 .is_ok_and(|t| !Self::same_key(&t.primary_key(shown), &t.primary_key(&rec.borrow().fields)))
         });
@@ -372,7 +378,7 @@ impl Session {
         // Pinned by corpus:"LT SU Refill Key Tests" TW_NameKeyWithPart_GoToRecordOfRecsRow, TW_IdKeyWithPart_GoToRecordOfRecsRow (was assumption `drilldown-marked-refill-with-part`).
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         if in_its_key && let Some(shown) = shown_before {
-            let rec = self.sourced_rec(st);
+            let Some(rec) = self.rec_of(st) else { return None };
             let left = std::mem::replace(&mut rec.borrow_mut().fields, shown.into());
             let mut s = st.borrow_mut();
             s.marked_refill_in_key = Some(left.into_vec());
@@ -801,8 +807,7 @@ impl Session {
             }
             s.action_ran = true;
         }
-        let sourced = self.has_source(st);
-        let view_before = sourced.then(|| ListView::of(&self.sourced_rec(st).borrow()));
+        let view_before = self.rec_of(st).map(|rec| ListView::of(&rec.borrow()));
         let outer_view = std::mem::replace(
             &mut st.borrow_mut().view_before_action,
             view_before
@@ -1120,8 +1125,10 @@ impl Session {
                 other => other,
             };
         } else if let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") {
-            let before = (self.has_source(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
-                .then(|| self.sourced_rec(st).borrow().fields.to_vec());
+            let before = self
+                .rec_of(st)
+                .filter(|_| st.borrow().cursor == Cursor::Row && !st.borrow().draft)
+                .map(|rec| rec.borrow().fields.to_vec());
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
             let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
@@ -1899,7 +1906,7 @@ impl Session {
         let Some((filters, key, adhoc, ascending)) = st.borrow().view_before_action.clone() else {
             return false;
         };
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let same_filters = filters.len() == r.filters.len()
             && filters.iter().zip(&r.filters).all(|(a, b)| {

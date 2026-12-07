@@ -191,7 +191,7 @@ impl Session {
                 matches!(c.binding, ir::Binding::Var(_)) && c.owner.is_none() && c.ext_triggers.is_empty()
             })
         };
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let one_group =
             matches!(r.filters.first().map(|f| f.group), Some(g @ (0 | 2)) if r.filters.iter().all(|f| f.group == g));
@@ -300,7 +300,9 @@ impl Session {
     /// it adds; its one event subscriber (corpus:"ALT Manual Table Event Sub"/OnAfterInsertALTUniversal) is of OnAfterInsertEvent, in
     /// a codeunit with EventSubscriberInstance = Manual that has no bound instance.
     fn refresh_sheet_table_code(&mut self, st: &St) -> bool {
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let engine = self.engine();
         let program = &engine.program;
         let own = own_table_code(&program.objects[table]) == (Vec::new(), false);

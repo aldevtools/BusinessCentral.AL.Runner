@@ -1405,12 +1405,7 @@ impl Session {
         } else {
             "a SubPageLink to a page without a source table"
         };
-        let source = link_page.and_then(|p| {
-            self.has_source(&p).then(|| {
-                let t = self.sourced_rec(&p).borrow().table as usize;
-                (p, t)
-            })
-        });
+        let source = link_page.and_then(|p| self.source_table(&p).map(|t| (p, t)));
         let rec = self.page_rec(child)?;
         let table = self.table(&rec)?;
         let mut fresh: Vec<FieldFilter> = Vec::new();

@@ -15,7 +15,7 @@ impl Session {
         if st.borrow().host.is_none() || st.borrow().cursor != Cursor::None || !self.has_source(st) {
             return false;
         }
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let other_key = {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()

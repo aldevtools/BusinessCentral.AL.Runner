@@ -728,7 +728,7 @@ impl Session {
     /// Whether Rec is in the plain view of a pinned page: `key` (a position in the table's key list), ascending, no filter in
     /// any group, no marks.
     pub(super) fn rec_view_is(&self, st: &St, key: usize) -> bool {
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         r.key == key
             && r.adhoc.is_none()

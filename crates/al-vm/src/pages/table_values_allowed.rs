@@ -33,7 +33,9 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         engine.program.objects[table].table.as_ref().is_some_and(|t| {
             matches!(t.fields[pos].ty, RtType::Integer) && t.keys.first().is_some_and(|k| k.contains(&pos))
         })

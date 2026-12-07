@@ -121,15 +121,14 @@ impl Session {
                 return None;
             }
         }
-        if !(self.is_list_page(st) || self.is_card(st))
-            || !self.has_source(st)
-            || self.sourced_rec(st).borrow().temporary
-        {
+        if !(self.is_list_page(st) || self.is_card(st)) || !self.has_source(st) || self.is_temporary_source(st) {
             return None;
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return None;
+        };
         CellPage::ALL.into_iter().find(|page| {
             let (want_page, want_table, want_callees) = page.code();
             let (mut callees, mut names) = (Callees::new(), Names::default());
@@ -344,7 +343,9 @@ impl Session {
                 let ir::Binding::Field(f) = page_of(&engine, st).controls[*i].binding else {
                     return false;
                 };
-                let table = self.sourced_rec(st).borrow().table as usize;
+                let Some(table) = self.source_table(st) else {
+                    return false;
+                };
                 engine.tables[table]
                     .as_ref()
                     .and_then(|t| t.fields.get(f))
@@ -504,7 +505,7 @@ impl Session {
         if st.borrow().validate_view.pending.is_none() {
             return;
         }
-        let typed = (!save).then(|| self.sourced_rec(st).borrow().fields.clone());
+        let typed = self.rec_of(st).filter(|_| !save).map(|rec| rec.borrow().fields.clone());
         if let Some(p) = st.borrow_mut().validate_view.pending.as_mut() {
             p.update = Some(save);
             p.typed = typed;
@@ -769,7 +770,9 @@ impl Session {
         let ir::Binding::Field(f) = page_of(&engine, st).controls[idx].binding else {
             return None;
         };
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return None;
+        };
         match engine.tables[table].as_ref()?.fields.get(f)?.name.as_str() {
             "Name" => Some(Ctl::Name),
             "Value" => Some(Ctl::Value),

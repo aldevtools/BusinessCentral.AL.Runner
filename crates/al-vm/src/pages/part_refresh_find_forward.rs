@@ -291,7 +291,7 @@ impl Session {
     }
 
     fn refresh_values_are(&self, host: &St, rec: &Rec, before: &[Value], rows: &[Vec<Value>], at: usize) -> bool {
-        let header = self.sourced_rec(host);
+        let Some(header) = self.rec_of(host) else { return false };
         match header.borrow().fields.first() {
             Some(Value::Code(v)) if v.as_str() == "O1" => {}
             _ => return false,

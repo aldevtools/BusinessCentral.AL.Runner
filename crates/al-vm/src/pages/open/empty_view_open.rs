@@ -374,7 +374,7 @@ impl Session {
         let left = s.empty_open_fields.as_ref()?;
         let by_test_or_platform = matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform));
         let cancelled = s.result.as_deref() == Some("LookupCancel") && by_test_or_platform;
-        let kept = Self::empty_open_left_in(st, &self.sourced_rec(st));
+        let kept = Self::empty_open_left_in(st, &self.rec_of(st)?);
         if !(s.ran && cancelled && kept) {
             return None;
         }
@@ -428,8 +428,8 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured =
-            static_lookup && (zero && !self.sourced_rec(st).borrow().temporary || self.empty_open_probe_list(st));
+        let measured = static_lookup
+            && (zero && self.rec_of(st).is_some_and(|rec| !rec.borrow().temporary) || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -469,6 +469,6 @@ impl Session {
         let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
         list && is("Editable", "false")
             && self.object_property(object, "SourceTableTemporary").is_none()
-            && !self.sourced_rec(st).borrow().temporary
+            && self.rec_of(st).is_some_and(|rec| !rec.borrow().temporary)
     }
 }

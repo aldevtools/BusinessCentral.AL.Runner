@@ -1,0 +1,11 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-000000050837",
+  "name": "Neighbors page-rec-panic sourceless-host-part-filter",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 50800, "to": 50899 } ],
+  "dependencies": []
+}

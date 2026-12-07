@@ -1796,7 +1796,7 @@ impl Session {
         {
             return false;
         }
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         // A temporary Worksheet opened in a key set before the open reads the same (QrMovedTests.al:2458
         // QT_TempWs_RunModal_ByName_B); other temporary sources are not pinned.
@@ -1810,7 +1810,7 @@ impl Session {
         let Some(at) = st.borrow().reads_once_more_in else {
             return false;
         };
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         at == (r.key, r.ascending) && self.reads_once_more_in_its_key(st)
     }
@@ -2502,7 +2502,7 @@ impl Session {
 
     /// Whether the view of the page's source has a row (a probe on a copy of Rec, which keeps its filters).
     pub(super) fn page_view_has_rows(&mut self, st: &St) -> bool {
-        let rec = self.sourced_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         !matches!(

@@ -44,7 +44,9 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return Vec::new();
+        };
         let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Vec::new();
         };
@@ -202,7 +204,9 @@ impl Session {
     /// procedure is the probe's: it hands its parameter to a procedure of a codeunit local and returns what that gives (:34-39).
     fn format_procedure_table_pinned(&self, st: &St, idx: usize) -> Option<ProcedureControl> {
         let engine = self.engine();
-        let table = self.sourced_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return None;
+        };
         let objects = &engine.program.objects;
         let t = objects[table].table.as_ref()?;
         let table_ok = matches!(&objects[table].properties[..], [(k, _)] if k.eq_ignore_ascii_case("DataClassification"))

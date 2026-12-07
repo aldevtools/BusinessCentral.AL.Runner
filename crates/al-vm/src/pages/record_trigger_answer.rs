@@ -220,7 +220,7 @@ impl Session {
             let s = st.borrow();
             s.open && s.opened_by_test && !s.modal && !s.lookup && s.host.is_none() && s.parts.is_empty()
         };
-        shape && self.is_card(st) && self.has_source(st) && !self.sourced_rec(st).borrow().temporary
+        shape && self.is_card(st) && self.has_source(st) && !self.is_temporary_source(st)
     }
 }
 
