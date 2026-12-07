@@ -735,10 +735,8 @@
 71944 Word_ProcessingOnly
 72028 PrecisionTypesAndOddValues
 72035 RecordRef_NeverOpened
-72037 Unassigned_AfterRecordRefFindFoundNothing
 72037 Unassigned_OtherMembers_A
 72037 Unassigned_OtherMembers_B
-72037 Unassigned_ValueSetter
 72038 PW_SetRequestUri_SchemeWithoutSlashes
 72038 SetRequestUri_EmptyAndWhiteSpace
 72038 SetRequestUri_NoSchemeNoWhiteSpace

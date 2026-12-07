@@ -440,7 +440,7 @@ table 2000000110 "Active Session"
 
     // In the session runner 130450 runs its codeunits in after the held login, the hub session is not active (corpus PR
     // 1657, LgnRunnerSessions.al:439) and the session's own id is (:438). Stopping the hub session from there is not
-    // measured: refused. An id no session had keeps main's answer (session-system/TestSessionComplete.al:45-52).
+    // measured: refused. An id no session had keeps main's answer (corpus:"Test Session Complete"/Session_IsSessionActive_InvalidSession_ReturnsFalse).
     #[test]
     fn the_runner_session_sees_the_hub_session_inactive_and_refuses_to_stop_it() {
         assert_eq!(answer(in_own(true, "Id", vec![])), answer(Ok(Integer(1001))));
@@ -517,8 +517,8 @@ table 2000000110 "Active Session"
     // Two codeunits runner 130450 runs in its one session after the held login: each is a new `Session`, on the data the
     // codeunit before left. The background sessions they start take ids no other background session of that session took,
     // so a worker that keys a row on its `SessionId()` does not collide. The numbering itself is not pinned: only that each
-    // id is positive and not the starting session's (codeunits/run-onrun/RqIsolationModes.al:113;
-    // pages/background-tasks/PbtChildSession.al:209-229).
+    // id is positive and not the starting session's (corpus:"LT RQ Probe"/ObserveStartSession;
+    // corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest).
     #[test]
     fn background_sessions_of_two_runner_codeunits_take_distinct_ids() {
         let l = al_testkit::compile("codeunit 50100 Worker { trigger OnRun() begin end; }");

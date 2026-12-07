@@ -1,6 +1,6 @@
 //! A host's own `CurrPage.Update` while its ListPart stands on a later row of its view: the part stays on that row.
 //!
-//! Pinned (corpus pages/lt-th-part-update-cursor/WfHostUpdatePartRow.al, al-runner issue 7194, same on all three majors) for a
+//! Pinned (corpus:"LT WF3 Host Update", al-runner issue 7194, same on all three majors) for a
 //! Document, Card or ListPlus host with one linked ListPart of at most a window of rows, standing on its second or third row,
 //! that declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
 //! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`, row 3:
@@ -25,8 +25,8 @@ pub(crate) enum DeferredReread {
 }
 
 impl Session {
-    /// pages/parts/TestCardPartDrilldownRefresh.al:12-31: after a drilldown of a CardPart (UpdatePropagation = Both,
-    /// TestCardPartDrilldownRefresh1Fixture51738.al:33-37) that changed the stored header and called Update(false)
+    /// corpus:"PAG CardPartDrilldown Tests"/DrilldownRefreshesTheHeaderBeforeTheNextScan: after a drilldown of a CardPart (UpdatePropagation = Both,
+    /// corpus:page:"Probe Packing Document") that changed the stored header and called Update(false)
     /// (TestCardPartDrilldownRefresh1Fixture51737.al:23-32), the Document host the test opened with OpenEdit (:22) still shows
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
@@ -205,8 +205,8 @@ impl Session {
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for child in &parts {
-            // Only the shape the field cases pin; other parts read as before (Y37LinkFilterTests.al:419
-            // LT_C311_Link_ValueChangedOnPage and QjPartPropagation.al:4668 RP_SharedState_TestCodeChangesState pass through
+            // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
+            // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
                 return unsupported(

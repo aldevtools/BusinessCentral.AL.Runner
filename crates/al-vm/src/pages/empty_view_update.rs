@@ -47,7 +47,7 @@ impl Session {
     /// _ShowFromThree_Plain; pages 87158, 87159 in QpUpdateEmptyList.al; the traces equal the open traces of :105 and :265).
     /// Pinned for views of 4 and 6 rows that the window holds. A view of one row is `empty_page_after_action`'s; Update(true),
     /// no Update, or Rec on a row of the view go on as before. On the blank row an earlier action left (`empty_after_action`)
-    /// Update(true) fills the page the same way, read as at open from the first row (pages/actions/ActionFilterEmptyView.al
+    /// Update(true) fills the page the same way, read as at open from the first row (corpus:"PAG ActEmpty Tests"
     /// Action_NoRowsLeft_ThenCleared_UpdateTrue `cleared` `[1|1]:a0;u0;R1;R2;R3;R4;R1;R1;C1`, as _UpdateFalse).
     /// The pinned Worksheet opened for edit (`empty_edit_worksheet`) is filled the same way by Update(false) when the action
     /// stored the one row of its view and left Rec as `empty_edit_worksheet_kept` requires (pages/currpage/SelectionFilterNoRow.al:372
@@ -210,7 +210,7 @@ impl Session {
     /// property but the plain ones, SourceTableView, DelayedInsert = true and InsertAllowed = false, and has no page extension
     /// and no event subscriber; OnOpenPage is `open_page_filters_then_find`; Rec is a stored table filtered as
     /// `empty_edit_worksheet_filters` requires, in filter group 0, whose code is `refresh_sheet_table_code`; the view is
-    /// empty and the table holds one row, the one the filters hide (SelectionFilterNoRow.al:401-405 `Initialize`: Entry No.
+    /// empty and the table holds one row, the one the filters hide (corpus:"LT SSN Tests"/Initialize `Initialize`: Entry No.
     /// 1, HIDDEN).
     fn empty_edit_worksheet(&mut self, st: &St) -> Result<bool, Signal> {
         let object = {
@@ -241,7 +241,7 @@ impl Session {
     }
 
     /// After the action on the pinned Worksheet: Rec as the action of page 67996 leaves it, which does not touch Rec
-    /// (SelectionFilterNoRow.al ImportRow): its filters, key and order as before the action (`view_before_action`), filter
+    /// (corpus:"LT SSN Tests" ImportRow): its filters, key and order as before the action (`view_before_action`), filter
     /// group 0, and the blank primary key OnOpenPage's `FindFirst` left on no row.
     fn empty_edit_worksheet_kept(&mut self, st: &St) -> Result<bool, Signal> {
         let Some((filters, key, adhoc, ascending)) = st.borrow().view_before_action.clone() else {
@@ -259,9 +259,9 @@ impl Session {
             && Self::same_key(&table.primary_key(&r.fields), &table.primary_key(&initial)))
     }
 
-    /// Rec's filters are the two of page 67996 (SelectionFilterNoRow.al): the SourceTableView of one `const` condition and
+    /// Rec's filters are the two of page 67996 (corpus:"LT SSN Tests"): the SourceTableView of one `const` condition and
     /// OnOpenPage's `SetRange` of one `capital_word` Text or Code value on another field that is not in the primary key, both in
-    /// filter group 2. No marks. The primary key is one field (ALTUniversal.al `key(PK; "Entry No.")`).
+    /// filter group 2. No marks. The primary key is one field (corpus:table:"ALT Universal" `key(PK; "Entry No.")`).
     fn empty_edit_worksheet_filters(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let Some(raw) = self.engine.program.objects[object]
