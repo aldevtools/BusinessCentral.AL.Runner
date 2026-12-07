@@ -86,7 +86,7 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.

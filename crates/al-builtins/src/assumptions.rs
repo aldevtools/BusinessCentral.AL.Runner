@@ -187,6 +187,8 @@ thread_local! {
     /// The marks of the running AL instruction's operands and its routine's context (al-vm `exec/reach.rs`): a row
     /// written now stores them ([`carried`]).
     static WRITE: Cell<HitSet> = const { Cell::new(HitSet::NONE) };
+    /// The marks of the rows install code wrote ([`HitSet::installed`]) that were read since [`clear_install_rows_read`].
+    static INSTALL_ROWS_READ: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
     /// While [`every_use_flags`] runs: how many scopes are open.
     static EVERY_USE: Cell<u32> = const { Cell::new(0) };
 }
@@ -279,6 +281,47 @@ pub fn marks_reach(bits: HitBits) {
     }
 }
 
+/// A stored row that rests on `set` is read (al-data `memory/row_writes.rs`): a use of its marks ([`marks_reach`]). A row
+/// install code wrote ([`HitSet::installed`]) is also noted for [`install_rows_read`].
+#[inline]
+pub fn row_marks_reach(set: HitSet) {
+    if set.is_none() {
+        return;
+    }
+    let bits = set.bits();
+    if set.is_installed() {
+        INSTALL_ROWS_READ.with(|r| r.set(r.get() | bits));
+    }
+    marks_reach(bits);
+}
+
+/// The marks of the rows install code wrote that this thread read since [`clear_install_rows_read`]: the code that ran
+/// since then read what the assumed install code left itself (al-vm `exec/reach.rs`, the refusal).
+pub fn install_rows_read() -> HitBits {
+    INSTALL_ROWS_READ.with(Cell::get)
+}
+
+/// A test starts (al-vm `exec/reach.rs` `start_test`): it has read no row yet.
+pub fn clear_install_rows_read() {
+    INSTALL_ROWS_READ.with(|r| r.set(HitBits::EMPTY));
+}
+
+/// The set a row written now rests on ([`carried`]); [`HitSet::installed`] when an install routine that hit an
+/// assumption writes it ([`carrying`]).
+pub fn carried_set() -> HitSet {
+    let routine = CARRYING.with(|c| {
+        c.borrow()
+            .last()
+            .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
+    });
+    let set = HitSet::of(carried());
+    if routine == HitBits::EMPTY {
+        set
+    } else {
+        set.installed()
+    }
+}
+
 /// Sets the marks `bits` on this thread.
 #[inline]
 fn set_hits(bits: HitBits) {
@@ -321,15 +364,16 @@ pub fn carried() -> HitBits {
 }
 
 /// A set of marks as a small number (0 is none), so a stored row can hold one: [`HitSet::of`] interns the bits for the
-/// process's lifetime, [`HitSet::bits`] reads them back. `Copy + Send + Sync`.
+/// process's lifetime, [`HitSet::bits`] reads them back. `Copy + Send + Sync`. A set also says whether install code wrote
+/// the row that holds it ([`HitSet::installed`]): only a stored row's set does, and a join keeps it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct HitSet(u32);
 
 /// The interned sets: `HitSet(i)` is `sets[i - 1]`; append-only.
 #[derive(Default)]
 struct HitSets {
-    sets: Vec<HitBits>,
-    index: std::collections::HashMap<HitBits, u32>,
+    sets: Vec<(HitBits, bool)>,
+    index: std::collections::HashMap<(HitBits, bool), u32>,
 }
 
 static HIT_SETS: std::sync::LazyLock<std::sync::RwLock<HitSets>> = std::sync::LazyLock::new(Default::default);
@@ -340,28 +384,46 @@ impl HitSet {
 
     /// The set of `bits`.
     pub fn of(bits: HitBits) -> HitSet {
-        if bits == HitBits::EMPTY {
+        HitSet::intern((bits, false))
+    }
+
+    fn intern(key: (HitBits, bool)) -> HitSet {
+        if key.0 == HitBits::EMPTY {
             return HitSet::NONE;
         }
-        if let Some(&i) = HIT_SETS.read().expect("hit sets").index.get(&bits) {
+        if let Some(&i) = HIT_SETS.read().expect("hit sets").index.get(&key) {
             return HitSet(i);
         }
         let mut w = HIT_SETS.write().expect("hit sets");
-        if let Some(&i) = w.index.get(&bits) {
+        if let Some(&i) = w.index.get(&key) {
             return HitSet(i);
         }
-        w.sets.push(bits);
+        w.sets.push(key);
         let i = u32::try_from(w.sets.len()).expect("fewer than 2^32 hit sets");
-        w.index.insert(bits, i);
+        w.index.insert(key, i);
         HitSet(i)
+    }
+
+    fn key(self) -> (HitBits, bool) {
+        match self.0 {
+            0 => (HitBits::EMPTY, false),
+            i => HIT_SETS.read().expect("hit sets").sets[i as usize - 1],
+        }
+    }
+
+    /// The same marks as the set of a row install code wrote ([`carried_set`]).
+    pub fn installed(self) -> HitSet {
+        HitSet::intern((self.bits(), true))
+    }
+
+    /// Whether install code wrote the row that holds the set ([`HitSet::installed`]).
+    pub fn is_installed(self) -> bool {
+        self.key().1
     }
 
     /// The marks of the set.
     pub fn bits(self) -> HitBits {
-        match self.0 {
-            0 => HitBits::EMPTY,
-            i => HIT_SETS.read().expect("hit sets").sets[i as usize - 1],
-        }
+        self.key().0
     }
 
     /// Whether the set holds no mark.
@@ -377,7 +439,10 @@ impl std::ops::BitOr for HitSet {
         match (self, o) {
             (a, b) if a == b || b.is_none() => a,
             (a, b) if a.is_none() => b,
-            (a, b) => HitSet::of(a.bits() | b.bits()),
+            (a, b) => {
+                let ((x, i), (y, j)) = (a.key(), b.key());
+                HitSet::intern((x | y, i || j))
+            }
         }
     }
 }
@@ -610,6 +675,12 @@ mod tests {
         assert_eq!(HitSet::NONE.bits(), HitBits::EMPTY);
         let both = b.with(Assumption::CodeCoverageSnapshotWhileLogging);
         assert_eq!((HitSet::of(b) | HitSet::of(both)).bits(), both);
+        // A row install code wrote: the same marks, a set of its own, kept by a join.
+        let row = HitSet::of(b).installed();
+        assert_eq!(row.bits(), b);
+        assert!(row.is_installed() && !HitSet::of(b).is_installed() && !HitSet::NONE.installed().is_installed());
+        assert!((row | HitSet::of(both)).is_installed() && (HitSet::of(both) | row).is_installed());
+        assert!(!(HitSet::of(b) | HitSet::of(both)).is_installed());
     }
 
     #[test]

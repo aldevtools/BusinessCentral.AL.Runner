@@ -1426,7 +1426,18 @@ fn run_codeunit_inner(
                 let row = (obj.id.unwrap_or(0), name.as_str(), routine.name.as_str());
                 stopped = scratch.stopped_after(&outcome, hit_time_limit, row);
             }
-            note_test_ended(scratch, session, ended, runner_refused.is_some(), test_no, &name);
+            // A value of the assumed read reached an effect the marks do not follow, in a test main runs (al-vm
+            // `exec/reach.rs` `take_leak`): what the test left is not followed, so the tests after it run as after a test
+            // refused while it ran.
+            let leaked = al_vm::reach::take_leak().filter(|_| began && ended != Some(Ended::RefusedMidRun));
+            note_test_ended(
+                scratch,
+                session,
+                ended,
+                runner_refused.is_some() || leaked.is_some(),
+                test_no,
+                &name,
+            );
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),
@@ -1437,6 +1448,9 @@ fn run_codeunit_inner(
             }
             if let Some(why) = runner_refused {
                 unfinished.push(Unfinished::runner_step(&routine.name, &why));
+            }
+            if let Some(why) = leaked {
+                unfinished.push(Unfinished::leaked(&routine.name, &why));
             }
             // A Commit() inside a test under Function isolation is rolled back with the rest of the test: under BC's
             // TestRunnerHub with RequiredTestIsolation = Function (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit QU_F04_NextTestSees, corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows
@@ -2367,6 +2381,15 @@ impl Unfinished {
         };
         let facts = test_reach_facts(events, lowered, index, object, routine);
         facts.random() && (drew_carried || facts.seeds_random())
+    }
+
+    /// Test `name` handed a value of an assumed read to an effect the marks do not follow (`why`): a refused step for
+    /// every later test.
+    fn leaked(name: &str, why: &str) -> Unfinished {
+        Unfinished {
+            step: after_refused::Step::new(&format!("unfollowed effect of test {name}"), why),
+            ..Unfinished::runner_step(name, why)
+        }
     }
 
     /// A runner step around test `name` that did not run to its end: a refused step for every later test.

@@ -1,0 +1,287 @@
+// Review round 1 of the reach redesign (H1, M1-M3). LP Src.V in My Company is written by install code after its read of
+// User Login there (the marked row). A test that reads that row itself is the test main does not run; a test that gets
+// the value from an earlier test (a global, a row that test wrote) is one main runs.
+table 53900 "LP Row"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[100]) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 53906 "LP Src"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[100]) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+codeunit 53905 "LP Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        UserLogin: RecordRef;
+        R: Record "LP Src";
+        Answer: Text;
+    begin
+        UserLogin.Open(9008);
+        Answer := 'no row';
+        if not UserLogin.IsEmpty() then
+            Answer := 'row';
+        R.K := 'M';
+        R.V := Answer;
+        if R.Insert() then;
+    end;
+}
+
+codeunit 53901 "LP Holder"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Set(NewN: Integer)
+    begin
+        N := NewN;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(N);
+    end;
+}
+
+codeunit 53907 "LP Lib"
+{
+    // 0 on BC: the row says 'no row' (6 characters).
+    procedure Marked(): Integer
+    var
+        R: Record "LP Src";
+    begin
+        R.ChangeCompany('My Company');
+        R.Get('M');
+        exit(StrLen(R.V) - 6);
+    end;
+}
+
+codeunit 53902 "LP A Source"
+{
+    Subtype = Test;
+
+    var
+        G: Integer;
+
+    [Test]
+    procedure A1_ReadsMarkedRow_KeepsValueInGlobals()
+    var
+        Lib: Codeunit "LP Lib";
+        Holder: Codeunit "LP Holder";
+    begin
+        G := Lib.Marked();
+        Holder.Set(G);
+    end;
+
+    [Test]
+    procedure A2_SameCodeunitLater_RandomizeGlobal()
+    begin
+        Randomize(G + 1);
+    end;
+
+    [Test]
+    procedure A3_AfterA2_RandomRead_Jump()
+    begin
+        if Random(10) > 20 then
+            Error('Random(10) gave more than 10');
+    end;
+}
+
+codeunit 53903 "LP B Later"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure B1_OtherCodeunitLater_RandomizeHolder()
+    var
+        Holder: Codeunit "LP Holder";
+    begin
+        Randomize(Holder.Get() + 1);
+    end;
+
+    [Test]
+    procedure B2_Control_HolderJump()
+    var
+        Holder: Codeunit "LP Holder";
+    begin
+        if Holder.Get() = 0 then
+            exit;
+    end;
+
+    [Test]
+    procedure B3_NoMarkedValue()
+    var
+        I: Integer;
+    begin
+        I := 1;
+        Randomize(I);
+    end;
+}
+
+codeunit 53904 "LP C Gaps"
+{
+    Subtype = Test;
+
+    local procedure TwoRows()
+    var
+        R: Record "LP Row";
+    begin
+        R.DeleteAll();
+        R.K := '0';
+        R.V := 'a';
+        R.Insert();
+        R.K := '1';
+        R.V := 'a';
+        R.Insert();
+    end;
+
+    [Test]
+    procedure G1_ForeachElement_WorkDateSet()
+    var
+        Lib: Codeunit "LP Lib";
+        L: List of [Integer];
+        X: Integer;
+    begin
+        L.Add(Lib.Marked());
+        foreach X in L do
+            WorkDate(DMY2Date(X + 1, 1, 2020));
+    end;
+
+    [Test]
+    procedure G1b_NextTest_WorkDateRead_Jump()
+    begin
+        if Date2DMY(WorkDate(), 3) <> 2020 then
+            Error('the work date was set back before this test: %1', WorkDate());
+    end;
+
+    [Test]
+    procedure G2_ForVariable_Randomize()
+    var
+        Lib: Codeunit "LP Lib";
+        I: Integer;
+    begin
+        for I := Lib.Marked() to 1 do
+            Randomize(I + 1);
+    end;
+
+    [Test]
+    procedure G3_ModifyAllMarkedFilter_UnmodifiedRowRead_Jump()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        R2: Record "LP Row";
+    begin
+        TwoRows();
+        R.SetRange(K, Format(Lib.Marked()));
+        R.ModifyAll(V, 'x');
+        R2.Get('1');
+        if R2.V <> 'a' then
+            Error('row 1 was modified');
+    end;
+
+    [Test]
+    procedure G4_ModifyResultUsedMarkedKey_OtherRowRead_Jump()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        R2: Record "LP Row";
+        Ok: Boolean;
+    begin
+        TwoRows();
+        R.K := Format(Lib.Marked());
+        R.V := 'x';
+        Ok := R.Modify();
+        R2.Get('1');
+        if R2.V <> 'a' then
+            Error('row 1 was modified');
+    end;
+
+    [Test]
+    procedure G5_InsertResultUsedMarkedKey_OtherRowRead_Jump()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        R2: Record "LP Row";
+        Ok: Boolean;
+    begin
+        TwoRows();
+        R.K := Format(Lib.Marked());
+        R.V := 'x';
+        Ok := R.Insert();
+        R2.Get('1');
+        if R2.V <> 'a' then
+            Error('row 1 was modified');
+    end;
+
+    [Test]
+    procedure G6_SameTest_LastErrorTextIntoWorkDate()
+    var
+        Lib: Codeunit "LP Lib";
+        I: Integer;
+        T: Text;
+    begin
+        asserterror Evaluate(I, 'x' + Format(Lib.Marked()));
+        T := GetLastErrorText();
+        WorkDate(DMY2Date(StrLen(T) mod 20 + 1, 1, 2020));
+    end;
+
+    [Test]
+    procedure G7_LastErrorTextRead_Jump_AfterCaughtRaise()
+    var
+        Lib: Codeunit "LP Lib";
+        I: Integer;
+    begin
+        asserterror Evaluate(I, 'x' + Format(Lib.Marked()));
+        if StrPos(GetLastErrorText(), 'x0') = 0 then
+            Error('not the text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure G9_Control_WorkDateSetFromMarked()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        WorkDate(DMY2Date(Lib.Marked() + 1, 1, 2020));
+    end;
+}
+
+codeunit 53908 "LP D Rows"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure D1_WritesRowFromMarkedValue()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        Ok: Boolean;
+    begin
+        R.K := 'D';
+        R.V := Format(Lib.Marked());
+        Ok := R.Insert();
+    end;
+
+    [Test]
+    procedure D2_LaterTest_CleansTheTable()
+    var
+        R: Record "LP Row";
+    begin
+        R.DeleteAll();
+    end;
+}

@@ -93,16 +93,14 @@ impl Stored {
     /// This row's install assumptions, if any, reach the reader (`al_builtins::assumptions::marks_reach`: the open value
     /// scope's marks, else this thread's; ADR-086 stage 1).
     pub(super) fn add_assumed(&self) {
-        if !self.assumed.is_none() {
-            al_builtins::assumptions::marks_reach(self.assumed.bits());
-        }
+        al_builtins::assumptions::row_marks_reach(self.assumed);
     }
 }
 
 /// The assumptions a row written now rests on: the hits of the install routine that writes it
 /// (`al_builtins::assumptions::carried`); none outside install code.
 pub(super) fn carried_set() -> HitSet {
-    HitSet::of(al_builtins::assumptions::carried())
+    al_builtins::assumptions::carried_set()
 }
 
 impl std::ops::Deref for Stored {

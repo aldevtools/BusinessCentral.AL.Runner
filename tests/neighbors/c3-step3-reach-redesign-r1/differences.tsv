@@ -24,3 +24,17 @@ RV Tests::R4_SetTableHandBack_ExitField_Jump	ASSUMED install-user-login-other-co
 RV Refused Tests::D4_DeleteMarkedKey_ResultUsed_IsEmpty_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Record.Delete#1`
 RV Refused Tests::Q1_NumberSequenceMarkedStart_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `NumberSequence.Insert#1`
 RV Refused Tests::T2_TriggerUnderMarkedInsert_SetsStorage	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `IsolatedStorage.Set#2`
+# Review round 1 (src/LostPass.al). A test that did not read the install row itself keeps running, flagged (H1).
+LP A Source::A1_ReadsMarkedRow_KeepsValueInGlobals	ASSUMED install-user-login-other-company (corpus PR 1639; the value only moves into globals)
+LP A Source::A2_SameCodeunitLater_RandomizeGlobal	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: main runs it after refused A1; the value came from a global, so the test is flagged, not refused)
+LP D Rows::D1_WritesRowFromMarkedValue	ASSUMED install-user-login-other-company (corpus PR 1639; a row written from the marked value)
+LP D Rows::D2_LaterTest_CleansTheTable	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: main runs it after refused D1; the marked row is one a test wrote)
+LP C Gaps::G3_ModifyAllMarkedFilter_UnmodifiedRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (after refused G1; review M1 is open: the marked ModifyAll filter does not flag yet)
+LP C Gaps::G4_ModifyResultUsedMarkedKey_OtherRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; review M1: the marked key decides whether Modify writes)
+LP C Gaps::G5_InsertResultUsedMarkedKey_OtherRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; review M1: the marked key decides whether Insert writes; after G4, whose DeleteAll met the rows G3 marked)
+LP C Gaps::G7_LastErrorTextRead_Jump_AfterCaughtRaise	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; the caught raise flags the test; after G4, whose DeleteAll met the rows G3 marked)
+LP C Gaps::G1_ForeachElement_WorkDateSet	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`
+LP C Gaps::G1b_NextTest_WorkDateRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (as on main: G1 before it is refused, now by the reach refusal; review M2)
+LP C Gaps::G2_ForVariable_Randomize	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.Randomize#1`
+LP C Gaps::G6_SameTest_LastErrorTextIntoWorkDate	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`
+LP C Gaps::G9_Control_WorkDateSetFromMarked	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`

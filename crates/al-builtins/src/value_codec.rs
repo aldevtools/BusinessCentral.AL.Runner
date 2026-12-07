@@ -76,18 +76,21 @@ impl<'a> Reader<'a> {
         for _ in 0..self.u32()? {
             bits = bits.with(assumptions::by_id(&self.str()?)?);
         }
-        Some(HitSet::of(bits))
+        let set = HitSet::of(bits);
+        Some(if self.u8()? == 1 { set.installed() } else { set })
     }
 }
 
 /// Appends a set of assumption marks: their count, then each id as text (the registry's order is not stable across
-/// builds, and a `HitSet` number is interned per process).
+/// builds, and a `HitSet` number is interned per process), then whether install code wrote the row that holds it
+/// (`HitSet::is_installed`).
 pub fn put_marks(out: &mut Vec<u8>, set: HitSet) {
     let ids: Vec<_> = set.bits().assumptions().collect();
     put_u32(out, ids.len() as u32);
     for a in ids {
         put_str(out, a.info().id);
     }
+    put_u8(out, u8::from(set.is_installed()));
 }
 
 /// Appends `v`; false (and nothing appended) when it is not a plain value.

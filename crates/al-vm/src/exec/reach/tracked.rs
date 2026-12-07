@@ -4,9 +4,11 @@
 //! store the write marks) or the AL routines it starts (each instruction of theirs is followed on its own). Every other
 //! builtin, and every .NET call, may leave a value where no mark follows it: session or platform state (WorkDate, the
 //! random seed, IsolatedStorage, a number sequence, the collected errors, a file), a page, or the absence of the rows
-//! a `DeleteAll` removed. A value marked with [`REFUSED_SOURCE`] that reaches one refuses the test ([`refusal`]): main
-//! refuses the install code that read it, so no test main runs is lost. The marks of every other source keep what they
-//! did before the list (the owner's limits on flagged passes hold); for them the list changes nothing.
+//! a `DeleteAll` removed. A value marked with [`REFUSED_SOURCE`] that reaches one refuses the test ([`refusal`]) when
+//! the test itself read a row the assumed install code wrote: main refuses that install code and does not run a test
+//! that touches its tables. A test that got the value from an earlier test is one main runs: it is flagged and runs
+//! on (`reach.rs` `unfollowed`). The marks of every other source keep what they did before the list (the owner's
+//! limits on flagged passes hold); for them the list changes nothing.
 //!
 //! The list names a builtin by the type and method of its id (`BuiltinId::name`), every overload and every lowering
 //! variant of the method with it; the test `every_listed_method_names_a_builtin` keeps the names real.

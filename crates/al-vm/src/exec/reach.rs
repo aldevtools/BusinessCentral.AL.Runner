@@ -16,8 +16,12 @@
 //!
 //! An instruction changes more than its targets when it is a builtin off the list of [`tracked`] or a .NET call: session
 //! or platform state, a page, the rows it removes. A value marked with `tracked::REFUSED_SOURCE` that is its operand, or
-//! that it used while it ran, refuses the test, and so does one written to a place of sink 4 (owner, 2026-12-07). The
-//! marks of every other source pass such an instruction as before.
+//! that it used while it ran, refuses the test, and so does one written to a place of sink 4 (owner, 2026-12-07), when
+//! the test itself read a row the assumed install code wrote (`assumptions::install_rows_read`): main does not run that
+//! test, because it touches a table of install code main refuses. A test that got the value another way (a global or
+//! a row an earlier test left) is one main runs: it is flagged with the mark and runs on, and the tests after it run
+//! after a refused step ([`take_leak`], al-testrun `run.rs`; review round 1, H1). The marks of every other source pass
+//! such an instruction as before.
 //!
 //! A use outside every routine (runner code between routines), and every use inside an install routine
 //! (`assumptions::carrying`) or a value scope (`assumptions::value_scope`), flags or scopes as before: the collection is
@@ -46,7 +50,9 @@
 //! routine's context and the uses that happened while it ran. A user call hands each argument's marks to the parameter at
 //! its position (an event raise hands each subscriber the publisher arguments its parameters match by name, [`subscriber`]), gives back the marks of the returned value, and joins into each `var` argument's place the marks its
 //! parameter held at the return. A builtin or .NET call gives the union of its receiver and arguments to its result, its
-//! receiver's place and every `var` argument's place. A place's marks are its root's and its array indexes': a record field is its record
+//! receiver's place and every `var` argument's place. A loop variable takes the marks of what it runs over (the bounds
+//! of a `for`, the collection of a `foreach`), and the `GetLastError*` builtins give the marks of the instruction that
+//! raised the last error (`Reach::last_error`). A place's marks are its root's and its array indexes': a record field is its record
 //! variable's, an interface call's result carries its receiver's, a global is per instance and slot (a new instance, also one of a later session, starts with none). A
 //! global keeps its marks as long as its instance lives, also from one test to the next. Each test is its own unit
 //! ([`start_test`]): the test runner's routines around it neither hand it their marks nor take what it gives back.
@@ -154,6 +160,37 @@ struct Reach {
     /// The refusal of an instruction that ended: a value marked with `tracked::REFUSED_SOURCE` reached an effect the
     /// marks do not follow. The next [`step`] or the routine's [`Entered::leave`] hands it to the run.
     refused: Option<String>,
+    /// The first effect of this test that a value marked with `tracked::REFUSED_SOURCE` reached without a refusal
+    /// ([`unfollowed`]); the test run takes it ([`take_leak`]).
+    leaked: Option<String>,
+    /// The marks of the last error: the operands of the instruction that raised it and the uses while it ran. The
+    /// `GetLastError*` builtins give them to their result (review round 1, M3).
+    last_error: HitSet,
+}
+
+/// Whether builtin `id` reads the last error (`GetLastErrorText`, `GetLastErrorCode`, `GetLastErrorCallStack`,
+/// `GetLastErrorObject`).
+fn reads_last_error(id: al_builtins::builtin_id::BuiltinId) -> bool {
+    id.method().starts_with("GetLastError")
+}
+
+/// A value marked with `tracked::REFUSED_SOURCE` reached an effect the marks do not follow (`why`, the refusal text).
+/// The test is refused when it read a row the assumed install code wrote itself. Otherwise it is flagged with that
+/// mark here, the one place a test that main ran gains the id, and `why` is kept for the tests after it (`leaked`).
+fn unfollowed(leaked: &mut Option<String>, why: Option<String>) -> Option<String> {
+    let why = why?;
+    if assumptions::install_rows_read().has(tracked::REFUSED_SOURCE) {
+        return Some(why);
+    }
+    assumptions::flag(assumptions::HitBits::EMPTY.with(tracked::REFUSED_SOURCE));
+    leaked.get_or_insert(why);
+    None
+}
+
+/// The effect the marks do not follow that a marked value of the test that ran last reached without a refusal
+/// ([`unfollowed`]), once: what that test left is not followed, as after a test refused while it ran.
+pub fn take_leak() -> Option<String> {
+    STATE.with(|s| s.borrow_mut().leaked.take())
 }
 
 /// An event raise that a user call started (its call site targets a publisher, so no routine of the call site runs).
@@ -372,6 +409,9 @@ pub fn start_test() -> TestUnit {
         s.call_in = None;
         s.returned = None;
         s.refused = None;
+        s.leaked = None;
+        s.last_error = HitSet::NONE;
+        assumptions::clear_install_rows_read();
         let uses = HitSet::of(assumptions::take_reached());
         if let Some(f) = s.frames.last_mut() {
             f.inner = f.inner | uses;
@@ -550,12 +590,15 @@ impl Reach {
     /// The instruction that ran last raised an error: its operands, and the uses while it ran, reach a sink.
     fn raised(&mut self) {
         let uses = HitSet::of(assumptions::take_reached());
-        if let Some(f) = self.frames.last_mut() {
-            f.inner = f.inner | uses;
-            flag(f.operands | f.inner);
-        } else {
-            flag(uses);
-        }
+        let m = match self.frames.last_mut() {
+            Some(f) => {
+                f.inner = f.inner | uses;
+                f.operands | f.inner
+            }
+            None => uses,
+        };
+        flag(m);
+        self.last_error = m;
     }
 
     /// Applies what the instruction that ran last writes.
@@ -591,7 +634,7 @@ impl Reach {
             }
         }
         if self.refused.is_none() {
-            self.refused = refused;
+            self.refused = unfollowed(&mut self.leaked, refused);
         }
         if f.check {
             flag(f.operands);
@@ -709,6 +752,9 @@ impl Reach {
                     .as_ref()
                     .map_or(HitSet::NONE, |p| read_marks(f, &self.globals, cells, p, (locals, nl)))
                     | site.arg.map_or(HitSet::NONE, |r| f.reg(r));
+                if reads_last_error(site.id) {
+                    u = u | self.last_error;
+                }
                 f.targets.push(Root::Reg(d));
                 if let Some(root) = root {
                     f.targets.push(root);
@@ -742,6 +788,17 @@ impl Reach {
                 u = reg_held(f, cells, locals, coll);
                 sink = true;
             }
+            // The loop variable takes the marks of what it runs over: the bounds, the collection (review round 1, M2).
+            Op::ForSet { s } | Op::ForNext { s } => {
+                let site = &chunk.fors[s as usize];
+                u = f.reg(site.from) | f.reg(site.to);
+                store(f, &site.var, nl, locals);
+            }
+            Op::ForeachNext { s, .. } => {
+                let site = &chunk.foreachs[s as usize];
+                u = reg_held(f, cells, locals, site.coll);
+                store(f, &site.var, nl, locals);
+            }
             Op::Call { s, d } => {
                 let site = &chunk.calls[s as usize];
                 let args: Vec<HitSet> = site.arg_regs.iter().map(|&r| reg_held(f, cells, locals, r)).collect();
@@ -771,6 +828,11 @@ impl Reach {
                         (&site.arg_regs, &site.args),
                         (Some(site.id), nl),
                     );
+                if reads_last_error(site.id) {
+                    u = u | self.last_error;
+                } else if site.id.method() == "ClearLastError" {
+                    self.last_error = HitSet::NONE;
+                }
                 by_value_call(f, (site.receiver_arg.as_ref(), &site.args), Some(site.id), (nl, d));
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
                 sink = stores_into_field(site) || raises_unless_used(site);
@@ -807,11 +869,8 @@ impl Reach {
             | Op::RestorePos { .. }
             | Op::Pos { .. }
             | Op::ForTest { .. }
-            | Op::ForSet { .. }
-            | Op::ForNext { .. }
             | Op::BlobFieldRead { .. }
             | Op::Assert { .. }
-            | Op::ForeachNext { .. }
             | Op::IfaceResolve { .. }
             | Op::DbgHit { .. }
             | Op::CapHit { .. }
@@ -832,7 +891,8 @@ impl Reach {
             flag(f.operands);
         }
         assumptions::set_write_marks(f.write_marks());
-        f.effect.refusal(f.operands)
+        let refused = f.effect.refusal(f.operands);
+        unfollowed(&mut self.leaked, refused)
     }
 }
 
