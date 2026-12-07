@@ -1,7 +1,7 @@
 //! al-runner issues 10397, 10398 and 10399: AL0124 for a property a page layout member does not take, AL0577 for a view
-//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4775 of corpus pull
-//! request 2009). The cases pin which shapes are refused; these tests pin where the diagnostic is and the shapes the checks
-//! leave alone because no case measured them.
+//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (the cases of corpus pull
+//! request 2009 that assumption `page-member-rules` lists). The cases pin which shapes are refused; these tests pin
+//! where the diagnostic is and the shapes the checks leave alone because no case measured them.
 
 use super::*;
 use crate::workspace::AppKind::{self, Dependency, Workspace as InWorkspace};
