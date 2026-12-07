@@ -79,7 +79,18 @@ fn assigning_a_character_into_a_code_upper_cases_it() {
 #[test]
 fn assigning_value_on_a_field_ref_that_was_never_assigned_raises_for_the_measured_types_only() {
     for v in [
-        "1", "99", "'x'", "''", "1.5", "true", "20260101D", "CreateDateTime(20260101D, 120000T)", "CreateGuid()", "Code20", "Opt", "Kind",
+        "1",
+        "99",
+        "'x'",
+        "''",
+        "1.5",
+        "true",
+        "20260101D",
+        "CreateDateTime(20260101D, 120000T)",
+        "CreateGuid()",
+        "Code20",
+        "Opt",
+        "Kind",
     ] {
         for call in [format!("F.Value({v});"), format!("F.Value := {v};")] {
             let r = run(&format!(
