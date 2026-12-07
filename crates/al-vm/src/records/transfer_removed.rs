@@ -1,8 +1,9 @@
 //! The cells of TransferFields with a field declared ObsoleteState = Removed that a probe measured: the field keeps its
 //! value and nothing raises. `recmeta.rs` `transfer_field` asks [`removed_pair_measured`] for the assumption entry of one
-//! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743) or
-//! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924). A cell is the removed side, the type
-//! pair, the two arguments and how the apps of the tables and fields stand to each other ([`TransferApps`]).
+//! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743),
+//! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
+//! (corpus PR 2026). A cell is the removed side, the type pair, the two arguments and the [`Layout`] of the apps of the tables
+//! and of the fields.
 //! Entry points: [`removed_pair_measured`], [`closed_own_enum`].
 
 use al_builtins::assumptions::Assumption;
@@ -17,24 +18,64 @@ pub(crate) enum AppRel {
     Unrelated,
 }
 
+/// The apps of one field move of TransferFields, as one measured layout: how the two tables' apps stand to each other, how the
+/// apps that declare the two fields stand to each other, and whether each field is declared by the app of its own table (a field
+/// of a table extension of another app is not). A cell is served for the layouts a probe measured, each as a whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Layout {
+    pub(crate) tables: AppRel,
+    pub(crate) fields: AppRel,
+    /// The target field is declared by the app of the target table.
+    pub(crate) target_own: bool,
+    /// The source field is declared by the app of the source table.
+    pub(crate) source_own: bool,
+}
+
+const fn layout(tables: AppRel, fields: AppRel, target_own: bool, source_own: bool) -> Layout {
+    Layout {
+        tables,
+        fields,
+        target_own,
+        source_own,
+    }
+}
+
+/// The layouts the probes measured, by the name of the cell that measured each (corpus PR 1796
+/// TransferFieldsRemovedCrossApp.al, corpus PR 2026 TransferFieldsRemovedCrossApp2.al and ...3.al).
+mod layouts {
+    use super::{AppRel::*, Layout, layout};
+    /// Tables and fields of one app (1796 C1-C3, 2026 OneApp_Removed_Boolean).
+    pub(super) const ONE_APP: Layout = layout(Same, Same, true, true);
+    /// The two tables and the two fields of one app, both fields of table extensions of another app (2026 RunTwo; 3 H1).
+    pub(super) const ONE_APP_EXT_FIELDS: Layout = layout(Same, Same, false, false);
+    /// The target's app depends on the source's, each field in the table of its own app (1796 P1, P9; 2026 RunT*).
+    pub(super) const TARGET_DEPENDS: Layout = layout(TargetDependsOnSource, TargetDependsOnSource, true, true);
+    /// As [`TARGET_DEPENDS`] with the removed source field of a table extension of a third app (1796 P7; 3 TB_*).
+    pub(super) const SOURCE_FIELD_IN_OTHER_APP: Layout = layout(TargetDependsOnSource, TargetDependsOnSource, true, false);
+    /// The target's app depends on the source's, the removed field of a table extension of the target's own app (2026 RunMainExt;
+    /// 3 TM_*).
+    pub(super) const SOURCE_FIELD_IN_TARGET_APP: Layout = layout(TargetDependsOnSource, Same, true, false);
+    /// The target's app depends on the source's, both fields of table extensions of a third app (3 TT_*).
+    pub(super) const BOTH_FIELDS_IN_THIRD_APP: Layout = layout(TargetDependsOnSource, Same, false, false);
+    /// The source's app depends on the target's, each field in the table of its own app (2026 RunBtoA).
+    pub(super) const SOURCE_DEPENDS: Layout = layout(SourceDependsOnTarget, SourceDependsOnTarget, true, true);
+    /// The source's app depends on the target's, both fields of table extensions of a third app (3 SdtBool).
+    pub(super) const SOURCE_DEPENDS_EXT_FIELDS: Layout = layout(SourceDependsOnTarget, Same, false, false);
+    /// Neither app depends on the other, each field in the table of its own app (2026 RunDtoB, RunBtoD).
+    pub(super) const UNRELATED: Layout = layout(Unrelated, Unrelated, true, true);
+    /// Neither app depends on the other, both fields of table extensions of a third app (3 UnDtoB, UnBtoD).
+    pub(super) const UNRELATED_EXT_FIELDS: Layout = layout(Unrelated, Same, false, false);
+}
+
 /// The apps of the two tables and of the two fields of one field move of TransferFields.
 #[derive(Clone, Copy)]
 pub(crate) struct TransferApps<'a> {
-    /// The two tables are of one app, and that app declares both fields.
+    /// The two tables are of one app and the two fields are of one app, which may be another (the cells of PR 1486 and PR 1743).
     pub(crate) one: bool,
     /// The app of the target table and of the source table.
     pub(crate) table_apps: (u32, u32),
-    /// How the target table's app stands to the source table's app. Asked only by a cell that reads it.
-    pub(crate) tables: &'a dyn Fn() -> AppRel,
-    /// How the app that declares the target field stands to the app that declares the source field.
-    pub(crate) fields: &'a dyn Fn() -> AppRel,
-}
-
-impl TransferApps<'_> {
-    /// The app of the target table depends on the app of the source table, and so do the apps of the two fields.
-    fn target_depends_on_source(&self) -> bool {
-        (self.tables)() == AppRel::TargetDependsOnSource && (self.fields)() == AppRel::TargetDependsOnSource
-    }
+    /// The layout of the move. Asked only by a cell that reads it: an answer that rests on an implied dependency flags the test.
+    pub(crate) layout: &'a dyn Fn() -> Layout,
 }
 
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
@@ -72,50 +113,68 @@ pub(crate) fn removed_pair_measured(
 /// SkipFieldsNotMatchingType true) and the cells of PR 1486 and PR 1743 (Boolean into Integer in one app) are not listed.
 fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: TransferApps<'_>) -> bool {
     use RtType as T;
+    use layouts::{ONE_APP, SOURCE_FIELD_IN_OTHER_APP, TARGET_DEPENDS};
     match (from, to) {
         // Into a Boolean. One app: :604-616. The target's app depends on the source's: a table :562-574, a temporary
-        // record :716-728, a removed field of a table extension :688-700.
+        // record :716-728, a removed field of a table extension of another app :688-700.
         (T::Boolean, T::Boolean) => {
             matches!(args, (false, true) | (false, false) | (true, true))
-                && (apps.one || apps.target_depends_on_source())
+                && [ONE_APP, TARGET_DEPENDS, SOURCE_FIELD_IN_OTHER_APP].contains(&(apps.layout)())
         }
         // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
-        (T::Boolean, T::Code(Some(5))) => apps.one && matches!(args, (false, true) | (false, false)),
+        (T::Boolean, T::Code(Some(5))) => {
+            matches!(args, (false, true) | (false, false)) && (apps.layout)() == ONE_APP
+        }
         _ => false,
     }
 }
 
-/// The cells corpus PR 2026 measured with a removed source field and a live target field of the same type
-/// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al, assumption transferfields-removed-source-types, the
-/// shapes PR 1796 lists as not measured). Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
-/// `(Src, false, true)`) with the same result, so the arguments are not read. A Boolean into a Boolean, by how the apps of the
-/// tables and of the fields stand to each other (target, source): both of one app (the fields of another app's table
-/// extensions included), the target's depending on the source's, the source's depending on the target's, neither depending on the
-/// other, and the tables of the target's depending on the source's with the fields of one app (the target's table extension).
-/// Every other type into the same type, the apps of the tables and of the fields of the target depending on the source's.
+/// The cells of corpus PR 2026 (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al and ...3.al, assumption
+/// transferfields-removed-source-types, the shapes PR 1796 lists as not measured) with a removed source field and a live target
+/// field of the same type. Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
+/// `(Src, false, true)`) with the same result, so the arguments are not read. Each cell is one [`Layout`].
 fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, closed_enum: impl Fn(u32) -> bool) -> bool {
     use RtType as T;
+    use layouts::*;
+    let layout = (apps.layout)();
     match (from, to) {
-        (T::Boolean, T::Boolean) => {
-            use AppRel::{Same, SourceDependsOnTarget as Sdt, TargetDependsOnSource as Tds, Unrelated};
-            let fields = (apps.fields)();
-            match (apps.tables)() {
-                Same => fields == Same,
-                Sdt => fields == Sdt,
-                Unrelated => fields == Unrelated,
-                Tds => matches!(fields, Same | Tds),
-            }
-        }
+        (T::Boolean, T::Boolean) => [
+            ONE_APP,
+            ONE_APP_EXT_FIELDS,
+            TARGET_DEPENDS,
+            SOURCE_FIELD_IN_OTHER_APP,
+            SOURCE_FIELD_IN_TARGET_APP,
+            BOTH_FIELDS_IN_THIRD_APP,
+            SOURCE_DEPENDS,
+            SOURCE_DEPENDS_EXT_FIELDS,
+            UNRELATED,
+            UNRELATED_EXT_FIELDS,
+        ]
+        .contains(&layout),
+        // 3 H1: the tables and the fields of one app, the two fields of table extensions of another app.
+        (T::Boolean, T::Code(Some(5))) => layout == ONE_APP_EXT_FIELDS,
         (T::Integer, T::Integer)
         | (T::Decimal, T::Decimal)
         | (T::Date, T::Date)
         | (T::DateTime, T::DateTime)
         | (T::Code(Some(10)), T::Code(Some(10)))
-        | (T::Text(Some(30)), T::Text(Some(30))) => apps.target_depends_on_source(),
-        (T::Option(a), T::Option(b)) if a[..] == b[..] => apps.target_depends_on_source(),
-        (T::Enum(a), T::Enum(b)) => a == b && closed_enum(*a) && apps.target_depends_on_source(),
+        | (T::Text(Some(30)), T::Text(Some(30))) => typed_layout(layout),
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => typed_layout(layout),
+        (T::Enum(a), T::Enum(b)) => a == b && closed_enum(*a) && typed_layout(layout),
         _ => false,
     }
+}
+
+/// The layouts measured for a removed field of each type other than Boolean.
+fn typed_layout(layout: Layout) -> bool {
+    use layouts::*;
+    [
+        TARGET_DEPENDS,
+        SOURCE_FIELD_IN_OTHER_APP,
+        SOURCE_FIELD_IN_TARGET_APP,
+        BOTH_FIELDS_IN_THIRD_APP,
+    ]
+    .contains(&layout)
 }
 
 /// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
