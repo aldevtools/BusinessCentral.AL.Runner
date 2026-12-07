@@ -22,6 +22,8 @@ XrecValidateEventExtFieldNoTrigger => {
             r#"corpus-pr1870:"XRK K Tests"/State_ExtPlain_FindFirst"#,
             r#"corpus-pr1870:"XRK K Tests"/Rename_ExtPlain_AfterRename"#,
             r#"corpus-pr1870:"XRK K Tests"/Rename_ExtPlain_AfterTwoRenames"#,
+            r#"corpus-pr1870:"XRK K Tests"/Caller_ExtPlain_OneArgument"#,
+            r#"corpus-pr1870:"XRK K Tests"/Rename_ExtPlain_AfterRenameWithRelatedRow"#,
         ],
         since: "2026-12-07",
     },
