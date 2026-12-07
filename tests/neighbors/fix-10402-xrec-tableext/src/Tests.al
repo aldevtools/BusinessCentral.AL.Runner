@@ -893,13 +893,14 @@ codeunit 70407 "NXT Tests"
         Expect('VIEW1.AUX', 'ROW1/Entry No.: 1');
     end;
 
-    // A SetFilter on the primary key that keeps the row in the view, then a Validate: the same
-    // (TV_DeleteAll_SetFilterInTrigger :1575).
+    // A SetFilter on the primary key that keeps both rows in the view, then a Validate: the same, for row 2 too, after its
+    // own SetFilter (TV_DeleteAll_SetFilterInTrigger :1575, l1 and l2).
     [Test]
     procedure View_DeleteAll_SetFilterInTrigger()
     begin
         DeleteAllView(2);
         Expect('VIEW2.AUX', 'ROW1/Entry No.: 1..9');
+        Expect('VIEW2.AUX.2', 'ROW2/Entry No.: 1..9');
     end;
 
     // A SetFilter on the primary key that leaves the row out of the view: the cells keep both rows in it, so the Validate
@@ -986,6 +987,24 @@ codeunit 70407 "NXT Tests"
     begin
         DeleteAllView(12);
         ExpectFilters('VIEWP12', 'Entry No.: 1');
+    end;
+
+    // Row 1 runs a SetFilter that leaves row 2 out of its view (BC runs no row after it), row 2 the cells' SetFilter: row 2
+    // keeps main's xRec. Only its filters, Rec's at the Validate, are asserted.
+    [Test]
+    procedure View_DeleteAll_RowAfterViewLeftOut()
+    begin
+        DeleteAllViews(7, 2);
+        ExpectFilters('VIEW2.AUX.2', 'Entry No.: 1..9');
+    end;
+
+    // Row 1 runs a SetRange that keeps both rows (a view no cell reads), row 2 no write: row 2 enters with row 1's view in
+    // BC, which no cell reads before the row writes its own, so it keeps main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_RowAfterViewWritten()
+    begin
+        DeleteAllViews(8, 0);
+        ExpectFilters('VIEW0.AUX.2', '');
     end;
 
     // A SetFilter on each row's own key: it leaves row 2 out of row 1's view, so BC runs no row after row 1, and row 2,
@@ -1110,16 +1129,23 @@ codeunit 70407 "NXT Tests"
     // Rows 1 (ROW1) and 2 (ROW2) of "NXT Own View" in mode Mode, deleted by DeleteAll(true) under the filter 1..2, as the TV
     // cells; the log keeps row 1's note.
     local procedure DeleteAllView(Mode: Integer)
+    begin
+        DeleteAllViews(Mode, Mode);
+    end;
+
+    // The same with row 1 in mode Mode1 and row 2 in mode Mode2.
+    local procedure DeleteAllViews(Mode1: Integer; Mode2: Integer)
     var
         R: Record "NXT Own View";
     begin
         R.DeleteAll(false);
         R."Entry No." := 1;
         R.Note := 'ROW1';
-        R.Mode := Mode;
+        R.Mode := Mode1;
         R.Insert(false);
         R."Entry No." := 2;
         R.Note := 'ROW2';
+        R.Mode := Mode2;
         R.Insert(false);
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
@@ -1138,17 +1164,20 @@ codeunit 70407 "NXT Tests"
     // (principle: a neighbor never asserts a value a cell shows BC does not give).
     local procedure ExpectNoted(Site: Text)
     begin
-        if Log.Get(Site) = '<not noted>' then
-            Error('%1: the OnValidate did not run', Site);
+        ExpectRan(Site, Log.Get(Site));
     end;
 
-    // For a layout no cell measures, where main's xRec there may come from the bug: reports only that the OnValidate ran
-    // (principle: a neighbor never asserts a value a cell shows BC does not give).
+    // The same for the log of the dependency app.
     local procedure ExpectDepNoted(Site: Text)
     var
         DepLog: Codeunit "NXT Dep Log";
     begin
-        if DepLog.Get(Site) = '<not noted>' then
+        ExpectRan(Site, DepLog.Get(Site));
+    end;
+
+    local procedure ExpectRan(Site: Text; Logged: Text)
+    begin
+        if Logged = '<not noted>' then
             Error('%1: the OnValidate did not run', Site);
     end;
 }

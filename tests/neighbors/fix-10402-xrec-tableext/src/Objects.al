@@ -597,6 +597,7 @@ table 70479 "NXT Own View"
                 Log: Codeunit "NXT Log";
             begin
                 Log.Note('VIEW' + Format(Mode) + '.AUX', xRec.Note + '/' + xRec.GetFilters());
+                Log.Note('VIEW' + Format(Mode) + '.AUX.' + Format("Entry No."), xRec.Note + '/' + xRec.GetFilters());
             end;
         }
         field(4; Mode; Integer) { }

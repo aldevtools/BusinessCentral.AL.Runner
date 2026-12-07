@@ -65,18 +65,24 @@ impl Session {
         self.truncate(t, rec, reset)
     }
 
-    /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events. `flags`: `run`,
-    /// whether the rows are those of a `DeleteAll` statement of AL code (`take_write_of_al`), and whether each row's record
-    /// keeps the caller's filters.
+    /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
+    /// table globals for all rows, not the caller's (ADR-021 decision 6; corpus probe
+    /// TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows). `rows_of_al`: the rows are those of a `DeleteAll`
+    /// statement of AL code (`take_write_of_al`).
     fn delete_rows_one_by_one(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         cx: &al_data::AccessContext,
-        (run, rows_of_al, keep_filters): (bool, bool, bool),
+        run: bool,
+        rows_of_al: bool,
         rows: Vec<Vec<Value>>,
-        shared: &al_builtins::value::TableGlobals,
     ) -> Result<(), Signal> {
+        let shared = al_builtins::value::TableGlobals::new_shared();
+        // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs` when a subscriber
+        // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
+        let keep_filters = rows_of_al
+            && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))? == BulkServe::Row;
         for row in rows {
             // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
             // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
@@ -91,7 +97,7 @@ impl Session {
                 // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                 continue;
             }
-            let row = row_record(rec, row, shared);
+            let row = row_record(rec, row, &shared);
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
@@ -194,15 +200,8 @@ impl Session {
             if (events || global || (run && trigger)) && descending && rows.len() >= 2 {
                 return self.delete_all_in_scan_order(t, rec, run, rows);
             }
-            // One fresh set of table globals for all rows, not the caller's
-            // (ADR-021 decision 6; corpus probe TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows).
-            let shared = al_builtins::value::TableGlobals::new_shared();
-            // Each row's record keeps the caller's filters in the placement of `same_dep_cell.rs` when a subscriber
-            // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
-            let keep_filters = rows_of_al
-                && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))? == BulkServe::Row;
-            let done = self.delete_rows_one_by_one(t, rec, cx, (run, rows_of_al, keep_filters), rows, &shared);
-            // The mark of a row whose view left a later row out lasts for the rows of this statement only.
+            let done = self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows);
+            // The marks of a row that wrote Rec's view last for the rows of this statement only.
             self.end_row_views(rec);
             done?;
             return Ok(Value::Null);
