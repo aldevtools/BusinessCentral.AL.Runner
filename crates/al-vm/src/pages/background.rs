@@ -2,7 +2,7 @@
 //! `TestPage.RunPageBackgroundTask`, `Page.GetBackgroundParameters` and
 //! `Page.SetBackgroundTaskResult`. BC's test framework runs the worker synchronously, so the task
 //! has completed, and its trigger has run, when the TestPage call that caused it returns (corpus
-//! testpage/TestPageBgTask_Tests.al, header). Every rule cites the corpus test that pins it.
+//! corpus:"Test Page BgTask Tests", header). Every rule cites the corpus test that pins it.
 //!
 //! Page background tasks under the test client; the worker runs in a child session (own
 //! `SessionId()`, fresh SingleInstance state, no manual bindings, its own filter group 1, last error,
@@ -98,9 +98,9 @@ impl Session {
         };
         args[0] = Value::Integer(id);
         // Under a TestPage the task runs at once: its completion trigger has run when this call returns, so a
-        // cancel right after it cannot stop it (corpus pages/TestPageCancelBackgroundTaskContracts.al:
+        // cancel right after it cannot stop it (corpus:"Probe Page Cancel Task":
         // Cancel_RightAfterEnqueue_ReturnsTrue_ButTheTaskHasCompleted: `completed` is logged before the
-        // cancel's answer; pages/background-tasks/W2BackgroundTasks.al:CancelPreviousTask_OnRowMove: `done` before `enqueued`).
+        // cancel's answer; corpus:"W2 Bg Tests"/CancelPreviousTask_OnRowMove: `done` before `enqueued`).
         // The task runs after the call has stored the id in its `var TaskId` argument, so the completion trigger
         // sees the page variable already set: its TaskId equals the variable the enqueue filled
         // (pages/background-tasks/W2BackgroundTasks.al:QP_CompletedTaskId_AgainstPageVariable_OpenView, page 87144 at :283-332).
@@ -118,7 +118,7 @@ impl Session {
 
     /// `CurrPage.CancelBackgroundTask(TaskId)`: true for the id of a task this page enqueued, also after it
     /// completed and again on a second call; false for an id nobody enqueued (9999, or 0 before any
-    /// enqueue); it raises nothing (corpus pages/TestPageCancelBackgroundTaskContracts.al).
+    /// enqueue); it raises nothing (corpus:"Probe Page Cancel Task").
     pub(super) fn bg_cancel(&mut self, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let Some(Value::Integer(id)) = args.first().cloned() else {
             return unsupported("CancelBackgroundTask without a task id");
@@ -129,9 +129,9 @@ impl Session {
 
     /// Runs the worker codeunit `codeunit` with `params`: the dictionary it set as its result (empty when it
     /// set none), or the error it raised. Its session may not write to a table of the database (corpus
-    /// testpage/TestPageBgTask_Tests.al:EnqueueBackgroundTask_WorkerInsert_RefusedByReadOnlySession and
+    /// corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_WorkerInsert_RefusedByReadOnlySession and
     /// the Modify and Rename arms). It reads the caller's rows, the uncommitted ones too, and is
-    /// outside the caller's write transaction (testpage/TestPageBgTaskTx_Tests.al): see
+    /// outside the caller's write transaction (corpus:"Test Page BgTask Tx Tests"): see
     /// `in_write_transaction` and `codeunit_run`. A direct `Commit` and an unguarded `Codeunit.Run`
     /// are not pinned and end the run as unsupported.
     fn bg_run_worker(&mut self, codeunit: i32, params: V, watch: bool) -> Result<Result<V, AlError>, Signal> {
@@ -191,14 +191,14 @@ impl Session {
     }
 
     /// The worker runs in a child session (al-runner issue 7342; corpus master
-    /// pages/background-tasks/PbtChildSession.al, measured on BC 27.5, 28.5 and 29.0): its `SessionId()` is not the test
-    /// session's (:209-229, :334-367); its SingleInstance codeunits start empty in every task and what it sets there is
-    /// not seen by the test afterwards (:231-248, :250-270 `1;1;1;`); a manual binding of the test does not answer there
-    /// while an automatic subscriber does (:272-305, :334-367), so a worker that needs the binding fails and raises
-    /// OnPageBackgroundTaskError with ErrorCode `Dialog` (:307-332). The Completed and Error triggers run in the test
-    /// session (:222, :323): the state is put back before they run. Its filters in filter group 1 start empty and end with it
+    /// corpus:"PBT Child Session Tests", measured on BC 27.5, 28.5 and 29.0): its `SessionId()` is not the test
+    /// session's (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest, corpus:"PBT Child Session Tests"/RunPageBackgroundTask_Worker_ChildSessionFacts); its SingleInstance codeunits start empty in every task and what it sets there is
+    /// not seen by the test afterwards (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_DoesNotSeeSingleInstanceStateOfTest, corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_SecondTask_SingleInstanceCounter `1;1;1;`); a manual binding of the test does not answer there
+    /// while an automatic subscriber does (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_ManualBindingOfTestNotApplied, corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_AutomaticSubscriberAnswers, corpus:"PBT Child Session Tests"/RunPageBackgroundTask_Worker_ChildSessionFacts), so a worker that needs the binding fails and raises
+    /// OnPageBackgroundTaskError with ErrorCode `Dialog` (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_WorkerNeedingManualBinding_RaisesErrorTrigger). The Completed and Error triggers run in the test
+    /// session (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest, corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_WorkerNeedingManualBinding_RaisesErrorTrigger): the state is put back before they run. Its filters in filter group 1 start empty and end with it
     /// (`group1_sessions.rs`). The database and the transaction stay as they were:
-    /// what the worker reads and may not write is pinned by testpage/TestPageBgTaskTx_Tests.al and TestPageBgTask_Tests.al.
+    /// what the worker reads and may not write is pinned by corpus:"Test Page BgTask Tx Tests" and corpus:"Test Page BgTask Tests".
     ///
     /// Its last error and its error collection are its own (corpus PR 1516, pages/background-tasks/BgTaskWorkerLastError.al,
     /// assumption `bg-task-worker-last-error`): it starts with no last error (:266, :280, :292, :426) and outside any
@@ -308,8 +308,8 @@ impl Session {
 
     /// `TestPage.RunPageBackgroundTask(CodeunitId; [var Parameters]; [RunCompletionTriggers])`: runs the
     /// worker now and returns its result dictionary; the worker's error reaches the caller as it is
-    /// (corpus testpage/TestPageBgTask_Tests.al:RunPageBackgroundTask_ReturnsWorkerResult;
-    /// testpage/TestPageBgTaskTx_Tests.al:RunPageBackgroundTask_FailingWorker_LeavesCallersWriteTransactionOpen).
+    /// (corpus:"Test Page BgTask Tests"/RunPageBackgroundTask_ReturnsWorkerResult;
+    /// corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_FailingWorker_LeavesCallersWriteTransactionOpen).
     pub(super) fn bg_run_page_task(&mut self, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let Some(Value::Integer(codeunit)) = args.first().cloned() else {
             return unsupported("RunPageBackgroundTask without a codeunit id");
@@ -322,7 +322,7 @@ impl Session {
         let results = match self.bg_run_worker(codeunit, params, false)? {
             Ok(r) => r,
             // With the completion triggers, a failing worker runs OnPageBackgroundTaskError, and when that marks the error as
-            // handled the call returns without an error (pages/background-tasks/W2BackgroundTasks.al:508-537
+            // handled the call returns without an error (corpus:"W2 Bg Tests"/RunPageBackgroundTask_FailingWorker_WithCompletionTriggers
             // RunPageBackgroundTask_FailingWorker_WithCompletionTriggers, `with_completion|ok` = Yes and the error trigger's log).
             // An error the trigger leaves unhandled, and what the call returns, are not pinned (docs/probes-needed.md): the result
             // is an empty dictionary.
@@ -378,10 +378,10 @@ impl Session {
     }
 
     /// Runs the page's `OnPageBackgroundTaskCompleted(TaskId, Results)`, if it has one, then the same trigger of each page
-    /// extension that declares it, for every task the page or an extension enqueued (collections/UjPageExtBgTask.al
+    /// extension that declares it, for every task the page or an extension enqueued (corpus:"LT UJ Page Ext Bg Tests"
     /// UJ_PageExt_BgTask_Completed, corpus branch al-runtime-rs-staging-uj 1dc037a8).
     fn bg_completed(&mut self, st: &St, id: i32, results: &V) -> Result<(), Signal> {
-        // Pinned by collections/UjPageExtBgTask.al (was assumption `pageext-background-task-triggers`).
+        // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         if self.declares(st, "onpagebackgroundtaskcompleted")
             || self.bg_ext_declares(st, "onpagebackgroundtaskcompleted")
         {
@@ -404,7 +404,7 @@ impl Session {
     /// Runs the tasks the page enqueued, oldest first, each to its end: the completion trigger gets the
     /// worker's result, the error trigger its error. An error nobody marks as handled in
     /// `OnPageBackgroundTaskError` tears the page down, and what the caller sees is the closed page,
-    /// not the worker's text (corpus testpage/TestPageBgTask_Tests.al:EnqueueBackgroundTask_HandledErrorDoesNotPropagate,
+    /// not the worker's text (corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_HandledErrorDoesNotPropagate,
     /// EnqueueBackgroundTask_UnhandledErrorPropagates). Whether a task still waiting is cancelled when
     /// the page moves to another row is not pinned (docs/probes-needed.md): all of them run.
     pub(super) fn bg_drain(&mut self, st: &St) -> Result<(), Signal> {
@@ -437,7 +437,7 @@ impl Session {
                     self.torn_down_on_error(st, r)?;
                 }
                 // A failing worker under ErrorLevel Ignore: the error trigger runs, and the page stays open even though the
-                // trigger did not mark the error as handled (pages/background-tasks/W2BackgroundTasks.al:455 ErrorLevel_Ignore,
+                // trigger did not mark the error as handled (corpus:"W2 Bg Tests"/ErrorLevel_Ignore,
                 // `open|ok` = Yes, `log` = `error(id=n,row=L1,handled_in=false);`). On the measured Extra shape the same
                 // dispatch as its default-level error arm first refuses a worker or trigger error kind outside the cells
                 // (review of al-runner PR 8840, 19:11Z).
@@ -466,14 +466,14 @@ impl Session {
                     };
                     // A task a card enqueued while OpenView reads its first row (from OnAfterGetCurrRecord) whose error nobody handles: OpenView
                     // raises the worker's own text, its code with `:TargetInvocation` added (pages/lt-uj-outside-leads/
-                    // UjPageExtBgTask.al UJ_PageExt_BgTask_Error_Unhandled_Base and _Ext, corpus branch al-runtime-rs-staging-uj
+                    // corpus:"LT UJ Page Ext Bg Tests" UJ_PageExt_BgTask_Error_Unhandled_Base and _Ext, corpus branch al-runtime-rs-staging-uj
                     // 1dc037a8: `worker failed for base-fail`, `Dialog:TargetInvocation`).
                     let opening_view_card = {
                         let s = st.borrow();
                         s.open_read && s.mode == PageMode::View
                     } && self.is_card(st);
                     if !handled && opening_view_card {
-                        // Pinned by collections/UjPageExtBgTask.al (was assumption `pageext-background-task-triggers`).
+                        // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
                         st.borrow_mut().bg_tasks.clear();
                         let mut e = e;
                         e.code = format!("{}:TargetInvocation", e.code);
@@ -589,7 +589,7 @@ impl Session {
 
     /// Runs `OnPageBackgroundTaskError(TaskId, ErrorCode, ErrorText, ErrorCallStack, var IsHandled)` of the page, then of each
     /// page extension that declares it, each one getting the IsHandled the one before left (pages/lt-uj-outside-leads/
-    /// UjPageExtBgTask.al UJ_PageExt_BgTask_Error_Handled: `ext error ... handled=Yes` after the page marked it handled), and
+    /// corpus:"LT UJ Page Ext Bg Tests" UJ_PageExt_BgTask_Error_Handled: `ext error ... handled=Yes` after the page marked it handled), and
     /// answers what the last one left in `IsHandled`.
     fn bg_error(&mut self, st: &St, id: i32, e: &AlError) -> Result<bool, Signal> {
         let engine = self.engine();
@@ -609,7 +609,7 @@ impl Session {
         if routines.is_empty() {
             return Ok(false);
         }
-        // Pinned by collections/UjPageExtBgTask.al (was assumption `pageext-background-task-triggers`).
+        // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         al_builtins::native::refuse_unpinned(e, "OnPageBackgroundTaskError")?;
         let mut handled = false;
         for (obj, routine, ext) in routines {
@@ -632,7 +632,7 @@ impl Session {
     }
 
     /// The error a write by a background task worker raises: the session is read-only. Only the
-    /// pinned writes have a text (corpus testpage/TestPageBgTask_Tests.al, the three
+    /// pinned writes have a text (corpus:"Test Page BgTask Tests", the three
     /// `..._RefusedByReadOnlySession` arms; pages/background-tasks/W2BackgroundTasks.al:487-496 Worker_Delete).
     pub(crate) fn bg_refuse_write(&self, table: usize, method: &str) -> Result<(), Signal> {
         if self.pages.bg_worker.is_none() {
@@ -648,8 +648,8 @@ impl Session {
     }
 
     /// `Sorry, the current permissions prevented the action. (TableData <id> <name> <method>: <app>)`, code
-    /// `DB:ReadOnlySession` for Insert (session-system/CnIsolatedStorageLeads.al:136-150), Modify
-    /// (testpage/AoTests.al:118-123) and Delete (pages/background-tasks/W2BackgroundTasks.al:487-496). The code of a
+    /// `DB:ReadOnlySession` for Insert (corpus:"LT CN BgTask Iso"/BgTask_RecordInsert_Control), Modify
+    /// (corpus:"LT AO TestPage Probes"/Bg_ModifyShownRow) and Delete (pages/background-tasks/W2BackgroundTasks.al:487-496). The code of a
     /// refused Rename is not pinned: it carries the unpinned mark.
     pub(crate) fn bg_read_only_error(&self, id: u32, name: &str, app: u32, method: &str) -> Signal {
         let app = self

@@ -1,5 +1,5 @@
 //! A key typed into a stored row of a temporary List that `CurrPage.Run()` shows (al-runner issue 7443; corpus
-//! pages/run-modal/PageVarOpenRow.al).
+//! corpus:"PNL Page Var Open Row").
 //!
 //! A key typed into a stored row of a temporary List that `CurrPage.Run()` shows is not written (al-
 //! runner issue 7443). Entry points: `typed_key_dropped_on_currpage_run` (by `save_row`; the entry
@@ -10,7 +10,7 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
-/// The code of the pinned page (PageVarOpenRow.al:221 page 63425) and its table (:22, no code).
+/// The code of the pinned page (corpus:page:"PNL OR Temp Pick" page 63425) and its table (corpus:table:"PNL OR Row", no code).
 const CODE: PinnedCode = PinnedCode {
     triggers: &[
         "onopenpage",
@@ -30,7 +30,7 @@ const CODE: PinnedCode = PinnedCode {
 impl Session {
     /// The page's save of a row whose key the test typed found no stored row of the new key. BC writes nothing, raises nothing
     /// and the page goes on from the row it held: the handler types `T1` into the key of the preloaded row P2, `Next()` answers
-    /// Yes onto the new-row line, and the page's Rec still holds P1 and P2 as they were (PageVarOpenRow.al:788
+    /// Yes onto the new-row line, and the page's Rec still holds P1 and P2 as they were (corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow
     /// TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow `typed, next` Yes, `log after typing` `N C: `, `page rec after`
     /// `on : P1=preloaded;P2=preloaded;`). True when the save is dropped: Rec is back on the row the page held, with nothing to
     /// save. Only on the pinned scenario (`typed_key_drop_pinned`); every other shape refuses as before.

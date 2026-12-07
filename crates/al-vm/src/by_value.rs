@@ -25,7 +25,7 @@ impl Session {
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }
-        // A by-value copy of a record with a key on a Media field answers the primary key as its key (record/W4SortKeys.al:471);
+        // A by-value copy of a record with a key on a Media field answers the primary key as its key (corpus:"W4 Key Tests"/SetCurrentKey_NotStoredFields);
         // the rest stays refused (`records::MEDIA_KEY`).
         if st.unpinned_buffer == Some(crate::records::MEDIA_KEY) {
             st.key = 0;
@@ -77,8 +77,8 @@ impl Session {
     }
 
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
-    /// (format-evaluate/W5Clear.al:Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
-    /// not measured there (SFSecurityFilteringFlow.al:429-459 reads its elements only directly).
+    /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
+    /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
     pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
         let items: Vec<Value> = a
             .borrow()

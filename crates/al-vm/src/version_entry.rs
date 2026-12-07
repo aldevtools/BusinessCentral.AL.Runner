@@ -207,7 +207,7 @@ impl Session {
             (e, moved, r.company.clone())
         };
         // A version from the buffer's own Modify of another row: written
-        // (record/crud/CodeunitRunTableNoWrites.al:828-904, al-runner issue 7798; also Q7 :561, R9 :875). As main's
+        // (corpus:"CRT Upsert Two Rows Tests", al-runner issue 7798; also Q7 corpus:"CRT Stale Other Row Tests"/Cell, R9 corpus:"CRT Upsert Two Rows Tests"/InRow_Twice). As main's
         // rule read `last_modify`, which every clone of the record state carries and a Delete keeps: the variable
         // itself, a by-value copy, a RecordRef's GetTable copy and any other clone, not `:=` or Record.Copy.
         let own_modify_copy = matches!(

@@ -324,9 +324,9 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
     }
 }
 
-/// The stored selection rows hold only the calls the pin makes (RxLayoutSelectionTests.al:116, :189): `Report.SaveAs` by number
-/// with no request parameters, a RecordRef only for the RDLC (built-in) row (:1082, :1116), and for the Custom Layout row a
-/// report that declares an RDLC layout (`fact_selection`, report 80020 at :746, :771). Another call misses.
+/// The stored selection rows hold only the calls the pin makes (corpus:"RX Layout Selection Tests"/TrySave, corpus:"RX Layout Selection Tests"/TrySaveWithRecord): `Report.SaveAs` by number
+/// with no request parameters, a RecordRef only for the RDLC (built-in) row (corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_HtmlPdfXml, corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_WordExcel), and for the Custom Layout row a
+/// report that declares an RDLC layout (`fact_selection`, report 80020 at corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel). Another call misses.
 #[test]
 fn report_save_a_stored_row_holds_only_the_pinned_call() {
     let rdlc = Facts {
@@ -706,7 +706,7 @@ fn report_save_an_extensions_word_layout_is_not_the_default() {
     }
 }
 
-/// The processing-only rows read "no layout of its own" (streams/PnH6SaveAs.al:32 and "SAE Processing Rpt" declare none): a
+/// The processing-only rows read "no layout of its own" (corpus:report:"LT PnH SaveAsPO" and "SAE Processing Rpt" declare none): a
 /// processing-only report with a layout property or a layout section misses (a refusal).
 #[test]
 fn report_save_a_processing_only_report_with_a_layout_of_its_own_misses() {

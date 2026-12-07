@@ -11,7 +11,7 @@ fn gzip(plain: &[u8]) -> Vec<u8> {
     enc.finish().unwrap()
 }
 
-/// a..z repeated, as the corpus's PatternBlob (GZipTrailerMismatch.al:51-68).
+/// a..z repeated, as the corpus's PatternBlob (corpus:"GZZ GZip Trailer"/PatternBlob).
 fn pattern(n: usize) -> Vec<u8> {
     (0..n).map(|i| b'a' + ((i % 4096) % 26) as u8).collect()
 }
@@ -102,7 +102,7 @@ fn a_valid_stream_decodes_whole() {
 
 #[test]
 fn a_raise_keeps_the_calls_before_it() {
-    // GZipTrailerSizes.al:205: 131072 of 131073; GZipDotNetBadTrailer.al:211 (corpus PR 1888): 77824 of 81920 at 4096.
+    // corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes: 131072 of 131073; GZipDotNetBadTrailer.al:211 (corpus PR 1888): 77824 of 81920 at 4096.
     let d = kept(&crc0(gzip(&pattern(131_073))), BUFFER);
     assert!(d.raised);
     assert_eq!(d.bytes, pattern(131_072));
@@ -115,7 +115,7 @@ fn a_raise_keeps_the_calls_before_it() {
 fn a_first_member_header_error_keeps_nothing_at_any_length() {
     let big = gzip(&noise(200_000));
     assert!(big.len() > BUFFER);
-    // Not gzip: pinned (PZGzip.al:201-205), so no mark.
+    // Not gzip: pinned (corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput), so no mark.
     assert_eq!(served(&pattern(200_000), BUFFER), (raised(&[]), false));
     // Reserved flag E0 is pinned, 20 only by corpus PR 1888.
     assert_eq!(served(&with_flags(&big, 0xe0), BUFFER), (raised(&[]), false));
@@ -129,7 +129,7 @@ fn a_first_member_header_error_keeps_nothing_at_any_length() {
 
 #[test]
 fn a_named_field_member_raises_only_where_measured() {
-    // GZipTrailerMismatch.al:410-446: a wrong trailer after a name field in an 83-byte member.
+    // corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer: a wrong trailer after a name field in an 83-byte member.
     assert_eq!(
         served(&with_name(&crc0(gzip(&pattern(83)))), BUFFER),
         (raised(&[]), false)
