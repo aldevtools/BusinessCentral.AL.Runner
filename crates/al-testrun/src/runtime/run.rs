@@ -1430,14 +1430,8 @@ fn run_codeunit_inner(
             // `exec/reach.rs` `take_leak`): what the test left is not followed, so the tests after it run as after a test
             // refused while it ran.
             let leaked = al_vm::reach::take_leak().filter(|_| began && ended != Some(Ended::RefusedMidRun));
-            note_test_ended(
-                scratch,
-                session,
-                ended,
-                runner_refused.is_some() || leaked.is_some(),
-                test_no,
-                &name,
-            );
+            let refused_step = runner_refused.is_some() || leaked.is_some();
+            note_test_ended(scratch, session, ended, refused_step, test_no, &name);
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),

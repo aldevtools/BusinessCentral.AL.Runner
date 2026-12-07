@@ -1,6 +1,7 @@
-//! Rust tests of the reach state that no corpus case reaches: a panic the test run catches.
+//! Rust tests of the reach state that no corpus case reaches: a panic the test run catches, and the refuse-or-flag
+//! plumbing of an unfollowed effect.
 
-use super::{Entered, STATE};
+use super::{Entered, STATE, tracked, unfollowed};
 use crate::exec::Chunk;
 use al_builtins::assumptions::{self, HitBits};
 use al_builtins::value::Instance;
@@ -24,4 +25,43 @@ fn a_caught_panic_leaves_no_routine_behind() {
     let a = assumptions::by_id("install-user-login-other-company").expect("a registered assumption");
     assumptions::marks_reach(HitBits::EMPTY.with(a));
     assert!(assumptions::hit(a));
+}
+
+/// A value of the refused source reached an unfollowed effect. The test that read a row the assumed install code wrote is
+/// refused with the reason; a test that did not is flagged with the source's id, runs on, and the reason is kept once
+/// for the tests after it.
+#[test]
+fn an_unfollowed_effect_refuses_the_reader_of_the_install_row_and_flags_every_other_test() {
+    let source = tracked::REFUSED_SOURCE;
+    let set = assumptions::HitSet::of(HitBits::EMPTY.with(source)).installed();
+    let why = || Some(tracked::refusal("the builtin `System.Randomize#1`"));
+
+    assumptions::clear_hits();
+    assumptions::clear_install_rows_read();
+    let mut leaked = None;
+    assert_eq!(unfollowed(&mut leaked, None), None);
+    assert!(leaked.is_none(), "no effect: nothing kept");
+    assert_eq!(
+        assumptions::take_hit_bits(),
+        HitBits::EMPTY,
+        "no effect: nothing flagged"
+    );
+
+    assert_eq!(unfollowed(&mut leaked, why()), None, "main runs this test: no refusal");
+    assert!(assumptions::take_hit_bits().has(source), "the test gains the id");
+    assert_eq!(leaked, why(), "the reason is kept for the tests after it");
+    assert_eq!(unfollowed(&mut leaked, Some("second".into())), None);
+    assert_eq!(leaked, why(), "the first reason stays");
+
+    assumptions::clear_hits();
+    assumptions::row_marks_reach(set);
+    let mut leaked = None;
+    assert_eq!(
+        unfollowed(&mut leaked, why()),
+        why(),
+        "main does not run this test: refused"
+    );
+    assert!(leaked.is_none(), "a refused test keeps nothing for later tests");
+    assumptions::clear_install_rows_read();
+    assumptions::clear_hits();
 }

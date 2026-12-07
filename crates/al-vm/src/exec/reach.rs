@@ -66,10 +66,14 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 mod cells;
+mod leak;
+mod sinks;
 #[cfg(test)]
 mod tests;
 mod tracked;
 use cells::{Cell, Cells};
+use leak::unfollowed;
+use sinks::{picks_rows_to_write, raises_unless_used, reads_last_error, reads_only, stores_into_field};
 
 /// Whether the marks follow what the running instruction changes ([`tracked`]).
 #[derive(Clone, Copy, Default)]
@@ -166,25 +170,6 @@ struct Reach {
     /// The marks of the last error: the operands of the instruction that raised it and the uses while it ran. The
     /// `GetLastError*` builtins give them to their result (review round 1, M3).
     last_error: HitSet,
-}
-
-/// Whether builtin `id` reads the last error (`GetLastErrorText`, `GetLastErrorCode`, `GetLastErrorCallStack`,
-/// `GetLastErrorObject`).
-fn reads_last_error(id: al_builtins::builtin_id::BuiltinId) -> bool {
-    id.method().starts_with("GetLastError")
-}
-
-/// A value marked with `tracked::REFUSED_SOURCE` reached an effect the marks do not follow (`why`, the refusal text).
-/// The test is refused when it read a row the assumed install code wrote itself. Otherwise it is flagged with that
-/// mark here, the one place a test that main ran gains the id, and `why` is kept for the tests after it (`leaked`).
-fn unfollowed(leaked: &mut Option<String>, why: Option<String>) -> Option<String> {
-    let why = why?;
-    if assumptions::install_rows_read().has(tracked::REFUSED_SOURCE) {
-        return Some(why);
-    }
-    assumptions::flag(assumptions::HitBits::EMPTY.with(tracked::REFUSED_SOURCE));
-    leaked.get_or_insert(why);
-    None
 }
 
 /// The effect the marks do not follow that a marked value of the test that ran last reached without a refusal
@@ -835,7 +820,7 @@ impl Reach {
                 }
                 by_value_call(f, (site.receiver_arg.as_ref(), &site.args), Some(site.id), (nl, d));
                 f.check = matches!(site.id.method(), "TestField" | "FieldError");
-                sink = stores_into_field(site) || raises_unless_used(site);
+                sink = stores_into_field(site) || raises_unless_used(site) || picks_rows_to_write(site);
                 f.effect = Effect::Builtin(site.id, site.args.len());
             }
             Op::DotNet { s, d } => {
@@ -893,40 +878,6 @@ impl Reach {
         assumptions::set_write_marks(f.write_marks());
         let refused = f.effect.refusal(f.operands);
         unfollowed(&mut self.leaked, refused)
-    }
-}
-
-/// A statement-form builtin call that raises when it fails (its result unused): its operands decide whether it raises.
-fn raises_unless_used(site: &super::BuiltinSite) -> bool {
-    !site.ret_used
-        && matches!(
-            site.id.method(),
-            "Get"
-                | "GetBySystemId"
-                | "Find"
-                | "FindFirst"
-                | "FindLast"
-                | "FindSet"
-                | "Insert"
-                | "Modify"
-                | "Delete"
-                | "Rename"
-                | "Evaluate"
-                | "Run"
-                | "SelectToken"
-                | "ReadFrom"
-        )
-}
-
-/// A record field store through a builtin: `Record.Validate` with its value, `FieldRef.Validate` and `FieldRef.Value` with
-/// theirs. The value and the field's type and length decide whether it raises, as for the `Op::Convert` lowering puts
-/// before a direct field store.
-fn stores_into_field(site: &super::BuiltinSite) -> bool {
-    use al_builtins::builtin_id::ids;
-    match site.id {
-        ids::RECORD_VALIDATE_1 => site.args.len() == 2,
-        ids::FIELDREF_VALIDATE_1 | ids::FIELDREF_VALUE_1 => site.args.len() == 1,
-        _ => false,
     }
 }
 
@@ -1020,30 +971,6 @@ fn held(
 /// The marks of register `r` and of the buffer its value holds (a read of the variable).
 fn reg_held(f: &FrameMarks, cells: &Cells, locals: &[Value], r: u16) -> HitSet {
     f.reg(r) | locals.get(usize::from(r)).map_or(HitSet::NONE, |v| cells.of(v))
-}
-
-/// A record or array argument the builtin takes but only reads: the runtime writes only the target, never this source.
-/// The source of `TransferFields` (`recmeta.rs` `Session::transfer_fields` borrows only the receiver mutably; the source
-/// keeps its Blob, streams/BlobValueCopyShapes.al:252-275 E4b), of `CopyFilters` (`views.rs` `copy_filters` clones the
-/// source's filters into the receiver) and of `CopyArray` (al-builtins `stream.rs` `copy_array` borrows only the target
-/// mutably), of a record's `Copy` (`recmeta.rs` `record_copy` reads a clone of the source's state) and the record of
-/// `RecordRef.GetTable` (`refs.rs`: the RecordRef takes a copy, the record is left alone,
-/// recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60). A source that is also the target
-/// (`CopyArray(A, A, ..)`) takes the marks as the target.
-fn reads_only(id: Option<al_builtins::builtin_id::BuiltinId>, k: usize) -> bool {
-    use al_builtins::builtin_id::ids;
-    let Some(id) = id else { return false };
-    matches!(
-        (id, k),
-        (
-            ids::RECORD_TRANSFERFIELDS_1
-                | ids::RECORD_TRANSFERFIELDS_2
-                | ids::RECORD_COPYFILTERS_1
-                | ids::RECORD_COPY_1
-                | ids::RECORDREF_GETTABLE_1,
-            0
-        ) | (ids::SYSTEM_COPYARRAY_1, 1)
-    )
 }
 
 /// A builtin or .NET call into register `d`: its result, its receiver's place and the places of the `var` arguments it

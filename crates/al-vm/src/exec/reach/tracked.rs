@@ -7,7 +7,7 @@
 //! a `DeleteAll` removed. A value marked with [`REFUSED_SOURCE`] that reaches one refuses the test ([`refusal`]) when
 //! the test itself read a row the assumed install code wrote: main refuses that install code and does not run a test
 //! that touches its tables. A test that got the value from an earlier test is one main runs: it is flagged and runs
-//! on (`reach.rs` `unfollowed`). The marks of every other source keep what they did before the list (the owner's
+//! on (`leak.rs` `unfollowed`). The marks of every other source keep what they did before the list (the owner's
 //! limits on flagged passes hold); for them the list changes nothing.
 //!
 //! The list names a builtin by the type and method of its id (`BuiltinId::name`), every overload and every lowering
@@ -23,6 +23,10 @@ pub(super) const REFUSED_SOURCE: Assumption = Assumption::InstallUserLoginOtherC
 /// The types whose every method changes only its result, its receiver's buffer, its `var` arguments and the buffers
 /// it takes: values, the collections, the Json and Xml trees (`cells::cells_of` follows a node to its tree), the
 /// header list, a stream on its Blob, a FieldRef and KeyRef on their record.
+/// Evidence (the group, not each entry; the per-builtin conformance test of ADR-086 is not built): a collection is
+/// one buffer that a `var` parameter shares and a value parameter copies (collections/RefSemantics.al:85-175), a free
+/// Json or Xml node is shared with its parent and a node with a parent is copied
+/// (json/TestJsonRuntimeContracts.al:218, xml/TestXmlRuntimeContracts.al:136).
 const WHOLE_TYPES: &[&str] = &[
     "Base64Convert",
     "BigInteger",
@@ -72,6 +76,10 @@ const WHOLE_TYPES: &[&str] = &[
 
 /// The methods of a record variable that read, change the variable's own state or write rows. Not here: `Delete`,
 /// `DeleteAll`, `Rename` and `Truncate` (a removed row leaves no mark behind), the links, `Consistent` and the locks.
+/// Evidence (the group): `Insert`, `Modify` and `ModifyAll` change rows and nothing else
+/// (errors/CuTryTests.al:61-67), the filter methods change the variable's view (record/PWFilterGroupOr.al:179).
+/// `ModifyAll`, and `Modify` and `Insert` with a used result, also flag their operands (`sinks.rs`
+/// `picks_rows_to_write`): the rows they leave alone carry no mark.
 const RECORD: &[&str] = &[
     "AddLoadFields",
     "AreFieldsLoaded",
@@ -154,6 +162,8 @@ const RECORD: &[&str] = &[
 ];
 
 /// As [`RECORD`], for a RecordRef, with the methods that open, close and hand over its record.
+/// Evidence (the group): `SetTable` and `GetTable` hand the record over as a copy
+/// (recordref-fieldref/P107RecRefNames.al:176, recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60).
 const RECORD_REF: &[&str] = &[
     "AddLoadFields",
     "AreFieldsLoaded",
@@ -225,6 +235,8 @@ const RECORD_REF: &[&str] = &[
 /// The functions that only compute, convert, copy between their arguments or read the session. Not here: the setters
 /// of session state (`WorkDate`, `GlobalLanguage`, `Randomize`), the collected-error and last-error clears, the
 /// encryption keys, files and links.
+/// Evidence (the group): the session reads give a value and change nothing
+/// (codeunits/TableNoBareSystemFunction.al:51-66).
 const SYSTEM: &[&str] = &[
     "Abs",
     "AbsFieldValue",
@@ -291,6 +303,7 @@ const SYSTEM: &[&str] = &[
 
 /// The reads of the database session, and `Commit` and `SelectLatestVersion`, which change no value (a row keeps its
 /// own marks).
+/// Evidence: `SelectLatestVersion` twice leaves no error and no value (metadata/platform-tables/PlTDatabase.al:173-182).
 const DATABASE: &[&str] = &[
     "Commit",
     "CompanyName",
@@ -306,6 +319,7 @@ const DATABASE: &[&str] = &[
 ];
 
 /// The reads of the session, and the telemetry writers: no test can read what they log.
+/// Evidence: `Session.LogMessage` returns nothing a test reads (errors/errorinfo/EnTDialogSession.al:214-216).
 const SESSION: &[&str] = &[
     "CurrentClientType",
     "CurrentExecutionMode",
@@ -321,13 +335,17 @@ const SESSION: &[&str] = &[
 ];
 
 /// A Blob's own state and the streams on it (`cells::cell_of` gives a stream its Blob); not `Export` and `Import`.
+/// Evidence: a stream writes the Blob it was made on, and a copied record keeps its own Blob
+/// (streams/BlobValueCopyShapes.al:252-275).
 const BLOB: &[&str] = &["CreateInStream", "CreateOutStream", "HasValue", "Length", "LengthSign"];
 
 /// `Codeunit.Run`: it starts the codeunit's OnRun, an AL routine, and hands its record back into the `var` place.
+/// Evidence: the record comes back changed into the caller's variable (_fixtures/W3Fixtures.al:125-126).
 const CODEUNIT: &[&str] = &["Run"];
 
 /// The listed methods per type. The four Http rows hand out the header list of their owner (`cells::cells_of`: the
 /// list is the owner's buffer).
+/// Evidence for the Http rows: `GetHeaders` hands out the content's own header list (http/AyContentLength.al:15-27).
 const METHODS: &[(&str, &[&str])] = &[
     ("HttpClient", &["DefaultRequestHeaders"]),
     ("HttpContent", &["GetHeaders"]),
@@ -344,6 +362,9 @@ const METHODS: &[(&str, &[&str])] = &[
 
 /// The state setters whose form without an argument only reads the state. `WorkDate()` gives the session's work date,
 /// whose marks the login keeps (`login_marks.rs`): the read carries them into its result and changes nothing.
+/// Evidence: `Orig := WorkDate()` before a set and `WorkDate(Orig)` after it restore the date, so the read changed
+/// nothing (errors/PnBDateFormat.al:273-277); neighbor rows W1 (read, followed) and W2 (set, refused) of
+/// `tests/neighbors/c3-step3-reach-redesign-r1`.
 const READS_WITHOUT_ARGUMENT: &[(&str, &str)] = &[("System", "WorkDate")];
 
 /// Whether the marks follow every effect of builtin `id` called with `args` arguments (see the module comment).

@@ -221,8 +221,19 @@ leaves the value where a later read is clean. Two parts close this:
   above it, a header list and its owner).
 - A value marked with `install-user-login-other-company` that is an operand of a builtin off the list or of a .NET
   call, that such an instruction used while it ran, or that is written to a base or extension global, refuses the test
-  (`Signal::Unsupported`). Main refuses the install code that makes this mark, so no test main runs is lost. This is
-  the owner-approved exception to "no interim refusal": it stops the false clean passes the review named.
+  (`Signal::Unsupported`) when the test itself read a row that the assumed install code wrote. Main refuses that
+  install code and does not run a test that touches its tables, so this refusal takes no test main runs. This is the
+  owner-approved exception to "no interim refusal": it stops the false clean passes the review named.
+- A test that got the marked value another way (a global or a row that an earlier test wrote) is a test main runs. It
+  is not refused: it is flagged with `install-user-login-other-company` and runs on, and the tests after it run as
+  after a test refused while it ran (`ran-after-refused-step`), because what it left is not followed
+  (`exec/reach/leak.rs` `unfollowed`, review round 1 of PR 10360, H1). Such a pass gains the id (owner, 2026-12-07:
+  the flag ratchet exception of that PR lists the tests).
+- The write-side twin of the `DeleteAll` case: `ModifyAll` under a marked filter, and `Modify` or `Insert` with a
+  marked key and a used result, write no row when the filter or key matches none, and raise nothing. The rows they
+  leave alone carry no mark. These three stay on the list (the rows they do write carry the write marks), and their
+  operands flag the test at the instruction, as a jump does (`exec/reach/sinks.rs` `picks_rows_to_write`, review
+  round 1, M1). This holds for the marks of every source.
 - The marks of every other source pass such an instruction as before; their false cleans of this kind stay open, inside
   the owner's limits on flagged passes. Making every source refuse or flag there is a later slice.
 

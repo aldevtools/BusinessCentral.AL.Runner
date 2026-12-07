@@ -7,6 +7,22 @@ table 53900 "LP Row"
     {
         field(1; K; Code[20]) { }
         field(2; V; Text[100]) { }
+        field(3; RD; Text[100])
+        {
+            trigger OnValidate()
+            var
+                D: Date;
+            begin
+                D := WorkDate();
+            end;
+        }
+        field(4; WR; Text[100])
+        {
+            trigger OnValidate()
+            begin
+                WorkDate(DMY2Date(1, 1, 2020));
+            end;
+        }
     }
     keys { key(PK; K) { Clustered = true; } }
 }
@@ -283,5 +299,149 @@ codeunit 53908 "LP D Rows"
         R: Record "LP Row";
     begin
         R.DeleteAll();
+    end;
+}
+
+// Review round 1, M1: a write that leaves rows alone without a raise. Each test reads the marked value itself and has
+// rows of its own (no test deletes a row another test marked), so each test shows only its own write. The key takes
+// its mark through `Evaluate` with a used result: a direct assignment converts into Code[20], which flags by itself.
+codeunit 53909 "LP E Writes"
+{
+    Subtype = Test;
+
+    local procedure TwoRows(P: Code[10])
+    var
+        R: Record "LP Row";
+    begin
+        R.K := P + '0';
+        R.V := 'a';
+        R.Insert();
+        R.K := P + '1';
+        R.V := 'a';
+        R.Insert();
+    end;
+
+    local procedure RowOneUnchanged(P: Code[10])
+    var
+        R2: Record "LP Row";
+    begin
+        R2.Get(P + '1');
+        if R2.V <> 'a' then
+            Error('row 1 was modified');
+    end;
+
+    [Test]
+    procedure E0_Control_First_UnmarkedModifyAll()
+    var
+        R: Record "LP Row";
+    begin
+        TwoRows('E0-');
+        R.SetRange(K, 'E0-0');
+        R.ModifyAll(V, 'x');
+        RowOneUnchanged('E0-');
+    end;
+
+    [Test]
+    procedure E1_ModifyAllMarkedFilter_UnmodifiedRowRead()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+    begin
+        TwoRows('E1-');
+        R.SetRange(K, 'E1-' + Format(Lib.Marked()));
+        R.ModifyAll(V, 'x');
+        RowOneUnchanged('E1-');
+    end;
+
+    [Test]
+    procedure E2_ModifyResultUsedMarkedKey_OtherRowRead()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        Ok: Boolean;
+    begin
+        TwoRows('E2-');
+        Ok := Evaluate(R.K, 'E2-' + Format(Lib.Marked()));
+        R.V := 'x';
+        Ok := R.Modify();
+        RowOneUnchanged('E2-');
+    end;
+
+    [Test]
+    procedure E3_InsertResultUsedMarkedKey_OtherRowRead()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        Ok: Boolean;
+    begin
+        TwoRows('E3-');
+        Ok := Evaluate(R.K, 'E3-' + Format(Lib.Marked() + 1));
+        R.V := 'x';
+        Ok := R.Insert();
+        RowOneUnchanged('E3-');
+    end;
+
+    [Test]
+    procedure E4_RecordRefModifyResultUsedMarkedKey_OtherRowRead()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        Ref: RecordRef;
+        Ok: Boolean;
+    begin
+        TwoRows('E4-');
+        Ok := Evaluate(R.K, 'E4-' + Format(Lib.Marked()));
+        R.V := 'x';
+        Ref.GetTable(R);
+        Ok := Ref.Modify();
+        RowOneUnchanged('E4-');
+    end;
+
+    [Test]
+    procedure E5_RecordRefInsertResultUsedMarkedKey_OtherRowRead()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+        Ref: RecordRef;
+        Ok: Boolean;
+    begin
+        TwoRows('E5-');
+        Ok := Evaluate(R.K, 'E5-' + Format(Lib.Marked() + 1));
+        R.V := 'x';
+        Ref.GetTable(R);
+        Ok := Ref.Insert();
+        RowOneUnchanged('E5-');
+    end;
+
+    // Review round 1, L2: `WorkDate()` without an argument only reads. A trigger that runs inside a Validate with a
+    // marked value has that value as the operand of everything it does: the read is followed (no refusal), the setter
+    // form is not.
+    [Test]
+    procedure W1_WorkDateReadInTriggerOfMarkedValidate()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+    begin
+        R.Validate(RD, Format(Lib.Marked()));
+    end;
+
+    [Test]
+    procedure W2_WorkDateSetInTriggerOfMarkedValidate()
+    var
+        Lib: Codeunit "LP Lib";
+        R: Record "LP Row";
+    begin
+        R.Validate(WR, Format(Lib.Marked()));
+    end;
+
+    // The branch flags the test; what is written under it carries no mark (ADR-086 step 4, precise implicit flow, is
+    // not built), so the setter is not refused here.
+    [Test]
+    procedure W3_WorkDateSetUnderMarkedBranch_Jump()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        if Lib.Marked() = 0 then
+            WorkDate(DMY2Date(1, 1, 2020));
     end;
 }

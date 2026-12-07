@@ -12,3 +12,9 @@ RR4 Tests::B3_InsertThenFind_Jump	ASSUMED install-user-login-other-company,ran-a
 RR4 Global Tests::A3_GlobalAssignKeepsFilter_Jump	ASSUMED install-user-login-other-company (corpus PR 1639; guard: A with a global target)
 RR4 Global Tests::G1_GlobalScalar_SetInFirstTest	ASSUMED install-user-login-other-company (corpus PR 1639; head clean: the marked value is only stored, no sink in this test)
 RR4 Global Tests::G2_GlobalScalar_ReassignedInSecondTest	ASSUMED install-user-login-other-company (corpus PR 1639; head flagged, a false flag: the global keeps the first test's marks while its instance lives, and a write joins)
+RR4 Tests::B0_GetRecordMarkedRow_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#1`
+RR4 Tests::B1_RunModalNoRead	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+RR4 Tests::B4_RunModalHandBack_Value	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+RR4 Tests::B5_RunModalAction_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+RR4 Tests::B6_PageVarRunModalAction_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#1`
+RR4 Tests::B_RunModalHandBackMarkedRow_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`

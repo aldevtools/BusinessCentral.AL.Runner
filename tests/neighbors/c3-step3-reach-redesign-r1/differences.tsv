@@ -29,7 +29,7 @@ LP A Source::A1_ReadsMarkedRow_KeepsValueInGlobals	ASSUMED install-user-login-ot
 LP A Source::A2_SameCodeunitLater_RandomizeGlobal	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: main runs it after refused A1; the value came from a global, so the test is flagged, not refused)
 LP D Rows::D1_WritesRowFromMarkedValue	ASSUMED install-user-login-other-company (corpus PR 1639; a row written from the marked value)
 LP D Rows::D2_LaterTest_CleansTheTable	ASSUMED install-user-login-other-company (corpus PR 1639; review H1: main runs it after refused D1; the marked row is one a test wrote)
-LP C Gaps::G3_ModifyAllMarkedFilter_UnmodifiedRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (after refused G1; review M1 is open: the marked ModifyAll filter does not flag yet)
+LP C Gaps::G3_ModifyAllMarkedFilter_UnmodifiedRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; review M1: the marked filter decides which rows ModifyAll writes; after refused G1)
 LP C Gaps::G4_ModifyResultUsedMarkedKey_OtherRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; review M1: the marked key decides whether Modify writes)
 LP C Gaps::G5_InsertResultUsedMarkedKey_OtherRowRead_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; review M1: the marked key decides whether Insert writes; after G4, whose DeleteAll met the rows G3 marked)
 LP C Gaps::G7_LastErrorTextRead_Jump_AfterCaughtRaise	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; the caught raise flags the test; after G4, whose DeleteAll met the rows G3 marked)
@@ -38,3 +38,14 @@ LP C Gaps::G1b_NextTest_WorkDateRead_Jump	ASSUMED install-user-login-other-compa
 LP C Gaps::G2_ForVariable_Randomize	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.Randomize#1`
 LP C Gaps::G6_SameTest_LastErrorTextIntoWorkDate	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`
 LP C Gaps::G9_Control_WorkDateSetFromMarked	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`
+LP E Writes::E1_ModifyAllMarkedFilter_UnmodifiedRowRead	ASSUMED install-user-login-other-company (corpus PR 1639; review M1: the marked filter decides which rows ModifyAll writes, the test is flagged at the instruction)
+LP E Writes::E2_ModifyResultUsedMarkedKey_OtherRowRead	ASSUMED install-user-login-other-company (corpus PR 1639; review M1: the marked key decides whether Modify writes)
+LP E Writes::E3_InsertResultUsedMarkedKey_OtherRowRead	ASSUMED install-user-login-other-company (corpus PR 1639; review M1: the marked key decides whether Insert writes)
+LP E Writes::E4_RecordRefModifyResultUsedMarkedKey_OtherRowRead	ASSUMED install-user-login-other-company (corpus PR 1639; review M1: RecordRef.Modify with a used result)
+LP E Writes::E5_RecordRefInsertResultUsedMarkedKey_OtherRowRead	ASSUMED install-user-login-other-company (corpus PR 1639; review M1: RecordRef.Insert with a used result)
+RV Refused Tests::R1_RunModalHandBack_ExitField_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+RV Refused Tests::R2_RunModalHandBack_ExitAssign_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+RV Refused Tests::R3_RunModalHandBack_ExitFormat_Jump	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `Page.RunModal#5`
+LP E Writes::W1_WorkDateReadInTriggerOfMarkedValidate	ASSUMED install-user-login-other-company (corpus PR 1639; review L2: WorkDate() without an argument only reads, tracked.rs READS_WITHOUT_ARGUMENT)
+LP E Writes::W2_WorkDateSetInTriggerOfMarkedValidate	REFUSED a value that comes from the assumed read `install-user-login-other-company` reaches the builtin `System.WorkDate#1`
+LP E Writes::W3_WorkDateSetUnderMarkedBranch_Jump	ASSUMED install-user-login-other-company,ran-after-refused-step (corpus PR 1639; after refused W2; the marked branch flags the test; a write under the branch carries no mark, ADR-086 step 4 is not built)
