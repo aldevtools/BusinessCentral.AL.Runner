@@ -73,14 +73,7 @@ pub(crate) fn measured_size(b: &[u8]) -> Option<(i32, i32)> {
 /// Word document and the two layouts of a report on each major; a PNG resource is measured only standalone (8 x 4), not by the
 /// corpus, so a resource that is an image refuses.
 fn not_an_image(b: &[u8]) -> Option<(i32, i32)> {
-    let image = b.starts_with(b"\x89PNG")
-        || b.starts_with(&[0xFF, 0xD8])
-        || b.starts_with(b"GIF8")
-        || b.starts_with(b"BM")
-        || b.starts_with(b"II*\0")
-        || b.starts_with(b"MM\0*")
-        || b.starts_with(&[0, 0, 1, 0])
-        || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"));
+    let image = al_builtins::stream_resource_copy::starts_as_image(b);
     (!image).then_some((1, 1))
 }
 
@@ -191,7 +184,6 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
         return unsupported(format!("DotNet new {IMAGE_HANDLER} of {why}"));
     };
     assume(Assumption::ImageHandlerMeasuredImages);
-    al_builtins::stream_ctor_read::mark_read_at_start(stream);
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
         type_name: IMAGE_HANDLER.into(),
         state: RefCell::new(vec![Value::Integer(width), Value::Integer(height)]),

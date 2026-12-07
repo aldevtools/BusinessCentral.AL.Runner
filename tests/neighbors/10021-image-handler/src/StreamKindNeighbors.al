@@ -1,9 +1,10 @@
-// Neighbors of the ImageHandler constructor on a resource stream and on report layout streams (al-runner issue 10021, round 3
-// of the review of the runner pull request): the constructor is served for a NavApp.GetResource stream and for the streams of
+// Neighbors of the ImageHandler constructor and of the whole CopyStream on a resource stream and on report layout streams
+// (al-runner issues 10021 and 10389): the constructor is served for a NavApp.GetResource stream and for the streams of
 // Report.RdlcLayout and Report.WordLayout of a report with an RDLCLayout and a WordLayout file and DefaultLayout = Word (corpus
-// PR 1978 ImageHandlerResourceStreams.al: 1 x 1, Position 1). The streams of a report with a rendering section or a
-// DefaultRenderingLayout, and the use of such a stream after a copy that followed the constructor, are not served: they answer
-// as on main (the constructor refuses the stream, or the stream is at its end after the copy).
+// PR 1978 ImageHandlerResourceStreams.al: 1 x 1, Position 1), and a whole CopyStream of such a stream at its start leaves it
+// where it was, with and without the constructor (ImageHandlerResourceStreamsEos.al: EOS No, Position 1, a second copy takes the
+// whole file again). The streams of a report with a rendering section or a DefaultRenderingLayout, and the shapes no cell
+// measures (an encoding argument, an image file, a copy after a read, a byte count, a shared stream), answer as on main.
 report 73000 "NB10021 Legacy Layouts"
 {
     UsageCategory = None;
@@ -100,8 +101,8 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('1', Format(InStr.Position()));
     end;
 
-    // Served: the copy after the constructor, then EOS gives No (ImageHandlerResourceStreams.al:95-96), only for that EOS as the very
-    // next use. Issue 10389 probes the copy without the constructor.
+    // Served (ImageHandlerResourceStreamsEos.al :168, 'LT IHE Text' S1_Ctor and S1_Plain): a whole copy leaves EOS No and Position 1,
+    // with the constructor first and without it.
     [Test]
     procedure GetResource_Text_CopyAfterSize_Eos()
     var
@@ -116,7 +117,71 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('No', Format(InStr.EOS()));
     end;
 
-    // Served, as above, on a legacy layout stream (ImageHandlerResourceStreams.al:181-182).
+    [Test]
+    procedure GetResource_Text_Copy_EosTwice_Position()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    [Test]
+    procedure GetResource_Text_Copy_PositionThenEos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('1', Format(InStr.Position()));
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Served (S4: a second whole copy takes the whole file again).
+    [Test]
+    procedure GetResource_Text_CopyTwice_WholeAgain()
+    var
+        First: Record "NB10021 Holder" temporary;
+        Second: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        First.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Second.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('21', Format(First.Data.Length() + 1));
+        Expect('21', Format(Second.Data.Length() + 1));
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Served (S3): a read after the copy starts at the beginning.
+    [Test]
+    procedure GetResource_Text_Copy_ThenReadText()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Line: Text;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        InStr.ReadText(Line);
+        Expect('hello resource text', Line);
+    end;
+
+    // Served on the two legacy layout streams, with the constructor (WordLayout) and without it (RdlcLayout).
     [Test]
     procedure LegacyWordLayout_CopyAfterSize_Eos()
     var
@@ -131,53 +196,34 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('No', Format(InStr.EOS()));
     end;
 
-    // Not measured: a second EOS after the copy (the cells read EOS once). It answers as on main (Yes); BC's answer is not known.
     [Test]
-    procedure GetResource_Text_CopyAfterSize_EosTwice()
+    procedure LegacyRdlcLayout_Copy_Eos_Position()
     var
         Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
         OutStr: OutStream;
     begin
-        NavApp.GetResource('greeting.txt', InStr);
-        Expect('1x1', SizeOf(InStr));
+        Report.RdlcLayout(Report::"NB10021 Legacy Layouts", InStr);
         Holder.Data.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
         Expect('No', Format(InStr.EOS()));
-        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
     end;
 
-    // Not measured: Position right after the copy, then EOS. Both answer as on main.
+    // Served (ImageHandlerResourceStreamsEos.al :234-253 S3, :436-455): ReadText takes the whole text to its end, then a Read(Byte) raises.
     [Test]
-    procedure GetResource_Text_CopyAfterSize_PositionThenEos()
+    procedure GetResource_NoLineFeed_ReadText_ThenReadByte_Error()
     var
-        Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
-        OutStr: OutStream;
+        Line: Text;
+        B: Byte;
     begin
-        NavApp.GetResource('greeting.txt', InStr);
-        Expect('1x1', SizeOf(InStr));
-        Holder.Data.CreateOutStream(OutStr);
-        CopyStream(OutStr, InStr);
-        Expect('21', Format(InStr.Position()));
-        Expect('No', Format(InStr.EOS()));
-    end;
-
-    // Measured (ImageHandlerResourceStreams.al:103-104): the copy of what a read of 2 left, then EOS Yes.
-    [Test]
-    procedure GetResource_Text_ReadThenCopyAfterSize_Eos()
-    var
-        Holder: Record "NB10021 Holder" temporary;
-        InStr: InStream;
-        OutStr: OutStream;
-        Part: Text;
-    begin
-        NavApp.GetResource('greeting.txt', InStr);
-        InStr.ReadText(Part, 2);
-        Expect('1x1', SizeOf(InStr));
-        Holder.Data.CreateOutStream(OutStr);
-        CopyStream(OutStr, InStr);
+        NavApp.GetResource('noeol.txt', InStr);
+        InStr.ReadText(Line);
+        Expect('hello', Line);
         Expect('Yes', Format(InStr.EOS()));
+        asserterror InStr.Read(B);
+        Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
     end;
 }
 
@@ -235,9 +281,53 @@ codeunit 73004 "NB10021 Stream Kinds Main"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
-    // Main's behavior: the copy of a resource stream without the constructor (issue 10389: not measured).
+    // Main's behavior, measured by ImageHandlerResourceStreams.al :103-104: the copy of what a read of 2 left reaches the end.
     [Test]
-    procedure GetResource_Text_CopyWithoutConstructor_Position()
+    procedure GetResource_Text_ReadTwo_Copy_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Two: Text[2];
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.Read(Two, 2);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Main's behavior, not measured: a resource with an encoding argument (no cell copies one).
+    [Test]
+    procedure GetResource_Utf8_Copy_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr, TextEncoding::UTF8);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Main's behavior, not measured: an image file as a resource.
+    [Test]
+    procedure GetResource_Png_Copy_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('tiny.png', InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Main's behavior, not measured: a copy with a byte count.
+    [Test]
+    procedure GetResource_Text_CopyCount_Position()
     var
         Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
@@ -245,7 +335,54 @@ codeunit 73004 "NB10021 Stream Kinds Main"
     begin
         NavApp.GetResource('greeting.txt', InStr);
         Holder.Data.CreateOutStream(OutStr);
-        CopyStream(OutStr, InStr);
-        Expect('21', Format(Holder.Data.Length() + 1));
+        CopyStream(OutStr, InStr, 5);
+        Expect('6', Format(InStr.Position()));
+    end;
+
+    // Main's behavior, not measured: a stream another variable shares through ':='.
+    [Test]
+    procedure GetResource_Text_Assigned_Copy_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        Other: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Other := InStr;
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, Other);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Main's behavior, not measured: a text that ends in a line feed, read whole, then a Read(Byte) (the first read at the end answers 0).
+    [Test]
+    procedure GetResource_LineFeedEnd_ReadText_ThenReadByte()
+    var
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.ReadText(Line);
+        B := 77;
+        InStr.Read(B);
+        Expect('0', Format(B));
+    end;
+
+    // Main's behavior, not measured: a ReadText that started after a Read(Byte), then a Read(Byte) at the end.
+    [Test]
+    procedure GetResource_NoLineFeed_ReadByte_ReadText_ThenReadByte()
+    var
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('noeol.txt', InStr);
+        InStr.Read(B);
+        InStr.ReadText(Line);
+        B := 77;
+        InStr.Read(B);
+        Expect('0', Format(B));
     end;
 }
