@@ -53,6 +53,21 @@ fn typed_values_take_the_typed_id() {
 }
 
 #[test]
+fn one_label_in_a_setfilter_takes_the_label_id() {
+    assert_eq!(
+        first_call_id("L: Label 'x', Locked = true;", "F.SetFilter('<>%1', L);"),
+        "FieldRef.SetFilterLabel#1"
+    );
+    // A Label in SetRange, or with a second value, keeps the catalog id.
+    for (body, id) in [
+        ("F.SetRange(L);", "FieldRef.SetRange#1"),
+        ("F.SetFilter('%1|%2', L, L);", "FieldRef.SetFilter#1"),
+    ] {
+        assert_eq!(first_call_id("L: Label 'x', Locked = true;", body), id, "{body}");
+    }
+}
+
+#[test]
 fn variant_values_take_the_variant_id() {
     for body in ["F.SetRange(V);", "F.SetRange(V, V);"] {
         assert_eq!(

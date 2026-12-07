@@ -34,6 +34,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterTyped#1", r, a)
     }),
+    ("FieldRef.SetFilterLabel#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterLabel#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
     }),

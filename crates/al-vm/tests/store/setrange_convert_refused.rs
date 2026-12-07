@@ -371,6 +371,46 @@ codeunit 50291 T
         F.SetRange(V);
         exit(F.GetFilter());
     end;
+    procedure GuidRecFilterGroup1(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        R.FilterGroup(1);
+        R.SetFilter(G, '<>%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterOtherText(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        R.SetFilter(G, '<%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterOtherInvalid(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := '1A2B-3C';
+        R.SetFilter(G, '<>%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPadded(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        R.SetFilter(G, '<>%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterNotEqualMeasured(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
+        R.SetFilter(G, '<>%1', T);
+        exit(R.GetFilter(G));
+    end;
 }
 "#;
 
@@ -574,4 +614,29 @@ fn a_boolean_longer_than_a_code_field_raises_the_length_error_with_its_format_te
             "{routine}: {hits:?}"
         );
     }
+}
+
+/// GuidFieldTextFilter.al (corpus PR 2022, assumption guid-field-text-filter) measures filter group 0, the filter texts `%1`,
+/// `<>%1` and `>%1` and eleven texts: another filter group, another filter text, another invalid text and a padded text refuse.
+#[test]
+fn a_text_into_a_guid_field_outside_the_measured_shape_is_refused() {
+    for routine in [
+        "GuidRecFilterGroup1",
+        "GuidRecFilterOtherText",
+        "GuidRecFilterOtherInvalid",
+        "GuidRecFilterPadded",
+    ] {
+        refused(routine);
+    }
+}
+
+/// A Text of 32 hexadecimal digits in `Record.SetFilter(G, '<>%1', T)` is served through the entry guid-field-text-filter.
+#[test]
+fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
+    clear_hits();
+    assert_eq!(
+        filter("GuidRecFilterNotEqualMeasured"),
+        "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
+    );
+    assert!(take_hits().contains(&Assumption::GuidFieldTextFilter));
 }

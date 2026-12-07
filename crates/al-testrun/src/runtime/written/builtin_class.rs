@@ -210,6 +210,7 @@ const NEUTRAL_RECORD: &[&str] = &[
     "SetCurrentKey",
     "SetCurrFieldNo",
     "SetFilter",
+    "SetFilterLabel",
     "SetFilterVariant",
     "SetLoadFields",
     "SetPermissionFilter",

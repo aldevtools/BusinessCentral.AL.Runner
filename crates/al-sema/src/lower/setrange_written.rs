@@ -18,7 +18,8 @@ enum Written {
     FieldRefValue,
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
-    /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label, a type not known, or no value.
+    /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label (`FieldRef.SetFilter` with one Label
+    /// takes its own id), a type not known, or no value.
     Other,
 }
 
@@ -86,6 +87,8 @@ impl Lowerer<'_> {
             ("FieldRef.SetFilter#1", 2) => match self.values_written(&args[1..]) {
                 Written::Typed => Some("FieldRef.SetFilterTyped#1"),
                 Written::Variant => Some("FieldRef.SetFilterVariant#1"),
+                // One Label (corpus PR 2022 measures it as a source into a Guid field, GuidFieldTextFilter.al).
+                Written::Other if matches!(self.ty_of(&args[1]), Ty::Label) => Some("FieldRef.SetFilterLabel#1"),
                 Written::Mixed | Written::FieldRefValue | Written::VariantFieldRefValue | Written::Other => None,
             },
             ("FieldRef.SetFilter#1", 3..) => match self.values_written(&args[1..]) {

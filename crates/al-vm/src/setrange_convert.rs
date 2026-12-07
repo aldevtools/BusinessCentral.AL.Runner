@@ -9,7 +9,9 @@
 //! measure is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
 //! the filter parser give keeps it in the measured shape only (through the same assumption), unless a pin or another
 //! assumption covers every shape (`Cell::MainEveryShape`). A Boolean into a Code or Text field has its own entry (al-runner
-//! issues 9026 and 9205, assumption setrange-bool-into-text). A pair of types they do not measure keeps that conversion.
+//! issues 9026 and 9205, assumption setrange-bool-into-text), and a Text or Code into a Guid field in `Record.SetFilter`,
+//! `Record.SetRange` and `FieldRef.SetFilter('<>%1' | '>%1')` has its own (al-runner issue 9656, assumption
+//! guid-field-text-filter, corpus PR 2022; `guid_text_call`). A pair of types they do not measure keeps that conversion.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
@@ -37,6 +39,8 @@ pub(crate) enum Written {
     FieldRefValue,
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
+    /// One value, a Label (`FieldRef.SetFilter` only).
+    Label,
 }
 
 /// The catalog id of `id` and, for an id lowering gives by how the values are written, that.
@@ -52,6 +56,7 @@ pub(crate) fn catalog_id(id: &str) -> (&str, Option<Written>) {
         ids::FIELDREF_SETRANGEVARIANT_1 | ids::FIELDREF_SETFILTERVARIANT_1 => Some(Written::Variant),
         ids::FIELDREF_SETRANGEMIXED_1 => Some(Written::Mixed),
         ids::FIELDREF_SETRANGEFIELDREFVALUE_1 => Some(Written::FieldRefValue),
+        ids::FIELDREF_SETFILTERLABEL_1 => Some(Written::Label),
         _ => None,
     };
     (b.written_base().name(), written)
@@ -102,6 +107,8 @@ enum Pair {
     NumberLongerThanCode(Number),
     /// An Integer, BigInteger or Decimal of this kind into a Text field (`NUMBER_INTO_TEXT`).
     NumberIntoText(Number),
+    /// A Text or Code into a Guid field in a call `guid_text_call` names (corpus PR 2022).
+    GuidText,
 }
 
 /// The kinds and sizes of a number the cells measure (`number_kind`).
@@ -172,6 +179,8 @@ enum Filter {
     Range,
     /// `<>%1`
     NotEqual,
+    /// `>%1`
+    Greater,
     /// `%1|%2`
     Or,
     Other,
@@ -185,6 +194,7 @@ impl Filter {
             "%1" => Filter::Pct1,
             "%1..%2" => Filter::Range,
             "<>%1" => Filter::NotEqual,
+            ">%1" => Filter::Greater,
             "%1|%2" => Filter::Or,
             _ => Filter::Other,
         }
@@ -383,6 +393,7 @@ fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
         Pair::NumberIntoCode(kind) => (NUMBER_INTO_CODE, kind),
         Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
         Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
+        Pair::GuidText => return (state == STORED_GROUP_0 || state == TEMPORARY_GROUP_0) && guid_text_call(at),
     };
     let called = at.written.map(|written| key(at.call, written, at.values, at.filter));
     rows.iter().any(|row| {
@@ -393,6 +404,21 @@ fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
                 Shape::Calls(calls) => called.is_some_and(|c| calls.contains(&c)),
             }
     })
+}
+
+/// The calls of corpus PR 2022 (GuidFieldTextFilter.al, assumption guid-field-text-filter) that give a Text or Code to a Guid
+/// field: `Record.SetFilter(G, '%1' | '<>%1' | '>%1', X)`, `Record.SetRange(G, X)` and `FieldRef.SetFilter('<>%1' | '>%1', X)`,
+/// one value written as a Text, Code or Label (written `None` for the Record calls, `Typed` for the FieldRef call).
+fn guid_text_call(at: CellAt) -> bool {
+    at.values == 1
+        && match (at.call, at.written) {
+            (Call::RecordSetFilter, None) => matches!(at.filter, Filter::Pct1 | Filter::NotEqual | Filter::Greater),
+            (Call::RecordSetRange, None) => at.filter == Filter::NoText,
+            (Call::FieldRefSetFilterOther, Some(Written::Typed | Written::Label)) => {
+                matches!(at.filter, Filter::NotEqual | Filter::Greater)
+            }
+            _ => false,
+        }
 }
 
 /// The measured calls of corpus PR 1552: the routes of the probe (a, aLit, c: typed SetRange; b: Variant SetRange; d1, d2: a
@@ -489,9 +515,11 @@ impl Session {
         // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row may apply.
         let number_rows =
             matches!(f.ty, RtType::Code(_) | RtType::Text(_)) && values.iter().any(|v| number_kind(v).is_some());
+        // ... and for a Text or Code into a Guid field (`guid_text_call`).
+        let guid_rows = f.ty == RtType::Guid && values.iter().any(|v| matches!(v, Value::Text(_) | Value::Code(_)));
         let filter = match text {
             None => Filter::NoText,
-            Some(text) if number_rows => Filter::of(Some(text)),
+            Some(text) if number_rows || guid_rows => Filter::of(Some(text)),
             Some(_) => Filter::NotRead,
         };
         let state = || {
@@ -521,6 +549,9 @@ impl Session {
             let (pair, too_long) = match (&f.ty, kind) {
                 (RtType::Code(_), Some(k)) => (Pair::NumberIntoCode(k), Some(Pair::NumberLongerThanCode(k))),
                 (RtType::Text(_), Some(k)) => (Pair::NumberIntoText(k), None),
+                (RtType::Guid, _) if matches!(v, Value::Text(_) | Value::Code(_)) && guid_text_call(at) => {
+                    (Pair::GuidText, None)
+                }
                 _ => (Pair::Pr1552, None),
             };
             match self.setrange_cell(v, &f.ty, at) {
@@ -722,7 +753,27 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
         }
         // One value written in any way but a Variant: a `FieldRef.Value()` (its own written id since corpus PR 1677) keeps it.
         (Call::RecordSetRange, None | Some(Written::FieldRefValue)) if at.values == 1 && guid() => Cell::MainEveryShape,
+        // GuidFieldTextFilter.al (corpus PR 2022), `guid_text_call`.
+        (Call::RecordSetFilter | Call::RecordSetRange | Call::FieldRefSetFilterOther, _) if guid_text_call(at) => {
+            guid_text_cell(s)
+        }
         _ => Cell::Unmeasured,
+    }
+}
+
+/// A Text or Code `s` into a Guid field in a call `guid_text_call` names. GuidFieldTextFilter.al (corpus PR 2022, assumption
+/// guid-field-text-filter): the eleven measured values, in the four sources. 8-4-4-4-12 hexadecimal digits with or without
+/// braces, in either case, and 32 hexadecimal digits without hyphens filter on that Guid (main's answer); the empty text, `XY`,
+/// `ABC` and `123` raise the Guid format error on every one of these calls. Any other text is not measured.
+fn guid_text_cell(s: &str) -> Cell {
+    let entry = Assumption::GuidFieldTextFilter;
+    let valid = al_builtins::ops::parse_guid(s).or_else(|| al_builtins::ops::parse_guid_without_hyphens(s));
+    if valid.is_some() && s == s.trim() {
+        Cell::Main(entry)
+    } else if matches!(s, "" | "XY" | "ABC" | "123") {
+        Cell::Raise(entry, al_builtins::native::invalid_guid_format::<()>().unwrap_err())
+    } else {
+        Cell::Unmeasured
     }
 }
 
