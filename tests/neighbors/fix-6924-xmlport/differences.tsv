@@ -24,3 +24,11 @@ NB XM Tests 44::Root_Zero_SkipAtSecondRow	ASSUMED xmlport-root-once-zero-rows (c
 NB XM Tests 45::Root_Zero_PostSeesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
 NB XM Tests 46::Root_Zero_PostSeesFirstAfterBreak	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
 NB XM Tests 47::Root_Zero_PostNotRunAfterQuit	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+# OnAfterGetRecord of that root writes the table or moves the record: main refused the root; the read ahead comes after the body.
+NB XM Tests 49::Root_Zero_Write_W1_NameAssignedNoModify	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 50::Root_Zero_Write_W2_ModifyNonKeyField	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 51::Root_Zero_Write_W3_OtherVariableModifiesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 52::Root_Zero_Write_W4_DeleteCurrentRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 53::Root_Zero_Write_W5_OtherVariableDeletesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 54::Root_Zero_Write_W6_GetThirdRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 55::Root_Zero_Write_W6_NextInBody	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)

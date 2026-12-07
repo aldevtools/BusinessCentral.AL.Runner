@@ -176,6 +176,7 @@ impl Session {
         // first is written, with one OnAfterGetRecord (TS_Again_TrMember on branch al-runtime-rs-staging-pub-ts); the row the
         // record holds afterwards is not pinned, so its buffer is marked ([`crate::records::XP_ROW_AFTER_ONCE`]).
         let mut ends_on = None;
+        let mut read_ahead = false;
         let mut ends_unpinned = false;
         let mut nested_after = false;
         let once_zero_root = zero_once_table_root(schema, node);
@@ -202,10 +203,13 @@ impl Session {
             }
         } else if once_zero_root {
             // The root with MaxOccurs = Once and MinOccurs = Zero (xmlports/shapes-properties/XpRootTableOnceZeroExport.al:204-274):
-            // the first row is written; the record OnPostXmlPort reads is the last row read, the second when there are two or more
-            // (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016, XpRootTableOnceZeroRows.al:325-371,
-            // assumption `xmlport-root-once-zero-rows`). A Break ends the read at the first row.
-            ends_on = rows.get(1).cloned();
+            // the first row is written; the record OnPostXmlPort reads is the last row read, the row after the first when there are
+            // two or more (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016,
+            // XpRootTableOnceZeroRows.al ROR_NoTrigger_ZeroToThreeRows, ROR_LoggingTrigger_ZeroToThreeRows, assumption
+            // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
+            // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
+            // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
+            read_ahead = true;
             rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
             // Without export triggers, a table element without LinkTable below another one with MinOccurs = Once holds the second of
@@ -305,10 +309,10 @@ impl Session {
                         "XmlPort export of a table element with MaxOccurs = Once and two rows whose first OnAfterGetRecord skips or breaks (not pinned)",
                     );
                 }
-                // Skip and Break at the first row of the root leave the declaration alone (XpRootTableOnceZeroRows.al:384-395 Skip,
-                // :438-449 Break); after a Break the record holds the first row, after a Skip the second.
+                // Skip and Break at the first row of the root leave the declaration alone (XpRootTableOnceZeroRows.al ROR_Skip_FirstRow,
+                // ROR_Break_FirstRow); after a Break the record holds the first row, after a Skip the second.
                 Ok(Some(Flow::Break)) if once_zero_root => {
-                    ends_on = None;
+                    read_ahead = false;
                     flowed = true;
                     break;
                 }
@@ -318,7 +322,7 @@ impl Session {
                 }
                 Ok(Some(Flow::Break)) => break,
                 Ok(Some(Flow::Skip)) => continue,
-                // XpRootTableOnceZeroRows.al:492-503: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
+                // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
                 Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
                     if once_zero_root {
                         assume_once_zero_rows(schema, node, rows_read, true);
@@ -338,6 +342,14 @@ impl Session {
             if Self::xp_quit(inst) {
                 return Ok(out);
             }
+        }
+        if read_ahead && rows_read > 0 {
+            let at = {
+                let t = self.table(&rec)?;
+                let key = rec.borrow().key;
+                position(&t, key, &rec.borrow().fields)
+            };
+            ends_on = self.xp_next_row(inst, n, at)?;
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;

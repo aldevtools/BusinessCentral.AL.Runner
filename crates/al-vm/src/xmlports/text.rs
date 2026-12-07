@@ -430,7 +430,7 @@ impl Session {
         inst: &Inst,
         schema: &Schema,
         node: usize,
-        (fdelim, first): (&str, bool),
+        (fdelim, after_field): (&str, bool),
     ) -> Result<FieldPass, Signal> {
         let n = schema.node(node);
         if n.kind != ir::XmlNodeKind::Text {
@@ -458,7 +458,7 @@ impl Session {
             && !n.min_zero
             && n.trigger("onbeforepassvariable").is_some()
             && !value.is_empty()
-            && !first;
+            && after_field;
         if !pinned {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnStates);
         }
@@ -491,7 +491,9 @@ impl Session {
             }
             let mut cells = Vec::new();
             for (i, &f) in fields.iter().enumerate() {
-                let v = match me.xp_column_pass(inst, schema, f, (&fdelim, i == 0)) {
+                // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
+                let after_field = i > 0 && schema.node(fields[i - 1]).kind == ir::XmlNodeKind::Field;
+                let v = match me.xp_column_pass(inst, schema, f, (&fdelim, after_field)) {
                     Ok(FieldPass::Value(v)) => v,
                     Ok(FieldPass::Omit) => continue,
                     Ok(FieldPass::Stop) => break,
