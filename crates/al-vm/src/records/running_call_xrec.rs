@@ -76,6 +76,19 @@ struct Chain {
     /// The record reached the event through more transfers than the pinned cell's single raise from the trigger: only measured
     /// by the open probe of assumption `xrec-sites-composed`.
     composed: bool,
+    /// A subscriber of the event declares only the leading part of its parameters (`Declared::Leading`): only measured by the
+    /// open probe of assumption `xrec-subscriber-leading-params`.
+    leading: bool,
+}
+
+/// How a subscriber declares the parameters of its event (`Session::declared_params`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Declared {
+    /// All of them, with their `var` marks (record/validate/XRecTableProcThroughSubscriber.al:528-576).
+    All,
+    /// The leading ones, with their names and `var` marks; the trailing ones left out (assumption
+    /// `xrec-subscriber-leading-params`).
+    Leading,
 }
 
 impl Chain {
@@ -89,6 +102,7 @@ impl Chain {
             assumed: false,
             routes: false,
             composed: false,
+            leading: false,
         }
     }
 }
@@ -232,6 +246,7 @@ impl Session {
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
             && (!chain.composed || assumptions::hit(Assumption::XrecSitesComposed))
+            && (!chain.leading || assumptions::hit(Assumption::XrecSubscriberLeadingParams))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -684,8 +699,8 @@ impl Session {
     ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
     /// - the transfer that brings the record to the subscriber: the raise of an `[IntegrationEvent(false, false)]` procedure of
     ///   the table (a platform event, such as a table event of a Modify, is a source of its own), handled by a subscriber of a
-    ///   codeunit not bound manually that declares the publisher's parameters with their `var` marks, its first parameter `rc`
-    ///   by `var`. Pinned: the raise straight from the trigger with `pinned_event_params`. Composed, assumption
+    ///   codeunit not bound manually that declares the publisher's parameters, or the leading ones (`declared_params`), with
+    ///   their `var` marks, its first parameter `rc` by `var`. Pinned: the raise straight from the trigger with `pinned_event_params`. Composed, assumption
     ///   `xrec-sites-composed`: a raise from a procedure the trigger calls on the record (its own table's, or a codeunit's with
     ///   the record by `var`), or other parameters (corpus PR 1885 at 7983054f1, XRecSitesCustomerTests.al:123-377 (var Rec,
     ///   var IsHandled) and XRecSitesVendorTests.al (var Rec, var IsHandled, CurrFieldNo by value), the event raised in
@@ -712,8 +727,7 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let declares_publisher = subscriber.params == publisher.params
-            && (0..publisher.params).all(|i| subscriber.by_var.get(i) == publisher.by_var.get(i));
+        let declared = Self::declared_params(subscriber, publisher);
         let reads_first = subscriber.by_var.first() == Some(&true)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let handle = Rc::as_ptr(rc) as usize;
@@ -721,13 +735,15 @@ impl Session {
         let publisher_kind = pub_o == table || self.measured_codeunit(pub_o);
         let raised = publisher_kind && pub_frame.event && Self::integration_event_measured(publisher);
         let bound_statically = !self.engine.object_facts[cu].manual_subscriber;
+        // A manually bound subscriber declares all parameters, as corpus PR 1891's do.
         let manual = !bound_statically
+            && declared == Some(Declared::All)
             && object == table
             && self.manual_binding_measured((cu, pub_o), subscriber, table, rc, trigger)
             && Self::rec_params_of(publisher, table);
         if !(raised
             && (bound_statically || manual)
-            && declares_publisher
+            && declared.is_some()
             && reads_first
             && trigger < n - 2
             && self.field_on_validate_at(table, trigger)
@@ -736,10 +752,11 @@ impl Session {
             return None;
         }
         // A manually bound reader: the one subscriber that runs (`sole_running_subscriber`).
-        let two_subscribers = match manual {
-            true => self.sole_running_subscriber(pub_o, publisher).then_some(false)?,
+        let (two_subscribers, other_leading) = match manual {
+            true => (self.sole_running_subscriber(pub_o, publisher).then_some(false)?, false),
             false => self.subscribers_measured(pub_o, publisher)?,
         };
+        let leading = other_leading || declared == Some(Declared::Leading);
         let tries_above = self.try_frames((trigger + 1)..(n - 2));
         // The pinned cells raise the event in the trigger itself, with `pinned_event_params`; anything else is composed.
         let composed = manual || n - 2 != trigger + 1 || pub_o != table || !Self::pinned_event_params(publisher, table);
@@ -756,6 +773,7 @@ impl Session {
                 assumed: assumed || two_subscribers,
                 routes,
                 composed,
+                leading,
                 ..Chain::pinned(table)
             });
         }
@@ -769,8 +787,26 @@ impl Session {
             assumed: assumed || two_subscribers,
             routes,
             composed,
+            leading,
             ..Chain::pinned(table)
         })
+    }
+
+    /// How subscriber `sub` declares the parameters of its event `publisher`: all of them with their `var` marks
+    /// (`Declared::All`, the pinned cells), or at least one and fewer, each with the name and the `var` mark of the publisher's
+    /// parameter in its place (`Declared::Leading`: corpus PR 2020, record/validate/XRecEventFromTableProcHandOn.al:682 one
+    /// trailing parameter left out, :698 two). `None` for any other declaration, such as one that leaves out a parameter in the
+    /// middle (parameters bind by name).
+    fn declared_params(sub: &Routine, publisher: &Routine) -> Option<Declared> {
+        let same_var = |i: usize| sub.by_var.get(i) == publisher.by_var.get(i);
+        let same_name = |i: usize| {
+            (sub.locals.get(i).zip(publisher.locals.get(i))).is_some_and(|(s, p)| s.name.eq_ignore_ascii_case(&p.name))
+        };
+        if sub.params == publisher.params {
+            return (0..publisher.params).all(same_var).then_some(Declared::All);
+        }
+        ((1..publisher.params).contains(&sub.params) && (0..sub.params).all(|i| same_var(i) && same_name(i)))
+            .then_some(Declared::Leading)
     }
 
     /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe
@@ -922,19 +958,28 @@ impl Session {
     /// `through_subscriber`, and the other in `TwoSubscribers_*`) or only one, a record of the table (`Wide_*`); parameters
     /// bind by name, so a subscriber that declares only another parameter is not measured (review of PR 8304, 2026-11-22).
     /// record/validate/XRecTableProcCallers.al, corpus PR 1482, merged at 5ad2970e, not pinned yet: assumed, `Some(true)`.
-    fn subscribers_measured(&self, publisher_o: usize, publisher: &Routine) -> Option<bool> {
+    /// Second: whether one of two subscribers is measured only as one that declares the leading parameters
+    /// (`Declared::Leading`: corpus PR 2020's cells raise OnBeforeCheckLead to two such subscribers).
+    fn subscribers_measured(&self, publisher_o: usize, publisher: &Routine) -> Option<(bool, bool)> {
         let subscribers = self.subscribers_of(publisher_o, publisher)?;
+        let routine = |s: &crate::events::Subscriber| &self.engine.program.objects[s.object].routines[s.routine];
+        let pinned_params = |s: &crate::events::Subscriber| {
+            routine(s).params == publisher.params || self.only_the_record(s, publisher_o)
+        };
+        let leading = |s: &crate::events::Subscriber| {
+            !pinned_params(s) && Self::declared_params(routine(s), publisher) == Some(Declared::Leading)
+        };
         let measured = |s: &crate::events::Subscriber| {
-            let r = &self.engine.program.objects[s.object].routines[s.routine];
+            let r = routine(s);
             !s.manual
                 && !self.engine.object_facts[s.object].manual_subscriber
                 && !self.engine.object_facts[s.object].single_instance
-                && (r.params == publisher.params || self.only_the_record(s, publisher_o))
+                && (pinned_params(s) || leading(s))
                 && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
         };
         match subscribers.len() {
-            1 => Some(false),
-            2 if subscribers.iter().all(measured) => Some(true),
+            1 => Some((false, false)),
+            2 if subscribers.iter().all(measured) => Some((true, subscribers.iter().any(leading))),
             _ => None,
         }
     }

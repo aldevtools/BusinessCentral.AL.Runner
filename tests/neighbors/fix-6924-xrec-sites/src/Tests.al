@@ -1,0 +1,241 @@
+codeunit 56310 "NXS Help"
+{
+    var
+        Log: Codeunit "NXS Log";
+
+    procedure Stored(var R: Record "NXS Row")
+    begin
+        Log.Reset();
+        R.DeleteAll();
+        R.Init();
+        R."Code" := 'A';
+        R.Val := 'v0';
+        R.Region := 'r0';
+        R.Name := 'n0';
+        R.Insert();
+    end;
+
+    procedure ResetLog()
+    begin
+        Log.Reset();
+    end;
+
+    procedure Expect(Want: Text)
+    begin
+        if Log.Value() <> Want then
+            Error('xRec read %1, expected %2', Log.Value(), Want);
+    end;
+}
+
+codeunit 56311 "NXS A Tests"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NXS Help";
+
+    [Test]
+    procedure A_AfterInsert_ValFromTest()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate(Val, 'v1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure A_AfterGet_RegionFromTest()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        R.Validate(Region, 'r1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure A_RegionThenVal_FromTest()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(Region, 'r1');
+        R.Validate(Val, 'v1');
+        H.Expect('V0/R0/n0////;V0/R1/n0////;');
+    end;
+
+    [Test]
+    procedure A_OwnCreate_InsertTrueThenValidates()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        CreateOwn(R);
+        H.Expect('//OWN////;/BE/OWN////;');
+    end;
+
+    [Test]
+    procedure A_Library_InsertTrueValidatesModify()
+    var
+        R: Record "NXS Row";
+        Lib: Codeunit "NXS Library";
+    begin
+        H.Stored(R);
+        Lib.CreateRowWithAddress(R);
+        H.Expect('//LIB////;/BE/LIB////;');
+    end;
+
+    [Test]
+    procedure A_Library_CreateThenTestValidates()
+    var
+        R: Record "NXS Row";
+        Lib: Codeunit "NXS Library";
+    begin
+        H.Stored(R);
+        Lib.CreateRow(R);
+        R.Validate(Val, 'v1');
+        H.Expect('//INS////;');
+    end;
+
+    [Test]
+    procedure A_SubscriberDeclaresAllThree()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(Full, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure A_SubscriberDeclaresOnlyTheRecord()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(OnlyRec, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure A_SubscriberLeavesOutTheMiddleParam()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(Skip, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure A_TwoSubscribers_ReaderLeavesOutOne()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(Two, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure A_ManualSubscriberDeclaresOnlyTheRecord()
+    var
+        R: Record "NXS Row";
+        Man: Codeunit "NXS Subs Manual";
+    begin
+        H.Stored(R);
+        BindSubscription(Man);
+        R.Validate(Man, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    local procedure CreateOwn(var R: Record "NXS Row")
+    begin
+        R.Init();
+        R."Code" := 'O1';
+        R.Insert(true);
+        R.Validate(Name, 'OWN');
+        R.Validate(Region, 'BE');
+        R.Validate(Val, 'V1');
+        R.Modify(true);
+    end;
+}
+
+codeunit 56312 "NXS B Tests"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NXS Help";
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext Trig", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_AfterGet()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        R.Validate("Ext Trig", 'e1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_LibraryRow()
+    var
+        R: Record "NXS Row";
+        Lib: Codeunit "NXS Library";
+    begin
+        H.Stored(R);
+        Lib.CreateRowWithAddress(R);
+        H.ResetLog();
+        R.Validate("Ext Trig", 'e1');
+        H.Expect('V1/BE/LIB////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext Plain", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_BeforeValidate_ExtFieldOwnTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext Before", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_BaseFieldNoTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate(Plain, 'p1');
+        H.Expect('V0/R0/mid////;');
+    end;
+}
