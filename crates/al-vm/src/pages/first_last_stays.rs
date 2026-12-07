@@ -1,17 +1,15 @@
 //! TestPage `First()` and `Last()` of a top-level host with parts that land on the row the host already stands on (al-runner
 //! issue 10369). No part runs a trigger and each part keeps the row it stands on; the host runs what its move runs for it
-//! (`page_move`). The stays the probe testpage/parts/FirstStayParts.al measures are one table (`measured_stay`): a stay
-//! with BC's answer built is served through the assumption `first-last-stay-parts`; one whose answer is not built (a Last
-//! after a Last on a host other than a List or a Worksheet without a new line; a Last on a host that shows a new line, a
-//! Worksheet or a List opened with OpenEdit; a First after a SetValue that does not save) refuses. The probe measures a
-//! Last only as the first call, after one Last or after one First. Any
-//! other stay re-reads every part as main did, unless a part the test moved stands off its first row: the re-read would take
-//! it back where BC keeps it (FSP_List_PartNextFirst `first linked` 12; a part on a new line, FSP_List_PartNewFirst `first
-//! linked` 0), so that stay refuses. A measured stay over parts that
-//! run no code and that stand where the test left them re-reads them, which shows neither in a trigger nor in a row
-//! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it); one whose answer is not built refuses there too. Entry
-//! points: `host_row_before` (the row and its state before the call, for `test_page_op`) and `first_last_stayed` (after a
-//! stay, from `test_page_op`).
+//! (`page_move`), except where that move does not give BC's host answer: a Last that answers No, a First that leaves the
+//! changed row unsaved, a Last through the new line (`HostAnswer`, built before the move by `stay_answer`). The stays the
+//! probes testpage/parts/FirstStayParts.al and FirstStayPartsMore.al measure are one table (`measured_stay`), served through
+//! the assumption `first-last-stay-parts` when a part runs code or a part the test moved stands off its first row
+//! (`parts_show_a_stay`). Nothing here refuses: every other stay re-reads the parts as main did, also where a part the test
+//! moved stands off its first row and the re-read takes it back to it. A measured stay over parts that run no code and that
+//! stand where the test left them re-reads them as well; that shows neither in a trigger nor in a row
+//! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it), only in the host answers above, which then stay main's.
+//! Entry points: `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
+//! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -80,7 +78,7 @@ enum PartMoves {
     /// Onto a new line with one New and nothing else, as measured (FirstStayParts.al FSP_List_PartNewFirst,
     /// FSP_Card_PartNewFirst).
     NewOnly,
-    /// With this one First, Last, Previous, GoToKey or GoToRecord and nothing else, as measured (FirstStayPartsMore.al
+    /// With this one First, Last, Previous, GoToKey or GoToRecord and nothing else, as measured (FirstStayPartsMore.al:74-431,
     /// FSP_List_PartFirstFirst to FSP_Card_PartGoToRecFirst).
     One(PageMethod),
     /// With another method, or the calls were too many to keep.
@@ -152,9 +150,9 @@ enum StayFrom {
     SetValue,
 }
 
-/// BC's answer at a stay the probe measures (testpage/parts/FirstStayParts.al, by test), or `None` when it measures none.
-/// The answer is built (`Measured`) where no part runs a trigger, each part keeps its row and the host runs what its move
-/// runs (`page_move`); otherwise `NotBuilt`.
+/// BC's answer at a stay the probes measure (testpage/parts/FirstStayParts.al by test, FirstStayPartsMore.al by line), or
+/// `None` when they measure none. In every measured stay no part runs a trigger and each part keeps its row; the host runs
+/// what its move runs (`Measured`), or answers as `HostAnswer` says (`Answer`).
 fn measured_stay(
     call: PageMethod,
     host: StayHost,
@@ -176,14 +174,17 @@ fn measured_stay(
         {
             StayShape::Measured
         }
-        // After a First that stayed: FSP_*_OpenViewFirst, FSP_NoType_OpenViewFirst `first2 log`.
+        // After a First that stayed: FSP_*_OpenViewFirst, FSP_NoType_OpenViewFirst `first2 log` on three rows; on two and ten
+        // rows FirstStayPartsMore.al:432-599 (FSP_*_OpenViewFirstTwoRows) and :714-881 (FSP_*_OpenViewFirstTenRows).
         (PageMethod::First, List | Card | Document | ListPlus | Worksheet | NoPageType, View, Nothing)
             if before == HostBefore::FirstStayed =>
         {
             StayShape::Measured
         }
-        // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst (Next, Previous), FSP_CardWide_NextFirst and
-        // FirstStayPartsMore.al FSP_*_NextFirstFirstTwoRows to _TenRows (Next, First), FSP_List_SingleRowLast (Last, Last).
+        // After other calls: FSP_*_ActionFirst (an action), FSP_*_NextPrevFirst (Next, Previous), FSP_CardWide_NextFirst
+        // (Next, First), FSP_List_SingleRowLast (Last, Last); on two and ten rows FirstStayPartsMore.al:600-713
+        // (FSP_*_ActionFirstTwoRows, FSP_*_NextPrevFirstTwoRows), :882-995 (the TenRows cells), and Next, First on the List
+        // and Card host on two, three and ten rows :996-1150 (FSP_*_NextFirstFirst*Rows).
         (PageMethod::First, List | Card, View, Nothing)
             if matches!(
                 (host, before),
@@ -202,21 +203,23 @@ fn measured_stay(
         {
             StayShape::Measured
         }
-        // The parts keep the rows the test moved them to with one First, Last, Previous, GoToKey or GoToRecord each:
-        // FirstStayPartsMore.al FSP_List_PartLastFirst, FSP_Card_PartLastFirst `first linked` 12, `first free` 2, and the
-        // First, Previous, GoToKey and GoToRecord cells beside them, the host's first call.
+        // The parts keep the rows the test moved them to with one First, Last, Previous, GoToKey or GoToRecord each, the host's
+        // first call: on the List host FirstStayPartsMore.al:74-252 (FSP_List_PartLastFirst :109 `first linked` 12, `first
+        // free` 2), on the Card host :253-431 (FSP_Card_PartLastFirst :288).
         (PageMethod::First, List | Card, View, PartOne) if before == HostBefore::NoCall => StayShape::Measured,
         // The part stays on its new line and nothing is inserted: FSP_List_PartNewFirst, FSP_Card_PartNewFirst
         // `first linked` 0, `stored children` 2, the host's first call.
         (PageMethod::First, List | Card, Edit, PartNew) if before == HostBefore::NoCall => StayShape::Measured,
         // The row is saved: FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst (SetValue, First), FSP_Doc_DirtyFirst,
-        // FSP_ListPlus_DirtyFirst (First, SetValue, First) `stored code` NEW.
+        // FSP_ListPlus_DirtyFirst (First, SetValue, First) `stored code` NEW; on two and ten rows FirstStayPartsMore.al:1151,
+        // :1179, :1263, :1295, :1359, :1387, :1471, :1503.
         (PageMethod::First, Card | NoPageType, Edit, SetValue) if before == HostBefore::SetValue => StayShape::Measured,
         (PageMethod::First, Document | ListPlus, Edit, SetValue) if before == HostBefore::FirstStayedSetValue => {
             StayShape::Measured
         }
         // FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst (SetValue, First), FSP_Wks_DirtyFirst (First, SetValue, First)
-        // `first log` empty, `first code` NEW, `stored code` P1: the row is not saved.
+        // `first log` empty, `first code` NEW, `stored code` P1: the row is not saved; on two and ten rows
+        // FirstStayPartsMore.al:1207, :1235, :1327, :1415, :1443, :1535.
         (PageMethod::First, List | Worksheet, View | Edit, SetValue)
             if matches!(
                 (host, open, before),
@@ -469,9 +472,9 @@ impl Session {
     /// FSP_*_FilterFirst), though here those fail before the First, as on main (al-runner issue 10391). A page without a
     /// PageType gives the Card host's values (FSP_NoType_*).
     ///
-    /// Returns whether the stay was served; which stays are served, refused or re-read as main did (`false`) is the module
-    /// comment's. A measured stay whose result is not built refuses whether or not a part runs code: its answer is the
-    /// host's (FSP_Card_LastStays `last2 ok`).
+    /// Returns whether the stay was served: a `Measured` stay over parts that show it (`parts_show_a_stay`), or an `Answer` stay
+    /// `stay_answer` answered before the call. Every other stay was the host's own move and re-reads the parts as main did
+    /// (`false`).
     pub(super) fn first_last_stayed(
         &mut self,
         st: &St,
@@ -625,9 +628,8 @@ impl Session {
         if name == PageMethod::Last && host_before == HostBefore::NoCall && self.view_row_count(st)? != 1 {
             return Ok(StayShape::Unmeasured);
         }
-        // A First after earlier calls gives the same answer on two, three and ten rows (FirstStayPartsMore.al
-        // FSP_*_OpenViewFirstTwoRows, FSP_*_ActionFirstTenRows, FSP_*_NextPrevFirstTwoRows, FSP_*_NextFirstFirstTenRows,
-        // FSP_*_DirtyFirstTwoRows and the cells beside them), so no row count is gated.
+        // A First after earlier calls gives the same answer on two, three and ten rows (FirstStayPartsMore.al:432-1563, cells
+        // 91-129), so no row count is gated.
         Ok(measured_stay(name, host, open, from, host_before).unwrap_or(StayShape::Unmeasured))
     }
 
