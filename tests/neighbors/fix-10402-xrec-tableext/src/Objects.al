@@ -1427,8 +1427,8 @@ tableextension 70405 "NXT Own Ext" extends "NXT Own"
 
 // No extension, a primary key of two fields; its own OnDelete writes Rec's view on the second field by Mode before it
 // validates: 1 SetRange to this row's Line No. (this row only), 2 SetFilter 1..9 (every row). The caller filters the first
-// field, which the act does not write: BC's Rec carries that filter beside the act's (TK_DeleteAll_OtherKeyField_* :2084,
-// :2099), the row's Rec here does not (issue 10441).
+// field, which the act does not write: Rec carries that filter beside the act's (TK_DeleteAll_OtherKeyField_* :2084,
+// :2099).
 table 70404 "NXT Own Two Key"
 {
     fields

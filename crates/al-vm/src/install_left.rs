@@ -186,7 +186,6 @@ impl Session {
             ext_before_watch: _,
             insert_delete_calls: _,
             write_calls: _,
-            row_views: _,
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,

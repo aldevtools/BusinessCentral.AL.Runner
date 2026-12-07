@@ -42,7 +42,7 @@
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::write_call_xrec::{
-    CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowsAfter, WriteCall, WriteCallGuard, XrecReaders,
+    CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, WriteCall, WriteCallGuard, XrecReaders,
 };
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -467,13 +467,48 @@ fn holds_of(live: &LiveCall, x: &RecordState, fields: &[Value], view: &XrecView)
     }
 }
 
+/// The view a row of a `DeleteAll` enters with against its caller's (or the cursor's at its start), as
+/// `Session::call_scope` and `delete_all_cursor.rs` read it. The rows run through one record that carries the view an
+/// earlier row left (`delete_all_cursor.rs`; corpus PR 2032 DeleteAllRowViewTests.al).
+pub(super) enum EnteredView {
+    /// The caller's view.
+    Callers,
+    /// The caller's but for its filters, these: an earlier row wrote them, as row 2 of `TV_DeleteAll_SetFilterInTrigger`
+    /// :1575 enters with row 1's `SetFilter`.
+    OtherFilters(Vec<FieldFilter>),
+    /// Another key, order, filter group, marks, MarkedOnly, company or load list, which no cell reads a row's xRec in.
+    Other,
+}
+
+/// The [`EnteredView`] of record `r` against `caller`.
+pub(super) fn entered_view(r: &RecordState, caller: &RecordState) -> EnteredView {
+    let same_but_filters = r.filter_group == caller.filter_group
+        && r.load.list == caller.load.list
+        && r.key == caller.key
+        && r.adhoc == caller.adhoc
+        && r.ascending == caller.ascending
+        && r.field_descending == caller.field_descending
+        && r.marked_only == caller.marked_only
+        && r.marks.len() == caller.marks.len()
+        && r.marks.iter().zip(&caller.marks).all(|(a, b)| fields_identical(a, b))
+        && r.company == caller.company;
+    match (
+        same_but_filters,
+        crate::records::same_filters(&r.filters, &caller.filters),
+    ) {
+        (true, true) => EnteredView::Callers,
+        (true, false) => EnteredView::OtherFilters(r.filters.clone()),
+        (false, _) => EnteredView::Other,
+    }
+}
+
 /// Whether table extension `e` declares a trigger of any kind (a field's too).
 fn declares_trigger(e: &al_ir::Object) -> bool {
     e.routines.iter().any(|r| r.is_trigger)
 }
 
 /// Whether `a` and `b` hold the same values (`Value::identical`, so a Blob compares too).
-fn fields_identical(a: &[Value], b: &[Value]) -> bool {
+pub(super) fn fields_identical(a: &[Value], b: &[Value]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.identical(b))
 }
 
@@ -567,7 +602,7 @@ impl Session {
         let microsoft = self.microsoft_table(table);
         let temporary = rec.borrow().temporary;
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
-        let scope = self.call_scope(t, delete_all);
+        let scope = self.call_scope(t, rec, delete_all);
         if !declared && !self.placement_pinned(t) {
             let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Plain, &scope);
             if own_trigger == XrecReaders::Kept {
@@ -837,25 +872,24 @@ impl Session {
     ///   directly or in a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with
     ///   field-only extensions on a table of the app under test, on a normal record, in the views of the TV cells only
     ///   (`write_call_xrec.rs` `Session::row_view_serves`); every other reader after a write of Rec's view in a row keeps
-    ///   main's answer, and so does every row after one that wrote Rec's view in any other way or whose view left a later
-    ///   row out, and a row after one that left the SetFilter cells' view until its own `SetFilter` leaves that same view
-    ///   (`write_call_xrec.rs` `RowsAfter`);
+    ///   main's answer, and so does every row that entered with another view than the caller's but for its filters, and a
+    ///   row that entered with other filters until its own `SetFilter` leaves that same view ([`entered_view`]);
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
     ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, extensions in its app on a table of
     ///   the app under test; in the trigger only, extensions of the app under test on a dependency app's table, laid out
     ///   as the DR cell ([`Self::declares_as_dr`]).
-    fn call_scope(&self, t: &TableDef, delete_all: Option<&Rec>) -> CallScope {
+    fn call_scope(&self, t: &TableDef, rec: &Rec, delete_all: Option<&Rec>) -> CallScope {
         let Some(c) = delete_all else {
             return CallScope::Statement;
         };
-        // A row after one that wrote Rec's view other than the SetFilter cells, or whose view left a later row out,
-        // keeps main's answer everywhere; one after a row that left the SetFilter cells' view starts with it
-        // (`write_call_xrec.rs` `RowsAfter`).
-        let after = self.row_views_after(c);
-        let left = matches!(after, Some(RowsAfter::ViewLeft));
         let caller = Rc::as_ptr(c) as usize;
         let c = c.borrow();
+        let (left, inherited_view) = match entered_view(&rec.borrow(), &c) {
+            EnteredView::Callers => (false, None),
+            EnteredView::OtherFilters(filters) => (false, Some(filters)),
+            EnteredView::Other => (true, None),
+        };
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let declares_any_trigger =
@@ -878,10 +912,7 @@ impl Session {
         CallScope::Row(RowCopy {
             filters: c.filters.clone(),
             caller,
-            inherited_view: match after {
-                Some(RowsAfter::Kept(view)) => Some(view),
-                _ => None,
-            },
+            inherited_view,
             own_trigger: !left && (self.microsoft_table(table) || own_measured),
             view_write_measured: !left && view_write_measured,
             ext_triggers,

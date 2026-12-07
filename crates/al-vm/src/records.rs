@@ -25,6 +25,7 @@ mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
+mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
 pub(crate) mod demo_written;
