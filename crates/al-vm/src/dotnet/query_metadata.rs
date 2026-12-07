@@ -5,15 +5,15 @@
 //! `FromStream` takes only an InStream over the Metadata Blob of a query's Application Object Metadata row (al-vm
 //! `platform/objects.rs`; the Blob holds the query's id under the mark `stream::QUERY_METADATA`). `Fields()` lists one
 //! entry per column in query order: `FieldNo` the source field (0 for a Method = Count column), `TableNo` the data item's
-//! table, `FieldName` the column name (tests/al-language-onprem-dotnet/dotnet/dotnet/ReQueryMetadataShapes.al:99-145; one
+//! table, `FieldName` the column name (corpus:"LT RE Query Metadata Shapes"/RE_QueryMetadataReader_FlowFieldNestedCount; one
 //! data item: dotnet/dotnet/QxDotNetDemoShapes.al:150-182; Sum, Average, Min, Max, ReverseSign and FlowField columns:
-//! ReQueryMetadataShapes.al:171-182).
+//! corpus:"LT RE Query Metadata Shapes"/RJ_QueryMetadataReader_AggregateMethods).
 //!
 //! Refused: any other stream, a query with a filter element, a column name that is not a plain identifier (none is
 //! pinned), `Item` out of range, every other member.
 //!
 //! Microsoft's `QueryMetadataReader` over a query's Application Object Metadata
-//! (ReQueryMetadataShapes.al). Entry points: `types`, `from_stream`.
+//! (corpus:"LT RE Query Metadata Shapes"). Entry points: `types`, `from_stream`.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
@@ -103,7 +103,7 @@ fn from_stream(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) ->
         let item = &def.items[c.item];
         let table = &program.objects[item.table];
         // Sum, Average, Min and Max columns carry their source field like a plain column, Count has 0; ReverseSign and
-        // FlowField columns are plain entries (dotnet/dotnet/ReQueryMetadataShapes.al:171-182, one and nested data items).
+        // FlowField columns are plain entries (corpus:"LT RE Query Metadata Shapes"/RJ_QueryMetadataReader_AggregateMethods, one and nested data items).
         let field_no = match (c.method, c.field) {
             (Some(al_ir::QueryMethod::Count), _) => 0,
             (_, Some(f)) => table.table.as_ref().expect("a data item's table").fields[f].id as i32,

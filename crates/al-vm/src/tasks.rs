@@ -1,12 +1,12 @@
 //! `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask` and `SetTaskReady`. A test never sees a task run (it starts in a
-//! session of its own after the creating transaction commits: metadata/W6TaskScheduler.al:71-86
+//! session of its own after the creating transaction commits: corpus:"W6 TaskScheduler Probe"/CreateTask_TwoCalls_DifferentIds, corpus:"W6 TaskScheduler Probe"/CreateTask_DoesTheTaskRun_AfterAPause
 //! CreateTask_DoesTheTaskRun_AfterAPause), so a task is only an id the session knows until the transaction ends.
-//! Pinned by metadata/W6TaskScheduler.al:88-176 and metadata/platform-tables/PlTTaskScheduler.al:40-215:
+//! Pinned by corpus:"W6 TaskScheduler Probe" and corpus:"LT PlT TaskScheduler":
 //! - a created task exists, also when created not ready, with a failure codeunit, a company, a start time or a record id;
 //! - CancelTask of it answers true and the task no longer exists; a second CancelTask answers false;
 //! - TaskExists and CancelTask of an unknown or the null id answer false; SetTaskReady of an unknown id returns, of a
 //!   created task leaves it existing;
-//! - a rollback removes the tasks of the transaction (PlTTaskScheduler.al:198-215 CreateTask_RolledBackWithTransaction);
+//! - a rollback removes the tasks of the transaction (corpus:"LT PlT TaskScheduler"/CreateTask_RolledBackWithTransaction);
 //! - an unknown codeunit or failure codeunit raises the missing-object error (PlTTaskScheduler.al:150-160, 172-182);
 //!   codeunit 0 and an unknown company do not (PlTTaskScheduler.al:162-170, 184-193).
 //!
@@ -17,9 +17,9 @@
 //! SetTaskReady it is only pinned as not blank (:288), so it is refused when read.
 //!
 //! A task of the open transaction has its row in the Scheduled Task table: Get answers Yes, a filter on ID counts it, and
-//! CancelTask removes it (session-system/WdScheduledTaskGet.al, corpus branch al-runtime-rs-staging-1030c, al-runner issue
+//! CancelTask removes it (corpus:"LT WD Scheduled Task Get", corpus branch al-runtime-rs-staging-1030c, al-runner issue
 //! 6315). Its User ID, User Name, Company, Run Codeunit and Is Ready (No for a task created not ready) are pinned by
-//! session-system/CnSessionLeads.al:23-46; Company with a company argument is an assumption (`task_company`); every other
+//! corpus:"LT CN Task User"/CreateTask_ScheduledTaskUser; Company with a company argument is an assumption (`task_company`); every other
 //! column is refused when read (`platform::unknown`).
 //!
 //! `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`, `SetTaskReady`: the tasks of the running
@@ -114,8 +114,8 @@ impl Session {
         )
     }
 
-    /// SetTaskReady(Id): a task of the session answers true and becomes ready (Y43TaskAfterCommit.al:284-288); an unknown
-    /// id returns (W6TaskScheduler.al:128-136, PnC16HyperlinkTask.al:130); its answer is not pinned, so with the result used it is
+    /// SetTaskReady(Id): a task of the session answers true and becomes ready (corpus:"LT Y43 TS After Commit"/Y43_G414_TaskScheduler_AfterCommit); an unknown
+    /// id returns (corpus:"W6 TaskScheduler Probe"/SetTaskReady_UnknownGuid, corpus:"LT PnC Hyperlink Task"/TaskScheduler_UnknownTask); its answer is not pinned, so with the result used it is
     /// refused. A NotBefore argument is not pinned.
     fn set_task_ready(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let t = self.task_id(args, "SetTaskReady")?;
@@ -175,7 +175,7 @@ impl Session {
         if let Some(cu) = args.first() {
             set("Run Codeunit", cu.clone());
         }
-        // Is Ready: No for a task created not ready, Yes for one created ready or without the argument (Y43TaskAfterCommit.al:
+        // Is Ready: No for a task created not ready, Yes for one created ready or without the argument (corpus:"LT Y43 TS After Commit":
         // 139-148, 176-178). Company: `task_company`.
         if let None | Some(Value::Boolean(_)) = args.get(2) {
             set(
@@ -194,7 +194,7 @@ impl Session {
         if let Some(company) = self.task_company(args.get(3), company_len) {
             set("Company", company);
         }
-        // Y43TaskAfterCommit.al:139-148 (blank without one), :302-317 (the value given).
+        // corpus:"LT Y43 TS After Commit"/Y43_G414_Get_AfterCommit_Ready (blank without one), corpus:"LT Y43 TS After Commit"/Y43_G414_NotBefore_Future_AfterCommit (the value given).
         match args.get(4) {
             None => set("Not Before", Value::DateTime(0)),
             Some(v @ Value::DateTime(_)) => set("Not Before", v.clone()),
@@ -206,8 +206,8 @@ impl Session {
     }
 
     /// The Company of a task's row, or `None` while it is not known. Without a company argument: the current company
-    /// (session-system/CnSessionLeads.al:34, :42). With one: the argument as written, its letter case kept and whether such a
-    /// company exists not checked; a blank argument stores the current company (session-system/ScheduledTaskCompanyArg.al:
+    /// (corpus:"LT CN Task User"/CreateTask_ScheduledTaskUser). With one: the argument as written, its letter case kept and whether such a
+    /// company exists not checked; a blank argument stores the current company (corpus:"LT STC Company Arg":
     /// 77-123 STC_Company_OwnCompanyForms `upper`, `lower`, `blank`; :125-152 STC_Company_OtherAndUnknownCompany `another
     /// company`, `unknown company`). An argument longer than the field (`max`) is not measured.
     fn task_company(&self, arg: Option<&Value>, max: Option<u32>) -> Option<Value> {

@@ -1,5 +1,5 @@
 //! `NavApp.LoadPackageData` in install code: the rows of an app's table data file (`reader.rs`) are inserted into the table.
-//! Pinned by tests/al-language/install-upgrade/install-triggers/Y85PackageData.al (fixtures tests/al-language-xapp-a/
+//! Pinned by corpus:"LT Y85 Package Data" (fixtures tests/al-language-xapp-a/
 //! Y85XaPackageData.al, Y8XaInstallOrder.al, corpus writer Y85, al-runner issue 6649):
 //! - the rows land in the company of the per-company install part, or in the shared table of the per-database part, with the
 //!   SystemId of the file; no table trigger runs (Y85_PerCompany_RowsAndNoTrigger);
@@ -7,18 +7,18 @@
 //!   FlowFilters and disabled fields (Y85_FieldOrder_KeyFieldsFirstThenDeclarationOrder);
 //! - an AutoIncrement key keeps the file's values and continues after them (Y85_AutoIncrement_ContinuesAfterLoadedRows);
 //! - a table without a data file in the app loads nothing (metadata/Y64InstallLeads.al:81-96);
-//! - no table event is raised (Y88PackageData.al, Y88_Events_LoadRaisesNoTableEvent); an Option or Enum ordinal the field
+//! - no table event is raised (corpus:"LT Y88 Package Data", Y88_Events_LoadRaisesNoTableEvent); an Option or Enum ordinal the field
 //!   does not define, the last Date and the file's Decimal 1E-28 (as 0) load (Y88_Option_UndefinedOrdinal,
 //!   Y88_Enum_UndefinedOrdinal, Y88_Date_LastDay, Y88_Decimal_OutOfRange; `reader.rs`).
 //!
 //! - the install code of an app that is only a dependency of the run (AL source, `--dep`) loads the same way: the fixture
-//!   app A of Y85 is a dependency of the test app (Y85PackageData.al:3-6).
+//!   app A of Y85 is a dependency of the test app (the file header of corpus:"LT Y85 Package Data").
 //!
 //! Refused: the data files of a compiled package (where a package keeps them is not measured), a table of another app, a table with a table extension of another app or a field with `ObsoleteState = Removed`
 //! (the file layout of those is not pinned), a table whose database insert trigger is on (whether the load raises
 //! OnDatabaseInsert is not pinned), a per-company table loaded in the per-database part (BC fails the publish, the error
-//! text is not pinned: install-upgrade/install-triggers/PkgDataParts.al:5), a row whose key exists, and every file content
-//! `reader.rs` refuses. A shared table loads from the per-company part too (PkgDataParts.al:40-42).
+//! text is not pinned: the file header of corpus:"LT PkgParts Probe"), a row whose key exists, and every file content
+//! `reader.rs` refuses. A shared table loads from the per-company part too (corpus:"LT PkgParts Probe"/LoadPackageData_SharedTableInCompanyPart).
 
 mod reader;
 
@@ -51,7 +51,7 @@ impl Session {
         }
         // A dependency app (AL source passed with `--dep`) loads its data files as an app under test does: the install
         // codeunit of the corpus fixture app A, which the test app depends on, loads them
-        // (install-upgrade/install-triggers/Y85PackageData.al:3-6, al-runner issue 6649). A compiled package's files are
+        // (the file header of corpus:"LT Y85 Package Data", al-runner issue 6649). A compiled package's files are
         // not read (`package_data_files` stays empty for it).
         let info = &self.engine.program.apps[app];
         if info.package_data && info.package_data_files.is_empty() {
@@ -72,8 +72,8 @@ impl Session {
             return refuse(format!("{what}: a table without a schema"));
         };
         // A shared table loads from the per-company part as well: its rows land in the shared table
-        // (install-upgrade/install-triggers/PkgDataParts.al:40-42, LoadPackageData_SharedTableInCompanyPart). A per-company
-        // table loaded from the per-database part fails the publish of the whole app (PkgDataParts.al:5,
+        // (corpus:"LT PkgParts Probe"/LoadPackageData_SharedTableInCompanyPart, LoadPackageData_SharedTableInCompanyPart). A per-company
+        // table loaded from the per-database part fails the publish of the whole app (the file header of corpus:"LT PkgParts Probe",
         // tests/al-language-xapp-a/PkgDataPartsFixture.al:4); the error text is not asserted by the corpus, so it is refused.
         if def.per_company && self.cx.company.is_empty() {
             return refuse(format!(

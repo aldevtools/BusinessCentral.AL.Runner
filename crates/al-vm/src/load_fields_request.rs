@@ -1,11 +1,11 @@
 //! `SetLoadFields` and `AddLoadFields` on a Record or a RecordRef: the request they leave and what the function forms answer.
 //!
-//! Pinned by record/load-fields/Y67AddLoadFlow.al:375-1517 (writer Y67, real BC 29, the same on 27.5 and 28.5): the
+//! Pinned by corpus:"LT Y67 LF Tests" (writer Y67, real BC 29, the same on 27.5 and 28.5): the
 //! statement and function forms of both methods, on a Record and on a RecordRef, with a normal field, a FlowField and a FlowFilter
 //! field alone and among several in both orders and no field at all, in four request states (none, after `SetLoadFields(Name)`,
-//! after `SetLoadFields()`, after `SetLoadFields(Name, Qty)`). Earlier pins: record/PriorityAssumptions.al:
-//! 282-338, record/load-fields/P81LoadFields.al:991-1028, record/TestRecordPartialLoad.al:61-99,
-//! record/TestRecordExtended.al:58-65.
+//! after `SetLoadFields()`, after `SetLoadFields(Name, Qty)`). Earlier pins: corpus:"LT Priority Assumptions":
+//! 282-338, corpus:"LT P81 LoadFields"/BR_SetLoadFields_ReturnValue_FlowFieldAndFlowFilter, corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse,
+//! corpus:"Test Record Extended"/Record_AddLoadFields_AfterSetLoadFields_ReturnsTrue.
 
 use crate::Session;
 use crate::records::Rec;
@@ -37,7 +37,7 @@ impl Session {
             // The function form never raises. `AddLoadFields()` answers Yes in every state and drops the request; with a FlowField or a FlowFilter among
             // the fields, wherever it stands, it answers No and adds nothing (Name+Cnt+Qty after SetLoadFields(Name) leaves Qty
             // unloaded); without a request it answers No for any field; with one, Yes when it adds a field the request lacks
-            // (Y67AddLoadFlow.al Record_*_AddFunction, RecordRef_*_AddFunction).
+            // (corpus:"LT Y67 LF Tests" Record_*_AddFunction, RecordRef_*_AddFunction).
             //
             // The statement form raises DB:Ok for the first FlowField or FlowFilter among the fields, whatever its position and the
             // other fields, in every state, and adds nothing (Record_*_AddStatement `raised:Cnt|DB:Ok`, `raised:Flt|DB:Ok`).
@@ -71,8 +71,8 @@ impl Session {
             r.load.list.add(wanted);
             return Ok(answer.map_or(Value::Null, Value::Boolean));
         }
-        // SetLoadFields takes a FlowField and a FlowFilter and adds nothing to the request for them (PriorityAssumptions.al:282-312,
-        // P81LoadFields.al:273-304); with no field at all it goes back to the full load (TestRecordPartialLoad.al:61-99).
+        // SetLoadFields takes a FlowField and a FlowFilter and adds nothing to the request for them (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal,
+        // corpus:"LT P81 LoadFields"/LoadFields_FlowFilterField); with no field at all it goes back to the full load (corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse).
         let new: Vec<usize> = wanted.into_iter().filter(|&p| stored(p)).collect();
         let answer = if self.ret_used {
             Some(no_args || self.load_set_changes(rec, t, &new)?)
@@ -86,7 +86,7 @@ impl Session {
     }
 
     /// What the function form of `SetLoadFields` with fields answers: No when the stored fields it names are the fields the record
-    /// would load already, Yes otherwise. Pinned (Y67AddLoadFlow.al Record_*_SetFunction, RecordRef_*_SetFunction): without a
+    /// would load already, Yes otherwise. Pinned (corpus:"LT Y67 LF Tests" Record_*_SetFunction, RecordRef_*_SetFunction): without a
     /// request (and after `SetLoadFields()`) `Name, Qty` and `Name, Cnt, Qty` answer No, every other list Yes; after
     /// `SetLoadFields(Name)` every list whose stored fields are `Name` answers No, a list of FlowFields and FlowFilters only and `Name,
     /// Qty` answer Yes; after `SetLoadFields(Name, Qty)` as without a request. The full load holds every stored field but the

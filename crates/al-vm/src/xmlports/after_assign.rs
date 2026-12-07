@@ -1,4 +1,4 @@
-//! Import of a field node into a field with a TableRelation, in the layouts xmlports/import/XpAfterAssignTableRelation.al:1437-1872
+//! Import of a field node into a field with a TableRelation, in the layouts corpus:"XP AAR Tests"/AAR_FieldAttribute_TableRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_TableRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_ValidateTableRelationFalse_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_ValidateTableRelationFalse_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/SeedAll, corpus:"XP AAR Tests"/DbRowsAll, corpus:"XP AAR Tests"/ImportCaseAll, corpus:"XP AAR Tests"/ProbeAll, corpus:"XP AAR Tests"/ProbePlain, corpus:"XP AAR Tests"/ProbeInt, corpus:"XP AAR Tests"/TryImportReporter, corpus:"XP AAR Tests"/ReporterCase, corpus:"XP AAR Tests"/AAR_NoOnValidate_Reporter_InstanceImport, corpus:"XP AAR Tests"/AAR_NoOnValidate_Temporary_AfterAssign, corpus:"XP AAR Tests"/AAR_NoOnValidate_Temporary_Plain, corpus:"XP AAR Tests"/AAR_NoOnValidate_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_NoOnValidate_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_FieldAttribute_Temporary_Plain, corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_FieldElement_Temporary_Plain, corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_Plain, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_IntegerRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_Code10Relation_NotTemporary_AfterAssign
 //! measures. With OnAfterAssignField the trigger runs first and the field is validated with the value it left. Without triggers,
 //! a temporary table element validates nothing. Every other shape keeps `xp_validate_field`.
 
@@ -14,13 +14,13 @@ pub(super) enum AfterAssign {
     NoValidation,
 }
 
-/// The measured fields of table 77701 (XpAfterAssignTableRelation.al:61-120), each related to the primary key of a table
-/// whose key is one field: Code[20] (:45-59) or Integer (:122-135).
+/// The measured fields of table 77701 (corpus:table:"XP AAR Row"), each related to the primary key of a table
+/// whose key is one field: Code[20] (corpus:table:"XP AAR Rel") or Integer (corpus:table:"XP AAR IntRel").
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum MeasuredField {
-    /// "Rel Code" (:69-77): Code[20], TableRelation, OnValidate.
+    /// "Rel Code" (corpus:table:"XP AAR Row"): Code[20], TableRelation, OnValidate.
     Code20,
-    /// "Rel Code NV" (:78-87): Code[20], TableRelation with ValidateTableRelation = false, OnValidate.
+    /// "Rel Code NV" (corpus:table:"XP AAR Row"): Code[20], TableRelation with ValidateTableRelation = false, OnValidate.
     Code20Unchecked,
     /// "Rel Code NoTrig" (:88-92): Code[20], TableRelation, no OnValidate (the reporter's field).
     Code20NoOnValidate,
@@ -78,8 +78,8 @@ impl Session {
     }
 
     /// The first node of the table element of `node` has the field that `Id` is in the four measured ports
-    /// (XpAfterAssignTableRelation.al:592, :710, :781, :951): the one field of the table's primary key (:115), an Integer
-    /// without TableRelation and without OnValidate (:68), with no table extension validate trigger and no subscriber to
+    /// (corpus:xmlport:"XP AAR NT Attr Plain", corpus:xmlport:"XP AAR Attr Plain", corpus:xmlport:"XP AAR Elem Plain", corpus:xmlport:"XP AAR Attr FVYes Plain"): the one field of the table's primary key (corpus:table:"XP AAR Row"), an Integer
+    /// without TableRelation and without OnValidate (corpus:table:"XP AAR Row"), with no table extension validate trigger and no subscriber to
     /// its validate events.
     fn xp_first_node_is_integer_key(&mut self, schema: &Schema, node: usize, rec: &Rec) -> Result<bool, Signal> {
         let Some(table_node) = schema.node(node).table_node else {
@@ -165,7 +165,7 @@ impl Session {
     }
 
     /// OnAfterAssignField, then what `shape` says, for the value already in the field. A blank field attribute runs neither
-    /// (XpAfterAssignTableRelation.al:1437, :1489, :1822 `blank`), a blank field element runs both (:1450, :1501, :1786).
+    /// (corpus:"XP AAR Tests"/AAR_FieldAttribute_TableRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_IntegerRelation_AfterAssign `blank`), a blank field element runs both (corpus:"XP AAR Tests"/AAR_FieldElement_TableRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_AfterAssign).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn xp_after_assign_then_validate(
         &mut self,
@@ -194,12 +194,12 @@ impl Session {
         Ok((pos, flow))
     }
 
-    /// Two rows in one document are not measured (every case of XpAfterAssignTableRelation.al imports one row, :1410-1424,
-    /// :1564-1578): the second row of a table element with a field node in a measured shape refuses before its fields are
+    /// Two rows in one document are not measured (every case of corpus:"XP AAR Tests" imports one row, corpus:"XP AAR Tests"/ImportCase,
+    /// corpus:"XP AAR Tests"/ImportCaseAll): the second row of a table element with a field node in a measured shape refuses before its fields are
     /// assigned. Except where the measured rule gives main's answer for any second row, so the row imports with main's
     /// answer: a field attribute with FieldValidate = No whose value in `elem` is not blank (the trigger, then no validation;
-    /// :1463, :1514), and a field element with FieldValidate = No (the trigger, also on a blank element, then no validation;
-    /// :1786, :1799).
+    /// corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_NotTemporary_AfterAssign), and a field element with FieldValidate = No (the trigger, also on a blank element, then no validation;
+    /// corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_NotTemporary_AfterAssign).
     pub(super) fn xp_after_assign_second_row(
         &mut self,
         inst: &Inst,
@@ -284,8 +284,8 @@ fn measured_after_assign(
 }
 
 /// The measured combinations without triggers on a temporary table element, where nothing is validated: (node kind,
-/// FieldValidate, field). XpAfterAssignTableRelation.al:1700 attribute, :1720 element, :1766 attribute with FieldValidate =
-/// Yes, :1667 attribute into the field without OnValidate.
+/// FieldValidate, field). corpus:"XP AAR Tests"/AAR_FieldAttribute_Temporary_Plain attribute, corpus:"XP AAR Tests"/AAR_FieldElement_Temporary_Plain element, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_Plain attribute with FieldValidate =
+/// Yes, corpus:"XP AAR Tests"/AAR_NoOnValidate_Temporary_Plain attribute into the field without OnValidate.
 fn measured_plain_temporary(kind: ir::XmlNodeKind, field_validate: Option<bool>, field: MeasuredField) -> bool {
     use MeasuredField::*;
     use ir::XmlNodeKind::{Field as Elem, FieldAttr as Attr};

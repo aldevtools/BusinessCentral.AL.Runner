@@ -7,7 +7,7 @@
 //! the blank line three times with it, in the cells of `new_line_cell`: the reporter's repro (page,
 //! table and trigger bodies line for line under any object names, the one Invoke, an empty table;
 //! assumption `post-left-other-key-on-new-line`; after it only Close) and the cells of the pinned
-//! testpage/R7821JournalPostVariants.al (`VARIANT_CELLS`: a Batch Name field, two and three rows with
+//! corpus:"TP R7821V Tests" (`VARIANT_CELLS`: a Batch Name field, two and three rows with
 //! their per-major blank-line count, one row in another batch, the file's manual action subscribers
 //! and their binding; the record, its sort and the view when Post starts, `PostStart`; no write to
 //! the store since the open ended and the bound subscriber instances at Post equal to those at the
@@ -25,7 +25,7 @@ use al_builtins::page_op::PageMethod;
 /// The page of the reporter's repro (al-runner issue 7821, `Journal Post New Row Wks`), line for line (`pinned_body.rs`), under
 /// any object and variable names: `«T»` its source table, `«L»` the log codeunit, `«V»` the log variable. The repro, the page
 /// of open corpus PR 1333 (testpage/R7821JournalPostNewLine.al, page 67140) and page 67206 of the pinned
-/// testpage/R7821JournalPostVariants.al:44 differ only in those names and give the same answer.
+/// corpus:page:"TP R7821V Wks" differ only in those names and give the same answer.
 const NEW_LINE_PAGE: &[&str] = &[
     "PageType = Worksheet",
     "SourceTable = \"«T»\"",
@@ -45,7 +45,7 @@ const NEW_LINE_PAGE: &[&str] = &[
     ON_AFTER_GET_CURR_RECORD,
 ];
 
-/// The same page with the field "Batch Name" first in the repeater (testpage/R7821JournalPostVariants.al:124, page 67207
+/// The same page with the field "Batch Name" first in the repeater (corpus:page:"TP R7821V Field Wks", page 67207
 /// "TP R7821V Field Wks").
 const BATCH_FIELD_PAGE: &[&str] = &[
     "PageType = Worksheet",
@@ -92,7 +92,7 @@ const LINE_TABLE: &[&str] = &[
 const LOG_ADD: &[&str] = &["\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
 
 /// The bodies of the subscribers to OnBeforeActionEvent and OnAfterActionEvent of Post that the corpus file declares
-/// (testpage/R7821JournalPostVariants.al:224 codeunit 67208 "TP R7821V Subs", counting; :250 codeunit 67209 "TP R7821V Log
+/// (corpus:"TP R7821V Subs" codeunit 67208 "TP R7821V Subs", counting; corpus:"TP R7821V Log Subs" codeunit 67209 "TP R7821V Log
 /// Subs", logging), each in a codeunit with `EventSubscriberInstance = Manual`.
 const COUNTING_SUBSCRIBER: &str = "begin Runs := (Runs + 1); end";
 const LOGGING_BEFORE: &str = "var «V»: Codeunit \"«L»\"; begin «V».Add('BA'); end";
@@ -108,7 +108,7 @@ enum PageText {
 }
 
 /// The one row the table holds next to the page's batch when Post ran, besides none: Line No. 10000, Quantity 100, in batch
-/// B2 or A1 (testpage/R7821JournalPostVariants.al:276 `InsertLines`).
+/// B2 or A1 (corpus:"TP R7821V Tests"/InsertLines `InsertLines`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OtherRow {
     None,
@@ -138,16 +138,16 @@ enum Opened {
     Other,
 }
 
-/// One measured cell of testpage/R7821JournalPostVariants.al: the page, the rows of the view when Post starts (`PostStart`),
+/// One measured cell of corpus:"TP R7821V Tests": the page, the rows of the view when Post starts (`PostStart`),
 /// the other row, the subscribers and the open.
 type Cell = (PageText, usize, OtherRow, Subscribers, Opened);
 
-/// The cells the pinned testpage/R7821JournalPostVariants.al measures on BC 27.5, 28.5 and 29.0, each with the test that
+/// The cells the pinned corpus:"TP R7821V Tests" measures on BC 27.5, 28.5 and 29.0, each with the test that
 /// measures it. Every one runs the blank line three times after OnAfterGetRecord of the deleted row, shows line 0 (and batch
 /// B1), runs nothing on Close and leaves no row of batch B1. The cells of the base page need both subscriber codeunits declared
 /// (`Subscribers::Unbound` when none is bound), as the corpus app declares them; the cells of the Batch Name page need none.
 const VARIANT_CELLS: &[Cell] = &[
-    // :372 TPV7821_Base_OneLine_PageRun
+    // corpus:"TP R7821V Tests"/TPV7821_Base_OneLine_PageRun
     (PageText::Base, 1, OtherRow::None, Subscribers::Unbound, Opened::PageRun),
     // :386 TPV7821_ExtraField_OneLine_PageRun, :401 _OpenEdit
     (
@@ -209,7 +209,7 @@ pub(super) struct PostStart {
 }
 
 /// What the page was when its open ended (`Session::open_page`), for `new_line_post_start` only: the corpus file writes,
-/// binds and hands its record only before the open (testpage/R7821JournalPostVariants.al:319-330).
+/// binds and hands its record only before the open (corpus:"TP R7821V Tests"/RunWks).
 pub(crate) struct OpenEnd {
     /// The store's change counter: every write to the store, a Modify that changes nothing too, hands out a number.
     mark: u64,
@@ -241,14 +241,14 @@ impl Session {
     /// :700 _OtherBatchRowRemains; al-runner issue 6027). With two to six rows shown before the action BC 28 runs OnNewRecord
     /// and OnAfterGetCurrRecord once more, BC 27 and BC 29 twice (:656 TD_LeavesKey_Line1WithUpdate_ThreeLines, :679
     /// _TwoLines, :701 _FourLines, :724 _FiveLines, :747 _SixLines, `#if BC28PLUS and not BC29PLUS`; the reporter's page
-    /// testpage/Y1WorksheetPostLog.al:161 Y1_Post_TwoLines, :177 Y1_Post_ThreeLines; al-runner issues 6292, 7197): the settle
+    /// corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines; al-runner issues 6292, 7197): the settle
     /// runs the first, the caller the second.
     ///
     /// With the new-row line, filtered to one batch in filter group 2, the list runs its blank line three times as when the
-    /// action only deleted the row (`settle_after_action`, misc/lt-probes-needed-7/PnGRefresh.al:702): `R:10000;N:0;C:0;N:0;C:0;
+    /// action only deleted the row (`settle_after_action`, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteWithUpdate_OnlyRow): `R:10000;N:0;C:0;N:0;C:0;
     /// N:0;C:0;` after one row (al-runner issue 7821). Only in the cells of `new_line_cell`: the reporter's repro (assumption
     /// `post-left-other-key-on-new-line`; the repro then only closes the page, so every other later call is refused) and the
-    /// cells of `VARIANT_CELLS` (testpage/R7821JournalPostVariants.al; the corpus file then reads the shown line, and the batch
+    /// cells of `VARIANT_CELLS` (corpus:"TP R7821V Tests"; the corpus file then reads the shown line, and the batch
     /// on the Batch Name page, by `Value()` and closes the page).
     ///
     /// Rows left in the view, seven or more rows shown before, or any other shape with the new-row line are not pinned
@@ -313,8 +313,8 @@ impl Session {
     }
 
     /// The blank-line pairs the new-row line runs after its three when the view held `rows` rows when Post started
-    /// (testpage/R7821JournalPostVariants.al:416 TPV7821_TwoLines_PageRun: five pairs in all on BC 27.5 and 29.0, four on BC
-    /// 28.5, `#if BC28PLUS and not BC29PLUS`; :434 TPV7821_ThreeLines_PageRun: five on all three; one row: three).
+    /// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun: five pairs in all on BC 27.5 and 29.0, four on BC
+    /// 28.5, `#if BC28PLUS and not BC29PLUS`; corpus:"TP R7821V Tests"/TPV7821_ThreeLines_PageRun: five on all three; one row: three).
     fn extra_blank_pairs(&self, rows: usize) -> usize {
         match rows {
             2 if self.blank_pair_once_on_28() => 1,
@@ -573,12 +573,12 @@ fn declared_subscribers(
 }
 
 /// Whether codeunit `o` declares one property, `EventSubscriberInstance = Manual`, as both subscriber codeunits of the corpus
-/// file do (testpage/R7821JournalPostVariants.al:226, :252).
+/// file do (corpus:"TP R7821V Subs", corpus:"TP R7821V Log Subs").
 fn only_manual_instance(o: &ir::Object) -> bool {
     matches!(o.properties.as_slice(), [(k, v)] if k.eq_ignore_ascii_case("EventSubscriberInstance") && v.eq_ignore_ascii_case("Manual"))
 }
 
-/// The other row of a cell: batch B2 or A1, Line No. 10000, Quantity 100 (testpage/R7821JournalPostVariants.al:276).
+/// The other row of a cell: batch B2 or A1, Line No. 10000, Quantity 100 (corpus:"TP R7821V Tests"/InsertLines).
 fn other_row(row: &[Value]) -> Option<OtherRow> {
     let [Value::Code(batch), Value::Integer(10000), Value::Decimal(quantity), ..] = row else {
         return None;
@@ -593,21 +593,21 @@ fn other_row(row: &[Value]) -> Option<OtherRow> {
     }
 }
 
-/// Whether `f` is `SetRange("Batch Name", 'B1')` in filter group `group` (testpage/R7821JournalPostVariants.al:97, :296).
+/// Whether `f` is `SetRange("Batch Name", 'B1')` in filter group `group` (corpus:page:"TP R7821V Wks"/OnOpenPage, corpus:"TP R7821V Tests"/InsertLines).
 fn batch_b1_in(f: &al_builtins::filter::FieldFilter, group: i32) -> bool {
     use al_builtins::filter::FilterExpr;
     let b1 = |v: &Value| matches!(v, Value::Code(c) if c.as_str() == "B1");
     (f.field, f.group) == (0, group) && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b)) if b1(a) && b1(b))
 }
 
-/// Whether `row` is line `line` of batch B1 with Quantity 300 (testpage/R7821JournalPostVariants.al:284-286).
+/// Whether `row` is line `line` of batch B1 with Quantity 300 (corpus:"TP R7821V Tests"/InsertLines).
 fn line_row(row: &[Value], line: i32) -> bool {
     matches!(row, [Value::Code(batch), Value::Integer(l), Value::Decimal(q), ..]
         if batch.as_str() == "B1" && *l == line && *q == rust_decimal::Decimal::from(300))
 }
 
 /// Whether record `r` is a stored record of the session company as `Reset` leaves its sort and marks: the primary key
-/// ascending, no SetAscending, no mark, not restricted to marks (testpage/R7821JournalPostVariants.al:280, :313).
+/// ascending, no SetAscending, no mark, not restricted to marks (corpus:"TP R7821V Tests"/InsertLines, corpus:"TP R7821V Tests"/RunWks).
 fn fresh_from_reset(r: &al_builtins::value::RecordState) -> bool {
     matches!(
         (
@@ -623,7 +623,7 @@ fn fresh_from_reset(r: &al_builtins::value::RecordState) -> bool {
     ) && r.marks.is_empty()
 }
 
-/// Whether `h`, the record handed to Page.Run, is as InsertLines leaves it (testpage/R7821JournalPostVariants.al:280-297):
+/// Whether `h`, the record handed to Page.Run, is as InsertLines leaves it (corpus:"TP R7821V Tests"/InsertLines):
 /// fresh from Reset (`fresh_from_reset`), filtered to batch B1 in filter group 0 with filter group 0 current, ReadIsolation
 /// and SecurityFiltering as declared, no SetAutoCalcFields and no SetLoadFields, and its fields those of `row`, the stored row
 /// FindFirst read.
