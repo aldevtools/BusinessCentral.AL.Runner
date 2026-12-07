@@ -792,6 +792,8 @@ pub struct PageState {
     /// the host stood on. Other calls leave it as it is: `host_before` reads it only when that First was the test's first call
     /// on the host.
     pub first_last_stay: bool,
+    /// The running First or Last got BC's host answer from `first_last_stays.rs` `stay_answer`; `first_last_stayed` takes it.
+    pub stay_answered: bool,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -1401,6 +1403,7 @@ impl PageState {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
+        self.stay_answered = false;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
