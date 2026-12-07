@@ -255,8 +255,8 @@ fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
 // Right after a plain var section the compilers of BC 27 and 28 read layout, views, schema, fields and requestpage as
 // a variable name (corpus PR 1982 cases 4788, 4791, 4817, 4823, 4882), a recovery no rule serves, so AL0926 stays there
 // and at the sections after it, and the object is still rejected. Only a page's `actions` there is measured as the
-// pair: after `var` (corpus PR 1992 case 4904), after `protected var` (4796) and after a property read as a variable
-// (4915).
+// pair: after `var` (corpus PR 1992 case 4904), after `protected var` (corpus PR 1982 case 4796) and after a property
+// read as a variable (4915).
 // Every other section after either var section, directly or after such a property, keeps AL0926.
 #[test]
 fn before_bc_29_a_section_right_after_var_keeps_al0926() {

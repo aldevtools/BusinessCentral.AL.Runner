@@ -2,7 +2,7 @@
 //! the three AL0104 of a table whose body does not start with `fields`, and the diagnostics of a property in a body
 //! that takes no property or after a member that is not a property. Each major's own compiler is the evidence (AL 16.4
 //! on BC 27, AL 17.0 on BC 28, AL 18.0 on BC 29). They give other codes only where a section is out of its place; BC
-//! 27's AL0107 text is shorter, so the cases hold the start the three share.
+//! 27's AL0107 text is shorter, so the cases that run on it hold the start they share (4396, 4915).
 //!
 //! Sections (pinned must-not-compile 1376, and 1500, whose `@expect` stops before the message's last sentence; corpus PR
 //! 1982 cases 4200-4320, every pair of a kind's list in the wrong order and every section twice in 4257-4305):
@@ -22,10 +22,11 @@
 //!   empty, 4246 properties only, 4307 the next object's keyword). A table extension needs no `fields` (4251-4253).
 //! - AL0926 is BC 29's ([`al_version::section_order_al0926`]). On BC 27 and 28 the first section out of its place ends
 //!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310);
-//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). Two shapes keep AL0926 there,
-//!   which is not those compilers' code: a section they read as the next variable after a var section (4788, 4791,
-//!   4817, 4823, 4882), and `analysisviews`, which BC 27's compiler does not know and reads as a property (4255, 4256,
-//!   4311-4320; al-runner issue 10412). The object is rejected on every major either way.
+//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). A section they read as the
+//!   next variable after a var section keeps AL0926 there, which is not their code (4788, 4791, 4817, 4823, 4882).
+//!   BC 27's compiler does not know `analysisviews` and reads it as a property; this check reads it as a section, so
+//!   the pair lands on another section or the codes differ (4255, 4256, 4311-4320; al-runner issue 10412). The object
+//!   is rejected on every major either way.
 //!
 //! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
