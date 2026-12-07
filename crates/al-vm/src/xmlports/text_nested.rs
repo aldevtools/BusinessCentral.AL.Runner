@@ -1,7 +1,7 @@
 //! A VariableText port whose table element holds another table element (the nested shape).
 //!
-//! Export (streams/DfXmlPortLeads.al:VariableText_Nested_Export, and the
-//! staged probe xmlports/shapes-properties/Y83XpMiscTests.al:VariableText_Nested `export nested`): the first child record follows
+//! Export (corpus:"LT DF XmlPort Leads"/VariableText_Nested_Export, and the
+//! staged probe corpus:"LT Y83 Misc Tests"/VariableText_Nested `export nested`): the first child record follows
 //! the parent's values on the parent's line, the other child records follow on lines of their own, the table separator ends the
 //! children of a parent, and the record separator joins the parents (so the last parent has no record separator after it).
 //! A parent without a child record is not pinned.
@@ -82,8 +82,8 @@ impl Session {
     }
 
     /// The error an import of the nested shape ends with after a record of the parent table: the child table is expected and
-    /// none is read (Y83XpMiscTests.al:VariableText_Nested `nested doc one` to `three`: the same error for every document, with
-    /// nothing stored), or for an optional child table the empty line is an unexpected child (DfXmlPortLeads.al:
+    /// none is read (corpus:"LT Y83 Misc Tests"/VariableText_Nested `nested doc one` to `three`: the same error for every document, with
+    /// nothing stored), or for an optional child table the empty line is an unexpected child (corpus:"LT DF XmlPort Leads":
     /// VariableText_Nested_Import `header_then_lines`).
     pub(super) fn xp_nested_import_error(
         schema: &Schema,

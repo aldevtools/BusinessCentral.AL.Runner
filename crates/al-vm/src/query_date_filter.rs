@@ -9,11 +9,11 @@ pub(crate) const NO_MATCH: &str = " does not match your device's date settings.\
 
 /// The text to parse for a static query filter on a field of type `ty`.
 /// - `0D` is the empty date, not today: `filter(0D)`, `filter(= 0D)` match the rows without a date, `filter(<> 0D)` and
-///   `filter(<>0D)` the others (record/filters/Y62DateFilterShort.al:Query_DataItemTableFilter_NotZeroDate,
+///   `filter(<>0D)` the others (corpus:"LT Y62 Date Filter Short"/Query_DataItemTableFilter_NotZeroDate,
 ///   _ZeroDateForms, Query_ColumnFilter_ZeroDate_AndRuntimeFilters, writer Y62). Other forms with `0D` in them are not pinned.
 /// - A date literal (`20260101D`, `20180829D`) or eight digits that are no month, day and year (`29082018`) raise when the query reads
-///   (Y62DateFilterShort.al:Query_DataItemTableFilter_ZeroDateForms `filter(0D .. 20260101D)`, `filter(20260101D ..)`;
-///   queries/CgQueryLeads.al:350-389 DataItemTableFilter_DateAsNumberAndAsDateLiteral).
+///   (corpus:"LT Y62 Date Filter Short"/Query_DataItemTableFilter_ZeroDateForms `filter(0D .. 20260101D)`, `filter(20260101D ..)`;
+///   corpus:"LT CG Query Leads"/DataItemTableFilter_DateAsNumberAndAsDateLiteral).
 pub(crate) fn static_text<'a>(text: &'a str, ty: &RtType) -> Result<Cow<'a, str>, Signal> {
     if !matches!(ty, RtType::Date) {
         return Ok(Cow::Borrowed(text));
@@ -65,7 +65,7 @@ fn mmddyyyy(t: &str) -> bool {
 
 impl crate::Session {
     /// The session's dates for a run-time `Query.SetFilter`: a text there reads as in a record's SetFilter, `0D` today
-    /// (Y62DateFilterShort.al:Query_ColumnFilter_ZeroDate_AndRuntimeFilters `SetFilter text 0D` = the row of today).
+    /// (corpus:"LT Y62 Date Filter Short"/Query_ColumnFilter_ZeroDate_AndRuntimeFilters `SetFilter text 0D` = the row of today).
     pub(crate) fn query_date_context(&self) -> al_builtins::filter::DateFilterContext {
         al_builtins::filter::DateFilterContext {
             today: self.today_day_number(),
@@ -111,7 +111,7 @@ impl crate::Session {
 
 impl crate::Session {
     /// The filter a Text field read by `field(filter(F))` in a CalcFormula sets on a Date source field, for a text the earlier
-    /// reading refused (`refusal`): only the forms record/flowfields/FlowFilterDateFilterForms.al:342-353 pins are read, as
+    /// reading refused (`refusal`): only the forms corpus:"REC FfDate Tests"/FieldFilterOverNormalTextField_DateFilterText pins are read, as
     /// SetFilter reads a date filter in the session's language (one date, a range, an open range `D..`, written as `Format` writes a
     /// date, and two quotes), and a text of letters that is no date raises the Evaluate error (`abc`; pinned in English only).
     /// Any other text (digits only, a formula such as `t`, `..D`) keeps `refusal`.
@@ -142,7 +142,7 @@ impl crate::Session {
 }
 
 /// `''`, `D`, `D..D` or `D..`, each `D` digits joined by two `/` (`01/15/26`, as `Format` writes a date in English):
-/// the Text field forms FlowFilterDateFilterForms.al:342-352 pins.
+/// the Text field forms corpus:"REC FfDate Tests"/FieldFilterOverNormalTextField_DateFilterText pins.
 fn pinned_text_date_shape(text: &str) -> bool {
     let date = |d: &str| {
         let parts: Vec<&str> = d.split('/').collect();

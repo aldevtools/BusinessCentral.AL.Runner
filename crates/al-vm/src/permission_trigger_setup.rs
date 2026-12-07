@@ -2,13 +2,13 @@
 //! session's sets do not grant (ADR-062). Only the measured read runs: Base Application's `API Webhook Notification Mgt.`
 //! asks `IsEmpty` of "API Webhook Subscription" when the first write of an own table under a Permissions Mock set asks the
 //! table's setup, and that table holds no row. BC raises no error there and the write goes on
-//! (permissions/SysFlowFieldPerm.al:489-499: `Item.DeleteAll` of `Op`, the first write of "SFP Item" in each case, under
+//! (corpus:"SFP SysFlow Perm"/RunCase, corpus:"SFP SysFlow Perm"/Op: `Item.DeleteAll` of `Op`, the first write of "SFP Item" in each case, under
 //! "SFP PA READ" and "SFP NO PA", neither of which grants the table). With no row, the table enables no database trigger
 //! whichever way BC answers the read. Every other read keeps the refusal of `Session::write_denied`.
 //!
 //! The read that the code answering `Global Triggers.GetDatabaseTableTriggerSetup` makes of "API
 //! Webhook Subscription" under a restricted set that does not grant it, in the one shape
-//! permissions/SysFlowFieldPerm.al:489-499 measures (`IsEmpty` of an empty table, no error); every
+//! corpus:"SFP SysFlow Perm"/RunCase, corpus:"SFP SysFlow Perm"/Op measures (`IsEmpty` of an empty table, no error); every
 //! other read keeps the refusal of `Session::write_denied`. Entry points:
 //! `Session::trigger_setup_read_unchecked`.
 

@@ -618,7 +618,7 @@ pub(crate) struct ForeachSite {
     pub items: u16,
     pub at: u16,
     /// Registers that hold the List being run over and its version at the start: a change to the list ends the loop with an error
-    /// (collections/RefSemantics.al:Foreach_ListAddWhileIterating).
+    /// (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating).
     pub watch: u16,
     pub ver: u16,
     /// The collection when it is a variable (the text of the error of a .NET variable that holds nothing).

@@ -11,7 +11,7 @@ impl al_builtins::format::FormatCtx for Session {
         self.company_build
     }
     /// The report's language while a report runs (set by a trigger, or by the variable a SaveAs ran: report/
-    /// W3ReportObjectIdPreviewLanguage.al:893 `Ja`; reports/runtime/BdRegionTests.al:1036 `mars` in a Run), else the
+    /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
         self.report
@@ -22,8 +22,8 @@ impl al_builtins::format::FormatCtx for Session {
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (reports/runtime/ReportLanguageNotRunFormats.al:
-    /// 228-355) or by Run and RunModal (:358-372).
+    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
+    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)
             && matches!(
@@ -56,7 +56,7 @@ impl al_builtins::format::FormatCtx for Session {
         Some(t.keys.first()?.iter().map(|&p| t.fields[p].ty.clone()).collect())
     }
     /// `OnInitReport` of a report with the `FormatRegion` property: `Format` there writes en-US, the region is not applied yet
-    /// (reports/runtime/BdRegionTests.al:120 BdProperty_De_DatasetAndFormat and the other property tests: every
+    /// (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat and the other property tests: every
     /// `init=` is the en-US text with `region=[]`). Pinned for the 13 property values of BdRegionReports.al; another region
     /// is refused.
     ///
@@ -100,7 +100,7 @@ impl al_builtins::format::FormatCtx for Session {
         }
     }
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
-    /// BdRegionTests.al:1712-1912 Y89_Lang_*).
+    /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
         match self.report.curr_report_language {
             Some(n) => self.region_language_pinned_for(n),
@@ -118,7 +118,7 @@ impl al_builtins::format::FormatCtx for Session {
             None => self.enum_captions_translated(id).err(),
         }
     }
-    /// The caption a value declares, else its name (types/TestEnumCaption.al); in another language the caption the app's
+    /// The caption a value declares, else its name (corpus:"Test Enum Caption"); in another language the caption the app's
     /// translation file gives (ADR-053 step 2).
     fn enum_name(&self, id: u32, value: i32) -> String {
         self.note_enum(id);
@@ -159,7 +159,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
-        // CaptionClassStateFreeCalls.al:919-936, al-runner issue 7391).
+        // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch, al-runner issue 7391).
         match self.caption_dialog_refusal("Error", true) {
             Some(why) => Err(Signal::unsupported(why)),
             None => Ok(()),
@@ -501,7 +501,7 @@ impl al_builtins::native::Ctx for Session {
         }
         // While a test method runs, Microsoft's Test Runner app called it: its frames are below the test's, as
         // `SessionInformation.Callstack` shows them (session-system/TestSessionInformationCallstackContracts.al:89-97), so its
-        // module comes last (al-runner issue 6248). Pinned by collections/SsCallerModulesTestRunner.al:25-52 (corpus PR 830) on
+        // module comes last (al-runner issue 6248). Pinned by corpus:"LT SS Caller Modules"/CallerModules_InTest_ListsApps, corpus:"LT SS Caller Modules"/CallerModules_ThroughHelper_ListsApps (corpus PR 830) on
         // the CI leg that runs tests through the Test Runner app; runs through the server's test runner hub list nothing, a
         // difference of the test runner and not of BC (docs/owner-review.md, 2026-10-30). Its manifest when the run loaded it; else its id, name and publisher
         // and no version (a read of the version is refused).
@@ -527,7 +527,7 @@ impl al_builtins::native::Ctx for Session {
     fn application_module(&self) -> al_builtins::value::ModuleInfoState {
         let bc = self.engine.target.as_ref().map(|t| &t.bc);
         let (major, minor) = bc.map_or((29, 0), |b| (i32::from(b.major), i32::from(b.minor)));
-        // Build and revision of the base application are not zero (session-system/W5ModuleInfo.al:
+        // Build and revision of the base application are not zero (corpus:"W5 ModuleInfo Tests":
         // ModuleInfo_NullId_Properties); the artifact's own numbers when the run knows them, else 1.
         let (build, revision) = bc
             .and_then(|b| b.build.as_deref())
@@ -538,7 +538,7 @@ impl al_builtins::native::Ctx for Session {
             .unwrap_or((1, 1));
         al_builtins::value::ModuleInfoState {
             // The module BC answers for the null app id: the base application W1 (session/
-            // TestProbeSessionMiscContracts.al:ModuleInfo_NullAppId).
+            // corpus:"PA Misc Contracts"/ModuleInfo_NullAppId).
             id: [0; 16],
             name: "W1".into(),
             publisher: "Microsoft".into(),
@@ -554,7 +554,7 @@ impl al_builtins::native::Ctx for Session {
         let parse = |s: &str| ops::parse_guid(s);
         if let Some(i) = apps.iter().position(|a| parse(&a.id).as_ref() == Some(id)) {
             // While an app installs, an app installed after it is not found (corpus branch al-runtime-rs-staging-y3,
-            // install-upgrade/install-order/InstallOrderSubscriberTests.al:90-91: getModuleInfo=No during XApp A's install).
+            // corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp: getModuleInfo=No during XApp A's install).
             let events = &self.events;
             if events
                 .not_installed_apps
@@ -875,7 +875,7 @@ pub(crate) fn guid_for(key: u64, n: u64) -> [u8; 16] {
 }
 
 /// The bytes of [`guid_for`] before the version and variant bits are set: the form of the SystemId the
-/// platform gives a new row, which is not RFC 4122 version 4 (types/TestGuidFormContracts.al:
+/// platform gives a new row, which is not RFC 4122 version 4 (corpus:"Probe Guid Form":
 /// SystemId_OfNewRows_IsNotVersion4).
 pub(crate) fn raw_guid_for(key: u64, n: u64) -> [u8; 16] {
     let mut state = key ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -894,7 +894,7 @@ pub(crate) fn raw_guid_for(key: u64, n: u64) -> [u8; 16] {
 
 impl Session {
     /// The next Guid of the session: `CreateGuid`, a row's SystemId, the ids of media and tasks.
-    /// `CreateGuid` is a version 4 Guid (types/TestGuidFormContracts.al:CreateGuid_IsVersion4).
+    /// `CreateGuid` is a version 4 Guid (corpus:"Probe Guid Form"/CreateGuid_IsVersion4).
     pub(crate) fn fresh_guid(&mut self) -> [u8; 16] {
         self.next_guid += 1;
         guid_for(self.guid_key, self.next_guid)
@@ -960,7 +960,7 @@ impl Session {
     /// byte copy (`fs_read_to_move`) keeps the bytes, so the copy gets the same mark when it is read.
     ///
     /// A file whose bytes this session wrote itself with content it knows (`PlaceholderFiles::is_own`) is read as it was
-    /// written, as any file AL wrote (streams/files/file-type/FileStreams.al:50-62): a placeholder's header at its start is
+    /// written, as any file AL wrote (corpus:"LT P110 File Streams"/P110_OutStreamThenInStream): a placeholder's header at its start is
     /// AL's text (al-runner issue 9139). A rendered text's mark in it is still refused: no AL value the session knows holds
     /// one unmarked.
     pub(crate) fn outside_output_mark(&self, path: &str, bytes: &[u8]) -> Option<Arc<str>> {
@@ -988,8 +988,8 @@ impl Session {
 
     /// Drops the mark of a file that holds a placeholder report output, for a delete of the file: a delete looks at no byte
     /// (ADR-040 amendment 2026-11-11). AL `File.Erase` of a saved report file after it was opened, copied and closed:
-    /// reports/layouts-saveas/AMRdlcSaveAs.al:179. The DotNet delete calls it only for the shape
-    /// HtmlServerFileRoundTrip.al:149 pins (`placeholder_files.rs`). Whether the path held one.
+    /// corpus:"LT AM OP File Facts"/Describe. The DotNet delete calls it only for the shape
+    /// corpus:"LT HSF Round Trip"/DeleteFacts pins (`placeholder_files.rs`). Whether the path held one.
     pub(crate) fn forget_placeholder_file(&mut self, path: &str) -> bool {
         if self.placeholder_file_mark(path).is_none() {
             return false;
@@ -1011,7 +1011,7 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs BdRegionTests.al measures.
+    /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
             || self

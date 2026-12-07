@@ -1,12 +1,12 @@
 //! When a page's expression controls are evaluated (al-runner issue 5765). BC's client shows the value an expression control
 //! had when its page last refreshed, not the value it has now. The corpus pins it for a Card with two ListParts and a
-//! CardPart FactBox that show one codeunit's state (pages/parts/QjPartPropagation.al:4629-4710, codeunit
+//! CardPart FactBox that show one codeunit's state (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxAction, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxActionWithUpdate, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_MainAction, codeunit
 //! 86889):
 //! - every page computes its values when it opens (`opened`: all 0);
-//! - an action on the main card refreshes the card and every part, with or without `CurrPage.Update(false)` (:4695
-//!   RP_SharedState_MainAction, :4682 `after_main_update`);
-//! - an action on the FactBox refreshes the FactBox only, also with `CurrPage.Update(false)` in it (:4629
-//!   RP_SharedState_FactBoxAction `after_factbox_action_read`, :4651 RP_SharedState_FactBoxActionWithUpdate);
+//! - an action on the main card refreshes the card and every part, with or without `CurrPage.Update(false)` (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_MainAction
+//!   RP_SharedState_MainAction, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_main_update`);
+//! - an action on the FactBox refreshes the FactBox only, also with `CurrPage.Update(false)` in it (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxAction
+//!   RP_SharedState_FactBoxAction `after_factbox_action_read`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxActionWithUpdate);
 //! - `First()` on a ListPart that declares OnAfterGetCurrRecord refreshes that part only (:4641 `after_factbox_action`, :4677
 //!   `after_set`);
 //! - `Next()` on that part and `Next()` on the card (no OnAfterGetRecord, no OnAfterGetCurrRecord, parts without a link)
@@ -20,14 +20,14 @@
 //!
 //! A control of any other expression is computed when it is read. That is what BC shows only when the page refreshed at
 //! each event since its last pinned refresh, which is not pinned. It is kept, as before, after the calls the baseline
-//! cases need (`DOUBT_KEPT`): a SetValue on the page (testpage/TestPageFieldSharedBinding_Tests.al:137, misc/
-//! lt-protected-var-abs-query-views/P146PageExprSetValue.al:245, :300, :506) or on its host, a GoToRecord of the host and
-//! First on a part (pages/currpage/TestPageUpdate.al:73, :116, :143), First on the page itself (handlers/
-//! TestTempIntegerListPart.al:92, pages/extensions/TestPageExtensionControlTrapped_Tests.al:53) and the reads of a
-//! control of any page of the tree: Editable, Enabled, AssertEquals (testpage/PnGTempControl.al:116), AsDecimal
-//! (TestPageUpdate.al:116) and the As* methods of the other types, and `FindFirstField` and `FindNextField` on a page without
-//! parts (testpage/Y13PageTriage.al:150-186, corpus master). These count also when they raise an error
-//! (PnGTempControl.al:116). And an action of the host whose code calls only `CurrPage.Update()` (TestPageUpdate.al:143). After
+//! cases need (`DOUBT_KEPT`): a SetValue on the page (corpus:"TP Shared Bind Tests"/WriteThroughOneControlOverAGlobalRecordField_IsSeenByTheOther, misc/
+//! corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable, corpus:"LT P146 Page Expr SetValue"/P146_SetValue_Buffer_ThenRecordField_Order, corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls) or on its host, a GoToRecord of the host and
+//! First on a part (corpus:"ALT Page Update Test"/CurrPageUpdateInOnValidate_RefreshesAFactBoxFedFromOnAfterGetCurrRecord, corpus:"ALT Page Update Test"/NoCurrPageUpdate_RaisesNoExtraOnAfterGetCurrRecord, corpus:"ALT Page Update Test"/CurrPageUpdateInAnAction_RaisesOnAfterGetCurrRecordAfterTheActionReturns), First on the page itself (handlers/
+//! corpus:"Test TmpInt ListPart"/TempIntegerPart_SelfLoaded_FirstRowIsNumberOne, corpus:"PXR Tests"/TrappedPageRun_ExtExpressionControl_ReadsTheCurrentRow) and the reads of a
+//! control of any page of the tree: Editable, Enabled, AssertEquals (corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls), AsDecimal
+//! (corpus:"ALT Page Update Test"/NoCurrPageUpdate_RaisesNoExtraOnAfterGetCurrRecord) and the As* methods of the other types, and `FindFirstField` and `FindNextField` on a page without
+//! parts (corpus:"LT Y13 PG Tests"/Shown, corpus:"LT Y13 PG Tests"/Y13_PG_FindFirstField_ExpressionControls, corpus master). These count also when they raise an error
+//! (corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls). And an action of the host whose code calls only `CurrPage.Update()` (corpus:"ALT Page Update Test"/CurrPageUpdateInAnAction_RaisesOnAfterGetCurrRecordAfterTheActionReturns). After
 //! any other such call a read is refused, except after `TestPage.Next`, `TestPage.Filter`, the `TestFilter` calls,
 //! `TestField.Activate` and `TestField.Caption` (`DOUBT_ASSUMED`): there the read is computed as it is now under assumption
 //! page-expression-control-live-read-after-next-filter-activate, which Microsoft's Tests-ERM need (Price Lists
@@ -36,8 +36,8 @@
 //! A list computes each control of its repeater whose source is a function or an expression once per row, when it reads its
 //! rows: right after the row's OnAfterGetRecord (`row_exprs`). The client then shows the value the row had then, after
 //! FindFirstField, FindNextField and Next too, which run no trigger and no control function (misc/lt-y14-triage/
-//! Y14PageTriage.al:241 Trapped_FindFirstField_FunctionControl and :274 OpenView_FindFirstField_FunctionControl, `open log`
-//! `agr(A);describe(A);agr(B);describe(B);agr(A);`, `log` empty; testpage/Y13PageTriage.al:150-186; corpus
+//! corpus:"LT Y14 PG Tests"/Trapped_FindFirstField_FunctionControl and corpus:"LT Y14 PG Tests"/OpenView_FindFirstField_FunctionControl, `open log`
+//! `agr(A);describe(A);agr(B);describe(B);agr(A);`, `log` empty; corpus:"LT Y13 PG Tests"/Shown, corpus:"LT Y13 PG Tests"/Y13_PG_FindFirstField_ExpressionControls; corpus
 //! master). Pinned for a List page with OnAfterGetRecord and no OnFindRecord or OnNextRecord, without parts, that the test
 //! opened with OpenView or caught with Trap() (`row_expr_controls`). Any other call on the page than those and a control's
 //! Value ends it: reads are then computed as above.
@@ -78,7 +78,7 @@ const DOUBT_ASSUMED: u16 = 128;
 /// page does not keep is computed as it is now (`Session::lookup_refresh_pinned` lists the pinned shapes).
 const DOUBT_LOOKUP: u16 = 256;
 /// `FindFirstField` or `FindNextField` on a page without parts that the test opened: its controls of a function call, a string expression and a page
-/// variable OnAfterGetRecord sets show the row the search ended on (testpage/Y13PageTriage.al:150-186, corpus master).
+/// variable OnAfterGetRecord sets show the row the search ended on (corpus:"LT Y13 PG Tests"/Shown, corpus:"LT Y13 PG Tests"/Y13_PG_FindFirstField_ExpressionControls, corpus master).
 const DOUBT_FIND_FIELD: u16 = 512;
 /// `TestPage.Last` on a page without parts: whether it refreshes the page is not pinned, except for a control whose source is a Record
 /// method (`Control::rec_method_source`: corpus pages/controls/RecCountControl.al, open PR 1525, assumption `page-control-rec-method-source`).
@@ -158,10 +158,10 @@ impl Session {
                     0
                 }
                 // Visible of a field or an action runs no trigger and changes no value (pages/expression-refresh/
-                // Y17ExprRefresh.al:517 RF_Visible_PartControl, :549 RF_Visible_CardControl `visible log` empty, totals kept).
+                // corpus:"LT Y17 RF Tests"/RF_Visible_PartControl, corpus:"LT Y17 RF Tests"/RF_Visible_CardControl `visible log` empty, totals kept).
                 PageMethod::Value | PageMethod::Visible if on_control && r.is_ok() => 0,
-                // After a cancelled Lookup nothing changed: a move of a part refreshes nothing and reads nothing (Y15LookupThreeFieldLink.al:894
-                // Y54_ThreeLinkCurr_PartNextAfterCancel, :1397 Y63_CardPart_PartNextAfterCancel `part next log` empty, every control as before).
+                // After a cancelled Lookup nothing changed: a move of a part refreshes nothing and reads nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterCancel
+                // Y54_ThreeLinkCurr_PartNextAfterCancel, corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_PartNextAfterCancel `part next log` empty, every control as before).
                 PageMethod::First | PageMethod::Next | PageMethod::Last | PageMethod::Previous
                     if !on_root
                         && target.is_none()
@@ -174,7 +174,7 @@ impl Session {
                 PageMethod::SetValue if is_p && on_control => DOUBT_SET_VALUE,
                 PageMethod::SetValue if on_root && on_control => DOUBT_HOST_SET_VALUE,
                 // GoToKey of the host as GoToRecord: on the row shown it runs the host's OnAfterGetCurrRecord only and the part's
-                // values stay (Y17ExprRefresh.al:517 `gotokey log` = `card agcr`, `totals before` 15.00/2).
+                // values stay (corpus:"LT Y17 RF Tests"/RF_Visible_PartControl `gotokey log` = `card agcr`, `totals before` 15.00/2).
                 PageMethod::GoToRecord | PageMethod::GoToKey if on_root && target.is_none() => DOUBT_GO_TO_RECORD,
                 PageMethod::First if is_p && target.is_none() => DOUBT_FIRST,
                 // A page the test caught with Trap() is pinned only for the values a list keeps per row (`row_exprs`, read before
@@ -187,7 +187,7 @@ impl Session {
                 // An action of a Card or a NavigatePage over no table without parts (`no_source_expr_set_action_pinned`): the
                 // page refreshes, also after an action that raised, and its expression controls read as they are now
                 // (testpage/no-source-controls/NoSourceArrayAndWizard.al:302 Wizard_SetValues_ThenNextAction_EnabledAndVisible
-                // `after next` ContactNo=C1, DocDescription=first document; :333 after a failed action; pages/W1Controls.al:424
+                // `after next` ContactNo=C1, DocDescription=first document; :333 after a failed action; corpus:"W1 Controls Tests"/TempRecordControl_SetValue
                 // TempRecordControl_SetValue on a Card).
                 PageMethod::Invoke
                     if is_p
@@ -233,7 +233,7 @@ impl Session {
                     DOUBT_LOOKUP
                 }
                 // A read-only List over a temporary source table whose actions refill Rec: its expression controls read as
-                // they are now after the pinned calls (`temp_list_refill`, testpage/TempListExpressionRefill.al).
+                // they are now after the pinned calls (`temp_list_refill`, corpus:"TP TmpExpr Tests").
                 _ if is_p
                     && on_root
                     && tree.len() == 1
@@ -401,8 +401,8 @@ impl Session {
             }
             // First, Next and Last on a ListPart linked by fields to its Document or Card host, the only part: the part refreshes
             // (its OnAfterGetCurrRecord recomputed the values when it ran; First on the row shown runs nothing and keeps them),
-            // the host stays (Y17ExprRefresh.al:583 RF_PartNext_NewLineSaved `22.00/3`, :626 RF_PartNext_ExistingRows `60.00/2`,
-            // :711 RF_PartFirst_Linked `first log` empty, `15.00/2`).
+            // the host stays (corpus:"LT Y17 RF Tests"/RF_PartNext_NewLineSaved `22.00/3`, corpus:"LT Y17 RF Tests"/RF_PartNext_ExistingRows `60.00/2`,
+            // corpus:"LT Y17 RF Tests"/RF_PartFirst_Linked `first log` empty, `15.00/2`).
             (PageMethod::First | PageMethod::Next | PageMethod::Last, None)
                 if !on_root
                     && notes.is_empty()
@@ -480,7 +480,7 @@ impl Session {
         let Some(kept) = kept else {
             let doubts = st.borrow().shown_doubts;
             // The write-back of a Lookup's picked text reads the old value only to compare (`lookup_setting_value`): nothing of the
-            // test sees it, so a doubt about a refresh does not matter there (Y15LookupThreeFieldLink.al:1678
+            // test sees it, so a doubt about a refresh does not matter there (corpus:"LT Y15 Lookup Three Link Tests"/Y80_Y15_Host_First_NoRegions
             // Y80_Y15_Host_First_NoRegions: First after Last, a Lookup, a move, then the reads).
             let internal = st.borrow().lookup_setting_value;
             // A Record method control (`Control::rec_method_source`) reads as it is now also after `TestPage.Last`.
@@ -530,7 +530,7 @@ impl Session {
     ///   LookupWithoutUpdateShowsThePickedResource); `Update(true)` there is not pinned;
     /// - with parts: no Update, `Update(false)` or `Update(true)` (:469, :493, :517, :541, :565, :589), when every other page
     ///   of the tree is a ListPart hosted by `root` with no SubPageView or provider and a SubPageLink that is absent or one
-    ///   `field(..)` entry (pages 89631 and 89632) or two (testpage/WbLookupListPartTests.al:21-31
+    ///   `field(..)` entry (pages 89631 and 89632) or two (corpus:"LT WB Lookup Link Tests"/OnePartWithTwoLinkedFieldsShowsThePickedResource
     ///   OnePartWithTwoLinkedFieldsShowsThePickedResource, al-runner issue 6290), or three (al-runner issue 6466, assumption
     ///   `lookup-three-field-link-shows-picked`). A filter entry, four or more entries, a view or a provider are not pinned.
     fn lookup_refresh_pinned(&self, root: &St, tree: &[St], notes: &[ShownNote]) -> bool {
@@ -544,7 +544,7 @@ impl Session {
         };
         let notes_ok = notes.iter().all(|n| match n {
             ShownNote::UpdateFalse(x) if *x != root_ptr && part_update(*x) => {
-                // Pinned by testpage/ScLookupGlobalRecordField.al TW_LookupOnValidateUpdatesThePart (was assumption `lookup-part-update-false-shows-picked`).
+                // Pinned by corpus:"LT SC Lookup Global Rec Tests" TW_LookupOnValidateUpdatesThePart (was assumption `lookup-part-update-false-shows-picked`).
                 true
             }
             ShownNote::UpdateFalse(x) => *x == root_ptr,
@@ -555,7 +555,7 @@ impl Session {
             return false;
         }
         // The Lookup left the refresh for later on a tree `defer_lookup_refresh` checked, also with a CardPart FactBox
-        // (corpus writer Y63, Y15LookupThreeFieldLink.al Y63_CardPart_LookupReadEachControl `resource no` `R2`).
+        // (corpus writer Y63, corpus:"LT Y15 Lookup Three Link Tests" Y63_CardPart_LookupReadEachControl `resource no` `R2`).
         if with_parts && root.borrow().lookup_left.deferred() {
             return true;
         }
@@ -607,8 +607,8 @@ impl Session {
         // testpage/Y15LookupThreeFieldLink.al:194 `lookup log` `lookup;validate R2`, :278 `log`
         // `lookup;validate R2;agcr R1;lookup;validate R3`). Without row triggers the refresh shows nothing (al-runner issue
         // 6466, the reporter's page). With them the Lookup left the refresh for later (`defer_lookup_refresh`) and the reads
-        // after it show the values as they are now (al-runner issue 6519; corpus writer Y26, Y15LookupThreeFieldLink.al:324
-        // Y26_ThreeLinkCurr_LookupRefresh, :389 Y26_TwoLinkCurr_LookupRefresh, :519 Y26_TwoLinkPlain_LookupRefresh; :213 on the
+        // after it show the values as they are now (al-runner issue 6519; corpus writer Y26, corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh
+        // Y26_ThreeLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkPlain_LookupRefresh; corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupShowsPickedResource on the
         // Y15 host); a Lookup that did not leave it is refused, and so is a host with row triggers whose part links no field or
         // one (not measured).
         if with_parts && (self.declares(root, "onaftergetrecord") || self.declares(root, "onaftergetcurrrecord")) {
@@ -770,7 +770,7 @@ fn pure_routine(program: &ir::Program, object: usize, r: usize, depth: usize) ->
 }
 
 /// An expression that reads no record and runs nothing that writes: constants, operators, variables that hold no record,
-/// and calls of procedures of a codeunit variable that are themselves `pure_routine` (QjPartPropagation.al:4767
+/// and calls of procedures of a codeunit variable that are themselves `pure_routine` (corpus:page:"LT RP State Main"
 /// `State.GetValue()`).
 fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir::Expr, depth: usize) -> bool {
     let not_record = |ty: &RtType| !matches!(ty, RtType::Record(..));
