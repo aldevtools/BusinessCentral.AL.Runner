@@ -4,7 +4,7 @@
 //! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
 //! (corpus PR 2026). A cell is the removed side, the type pair, the two arguments and the [`Layout`] of the apps of the tables
 //! and of the fields.
-//! Entry points: [`removed_pair_measured`], [`closed_own_enum`].
+//! Entry points: [`removed_pair_measured`], [`enum_facts`].
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::RtType;
@@ -88,19 +88,18 @@ pub(crate) fn removed_pair_measured(
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
     apps: TransferApps<'_>,
-    measured_enum: impl Fn(u32, u32) -> bool,
+    enums: impl Fn(u32, u32) -> EnumFacts,
 ) -> Option<Assumption> {
     if apps.one && removed_pair_pr1486(removed, from, to, args) {
         Some(Assumption::TransferFieldsRemovedField)
     } else if apps.one
         && removed == (true, false)
-        && removed_source_pr1743(from, to, args, |e| measured_enum(e, apps.table_apps.0))
+        && removed_source_pr1743(from, to, args, |e| enums(e, apps.table_apps.0).closed_own)
     {
         Some(Assumption::TransferFieldsRemovedSource)
     } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
         Some(Assumption::TransferFieldsRemovedSourceOtherApp)
-    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| measured_enum(e, apps.table_apps.1))
-    {
+    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| enums(e, apps.table_apps.1)) {
         Some(Assumption::TransferFieldsRemovedSourceTypes)
     } else {
         None
@@ -132,7 +131,7 @@ fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: T
 /// transferfields-removed-source-types, the shapes PR 1796 lists as not measured) with a removed source field and a live target
 /// field of the same type. Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
 /// `(Src, false, true)`) with the same result, so the arguments are not read. Each cell is one [`Layout`].
-fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, closed_enum: impl Fn(u32) -> bool) -> bool {
+fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enums: impl Fn(u32) -> EnumFacts) -> bool {
     use RtType as T;
     use layouts::*;
     let layout = (apps.layout)();
@@ -159,7 +158,21 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, clos
         | (T::Code(Some(10)), T::Code(Some(10)))
         | (T::Text(Some(30)), T::Text(Some(30))) => typed_layout(layout),
         (T::Option(a), T::Option(b)) if a[..] == b[..] => typed_layout(layout),
-        (T::Enum(a), T::Enum(b)) => a == b && closed_enum(*a) && typed_layout(layout),
+        (T::Enum(a), T::Enum(b)) if a == b => {
+            let facts = enums(*a);
+            (facts.closed_own && typed_layout(layout)) || (layout == ONE_APP && facts.own_unextended)
+        }
+        // TransferFieldsRemovedOptionEnum.al, OE and EO: the tables, the fields and the enum of one app, the Option's members the
+        // enum's values.
+        (T::Option(m), T::Enum(e)) | (T::Enum(e), T::Option(m)) => {
+            layout == ONE_APP && {
+                let facts = enums(*e);
+                facts.own_unextended
+                    && facts
+                        .names
+                        .is_some_and(|n| n.iter().map(String::as_str).eq(m.iter().map(String::as_str)))
+            }
+        }
         _ => false,
     }
 }
@@ -251,15 +264,34 @@ fn new_names(members: &[String], names: &[String]) -> bool {
         .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
 }
 
-/// The enum facts of PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18): declared `Extensible = false`, of the
-/// tables' app `app`, and no enumextension of the run extends it.
-pub(crate) fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
+/// The facts of an enum that the cells read: PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18) is declared
+/// `Extensible = false`, of the tables' app and extended by no enumextension of the run (`closed_own`); the enum of the
+/// Option/Enum cells (TransferFieldsRemovedOptionEnum.al, default Extensible) is of the tables' app and extended by none
+/// (`own_unextended`).
+pub(crate) struct EnumFacts {
+    pub(crate) closed_own: bool,
+    pub(crate) own_unextended: bool,
+    /// The value names in declaration order, when the ordinals are 0, 1, 2, ... (an Option's members are ordinals by position).
+    pub(crate) names: Option<Vec<String>>,
+}
+
+/// The [`EnumFacts`] of enum `e` for tables of app `app`.
+pub(crate) fn enum_facts(objects: &al_ir::Objects, e: u32, app: u32) -> EnumFacts {
     let head = &objects.heads()[e as usize];
-    let extensible = head
+    let own_unextended = head.app == app && !objects.enum_extended(e as usize);
+    let closed = head
         .properties
         .iter()
-        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"));
-    extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
-        && head.app == app
-        && !objects.enum_extended(e as usize)
+        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"))
+        .is_some_and(|(_, v)| v.trim().eq_ignore_ascii_case("false"));
+    EnumFacts {
+        closed_own: closed && own_unextended,
+        own_unextended,
+        names: head
+            .enum_values
+            .iter()
+            .enumerate()
+            .all(|(i, (o, _))| usize::try_from(*o) == Ok(i))
+            .then(|| head.enum_values.iter().map(|(_, n)| n.clone()).collect()),
+    }
 }

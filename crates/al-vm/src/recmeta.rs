@@ -15,7 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{AppRel, Layout, TransferApps, closed_own_enum, removed_pair_measured};
+use crate::records::transfer_removed::{AppRel, Layout, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1774,9 +1774,7 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        if let Some(entry) =
-            removed_pair_measured(removed, types, args, apps, |e, app| closed_own_enum(objects, e, app))
-        {
+        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| enum_facts(objects, e, app)) {
             assume(entry);
             return Ok(None);
         }
