@@ -384,12 +384,20 @@ pub(super) fn refused(m: HitSet) -> bool {
     !m.is_none() && m.bits().has(REFUSED_SOURCE)
 }
 
-/// The refusal for a value marked with [`REFUSED_SOURCE`] that reaches `what`.
-pub(super) fn refusal(what: &str) -> String {
-    format!(
-        "a value that comes from the assumed read `{}` reaches {what}, whose effects the assumption marks do not follow (ADR-086 step 3): the tests that read them later would pass without the flag",
+/// The refusal for `what`, an effect the marks do not follow: a value marked with [`REFUSED_SOURCE`] reaches it (`m`,
+/// what it takes or uses), or it runs after such a value decided the test's course (`decided`). `None` for neither.
+pub(super) fn refusal(m: HitSet, decided: HitSet, what: &str) -> Option<String> {
+    let how = if refused(m) {
+        format!("reaches {what}")
+    } else if refused(decided) {
+        format!("decided a jump, a check or a raise before {what} ran")
+    } else {
+        return None;
+    };
+    Some(format!(
+        "a value that comes from the assumed read `{}` {how}, whose effects the assumption marks do not follow (ADR-086 step 3): the tests that read them later would pass without the flag",
         REFUSED_SOURCE.info().id
-    )
+    ))
 }
 
 #[cfg(test)]

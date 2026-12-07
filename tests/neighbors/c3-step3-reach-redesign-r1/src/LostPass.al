@@ -434,8 +434,8 @@ codeunit 53909 "LP E Writes"
         R.Validate(WR, Format(Lib.Marked()));
     end;
 
-    // The branch flags the test; what is written under it carries no mark (ADR-086 step 4, precise implicit flow, is
-    // not built), so the setter is not refused here.
+    // The branch flags the test, and the setter under it is an effect the marks do not follow (review round 2, W3):
+    // the test read the install row itself, so it is refused, as W2. The unmasked twins are in "LP W Branch".
     [Test]
     procedure W3_WorkDateSetUnderMarkedBranch_Jump()
     var
@@ -443,5 +443,175 @@ codeunit 53909 "LP E Writes"
     begin
         if Lib.Marked() = 0 then
             WorkDate(DMY2Date(1, 1, 2020));
+    end;
+}
+
+// Review round 2, W3: a setter of session state that runs under a branch a marked value decided. The work date it
+// sets carries no mark, so the tests after it must not run clean. No refused test is before a pair in this codeunit
+// and the two after it, so each reader row shows only its own setter.
+codeunit 53910 "LP W Branch"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure W4_WorkDateSetUnderMarkedBranch_ReadsInstallRow()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        if Lib.Marked() = 0 then
+            WorkDate(DMY2Date(1, 1, 2020));
+    end;
+
+    [Test]
+    procedure W4b_NextTest_WorkDateRead_Jump()
+    begin
+        if Date2DMY(WorkDate(), 3) <> 2020 then
+            Error('the work date was set back before this test: %1', WorkDate());
+    end;
+}
+
+// The marked value comes from a global an earlier test left: main runs the setter test, so it is flagged, not refused.
+codeunit 53911 "LP X Branch Global"
+{
+    Subtype = Test;
+
+    var
+        Kept: Integer;
+
+    local procedure SetWorkDate()
+    begin
+        WorkDate(DMY2Date(1, 1, 2020));
+    end;
+
+    [Test]
+    procedure X1_ReadsMarkedRow_KeepsValueInGlobal()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        Kept := Lib.Marked();
+    end;
+
+    // The setter runs in a routine called under the branch.
+    [Test]
+    procedure X2_WorkDateSetInCalleeUnderMarkedBranch()
+    begin
+        if Kept = 0 then
+            SetWorkDate();
+    end;
+
+    [Test]
+    procedure X2b_NextTest_WorkDateRead_Jump()
+    begin
+        if Date2DMY(WorkDate(), 3) <> 2020 then
+            Error('the work date was set back before this test: %1', WorkDate());
+    end;
+}
+
+// The branch is in a callee and decides whether it raises: the setter after the call runs only when it did not.
+codeunit 53912 "LP Y Branch Raise"
+{
+    Subtype = Test;
+
+    var
+        Kept: Integer;
+
+    local procedure RaiseUnlessZero(N: Integer)
+    begin
+        if N <> 0 then
+            Error('not zero');
+    end;
+
+    [Test]
+    procedure Y1_ReadsMarkedRow_KeepsValueInGlobal()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        Kept := Lib.Marked();
+    end;
+
+    [Test]
+    procedure Y2_WorkDateSetAfterCalleeThatRaisesUnderMarkedBranch()
+    begin
+        RaiseUnlessZero(Kept);
+        WorkDate(DMY2Date(1, 1, 2020));
+    end;
+
+    [Test]
+    procedure Y2b_NextTest_WorkDateRead_Jump()
+    begin
+        if Date2DMY(WorkDate(), 3) <> 2020 then
+            Error('the work date was set back before this test: %1', WorkDate());
+    end;
+}
+
+// The branch is in a callee that returned without a raise. The setter after the call counts as well: the runtime does
+// not know that no arm of the branch raises or leaves, so every effect after the decision is one of the marked value.
+codeunit 53913 "LP Z Branch Returned"
+{
+    Subtype = Test;
+
+    var
+        Kept: Integer;
+        Seen: Boolean;
+
+    local procedure Look(N: Integer)
+    begin
+        if N = 0 then
+            Seen := true;
+    end;
+
+    [Test]
+    procedure Z1_ReadsMarkedRow_KeepsValueInGlobal()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        Kept := Lib.Marked();
+    end;
+
+    [Test]
+    procedure Z2_WorkDateSetAfterCalleeBranchReturned()
+    begin
+        Look(Kept);
+        WorkDate(DMY2Date(1, 1, 2020));
+    end;
+
+    [Test]
+    procedure Z2b_NextTest_WorkDateRead_Jump()
+    begin
+        if Date2DMY(WorkDate(), 3) <> 2020 then
+            Error('the work date was set back before this test: %1', WorkDate());
+    end;
+}
+
+// Still open after review round 2 (ADR-086 step 4 is not built): a carrier the marks follow (here a global) that is
+// written under a marked branch takes no mark from the branch, so the test that reads it later runs clean.
+codeunit 53914 "LP V Branch Carrier"
+{
+    Subtype = Test;
+
+    var
+        Kept: Integer;
+        Seen: Boolean;
+
+    [Test]
+    procedure V1_ReadsMarkedRow_KeepsValueInGlobal()
+    var
+        Lib: Codeunit "LP Lib";
+    begin
+        Kept := Lib.Marked();
+    end;
+
+    [Test]
+    procedure V2_GlobalSetUnderMarkedBranch()
+    begin
+        if Kept = 0 then
+            Seen := true;
+    end;
+
+    [Test]
+    procedure V2b_NextTest_GlobalRead_Jump()
+    begin
+        if not Seen then
+            Error('the global was not set before this test');
     end;
 }

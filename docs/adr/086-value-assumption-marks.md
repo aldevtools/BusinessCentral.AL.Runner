@@ -229,6 +229,14 @@ leaves the value where a later read is clean. Two parts close this:
   after a test refused while it ran (`ran-after-refused-step`), because what it left is not followed
   (`exec/reach/leak.rs` `unfollowed`, review round 1 of PR 10360, H1). Such a pass gains the id (owner, 2026-12-07:
   the flag ratchet exception of that PR lists the tests).
+- The same two rules hold for a builtin off the list, a .NET call and a write to a base or extension global that
+  run after a value marked with `install-user-login-other-company` decided the test's course: a conditional jump, a
+  `TestField` or `FieldError`, an instruction that raises or may raise (`exec/reach.rs` `Reach::decided`, review
+  round 2 of PR 10360, W3). Whether the effect ran depended on the marked value, and what it leaves (the work date a
+  `WorkDate(..)` under a marked `if` set) carries no mark. Every such effect after the decision counts, up to the end
+  of the test method, not only the ones inside the branch: the branch may have raised or left the routine instead.
+  This closes the leak into later tests only. It is not step 4: what the test writes into a carrier after the
+  decision (a variable, a global, a row, a buffer) takes no mark from the decision.
 - The write-side twin of the `DeleteAll` case: `ModifyAll` under a marked filter, and `Modify` or `Insert` with a
   marked key and a used result, write no row when the filter or key matches none, and raise nothing. The rows they
   leave alone carry no mark. These three stay on the list (the rows they do write carry the write marks), and their

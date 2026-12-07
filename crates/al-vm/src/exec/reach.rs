@@ -23,6 +23,14 @@
 //! after a refused step ([`take_leak`], al-testrun `run.rs`; review round 1, H1). The marks of every other source pass
 //! such an instruction as before.
 //!
+//! The same holds for such an instruction, and for a write to a place of sink 4, that runs after a value marked with
+//! `tracked::REFUSED_SOURCE` decided the test's course (sinks 1 to 3; `Reach::decided`), whatever its operands hold:
+//! whether it ran depended on the marked value, and what it leaves carries no mark (review round 2, W3; neighbor rows
+//! W4 to Z2b of `tests/neighbors/c3-step3-reach-redesign-r1`). Every later instruction of the test counts, not only the
+//! ones inside the branch: the branch may have raised or left the routine instead. This closes the leak into later
+//! tests only. What the test writes into followed places after the decision (a variable, a global, a row, a buffer)
+//! takes no mark from it (ADR-086 step 4 is not built).
+//!
 //! A use outside every routine (runner code between routines), and every use inside an install routine
 //! (`assumptions::carrying`) or a value scope (`assumptions::value_scope`), flags or scopes as before: the collection is
 //! al-builtins `assumptions::marks_reach`. Implicit flow is coarse (no precise step 4): a routine that starts inside an
@@ -88,16 +96,14 @@ enum Effect {
 }
 
 impl Effect {
-    /// The refusal when the instruction, taking or using `m`, changes something the marks do not follow.
-    fn refusal(self, m: HitSet) -> Option<String> {
-        if !tracked::refused(m) {
-            return None;
-        }
+    /// The refusal when the instruction, taking or using `m` after `decided` decided the test's course
+    /// (`Reach::decided`), changes something the marks do not follow.
+    fn refusal(self, m: HitSet, decided: HitSet) -> Option<String> {
         match self {
             Effect::Builtin(id, args) if !tracked::tracked(id, args) => {
-                Some(tracked::refusal(&format!("the builtin `{}`", id.name())))
+                tracked::refusal(m, decided, &format!("the builtin `{}`", id.name()))
             }
-            Effect::DotNet => Some(tracked::refusal("a .NET call")),
+            Effect::DotNet => tracked::refusal(m, decided, "a .NET call"),
             Effect::Builtin(..) | Effect::Followed => None,
         }
     }
@@ -170,6 +176,12 @@ struct Reach {
     /// The marks of the last error: the operands of the instruction that raised it and the uses while it ran. The
     /// `GetLastError*` builtins give them to their result (review round 1, M3).
     last_error: HitSet,
+    /// The marks that decided the course of the running test so far, from its start or from the start of the outermost
+    /// routine running: the operands of its conditional jumps, of its checks and of the instructions that raise or may
+    /// raise (sinks 1 to 3). An effect the marks do not follow that
+    /// runs after a decision of `tracked::REFUSED_SOURCE` is refused or leaks as one its value reached
+    /// ([`Effect::refusal`]; review round 2, W3).
+    decided: HitSet,
 }
 
 /// The effect the marks do not follow that a marked value of the test that ran last reached without a refusal
@@ -396,6 +408,7 @@ pub fn start_test() -> TestUnit {
         s.refused = None;
         s.leaked = None;
         s.last_error = HitSet::NONE;
+        s.decided = HitSet::NONE;
         assumptions::clear_install_rows_read();
         let uses = HitSet::of(assumptions::take_reached());
         if let Some(f) = s.frames.last_mut() {
@@ -419,6 +432,7 @@ impl Drop for TestUnit {
             // Unwinding: a borrow the panic interrupted is left alone rather than panicking again.
             let Ok(mut s) = s.try_borrow_mut() else { return };
             s.frames = runner;
+            s.decided = HitSet::NONE;
             if let Some(f) = s.frames.last() {
                 assumptions::set_write_marks(f.write_marks());
                 assumptions::reach_collect(true);
@@ -566,6 +580,7 @@ impl Reach {
             Some(f) => assumptions::set_write_marks(f.write_marks()),
             None => {
                 self.returned = None;
+                self.decided = HitSet::NONE;
                 assumptions::set_write_marks(HitSet::NONE);
                 assumptions::reach_collect(false);
             }
@@ -583,6 +598,7 @@ impl Reach {
             None => uses,
         };
         flag(m);
+        self.decided = self.decided | m;
         self.last_error = m;
     }
 
@@ -605,9 +621,10 @@ impl Reach {
         } | f.ctx;
         let (targets, by_ref) = (std::mem::take(&mut f.targets), std::mem::take(&mut f.by_ref));
         // What ran inside the instruction (a trigger, a marked row the builtin read) may have marked it only now.
-        let mut refused = std::mem::take(&mut f.effect).refusal(v);
+        let decided = self.decided;
+        let mut refused = std::mem::take(&mut f.effect).refusal(v, decided);
         for &root in &targets {
-            refused = refused.or_else(|| set(f, &mut self.globals, root, v));
+            refused = refused.or_else(|| set(f, &mut self.globals, root, v, decided));
         }
         for c in f.cells.drain(..) {
             self.cells.join(&c, v);
@@ -615,7 +632,7 @@ impl Reach {
         if let Some((_, params)) = &returned {
             for &(k, root) in &by_ref {
                 let m = params.get(k).copied().unwrap_or_default() | inner | f.picks | f.ctx;
-                refused = refused.or_else(|| set(f, &mut self.globals, root, m));
+                refused = refused.or_else(|| set(f, &mut self.globals, root, m, decided));
             }
         }
         if self.refused.is_none() {
@@ -623,6 +640,7 @@ impl Reach {
         }
         if f.check {
             flag(f.operands);
+            self.decided = self.decided | f.operands;
         }
         (f.operands, f.call, f.picks, f.check) = (HitSet::NONE, false, HitSet::NONE, false);
     }
@@ -872,11 +890,12 @@ impl Reach {
             | Op::RaiseContinue => {}
         }
         f.operands = u | f.ctx;
+        let refused = f.effect.refusal(f.operands, self.decided);
         if sink {
             flag(f.operands);
+            self.decided = self.decided | f.operands;
         }
         assumptions::set_write_marks(f.write_marks());
-        let refused = f.effect.refusal(f.operands);
         unfollowed(&mut self.leaked, refused)
     }
 }
@@ -1010,8 +1029,9 @@ fn user_call(f: &mut FrameMarks, args: &[ir::Arg], nl: u16, d: u16) {
 /// the module comment), and a join never loses a mark. A register above the routine's variables holds an instruction's
 /// result, a value of its own: it takes `m` alone.
 /// A place this module does not follow flags the test with `m`, and gives the refusal when `m` holds the mark of
-/// `tracked::REFUSED_SOURCE`: the value stays there for a later test to read without it.
-fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) -> Option<String> {
+/// `tracked::REFUSED_SOURCE`, or when that mark decided the test's course before the write (`decided`,
+/// `Reach::decided`): the value stays there for a later test to read without it.
+fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet, decided: HitSet) -> Option<String> {
     match root {
         Root::Reg(r) => {
             let result = r >= f.nlocals;
@@ -1025,7 +1045,7 @@ fn set(f: &mut FrameMarks, globals: &mut Globals, root: Root, m: HitSet) -> Opti
         }
         Root::Untracked => {
             flag(m);
-            return tracked::refused(m).then(|| tracked::refusal("a base or extension global"));
+            return tracked::refusal(m, decided, "a base or extension global");
         }
     }
     None

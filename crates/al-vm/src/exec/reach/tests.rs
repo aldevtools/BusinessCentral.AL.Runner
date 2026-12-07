@@ -3,7 +3,7 @@
 
 use super::{Entered, STATE, tracked, unfollowed};
 use crate::exec::Chunk;
-use al_builtins::assumptions::{self, HitBits};
+use al_builtins::assumptions::{self, HitBits, HitSet};
 use al_builtins::value::Instance;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,8 +33,13 @@ fn a_caught_panic_leaves_no_routine_behind() {
 #[test]
 fn an_unfollowed_effect_refuses_the_reader_of_the_install_row_and_flags_every_other_test() {
     let source = tracked::REFUSED_SOURCE;
-    let set = assumptions::HitSet::of(HitBits::EMPTY.with(source)).installed();
-    let why = || Some(tracked::refusal("the builtin `System.Randomize#1`"));
+    let set = HitSet::of(HitBits::EMPTY.with(source)).installed();
+    let why = || tracked::refusal(set, HitSet::NONE, "the builtin `System.Randomize#1`");
+    assert!(why().is_some_and(|w| w.contains("reaches the builtin")));
+    // The effect runs after the marked value decided the test's course (review round 2, W3): the same refusal.
+    let after = tracked::refusal(HitSet::NONE, set, "the builtin `System.WorkDate#1`");
+    assert!(after.is_some_and(|w| w.contains("before the builtin `System.WorkDate#1` ran")));
+    assert_eq!(tracked::refusal(HitSet::NONE, HitSet::NONE, "a .NET call"), None);
 
     assumptions::clear_hits();
     assumptions::clear_install_rows_read();
