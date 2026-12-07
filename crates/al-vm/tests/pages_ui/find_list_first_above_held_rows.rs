@@ -12,7 +12,7 @@
 use al_builtins::assumptions::{self, Assumption};
 use al_testkit::{Built, text};
 
-const SRC: &str = r##"table 50110 "Wide Day Row"
+pub(crate) const SRC: &str = r##"table 50110 "Wide Day Row"
 {
     TableType = Temporary;
 
@@ -646,7 +646,7 @@ fn step_up(stands_on: u32, top_held: u32) -> String {
 }
 
 // The step-up alone from the top row held: what First reads with the cursor on that row (WD_StepUpFromTopLog).
-fn step_up_from_top(top_held: u32) -> String {
+pub(crate) fn step_up_from_top(top_held: u32) -> String {
     let mut log = String::new();
     for day in (1..top_held).rev() {
         log += &format!("N(-1)=-1:{day};R{day};");
@@ -745,7 +745,7 @@ fn a_part_of_a_list_plus_host_steps_up_the_same_way() {
 // The read-on of Next onto the last row held: the row above it and that row again, then OnNextRecord(1) and the read of each row
 // until it answers 0 or a window of 20 new rows is read (`read_on(49, 60)` over 60 days ends `N(1)=0:60;`, over 100 days it stops
 // after R69, over 69 days too: OnNextRecord(1) is asked no more after the 20th row, so `read_on(69, 69)` is `R68;R69;N(1)=0:69;`).
-fn read_on(last_held: u32, last_day: u32) -> String {
+pub(crate) fn read_on(last_held: u32, last_day: u32) -> String {
     let mut log = format!("R{};R{last_held};", last_held - 1);
     let end = last_day.min(last_held + 20);
     for day in last_held + 1..=end {
@@ -787,7 +787,7 @@ fn next_onto_the_last_row_held_reads_on() {
 }
 
 // Moves that each moved one day and read nothing, from day `from` to day `to`, as `Moves` writes them.
-fn quiet(step: char, from: u32, to: u32) -> String {
+pub(crate) fn quiet(step: char, from: u32, to: u32) -> String {
     let days: Vec<u32> = if from <= to {
         (from..=to).collect()
     } else {

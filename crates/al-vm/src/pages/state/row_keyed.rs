@@ -1,5 +1,5 @@
 //! What the test client keeps per row of a list, found by the row's primary key (`PageState::agr_rows`, `row_vars`,
-//! `row_prop_vars`, `row_exprs`, `fn_rows`). Entry point: `RowKeyed`.
+//! `row_prop_vars`, `row_exprs`, `fn_rows`, `tree_levels`). Entry point: `RowKeyed`.
 //!
 //! Two keys name one row when their values compare equal one by one (`same_key`, `ops::compare`). A list notes one entry per
 //! row it reads, so a search that compared a key with every entry made a read of n rows cost n² comparisons: the step up of
@@ -76,7 +76,11 @@ impl<T> RowKeyed<T> {
     /// The first entry noted whose key names the row `key` names. Two keys of one shape that compare equal hash alike, so an
     /// entry that matches a hashed key is in its bucket or apart.
     fn find(&self, key: &[Value]) -> Option<usize> {
-        let matches = |i: &usize| same_key(&self.entries[*i].0, key);
+        let matches = |i: &usize| {
+            #[cfg(test)]
+            tests::COMPARED.with(|c| c.set(c.get() + 1));
+            same_key(&self.entries[*i].0, key)
+        };
         match self.shape.as_deref().and_then(|shape| Self::hash_of(key, shape)) {
             Some(h) => {
                 let hashed = self.hashed.get(&h).and_then(|b| b.iter().find(|i| matches(i)));
@@ -137,6 +141,28 @@ impl<T> RowKeyed<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// The keys `find` compared with on this thread.
+        pub(super) static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// A lookup by a key of the noted shape compares it with the entries of its bucket only, not with every entry: 10,000
+    /// rows of one shape are all hashed, and finding each compares a few keys (a search over every entry compares 5,000 on
+    /// average). Guards the index without timing.
+    #[test]
+    fn a_lookup_compares_only_the_keys_of_its_bucket() {
+        let mut rows = RowKeyed::default();
+        for n in 0..10_000 {
+            rows.insert(key(n), ());
+        }
+        assert!(rows.apart.is_empty());
+        assert!(rows.hashed.values().all(|b| b.len() <= 2));
+        COMPARED.with(|c| c.set(0));
+        assert!((0..10_000).all(|n| rows.contains(&key(n))));
+        let compared = COMPARED.with(std::cell::Cell::get);
+        assert!(compared <= 20_000, "10,000 lookups compared {compared} keys");
+    }
 
     fn key(n: i32) -> Vec<Value> {
         vec![Value::Option(0, Default::default()), Value::Date(n, false)]

@@ -1,0 +1,11 @@
+# key	entry
+# Visible() or Editable() of a part, or of a column of the page's own ListPart, before the SetValue (corpus PR 2006,
+# pages/extensions/ModifyVariableControlPartReads.al, ModifyVariableControl_AfterPartReads_*): refused on main, served on the head through
+# the new assumption and the page-type one of corpus PR 1822. N10400 Refused Tests stay refused; N10400 Same Tests do not differ.
+N10400 Served Tests::ListPlus_ColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_PartVisible_ThenSet	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_HiddenExtensionPartVisible_ThenSet	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_PartAndColumnEditable_ThenSet	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_OpenView_PartAndColumnEditable_ThenSet	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_ReadsBetweenSets	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-page-types (corpus PR 2006, open)
+N10400 Served Tests::ListPlus_ModalHandler_ReportedSequence	ASSUMED ext-validate-variable-control-after-part-reads,ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 2006, open; corpus PR 1917, merged, not pinned)
