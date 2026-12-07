@@ -1326,3 +1326,63 @@ page 62589 "NB FS Last Card"
         Log.Add('H.AGCR' + Format(Rec."Entry No."));
     end;
 }
+
+// A Card host that finds its own rows, over a linked ListPart that runs code.
+page 62590 "NB FS Find Card"
+{
+    PageType = Card;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB FS Log";
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+}
+
+// A List host over a linked and an unlinked ListPart that run code.
+page 62591 "NB FS Two Lines List"
+{
+    PageType = List;
+    SourceTable = "NB FS Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB FS Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB FS Lines") { ApplicationArea = All; }
+        }
+    }
+}

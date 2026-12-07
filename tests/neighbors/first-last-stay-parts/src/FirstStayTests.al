@@ -589,11 +589,10 @@ codeunit 62553 "NB FS Tests"
             Error('the part left its new line: %1', Host.Lines.ChildNo.Value);
     end;
 
-    // Refused: a stay the probe measures with a result not built here (a Last after a Last on a Card host, a Last on a
-    // Worksheet host or a List host opened with OpenEdit, a First after a SetValue on a List or Worksheet host; al-runner
-    // issue 10395), each asserting BC's result, which main does not give either; and a stay it does not measure after the
-    // test moved a part off its first row, which main's re-read would take back, each asserting the part keeps its row. They
-    // come last, so no other test runs after a refusal.
+    // Served with BC's host answer, which the host's own move does not give (a Last after a Last on a Card host, a Last on
+    // a Worksheet host or a List host opened with OpenEdit, a First after a SetValue on a List or Worksheet host), each
+    // asserting BC's result, which main does not give; and stays no cell measures after the test moved a part off its first
+    // row, which keep main's re-read, each asserting the row BC keeps, which main does not give either.
 
     [Test]
     procedure Card_LastStays()
@@ -1200,5 +1199,47 @@ codeunit 62554 "NB FS Report Tests"
         Host.First();
         Log.Take();
         Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_FindCard_LastStays()
+    var
+        Host: TestPage "NB FS Find Card";
+    begin
+        // Not measured: a Last after a Last on a Card host that finds its own rows (the cells' hosts declare no OnFindRecord).
+        Data.Seed();
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Error('last: %1 log: %2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure Report_CardPart_LastFirst()
+    var
+        Host: TestPage "NB FS Card Part List";
+    begin
+        // Not measured: a CardPart moved with Last before the host's First (the cells move ListParts).
+        Data.Seed();
+        Host.OpenView();
+        Host.Lines.Last();
+        Log.Take();
+        Host.First();
+        Error('part: %1 log: %2', Host.Lines.ChildNo.Value, Log.Take());
+    end;
+
+    [Test]
+    procedure Report_TwoParts_LastGoToKeyFirst()
+    var
+        Host: TestPage "NB FS Two Lines List";
+    begin
+        // Not measured: two parts moved with two different calls (the cells move each part with the same one).
+        Data.Seed();
+        Host.OpenView();
+        Host.Lines.Last();
+        Host.Free.GoToKey(12);
+        Log.Take();
+        Host.First();
+        Error('lines: %1 free: %2 log: %3', Host.Lines.ChildNo.Value, Host.Free.ChildNo.Value, Log.Take());
     end;
 }

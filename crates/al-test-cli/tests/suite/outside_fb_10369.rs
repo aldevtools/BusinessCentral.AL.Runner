@@ -22,8 +22,8 @@ fn rows_of(codeunit: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// Each test of "NB FS Tests" runs as its `differences.tsv` row says: an ASSUMED row passes through the assumption, a REFUSED
-/// row is not run with that reason, and a test without a row runs through no assumption (main's outcome, a pass or a fail).
+/// Each test of "NB FS Tests" runs as its `differences.tsv` row says: an ASSUMED row passes through the assumption, and a test
+/// without a row runs through no assumption (main's outcome, a pass or a fail).
 #[test]
 fn issue_10369_neighbors_run_as_their_rows_say() {
     // Each test alone: the test pins each neighbor's own result, not what an earlier refused one leaves (ADR-083).
@@ -40,14 +40,9 @@ fn issue_10369_neighbors_run_as_their_rows_say() {
             let Some(entry) = rows.iter().find(|(n, _)| n == name).map(|(_, e)| *e) else {
                 return marks.contains(&FirstLastStayParts) || matches!(r, Outcome::NotRun(_));
             };
-            match entry.strip_prefix("REFUSED ") {
-                Some(reason) => !matches!(r, Outcome::NotRun(m) if m.contains(reason)),
-                None => {
-                    !(entry.starts_with("ASSUMED first-last-stay-parts")
-                        && *r == Outcome::Pass
-                        && marks.contains(&FirstLastStayParts))
-                }
-            }
+            !(entry.starts_with("ASSUMED first-last-stay-parts")
+                && *r == Outcome::Pass
+                && marks.contains(&FirstLastStayParts))
         })
         .map(|(name, r, marks)| format!("{name}: {r:?} {marks:?}"))
         .collect();
