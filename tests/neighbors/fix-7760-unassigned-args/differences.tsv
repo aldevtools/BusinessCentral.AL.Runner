@@ -1,8 +1,28 @@
 # key	entry
-N7760 Tests::XmlSetAttr_EmptyTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
-N7760 Tests::XmlSetAttr_FormattedInteger	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
-N7760 Tests::XmlSetAttr_OtherTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
-N7760 Tests::XmlSetAttr_PinnedTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two Text values are not part of the shape
-N7760 Tests::FieldRefValue_AssignInteger	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code
-N7760 Tests::FieldRefValue_AssignText	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code
-N7760 Tests::FieldRefValue_CallFormInteger	ASSUMED ran-after-refused-step the setter on an unassigned FieldRef is pinned for Integer and Text values (PnD05_UnassignedFieldRef.al Unassigned_ValueSetter, RfTValues.al Value_Unassigned_FieldRef); the flag is the run-wide refused install code
+N7760 Served::XmlSetAttr_OtherTexts	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two non-empty Text values are not part of the shape
+N7760 Served::XmlSetAttr_FormattedInteger	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute the two non-empty Text values are not part of the shape
+N7760 Served::XmlSetAttr_EmptyTexts	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::XmlSetAttr_EmptyValue	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::XmlSetAttr_InvalidName	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::XmlSetAttr_Namespace	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::XmlSetAttr_EmptyNamespace	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::XmlSetAttr_CodeArguments	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignInteger	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter
+N7760 Served::FieldRefValue_CallFormInteger	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter
+N7760 Served::FieldRefValue_AssignText	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter
+N7760 Served::FieldRefValue_ClearedInteger	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter the runtime cannot tell a cleared FieldRef from one never assigned; the probe of corpus PR 2015 measures the cleared setter the same
+N7760 Served::FieldRefValue_ClearedText	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter the runtime cannot tell a cleared FieldRef from one never assigned; the probe of corpus PR 2015 measures the cleared setter the same
+N7760 Served::FieldRefValue_AssignEmptyText	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_CallEmptyText	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignCode	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignDecimal	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignBoolean	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignDate	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignDateTime	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignGuid	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignOption	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignEnum	ASSUMED unassigned-setters corpus PR 2015
+N7760 Served::FieldRefValue_AssignVariantInteger	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter a Variant that holds an Integer reaches the setter as the Integer
+N7760 Served::FieldRefValue_AssignVariantText	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter a Variant that holds a Text reaches the setter as the Text
+N7760 Served::XmlSetAttr_Labels	PINNED corpus:"LT UH Unassigned XmlElement"/Unassigned_SetAttribute a Label reaches the call as the Text it holds
+N7760 Served::FieldRefValue_AssignLabel	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter a Label reaches the call as the Text it holds

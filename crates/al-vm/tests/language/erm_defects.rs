@@ -6,6 +6,7 @@ use al_testkit::text;
 use al_vm::{Engine, Session};
 
 const SRC: &str = r#"
+enum 50901 Direction { value(0; Up) { } value(1; Down) { } }
 table 50900 "ALT T"
 {
     fields { field(1; Id; Integer) { } field(2; Descr; Text[30]) { } }
@@ -71,22 +72,34 @@ fn assigning_a_character_into_a_code_upper_cases_it() {
 
 /// Tests-ERM "ERM Copy Name To Ledg. Entries".AddBlankEntry opens a table that has no row in the demo
 /// data, so `FindLast` is false and the FieldRef is never assigned, then calls `FieldRef.Value(..)`.
-/// recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al Unassigned_ValueSetter pins an Integer and a Text value as
-/// NotInitialized, whatever the value; an argument type no case measured (a Decimal) is refused and says why.
+/// recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al Unassigned_ValueSetter pins an Integer and a non-empty Text value as
+/// NotInitialized, whatever the value. The open probe (corpus PR 2015, assumption `unassigned-setters`) measures the other value
+/// types of the list below in both setter forms; they raise the same error. A type no case measured (a Time, a BigInteger, a
+/// Duration) is refused and says why. The corpus file itself runs through `tools/run-corpus-pr.sh`.
 #[test]
 fn assigning_value_on_a_field_ref_that_was_never_assigned_raises_for_the_measured_types_only() {
-    for v in ["1", "99", "'x'"] {
-        let r = run(&format!("procedure F() var F: FieldRef; begin F.Value({v}); end;"));
+    for v in [
+        "1", "99", "'x'", "''", "1.5", "true", "20260101D", "CreateDateTime(20260101D, 120000T)", "CreateGuid()", "Code20", "Opt", "Kind",
+    ] {
+        for call in [format!("F.Value({v});"), format!("F.Value := {v};")] {
+            let r = run(&format!(
+                "procedure F() var F: FieldRef; Code20: Code[20]; Opt: Option A,B; Kind: Enum Direction; begin {call} end;"
+            ));
+            assert!(
+                matches!(&r, Err(Signal::Error(e)) if e.code == "NotInitialized"),
+                "{call}: {r:?}"
+            );
+        }
+    }
+    for v in ["120000T", "Big", "Dur"] {
+        let r = run(&format!(
+            "procedure F() var F: FieldRef; Big: BigInteger; Dur: Duration; begin F.Value({v}); end;"
+        ));
         assert!(
-            matches!(&r, Err(Signal::Error(e)) if e.code == "NotInitialized"),
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("FieldRef.Value") && m.contains("never assigned") && m.contains("not pinned")),
             "{v}: {r:?}"
         );
     }
-    let r = run("procedure F() var F: FieldRef; begin F.Value(1.5); end;");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("FieldRef.Value") && m.contains("never assigned") && m.contains("not pinned")),
-        "{r:?}"
-    );
 }
 
 /// types/PSUnassignedFieldRef.al UnassignedFieldRef_Members: reading Name on a never-assigned FieldRef raises.

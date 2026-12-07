@@ -1,0 +1,11 @@
+UnassignedSetters => {
+    id: "unassigned-setters",
+    assumed: "On BC 27, 28 and 29 alike, a setter on a handle that holds nothing raises NotInitialized whatever the argument. FieldRef.Value(x) and `FieldRef.Value := x` on a FieldRef never assigned or cleared raise `Microsoft.Dynamics.Nav.Runtime.NavFieldRef variable not initialized.` for an Integer, a Text (also empty), a Code, a Decimal, a Boolean, a Date, a DateTime, a Guid, an Option, an Enum, a Variant that holds an Integer or a Text and a Label (which reaches the call as the Text it holds, so the Text rule serves it); the runtime cannot tell never assigned from cleared, so the Integer and non-empty Text cleared case is served on the pinned never-assigned answer. XmlElement.SetAttribute(Name, Value) and SetAttribute(Name, Namespace, Value) as a statement on an XmlElement never assigned raise the same error naming `NavXmlAttributeCollection` for Text and Code arguments of any value (an empty name or value, an invalid name, an empty or given namespace) (a Label constant reaches the call as Text). Not served, so still refused: any other FieldRef value type (a Time, BigInteger, Duration, Byte, Char, a Variant holding any other type), a Label held by a Variant, SetAttribute with other argument types, and the used form of SetAttribute. A FieldRef whose RecordRef was closed raises nothing on a set (measured; main's behavior, no code path of this entry).",
+    tests: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2015 (open), recordref-fieldref/recordref/P10419UnassignedSetters.al: Never_Assign, Never_Call, Cleared_Assign, Cleared_Call, Closed_Assign, Closed_Call, Open_Assign, Open_Call, Unassigned_SetAttribute, Unassigned_SetAttribute_EmptyInvalid, Unassigned_SetAttribute_Labels; al-runner issue 7760.",
+    probe: "Pin corpus PR 2015 with the next corpus bump. Not measured, so still refused: the value types of the assumed text's last list, a FieldRef.Value setter whose argument is any other value type.",
+    awaiting: Awaiting {
+        issues: &[7760],
+        cases: &[r#"corpus-pr2015:"P10419 FieldRef Tests""#, r#"corpus-pr2015:"P10419 Xml Tests""#],
+        since: "2026-12-07",
+    },
+}
