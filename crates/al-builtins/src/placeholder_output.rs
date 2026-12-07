@@ -255,6 +255,17 @@ pub fn size_text_refusal(what: &str) -> Signal {
     ))
 }
 
+/// A size text ([`size_text`]) goes only into an unbounded Text: BC raises the length error of a `Text[n]` when the known part
+/// alone is longer, and the digits are not known, so neither "raises" nor "fits" is. Called by `ops::convert`.
+pub fn size_text_convert(v: &Value, t: &crate::value::RtType) -> Result<(), Signal> {
+    if is_size_text(v) && !matches!(t, crate::value::RtType::Text(None)) {
+        return Err(size_text_refusal(
+            "a conversion to a Text of a declared length, a Code or another type",
+        ));
+    }
+    Ok(())
+}
+
 /// The text `StrSubstNo` fills in for a size: a marked text ([`crate::native::SIZE_TEXT_MARK`], the digits are no one's
 /// to read). It goes into an unbounded Text and to `Session.LogMessage` ([`size_guard`], `ops::convert`, al-vm
 /// `write_as_general` refuse every other use, a `Message`, `Error` or `Confirm` value, a record field and a `Text[n]` too).

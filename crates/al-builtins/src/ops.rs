@@ -73,13 +73,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     // Rendered content converts only to an unbounded Text and a Variant: its length is not known, so neither "raises" nor
     // "fits" is known for a `Text[N]`, a `Code` changes case, and any other type parses the characters (ADR-040 amendment
     // 2026-11-12, A5, loss mode L3).
-    // The text of a placeholder's size (`placeholder_output::size_text`) goes only into an unbounded Text: BC raises the length error of
-    // a `Text[n]` when the known part alone is longer, and the digits are not known, so neither "raises" nor "fits" is.
-    if crate::placeholder_output::is_size_text(&v) && !matches!(t, T::Text(None)) {
-        return Err(crate::placeholder_output::size_text_refusal(
-            "a conversion to a Text of a declared length, a Code or another type",
-        ));
-    }
+    crate::placeholder_output::size_text_convert(&v, t)?;
     if let Value::Text(s) | Value::Code(s) = &v
         && s.has_marker()
         && crate::rendered_text::holds(s.as_str())
