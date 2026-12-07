@@ -80,6 +80,18 @@ codeunit 56358 "NXR Tests"
         end;
     end;
 
+    local procedure ValidateOneArgumentNoAssign(var R: Record "NXR Row"; Kind: Integer)
+    begin
+        case Kind of
+            1:
+                R.Validate("Ext Plain");
+            2:
+                R.Validate("Ext Trig");
+            3:
+                R.Validate(Plain);
+        end;
+    end;
+
     local procedure ValidateFieldRef(var R: Record "NXR Row"; Kind: Integer)
     var
         RR: RecordRef;
@@ -336,6 +348,91 @@ codeunit 56358 "NXR Tests"
         H.Expect('A x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;X x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;');
     end;
 
+    // Rename of an own-inserted record, then the Validate (round 1 finding): the record's key changed.
+
+    [Test]
+    procedure Rename_ExtPlain_AfterRename()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 1);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure Rename_ExtTrig_AfterRename()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 2);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure Rename_Plain_AfterRename()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 3);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;');
+    end;
+
+    // Two Renames of an own-inserted record, then the Validate.
+
+    [Test]
+    procedure Rename_ExtPlain_AfterTwoRenames()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Rename('Y');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 1);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E1/T0;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure Rename_ExtTrig_AfterTwoRenames()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Rename('Y');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 2);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E0/T1;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure Rename_Plain_AfterTwoRenames()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Rename('Y');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 3);
+        H.Expect('A x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P1/E0/T0;X x=Y:V0/mid/P0/E0/T0 r=Y:V0/mid/P1/E0/T0;');
+    end;
+
     // The record states (H2): after Get (the extension field without trigger is pinned there), a record never inserted, a
     // temporary record, a record read by FindFirst.
     [Test]
@@ -518,6 +615,212 @@ codeunit 56358 "NXR Tests"
         R.Get('A');
         Log.Reset('');
         ValidateFieldRef(R, 3);
+        H.Expect('unmeasured');
+    end;
+
+    // More refusals: the one-argument Validate after Get, a Rename of a record read by Get, FieldRef.Validate after a Rename, a Rename
+    // that rewrote a related row is a measured cell (`Rename_*_AfterRenameWithRelatedRow`).
+
+    [Test]
+    procedure Refused_ExtPlain_OneArgument_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Name := 'mid';
+        R."Ext Plain" := 'e1';
+        Log.Reset('');
+        ValidateOneArgumentNoAssign(R, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_Rename_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtPlain_FieldRef_AfterRename()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateFieldRef(R, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Rename_ExtPlain_AfterRenameWithRelatedRow()
+    var
+        R: Record "NXR Row";
+        Child: Record "NXR Child";
+    begin
+        H.Stored(R);
+        Child.DeleteAll();
+        Child.Parent := 'A';
+        Child.Insert();
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 1);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E1/T0;');
+    end;
+
+    [Test]
+    procedure Refused_ExtTrig_OneArgument_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Name := 'mid';
+        R."Ext Trig" := 't1';
+        Log.Reset('');
+        ValidateOneArgumentNoAssign(R, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtTrig_Rename_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtTrig_FieldRef_AfterRename()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateFieldRef(R, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Rename_ExtTrig_AfterRenameWithRelatedRow()
+    var
+        R: Record "NXR Row";
+        Child: Record "NXR Child";
+    begin
+        H.Stored(R);
+        Child.DeleteAll();
+        Child.Parent := 'A';
+        Child.Insert();
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 2);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P0/E0/T1;');
+    end;
+
+    [Test]
+    procedure Refused_Plain_OneArgument_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Name := 'mid';
+        R.Plain := 'p1';
+        Log.Reset('');
+        ValidateOneArgumentNoAssign(R, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_Plain_Rename_AfterGet()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_Plain_FieldRef_AfterRename()
+    var
+        R: Record "NXR Row";
+
+    begin
+        H.Stored(R);
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateFieldRef(R, 3);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Rename_Plain_AfterRenameWithRelatedRow()
+    var
+        R: Record "NXR Row";
+        Child: Record "NXR Child";
+    begin
+        H.Stored(R);
+        Child.DeleteAll();
+        Child.Parent := 'A';
+        Child.Insert();
+        R.Rename('Z');
+        R.Name := 'mid';
+        Log.Reset('rename');
+        ValidateTwoArguments(R, 3);
+        H.Expect('A x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;X x=Z:V0/mid/P0/E0/T0 r=Z:V0/mid/P1/E0/T0;');
+    end;
+
+    // The OnBeforeValidateEvent of a table extension field without trigger is measured after Insert only.
+    [Test]
+    procedure Refused_ExtBefore_BeforeEvent_AfterGet()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        Clear(R);
+        R.Get('A');
+        Log.Reset('');
+        R.Validate("Ext Before", 'b1');
         H.Expect('unmeasured');
     end;
 }

@@ -55,6 +55,8 @@ pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (a
 pub(super) enum ValidateState {
     /// After the record's own Insert.
     OwnInsert,
+    /// After the record's own Insert and a plain Rename of its key (`VersionHow::OwnRename`), one or two.
+    OwnRename,
     /// After the record's own Insert and Modify.
     OwnModify,
     /// After Get of the row the open transaction inserted.
@@ -1265,7 +1267,12 @@ impl Session {
                 .then_some(ValidateState::Temporary);
         }
         if Self::buffer_of_own_insert(r) {
-            Some(ValidateState::OwnInsert)
+            use al_builtins::value::VersionHow::{OwnInsert, OwnRename};
+            match r.version_entry.0.as_ref().map(|h| h.source.how) {
+                Some(OwnInsert) => Some(ValidateState::OwnInsert),
+                Some(OwnRename) => Some(ValidateState::OwnRename),
+                _ => None,
+            }
         } else if Self::origin_facts(r) == Some((true, false, false, true, false, NoRead)) && r.position.is_none() {
             Some(ValidateState::OwnModify)
         } else if self.buffer_after_get(r) {

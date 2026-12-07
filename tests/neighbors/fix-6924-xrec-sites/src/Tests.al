@@ -426,3 +426,105 @@ codeunit 56312 "NXS B Tests"
     begin
     end;
 }
+
+codeunit 56319 "NXS Chain Tests"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NXS Chain Cfg";
+
+    local procedure Stored(var R: Record "NXS Chain")
+    begin
+        R.DeleteAll();
+        R.Init();
+        R."Code" := 'A';
+        R.Value := 10;
+        R.Other := 10;
+        R.Insert();
+    end;
+
+    local procedure Expect(Want: Text)
+    begin
+        if Cfg.Value() <> Want then
+            Error('xRec read %1, expected %2', Cfg.Value(), Want);
+    end;
+
+    // (1) A field trigger calls a codeunit that calls a table procedure on the record: the straight codeunit chain.
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure Chain_HandlerTest_StraightCodeunit_AfterInsert()
+    var
+        R: Record "NXS Chain";
+    begin
+        Stored(R);
+        if Confirm('go') then
+            Message('done');
+        Cfg.Set('direct');
+        R.Validate(Value, 15);
+        Expect('C x=10;');
+    end;
+
+    // (2) The OnAfterValidateEvent of a base field with its own OnValidate trigger.
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure Chain_HandlerTest_AfterValidateEvent_BaseFieldWithTrigger()
+    var
+        R: Record "NXS Chain";
+    begin
+        Stored(R);
+        if Confirm('go') then
+            Message('done');
+        Cfg.Set('event');
+        R.Validate(Other, 15);
+        Expect('S x=10;');
+    end;
+
+    // (3) The Validate of a FieldRef: the trigger calls a table procedure that calls the codeunit.
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure Chain_HandlerTest_FieldRefValidate_TableProcThenCodeunit()
+    var
+        R: Record "NXS Chain";
+        RecRef: RecordRef;
+    begin
+        Stored(R);
+        Clear(R);
+        R.Get('A');
+        if Confirm('go') then
+            Message('done');
+        RecRef.GetTable(R);
+        Cfg.Set('tproc');
+        RecRef.Field(R.FieldNo(Value)).Validate(15);
+        Expect('C x=10;');
+    end;
+
+    // (4) A write trigger calls a table procedure that calls the codeunit.
+    [Test]
+    [HandlerFunctions('ConfirmYes,MessageHandler')]
+    procedure Chain_HandlerTest_OnModify_TableProcThenCodeunit()
+    var
+        R: Record "NXS Chain";
+    begin
+        Stored(R);
+        Clear(R);
+        R.Get('A');
+        if Confirm('go') then
+            Message('done');
+        R.Value := 15;
+        Cfg.Set('mod-cu');
+        R.Modify(true);
+        Expect('C x=15;');
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Message: Text[1024])
+    begin
+    end;
+}

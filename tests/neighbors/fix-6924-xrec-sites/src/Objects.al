@@ -412,3 +412,111 @@ codeunit 56307 "NXS Subs Manual"
         Row.ReadX();
     end;
 }
+
+// Round 1 of the review: the test methods with [HandlerFunctions] on the chains the xRec paths serve for the bare [Test]
+// (corpus record/validate/XRecTableProcThroughCodeunit.al: a field trigger, a table procedure and a write trigger that call a
+// codeunit that calls a table procedure on the record; XRecTableProcThroughSubscriber.al: a subscriber of the OnAfterValidateEvent
+// of a base field with an OnValidate trigger). Each logs what the table procedure read of xRec.Value.
+table 56314 "NXS Chain"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+        field(2; Value; Integer)
+        {
+            trigger OnValidate()
+            var
+                Cfg: Codeunit "NXS Chain Cfg";
+                Mover: Codeunit "NXS Chain Mover";
+            begin
+                case Cfg.Mode() of
+                    'direct':
+                        Mover.Handle(Rec);
+                    'tproc':
+                        CallPlain();
+                end;
+            end;
+        }
+        field(3; Other; Integer)
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+
+    trigger OnModify()
+    var
+        Cfg: Codeunit "NXS Chain Cfg";
+    begin
+        RunWriteTrigger(Cfg.Mode());
+    end;
+
+    local procedure RunWriteTrigger(Mode: Text)
+    begin
+        if Mode = 'mod-cu' then
+            CallPlain();
+    end;
+
+    procedure ProcRead(Tag: Text)
+    var
+        Cfg: Codeunit "NXS Chain Cfg";
+    begin
+        Cfg.Add(Tag + ' x=' + Format(xRec.Value));
+    end;
+
+    local procedure CallPlain()
+    var
+        Mover: Codeunit "NXS Chain Mover";
+    begin
+        Mover.Handle(Rec);
+    end;
+}
+
+codeunit 56315 "NXS Chain Cfg"
+{
+    SingleInstance = true;
+
+    var
+        CurMode: Text;
+        Got: Text;
+
+    procedure Set(NewMode: Text)
+    begin
+        CurMode := NewMode;
+        Got := '';
+    end;
+
+    procedure Mode(): Text
+    begin
+        exit(CurMode);
+    end;
+
+    procedure Add(Value: Text)
+    begin
+        Got += Value + ';';
+    end;
+
+    procedure Value(): Text
+    begin
+        exit(Got);
+    end;
+}
+
+codeunit 56316 "NXS Chain Mover"
+{
+    procedure Handle(var Row: Record "NXS Chain")
+    begin
+        Row.ProcRead('C');
+    end;
+}
+
+codeunit 56317 "NXS Chain Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NXS Chain", 'OnAfterValidateEvent', 'Other', false, false)]
+    local procedure AfterOther(var Rec: Record "NXS Chain"; var xRec: Record "NXS Chain"; CurrFieldNo: Integer)
+    begin
+        Rec.ProcRead('S');
+    end;
+}

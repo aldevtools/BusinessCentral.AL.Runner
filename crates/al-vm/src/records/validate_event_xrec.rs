@@ -79,15 +79,22 @@ enum ValidateCaller {
 /// the Validate from a test codeunit on the buffers of `State_*`; `Caller_*` for each other caller; corpus PR 2020,
 /// XRecEventFromTableProcHandOn.al:568-:633 the Validate from a test codeunit after Insert, Get and fresh). Every other
 /// caller or buffer keeps the refusal.
-fn measured_caller_state(caller: ValidateCaller, state: ValidateState) -> bool {
+fn measured_caller_state(caller: ValidateCaller, state: ValidateState, with_value: bool, after: bool) -> bool {
     use {ValidateCaller::*, ValidateState::*};
-    matches!(
-        (caller, state),
-        (TestRecordValidate, OwnInsert | Get | Fresh | Temporary | FindFirst)
-            | (FieldRef, OwnInsert)
-            | (TestPageControl | PageAction, PageRead)
-            | (AfterModifySubscriber, OwnModify)
-    )
+    // The one-argument `Validate(Field)` after an assignment (`Caller_*_OneArgument`) and the OnBeforeValidateEvent (:650) are
+    // measured after Insert only; every other cell is an OnAfterValidateEvent with the value handed.
+    let after_insert = (caller, state) == (TestRecordValidate, OwnInsert);
+    (matches!((with_value, after), (true, true))
+        || (after_insert && matches!((with_value, after), (true, false) | (false, true))))
+        && matches!(
+            (caller, state),
+            (
+                TestRecordValidate,
+                OwnInsert | OwnRename | Get | Fresh | Temporary | FindFirst
+            ) | (FieldRef, OwnInsert)
+                | (TestPageControl | PageAction, PageRead)
+                | (AfterModifySubscriber, OwnModify)
+        )
 }
 
 /// How the subscriber of a validate event declares its parameters and its codeunit, as a cell measured it.
@@ -225,8 +232,8 @@ impl Session {
     /// - or, through assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, the field
     ///   is of another measured kind and the subscriber calls the procedure itself on a record untouched since the Validate
     ///   started (`direct_call_shape` lists each kind with the events and subscriber forms its cells hold);
-    /// - the Validate is the one Validate of the record that runs, called by the code the cells measured
-    ///   (`measured_validate_caller`);
+    /// - the Validate is the one Validate of the record that runs, called by the code the cells measured (`validate_caller`);
+    ///   for the assumed field kinds the caller and the buffer are a row of `measured_caller_state`;
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
     ///   after Insert (:633), Get (:935), FindFirst (:1025), its own Modify (:1294), fresh (:952) and temporary (:1011). Or,
@@ -292,7 +299,7 @@ impl Session {
         let cell = assumed.is_none()
             || caller
                 .zip(self.measured_validate_state(&rc.borrow()))
-                .is_some_and(|(c, s)| measured_caller_state(c, s));
+                .is_some_and(|(c, s)| measured_caller_state(c, s, run.with_value, ev.after));
         let measured = *handle == Rc::as_ptr(rc) as usize
             && self.frames[n - 1] == f.object
             && frame.routine == f.routine

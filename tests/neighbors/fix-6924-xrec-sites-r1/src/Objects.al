@@ -26,6 +26,7 @@ tableextension 56351 "NXR Row Ext" extends "NXR Row"
     fields
     {
         field(56350; "Ext Plain"; Code[20]) { }
+        field(56352; "Ext Before"; Code[20]) { }
         field(56351; "Ext Trig"; Code[20])
         {
             trigger OnValidate()
@@ -66,6 +67,8 @@ codeunit 56352 "NXR Log"
 
     procedure Fmt(Row: Record "NXR Row"): Text
     begin
+        if CurMode = 'rename' then
+            exit(Row."Code" + ':' + Row.Val + '/' + Row.Name + '/' + Row.Plain + '/' + Row."Ext Plain" + '/' + Row."Ext Trig");
         exit(Row.Val + '/' + Row.Name + '/' + Row.Plain + '/' + Row."Ext Plain" + '/' + Row."Ext Trig");
     end;
 }
@@ -80,6 +83,15 @@ codeunit 56353 "NXR Subs"
         Log: Codeunit "NXR Log";
     begin
         Log.Put('A x=' + Log.Fmt(xRec) + ' r=' + Log.Fmt(Rec));
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXR Row", 'OnBeforeValidateEvent', 'Ext Before', false, false)]
+    local procedure BeforeExtBefore(var Rec: Record "NXR Row"; var xRec: Record "NXR Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NXR Log";
+    begin
+        Log.Put('B x=' + Log.Fmt(xRec) + ' r=' + Log.Fmt(Rec));
         Rec.ReadX();
     end;
 
@@ -169,4 +181,14 @@ page 56356 "NXR Card"
             }
         }
     }
+}
+
+// A table with a relation to the row's key: a Rename of the row rewrites its rows.
+table 56359 "NXR Child"
+{
+    fields
+    {
+        field(1; Parent; Code[20]) { TableRelation = "NXR Row"."Code"; }
+    }
+    keys { key(PK; Parent) { Clustered = true; } }
 }
