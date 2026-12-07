@@ -801,9 +801,8 @@ impl Session {
             }
             s.action_ran = true;
         }
-        let view_before = self
-            .has_source(st)
-            .then(|| ListView::of(&self.sourced_rec(st).borrow()));
+        let sourced = self.has_source(st);
+        let view_before = sourced.then(|| ListView::of(&self.sourced_rec(st).borrow()));
         let outer_view = std::mem::replace(
             &mut st.borrow_mut().view_before_action,
             view_before
@@ -899,11 +898,7 @@ impl Session {
             self.reset_table_globals(&rec);
             self.save_row(st)?;
         }
-        let draft_before = if plain_draft && st.borrow().draft {
-            Some(self.page_rec(st)?.borrow().fields.clone())
-        } else {
-            None
-        };
+        let draft_before = self.page_fields_if(st, plain_draft && st.borrow().draft)?;
         st.borrow_mut().refresh.cancel();
         // An edit the client sends before the action (a control SetValue left the page dirty) is
         // saved, and the saved row is read again: OnAfterGetRecord of the base runs before the

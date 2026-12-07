@@ -444,6 +444,14 @@ impl Session {
         }
     }
 
+    /// The values of the page's `Rec` row when `wanted`.
+    fn page_fields_if(&self, st: &St, wanted: bool) -> Result<Option<al_builtins::record_fields::Fields>, Signal> {
+        wanted
+            .then(|| self.page_rec(st))
+            .transpose()
+            .map(|r| r.map(|r| r.borrow().fields.clone()))
+    }
+
     /// The page's `Rec` where the page has a source table by the code before: `has_source` was checked, or the code runs
     /// only with a row. Anywhere else use [`Self::page_rec`], which refuses.
     #[track_caller]
