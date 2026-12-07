@@ -31,9 +31,8 @@ pub(crate) struct ValidateEvent {
     xrec: Rec,
     /// The `call_stack` index of its subscribers' frames; the code that called the Validate runs right below.
     depth: usize,
-    /// The field is one of the base table with its own OnValidate trigger and no OnBeforeValidate or OnAfterValidate of a
-    /// table extension, as the probe's Mode field.
-    field_measured: bool,
+    /// Which of the measured kinds the field is; `None` for any other field.
+    field: Option<FieldKind>,
     /// The event is the OnAfterValidateEvent.
     after: bool,
     /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
@@ -41,7 +40,72 @@ pub(crate) struct ValidateEvent {
     sole_subscriber: bool,
 }
 
+/// The kinds of field whose validate events a cell measured. Each has no OnBeforeValidate or OnAfterValidate of a table
+/// extension (review of PR 9063, 2026-11-25: writers no cell measures).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FieldKind {
+    /// A field with its own OnValidate trigger in the base table, as the probe's Mode field
+    /// (record/validate/XRecTableProcThroughSubscriber.al).
+    BaseOwnTrigger,
+    /// A field the base table declares without an OnValidate trigger (assumption `xrec-validate-event-field-kinds`: corpus
+    /// PR 1870, XRecRouteMatrixValidateEvent.al:840 FieldWithoutOnValidate).
+    BaseNoTrigger,
+    /// A field a table extension of the table declares with its own OnValidate trigger (the same assumption: corpus PR 1870,
+    /// XRecRouteMatrixValidateEvent.al:856 TableExtensionField; corpus PR 2020, XRecEventFromTableProcHandOn.al:666).
+    ExtOwnTrigger,
+    /// A field a table extension of the table declares without an OnValidate trigger (assumption
+    /// `xrec-validate-event-ext-field-no-trigger`: corpus PR 2020, XRecEventFromTableProcHandOn.al:568-:650).
+    ExtNoTrigger,
+}
+
+/// How the subscriber of a validate event declares its parameters and its codeunit, as a cell measured it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SubscriberForm {
+    /// A codeunit that is not SingleInstance; `(var Rec)` or `(var Rec; var xRec; CurrFieldNo)`
+    /// (record/validate/XRecTableProcThroughSubscriber.al:997, :633).
+    Pinned,
+    /// A SingleInstance codeunit; `(var Rec; var xRec)` (corpus PR 1870, XRecRouteMatrixValidateEvent.al:247, :259).
+    SingleInstanceRecAndXRec,
+}
+
+/// The assumption a subscriber of form `form` runs through when it calls a table procedure directly from the event
+/// (`after`: the OnAfterValidateEvent) of a field of kind `kind`: `Some(None)` for the pinned cells, `None` for a
+/// combination no cell measures. The pinned form on the other kinds is the pinned step (the subscriber's declaration,
+/// :997 and :633) after the kind's own step; every 2020 cell uses its three-parameter variant.
+fn direct_call_shape(kind: FieldKind, form: SubscriberForm, after: bool) -> Option<Option<Assumption>> {
+    use {FieldKind::*, SubscriberForm::*};
+    match (kind, form, after) {
+        (BaseOwnTrigger, Pinned, _) => Some(None),
+        // :840 and :856 of corpus PR 1870 (the SingleInstance subscribers), :666 of corpus PR 2020.
+        (BaseNoTrigger, SingleInstanceRecAndXRec, true) | (ExtOwnTrigger, _, true) => {
+            Some(Some(Assumption::XrecValidateEventFieldKinds))
+        }
+        // :568, :584, :602, :617, :633 (OnAfterValidateEvent) and :650 (OnBeforeValidateEvent) of corpus PR 2020.
+        (ExtNoTrigger, Pinned, _) => Some(Some(Assumption::XrecValidateEventExtFieldNoTrigger)),
+        _ => None,
+    }
+}
+
 impl Session {
+    /// The measured kind of `field` of table `t`, if it is one ([`FieldKind`]).
+    fn field_kind(&self, t: &TableDef, field: &al_ir::Field) -> Option<FieldKind> {
+        let own = t.object as usize;
+        let trigger = field.on_validate.map(|(o, _)| o);
+        if !(field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty()) {
+            return None;
+        }
+        if trigger == Some(own) {
+            return Some(FieldKind::BaseOwnTrigger);
+        }
+        let declared = field.declared_in.map(|o| o as usize)?;
+        match trigger {
+            None if declared == own => Some(FieldKind::BaseNoTrigger),
+            None if self.objects_extension_of(declared, own) => Some(FieldKind::ExtNoTrigger),
+            Some(o) if o == declared && self.objects_extension_of(declared, own) => Some(FieldKind::ExtOwnTrigger),
+            _ => None,
+        }
+    }
+
     /// Raises the OnBeforeValidateEvent or OnAfterValidateEvent (`event`) of a Validate of `rec` that hands `xrec` as xRec,
     /// with the event noted in `validate_events` while its subscribers run.
     pub(super) fn validate_event(
@@ -63,7 +127,7 @@ impl Session {
             }
             return self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         }
-        let field_measured = field.on_validate.is_some_and(|(o, _)| o == t.object as usize) && no_ext_validate;
+        let kind = self.field_kind(t, field);
         let sole_subscriber = self
             .engine
             .events
@@ -78,7 +142,7 @@ impl Session {
             handle,
             xrec: xrec.clone(),
             depth: self.call_stack.len(),
-            field_measured,
+            field: kind,
             after: !before,
             sole_subscriber,
         });
@@ -117,8 +181,12 @@ impl Session {
     ///   frame, or, through assumption `xrec-table-proc-routes`, one helper procedure of its codeunit right above it
     ///   (`through_helper`; the subscriber then declares xRec);
     /// - the subscriber runs an event subscriber of a codeunit that is neither bound manually nor SingleInstance; it declares
-    ///   Rec by `var`, holding `rc`, alone or with xRec by `var` and CurrFieldNo, as the probe's subscribers do;
-    /// - the validated field is one of the base table with its own OnValidate trigger (`ValidateEvent::field_measured`);
+    ///   Rec by `var`, holding `rc`, alone or with xRec by `var` and CurrFieldNo, as the probe's subscribers do
+    ///   (`SubscriberForm::Pinned`);
+    /// - the validated field is one of the base table with its own OnValidate trigger (`FieldKind::BaseOwnTrigger`);
+    /// - or, through assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, the field
+    ///   is of another measured kind and the subscriber calls the procedure itself on a record untouched since the Validate
+    ///   started (`direct_call_shape` lists each kind with the events and subscriber forms its cells hold);
     /// - the Validate is the one Validate of the record that runs, called by the code the cells measured
     ///   (`measured_validate_caller`);
     /// - no record method ran on the record since the Validate started and its fields are as they were then
@@ -140,7 +208,7 @@ impl Session {
             handle,
             xrec,
             depth,
-            field_measured,
+            field,
             ..
         } = ev;
         let table = rc.borrow().table as usize;
@@ -151,23 +219,34 @@ impl Session {
         let sub = &objects[sub_o].routines[sub_frame.routine];
         // Parameters bind by name: the second of three is xRec only when it is a record of the table (review of PR 8307,
         // 2026-11-22: `(var Rec; var CurrFieldNo: Integer; xRec)` is not measured).
-        let declares_xrec = sub.params == 3
-            && sub.by_var.get(1) == Some(&true)
+        let xrec_second = sub.by_var.get(1) == Some(&true)
             && matches!(sub.locals.get(1).map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table);
+        let declares_xrec = sub.params == 3 && xrec_second;
+        let form = match (self.engine.object_facts[sub_o].single_instance, sub.params) {
+            (false, 1) => Some(SubscriberForm::Pinned),
+            (false, 3) if xrec_second => Some(SubscriberForm::Pinned),
+            (true, 2) if xrec_second => Some(SubscriberForm::SingleInstanceRecAndXRec),
+            _ => None,
+        };
         // The subscriber calls the procedure itself (`n == depth + 1`, frame `f` is the subscriber's), or, from an
         // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`, assumed).
-        let (calls, helper) = match n.checked_sub(*depth) {
+        // `shape`: the assumption of the field's kind and the subscriber's form, `Some(None)` for the pinned ones.
+        let (shape, helper) = match n.checked_sub(*depth) {
             Some(1) => (
-                (sub.params == 1 || declares_xrec)
-                    && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc)),
+                field
+                    .zip(form)
+                    .and_then(|(kind, form)| direct_call_shape(kind, form, ev.after))
+                    .filter(|_| matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))),
                 false,
             ),
-            Some(2) => (
-                ev.after && declares_xrec && self.through_helper(sub_o, rc, xrec, table, f),
-                true,
-            ),
+            Some(2) => {
+                let pinned = *field == Some(FieldKind::BaseOwnTrigger) && form == Some(SubscriberForm::Pinned);
+                let through = pinned && ev.after && declares_xrec && self.through_helper(sub_o, rc, xrec, table, f);
+                (through.then_some(None), true)
+            }
             _ => return None,
         };
+        let assumed = shape.flatten();
         let run = self.sole_validate_run(*handle)?;
         let untouched = self.untouched_since(run, rc);
         let measured = *handle == Rc::as_ptr(rc) as usize
@@ -176,14 +255,12 @@ impl Session {
             && !sub_frame.event
             && objects[sub_o].kind == ObjKind::Codeunit
             && !self.engine.object_facts[sub_o].manual_subscriber
-            && !self.engine.object_facts[sub_o].single_instance
-            && *field_measured
+            && shape.is_some()
             && sub
                 .attributes
                 .iter()
                 .any(|a| a.name.eq_ignore_ascii_case("EventSubscriber"))
             && sub.by_var.first() == Some(&true)
-            && calls
             && self.table_or_its_extension(object, table)
             && (untouched || (ev.after && self.changed_after_before_event(run, rc)))
             && self.measured_validate_caller(*handle, *depth, table)
@@ -194,9 +271,13 @@ impl Session {
         let routes_measured = ev.sole_subscriber
             && run.site == Some(ValidateSite::AlRecordValidate)
             && self.only_test_codeunit_frames(0, n - run.depth);
-        let measured = measured && (untouched && !helper || routes_measured);
+        // The cells of the assumed field kinds hold a record untouched since the Validate started.
+        let measured = measured && (untouched && !helper || assumed.is_none() && routes_measured);
         if measured && routes {
             assumptions::assume(Assumption::XrecTableProcRoutes);
+        }
+        if let Some(a) = assumed.filter(|_| measured) {
+            assumptions::assume(a);
         }
         measured.then(|| xrec.clone())
     }

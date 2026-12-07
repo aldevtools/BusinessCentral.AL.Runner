@@ -238,4 +238,127 @@ codeunit 56312 "NXS B Tests"
         R.Validate(Plain, 'p1');
         H.Expect('V0/R0/mid////;');
     end;
+
+    [Test]
+    procedure B_BeforeValidate_ExtFieldNoTrigger_AfterInsert()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext PlainB", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_SubscriberDeclaresOnlyRec()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext TrigRec", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_SubscriberDeclaresOnlyRec()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext PlainRec", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_SingleInstanceRecAndXRec()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext TrigSI", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_BaseFieldNoTrigger_SingleInstanceRecAndXRec()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate(PlainSI, 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_SingleInstanceRecAndXRec()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext PlainSI", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_ThroughHelper()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext PlainHelp", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_SubscriberChangesRecFirst()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext PlainChg", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldOwnTrigger_RecAndXRecNotSingleInstance()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Name := 'mid';
+        R.Validate("Ext Trig2", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_ManualSubscriber()
+    var
+        R: Record "NXS Row";
+        Man: Codeunit "NXS Subs B Manual";
+    begin
+        H.Stored(R);
+        BindSubscription(Man);
+        R.Name := 'mid';
+        R.Validate("Ext PlainMan", 'e1');
+        H.Expect('V0/R0/mid////;');
+    end;
+
+    [Test]
+    procedure B_AfterValidate_ExtFieldNoTrigger_AfterGet()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        R.Validate("Ext Plain", 'e1');
+        H.Expect('V0/R0/n0////;');
+    end;
 }

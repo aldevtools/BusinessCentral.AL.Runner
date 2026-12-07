@@ -53,6 +53,7 @@ table 56300 "NXS Row"
                 RaiseProc(9);
             end;
         }
+        field(11; PlainSI; Code[20]) { }
         field(10; Man; Code[20])
         {
             trigger OnValidate()
@@ -155,6 +156,30 @@ tableextension 56301 "NXS Row Ext" extends "NXS Row"
             begin
             end;
         }
+        field(56303; "Ext PlainB"; Code[20]) { }
+        field(56304; "Ext TrigRec"; Code[20])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+        field(56305; "Ext TrigSI"; Code[20])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+        field(56306; "Ext PlainSI"; Code[20]) { }
+        field(56307; "Ext PlainHelp"; Code[20]) { }
+        field(56308; "Ext PlainChg"; Code[20]) { }
+        field(56309; "Ext Trig2"; Code[20])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+        field(56310; "Ext PlainMan"; Code[20]) { }
+        field(56311; "Ext PlainRec"; Code[20]) { }
     }
 
     procedure HandOn()
@@ -261,6 +286,87 @@ codeunit 56304 "NXS Subs"
 
     [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Plain', false, false)]
     local procedure AfterPlain(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
+    begin
+        Rec.ReadX();
+    end;
+}
+
+// Site B neighbors: the other events, subscriber forms and routes on the extension fields.
+codeunit 56308 "NXS Subs B"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnBeforeValidateEvent', 'Ext PlainB', false, false)]
+    local procedure BeforeExtPlainB(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
+    begin
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext TrigRec', false, false)]
+    local procedure AfterExtTrigRec(var Rec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext PlainRec', false, false)]
+    local procedure AfterExtPlainRec(var Rec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext PlainHelp', false, false)]
+    local procedure AfterExtPlainHelp(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
+    begin
+        Helper(Rec, xRec);
+    end;
+
+    local procedure Helper(var Row: Record "NXS Row"; var xRow: Record "NXS Row")
+    begin
+        Row.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext PlainChg', false, false)]
+    local procedure AfterExtPlainChg(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
+    begin
+        Rec.Name := 'chg';
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext Trig2', false, false)]
+    local procedure AfterExtTrig2(var Rec: Record "NXS Row"; var xRec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+}
+
+// The subscriber form of corpus PR 1870: a SingleInstance codeunit, (var Rec; var xRec).
+codeunit 56309 "NXS Subs Single"
+{
+    SingleInstance = true;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext TrigSI', false, false)]
+    local procedure AfterExtTrigSI(var Rec: Record "NXS Row"; var xRec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'PlainSI', false, false)]
+    local procedure AfterPlainSI(var Rec: Record "NXS Row"; var xRec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext PlainSI', false, false)]
+    local procedure AfterExtPlainSI(var Rec: Record "NXS Row"; var xRec: Record "NXS Row")
+    begin
+        Rec.ReadX();
+    end;
+}
+
+codeunit 56313 "NXS Subs B Manual"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext PlainMan', false, false)]
+    local procedure AfterExtPlainMan(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
     begin
         Rec.ReadX();
     end;
