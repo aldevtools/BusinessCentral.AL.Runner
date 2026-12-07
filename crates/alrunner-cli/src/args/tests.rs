@@ -869,3 +869,24 @@ fn test_driver_is_bc_linux_unless_asked() {
     let e = p("test A --test-driver al-go").unwrap_err();
     assert!(e.contains("bc-linux or bccontainerhelper"), "{e}");
 }
+
+/// `--culture de-DE` (al-runner issue 10456) sets the session's language and locale; a culture without a measured
+/// behavior is refused at the command line.
+#[test]
+fn culture_is_a_measured_name() {
+    assert_eq!(test_args("test A").culture, None);
+    assert_eq!(
+        test_args("test A --culture de-DE").culture,
+        Some(al_host::SessionCulture::DE_DE)
+    );
+    let fr = test_args("test A --culture fr-FR").culture.unwrap();
+    assert_eq!((fr.name(), fr.language), ("fr-FR", 1036));
+    assert_eq!(
+        test_args("test A --culture en-US").culture.map(|c| c.name()),
+        Some("en-US")
+    );
+    for name in ["ru-RU", "zz-ZZ"] {
+        let e = p(&format!("test A --culture {name}")).unwrap_err();
+        assert!(e.contains("10456"), "{e}");
+    }
+}

@@ -1,0 +1,11 @@
+SessionCultureDeEvaluateErrorTexts => {
+    id: "session-culture-de-evaluate-error-texts",
+    assumed: "In a session whose culture is de-DE (`--culture de-DE`, ADR-012 amendment 2026-12-08), an `Evaluate` into a Date of a date-shaped text with invalid values (`00.00.0000`) raises the German Date text `Das Format Date „<text>“ stimmt nicht mit den Datumseinstellungen Ihres Geräts überein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ können Sie das Format „jjjj-mm-tt“ verwenden.` (code Evaluate), and an `Evaluate` into a DateTime of a date-shaped and time-shaped text with invalid values (`00.00.0000 00:00:00`) raises `Der Wert „<text>“ kann nicht in Typ DateTime ausgewertet werden.` (code Evaluate). The texts are measured, not corpus-pinned. Every other form refuses through `crate::culture` (al-builtins `evaluate/session_culture.rs` `de_date`, `de_datetime`).",
+    tests: "No Microsoft test. A real de-DE Business Central session measured on 2026-12-09 produced both texts (lengths 292 and 77); no corpus case pins them.",
+    probe: "A corpus case run in a de-DE session: both error texts as a statement, with their code, and a refused form.",
+    awaiting: Awaiting {
+        issues: &[10444, 10456],
+        cases: &["no-open-probe:SessionCultureProbe"],
+        since: "2026-12-09",
+    },
+}

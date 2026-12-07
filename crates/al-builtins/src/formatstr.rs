@@ -200,6 +200,37 @@ pub fn format_with_field_places(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
+    // A format string is a cell of its own: under a session culture only the cells a probe measured are served
+    // (ADR-012 amendment 2026-12-08). de-DE measured an undefined Date with `<day,2><month,2><year4>` and lengths 0
+    // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
+    // other format string refuses.
+    if let Some(culture) = ctx.session_culture() {
+        let undefined_date =
+            matches!(v, Value::Date(0, _)) && template == "<day,2><month,2><year4>" && matches!(length, 0 | 8);
+        let decimal = matches!(v, Value::Decimal(_))
+            && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
+            && length == 0;
+        if !undefined_date && !decimal {
+            return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
+        if undefined_date {
+            // The measured cell: the empty text with length 0, 8 spaces with length 8.
+            return Ok(" ".repeat(length.max(0) as usize));
+        }
+        if decimal {
+            // The measured cell `00013,6`: the Decimal rounded to one place, its integer part zero-padded to five,
+            // the comma and the decimals. A negative value is not measured.
+            let Value::Decimal(d) = v else { unreachable!() };
+            if d.is_sign_negative() && !d.is_zero() {
+                return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+            }
+            let rounded = d.round_dp(1);
+            let text = rounded.to_string();
+            let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+            return Ok(format!("{int:0>5},{frac}"));
+        }
+    }
     let out = format_with_places(v, length, template, places, ctx)?;
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.

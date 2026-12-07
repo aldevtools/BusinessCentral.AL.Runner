@@ -69,6 +69,9 @@ pub struct Args {
     pub files_dir: Option<PathBuf>,
     /// `--environment saas|onprem`: what Environment Information answers (default saas, as probed).
     pub environment: Option<al_host::Environment>,
+    /// `--culture de-DE`: the session's language and locale (al-runner issue 10456). `None`: en-US, the culture the
+    /// corpus runs in.
+    pub culture: Option<al_host::SessionCulture>,
     /// `--companies NAME[,NAME...]|all` (ADR-046 decision 2): the companies of the database; overrides `companies` in
     /// `oracle.toml`. `None`: the oracle's value, else one company.
     pub companies: Option<al_host::Companies>,
@@ -301,6 +304,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--require-report-renderer" => a.require_report_renderer = true,
             "--files-dir" => a.files_dir = Some(text()?.into()),
             "--environment" => a.environment = Some(text()?.parse().map_err(|e| format!("--environment: {e}"))?),
+            "--culture" => {
+                a.culture = Some(al_testrun::host::parse_culture(&text()?).map_err(|e| format!("--culture: {e}"))?)
+            }
             "--companies" => {
                 a.companies = Some(al_host::Companies::parse(&text()?).map_err(|e| format!("--companies {e}"))?)
             }
@@ -392,6 +398,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         if a.no_ratchet {
             return Err(format!("{flag} cannot be combined with --no-ratchet"));
         }
+        if a.culture.is_some() {
+            return Err(format!(
+                "{flag} cannot be combined with --culture: the corpus lists were recorded in en-US"
+            ));
+        }
+    }
+    if a.update_work && a.culture.is_some() {
+        return Err("--update-work cannot be combined with --culture: the work counts are the en-US run's".into());
     }
     if a.released_minors.is_some() && a.print_symbols.is_none() {
         return Err("--released-minors goes with --print-symbols only".into());
@@ -436,6 +450,12 @@ INPUT
   --environment ENV           the server Environment Information describes: saas (default, as probed) or
                               onprem (IsSaaS and IsSandbox No until a test library changes them;
                               an unprobed assumption Microsoft's suites need)
+  --culture NAME              the session's culture (ADR-012 amendment 2026-12-08): de-DE, en-GB,
+                              fr-FR, ja-JP, da-DK, en-US, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl,
+                              sv-SE, nb-NO or de-AT. en-US is the default; only de-DE is measured
+                              (Evaluate of a Decimal, Date, Time and DateTime, Format of a Decimal
+                              and a Date). Every other culture-dependent builtin refuses. The cells
+                              are an assumption until the corpus probe lands (al-runner issue 10456)
   --companies NAMES|all       the companies of the database, session company first, comma separated (or `all`):
                               per-company install code of the apps under test runs once in each (ADR-046).
                               Default: `companies` in oracle.toml, else one company
@@ -590,6 +610,28 @@ mod tests {
         // The shared missing-dependency hint names al-runner's `--dep DIR`; al-test-cli takes it too.
         let a = run(&["--dep", "d1", "--deps", "d2"]).unwrap();
         assert_eq!(a.deps, vec![PathBuf::from("d1"), PathBuf::from("d2")]);
+    }
+
+    /// `--culture de-DE` (al-runner issue 10456) sets the session language and locale; another culture refuses at the
+    /// command line, and so does a run that would write the en-US corpus lists.
+    #[test]
+    fn a_culture_is_a_measured_name_and_not_a_metrics_run() {
+        assert_eq!(
+            run(&["--culture", "de-DE"]).unwrap().culture,
+            Some(al_host::SessionCulture::DE_DE)
+        );
+        let fr = run(&["--culture", "fr-FR"]).unwrap().culture.unwrap();
+        assert_eq!((fr.name(), fr.language), ("fr-FR", 1036));
+        assert_eq!(
+            run(&["--culture", "en-US"]).unwrap().culture.map(|c| c.name()),
+            Some("en-US")
+        );
+        assert_eq!(run(&[]).unwrap().culture, None);
+        let err = |args: &[&str]| run(args).err().unwrap();
+        assert!(err(&["--culture", "ru-RU"]).contains("10456"));
+        assert!(err(&["--culture", "zz-ZZ"]).contains("10456"));
+        assert!(err(&["--culture", "de-DE", "--prune-not-passing"]).contains("--culture"));
+        assert!(err(&["--culture", "de-DE", "--update-work"]).contains("--culture"));
     }
 
     #[test]

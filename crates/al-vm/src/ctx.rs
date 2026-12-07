@@ -19,6 +19,10 @@ impl al_builtins::format::FormatCtx for Session {
             .or(self.report.run_language)
             .unwrap_or(self.global_language())
     }
+    /// The session culture `--culture` set at start, `None` for en-US (ADR-012 amendment 2026-12-08).
+    fn session_culture(&self) -> Option<&'static str> {
+        self.session_culture
+    }
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
@@ -1039,6 +1043,60 @@ impl Session {
 }
 
 impl Session {
+    /// Why a Record filter operation refuses under a session culture (ADR-012 amendment 2026-12-08): a filter text is
+    /// a cell of its own and no probe measured it in any culture, so every one of them refuses instead of reading or
+    /// writing en-US text. The measured de-DE cells (`SetFilter` of `1,5` on a Decimal and its `GetFilter`) follow
+    /// with the probe, which needs the field type and the stored filter text.
+    fn culture_filter_refusal(
+        &self,
+        method: al_builtins::record_op::RecordOp,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) -> Option<al_builtins::native::Signal> {
+        use al_builtins::record_op::RecordOp;
+        let culture = self.session_culture?;
+        // A Text or Code field's filter text is the stored text (measured in a de-DE session on 2026-12-09):
+        // SetFilter `ABC|DE` and SetRange `ABC` read back as written. Every other field type's filter text is
+        // culture-dependent and unmeasured, and so is every filter operation that lists several fields.
+        if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
+            && let Ok(table) = self.table(rec)
+            && let Some(field) = match args.first() {
+                Some(Value::Integer(n)) => table.fields.iter().find(|f| f.id == *n as u32),
+                Some(value) => al_builtins::native::text_of(value)
+                    .and_then(|t| table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(t.as_str()))),
+                None => None,
+            }
+        {
+            if matches!(
+                field.ty,
+                al_builtins::value::RtType::Text(_) | al_builtins::value::RtType::Code(_)
+            ) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
+                return None;
+            }
+            return Some(al_builtins::culture::refusal_named(
+                &format!(
+                    "a filter on a {} field",
+                    al_builtins::describe::Describe::describe(&field.ty)
+                ),
+                culture,
+            ));
+        }
+        matches!(
+            method,
+            RecordOp::CopyFilter
+                | RecordOp::CopyFilters
+                | RecordOp::GetFilter
+                | RecordOp::GetFilters
+                | RecordOp::GetView
+                | RecordOp::SetFilter
+                | RecordOp::SetRange
+                | RecordOp::SetRecFilter
+                | RecordOp::SetView
+        )
+        .then(|| al_builtins::culture::refusal_named("a filter text", culture))
+    }
+
     /// A Record method called from AL code (`Ctx::record`); `written` says how the values of `Record.SetRange` are written
     /// where lowering tells it (al-vm `setrange_convert`).
     fn al_record(
@@ -1055,6 +1113,9 @@ impl Session {
                 // A Record write inside a CaptionClass expression whose runs have no pinned number (`pages/caption_runs.rs`).
                 if let Some(why) = self.caption_write_refusal(method) {
                     return Err(Signal::unsupported(why));
+                }
+                if let Some(signal) = self.culture_filter_refusal(method, &rc, args) {
+                    return Err(signal);
                 }
                 let kind = crate::sequence_start::TableCall::Record {
                     op: crate::sequence_start::RecordCall::of(method, args),

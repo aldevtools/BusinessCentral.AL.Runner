@@ -13,6 +13,7 @@ use duration::duration;
 mod option_blank;
 mod option_text;
 mod platform_options;
+mod session_culture;
 mod short_us_date;
 mod table_filter_names;
 mod table_filter_value;
@@ -2122,6 +2123,22 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
     pinned.then_some(number)
 }
 
+/// The closing-date form of `Evaluate` into a Date (`None` where the target is no Date): the call's result, with the
+/// date assigned, or `None` where the text is no closing date and the caller goes on.
+fn closing_date_read(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> Option<Result<Value, Signal>> {
+    if !matches!(&a[0], Value::Date(..)) {
+        return None;
+    }
+    let read = closing_in_language(c, text, (a.len() > 2).then_some(number))?;
+    Some(read.map(|v| match v {
+        Some(d) => {
+            a[0] = d;
+            Value::Boolean(true)
+        }
+        None => Value::Boolean(false),
+    }))
+}
+
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2177,116 +2194,122 @@ fn evaluate_with_max(
         }
         return crate::json::evaluate_array(c, &mut a[0], &text);
     }
-    if matches!(&a[0], Value::Date(..))
-        && let Some(read) = closing_in_language(c, &text, (a.len() > 2).then_some(number))
+    // The session culture (`--culture`, ADR-012 amendment 2026-12-08): the measured de-DE cells are served, every
+    // other cell refuses through the culture owner; a value the culture does not change keeps the en-US path. A
+    // closing date reads its date part with the en-US reader, which another culture does not measure.
+    let culture = c.session_culture();
+    if culture.is_none()
+        && let Some(read) = closing_date_read(c, a, &text, number)
     {
-        return read.map(|v| match v {
-            Some(d) => {
-                a[0] = d;
-                Value::Boolean(true)
-            }
-            None => Value::Boolean(false),
-        });
+        return read;
     }
-    let parsed = match &a[0] {
-        Value::Date(..) | Value::DateTime(_)
-            if place == Place::Variable
-                && matches!(a.get(2), None | Some(Value::Integer(0)))
-                && short_us_date::measured(c, matches!(a[0], Value::DateTime(_)), &text) =>
-        {
-            short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
-        }
-        Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
-        Value::Integer(_) => integer(&text, number)?,
-        Value::BigInteger(_) => big_integer(&text, number)?,
-        Value::Decimal(_) => decimal(&text, number)?,
-        Value::Duration(_) => duration(&text, number, c.language())?,
-        Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
-        Value::Guid(_) => guid(&text)?,
-        // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
-        // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
-        // corpus:"LT FM Eval Char", corpus PR 1256). A character outside the 16-bit range is not pinned.
-        Value::Char(_) if matches!(number, 0 | 9) => {
-            let mut chars = text.chars();
-            match (chars.next(), chars.next()) {
-                (Some(ch), None) => match u16::try_from(u32::from(ch)) {
-                    Ok(u) => Parsed::Value(Value::Char(u)),
-                    Err(_) => {
-                        return unsupported(format!(
-                            "Evaluate of `{text}` into a Char (a character beyond 16 bits, not pinned)"
-                        ));
+    let parsed = if let Some(read) = culture.and_then(|culture| session_culture::read(culture, &text, number, &a[0])) {
+        read?
+    } else {
+        match &a[0] {
+            Value::Date(..) | Value::DateTime(_)
+                if place == Place::Variable
+                    && matches!(a.get(2), None | Some(Value::Integer(0)))
+                    && short_us_date::measured(c, matches!(a[0], Value::DateTime(_)), &text) =>
+            {
+                short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
+            }
+            Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
+            Value::Integer(_) => integer(&text, number)?,
+            Value::BigInteger(_) => big_integer(&text, number)?,
+            Value::Decimal(_) => decimal(&text, number)?,
+            Value::Duration(_) => duration(&text, number, c.language())?,
+            Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
+            Value::Guid(_) => guid(&text)?,
+            // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
+            // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
+            // corpus:"LT FM Eval Char", corpus PR 1256). A character outside the 16-bit range is not pinned.
+            Value::Char(_) if matches!(number, 0 | 9) => {
+                let mut chars = text.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(ch), None) => match u16::try_from(u32::from(ch)) {
+                        Ok(u) => Parsed::Value(Value::Char(u)),
+                        Err(_) => {
+                            return unsupported(format!(
+                                "Evaluate of `{text}` into a Char (a character beyond 16 bits, not pinned)"
+                            ));
+                        }
+                    },
+                    _ => Parsed::Rejected,
+                }
+            }
+            Value::Byte(_) if number == 0 => byte_or_char(&a[0], &text)?,
+            // Every number but 9 reads a Date as the default does (corpus:"LT DtT Evaluate"/Date_Other_Formats `fmt 1` to `fmt 8`,
+            // `fmt 10`, `fmt -1`; types/P130EvaluateDate.al:P130_EvaluateDate_EveryFormat_*).
+            // Evaluate reads a TAB, two TABs and one space as the empty date (corpus master, corpus PR 871:
+            // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date). Pinned for
+            // Evaluate only: `read_text` and the other readers of `date` do not take it.
+            Value::Date(..) if number != 9 && is_blank_tabs(&text) => Parsed::Value(Value::Date(0, false)),
+            // In German `T` is no date (corpus:"LT FM Eval Date"/Evaluate_Date_de_1, corpus PR 1250).
+            Value::Date(..) if text.as_str() == "T" && c.language() == 1031 => Parsed::Rejected,
+            Value::Date(..) => date(
+                &text,
+                if number == 9 { 9 } else { 0 },
+                c.today_day(),
+                c.work_date_day(),
+                true,
+            )?,
+            Value::Time(_) => time(&text, number)?,
+            Value::DateTime(_) => datetime(&text, number, c.today_day())?,
+            // The text is kept as written once it is a form the runtime can calculate with
+            // (corpus:"Test DateFormula Contracts"); what Format prints is docs/probes-needed.md.
+            // `Evaluate(V, '1.2.3.4')`: the four-part form (corpus:"Test Misc Types"/Version_Major_ReturnsPositive, corpus:"Test Misc Types"/Version_Minor_ReturnsMinor, corpus:"Test Misc Types"/Version_Revision_ReturnsRevision, corpus:"Test Misc Types"/CompanyProperty_DisplayName_ReturnsText).
+            Value::Library(crate::library_kind::LibraryKind::Version, cell) => {
+                let parts: Vec<&str> = text.split('.').collect();
+                let nums: Option<Vec<i32>> = parts
+                    .iter()
+                    .map(|p| {
+                        (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+                            .then(|| p.parse().ok())
+                            .flatten()
+                    })
+                    .collect();
+                match nums.filter(|n| n.len() == 4) {
+                    Some(n) => {
+                        *cell.borrow_mut() = crate::value::LibraryValue::Version([n[0], n[1], n[2], n[3]]);
+                        return Ok(Value::Boolean(true));
                     }
-                },
-                _ => Parsed::Rejected,
-            }
-        }
-        Value::Byte(_) if number == 0 => byte_or_char(&a[0], &text)?,
-        // Every number but 9 reads a Date as the default does (corpus:"LT DtT Evaluate"/Date_Other_Formats `fmt 1` to `fmt 8`,
-        // `fmt 10`, `fmt -1`; types/P130EvaluateDate.al:P130_EvaluateDate_EveryFormat_*).
-        // Evaluate reads a TAB, two TABs and one space as the empty date (corpus master, corpus PR 871:
-        // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date). Pinned for
-        // Evaluate only: `read_text` and the other readers of `date` do not take it.
-        Value::Date(..) if number != 9 && is_blank_tabs(&text) => Parsed::Value(Value::Date(0, false)),
-        // In German `T` is no date (corpus:"LT FM Eval Date"/Evaluate_Date_de_1, corpus PR 1250).
-        Value::Date(..) if text.as_str() == "T" && c.language() == 1031 => Parsed::Rejected,
-        Value::Date(..) => date(
-            &text,
-            if number == 9 { 9 } else { 0 },
-            c.today_day(),
-            c.work_date_day(),
-            true,
-        )?,
-        Value::Time(_) => time(&text, number)?,
-        Value::DateTime(_) => datetime(&text, number, c.today_day())?,
-        // The text is kept as written once it is a form the runtime can calculate with
-        // (corpus:"Test DateFormula Contracts"); what Format prints is docs/probes-needed.md.
-        // `Evaluate(V, '1.2.3.4')`: the four-part form (corpus:"Test Misc Types"/Version_Major_ReturnsPositive, corpus:"Test Misc Types"/Version_Minor_ReturnsMinor, corpus:"Test Misc Types"/Version_Revision_ReturnsRevision, corpus:"Test Misc Types"/CompanyProperty_DisplayName_ReturnsText).
-        Value::Library(crate::library_kind::LibraryKind::Version, cell) => {
-            let parts: Vec<&str> = text.split('.').collect();
-            let nums: Option<Vec<i32>> = parts
-                .iter()
-                .map(|p| {
-                    (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-                        .then(|| p.parse().ok())
-                        .flatten()
-                })
-                .collect();
-            match nums.filter(|n| n.len() == 4) {
-                Some(n) => {
-                    *cell.borrow_mut() = crate::value::LibraryValue::Version([n[0], n[1], n[2], n[3]]);
-                    return Ok(Value::Boolean(true));
+                    None => return unsupported(format!("Evaluate of `{text}` into Version (only a.b.c.d is pinned)")),
                 }
-                None => return unsupported(format!("Evaluate of `{text}` into Version (only a.b.c.d is pinned)")),
             }
-        }
-        Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number == 0)?,
-        Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
-        Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
-        Value::Option(_, members) => option_text::field(c, members, &text)?,
-        // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
-        // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
-        // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
-        // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer
-        // false (corpus:"LT Y71 Evaluate Dashed Dates" FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
-        // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
-        Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
-        Value::DateFormula(_) => {
-            match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
-                crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
-                // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
-                crate::datefns::Evaluated::Rejected(Some(m)) if !c.ret_used() => {
-                    return crate::native::raise(m, "Evaluate");
+            Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number == 0)?,
+            Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
+            Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
+            Value::Option(_, members) => option_text::field(c, members, &text)?,
+            // The blank-like texts store the empty formula; garbage fails and leaves the value
+            // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
+            // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
+            // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
+            // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer
+            // false (corpus:"LT Y71 Evaluate Dashed Dates" FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
+            // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
+            Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => {
+                Parsed::Rejected
+            }
+            Value::DateFormula(_) => {
+                match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
+                    crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
+                    // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
+                    crate::datefns::Evaluated::Rejected(Some(m)) if !c.ret_used() => {
+                        return crate::native::raise(m, "Evaluate");
+                    }
+                    crate::datefns::Evaluated::Rejected(_) => Parsed::Rejected,
+                    crate::datefns::Evaluated::Failed(m) if !c.ret_used() => {
+                        return crate::native::raise(m, "Evaluate");
+                    }
+                    // With the result used, both errors of this kind answer false and leave the value
+                    // (corpus:"LT P128 CalcDate Forms"/P128_Evaluate_DateFormula_DateText: date texts, "should include a
+                    // time unit"; corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+': `<1D>+`, "should include a number").
+                    crate::datefns::Evaluated::Failed(_) => Parsed::Rejected,
                 }
-                crate::datefns::Evaluated::Rejected(_) => Parsed::Rejected,
-                crate::datefns::Evaluated::Failed(m) if !c.ret_used() => return crate::native::raise(m, "Evaluate"),
-                // With the result used, both errors of this kind answer false and leave the value
-                // (corpus:"LT P128 CalcDate Forms"/P128_Evaluate_DateFormula_DateText: date texts, "should include a
-                // time unit"; corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+': `<1D>+`, "should include a number").
-                crate::datefns::Evaluated::Failed(_) => Parsed::Rejected,
             }
+            other => return unsupported(format!("Evaluate into {} (not pinned by the corpus)", other.describe())),
         }
-        other => return unsupported(format!("Evaluate into {} (not pinned by the corpus)", other.describe())),
     };
     match parsed {
         Parsed::RejectedUsedRefused(why) if c.ret_used() => unsupported(why),
@@ -2770,6 +2793,157 @@ mod tests {
             ("Abc", 9),
         ] {
             assert!(matches!(duration(t, n, 1033), Err(Signal::Unsupported(_))), "{t} {n}");
+        }
+    }
+
+    /// `--culture de-DE` (ADR-012 amendment 2026-12-08, al-runner issue 10456): the Decimal forms a real de-DE
+    /// session produced on 2026-12-08 are served, the measured error raises the pinned German text, and every other
+    /// form refuses through the culture owner.
+    fn de_read(ctx: &mut crate::native::tests::TestCtx, target: Value, text: &str) -> Result<(Value, Value), Signal> {
+        let mut a = [target, Value::Text(text.into())];
+        let call = evaluate_with_max(ctx, &mut a, false, None, false, Place::Variable)?;
+        Ok((call, a[0].clone()))
+    }
+
+    #[test]
+    fn a_de_de_session_reads_the_measured_decimal_forms() {
+        let mut ctx = crate::native::tests::TestCtx::with_culture("de-DE", 1031);
+        let dec = |ctx: &mut crate::native::tests::TestCtx, text: &str| match de_read(
+            ctx,
+            Value::Decimal(Decimal::ZERO),
+            text,
+        ) {
+            Ok((Value::Boolean(true), Value::Decimal(d))) => Some(d),
+            Ok((Value::Boolean(false), _)) => None,
+            other => panic!("{text}: {:?}", other.is_err()),
+        };
+        let half = Decimal::new(5, 1);
+        assert_eq!(dec(&mut ctx, "-0,5"), Some(-half));
+        assert_eq!(dec(&mut ctx, "0,5"), Some(half));
+        assert_eq!(dec(&mut ctx, "12,5"), Some(Decimal::new(125, 1)));
+        assert_eq!(dec(&mut ctx, "125"), Some(Decimal::new(125, 0)));
+        assert_eq!(dec(&mut ctx, "1.234,5"), Some(Decimal::new(12345, 1)));
+        assert_eq!(dec(&mut ctx, "1,5e3"), Some(Decimal::new(1500, 0)));
+        assert_eq!(dec(&mut ctx, "+0,5"), Some(half));
+        // The point is the group separator: `0.5` is 5 and `-0.5` is -5.
+        assert_eq!(dec(&mut ctx, "0.5"), Some(Decimal::new(5, 0)));
+        assert_eq!(dec(&mut ctx, "-0.5"), Some(Decimal::new(-5, 0)));
+        // The measured error: with the result used it is false; as a statement the pinned German Decimal text is raised.
+        assert_eq!(dec(&mut ctx, "1,5.5"), None);
+        // Every other form refuses through the culture owner.
+        for text in ["12.5pt", "$5", "", " 12,5", "1;5", "1 5"] {
+            assert!(
+                matches!(
+                    de_read(&mut ctx, Value::Decimal(Decimal::ZERO), text),
+                    Err(Signal::Unsupported(_))
+                ),
+                "{text:?}"
+            );
+        }
+        // Every target but the measured four refuses under a culture, Integer included (review point 3).
+        assert!(matches!(
+            de_read(&mut ctx, Value::Integer(0), "125"),
+            Err(Signal::Unsupported(_))
+        ));
+        assert!(matches!(
+            de_read(&mut ctx, Value::Text(String::new().into()), "x"),
+            Err(Signal::Unsupported(_))
+        ));
+        // A digits-only Decimal is still served and carries the de-DE entry (review point 7).
+        crate::assumptions::clear_hits();
+        assert!(matches!(
+            de_read(&mut ctx, Value::Decimal(Decimal::ZERO), "125"),
+            Ok((Value::Boolean(true), Value::Decimal(d))) if d == Decimal::new(125, 0)
+        ));
+        assert!(
+            crate::assumptions::take_hits().contains(&crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal)
+        );
+    }
+
+    /// de-DE Date, Time and DateTime forms of 2026-12-08; every other form refuses.
+    #[test]
+    fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
+        let mut ctx = crate::native::tests::TestCtx::with_culture("de-DE", 1031);
+        let day = crate::format::day_from_civil(2024, 12, 31);
+        for text in ["31.12.2024", "31-12-2024", "2024-12-31", "12/31/2024", "31/12/2024"] {
+            assert!(
+                matches!(de_read(&mut ctx, Value::Date(0, false), text), Ok((Value::Boolean(true), Value::Date(d, false))) if d == day),
+                "{text}"
+            );
+        }
+        for text in ["T", "W", "C12/31/24", "05/03/2024", "31.12.24", ""] {
+            assert!(
+                matches!(
+                    de_read(&mut ctx, Value::Date(0, false), text),
+                    Err(Signal::Unsupported(_))
+                ),
+                "{text:?}"
+            );
+        }
+        let ms = 9 * 3_600_000 + 5 * 60_000 + 7 * 1000;
+        for text in ["09:05:07", "9:5:7", "090507"] {
+            assert!(
+                matches!(de_read(&mut ctx, Value::Time(0), text), Ok((Value::Boolean(true), Value::Time(t))) if t == ms + 1),
+                "{text}"
+            );
+        }
+        let stamp = (i64::from(day) - 1) * 86_400_000 + ms + 1;
+        for text in ["31.12.2024 09:05:07", "12/31/2024 09:05:07"] {
+            assert!(
+                matches!(de_read(&mut ctx, Value::DateTime(0), text), Ok((Value::Boolean(true), Value::DateTime(t))) if t == stamp),
+                "{text}"
+            );
+        }
+        assert!(matches!(
+            de_read(&mut ctx, Value::Time(0), "09:05"),
+            Err(Signal::Unsupported(_))
+        ));
+    }
+
+    /// The session culture is its own value: a session language of 1031 (what AL `GlobalLanguage(1031)` sets) does
+    /// not change the reader, and a culture no probe measured refuses (ADR-012 amendment rules 2 and 3).
+    #[test]
+    fn the_session_culture_is_not_the_global_language() {
+        // en-US with GlobalLanguage 1031 keeps the en-US reader: `12,5` is 125 (corpus:"LT P175 Eval Dec De" pins it).
+        let mut en = crate::native::tests::TestCtx::default();
+        en.language = Some(1031);
+        assert!(matches!(
+            de_read(&mut en, Value::Decimal(Decimal::ZERO), "12,5"),
+            Ok((Value::Boolean(true), Value::Decimal(d))) if d == Decimal::new(125, 0)
+        ));
+        // fr-FR is accepted at the command line but not measured: every culture-dependent target refuses, naming the
+        // builtin and the culture, and culture-free values keep their path.
+        let mut fr = crate::native::tests::TestCtx::with_culture("fr-FR", 1036);
+        assert!(matches!(
+            de_read(&mut fr, Value::Decimal(Decimal::ZERO), "12,5"),
+            Err(Signal::Unsupported(_))
+        ));
+        assert!(matches!(
+            de_read(&mut fr, Value::Date(0, false), "31.12.2024"),
+            Err(Signal::Unsupported(_))
+        ));
+        // No target but the measured four is served under a culture, so even a Text refuses.
+        assert!(matches!(
+            de_read(&mut fr, Value::Text(String::new().into()), "x"),
+            Err(Signal::Unsupported(_))
+        ));
+    }
+
+    /// The measured de-DE Date and DateTime error texts of 2026-12-09 (not corpus-pinned).
+    #[test]
+    fn a_de_de_session_raises_the_measured_temporal_error_texts() {
+        let mut ctx = crate::native::tests::TestCtx::with_culture("de-DE", 1031);
+        let entity = "Das Format Date \u{201e}00.00.0000\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden.";
+        match de_read(&mut ctx, Value::Date(0, false), "00.00.0000") {
+            Err(Signal::Error(e)) => assert_eq!(e.message, entity),
+            other => panic!("date error: {:?}", other.is_err()),
+        }
+        match de_read(&mut ctx, Value::DateTime(0), "00.00.0000 00:00:00") {
+            Err(Signal::Error(e)) => assert_eq!(
+                e.message,
+                "Der Wert \u{201e}00.00.0000 00:00:00\u{201c} kann nicht in Typ DateTime ausgewertet werden."
+            ),
+            other => panic!("datetime error: {:?}", other.is_err()),
         }
     }
 }
