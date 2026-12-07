@@ -411,6 +411,7 @@
 27 3173-subscriber-plain-twin-name-namespace-without-using
 28 3173-subscriber-plain-twin-name-namespace-without-using
 29 3173-subscriber-plain-twin-name-namespace-without-using
+# These 18 rows come from AL0198 that alc reports from its error recovery; they go away with al-runner issue 10423.
 # al-runner issue 10375: AL0198 is reported (alcodes/member_order.rs) only for a property after a member that is not a
 # property. These cases expect it from alc's recovery after another syntax error; before AL0198 was reported they were
 # "not checked". member_order gives no diagnostic in any of them. 0332, 0333, 0339 and 1445: the runner gives none of
