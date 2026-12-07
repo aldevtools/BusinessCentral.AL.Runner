@@ -792,13 +792,14 @@ impl Walk<'_> {
         true
     }
 
-    /// The pair at the keyword of `section` in a body of `kind`, the first section out of its place, where the compiler has no AL0926 (BC 27
-    /// and 28, before [`AL0926_FROM`]): it ends the object as a late property does (corpus PR 1982 cases 4780-4885, the
-    /// twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page 4809-4812, 4815, 4818, after `protected var` 4796; corpus PR 1992 cases
-    /// 4900-4915). Right after a plain var section only a page's `actions` is the pair (4904): the compiler reads layout,
-    /// views, schema, fields and requestpage there as the next variable (4788, 4791, 4817, 4823, 4882, a recovery no rule
-    /// serves) and no case measures another section or kind there. Nor where the skipped text holds an object keyword.
-    /// AL0926 stays in each of those, there and after it, so the object is still rejected. Whether it gave the pair.
+    /// The pair at the keyword of `section` in a body of `kind`, the first section out of its place, where the compiler
+    /// has no AL0926 (BC 27 and 28, before [`AL0926_FROM`]): it ends the object as a late property does (corpus PR 1982
+    /// cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page 4809-4812, 4815,
+    /// 4818; after `protected var` 4796; corpus PR 1992 cases 4900-4915). Right after a plain var section only a page's
+    /// `actions` is the pair (4904): the compiler reads layout, views, schema, fields and requestpage there as the next
+    /// variable (4788, 4791, 4817, 4823, 4882, a recovery no rule serves) and no case measures another section or kind
+    /// there. Nor where the skipped text holds an object keyword. AL0926 stays in each of those, there and after it, so
+    /// the object is still rejected. Whether it gave the pair.
     fn section_ends_object(&mut self, kind: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let has_al0926 = self.ws.bc_major().is_none_or(|m| m >= AL0926_FROM);
         let page_actions = kind == "page"
