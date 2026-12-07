@@ -210,6 +210,8 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         self.require_open(st)?;
+        self.rows_held_above_read_at_close(st)?;
+        // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
