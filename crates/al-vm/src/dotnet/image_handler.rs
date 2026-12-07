@@ -172,7 +172,7 @@ fn construct(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> R
         }
     };
     let size = match made {
-        Made::Resource | Made::ReportLayout => not_an_image(&bytes),
+        Made::Resource | Made::RdlcLayout | Made::WordLayout => not_an_image(&bytes),
         _ => measured_size(&bytes),
     };
     let Some((width, height)) = size else {

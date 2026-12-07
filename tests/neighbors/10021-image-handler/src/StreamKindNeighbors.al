@@ -57,6 +57,12 @@ codeunit 73002 "NB10021 Stream Kinds"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
+    local procedure ExpectByte(Expected: Integer; Actual: Byte)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
     local procedure SizeOf(var InStr: InStream): Text
     var
         Mgt: Codeunit "NB10021 Mgt";
@@ -225,6 +231,158 @@ codeunit 73002 "NB10021 Stream Kinds"
         asserterror InStr.Read(B);
         Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
     end;
+
+    // Served (ImageHandlerResourceStreamsEos.al H1_Text_Ctor_ReadTwoReset :1385 and H1_Text_Plain_ReadTwoReset): a stream a read of 2 and a
+    // ResetPosition brought back to its start is a fresh one, the whole copy leaves it there.
+    [Test]
+    procedure GetResource_Text_ReadTwo_Reset_Copy_Eos()
+    var
+        InStr: InStream;
+        Two: Text[2];
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.Read(Two, 2);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    // Served (H1_Text_Ctor_ReadTwoPositionOne :1404).
+    [Test]
+    procedure GetResource_Text_ReadTwo_PositionOne_Copy_Eos()
+    var
+        InStr: InStream;
+        Two: Text[2];
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.Read(Two, 2);
+        InStr.Position := 1;
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    // Served (H1_Text_Ctor_ReadTextReset :1423): the whole ReadText took the stream to its end, the reset brings it back.
+    [Test]
+    procedure GetResource_Text_ReadText_Reset_Copy_Eos()
+    var
+        InStr: InStream;
+        Line: Text;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.ReadText(Line);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    // Served (H1_Text_Ctor_ResetFresh :1442).
+    [Test]
+    procedure GetResource_Text_ResetFresh_Copy_Eos()
+    var
+        InStr: InStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Served (H1_Text_Ctor_PositionOneFresh :1459).
+    [Test]
+    procedure GetResource_Text_PositionOneFresh_Copy_Eos()
+    var
+        InStr: InStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.Position := 1;
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+    end;
+
+    // Served (H1_Text_Ctor_CountFiveReset :1476): a copy of 5 bytes, then the reset.
+    [Test]
+    procedure GetResource_Text_CountFive_Reset_Copy_Eos()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr, 5);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    // Served (H1_Rdlc_Ctor_ReadTwoReset :1605).
+    [Test]
+    procedure LegacyRdlcLayout_ReadTwo_Reset_Copy_Eos()
+    var
+        InStr: InStream;
+        Two: Text[2];
+    begin
+        Report.RdlcLayout(Report::"NB10021 Legacy Layouts", InStr);
+        InStr.Read(Two, 2);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('No', Format(InStr.EOS()));
+        Expect('1', Format(InStr.Position()));
+    end;
+
+    // Served (H2_BlobText_NoCopy :1910): the same end rule on a stream of a Blob field (the Temp Blob of the cells).
+    [Test]
+    procedure BlobText_ReadText_ThenReadByte_Error()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        Images.TextStream('Hello from packaged resource', Holder, InStr);
+        InStr.ReadText(Line);
+        Expect('Yes', Format(InStr.EOS()));
+        Expect('29', Format(InStr.Position()));
+        B := 77;
+        asserterror InStr.Read(B);
+        Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
+        ExpectByte(77, B);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Served (H2_Text_Shared1_NoCopy :2188 and H2_Text_Shared2_NoCopy :2207): the stream a ':=' shares.
+    [Test]
+    procedure GetResource_NoLineFeed_Assigned_ReadText_ThenReadByte_Error()
+    var
+        InStr: InStream;
+        Other: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('noeol.txt', InStr);
+        Other := InStr;
+        Other.ReadText(Line);
+        asserterror InStr.Read(B);
+        Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
+    end;
+
+    // Served (H2_EndsLf_NoCopy :1990): a text that ends in a line feed, read whole, then a Read(Byte).
+    [Test]
+    procedure GetResource_LineFeedEnd_ReadText_ThenReadByte_Error()
+    var
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('greeting.txt', InStr);
+        InStr.ReadText(Line);
+        asserterror InStr.Read(B);
+        Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
+    end;
 }
 
 // The refused shapes sit in their own codeunit: a refusal marks the tests that run after it in the same codeunit.
@@ -275,7 +433,16 @@ codeunit 73004 "NB10021 Stream Kinds Main"
 {
     Subtype = Test;
 
+    var
+        Images: Codeunit "NB10021 Images";
+
     local procedure Expect(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+
+    local procedure ExpectByte(Expected: Integer; Actual: Byte)
     begin
         if Expected <> Actual then
             Error('expected %1, got %2', Expected, Actual);
@@ -355,21 +522,6 @@ codeunit 73004 "NB10021 Stream Kinds Main"
         Expect('Yes', Format(InStr.EOS()));
     end;
 
-    // Main's behavior, not measured: a text that ends in a line feed, read whole, then a Read(Byte) (the first read at the end answers 0).
-    [Test]
-    procedure GetResource_LineFeedEnd_ReadText_ThenReadByte()
-    var
-        InStr: InStream;
-        Line: Text;
-        B: Byte;
-    begin
-        NavApp.GetResource('greeting.txt', InStr);
-        InStr.ReadText(Line);
-        B := 77;
-        InStr.Read(B);
-        Expect('0', Format(B));
-    end;
-
     // Main's behavior, not measured: a ReadText that started after a Read(Byte), then a Read(Byte) at the end.
     [Test]
     procedure GetResource_NoLineFeed_ReadByte_ReadText_ThenReadByte()
@@ -383,6 +535,99 @@ codeunit 73004 "NB10021 Stream Kinds Main"
         InStr.ReadText(Line);
         B := 77;
         InStr.Read(B);
-        Expect('0', Format(B));
+        ExpectByte(0, B);
+    end;
+
+    // Main's behavior, not measured: a binary file (not text) a read of 2 and a ResetPosition brought back to its start.
+    [Test]
+    procedure GetResource_NonText_ReadTwo_Reset_Copy_Eos()
+    var
+        InStr: InStream;
+        Two: Text[2];
+    begin
+        NavApp.GetResource('zip.bin', InStr);
+        InStr.Read(Two, 2);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('Yes', Format(InStr.EOS()));
+    end;
+
+    // Main's behavior, not measured: a ReadText that took the whole stream after a ResetPosition, then a Read(Byte).
+    [Test]
+    procedure GetResource_NoLineFeed_Reset_ReadText_ThenReadByte()
+    var
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('noeol.txt', InStr);
+        InStr.ResetPosition();
+        InStr.ReadText(Line);
+        B := 77;
+        InStr.Read(B);
+        ExpectByte(0, B);
+    end;
+
+    // Main's behavior, not measured: ReadText(Text, 5) that ends exactly at the end of the 5 bytes, then a Read(Byte).
+    [Test]
+    procedure GetResource_NoLineFeed_ReadTextCount_ThenReadByte()
+    var
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        NavApp.GetResource('noeol.txt', InStr);
+        InStr.ReadText(Line, 5);
+        B := 77;
+        InStr.Read(B);
+        ExpectByte(0, B);
+    end;
+
+    // Main's behavior, not measured: the whole ReadText of a Blob stream of UTF-8 (another encoding), then a Read(Byte).
+    [Test]
+    procedure BlobText_Utf8_ReadText_ThenReadByte()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Line: Text;
+        B: Byte;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('hello');
+        Holder.Data.CreateInStream(InStr, TextEncoding::UTF8);
+        InStr.ReadText(Line);
+        B := 77;
+        InStr.Read(B);
+        ExpectByte(0, B);
+    end;
+
+    // Main's behavior, not measured: after the whole ReadText an Integer read (only the Byte is measured).
+    [Test]
+    procedure GetResource_NoLineFeed_ReadText_ThenReadInteger()
+    var
+        InStr: InStream;
+        Line: Text;
+        I: Integer;
+    begin
+        NavApp.GetResource('noeol.txt', InStr);
+        InStr.ReadText(Line);
+        I := 77;
+        InStr.Read(I);
+        Expect('0', Format(I));
+    end;
+
+    // Last in the codeunit: main refuses the layout stream and marks the tests after it. Not measured after a reset (keeps the drain): the Word layout stream after a read of 2 and a ResetPosition.
+    [Test]
+    procedure LegacyWordLayout_ReadTwo_Reset_Copy_Eos()
+    var
+        InStr: InStream;
+        Two: Text[2];
+    begin
+        Report.WordLayout(Report::"NB10021 Legacy Layouts", InStr);
+        InStr.Read(Two, 2);
+        InStr.ResetPosition();
+        Images.CopyWhole(InStr);
+        Expect('Yes', Format(InStr.EOS()));
     end;
 }

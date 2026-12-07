@@ -891,8 +891,10 @@ pub enum Made {
     Other,
     /// `NavApp.GetResource(Name, InStream [, TextEncoding::UTF8])`.
     Resource,
-    /// `Report.RdlcLayout` and `Report.WordLayout` of a report with a layout file.
-    ReportLayout,
+    /// `Report.RdlcLayout` of a report with a layout file.
+    RdlcLayout,
+    /// `Report.WordLayout` of a report with a layout file.
+    WordLayout,
     /// `HttpContent.ReadAs(InStream)`.
     HttpContent,
 }
@@ -947,6 +949,10 @@ pub struct InState {
     pub shared_by_assign: bool,
     /// What made a snapshot stream ([`Made`]); a stream on a Blob keeps `Other`.
     pub made: Made,
+    /// `ResetPosition` or `Position := n` ran on the stream (see [`InState::moved_by_call`]).
+    pub moved_by_call: bool,
+    /// `hit_end` was set by a `ReadText(Text)` that took every byte (see [`InState::note_whole_read_text`]).
+    pub ended_by_read_text: bool,
 }
 
 impl InState {
@@ -969,6 +975,8 @@ impl InState {
             uses: 0,
             shared_by_assign: false,
             made: Made::Other,
+            moved_by_call: false,
+            ended_by_read_text: false,
         }
     }
 
@@ -976,6 +984,64 @@ impl InState {
     pub fn made_by(mut self, made: Made) -> InState {
         self.made = made;
         self
+    }
+
+    /// Whether a use other than a read, a copy or a position call marked the stream: a hand to `HttpContent`, an owner out of scope,
+    /// a stream never created, a call-stack mark or the line-break call of `Base64Convert`. No cell measured the rules of
+    /// `stream_resource_copy` and of [`InState::note_whole_read_text`] after one of these: they keep main's result.
+    pub(crate) fn marked_by_other_use(&self) -> bool {
+        self.handed_to_content
+            || self.owner_gone
+            || self.not_initialized
+            || self.past_call_stack_mark
+            || self.after_line_break_call
+    }
+
+    /// `ResetPosition` or `Position := n` moved the stream. A stream a `ReadText(Text)` took to its end and that goes back to its
+    /// start is no longer at the end (ImageHandlerResourceStreamsEos.al H1_Text_Ctor_ReadTextReset: the copy that follows leaves
+    /// it at Position 1 with EOS No, like a fresh stream).
+    fn moved_by_call(&mut self) {
+        self.moved_by_call = true;
+        if std::mem::take(&mut self.ended_by_read_text) {
+            self.hit_end = false;
+        }
+    }
+
+    /// The first typed read at the end answers 0 and sets `hit_end`; one after it raises (`in_read`, `read_fixed`). `at` is whether
+    /// the stream stands at its end, `byte` whether the read is a Byte. Only a Byte read is measured after a `ReadText(Text)` that
+    /// took every byte (`note_whole_read_text`): a read of another type answers as if that ReadText had not set `hit_end`.
+    /// A raise that only that ReadText causes serves assumption `read-text-to-end-then-read-raises`.
+    /// It takes the two fields, not the stream, so a caller that holds a borrow of the source can use it.
+    fn first_read_at_end(hit_end: &mut bool, ended_by_read_text: bool, at: bool, byte: bool) -> bool {
+        let served = ended_by_read_text && byte;
+        let hit_before = *hit_end && (served || !ended_by_read_text);
+        let first = at && !hit_before;
+        if at {
+            if served && !first {
+                crate::assumptions::hit(crate::assumptions::Assumption::ReadTextToEndThenReadRaises);
+            }
+            *hit_end = true;
+        }
+        first
+    }
+
+    /// `ReadText(Text)` that started at `from` left the stream at `self.pos`. A read of every byte of a stream never moved by
+    /// `ResetPosition` or `Position :=` and of the MS-DOS encoding (ImageHandlerResourceStreamsEos.al, the reads of a resource
+    /// :1830 and :1849, :1870 and :1889, of a Temp Blob :1910, :1929, :1950 and :1969, of a resource that ends in a line feed,
+    /// a CR, a NUL or a CR LF :1990-2148, and through a `:=` copy :2188-2268) makes the next `Read` there raise, as one after an earlier
+    /// read at the end does: it sets `hit_end` (no matter whether a copy came before, or what the last byte is). A read that
+    /// started after the start, one with a length, another encoding or a stream moved by a call are not measured: main's result.
+    fn note_whole_read_text(&mut self, from: usize) {
+        if from == 0
+            && self.pos >= self.len()
+            && !self.hit_end
+            && !self.moved_by_call
+            && self.enc == Encoding::MsDos
+            && !self.marked_by_other_use()
+        {
+            self.hit_end = true;
+            self.ended_by_read_text = true;
+        }
     }
 
     /// The stream `Blob.CreateInStream` makes on a record's Blob field.
@@ -1007,6 +1073,8 @@ impl InState {
             uses: 0,
             shared_by_assign: false,
             made: Made::Other,
+            moved_by_call: false,
+            ended_by_read_text: false,
         }
     }
 
@@ -1707,7 +1775,7 @@ fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Sign
 /// counts go up once for a first read at the end, which answers `None`, and twice for a read, which answers the bytes.
 /// `None` outside: a value that is no created InStream, or a buffer with a pending render or a placeholder, which
 /// the general path answers.
-fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 16]>, Signal>> {
+fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<Option<[u8; 16]>, Signal>> {
     let Some(Value::Library(_, h)) = r else {
         return None;
     };
@@ -1737,11 +1805,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     };
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
     let at = s.pos >= len;
-    let first = at && !s.hit_end;
-    if at {
-        s.hit_end = true;
-    }
-    if first {
+    if InState::first_read_at_end(&mut s.hit_end, s.ended_by_read_text, at, byte) {
         return Some(Ok(None));
     }
     // The read.
@@ -1837,6 +1901,7 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
         s.pos = 0;
         s.past_call_stack_mark = false;
+        s.moved_by_call();
         Ok(Value::Boolean(true))
     })
 }
@@ -1895,6 +1960,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             }
             s.pos = (p - 1) as usize;
             s.past_call_stack_mark = false;
+            s.moved_by_call();
             Ok(Value::Null)
         });
     }
@@ -2036,7 +2102,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         }
         s.pos = pos + consumed;
         if max_chars == usize::MAX {
-            crate::stream_resource_copy::after_whole_read_text(s, pos);
+            s.note_whole_read_text(pos);
         }
         if max_chars != usize::MAX {
             s.text_len_reads += 1;
@@ -2081,7 +2147,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     if let [v] = &mut *a
         && !matches!(v, Value::Char(_))
         && let Ok(width) = crate::stream_read_typed::width_of(v)
-        && let Some(read) = read_fixed(r.as_deref_mut(), width)
+        && let Some(read) = read_fixed(r.as_deref_mut(), width, matches!(v, Value::Byte(_)))
     {
         return match read? {
             None => {
@@ -2254,16 +2320,18 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     let width = crate::stream_read_typed::width_of(&a[0])?;
     // At the end of a stream that holds data nothing is read: the result is 0 and the variable takes its default value
     // (corpus:"LT P102 Read Typed": every `pastend_*`). A stream without any data keeps the error below.
+    let byte = matches!(a[0], Value::Byte(_));
     let at_end = with_in(r.as_deref_mut(), |s| {
         // An empty stream is at its end like any other (corpus:"LT P89 Stream Numbers":
         // Integer_RoundTrip_PastEnd `read_empty`, with the second read raising: corpus:"PR File Upload Probe"/ReadFromUnfilledStream).
         let at = s.pos >= s.len();
         // The first read at the end answers 0; one after another read already hit the end raises.
-        let first = at && !s.hit_end;
-        if at {
-            s.hit_end = true;
-        }
-        Ok(first)
+        Ok(InState::first_read_at_end(
+            &mut s.hit_end,
+            s.ended_by_read_text,
+            at,
+            byte,
+        ))
     })?;
     if at_end {
         a[0] = crate::stream_read_typed::default_after_end(&a[0]);
@@ -2908,3 +2976,7 @@ mod read_fixed_tests;
 #[cfg(test)]
 #[path = "stream_blob_cell_tests.rs"]
 mod blob_cell_tests;
+
+#[cfg(test)]
+#[path = "stream_end_tests.rs"]
+mod end_tests;

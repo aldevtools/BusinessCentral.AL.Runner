@@ -44,4 +44,24 @@ codeunit 72997 "NB10021 Images"
     begin
         exit('424D960000000000000036000000' + HeaderSize + '06000000' + Height + '01001800' + '00000000' + '0000000000000000000000000000000000000000');
     end;
+
+    // A whole CopyStream of the stream into a row of its own.
+    procedure CopyWhole(var InStr: InStream)
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        OutStr: OutStream;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+    end;
+
+    // The stream of a row that holds the text (no line feed at the end).
+    procedure TextStream(Txt: Text; var Holder: Record "NB10021 Holder" temporary; var InStr: InStream)
+    var
+        OutStr: OutStream;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText(Txt);
+        Holder.Data.CreateInStream(InStr);
+    end;
 }

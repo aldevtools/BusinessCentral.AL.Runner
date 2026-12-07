@@ -127,9 +127,9 @@ impl Session {
             && prop("DefaultLayout").is_some_and(|v| v.trim().eq_ignore_ascii_case("Word"))
             && prop("ExcelLayout").is_none()
             && prop("DefaultRenderingLayout").is_none();
-        let property = match kind {
-            "RDLC" => "RDLCLayout",
-            "Word" => "WordLayout",
+        let (property, made) = match kind {
+            "RDLC" => ("RDLCLayout", al_builtins::stream::Made::RdlcLayout),
+            "Word" => ("WordLayout", al_builtins::stream::Made::WordLayout),
             _ => return None,
         };
         if self.ret_used || !measured || !r.extensions.is_empty() || !r.rendering_layouts.is_empty() {
@@ -148,7 +148,11 @@ impl Session {
         let Some(stream) = stream else {
             return Some(unsupported(format!("Report.{kind}Layout without a stream")));
         };
-        Some(self.layout_file_into(object, kind, stream, file, al_builtins::stream::Made::ReportLayout))
+        // The Word layout stream is the file as it is (the RDLC one has its own entry, `rdlc_layout_stream`): only its length is measured.
+        if made == al_builtins::stream::Made::WordLayout {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ImageHandlerMeasuredImages);
+        }
+        Some(self.layout_file_into(object, kind, stream, file, made))
     }
 
     fn rendering_layout_into(
@@ -214,7 +218,7 @@ impl Session {
         self.layout_file_into(object, kind, stream, file, al_builtins::stream::Made::Other)
     }
 
-    /// The stream of `Report.<kind>Layout` reads `file`. `made` is `Made::ReportLayout` only for the shape the ImageHandler
+    /// The stream of `Report.<kind>Layout` reads `file`. `made` is `Made::RdlcLayout` or `Made::WordLayout` only for the shape the ImageHandler
     /// constructor measured ([`Self::legacy_layout_stream`]); every other path keeps `Made::Other`, as on main.
     fn layout_file_into(
         &self,

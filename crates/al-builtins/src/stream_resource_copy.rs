@@ -27,45 +27,36 @@ pub fn starts_as_image(b: &[u8]) -> bool {
         || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
 }
 
+/// Whether `s` is a stream whose return to its start the cells measured: a text resource (`greeting.txt`, printable ASCII) and the
+/// legacy RDLC layout stream (ImageHandlerResourceStreamsEos.al H1_Text_* :1385-1600 and H1_Rdlc_* :1605-1820). A binary file, a Word
+/// document and the Word layout stream are measured at their start only: after a `ResetPosition` or `Position :=` they keep main's result.
+fn restart_measured(s: &InState) -> bool {
+    match s.made {
+        Made::Resource => s.with_data(|d| d.iter().all(|b| matches!(b, b'\t' | b'\n' | b'\r' | 0x20..=0x7E))),
+        Made::RdlcLayout => true,
+        Made::WordLayout | Made::Other | Made::HttpContent => false,
+    }
+}
+
 /// Whether the whole copy of `s`, which stands at `s.pos`, leaves it there. True for a resource (no encoding argument, no image
 /// file) or a legacy layout stream at its start that no other use marked (`hit_end`, a hand to `HttpContent`, an owner out of
 /// scope, a stream never created, a `:=` share, a call-stack mark and the line-break call of `Base64Convert` are not measured here).
+/// A stream a `ResetPosition` or `Position := 1` brought back to its start is a fresh one (H1 cells: after a read of 2, a whole
+/// `ReadText`, a count copy, or no read at all), for the kinds of [`restart_measured`].
 pub(crate) fn stays_after_whole_copy(s: &InState) -> bool {
     let maker = match s.made {
         Made::Resource => s.enc == Encoding::MsDos && !s.with_data(starts_as_image),
-        Made::ReportLayout => true,
+        Made::RdlcLayout | Made::WordLayout => true,
         Made::Other | Made::HttpContent => false,
     };
     let stays = maker
         && s.pos == 0
-        && !(s.hit_end
-            || s.handed_to_content
-            || s.owner_gone
-            || s.not_initialized
-            || s.shared_by_assign
-            || s.past_call_stack_mark
-            || s.after_line_break_call);
+        && (!s.moved_by_call || restart_measured(s))
+        && !(s.hit_end || s.shared_by_assign || s.marked_by_other_use());
     if stays {
         hit(Assumption::ImageHandlerMeasuredImages);
     }
     stays
-}
-
-/// `ReadText(Text)` took a resource stream from its start to its end, through a last line without a line feed (ImageHandlerResourceStreamsEos.al
-/// 'LT IHE Text' S3 :234-253 and 'LT IHE Binary' S3 :436-455: Position 29 and 129, EOS Yes): the next `Read(Byte)` there raises
-/// InvalidStreamData instead of answering 0, so the stream counts as having hit its end. `from` is where the read started.
-pub(crate) fn after_whole_read_text(s: &mut InState, from: usize) {
-    let ends_in_line_feed = s.with_data(|d| d.last() == Some(&b'\n'));
-    if s.made == Made::Resource
-        && s.enc == Encoding::MsDos
-        && from == 0
-        && s.pos >= s.len()
-        && !ends_in_line_feed
-        && !s.with_data(starts_as_image)
-    {
-        s.hit_end = true;
-        hit(Assumption::ImageHandlerMeasuredImages);
-    }
 }
 
 #[cfg(test)]
@@ -80,7 +71,7 @@ mod tests {
     fn a_stream_at_its_start_stays_and_one_that_read_or_is_marked_does_not() {
         assert!(stays_after_whole_copy(&resource(b"hello")));
         assert!(stays_after_whole_copy(
-            &InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::ReportLayout)
+            &InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::RdlcLayout)
         ));
         let mut read = resource(b"hello");
         read.pos = 2;
@@ -106,22 +97,24 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_read_text_to_the_end_of_a_resource_marks_the_end_only_without_a_line_feed() {
-        let ended = |bytes: &[u8], from: usize| {
-            let mut s = resource(bytes);
-            s.pos = bytes.len();
-            after_whole_read_text(&mut s, from);
-            s.hit_end
+    fn a_stream_back_at_its_start_is_fresh_only_for_the_kinds_the_cells_measured() {
+        let back = |mut s: InState| {
+            s.moved_by_call = true;
+            stays_after_whole_copy(&s)
         };
-        assert!(ended(b"hello", 0));
-        assert!(!ended(b"hello\n", 0), "a last line feed is not measured");
+        assert!(back(resource(b"hello")));
+        assert!(back(
+            InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::RdlcLayout)
+        ));
         assert!(
-            !ended(b"hello", 1),
-            "a read that started after the start is not measured"
+            !back(resource(b"PK\x03\x04\x80")),
+            "a binary file or a Word document keeps main's drain"
         );
-        let mut short = resource(b"hello");
-        short.pos = 2;
-        after_whole_read_text(&mut short, 0);
-        assert!(!short.hit_end, "a read that stopped before the end is not at it");
+        assert!(!back(
+            InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::WordLayout)
+        ));
+        let mut ended = resource(b"hello");
+        ended.hit_end = true;
+        assert!(!stays_after_whole_copy(&ended), "an end another read set still drains");
     }
 }
