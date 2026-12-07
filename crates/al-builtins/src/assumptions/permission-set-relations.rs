@@ -1,0 +1,11 @@
+PermissionSetRelations => {
+    id: "permission-set-relations",
+    assumed: "`NavUserAccountHelper.GetPermissionSetRelations(roleId, appId, scope, maxLevel)` answers the relations of a permission set as measured on 27.5, 28.5 and 29.0 by a local BC (al-vm `dotnet/permission_set_relations.rs`): a depth first walk of the Metadata Permission Set Rel. rows (scope 0) or the Tenant Permission Set Rel. rows (scope 1, null App ID argument), siblings by Role ID, App ID, scope, Indent = level, items with Indent <= maxLevel, a negative maxLevel, an unknown role and a leaf answer none, an edge to a set on the path is left out, scope 2 or -1 fails `DotNetInvoke:NotImplemented` `Scope`; items give RoleId, AppId, Scope, RelatedRoleId, RelatedAppId, RelatedScope, RelationType, Indent. Assumed beyond the local measure: that a role without relation rows answers none for every App ID argument (measured with the declaring app), and that a Tenant scope with any non-null App ID argument answers none (measured with the declaring app and the base app). A Metadata set asked with an App ID that is not its app (measured with the null App ID, the base app and the calling app): 27.5 and 28.5 ignore the argument and the root items echo it, 29.0 answers none; another major inherits the nearest measured one (flagged version-inherits-nearest-measured; al-version `permission_set_relations_ignore_app_id`); assumed beyond those three arguments: any other App ID. Refused: Status, ExcludedByParent, PartiallyIncluded (permission math); relation rows of a role under two App IDs, a Tenant row under a non-null App ID;  siblings whose Role IDs differ in a character other than space, `_`, `-`, `.`, `(`, digit or letter, two non-null App IDs or two scopes under one Role ID.",
+    tests: "No Microsoft test. Outside report: al-runner issue 10439 (compilerbauer), a call of GetPermissionSetRelations on a tenant and a system set.",
+    probe: "Corpus PR 2029 (draft), permission-set-relations/LtPsPermSetRelations.al and LtPsTenantRelations (codeunits 99243 and 99244): every shape above on 27.5, 28.5 and 29.0 (local BC, observing form converted to Expect lines).",
+    awaiting: Awaiting {
+        issues: &[10439],
+        cases: &[r#"corpus-pr2029:"LT PS Perm Set Relations""#, r#"corpus-pr2029:"LT PS Tenant Relations""#],
+        since: "2026-12-07",
+    },
+}
