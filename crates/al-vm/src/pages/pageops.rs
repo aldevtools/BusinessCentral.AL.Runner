@@ -126,8 +126,8 @@ impl Session {
                 let record = match args.get(1) {
                     Some(Value::Record(r)) => Some(r.clone()),
                     // A Variant that holds a RecordRef runs the page on the RecordRef's record: the handler sees it, and a pick or an
-                    // edit reaches the RecordRef and the Variant (corpus:"LT CE Page Run Tests"/PageRunModal_VariantHoldingRecordRef PageRunModal_VariantHoldingRecordRef,
-                    // corpus:"LT CE Page Run Tests"/RP_RunModal_VariantRecRef_FieldZero_Card RP_RunModal_VariantRecRef_FieldZero_Card, corpus:"LT CE Page Run Tests"/RP_RunModal_VariantRecRef_FieldNo_ListPick RP_RunModal_VariantRecRef_FieldNo_ListPick, corpus:"LT CE Page Run Tests"/RP_Run_VariantRecRef_FieldZero_Card
+                    // edit reaches the RecordRef and the Variant (corpus:"LT CE Page Run Tests"/PageRunModal_VariantHoldingRecordRef,
+                    // corpus:"LT CE Page Run Tests"/RP_RunModal_VariantRecRef_FieldZero_Card, corpus:"LT CE Page Run Tests"/RP_RunModal_VariantRecRef_FieldNo_ListPick, corpus:"LT CE Page Run Tests"/RP_Run_VariantRecRef_FieldZero_Card
                     // RP_Run_VariantRecRef_FieldZero_Card; al-runner issue 5759).
                     Some(Value::Library(_, lib))
                         if matches!(&*lib.borrow(), al_builtins::value::LibraryValue::RecordRef(_)) =>
@@ -137,7 +137,7 @@ impl Session {
                             _ => None,
                         }
                     }
-                    // A Variant that holds an Integer or a Char is no record (corpus:"LT CE Page Run Tests"/RP_RunModal_VariantNotARecord_FieldZero RP_RunModal_VariantNotARecord_FieldZero).
+                    // A Variant that holds an Integer or a Char is no record (corpus:"LT CE Page Run Tests"/RP_RunModal_VariantNotARecord_FieldZero).
                     Some(v @ (Value::Integer(_) | Value::Char(_))) => {
                         let from = if matches!(v, Value::Integer(_)) {
                             "NavInteger"
@@ -238,14 +238,14 @@ impl Session {
                 // The static RunModal reports the lookup values, with or without a record: OK reads
                 // LookupOK, Cancel LookupCancel (corpus:"Test Page Modal Handler Static"/StaticRunModal_ExplicitId_HandlerRunsAndOkReachesCallingAl, corpus:"Test Page Modal Handler Static"/StaticRunModal_ExplicitId_CancelReachesCallingAl
                 // for the record overload;
-                // corpus:"Probe Modal Results"/RunModal_Dialog_StaticVersusVariable_ReportedAction RunModal_Dialog_StaticVersusVariable_ReportedAction
-                // and corpus:"Probe Modal Results"/RunModal_Card_StaticWithAndWithoutRecord_VersusVariable_ReportedAction RunModal_Card_StaticWithAndWithoutRecord_VersusVariable_ReportedAction for the others). A page variable reports OK and Cancel.
+                // corpus:"Probe Modal Results"/RunModal_Dialog_StaticVersusVariable_ReportedAction
+                // and corpus:"Probe Modal Results"/RunModal_Card_StaticWithAndWithoutRecord_VersusVariable_ReportedAction for the others). A page variable reports OK and Cancel.
                 // With a record, whether the caller uses the return value decides: used (assigned, passed on, compared),
                 // the list opens in lookup mode with no new-row line; called as a statement it is a plain modal page
-                // (the file header of corpus:"LT BE RunModal OnLookup Tests", corpus:"LT BE RunModal OnLookup Tests"/Direct_NoLookupPageId_KeyFilter_WalkOnly Direct_NoLookupPageId_KeyFilter_WalkOnly,
-                // corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly Shape_ReturnNotUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly Shape_ReturnInIf_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_RunModalZero_ReturnUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_RunModalZero_ReturnNotUsed_WalkOnly Shape_RunModalZero_*).
+                // (the file header of corpus:"LT BE RunModal OnLookup Tests", corpus:"LT BE RunModal OnLookup Tests"/Direct_NoLookupPageId_KeyFilter_WalkOnly,
+                // corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_RunModalZero_ReturnUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_RunModalZero_ReturnNotUsed_WalkOnly Shape_RunModalZero_*).
                 // Without a record the same: a statement leaves a card without its Cancel action
-                // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf PW_ProbeB_InIf).
+                // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
@@ -361,7 +361,7 @@ impl Session {
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
+            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
             if name == PageMethod::Last {
                 return Ok(Value::Boolean(false));
             }
@@ -383,7 +383,7 @@ impl Session {
         {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
+            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
             // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
@@ -412,22 +412,22 @@ impl Session {
         };
         // After a GoToKey that moved a list without OnAfterGetCurrRecord every action reads the row twice before its trigger
         // (`actions.rs`), until a move clears it (corpus:"LT QG GoToKey Next Call", writer QG).
-        // A move after it reads only what the move reads: Next (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav Paging_GoToKeyThenWalk_Nav, every
+        // A move after it reads only what the move reads: Next (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav, every
         // `at` log empty), GoToKey, Last and First (testpage/TestPageRuntimeContracts.al:342-357 on a list with OnAfterGetRecord
-        // alone). Previous reads nothing and the next action reads the new row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenPrevious
+        // alone). Previous reads nothing and the next action reads the new row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction
         // `previous_log` empty, `action_log` `R:R1002;R:R1002;A:act=R1002`, and Nav_GoToKey_ThenPrevious);
         // what Close reads right after it is not pinned (refused). OK of a lookup-mode page reads the row once (`controls.rs`).
         // Close after a GoToKey that ran no trigger reads the row once, also after field value reads and after an action
         // (QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose, :236 Plain_GoToKey_ThenSetValue_ThenAction,
         // and the Nav_ tests: `close_log` `R:R1003`); after a GoToKey that read rows it reads nothing (handlers/
-        // corpus:"Probe Page Window"/List_Window_SmallTable List_Window_SmallTable: the next open's log holds no read of the Close). After a
+        // corpus:"Probe Page Window"/List_Window_SmallTable: the next open's log holds no read of the Close). After a
         // SetValue between them (no action since) Close reads nothing: not pinned, kept for baseline case 68164
         // TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate (it does not observe the Close).
         // After an action stored one row through another variable while a list opened for edit stood on its new-row line over an
         // empty view, the list is back on that line (`actions.rs`, empty_page_after_action). First then reads the row twice and
         // runs OnAfterGetCurrRecord with xRec on it (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog
         // QG_EmptyList_InsertViaOtherVariable_StepLog `first_log` `List.AGR(NEW2,Created);List.AGR(NEW2,Created);
-        // List.AGCR(NEW2,NEW2)`, corpus:"LT PnG Show Row"/EmptyListInsertViaOtherVariable EmptyListInsertViaOtherVariable); Close reads nothing (`close_log` empty). OK, Next, Previous, Last and
+        // List.AGCR(NEW2,NEW2)`, corpus:"LT PnG Show Row"/EmptyListInsertViaOtherVariable); Close reads nothing (`close_log` empty). OK, Next, Previous, Last and
         // GoToKey go on in the cells `empty_list_one_row.rs` admits; other calls are not pinned.
         if method.recv() != PageRecv::Page && std::mem::take(&mut st.borrow_mut().empty_list_row_behind) {
             let rec_left = std::mem::take(&mut st.borrow_mut().empty_list_rec_left);
@@ -527,7 +527,7 @@ impl Session {
             let keep = |st: &St, left| st.borrow_mut().after_goto.keep(left);
             match name {
                 PageMethod::Invoke => keep(st, left),
-                // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
+                // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
                 PageMethod::OK if st.borrow().lookup => keep(st, left),
                 PageMethod::Previous => keep(st, left.after_previous()),
                 PageMethod::Close if left.prev() => {
@@ -830,7 +830,7 @@ impl Session {
                 }
                 if m == PageMethod::OK && self.lookup_ok_on_no_row(st)? {
                     // A list page variable in lookup mode whose view shows no row has no OK action
-                    // (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
+                    // (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
                     // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow).
                     return Err(error_code(
                         "The built-in action = OK is not found on the page.".to_string(),
@@ -970,7 +970,7 @@ impl Session {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls
                     // included, read-only; Editable(true) there does not widen a View page. Calls
                     // from later triggers leave TestPage.Editable() alone (corpus
-                    // corpus:"CER Tests"/CurrPageEditableTrue_OpenView, corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit, corpus:"Test Page Editable Tests"/ActionEnabledBoundToPageVariable_FollowsTheRow, corpus:"Test Page Editable Tests"/CurrPageEditable_TestPageGetterIgnoresTheRuntimeToggle;
+                    // testpage/TestPageControlEditableRoutes.al:536-555, TestPageEditable_Tests.al:150-180;
                     // their effect on Rec-bound controls is docs/probes-needed.md).
                     Some(v) => {
                         let on = ops::truthy(v)?;
@@ -1035,7 +1035,7 @@ impl Session {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
-                    // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun PageVar_MethodCallBeforeRun `afterSetRecord = I`).
+                    // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
                     if !st.borrow().typed_handler && !st.borrow().open {
                         self.construct_page(st)?;
                     }
@@ -1077,7 +1077,7 @@ impl Session {
                     }
                 }
                 // A Page variable that never ran and has no OnInit is built here for its blank record (the blank-row path below;
-                // corpus:"LT P82 Page Var"/BeforeRun_Members BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned.
+                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned.
                 if st.borrow().instance.is_none()
                     && self.never_ran_page_var(st)
                     && matches!(args.first(), Some(Value::Record(_)))
@@ -1234,11 +1234,11 @@ impl Session {
             // `CurrPage.Close()` in a procedure of a Page variable that never ran does nothing and the procedure goes on
             // (corpus:"LT Closed Close Tests"/Close_NeverRun, Close_NeverRun), and so does
             // `Close()` of a Page variable whose modal page closed: after its handler failed (corpus:"LT Closed Close Tests"/Close_AfterModalClosed
-            // Close_AfterModalClosed) and after it closed with OK (corpus:"LT P82 Page Var"/AfterRunModal_Members AfterRunModal_Members).
+            // Close_AfterModalClosed) and after it closed with OK (corpus:"LT P82 Page Var"/AfterRunModal_Members).
             // So does `CurrPage.Close()` in OnOpenPage of a Card over no table opened with OpenEdit (`no_source_close_in_open_ignored`).
             PageMethod::Close if method.recv() == PageRecv::Page && self.close_does_nothing(st) => Ok(Value::Null),
             // In a Page-typed PageHandler of Page.Run the handler's Close does nothing: no trigger, and the handler goes on
-            // (corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_Close PageTypedHandler_RunWithRecord_Close `handler;closed;`).
+            // (corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_Close `handler;closed;`).
             PageMethod::Close
                 if method.recv() == PageRecv::Page && st.borrow().typed_run_handler && !st.borrow().open =>
             {
@@ -1253,7 +1253,7 @@ impl Session {
                 let r = self.close_by_page_code(st, &a)?;
                 self.note_code_close_veto(st, &a)?;
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
-                // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
+                // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
                 if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
                     st.borrow_mut().selection = Some(fields.into_vec());
@@ -1304,11 +1304,11 @@ impl Session {
             PageMethod::Update if st.borrow().host.is_some() && !st.borrow().open => Ok(Value::Null),
             // A Page variable the client does not show has no client either; called directly or from its own procedure:
             // - never ran: `Update(false)`, `Update(true)` and `SaveRecord()` do nothing and the code goes on
-            //   (corpus:"LT Closed Update Tests"/Update_NeverRun Update_NeverRun;
-            //   corpus:"LT P82 Page Var"/BeforeRun_Members BeforeRun_Members; corpus:"LT BL Unopened CurrPage"/Never_Opened_Part_TryFunction,
+            //   (corpus:"LT Closed Update Tests"/Update_NeverRun;
+            //   corpus:"LT P82 Page Var"/BeforeRun_Members; corpus:"LT BL Unopened CurrPage"/Never_Opened_Part_TryFunction,
             //   corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction, corpus:"LT BL Unopened CurrPage"/Never_Opened_Card_TryFunction, corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List, corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card after SetRecord and SetTableView);
             // - its modal page closed: `Update(false)` and `SaveRecord()` do nothing (corpus:"LT Closed Update Tests"/Update_AfterModalClosed
-            //   Update_AfterModalClosed; corpus:"LT P82 Page Var"/AfterRunModal_Members AfterRunModal_Members).
+            //   Update_AfterModalClosed; corpus:"LT P82 Page Var"/AfterRunModal_Members).
             // - never ran, `Update()` without an argument: does nothing, also on a NavigatePage without a source table and
             //   before a RunModal of the same variable (corpus:"LT Y50 UN Tests"/G516_NavigatePage_UpdateNoArg_ThenRunModal_EmptyHandler T1, corpus:"LT Y50 UN Tests"/G516_NavigatePage_UpdateNoArg_Alone T2,
             //   corpus:"LT Y50 UN Tests"/G516_Card_UpdateNoArg_BeforeRun T3, corpus:"LT Y50 UN Tests"/G516_PageVar_UpdateNoArg_FromOutside T5); after a modal run closed with OK, `Update()` and `Update(true)` do nothing (corpus:"LT Y50 UN Tests"/G516_PageVar_UpdateNoArg_AfterModalClosed T6,
@@ -1342,14 +1342,14 @@ impl Session {
             }
             // `Page.Activate([Refresh])` answers Yes and raises nothing where the test client shows no page:
             // - a Page variable that never ran, with and without Refresh, called directly and from its own procedure
-            //   (corpus:"LT P82 Page Var"/BeforeRun_Members BeforeRun_Members; corpus:"LT BL Unopened CurrPage"/Never_Opened_Part_TryFunction,
+            //   (corpus:"LT P82 Page Var"/BeforeRun_Members; corpus:"LT BL Unopened CurrPage"/Never_Opened_Part_TryFunction,
             //   corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction, corpus:"LT BL Unopened CurrPage"/Never_Opened_Card_TryFunction Never_Opened_*_TryFunction);
-            // - a Page variable whose modal page closed (corpus:"LT P82 Page Var"/AfterRunModal_Members AfterRunModal_Members);
+            // - a Page variable whose modal page closed (corpus:"LT P82 Page Var"/AfterRunModal_Members);
             // - a part its host hid, by a literal `Visible = false` (never opened) or by an expression (opened, not shown), called
             //   from the host's OnAfterGetCurrRecord; no part trigger runs (corpus:"LT HP Activate Tests"/Activate_LiteralInvisible_OpenEdit
-            //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit Activate_ExprInvisible_OpenEdit);
+            //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit);
             // - the page of a typed ModalPageHandler (`var P: Page`), with and without Refresh
-            //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
+            //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
             // A page the test client shows, and a Refresh of an open page whose row triggers would run again, are not pinned.
             PageMethod::Activate if method.recv() == PageRecv::Page => {
                 let refresh = matches!(args.first(), Some(Value::Boolean(true)));

@@ -6,7 +6,7 @@
 //! - CancelTask of it answers true and the task no longer exists; a second CancelTask answers false;
 //! - TaskExists and CancelTask of an unknown or the null id answer false; SetTaskReady of an unknown id returns, of a
 //!   created task leaves it existing;
-//! - a rollback removes the tasks of the transaction (corpus:"LT PlT TaskScheduler"/CreateTask_RolledBackWithTransaction CreateTask_RolledBackWithTransaction);
+//! - a rollback removes the tasks of the transaction (corpus:"LT PlT TaskScheduler"/CreateTask_RolledBackWithTransaction);
 //! - an unknown codeunit or failure codeunit raises the missing-object error (PlTTaskScheduler.al:150-160, 172-182);
 //!   codeunit 0 and an unknown company do not (PlTTaskScheduler.al:162-170, 184-193).
 //!
@@ -208,7 +208,7 @@ impl Session {
     /// The Company of a task's row, or `None` while it is not known. Without a company argument: the current company
     /// (corpus:"LT CN Task User"/CreateTask_ScheduledTaskUser). With one: the argument as written, its letter case kept and whether such a
     /// company exists not checked; a blank argument stores the current company (corpus:"LT STC Company Arg":
-    /// 77-123 STC_Company_OwnCompanyForms `upper`, `lower`, `blank`; corpus:"LT STC Company Arg"/STC_Company_OtherAndUnknownCompany STC_Company_OtherAndUnknownCompany `another
+    /// 77-123 STC_Company_OwnCompanyForms `upper`, `lower`, `blank`; :125-152 STC_Company_OtherAndUnknownCompany `another
     /// company`, `unknown company`). An argument longer than the field (`max`) is not measured.
     fn task_company(&self, arg: Option<&Value>, max: Option<u32>) -> Option<Value> {
         let current = &self.cx.company;

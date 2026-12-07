@@ -46,7 +46,7 @@ const CLOSED: &str = "System.Collections.Generic.Dictionary`2[System.Object,Syst
 fn new_dictionary(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     match args {
         [] => Ok(object(GENERIC_DICTIONARY, vec![Value::Boolean(false)])),
-        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_Negative DnDict_Capacity_Negative.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Capacity_Negative.
         [Value::Integer(c)] if *c < 0 => al_builtins::native::raise(
             format!(
                 "A call to {GENERIC_DICTIONARY} failed with this message: Specified argument was out of the range of valid values. (Parameter 'capacity')"
@@ -138,7 +138,7 @@ fn add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Resu
         }
     };
     if position(state, &key).is_some() {
-        // corpus:"LT Y17 DotNet Dictionary"/DnDict_DuplicateAdd DnDict_DuplicateAdd: the entries stay as they were.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_DuplicateAdd: the entries stay as they were.
         return al_builtins::native::raise(
             format!(
                 "A call to {CLOSED}.Add failed with this message: An item with the same key has already been added. Key: {key}"
@@ -178,7 +178,7 @@ fn item(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Res
     let key = key_of(args, "Item")?;
     match position(state, &key) {
         Some(i) => Ok(state.borrow()[2 + 2 * i].clone()),
-        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing DnDict_Item_Missing.
+        // corpus:"LT Y17 DotNet Dictionary"/DnDict_Item_Missing.
         None => al_builtins::native::raise(
             format!(
                 "A call to {CLOSED}.Item failed with this message: The given key '{key}' was not present in the dictionary."

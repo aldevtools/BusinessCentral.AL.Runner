@@ -11,7 +11,7 @@ impl Session {
             return Err(error_code(ALREADY_OPEN, "TestPageAlreadyOpen"));
         }
         // OpenNew of a Worksheet fails with NotSupportedPageViewMode (corpus pages/extensions/
-        // corpus:"LT BL Implicit Creation"/Worksheet_OpenNew Worksheet_OpenNew), before OnInit or OnOpenPage run (corpus:"LT Y8 OpenNew Page Types"/Y8_OpenNew_Worksheet_Triggers,
+        // corpus:"LT BL Implicit Creation"/Worksheet_OpenNew), before OnInit or OnOpenPage run (corpus:"LT Y8 OpenNew Page Types"/Y8_OpenNew_Worksheet_Triggers,
         // `log=` empty for a worksheet that declares both).
         let mode = self.open_new_mode(st, mode);
         if mode == PageMode::New {
@@ -91,8 +91,8 @@ impl Session {
     }
 
     /// The Rec of a Page variable that never ran holds what SetRecord and SetTableView handed it: its own procedures read the
-    /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List SetRecord_Then_Update_List `[2] []`) and the
-    /// filters SetTableView gave, on the blank row (corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card SetTableView_Then_Update_Card `[0] [Id: 2]`).
+    /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List `[2] []`) and the
+    /// filters SetTableView gave, on the blank row (corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card `[0] [Id: 2]`).
     pub(in crate::pages) fn seed_unopened_rec(&mut self, st: &St) {
         if !self.never_ran_page_var(st) {
             return;
@@ -123,7 +123,7 @@ impl Session {
     }
 
     /// A call on a `Page` variable constructs the page on first use: its instance, and OnInit once
-    /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
+    /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
     /// handlers/TestPageEnumGlobal*: a getter on a variable that never ran reads the declared default).
     pub(crate) fn construct_page(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         let inst = self.page_instance(st)?;
@@ -421,7 +421,7 @@ impl Session {
         // corpus:"LT P145 Page Run View"/P145_A_RecFilterSameFieldAsView, corpus:"LT P145 Page Run View"/P145_A_RecFilterOverlappingView, corpus:"LT P145 Page Run View"/P145_A_RecFilterOtherField, corpus:"LT P145 Page Run View"/P145_A_RecKeyDescending,
         // _RecKeyPrimary, _RecFilterInGroup1, _RecFilterInGroup2). A view that names an ORDER is an assumption (page-run-record-view-order-applies).
         // A stored record handed to a card whose source table is temporary: BC shows the row (OnAfterGetRecord reads it,
-        // corpus:"LT BE Card OnFindRecord Tests"/CardTemp_PageRun_StoredRec CardTemp_PageRun_StoredRec `O:1/stored/;R:1/stored/`), but
+        // corpus:"LT BE Card OnFindRecord Tests"/CardTemp_PageRun_StoredRec `O:1/stored/;R:1/stored/`), but
         // whether the row is copied into the page's temporary table or read from the database (which decides what the page
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
@@ -437,7 +437,7 @@ impl Session {
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
             // The marks and MarkedOnly come along: the page shows the marked rows only, of a real and of a temporary record
-            // (corpus:"LT P146 View Marked Temp"/P146_PageRunModal_MarkedOnly_Real P146_PageRunModal_MarkedOnly_Real, corpus:"LT P146 View Marked Temp"/P146_PageRunModal_Temporary
+            // (corpus:"LT P146 View Marked Temp"/P146_PageRunModal_MarkedOnly_Real, corpus:"LT P146 View Marked Temp"/P146_PageRunModal_Temporary
             // P146_PageRunModal_Temporary). A page variable's SetRecord or SetTableView with marks is refused there (not pinned).
             dst.marks = src.marks.clone();
             dst.marked_only = src.marked_only;
@@ -715,7 +715,7 @@ impl Session {
     }
 
     /// A move (First, Last, Next, Previous, GoToKey) on a list with OnFindRecord, a descending filtered SourceTableView and no row
-    /// trigger: the rows it lands on are pinned (corpus:"LT QC Find View Tests"/DescList_OpenAndWalk DescList_OpenAndWalk `first = Yes:5`, `walk = 5,3,1`), whether
+    /// trigger: the rows it lands on are pinned (corpus:"LT QC Find View Tests"/DescList_OpenAndWalk `first = Yes:5`, `walk = 5,3,1`), whether
     /// the page is asked for them is not: refused.
     pub(in crate::pages) fn refuse_descending_filtered_find_move(&self, st: &St) -> Result<(), Signal> {
         if self.is_list(st)
@@ -799,7 +799,7 @@ impl Session {
     }
 
     /// Filters OnOpenPage left in `FilterGroup(-1)` do not limit the rows the page shows: the record counts the OR rows inside the
-    /// trigger, the page shows every row (corpus:"LT CD TestPage Leads"/Item63_FilterGroupMinus1_InOnOpenPage Item63_FilterGroupMinus1_InOnOpenPage).
+    /// trigger, the page shows every row (corpus:"LT CD TestPage Leads"/Item63_FilterGroupMinus1_InOnOpenPage).
     /// Later code reads Rec without them (`or_group_drop_pinned` says which shapes are pinned; the others are refused on a page
     /// with code that could read Rec later). A TestPage `Filter` read is pinned with MarkedOnly only (see `test_filter_op`).
     pub(super) fn drop_or_group(&mut self, st: &St) -> Result<(), Signal> {
@@ -826,7 +826,7 @@ impl Session {
     }
 
     /// A Worksheet run modally: First right after the open, on the row it opened on, reads nothing (testpage/
-    /// corpus:"LT RM Ws Gone Row Tests"/RM_Ws_RunModal_DeleteAllUpdate RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
+    /// corpus:"LT RM Ws Gone Row Tests"/RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
     /// Opened by OpenEdit, OpenView or Page.Run, or another page type, First keeps reading the row as before (not pinned).
     fn settle_modal_worksheet_first_row(&self, st: &St) {
         let engine = self.engine();
@@ -945,29 +945,29 @@ impl Session {
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
             let rec = self.page_rec(st);
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
-            // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow PageRun_RecordOnFifthRow
-            // `F:=>=Yes;R:R1005;...;R:R1012;N:1=0;R:R1005;N:-1=-1;R:R1004;...;R:R1001;N:-1=0`, corpus:"LT AI List Paging Order"/PageRun_RecordWithFilterOnFifthRow PageRun_RecordWithFilterOnFifthRow).
+            // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow
+            // `F:=>=Yes;R:R1005;...;R:R1012;N:1=0;R:R1005;N:-1=-1;R:R1004;...;R:R1001;N:-1=0`, corpus:"LT AI List Paging Order"/PageRun_RecordWithFilterOnFifthRow).
             // A card is asked `=` once, after OnOpenPage, with Rec as OnOpenPage left it, over a temporary or a database
             // table (pages/triggers/BeCardOnFindRecord.al:292 CardTempFind_PageRun_TempRec `F:=:1/passed/in memory`,
             // :309 CardTempFind_PageRun_StoredRec, and the CardDbFind_* tests).
             if self.declares(st, "onfindrecord") && self.stored_row(&rec)?.is_some() {
                 let which = if self.is_list(st) { "=>" } else { "=" };
-                // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow ViewList_PageRunOnFilteredOutRow,
-                // corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow ViewCard_PageRunOnFilteredOutRow).
+                // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow,
+                // corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow).
                 let filtered_view = self.find_page_filtered_view(st);
                 let handed = rec.borrow().clone();
                 let handed_row = self.row_key(&rec)?;
                 if !self.nav_find(st, which)? {
                     // A card whose filtered view leaves out the handed row is asked `=` and then `=><`, and opens on what that
                     // finds (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow
-                    // ViewCard_PageRunOnFilteredOutRow `find(=)=No:4;find(=><)=Yes:5;`, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow FallbackCard_KeyFilterOnFilteredOutRow).
+                    // ViewCard_PageRunOnFilteredOutRow `find(=)=No:4;find(=><)=Yes:5;`, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow).
                     // A list whose `=>` fails, a card that finds nothing with `=><` either, and a page without a filtered view are
                     // not pinned.
                     if !filtered_view || self.is_list(st) {
                         return unsupported("OnFindRecord finds no row for the record handed to the page (not pinned)");
                     }
                     // The second call sees the handed record's filters again, whatever the first call did to them
-                    // (corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow FallbackCard_KeyFilterOnFilteredOutRow: the first call clears the key filter, the
+                    // (corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow: the first call clears the key filter, the
                     // second still fails before it clears it, `find(=><)=No,again=Yes:5`). A first call that moved the record
                     // or changed its key or order is not pinned.
                     let moved = !Self::same_key(&self.row_key(&rec)?, &handed_row);
@@ -1055,16 +1055,16 @@ impl Session {
             // opens the page `=><` from the record's own values: the row itself, else the next one in the view's direction, else
             // the one before. A descending view opened on a blank record lands on its last row (corpus:"W2 Page Props Tests"/SetTableView_DescendingOrder
             // SetTableView_DescendingOrder `[A]`; corpus:"LT PSV Page View Row"/P184_RunModal_NoRecord_DescendingView
-            // P184_RunModal_NoRecord_DescendingView `1`, corpus:"LT PSV Page View Row"/P184_RunModal_RecordWithOwnFilterAndKey P184_RunModal_RecordWithOwnFilterAndKey `1`), a record past the
-            // last row on the last row (corpus:"LT P94 Page Run"/Run_WithRecordNotInTable Run_WithRecordNotInTable
-            // `id=3`, corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord PageVar_SetRecord_TempRecord `D2`).
+            // P184_RunModal_NoRecord_DescendingView `1`, corpus:"LT PSV Page View Row"/P184_RunModal_RecordWithOwnFilterAndKey `1`), a record past the
+            // last row on the last row (corpus:"LT P94 Page Run"/Run_WithRecordNotInTable
+            // `id=3`, corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord `D2`).
             // An action's RunPageView opens on the first row of its view instead (corpus:"ARPV Tests"/RunPageView_OrderDescending_ReversesTheOpenedPage
             // RunPageView_OrderDescending_ReversesTheOpenedPage `cur=4`); `lenient_bind` marks that open (run_object_page).
             if !self.declares(st, "onfindrecord") && !self.pages.lenient_bind {
                 // A List run with Page.Run (not modal) on a record that is still blank, whose view is descending, enters on the first
                 // row of the view, not where `=><` lands (al-runner issue 6114; corpus writer TW, branch al-runtime-rs-staging-tw,
-                // corpus:"LT TW View Order Tests"/DescViewAscRecPageRun DescViewAscRecPageRun, corpus:"LT TW View Order Tests"/DescViewDescRecPageRun DescViewDescRecPageRun
-                // `entry=E3S30`, against corpus:"LT TW View Order Tests"/DescViewAscRec DescViewAscRec, RunModal, `entry=E2S10`).
+                // corpus:"LT TW View Order Tests"/DescViewAscRecPageRun, corpus:"LT TW View Order Tests"/DescViewDescRecPageRun
+                // `entry=E3S30`, against corpus:"LT TW View Order Tests"/DescViewAscRec, RunModal, `entry=E2S10`).
                 if self.is_list(st)
                     && st.borrow().last_run_modal == Some(false)
                     && st.borrow().set_record.is_none()
@@ -1135,7 +1135,7 @@ impl Session {
     /// A report request page with a source table whose OnOpenPage left Rec on a stored row other than the first of its view: true
     /// when the page opens on that row. Pinned by corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ModifyAndInsert_InOnOpenPage
     /// RS_RequestPageRec_ModifyAndInsert_InOnOpenPage (Rec inserted on `N/1`, the handler reads `docno = N`, `descr = inserted`) and
-    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers RS_RequestPageRec_ReadInReportTriggers (FindFirst then Next, the handler reads `A` and `second`). A blank key or Rec on the
+    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers (FindFirst then Next, the handler reads `A` and `second`). A blank key or Rec on the
     /// first row opens on the first row, as before. A temporary source, another key, a filter, Rec on a key no row has or holding
     /// values its row does not, and the find and record triggers of the page are not pinned for a moved Rec: refused.
     pub(super) fn request_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
@@ -1194,8 +1194,8 @@ impl Session {
     /// initial record (OnOpenPage left it alone) and stands on a primary key no row has because a key field has an InitValue.
     /// `Some(true)` for a List run modally, which opens `=><` from Rec (corpus:"LT RM Init Key Tests"/RM_List_RunModal
     /// RM_List_RunModal opens on Line 2, `R:2;R:1;R:3;R:2;R:4;R:2;R:2;R:2;C:2;`); `Some(false)` otherwise, which opens on the first
-    /// row of the view (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit RM_List_OpenEdit, corpus:"LT RM Init Key Tests"/RM_List_OpenView _OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun _PageRun on Line 4, corpus:"LT RM Init Key Tests"/RM_ListDesc_OpenEdit RM_ListDesc_OpenEdit on 3, corpus:"LT RM Init Key Tests"/RM_Card_OpenEdit
-    /// RM_Card_OpenEdit and corpus:"LT RM Init Key Tests"/RM_Card_RunModal RM_Card_RunModal on 4). A filtered view, lookup mode or OnNextRecord are not pinned and go on
+    /// row of the view (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit, corpus:"LT RM Init Key Tests"/RM_List_OpenView _OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun _PageRun on Line 4, corpus:"LT RM Init Key Tests"/RM_ListDesc_OpenEdit on 3, corpus:"LT RM Init Key Tests"/RM_Card_OpenEdit
+    /// RM_Card_OpenEdit and corpus:"LT RM Init Key Tests"/RM_Card_RunModal on 4). A filtered view, lookup mode or OnNextRecord are not pinned and go on
     /// as before (`read_rec_in_its_key` refuses them).
     pub(super) fn init_record_on_a_key_no_row_has(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
@@ -1408,8 +1408,8 @@ impl Session {
         // A Worksheet over a database table in the primary key, without OnNextRecord (OnFindRecord the caller rules out), opens
         // on the row OnOpenPage left Rec on by every route, in lookup mode too; so does a List in lookup mode whose Rec is on
         // the last row of its view
-        // (corpus:"LT RT Fill Tests"/RT_FillWs_Lookup_ABC_OK RT_FillWs_Lookup_ABC_OK `O:C;R:C;R:B;R:A;R:C;R:C;C:C;`, corpus:"LT RT Fill Tests"/RT_FillWs_Lookup_ACB_OK _ACB_OK on
-        // B, corpus:"LT RT Fill Tests"/RT_FillWs_RunModal_ABC_Moves RunModal, corpus:"LT RT Fill Tests"/RT_FillWs_LookupRunModal_ACB_Moves lookup RunModal, corpus:"LT RT Fill Tests"/RT_FillWs_PageRun_ABC_Moves Page.Run, corpus:"LT RT Fill Tests"/RT_FillWs_OpenEdit_ABC_Moves, corpus:"LT RT Fill Tests"/RT_FillWs_OpenEdit_ACB_Moves OpenEdit, corpus:"LT RT Fill Tests"/RT_FillWs_OpenView_ACB_Moves OpenView, corpus:"LT RT Fill Tests"/RT_FillList_Lookup_ABC_OK RT_FillList_Lookup_ABC_OK).
+        // (corpus:"LT RT Fill Tests"/RT_FillWs_Lookup_ABC_OK `O:C;R:C;R:B;R:A;R:C;R:C;C:C;`, corpus:"LT RT Fill Tests"/RT_FillWs_Lookup_ACB_OK _ACB_OK on
+        // B, corpus:"LT RT Fill Tests"/RT_FillWs_RunModal_ABC_Moves RunModal, corpus:"LT RT Fill Tests"/RT_FillWs_LookupRunModal_ACB_Moves lookup RunModal, corpus:"LT RT Fill Tests"/RT_FillWs_PageRun_ABC_Moves Page.Run, corpus:"LT RT Fill Tests"/RT_FillWs_OpenEdit_ABC_Moves, corpus:"LT RT Fill Tests"/RT_FillWs_OpenEdit_ACB_Moves OpenEdit, corpus:"LT RT Fill Tests"/RT_FillWs_OpenView_ACB_Moves OpenView, corpus:"LT RT Fill Tests"/RT_FillList_Lookup_ABC_OK).
         // A List in lookup mode on another row, another key or OnNextRecord are not pinned.
         if !rec.borrow().temporary && rec.borrow().key == 0 && !self.declares(st, "onnextrecord") {
             let list_lookup_on_last = list_type && st.borrow().lookup && {
@@ -1433,7 +1433,7 @@ impl Session {
             return Ok(true);
         }
         // A StandardDialog over a database table whose procedure put Rec on a row before a Page variable ran it modally opens on
-        // that row as a Card does (corpus:"PNL Page Var Open Row"/Dialog_GetThirdRowInProcedure_RunModal Dialog_GetThirdRowInProcedure_RunModal `O:C R:C C:C`,
+        // that row as a Card does (corpus:"PNL Page Var Open Row"/Dialog_GetThirdRowInProcedure_RunModal `O:C R:C C:C`,
         // shown C; al-runner issue 7474). In lookup mode, from Page.Run or with OnNextRecord it is not pinned.
         let dialog_run_modal = self.engine.object_facts[st.borrow().object as usize].page_type
             == Some(al_ir::PageType::StandardDialog)

@@ -53,7 +53,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let Some(id) = id else { continue };
         let pkg = ids::package_id(c.owner(o));
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
-        // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties, corpus master: `rows 1`, layout name
+        // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
         if o.kind == al_ir::ObjKind::Report {
             for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {

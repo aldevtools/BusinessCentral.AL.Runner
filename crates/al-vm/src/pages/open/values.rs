@@ -113,7 +113,7 @@ impl Session {
 
     pub(in crate::pages) fn restore_page_values(&mut self, st: &St) -> Result<(), Signal> {
         // The page `RunRequestPage` opens shows the defaults, not what an earlier OK stored
-        // (corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue RqOpen_RunRequestPage_SetValue `rrp log` `rp open text=init` after a
+        // (corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue `rrp log` `rp open text=init` after a
         // run that stored `prime`).
         if st.borrow().parameters_wanted {
             return Ok(());

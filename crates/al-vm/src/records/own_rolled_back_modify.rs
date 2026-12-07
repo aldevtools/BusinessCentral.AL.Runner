@@ -112,7 +112,7 @@ impl Session {
     /// gave; the stored row stays as the rollback left it (corpus:"LT MRB Modify After Rollback", corpus:"LT MRB Modify After Rollback"/Modify_AfterRolledBackModify_CommitBetweenModifies, corpus:"LT MRB Modify After Rollback"/ModifyTrue_AfterRolledBackModify_BufferUnchanged:
     /// _BufferUnchanged, _ModifyFalse, _NoAssignment, _OtherFieldReset, _TwoModifiesBeforeTheError, _CommitBetweenModifies; BC
     /// 27.5, 28.5, 29.0). Modify(true) on a table with its own OnModify trigger and both subscribers: the trigger runs between
-    /// the events with xRec the buffer, and nothing is written (corpus:"LT MRB Modify After Rollback"/ModifyTrue_AfterRolledBackModify_BufferUnchanged ModifyTrue_AfterRolledBackModify_BufferUnchanged).
+    /// the events with xRec the buffer, and nothing is written (corpus:"LT MRB Modify After Rollback"/ModifyTrue_AfterRolledBackModify_BufferUnchanged).
     /// A trigger without both subscribers, a table extension or database trigger, and a trigger that changes Rec are not
     /// measured: refused.
     fn own_rolled_back_events(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {

@@ -5,7 +5,7 @@
 //! corpus:"LT Y17 Layout Export Tests"/Export_Twice twice). The layout is one of the report's rendering section, one of its legacy RDLCLayout and WordLayout properties
 //! (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties), or one a reportextension declares in its rendering section: a Word, RDLC or Excel
 //! layout, a name with a dot in it, on an own report and on Base Application's report 1306 (reports/layouts-saveas/
-//! corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayouts_OwnReport Export_ExtensionLayouts_OwnReport, corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayout_BaseApplicationReport Export_ExtensionLayout_BaseApplicationReport).
+//! corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayouts_OwnReport, corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayout_BaseApplicationReport).
 //!
 //! The compiler rewrites the data set section of a layout file at every build and the package holds the rewritten bytes
 //! (Y17LayoutExportObjects.al:6-8); the corpus files are as the compiler left them, so the folder file is what BC exports.
@@ -217,7 +217,7 @@ pub(crate) fn default_word_layout(program: &ir::Program, object: usize) -> Optio
 }
 
 /// A layout of the rendering section of report `id` by its name, or one of the legacy RDLCLayout, WordLayout and ExcelLayout
-/// properties by its LayoutFile as written (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties: the row of an RDLCLayout and
+/// properties by its LayoutFile as written (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties: the row of an RDLCLayout and
 /// a WordLayout, named with the file as written; the export of an ExcelLayout file is refused).
 fn own_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
     let (object, o) = program

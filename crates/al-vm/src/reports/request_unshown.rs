@@ -46,7 +46,7 @@ impl Session {
     }
 
     /// The request page's `OnInit` runs although the page is not shown, after OnInitReport and before OnPreReport, and
-    /// OnOpenPage does not: a SaveAs (corpus:"LT PnB SaveAs Xml"/TriggerOrder TriggerOrder, corpus:"LT PnB SaveAs Xml"/Rows_SkipAndBreak Rows_SkipAndBreak),
+    /// OnOpenPage does not: a SaveAs (corpus:"LT PnB SaveAs Xml"/TriggerOrder, corpus:"LT PnB SaveAs Xml"/Rows_SkipAndBreak),
     /// an Execute and a Run with UseRequestPage(false) (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler). The values of
     /// an Execute's or a SaveAs's parameters land after it (`report_body`). Not pinned, and refused: an OnInit a reportextension
     /// adds to the page. The values of a SaveAs's parameters landing after it: reports/runtime/

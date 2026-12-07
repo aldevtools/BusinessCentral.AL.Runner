@@ -72,7 +72,7 @@ impl Session {
 
     /// A List opened for edit over an empty view whose repeater's Editable is false, the literal or a page variable that is
     /// false, runs OnNewRecord and OnAfterGetCurrRecord once on a blank record at the open, as a Card does, and shows no row
-    /// (corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterFalse_Empty NrEd_ListRepeaterFalse_Empty `log open` = `new;agcr ;`, corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterVarFalse_Empty
+    /// (corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterFalse_Empty `log open` = `new;agcr ;`, corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterVarFalse_Empty
     /// NrEd_ListRepeaterVarFalse_Empty `open editable=No;new;agcr ;`). A Worksheet or a ListPart with such a repeater is not
     /// pinned and opens as before.
     pub(in crate::pages) fn list_without_line_on_empty_view(&mut self, st: &St) -> Result<bool, Signal> {

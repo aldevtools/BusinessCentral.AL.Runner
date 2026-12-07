@@ -1,7 +1,7 @@
 //! A new ListPart row after a page-variable control's OnValidate ran `CurrPage.Update()` on a Document host (al-runner issue
 //! 7481): the part reads the row and the row before it, nothing more, and reads its row once more when the host closes, before it
-//! saves (corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate Split_NewRow_RecordFieldsThenVariableWithUpdate `ActUpd` `... AGR 20000 |
-//! AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst Split_NewRow_VariableWithUpdateFirst, a SetValue between the update and the close,
+//! saves (corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate `ActUpd` `... AGR 20000 |
+//! AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst, a SetValue between the update and the close,
 //! `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst with DelayedInsert).
 //!
 //! This module owns the scenario (`part_update_unsettled`), the mark it leaves (`PageState::reread_at_close`) and the read at

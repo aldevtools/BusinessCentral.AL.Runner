@@ -56,7 +56,7 @@ impl al_builtins::format::FormatCtx for Session {
         Some(t.keys.first()?.iter().map(|&p| t.fields[p].ty.clone()).collect())
     }
     /// `OnInitReport` of a report with the `FormatRegion` property: `Format` there writes en-US, the region is not applied yet
-    /// (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat BdProperty_De_DatasetAndFormat and the other property tests: every
+    /// (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat and the other property tests: every
     /// `init=` is the en-US text with `region=[]`). Pinned for the 13 property values of BdRegionReports.al; another region
     /// is refused.
     ///

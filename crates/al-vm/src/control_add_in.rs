@@ -15,8 +15,8 @@ impl Session {
     /// DotNetControlAddInNotCreated, wherever the call is made: in OnOpenPage, OnAfterGetRecord, OnClosePage, an action and a
     /// TryFunction (corpus:"LT AC ControlAddIn" TZ_* tests, corpus master 01d7177f, BC28PLUS), on a usercontrol with
     /// Visible = false and on one a page extension adds (same file), from a field's OnValidate
-    /// (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger AC_ControlAddIn_ProcedureCallFromFieldTrigger), and on a page variable never opened
-    /// (corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls Addin_PageVariableNeverOpened_Calls). How each caller wraps the code
+    /// (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger), and on a page variable never opened
+    /// (corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls). How each caller wraps the code
     /// is the caller's (actions, validation, closing the page).
     ///
     /// BC 27 is not pinned: Windows BC 27.5 gave a client callback error through the test runner hub

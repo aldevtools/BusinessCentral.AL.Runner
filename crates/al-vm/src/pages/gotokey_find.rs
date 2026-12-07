@@ -8,11 +8,11 @@ impl Session {
     /// What GoToKey and GoToRecord answer for a key `page_go_to_key` did not find, whatever made it a miss (no row has the key, a
     /// lowercase text for a Code field, a value of another type). With the result used: false. With the result unused the row
     /// error: on a part (corpus:"Test TestPart" TestPart_GoToKey_ErrorsForAMissingKeyWhenTheReturnIsDiscarded), and
-    /// on a list page (al-runner issue 7412; corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm Y7412_Run0_StatementForm: a list
+    /// on a list page (al-runner issue 7412; corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm: a list
     /// without triggers run by Page.Run(0, Rec), the three rows outside the record's filters each `error:The row does not exist
     /// on the TestPage.|TestRowNotFound`; corpus:"LT P82 TestPage"/Navigation_GoToKey `wrong-type` on a list). The same for GoToRecord and
     /// GoToKey on a row the list's OnFindRecord and OnNextRecord skip, and for a key no row has (al-runner issue 7409;
-    /// corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow Y7409_StatementForm_HiddenAndShownRow).
+    /// corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow).
     pub(super) fn go_to_key_miss(&self, st: &St, result_used: bool) -> Result<Value, Signal> {
         self.refuse_statement_miss_off_list(st, result_used)?;
         if result_used {
@@ -22,7 +22,7 @@ impl Session {
     }
 
     /// A page that is neither a list nor a part (a Card, a Document) is pinned for a miss whose result is used only
-    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). Whether the statement form
+    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). Whether the statement form
     /// raises the row error there, as it does on a list, nothing pins: refused, before the walk back to the row it started from.
     pub(super) fn refuse_statement_miss_off_list(&self, st: &St, result_used: bool) -> Result<(), Signal> {
         if result_used || st.borrow().host.is_some() || self.is_list(st) {
@@ -38,7 +38,7 @@ impl Session {
     /// does not read that row again (testpage/ListRowsWindow.al:GoToKeyLastThenRow2_OnlyCurr41Rows `C2;...;C41`, then
     /// back to row 2: `C1;C2`). A key the list does not hold walks every row the same way and then moves back to the row it started
     /// from, one more read unless that is the last row; the answer is false, and with the result unused the row error
-    /// (corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromFirstRow G613_Current_Miss_FromFirstRow `C:002;C:003;C:001`, corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromLaterRow
+    /// (corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromFirstRow `C:002;C:003;C:001`, corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromLaterRow
     /// G613_Current_Miss_FromLaterRow `C:001;C:002;C:003` from the last row and `C:001;C:002;C:003;C:002` from row 2, corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_OneRow one row:
     /// nothing read, corpus:"LT Y61 GoToKey Edges"/G613_Current_Temp_GoToRecord_HitAndMiss a temporary source). A key equal to the row the cursor stands on (not the first) is not pinned.
     ///
@@ -112,8 +112,8 @@ impl Session {
     /// GoToKey for a key past a full window of a list with OnFindRecord, OnNextRecord and OnAfterGetRecord (no OnAfterGetCurrRecord)
     /// that holds its first 20 rows: the client reads the last two rows it holds again, without asking the page, then asks
     /// OnNextRecord(1) and reads each row after them to the end of the view; the cursor lands on the key without another read
-    /// (corpus:"LT AI List Paging Order"/Paging_GoToKey_Nav Paging_GoToKey_Nav `R:R1019;R:R1020;N:1=1;R:R1021;...;R:R1025;N:1=0`, 25
-    /// rows). The walk on from there asks nothing (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav Paging_GoToKeyThenWalk_Nav). A second full block and a key the view does
+    /// (corpus:"LT AI List Paging Order"/Paging_GoToKey_Nav `R:R1019;R:R1020;N:1=1;R:R1021;...;R:R1025;N:1=0`, 25
+    /// rows). The walk on from there asks nothing (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav). A second full block and a key the view does
     /// not have are refused (not pinned). `None` when the page or its window is not of that kind.
     pub(super) fn go_to_key_past_a_full_find_window(
         &mut self,
@@ -230,7 +230,7 @@ impl Session {
         }
         let mut idx = 1;
         // Arriving on the last row held reads the next block of up to 20 rows, the third and later blocks too, and a view of exactly
-        // 20 or 40 rows reads `N:1=0` there (corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock FindList_GoToKey_ThirdBlock, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock_FromSecondBlock
+        // 20 or 40 rows reads `N:1=0` there (corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock_FromSecondBlock
         // _FromSecondBlock, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_Exactly20 _Exactly20, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_Exactly40 _Exactly40, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_Exactly21 _Exactly21, corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock_Missing _ThirdBlock_Missing).
         while !found && idx < st.borrow().window.len() {
             let r = self.arrive_held(st, idx);
@@ -251,7 +251,7 @@ impl Session {
     /// Whether a move on a list that holds more than its first window of rows, not its whole view, is not pinned (`move_in_client_rows`
     /// leaves it to the generic move). Pinned: Next between rows held below the second block of a find list with OnFindRecord,
     /// OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord, after a GoToKey walked into it (pages/lt-y61-page-probes/
-    /// corpus:"LT Y61 GoToKey Edges"/G613_Find_45Rows_KeyInSecondBlock G613_Find_45Rows_KeyInSecondBlock `next log` = `R:034;F:==Yes;R:034;C:034`). Next onto the last row held
+    /// corpus:"LT Y61 GoToKey Edges"/G613_Find_45Rows_KeyInSecondBlock `next log` = `R:034;F:==Yes;R:034;C:034`). Next onto the last row held
     /// (which reads another block) and the other moves are not.
     pub(super) fn window_past_first_block_unpinned(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let past = {

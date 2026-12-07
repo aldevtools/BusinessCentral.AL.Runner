@@ -71,7 +71,7 @@ impl Session {
                 ds.language_wants_region = None;
                 self.report.format_region = Some(t);
                 // In a report with the property the new region replaces it, `en-US` included, which then reads back as typed
-                // (corpus:"BD Region Tests"/BdSetterInPropertyReport_EnUS BdSetterInPropertyReport_EnUS `region=[en-US]`): it reads like a variable's.
+                // (corpus:"BD Region Tests"/BdSetterInPropertyReport_EnUS `region=[en-US]`): it reads like a variable's.
                 if std::mem::take(&mut self.report.region_property) {
                     self.report.variable_region = true;
                 }
@@ -102,9 +102,9 @@ impl Session {
     }
 
     /// `CurrReport.Language := n` in a trigger of a SaveAs: the dataset names the language's culture on its top data items and in
-    /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns `item
+    /// its header: `de-DE` for 1031 (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns `item
     /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
-    /// are pinned only with a region a trigger sets after the language (corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl, corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl_Run, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB_Run, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL_Run, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R: `language="es-ES"`
+    /// are pinned only with a region a trigger sets after the language (BdRegionTests.al:1350-1460, :1712-1912: `language="es-ES"`
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
     /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
@@ -149,7 +149,7 @@ impl Session {
                 format!("the SaveAs dataset after CurrReport.Language := {n} without a FormatRegion set after it (not pinned)")
             });
             // Kept, not pinned: on BC 29 the company captions of the header stay en-US (refusing them would lose
-            // corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, which does
+            // corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, which does
             // not read the dataset).
             (labels && target.is_some()).then(|| {
                 format!("CurrReport.Language := {n} with a Labels block (its texts in that language are not pinned)")

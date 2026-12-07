@@ -28,7 +28,7 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 /// The probe's cards (corpus:page:"PG6 RT Cond Card" "PG6 RT Cond Card", corpus:page:"PG6 RT False Card" "PG6 RT False Card"): the three record triggers,
-/// fields of Rec in a group, no action, plain properties; the table logs in OnInsert and OnModify (corpus:table:"PG6 RT Row"/OnInsert, corpus:table:"PG6 RT Row"/OnModify).
+/// fields of Rec in a group, no action, plain properties; the table logs in OnInsert and OnModify (:34, :41).
 const CODE: PinnedCode = PinnedCode {
     triggers: &["oninsertrecord", "onmodifyrecord", "ondeleterecord"],
     control_triggers: &[],
@@ -62,9 +62,9 @@ impl Session {
             if !super::has_value_exit(&routine.body) {
                 return Ok(None);
             }
-            // corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueClose Cond_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueNext Cond_Modify_SetValueNext,
+            // corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueNext,
             // corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueClose _Close: `if Blocked then exit(false);` with Blocked false saves.
-            // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
+            // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if self.probe_cell(st, name, ProbeForm::Cond)? || self.mod_mode_cell(st, name)? {
                 return Ok(None);
@@ -77,7 +77,7 @@ impl Session {
         if b || !assigns(&routine.body, local) {
             return Ok(None);
         }
-        // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext False_Modify_SetValueNext,
+        // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
         // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
         if self.probe_cell(st, name, ProbeForm::False)? {
             self.pages.named_false_insert = name == "oninsertrecord";
@@ -345,7 +345,7 @@ fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
     locals.len() == 2 && local_log && log_call && mode_of_log && otherwise.is_empty() && the_branches
 }
 
-/// Routine `routine` of codeunit `callee` is `exit(<global>)` without parameters and locals (corpus:"LT CC Log"/GetMode GetMode).
+/// Routine `routine` of codeunit `callee` is `exit(<global>)` without parameters and locals (corpus:"LT CC Log"/GetMode).
 fn exits_one_global(program: &ir::Program, callee: usize, routine: usize) -> bool {
     let o = &program.objects[callee];
     o.kind == ir::ObjKind::Codeunit

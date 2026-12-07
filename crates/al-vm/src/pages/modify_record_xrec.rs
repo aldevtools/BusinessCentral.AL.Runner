@@ -2,7 +2,7 @@
 //!
 //! While a page saves a changed row, its OnModifyRecord sees Rec as typed and xRec as the row the page read. A `Rec.Validate(Field)`
 //! the trigger calls on the page's own Rec hands the field's OnValidate that same xRec, not Rec as it was before the call: the
-//! table's trigger reads `xrec=1+1` while Rec holds `2+4+1` (corpus:"LT K12 Formula Tests"/Y7428_T0 Y7428_T0, corpus:"LT K12 Formula Tests"/Y7428_T1
+//! table's trigger reads `xrec=1+1` while Rec holds `2+4+1` (corpus:"LT K12 Formula Tests"/Y7428_T0, corpus:"LT K12 Formula Tests"/Y7428_T1
 //! T1, corpus:"LT K12 Formula Tests"/Y7428_T3 T3, corpus:"LT K12 Formula Tests"/Y7428_T4 T4 and corpus:"LT K12 Formula Tests"/Y7428_Direct Direct, the row saved by a move, CurrPage.Update, CurrPage.SaveRecord and a table-bound
 //! control; corpus:"LT K12 Formula Tests"/Y7428_Action_AssignUpdateTrue Action_AssignUpdateTrue, corpus:"LT K12 Formula Tests"/Y7428_Action_AssignSave AssignSave, corpus:"LT K12 Formula Tests"/Y7428_Action_ValidateUpdateTrue ValidateUpdateTrue and corpus:"LT K12 Formula Tests"/Y7428_Action_AssignOnly AssignOnly, the change made by an
 //! action; corpus:"LT K12 Formula Tests"/Y7428_TypedTwice_And_SameValue TypedTwice_And_SameValue, the second save sees the first save's row; al-runner issue 7428).

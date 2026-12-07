@@ -28,9 +28,9 @@ impl Session {
 
     /// `First()` on a ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord (`find_list_part`) that stands on the first row of a window that starts at the view's start
     /// (`PageState::find_window_at_view_start`): it reads nothing and answers Yes (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read
-    /// Periods_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext Periods_FilterThreeDays_FirstNextNextNext `row 1 log`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read
-    /// EntriesFind_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst `after First log`
-    /// `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_HostMovesToNextItem EntriesFind_FilterOneDay_HostMovesToNextItem `I3 after First log` `[]`). `Last()` on the last row of such a
+    /// Periods_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext `row 1 log`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read
+    /// EntriesFind_FilterOneDay_First_Read `row log` `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_ReadBeforeFilter_ThenFilter_ThenFirst `after First log`
+    /// `[]`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_HostMovesToNextItem `I3 after First log` `[]`). `Last()` on the last row of such a
     /// window that holds the view to its end does the same (corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext `last row log` `[]` after Next answered No). Only after the
     /// calls of those tests (`find_part_calls`): `Last()` after a `Next` that moved, or `First()` after `Next` and `Previous`,
     /// reads as before. The window

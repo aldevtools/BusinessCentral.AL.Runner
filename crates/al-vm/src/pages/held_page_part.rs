@@ -91,14 +91,14 @@ impl Session {
             // corpus branch al-runtime-rs-staging-1030c, al-runner issue 6321). Posted Purchase Document Lines.CopyLineToDoc
             // reads `CurrPage.PostedRcpts.PAGE` after its RunModal returned.
             // A part a Visible expression hid while the page was open (it opened with the page) hands out its row at close
-            // too (corpus:"LT Y37 PC Tests"/LT_C314_AfterRunModalOK_OtherPartShown LT_C314_AfterRunModalOK_OtherPartShown: part A, hidden when an
+            // too (corpus:"LT Y37 PC Tests"/LT_C314_AfterRunModalOK_OtherPartShown: part A, hidden when an
             // option switched to part B, gives its row 10000). A handler that does nothing leaves the close to the platform,
-            // and the part answers the same (corpus:"LT NeverRan ReadRec"/P182b_HostRanAndClosed_PartReadRec P182b_HostRanAndClosed_PartReadRec
+            // and the part answers the same (corpus:"LT NeverRan ReadRec"/P182b_HostRanAndClosed_PartReadRec
             // `id=1 name=one`).
             Some(ClosedBy::Action | ClosedBy::PageCode | ClosedBy::Platform) if modal_run => shown.or_else(hidden),
             // A page that closed itself with CurrPage.Close in a trigger or an action, opened by a TestPage, and whose code goes
             // on to call a procedure of a part it showed: the part answers, its globals as its OnClosePage left them
-            // (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseAllowed_PartAccess_Observe CLP_AGCR_CloseAllowed_PartAccess_Observe, corpus:"LT Y37 PC Tests"/CLP_Action_CloseAllowed_PartAccess_Observe
+            // (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseAllowed_PartAccess_Observe, corpus:"LT Y37 PC Tests"/CLP_Action_CloseAllowed_PartAccess_Observe
             // CLP_Action_CloseAllowed_PartAccess_Observe: `PART.CLOSE;PARENT.CLOSE;AFTER.CLOSE;BEFORE.PART;PART.TOUCH:1042:1`,
             // corpus PR 1205).
             Some(ClosedBy::PageCode) => shown,

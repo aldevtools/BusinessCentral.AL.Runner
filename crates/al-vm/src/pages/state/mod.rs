@@ -764,7 +764,7 @@ pub struct PageState {
     /// `Session::one_row_action_pinned`); set and taken with that flag.
     pub empty_list_action_pinned: bool,
     /// An action put a list that showed stored rows on a row the client did not hold before it (an insert through Rec): what a
-    /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec NonEmptyListInsertViaRec `first-after` reads
+    /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
     /// The action of a tree part that showed no row left rows and the part read them (al-vm `pages/part_tree_typed.rs`
@@ -821,7 +821,7 @@ pub struct PageState {
     /// row into Rec and called CurrPage.Close() gets this row back (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction).
     pub action_shown_row: Option<Vec<Value>>,
     /// The action left another row (another primary key) in Rec: the list reads that row again from the table, unsaved values
-    /// dropped (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose QL_RecAssign_OtherChanged_ThenClose `P.AGR(B,changed B);P.AGR(B,orig B)`).
+    /// dropped (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose `P.AGR(B,changed B);P.AGR(B,orig B)`).
     pub rec_moved_other: bool,
     /// CurrPage.Close() in the running action put the shown row back into Rec (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction): one more read follows the action.
     pub close_restored_row: bool,
@@ -936,7 +936,7 @@ pub struct PageState {
     /// cleared at the start of every client call on the page except `New()` (al-vm pages/pageops.rs).
     pub saved_by_update: bool,
     /// `New()` started its line below a row `CurrPage.Update(true)` in page code saved in the call before (`saved_by_update`), the
-    /// shape corpus:"PNL New Row Then Move"/TypeOneRowThenNewList TypeOneRowThenNewList pins (al-vm pages/leave_new_line.rs).
+    /// shape corpus:"PNL New Row Then Move"/TypeOneRowThenNewList pins (al-vm pages/leave_new_line.rs).
     pub after_new_by_update: bool,
     /// OnInit/OnOpenPage are running, and `CurrPage.Editable(false)` has been called in them.
     pub opening: bool,
@@ -946,7 +946,7 @@ pub struct PageState {
     pub editable_off_in_open: bool,
     /// What `CurrPage.Editable(..)` set in the OnAction trigger that runs now: what page code reads back in the same trigger
     /// (corpus:page:"LT TC Curr List", corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage). A later action reads
-    /// the page's own value again (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger Editable_ReadInTrigger).
+    /// the page's own value again (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger).
     pub editable_set_later: Option<bool>,
     /// An action's OnAction (`TestAction.Invoke`) is running.
     pub in_action: bool,
@@ -1076,7 +1076,7 @@ pub struct PageState {
     pub hidden_flowfields: Vec<usize>,
     /// OnInit has run on the current instance. BC constructs a page, and so runs OnInit, when a
     /// `Page` variable is first used, which may be a procedure call before it runs (corpus
-    /// corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives);
+    /// corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives);
     /// the open that follows must not run it again. The open consumes the flag.
     pub inited: bool,
     /// A page whose rowset OnFindRecord/OnNextRecord serve was refreshed: which row the client
@@ -1086,7 +1086,7 @@ pub struct PageState {
     /// and whether `Rec` takes the row the page closed on is not pinned: a later use of `Rec` refuses when that row differs.
     pub statement_run: bool,
     /// `Page.RunModal(Id, Rec, Field)` with its return value used: a close by the platform after the handler returned hands the
-    /// row back as an action does (corpus:"LT F3 RunModal Field"/Card_HandlerEditsOnly Card_HandlerEditsOnly, corpus:"LT F3 RunModal Field"/List_HandlerDoesNothing List_HandlerDoesNothing).
+    /// row back as an action does (corpus:"LT F3 RunModal Field"/Card_HandlerEditsOnly, corpus:"LT F3 RunModal Field"/List_HandlerDoesNothing).
     pub field_run: bool,
     /// The static `Page.RunModal` that runs the page got a record. Every pinned save error at the close of a static RunModal
     /// passes one (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_TestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_Error_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode, corpus:"MCS Modal Close Save Tests"/Card_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/Card_Error_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/Worksheet_Error_HandlerEditReturns;
@@ -1352,7 +1352,7 @@ impl PageState {
 
     /// A static `Page.RunModal(Id [, Rec [, Field]])` runs the page: `used` says its return value is used, `record` that it
     /// got a record, `field` a field number, `from_table` that the id was 0 (the table's lookup page). Used, the page opens
-    /// as a lookup (corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly Shape_ReturnNotUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly Shape_ReturnInIf_WalkOnly).
+    /// as a lookup (corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly).
     pub(crate) fn static_run_modal(&mut self, used: bool, record: bool, field: bool, from_table: bool) {
         self.modal_run = ModalRun::Static;
         if used {

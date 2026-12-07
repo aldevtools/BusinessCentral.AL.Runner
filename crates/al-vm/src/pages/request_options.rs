@@ -45,7 +45,7 @@ impl ParamsCall {
     }
 
     /// Whether a data item view under a root without name and id is read. SaveAs and Execute apply it
-    /// (corpus:"LT RPB Bare Root"/RPB_BareRoot_DataItemsView RPB_BareRoot_DataItemsView `rows=1`); RunRequestPage: not
+    /// (corpus:"LT RPB Bare Root"/RPB_BareRoot_DataItemsView `rows=1`); RunRequestPage: not
     /// pinned, refused.
     fn reads_view_under_root_without_name(self) -> bool {
         self != ParamsCall::RunRequestPage
@@ -275,7 +275,7 @@ impl Session {
         let refuse = || unsupported(format!("the parameter {name} = {text} (this form is not pinned)"));
         // An empty text sets the variable to its blank value, whatever the request page's OnInit or OnInitReport set: Text
         // and Code '', Date, Time and DateTime undefined, Integer, Decimal and BigInteger 0, Boolean No, an Option its first
-        // member and an Enum the value 0 (corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_TextLike, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OtherTypes, corpus:"LT Y68 SC Tests"/Q1_Execute_EmptyWithEndTag_AndMixed, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OptionsAndRoot, corpus:"LT Y68 SC Tests"/DataXml).
+        // member and an Enum the value 0 (Y68SelfClosingParams.al:263-343, :373-405).
         if text.is_empty() {
             return match current {
                 Value::Text(_) => Ok(Value::Text("".into())),
@@ -307,7 +307,7 @@ impl Session {
             // A Code is uppercased (`xy` gives `XY`).
             Value::Code(_) => Ok(Value::Code(text.to_uppercase().as_str().into())),
             Value::Boolean(_) if text == "true" || text == "false" => Ok(Value::Boolean(text == "true")),
-            // `yyyy-MM-dd` (also corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues RunRequestPage_ThenExecute_AppliesValues).
+            // `yyyy-MM-dd` (also corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues).
             Value::Date(..) => match al_builtins::iso::parse_date(text) {
                 Some(d) if text.len() == 10 => Ok(Value::Date(d, false)),
                 _ => refuse(),

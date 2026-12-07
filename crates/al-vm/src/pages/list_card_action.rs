@@ -68,8 +68,8 @@ impl Session {
 
     /// Whether the list stands where `list_card_action` may open its card although it shows no stored row: a List whose page
     /// says `Editable = false`, on the untouched line `New()` started. The card opens as
-    /// without a record, on the first row of its view (corpus:"PNL New Row Then Move"/ReadOnlyList_EmptyTable_New_Edit ReadOnlyList_EmptyTable_New_Edit `card row` empty, `card editable` Yes, corpus:"PNL New Row Then Move"/ReadOnlyList_EmptyTable_New_View
-    /// ReadOnlyList_EmptyTable_New_View `card editable` No, corpus:"PNL New Row Then Move"/ReadOnlyList_TwoRows_New_Edit ReadOnlyList_TwoRows_New_Edit `card row` S1), and the list
+    /// without a record, on the first row of its view (corpus:"PNL New Row Then Move"/ReadOnlyList_EmptyTable_New_Edit `card row` empty, `card editable` Yes, corpus:"PNL New Row Then Move"/ReadOnlyList_EmptyTable_New_View
+    /// ReadOnlyList_EmptyTable_New_View `card editable` No, corpus:"PNL New Row Then Move"/ReadOnlyList_TwoRows_New_Edit `card row` S1), and the list
     /// stands on the row the card left afterwards (`list row after` X). Another list or line is not pinned.
     pub(super) fn read_only_list_new_line_card(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;

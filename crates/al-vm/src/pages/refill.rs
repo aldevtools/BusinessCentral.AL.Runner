@@ -202,7 +202,7 @@ impl Session {
 
     /// After an action that refilled the rows (or moved Rec) and left Rec on another row: after the read of the row the client
     /// stood on that comes before every action, the client reads Rec's row, then reads as from the first row of the view
-    /// (corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow23 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, corpus:"LT RM Refill Tests"/RM_Action_RecalculateAndUpdate_FromRow23 with
+    /// (RmTempRefill.al:323 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, :367 with
     /// CurrPage.Update(false) the same, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow2 from row 2 `R:A2;R:A1;...`, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_AfterFilterB after filter B `R:B2;R:B1;R:B1;R:B2;R:B1;R:B1;C:B1;`).
     /// It shows Rec's row. Rec on a row other than the first of the view, and a row the client stood on that the table no longer
     /// has, are not pinned.
@@ -378,8 +378,8 @@ impl Session {
     /// A ListPart whose control's OnValidate ran `CurrPage.Update` (with or without `false`) on a Document host whose row did not
     /// change, standing on a later row of its view than the first: it stays on that row. It reads from the row to the end of the
     /// view, the row again when it moved, the rows before it back to the first, then the row twice and OnAfterGetCurrRecord
-    /// (writer TH, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateTrue TH_Line2_UpdateTrue `R2 R3 R2 R1 R2 R2 C2`, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateFalse
-    /// TH_Line2_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_Line3_UpdateFalse TH_Line3_UpdateFalse `R3 R2 R1 R3 R3 C3`, corpus:"LT TH Part Update Cursor"/TH_Walk_UpdateTrue TH_Walk_*; on branch al-runtime-rs-staging-pub-th,
+    /// (writer TH, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateTrue `R2 R3 R2 R1 R2 R2 C2`, corpus:"LT TH Part Update Cursor"/TH_Line2_UpdateFalse
+    /// TH_Line2_UpdateFalse, corpus:"LT TH Part Update Cursor"/TH_Line3_UpdateFalse `R3 R2 R1 R3 R3 C3`, corpus:"LT TH Part Update Cursor"/TH_Walk_UpdateTrue TH_Walk_*; on branch al-runtime-rs-staging-pub-th,
     /// assumption part-keeps-row-after-update-in-validate). `rows` is the view from its start, up to a window.
     pub(super) fn read_part_rows_around(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
         self.read_refilled_rows_as(st, rows, at, Walk::Part)

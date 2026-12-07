@@ -26,7 +26,7 @@ impl Session {
             ));
         }
         // A second Import on an instance that imported reads nothing and stores nothing: only OnPreXmlPort and OnPostXmlPort run
-        // again, also after SetSource on the same or a new stream, with or without Codeunit.Run (corpus:"LT XpT Static And Instance"/Instance_ImportTwiceSameSource Instance_ImportTwiceSameSource:
+        // again, also after SetSource on the same or a new stream, with or without Codeunit.Run (corpus:"LT XpT Static And Instance"/Instance_ImportTwiceSameSource:
         // nothing stored again; corpus:"LT QR XP Container Tests"
         // TT_ImportTwice_SameSource, _SameStreamAgain, _NewSourceOtherRows, _NewSourceSameRows, _Direct on corpus writer TT's
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-again` (pinned on corpus master since bump 1030)). Pinned for an unguarded XML import after one that
@@ -238,7 +238,7 @@ impl Session {
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
             // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithNamespacedInput and, for a
             // port whose DefaultNamespace is not used, Import_DefaultNsMatching, _DefaultNsWrong, _DefaultNsViaPrefixDeclaration;
-            // corpus:"BD XmlPort Tests"/BdDefaultNamespace_OnRoot BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
+            // corpus:"BD XmlPort Tests"/BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
             // corpus:"LT P121 XP DefNsFalse Test"/P121_ExportImport). Pinned for a text element root of the document's local name.
             Err(ReadFailure::RootInNamespace { prefix, local, ns }) => {
                 if prefixed_import::empty_prefix_port(xp, top) {
@@ -302,7 +302,7 @@ impl Session {
             return unsupported("XmlPort import with the empty prefix \"\" among its Namespaces (not modelled)");
         }
         // A prefix on both the root text element and a table element fails every import with an empty prefix in the text
-        // (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace Import_Prefixed*, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported Import_PrefixedAsExported); other layouts are pinned for the export only
+        // (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace Import_Prefixed*, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported); other layouts are pinned for the export only
         // (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export).
         if prefixed_import::empty_prefix_port(xp, top) {
             return Err(prefixed_import::empty_prefix_error());
@@ -351,7 +351,7 @@ impl Session {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
         }
         // A table element as the root is one row: its fields are validated and the row is inserted, an empty element
-        // fails the schema check (corpus:"LT AG XP Import"/QX_RootTableElement_Import QX_RootTableElement_Import).
+        // fails the schema check (corpus:"LT AG XP Import"/QX_RootTableElement_Import).
         if nested_root {
             return self.xp_import_root_holding_table(inst, schema, top, &root);
         }
@@ -380,7 +380,7 @@ impl Session {
     }
 
     /// The root element of an import into a port with `UseDefaultNamespace = true` and no `DefaultNamespace`, whose elements
-    /// are all in BC's namespace of the port (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace SqUseDefaultNamespace_NoDefaultNamespace,
+    /// are all in BC's namespace of the port (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace,
     /// xmlport 89580): a root in that namespace, by default or by a prefix, is read with local names; a root in another
     /// namespace or in none is not found; a first child in no namespace below a root with one child fails the schema check.
     /// Pinned for a text element root whose name the document's root has.
@@ -550,10 +550,10 @@ impl Session {
                 ))
             }
             Ok(t) => Ok(t.to_string()),
-            // A document that declares iso-8859-1 is read as Latin-1 (corpus:"LT XpT Encoding"/Encoding_ImportXmlDeclaredLatin1 Encoding_ImportXmlDeclaredLatin1: a Windows
+            // A document that declares iso-8859-1 is read as Latin-1 (corpus:"LT XpT Encoding"/Encoding_ImportXmlDeclaredLatin1: a Windows
             // stream with `Mü` imports as `Mü`). Other declarations are not pinned.
             // A VariableText import under UTF-8 (declared, or set over a declared WINDOWS) reads each byte that is not UTF-8 as
-            // U+FFFD (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Utf8_WindowsFile_Import
+            // U+FFFD (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Utf8_WindowsFile_Import
             // VTW_Fields_Utf8_WindowsFile_Import: `caf� M�ller �5` for the Windows-1252 bytes E9, FC, 80).
             Err(_) if text_encoding == Some(al_builtins::stream::Encoding::Utf8) => {
                 Ok(String::from_utf8_lossy(rest).into_owned())
@@ -780,7 +780,7 @@ impl Session {
         // `Occurrence = Optional` may be missing and leaves its field as it is, one declared Required may not
         // (metadata/platform-tables/AgXmlPortImport.al:248 FieldAttribute_Occurrence_RequiredAndOptional_Import).
         // A text attribute of the root text element without `Occurrence` is required too
-        // (corpus:"LT XpT Import Options"/Import_TextElementsMissingAttribute Import_TextElementsMissingAttribute, xmlport 73421).
+        // (corpus:"LT XpT Import Options"/Import_TextElementsMissingAttribute, xmlport 73421).
         // So is a text attribute without `Occurrence` of a text element right below a table element in a pinned shape
         // (`text_in_table`; corpus:"LT QR XP Container Tests" TO_AttrItem_Trigger_Import `attribute missing`, TO_TextContent_Import
         // `no kind`, on branch al-runtime-rs-staging-pub-to); beside a field attribute it is pinned only in the nested shape
@@ -823,7 +823,7 @@ impl Session {
                 .is_some_and(|p| schema.xp().namespaces.iter().any(|(q, u)| q == p && u == value))
         };
         // An attribute the schema lacks on the root or on a table element fails the schema check (xmlport/
-        // corpus:"LT XpT Import Basic"/Import_AttributeOnRootIgnored Import_AttributeOnRootIgnored, corpus:"LT XpT Import Basic"/Import_AttributeOnItem Import_AttributeOnItem;
+        // corpus:"LT XpT Import Basic"/Import_AttributeOnRootIgnored, corpus:"LT XpT Import Basic"/Import_AttributeOnItem;
         // corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Root, an element with text attributes of its own). Not pinned: a prefixed
         // name, below a field element, with UseLax, and an element that also lacks a required attribute (which error wins).
         let unknown = elem.attrs.iter().find(|(name, value)| {
@@ -956,7 +956,7 @@ impl Session {
             text
         };
         // `<x />` does not assign the variable: it keeps the value it had, and the trigger sees that value both times
-        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_Nested ContainerTriggers_Nested 'import empty leaf':
+        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_Nested 'import empty leaf':
         // `hcode-aav(hc);hcode-aav(hc);` after OnPreXmlPort set `hc`; with an empty variable this reads `top=[];top=[];` as before).
         // `<x></x>` and `<x> </x>` with a non-empty old value are not pinned and assign the empty text as they did.
         if ce.self_closed {
@@ -1077,7 +1077,7 @@ impl Session {
                 None => return unsupported("XmlPort import into a table without a schema"),
             }
         };
-        // With PreserveWhiteSpace a Text field element keeps it (corpus:"LT XpT Import Options"/Import_PreserveWhitespace Import_PreserveWhitespace, `  a  b  `);
+        // With PreserveWhiteSpace a Text field element keeps it (corpus:"LT XpT Import Options"/Import_PreserveWhitespace, `  a  b  `);
         // around another value or in an attribute that is not pinned.
         // A value of white space only is the empty text with and without it (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace `[]`). Without it an Xml import makes each run of white space inside a
@@ -1129,7 +1129,7 @@ impl Session {
         }
         // A field element bound to a FlowField is skipped by an import: the field keeps its value and OnAfterAssignField
         // does not run. Xml: every method, with the trigger or without (corpus:"LT AY Lk FlowField Tests":
-        // Import_AutoCalc and Import_NoAutoCalc for Lookup, `before-insert=;`; corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_ExistMinMaxAverage PYD_Import_Xml_ExistMinMaxAverage for Exist,
+        // Import_AutoCalc and Import_NoAutoCalc for Lookup, `before-insert=;`; corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_ExistMinMaxAverage for Exist,
         // Min, Max, Average, Lookup and Count with triggers; xmlports/shapes-properties/XmlPortFlowFieldSumCount.al:
         // 326-372 for Sum and Count). VariableText: Lookup, Count and Min (:415); FixedText: Lookup and Count (:439). A text that
         // is no value of the type is skipped too for a Decimal or Boolean element (:389, :402); for an Integer one the schema
@@ -1238,7 +1238,7 @@ impl Session {
             }
             match self.xp_value(text, &ty, false) {
                 // FormatEvaluate = Legacy reads a Date in the form yyyy-mm-dd too (xmlports/import/
-                // corpus:"LT XpT Import Options"/Import_FormatEvaluateLegacy_XmlValues Import_FormatEvaluateLegacy_XmlValues, `2024-01-15`). Other XML forms are not pinned
+                // corpus:"LT XpT Import Options"/Import_FormatEvaluateLegacy_XmlValues, `2024-01-15`). Other XML forms are not pinned
                 // here (corpus:"Probe XmlPort FormatEvaluate"/Import_LegacyXmlPort_TakesTheDisplayText_AndRefusesTheXmlDate refuses the document as a whole).
                 Err(Signal::Error(e))
                     if matches!(ty, RtType::Date)
@@ -1372,7 +1372,7 @@ impl Session {
         // A blank field attribute is not validated, even with FieldValidate = Yes, where a blank field element is
         // (BjXmlPortDefaultValidation.al:625 'AttrDef blank'/'AttrYes blank' against :641 'ElDef blank'). Pinned for a field
         // with a TableRelation, and for an Enum or Option field with OnValidate, an empty or one-blank attribute giving member 0
-        // (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal BlankAttribute_Import_Literal `ins 5 res=0 plain=0 opt=0`,
+        // (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `ins 5 res=0 plain=0 opt=0`,
         // corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal_ValidateYes_And_Off with FieldValidate = Yes and DefaultFieldsValidation = false).
         if n.kind == al_ir::XmlNodeKind::FieldAttr && blank {
             if field.relation || matches!(t.fields[pos].ty, RtType::Enum(_) | RtType::Option(_)) {

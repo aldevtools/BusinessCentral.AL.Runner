@@ -227,7 +227,7 @@ impl Session {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));
         }
         // Inside a TryFunction whose result is used, after the `[CommitBehavior]` checks (misc/lt-cu-odd-leads/
-        // corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner, corpus:"LT CU Commit Tests"/TryFunction_WithCommitBehavior TryFunction_WithCommitBehavior, corpus:"LT CU Commit Tests"/Commit_InTryFunction Commit_InTryFunction).
+        // CuCommitTests.al:203-264 TryFunction_WithCommitBehavior, :361-381 Commit_InTryFunction).
         self.gate_used_try_write("COMMIT")?;
         // A table `Consistent(false)` marked fails the Commit (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit
         // Consistent_False_ThenCommit); `Consistent(true)` lifts the mark (corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit).
@@ -267,7 +267,7 @@ impl Session {
 
     /// A TryFunction call whose result is used begins: `consumer` is the frame count of the caller that uses the
     /// result. What the TryFunctionWrite error names is the caller of that procedure: the test method when a helper
-    /// of it uses the result (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm TryInsertThenError_IfNotForm), the test
+    /// of it uses the result (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm), the test
     /// runner's root scope when the test method uses it itself (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3: 'RunTests' under the
     /// classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0). Any other caller is not pinned:
     /// the error is raised with an unpinned text.
@@ -545,7 +545,7 @@ impl Session {
 
     /// A TestPage operation inside a TryFunction whose result is used is a call of the page client, not of the try:
     /// the writes its triggers make are allowed (corpus:"LT Z Page Ext Props Tests"/TryD1, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_1
-    /// ZDeleteAllowed_1, corpus:"LT CF Page Leads"/FlowFieldRelation_OpenNew FlowFieldRelation_OpenNew, baseline cases). So are the writes
+    /// ZDeleteAllowed_1, corpus:"LT CF Page Leads"/FlowFieldRelation_OpenNew, baseline cases). So are the writes
     /// of a report merger's subscribers (`reports.rs`, the custom layout SaveAs).
     pub(crate) fn outside_used_tries<T>(
         &mut self,
@@ -715,7 +715,7 @@ impl Session {
             // (corpus:"PA Misc Contracts"/CodeunitRun_TableNo_NoRecord, CodeunitRun_TableNo_TemporaryRecord).
             self.ensure_initialized(&inst);
             // A record of another table fails before the run, and the guarded form does not trap it
-            // (corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable, corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable_Guarded, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TableNoCodeunit_RecordOfAnotherTable_BP).
+            // (session-system/isolated-storage/CuWriteTxTests.al:203-233, codeunits/TestCodeunitRunErrorTextsAndModels.al:273-297).
             if let (Some(Value::Record(rc)), Value::Record(own)) = (record_arg, &inst.borrow().globals[slot]) {
                 let (given, wanted) = (rc.borrow().table as usize, own.borrow().table as usize);
                 if given != wanted {

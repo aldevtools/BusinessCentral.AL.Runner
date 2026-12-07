@@ -53,7 +53,7 @@ impl Session {
                 let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
                 drop(s);
                 // A row other than the one OnAfterGetRecord ran with last shows what the variable held for it (pages/
-                // corpus:"LT QI RV Tests"/QI_RV_Part_Navigation QI_RV_Part_Navigation `after-action = 2 | agr 2 | cur 2`); the row
+                // corpus:"LT QI RV Tests"/QI_RV_Part_Navigation `after-action = 2 | agr 2 | cur 2`); the row
                 // OnAfterGetRecord ran with last shows the variable as it is, as before, unless another page's code changed it since
                 // (`row_var_shows_noted`).
                 if ran_for_it && (!last || self.row_var_shows_noted(st)) {
@@ -237,13 +237,13 @@ impl Session {
                 ));
             }
             // On a page with no source table the control shows and takes the member names on 27.5, 28.5 and 29.0 (testpage/no-source-controls/
-            // corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack SetValue_EveryKind_TextArgs_ValueReadBack `opt`, corpus:"TP NoSource GlobalRec SetValue"/SetValue_TextThatDoesNotFit_Errors
+            // corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack `opt`, corpus:"TP NoSource GlobalRec SetValue"/SetValue_TextThatDoesNotFit_Errors
             // SetValue_TextThatDoesNotFit_Errors `opt caption`).
             if let Some(c) = has("OptionCaption").filter(|_| {
                 ctl.prop("optioncaption").is_none() && ctl.prop("optioncaptionml").is_none() && self.has_source(st)
             }) {
                 // Before BC 29 such a control shows the member names (`Gate::OtherRecordOptionCaptionFrom29`), confirmed on Windows for
-                // BC 28 only (al-runner issue 7005; corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values OtherRecordOption_OneRow_Values `[Short]`);
+                // BC 28 only (al-runner issue 7005; corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values `[Short]`);
                 // BC 27 is seen on the Linux CI legs only, a Linux suspect.
                 if !self.other_record_option_shown(st) {
                     return unsupported(format!(
@@ -326,7 +326,7 @@ impl Session {
                             );
                         };
                         // A field of the row (`Rec."Currency Code"`, `"Currency Code"`) is pinned on a Card and a List, read on every
-                        // row it moves to (corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever QI_TableFieldExpression_Card_ShowCurrencyNever, corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_List_ShowCurrencyNever
+                        // row it moves to (corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever, corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_List_ShowCurrencyNever
                         // QI_TableFieldExpression_List_ShowCurrencyNever: First, Next, Previous). Any other expression is not.
                         if !is_field_reference(text.as_deref().unwrap_or_default()) {
                             return unsupported(format!(
@@ -1567,7 +1567,7 @@ impl Session {
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
         // A control bound to a page variable stays editable on a read-only page (corpus
-        // corpus:"RSV Tests"/OpenView_PageVariableControl_StaysEditable OpenView_PageVariableControl_StaysEditable).
+        // corpus:"RSV Tests"/OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
         let var_bound = matches!(
             page_of(&engine, st).controls[idx].binding,
@@ -1607,7 +1607,7 @@ impl Session {
             return Ok(false);
         }
         // A control bound to a field of another record variable of the page follows the control, not the field's Editable = false
-        // (corpus:"LT SA OR Tests"/SA_Editable_Visible SA_Editable_Visible `edit-GLocked` Yes, `edit-GNotEditable`
+        // (corpus:"LT SA OR Tests"/SA_Editable_Visible `edit-GLocked` Yes, `edit-GNotEditable`
         // No). A control bound to another expression (`Format(Settings."Avail. Filter")`) reads No there (`edit-GOptText`), which
         // one shape does not pin for every expression: refused.
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
@@ -1663,7 +1663,7 @@ impl Session {
                     .iter()
                     .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
                 {
-                    // A FlowField is pinned (corpus:"LT N582 Test Page Edges"/N582_Editable_FlowFieldNotEditable N582_Editable_FlowFieldNotEditable: Editable()
+                    // A FlowField is pinned (corpus:"LT N582 Test Page Edges"/N582_Editable_FlowFieldNotEditable: Editable()
                     // No on a card, a list and a view page); a FlowFilter field is the assumption.
                     let flow_field = f.properties.iter().any(|(k, v)| {
                         k.eq_ignore_ascii_case("FieldClass") && v.trim().eq_ignore_ascii_case("FlowField")

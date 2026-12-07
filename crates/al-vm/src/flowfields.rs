@@ -927,7 +927,7 @@ impl Session {
             }
             M::Min | M::Max | M::Lookup => {
                 // A sign on a lookup of a RecordId gives the stored RecordId unchanged (record/flowfields/
-                // corpus:table:"REC Signed RecordId Row", corpus:"REC Signed RecordId Tests"/CalcFormula_SignedRecordIdLookup_ReturnsStoredTarget CalcFormula_SignedRecordIdLookup_ReturnsStoredTarget, corpus pull request
+                // corpus:table:"REC Signed RecordId Row", corpus:"REC Signed RecordId Tests"/CalcFormula_SignedRecordIdLookup_ReturnsStoredTarget, corpus pull request
                 // 1199, al-runner issue 7266). A sign on min or max, or on a lookup of any other type, is not pinned.
                 let signed_record_id = calc.method == M::Lookup
                     && matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::RecordId));
@@ -1485,7 +1485,7 @@ impl Session {
                 let table = rec.borrow().table as usize;
                 for &p in &positions {
                     // A Blob is accepted and loaded by every read (corpus
-                    // corpus:"LT PnA Blob Length"/Length_InMemoryAndFindVariants Length_InMemoryAndFindVariants:
+                    // corpus:"LT PnA Blob Length"/Length_InMemoryAndFindVariants:
                     // `findfirst-autocalc` 5 against `findfirst-unloaded` 11).
                     if self.is_blob_field(table, p) {
                         continue;

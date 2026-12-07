@@ -121,10 +121,10 @@ pub(crate) fn column(
 /// - a place (`expression` of its static type, corpus:"LT Y60 OP SaveAsXml NoRow" Columns_Expressions_NoRow);
 /// - a Label global, plain, Locked or with a Comment, a Label plus a text, `Format(..)` in its one- and three-argument forms,
 ///   `Rec.FieldCaption(..)` and `Rec.TableCaption()`, a text literal and a procedure that answers a Text: `xs:string`; a number
-///   literal: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_LabelsAndFormat_NoRow Columns_LabelsAndFormat_NoRow, corpus:"LT Y67 RC Tests"/Columns_FieldCaptionFormat_RowItem Columns_FieldCaptionFormat_RowItem `HdrCap`,
+///   literal: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_LabelsAndFormat_NoRow, corpus:"LT Y67 RC Tests"/Columns_FieldCaptionFormat_RowItem `HdrCap`,
 ///   `TblCap`, `LabelRow`, `FmtAmt`);
-/// - a Decimal field times an Integer literal: `xs:decimal` (corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters Columns_DecimalFormatters `ExprDp`, `ExprAf`);
-/// - `Media.HasValue()`: `xs:boolean`, `MediaSet.Count()`: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_MediaAndMediaSet Columns_MediaAndMediaSet `PicHas`, `PicsCount`).
+/// - a Decimal field times an Integer literal: `xs:decimal` (corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters `ExprDp`, `ExprAf`);
+/// - `Media.HasValue()`: `xs:boolean`, `MediaSet.Count()`: `xs:int` (corpus:"LT Y67 RC Tests"/Columns_MediaAndMediaSet `PicHas`, `PicsCount`).
 ///
 /// Other shapes give `None` (refused by the caller).
 fn expr_tag(vm: &crate::Session, object: usize, e: &al_ir::Expr) -> Option<&'static str> {

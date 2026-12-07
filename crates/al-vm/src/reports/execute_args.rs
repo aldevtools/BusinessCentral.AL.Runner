@@ -42,7 +42,7 @@ impl Session {
             }
         };
         // A RecordRef with an empty parameters string is pinned for the static form only: the report runs over the
-        // RecordRef's filters (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef Execute_WithRecordRef). With parameters both forms
+        // RecordRef's filters (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef). With parameters both forms
         // are pinned (`record_ref_with_parameters`).
         if record_ref.is_some() && parameters.is_none() && id != ids::REPORT_EXECUTE_3 {
             return unsupported(format!(
@@ -71,7 +71,7 @@ impl Session {
     }
 
     /// The RecordRef of an Execute or a SaveAs. Without parameters it filters the data item over its table as a view does,
-    /// before the run (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef Execute_WithRecordRef: `pre filter=[5..6];row 5;row 6`;
+    /// before the run (corpus:"W3 SaveRun Probe"/Execute_WithRecordRef: `pre filter=[5..6];row 5;row 6`;
     /// corpus:"Test Report SaveAs RecRef Flt"). With parameters see `record_ref_with_parameters`: the RecordRef it returns
     /// goes to the run it belongs to (`report_body`), never into session state, so a report that runs inside this one does
     /// not take it or drop it.

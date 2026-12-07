@@ -35,7 +35,7 @@ impl Session {
     /// English: corpus:"Probe Filter Text Bool Find"/SetFilter_BooleanField_UnknownWord_Throws (SetFilter_BooleanField_UnknownWord_Throws); a leading blank stays
     /// in the quoted filter (corpus:"LT SyT Evaluate"/BT_Evaluate_Boolean_LeadingBlank, BT_Evaluate_Boolean_LeadingBlank `filter [ Da]`); a
     /// trailing one is not pinned. German and French: the platform's words, the quotes and the table name differ
-    /// (corpus:"LT WF3 Bool Filter"/WF3_Words_German WF3_Words_German, corpus:"LT WF3 Bool Filter"/WF3_Words_French WF3_Words_French, the French quotes hold
+    /// (corpus:"LT WF3 Bool Filter"/WF3_Words_German, corpus:"LT WF3 Bool Filter"/WF3_Words_French, the French quotes hold
     /// no-break spaces). A blank around the word under another language is not pinned there.
     pub(crate) fn boolean_filter_error(&self, t: &TableDef, pos: usize, text: &str, word: &str) -> Signal {
         let language = al_builtins::format::FormatCtx::language(self);

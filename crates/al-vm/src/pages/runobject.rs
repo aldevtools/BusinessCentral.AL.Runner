@@ -234,7 +234,7 @@ impl Session {
         answered?;
         self.settle_after_action(st)?;
         // A page target that wrote nothing leaves the host as it was; one that wrote makes the host
-        // read its row again (corpus:"Probe RunObject Contracts"/RunObject_DialogHandlerLeavesThePageOpen_PlatformClosesWithCancel, corpus:"Probe RunObject Contracts"/LeaveDialogOpen, corpus:"Probe RunObject Contracts"/RunObject_PageTargetThatWrote_HostIsReadAgain, corpus:"Probe RunObject Contracts"/RunObject_CardHandlerLeavesThePageOpen_PlatformClosesWithOk, corpus:"Probe RunObject Contracts"/LeaveCardOpen).
+        // read its row again (testpage/TestPageRunObjectContracts.al:228-246, :194-215).
         self.reread_host_row(st, false)?;
         Ok(target_state)
     }
@@ -242,7 +242,7 @@ impl Session {
     /// What an action's `RunPageLink` fills into the target's Rec before its OnOpenPage, in the shape the corpus pins: a List
     /// or Card target, no `RunPageView`, every entry `field(...)` or `const(...)` of a Code, Text or Integer field. Real BC
     /// fills the linked fields there and leaves the others blank, with or without a matching row
-    /// (corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Handler QZ_RunPageLink_RecInOnOpenPage_List_Handler, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Trap _List_Trap,
+    /// (corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Handler, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Trap _List_Trap,
     /// corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_Card_Trap _Card_Trap, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_Const _Const, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_NoHandler _NoHandler; `open code=P1 number=7 line=0 note=`). With it come the link's filters,
     /// which a by-value copy of Rec does not carry (`filters=`). `None`: another shape, whose Rec stays not pinned.
     fn run_page_link_fill(
@@ -266,7 +266,7 @@ impl Session {
             .cloned()
             .collect();
         // A RunPageView beside the link: the field of each of its single-value filters is filled too, and GetFilters shows only
-        // the link (corpus:"LT Y41 RunPageLink Open"/RPL_Card_LinkPlusView RPL_Card_LinkPlusView `code=P1 number=7 ... filters=Code: P1`).
+        // the link (corpus:"LT Y41 RunPageLink Open"/RPL_Card_LinkPlusView `code=P1 number=7 ... filters=Code: P1`).
         let view_filters: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.group == RUN_VIEW_GROUP).collect();
         // Only the link's own filters and the view's: a handed record carries nothing else (no RunPageOnRec).
         let only_link_and_view = link_filters.len() + view_filters.len() == r.filters.len();
@@ -304,13 +304,13 @@ impl Session {
             fill.push((f.field, value));
         }
         for entry in &link.entries {
-            // A filter('P1') entry of one value is filled as a const one is (corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry RPL_Card_FilterEntry
+            // A filter('P1') entry of one value is filled as a const one is (corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry
             // `code=P1`); a filter of more values fails the value check below.
             let pf = match entry {
                 ir::LinkEntry::Field(pf, _) | ir::LinkEntry::Filter(pf, _) => *pf,
                 ir::LinkEntry::FieldFilter(..) => return Ok(None),
             };
-            // An Option and a Date field are filled too (corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink RPL_Card_OptionLink `kind=B`, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink RPL_Card_DateLink); a FlowFilter
+            // An Option and a Date field are filled too (corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink `kind=B`, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink); a FlowFilter
             // field of Code is filled with nothing, the link stays its filter (:458 RPL_List_FlowFilterLink `code= ... filters=Code
             // Filter: P1`), and so does a Date FlowFilter whose host filter is a range (pages/lt-y61-page-probes/
             // Y61RunPageLinkCopyFilter.al:407 G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`, `code=P1`). A
@@ -353,7 +353,7 @@ impl Session {
     /// an expression, of a Code, Integer or Date FlowFilter; a host without a filter on F adds no filter (pages/lt-y72-page-probes/
     /// corpus:"LT Y72 RunPageLink FlowFilter" header: Link_CodeFlowFilter_HostUnfiltered `Code: P1`, _HostOneValue `Dim Filter: D1`,
     /// _HostExpression `D1|D2` `<>D1`, Link_IntegerFlowFilter, Link_DateFlowFilter_HostUnfiltered;
-    /// corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`).
+    /// corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`).
     /// `None` for a host field that is no FlowFilter, `Some(None)` for no filter. Two filters on the host field, and a target field
     /// of another type than the host's, are refused (not pinned).
     fn link_of_host_flow_filter(
@@ -402,7 +402,7 @@ impl Session {
             return unsupported("RunPageOnRec, RunPageLink or RunPageView on a target page without a source table");
         }
         // A target that declares SourceTableView combines it with the handed record as Page.Run does (`open_page`): what its
-        // OnOpenPage reads is pinned (corpus:"W1 RunObject Tests"/TargetWithSourceTableView_OrNoSourceTable TargetWithSourceTableView_OrNoSourceTable, a Card: RunPageLink
+        // OnOpenPage reads is pinned (corpus:"W1 RunObject Tests"/TargetWithSourceTableView_OrNoSourceTable, a Card: RunPageLink
         // shows `id=0 filters=Grp: 2`, RunPageOnRec the host's row 3 and no filters, RunPageView no filters). On a List, RunPageLink
         // and the target's view both apply, a sorting order(descending) view opens on its first row in that order, a where view on
         // its first row, and the action's RunPageView where filter is added while its sorting does not replace the target's
@@ -410,9 +410,9 @@ impl Session {
         // RunPageLink, on such a List are not pinned: an assumption.
         let target_view = al_ir::ObjectFacts::of(obj).has_source_table_view;
         // RunPageMode = Create beside them: the target's OnOpenPage sees the handed record, then the new row starts blank,
-        // a linked field stamped (corpus:"W1 RunObject Tests"/Create_WithOnRec_Link_View Create_WithOnRec_Link_View, a Card: `id=3`, `filters=Grp: 2`,
-        // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations CreateModeCombinations, a Card with RunPageOnRec
-        // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
+        // a linked field stamped (corpus:"W1 RunObject Tests"/Create_WithOnRec_Link_View, a Card: `id=3`, `filters=Grp: 2`,
+        // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations, a Card with RunPageOnRec
+        // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
             return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");

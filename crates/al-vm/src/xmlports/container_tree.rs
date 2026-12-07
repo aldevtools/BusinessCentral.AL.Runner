@@ -117,7 +117,7 @@ impl Session {
             up = schema.node(p).parent;
         }
         // An empty element (`<Endpoint SchemeId="X" />`) leaves the variable as it was and the trigger runs once
-        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_AttributeOnly ContainerTriggers_AttributeOnly 'import empty endpoint': `ep-aav(0088);` after OnPreXmlPort set it).
+        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_AttributeOnly 'import empty endpoint': `ep-aav(0088);` after OnPreXmlPort set it).
         if elem.self_closed {
             return self.xp_run_trigger(inst, schema, node, "onafterassignvariable");
         }

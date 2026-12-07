@@ -353,7 +353,7 @@ fn extension_packages(c: &Catalog, table: &Object, f: &Field, t: &TableDef) -> O
 /// on another name and a TableNo-only scan do not see it (same helper; RaFieldScan corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control;
 /// corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). TableName, Type Name, Field Caption, RelationTableNo, RelationFieldNo,
 /// SQLDataType, OptionString, ObsoleteState, ObsoleteReason, DataClassification and IsPartOfPrimaryKey on a Base
-/// Application table and an own one: corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_AllColumns SG_FieldTable_RowVersion_AllColumns. The
+/// Application table and an own one: corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_AllColumns. The
 /// other columns are not pinned: reading one refuses. Pinned on normal tables
 /// of the workspace and the Base Application only: for another kind of table the row refuses where it could be found.
 fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank, tid: u32) -> Option<Entry> {

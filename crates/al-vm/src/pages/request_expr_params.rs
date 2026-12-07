@@ -11,8 +11,8 @@
 //! (reports/extensions/W3RpExtRequestPage.al Bind_RunRequestPage_ParametersText_AllBindings); setting it through a parameters
 //! text is not pinned. A control of such an extension bound to a field of the extension's own record variable (`Params.Factor`,
 //! `Params."Per Zone"`) is listed by its source as written, quotes kept, and a parameters text that names it so sets it
-//! (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText RunRequestPage_OwnRecordControls_ParametersText, corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByQuotedFieldName
-//! RunRequestPage_SeededByQuotedFieldName, corpus:"LT OR RpExt Own Record"/Execute_ParametersText_VariableAndFieldNames Execute_ParametersText_VariableAndFieldNames, corpus PR 1202). Other
+//! (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText, corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByQuotedFieldName
+//! RunRequestPage_SeededByQuotedFieldName, corpus:"LT OR RpExt Own Record"/Execute_ParametersText_VariableAndFieldNames, corpus PR 1202). Other
 //! expressions (a call, a quoted name elsewhere, an index that is not a number) are not pinned and are refused.
 
 use super::*;
@@ -66,7 +66,7 @@ pub(super) fn names_data_item(page: &ir::Page, c: &ir::Control) -> bool {
 
 /// Whether a parameters text name sets nothing and is skipped: the control name of a report extension control bound to a field
 /// of the extension's own record (`PerZoneCtl`), or its source with the quotes of the field name left out (`Params.Per Zone`);
-/// BC keeps the values (corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByControlName RunRequestPage_SeededByControlName, corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByVariableAndFieldName
+/// BC keeps the values (corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByControlName, corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByVariableAndFieldName
 /// RunRequestPage_SeededByVariableAndFieldName; Report.Execute skips every unknown name anyway).
 pub(super) fn ignored_extension_name(page: &ir::Page, name: &str) -> bool {
     page.controls.iter().any(|c| {

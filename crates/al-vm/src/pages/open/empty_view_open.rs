@@ -266,7 +266,7 @@ impl Session {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
     }
 
-    /// Whether `st` is the page of corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList Q3_TestPageHandler_OK_NoRow_NonEditableList and corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
+    /// Whether `st` is the page of corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList and corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
     /// _Cancel_NoRow_NonEditableList (page 93650): a List with `Editable = false` that a Page variable runs in lookup mode over a
     /// table whose rows the filters hide, whose only AL code is its OnOpenPage, with no subscriber to its events. Such an open,
     /// when its landing runs no AL code either, shows no row as main did (corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList `TestActionNotFound`), so it marks nothing; a read

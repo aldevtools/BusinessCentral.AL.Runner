@@ -50,7 +50,7 @@ impl Session {
             let src_blank = self.reads_as_blank(st, &src);
             // After a Page-typed handler called SetRecord, GetRecord hands back that record, for LookupOK and Cancel
             // (corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_LookupOK, corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_Cancel PageVariable_LookupMode_HandlerSetRecord_*;
-            // a SetTableView view does not bound the page's Rec, corpus:"LT THR Tests"/SettableView_ThenAssignRecOutsideView SettableView_ThenAssignRecOutsideView).
+            // a SetTableView view does not bound the page's Rec, corpus:"LT THR Tests"/SettableView_ThenAssignRecOutsideView).
             // So does an empty temporary Card or NavigatePage handed a record by SetRecord (`empty_temp_card_by_set_record`).
             if st.borrow().handler_set_record || self.empty_temp_card_by_set_record(st, &src)? {
                 let fields = src.borrow().fields.clone();

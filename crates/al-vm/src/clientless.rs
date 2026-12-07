@@ -3,7 +3,7 @@
 //!
 //! In the worker every answer is pinned: GuiAllowed, Message and Confirm from the file header of corpus:"LT BJ NoGui Tests"
 //! (`ui.rs`, `hostvalues.rs`), the other dialogs from corpus:"LT BJ NoClient Tests"/RunPageBackgroundTask_Dialogs
-//! RunPageBackgroundTask_Dialogs and corpus:"LT BJ NoClient Tests Handlers"/RunPageBackgroundTask_Dialogs_WithHandlers RunPageBackgroundTask_Dialogs_WithHandlers.
+//! RunPageBackgroundTask_Dialogs and corpus:"LT BJ NoClient Tests Handlers"/RunPageBackgroundTask_Dialogs_WithHandlers.
 //!
 //! The test session under `--no-client` stands for a web-service session: Microsoft's test runner called over OData. Its
 //! answers are the reporter's measurements on BC 28.4 (al-runner issues 8154, 8158 and 8028), outside the pinned corpus: the

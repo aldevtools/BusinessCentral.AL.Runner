@@ -355,7 +355,7 @@ impl Session {
         // subscriber resolves, else the whole text (also with a Caption property), kept for the session and shared with
         // CaptionClassTranslate (corpus branch al-runtime-rs-staging-r6985, corpus:"R6985 FieldCaption Area":
         // FieldCaption_ClaimedArea, _SecondRead, _UnclaimedArea, FieldRefCaption_ClaimedArea, FieldCaption_ThenCaptionClassTranslate,
-        // FieldCaption_InOnValidate; on master corpus:"LT AN TestPage Tests"/An19_TableFieldCaptionClass_NonNumericArea An19_TableFieldCaptionClass_NonNumericArea,
+        // FieldCaption_InOnValidate; on master corpus:"LT AN TestPage Tests"/An19_TableFieldCaptionClass_NonNumericArea,
         // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: refused otherwise.
         let declared = self.field_property(t, pos, "CaptionClass");
         if let Some(v) = declared.as_ref().filter(|v| string_literal(v).is_none()) {
@@ -692,7 +692,7 @@ impl Session {
                     })));
                 }
                 // One filter that is not a closed range (corpus:"LT P68 Range MinMax": RangeFilters_* and
-                // NonRangeFilters_Text_Date; FieldRef: corpus:"LT RfT Field Filters"/GetRangeMinMax GetRangeMinMax). A filter of
+                // NonRangeFilters_Text_Date; FieldRef: corpus:"LT RfT Field Filters"/GetRangeMinMax). A filter of
                 // several ranges (`<>`, `|`) raises the one-range error; `>` and `>=` have no upper bound, `<` and `<=` no lower
                 // bound, a wildcard neither. The bound of `>2` is 2 itself.
                 if let [only] = found.as_slice() {
@@ -1864,7 +1864,7 @@ impl Session {
         if !same_kind(&from.fields[sp].ty, &df.ty) && !text_pair {
             // Across apps BC skips a field of another kind, whatever SkipFieldsWithoutCheck says: the target keeps its value
             // (corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_NoKey_FalseFlag, corpus:"LT Y38 TF XApp Tests"/XA_TF_BoolToDecimal_WithKey, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Skip, corpus:"LT Y38 TF XApp Tests"/XA_TF_Kinds_Modify X1-X5: Boolean, Integer into Decimal, Option into Integer, Date into DateTime,
-            // Decimal into Boolean; corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ Transfer_From_Another_Apps_Table_Type_Mismatch_BQ: Text into Integer).
+            // Decimal into Boolean; corpus:"LT RcB Transfer"/Transfer_From_Another_Apps_Table_Type_Mismatch_BQ: Text into Integer).
             if cross_app && skipped_across_apps(&from.fields[sp].ty, &df.ty) {
                 return Ok(None);
             }
@@ -1980,7 +1980,7 @@ impl Session {
             _ => None,
         };
         let (to_ty, from_ty) = (name(&t.fields[dp].ty)?, name(&from.fields[sp].ty)?);
-        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText Transfer_BooleanAndText.
+        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText.
         // Boolean or Integer into Decimal, Option into Integer, Date into DateTime, Decimal into Boolean:
         // corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal S1, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p33, p40, p42, p44, p45.
         if !matches!(
@@ -2231,7 +2231,7 @@ impl Session {
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when
     /// the call starts, gets the value through `Modify(RunTrigger)`; the buffer is left alone
-    /// (corpus:"Test Record Modify"/Record_ModifyAll_BulkUpdate_AllRecordsUpdated, corpus:"Test Record Modify"/Record_ModifyAll_WithFilter_OnlyMatchingUpdated, corpus:"Test Record Modify"/Record_ModifyAll_RunTriggerTrue_FiresTriggerPerRecord, corpus:"Test Trigger Contracts"/ModifyAll_WithTrigger_FiresForEachFilteredRecord).
+    /// (corpus record/TestRecordModify.al:87-170, TestTriggerContracts.al:123-146).
     fn modify_all(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::ModifyAll);
         let run = args.get(2).is_some_and(|v| ops::truthy(v).unwrap_or(false));
@@ -2292,7 +2292,7 @@ impl Session {
         // probe TableGlobals_ModifyAll_WhatTheTriggersAndSubscribersSee).
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Without triggers run, modify-event subscribers and database triggers, ModifyAll writes every row, also a row that has the
-        // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ ModifyAll_Equal_Value_Rows_BQ,
+        // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ,
         // `row1StampChangedFalse`), while ModifyAll(.., true) leaves such a row as a Modify does (`row1StampChanged`). A declared
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
@@ -2460,7 +2460,7 @@ impl Session {
     pub(crate) fn record_id(&self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
         let mut key = t.primary_key(&rec.borrow().fields);
         // An Option key field with an OptionCaption shows its caption in the RecordId's text (format-evaluate/
-        // corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption RecordId_OptionKeyWithCaption `format`: `LT Option Key Cap: Credit Memo cap,D-1`).
+        // corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption `format`: `LT Option Key Cap: Credit Memo cap,D-1`).
         for (k, &p) in key.iter_mut().zip(&t.keys[0]) {
             if let (Value::Option(o, _), Some(captions)) = (&*k, self.option_key_captions(t, p)) {
                 *k = Value::Option(*o, captions);
@@ -2620,9 +2620,9 @@ impl Session {
     /// quoted gives ordinal 0 (Format shows `" "`); another text raises `'Quote' is not an option. The existing options are:
     /// <members>` with code InvalidOptionString, and Evaluate answers false.
     /// corpus:"LT Option Evaluate Captions" pins more:
-    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption RecordId_OptionKeyWithCaption: with an OptionCaption the name, the caption and the ordinal all give the member,
+    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption: with an OptionCaption the name, the caption and the ordinal all give the member,
     ///   and the error lists the captions;
-    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyShapes RecordId_OptionKeyShapes: a name in another case and blanks around the value read, a quoted `""` or `" "` gives
+    /// - corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyShapes: a name in another case and blanks around the value read, a quoted `""` or `" "` gives
     ///   ordinal 0, a quoted name gives that member, `2147483647` is kept, `2147483648` and `-1` raise the error.
     ///
     /// A caption in another case, and a text that is the caption of one member and the name of another, are not pinned.
@@ -2767,7 +2767,7 @@ impl Session {
         }
         // The flag: corpus:"LT P86 Last Error"/FieldError_Exclude (no text); "You must specify" of a blank Text, Code or Date field
         // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag); a text written as a literal,
-        // a local Text or Code variable or a concatenation (corpus:"LT P86 Last Error"/FieldError_Exclude, corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag,
+        // a local Text or Code variable or a concatenation (P86LastError.al:273, :279, FieldErrorTextVariable.al:65-82,
         // corpus:"LT FET FieldError Text"/FieldErrorBlank_TextVariable_ExcludeFlag); a global Label or TextConst (corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue,
         // corpus:"LT FETC FieldError Const"/FieldErrorTextConst_FilledAndBlank_ExcludeFlag); a blank DateTime with no text (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
         // An ErrorInfo is pinned only on a Text field that holds a value (corpus:"LT SN LET More Forms"/TryFieldErrorInfo): with a

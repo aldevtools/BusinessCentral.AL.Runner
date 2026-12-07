@@ -784,7 +784,7 @@ impl Session {
     }
 
     /// The save of the typed value failed with `e` at an action in the close `c`: the cell of OK on the pinned card is
-    /// measured (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError CardStaticRun_HandlerEditOk_PageModifyRecordError: `Page.Run` returns, neither
+    /// measured (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError: `Page.Run` returns, neither
     /// close trigger is logged), and its close is not built, so it is refused. Every other close goes on as it did.
     pub(super) fn refuse_page_run_save_error_at_action(
         &mut self,

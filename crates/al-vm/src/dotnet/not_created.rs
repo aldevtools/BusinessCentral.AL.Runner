@@ -34,7 +34,7 @@ impl Session {
     /// - `X.GetType()` on an unassigned `System.Object` variable (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/
     ///   corpus:"LT DotNetType OfDotNet"/GetDotNetType_DotNetVariable_FullNameNameFormatEqualsGetType#'Unassigned_error' `Unassigned_error`, after GetDotNetType(X) answered System.Object: dotnet/dotnet/BbGetDotNetType.al:364).
     /// - `CreateEntry(Path)`, the property `Entries` and `Dispose()` of System.IO.Compression.ZipArchive
-    ///   (corpus:"LT Y44 Zip Create Mode"/Zip_CreateEntry_NoObject Zip_CreateEntry_NoObject, corpus PR 962).
+    ///   (corpus:"LT Y44 Zip Create Mode"/Zip_CreateEntry_NoObject, corpus PR 962).
     /// - The property `Uri` of System.Security.Cryptography.Xml.Reference (corpus:"LT CSR Clear Xml Reference"/Clear_Reference_NeverAdded_NeverAssigned_Twice).
     /// - `ObjectId()`, `AssignedPlans()`, `Roles()` and `Groups()` of UserInfo (corpus PR 1612, merged, not in the pin; assumption
     ///   graph-no-directory-members).

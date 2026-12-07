@@ -230,7 +230,7 @@ pub(crate) fn temporary_modify_writes_created_at(
 }
 
 /// The system fields a `Modify` writes from the stored row `stored`, whatever the buffer holds: SystemId and the created
-/// pair (corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, corpus:"Test Record SystemId"/Record_Modify_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId, corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain; corpus:"REC Audit Assign Tests"/Modify_CreatedAtAssigned_NothingElse, corpus:"REC Audit Assign Tests"/Modify_CreatedByAssigned_NothingElse, corpus:"REC Audit Assign Tests"/Modify_CreatedAtAssigned_NameChanged, corpus:"REC Audit Assign Tests"/Modify_CreatedByAssigned_NameChanged). On the temporary cell of
+/// pair (record/TestRecordSystemId.al:176-215, :285-330; AssignedAuditFields.al:243-267, :301-325). On the temporary cell of
 /// `temporary_modify_writes_created_at` the row takes the buffer's SystemCreatedAt.
 pub(crate) fn modify_kept(
     t: &al_data::TableDef,

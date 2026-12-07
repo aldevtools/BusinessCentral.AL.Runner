@@ -1,8 +1,8 @@
 //! A plain list after an action deleted the row it stood on while the table still has another row of the view. The page settles
 //! on the next row (else the previous one) and reads it as a move does, `r;r;c` with the deleted row as xRec; the refresh after
 //! the action then reads the rows from there without the extra first read, so the log is two such blocks
-//! (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate List_ActionDeletesOneOfTwoRows_WithoutUpdate `r1;action DeleteRowNoUpdate done;r2;r2;c2;r2;r2;c2;`;
-//! corpus:"LT PnG Refresh"/ListLosesOneOfTwoRowsWithoutUpdate ListLosesOneOfTwoRowsWithoutUpdate `AGR(U2,Upd 2);AGR(U2,Upd 2);AGCR(U2,U1);AGR(U2,Upd 2);
+//! (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate `r1;action DeleteRowNoUpdate done;r2;r2;c2;r2;r2;c2;`;
+//! corpus:"LT PnG Refresh"/ListLosesOneOfTwoRowsWithoutUpdate `AGR(U2,Upd 2);AGR(U2,Upd 2);AGCR(U2,U1);AGR(U2,Upd 2);
 //! AGR(U2,Upd 2);AGCR(U2,U2)`). The client no longer holds the deleted row, so First stands on the row that is left and reads nothing
 //! (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate#'first' `first` Yes, `id_after_first` 2; corpus:"LT PnG Refresh"/ListLosesOneOfTwoRowsWithoutUpdate#'first' `first-no` U2).
 //!

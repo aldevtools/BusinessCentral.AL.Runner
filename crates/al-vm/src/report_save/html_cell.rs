@@ -1,6 +1,6 @@
 //! The fact vector, after the run, of every Html hash cell of the pinned corpus
-//! (corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows Hash_WordAlpha_TwoRows, corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows Hash_WordRgba_TwoRows, corpus:"RX Html Hash Tests"/Bound_OneRow Bound_OneRow,
-//! corpus:"RX Html Hash Tests"/Bound_ThreeRows Bound_ThreeRows, corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash Bound_RowCountChangesHash), and of corpus pull request 1419 (merged, not pinned;
+//! (corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows, corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows, corpus:"RX Html Hash Tests"/Bound_OneRow,
+//! corpus:"RX Html Hash Tests"/Bound_ThreeRows, corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash), and of corpus pull request 1419 (merged, not pinned;
 //! corpus:"RX Html Widen Tests"/Plain_TwoRows, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr, corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout). `crate::report_render` renders real Html only
 //! for a save whose whole vector equals [`HTML_HASH_CELL`]; every other save keeps Part A.
 

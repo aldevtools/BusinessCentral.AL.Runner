@@ -2,7 +2,7 @@
 //! raised OnNewRecord and OnAfterGetCurrRecord three times, `settle_after_action`). What the moves and a later action do there
 //! (corpus master corpus:"LT Y80 Gone Row Tests", codeunit 94230):
 //! - First, Next, Last and Previous in a row answer No each and log `N:0;C:0;N:0;C:0` in all (Y80_Gone_All_OpenEdit_DeleteAllUpdate,
-//!   _DeleteAll, _DeleteCurrent `moves log`). First raises nothing (corpus:"LT F3 List Delete Select"/DeleteOnlyRow_WithoutUpdate DeleteOnlyRow_WithoutUpdate
+//!   _DeleteAll, _DeleteCurrent `moves log`). First raises nothing (corpus:"LT F3 List Delete Select"/DeleteOnlyRow_WithoutUpdate
 //!   `log_after_first`, corpus:"LT PnG Refresh" ListLosesOnlyRowDeleteNoUpdate, lt-outside-worksheet/
 //!   corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `close log`). As a single move (corpus:"LT Y89 Gone Single Move"
 //!   Y89_All_OpenEdit_delall{,upd}_{first,next,previous,last,goto}) Last raises the pair twice and First, Next, Previous and GoToKey

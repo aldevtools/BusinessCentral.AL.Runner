@@ -255,7 +255,7 @@ impl Session {
             )
         };
         // BC 29 and later: the company address lines of the header, all empty while Company Information has no row
-        // (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress Header_CompanyInformation_NameAndAddress); see `company_address_lines`.
+        // (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress); see `company_address_lines`.
         let mut company_lines = Vec::new();
         let mut company_values: Vec<(&'static str, String)> = Vec::new();
         if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) {

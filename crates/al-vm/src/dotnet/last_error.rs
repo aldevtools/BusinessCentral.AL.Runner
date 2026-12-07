@@ -138,11 +138,11 @@ const DO_RUN_ASYNC: &str =
 
 /// `<class>: <message>`, then the .NET frames BC writes. Pinned only for a dialog exception (Error()) caught by the Codeunit.Run
 /// that started the codeunit (the trace ends at that run, whatever calls it):
-/// - raised in the OnRun itself: corpus:"LT LEK Member Tests"/ToString_DialogException_Lines ToString_DialogException_Lines (the NavDialog.ALError frame, then
+/// - raised in the OnRun itself: corpus:"LT LEK Member Tests"/ToString_DialogException_Lines (the NavDialog.ALError frame, then
 ///   OnRunAsync and DoRunAsync);
 /// - raised in a procedure without parameters or return value of the same codeunit that the OnRun calls: corpus:"LT AZ Lek Tests"/ToString_NestedProcedure
 ///   ToString_NestedProcedure (`Codeunit99472.Nested()`, no ALError frame);
-/// - raised in such a procedure of another codeunit that the OnRun calls: corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit ToString_OtherCodeunit
+/// - raised in such a procedure of another codeunit that the OnRun calls: corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit
 ///   (`Codeunit99471.Raise()`, from BC 29 a ValueTaskExtensions frame after it).
 ///
 /// Any other trace is not pinned, and BC's frames are .NET's, not AL's. Refusing those reads would lose four baseline cases that

@@ -216,7 +216,7 @@ impl Session {
 
     /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
     /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
-    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
+    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
     /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
         let tx = &self.tx;
@@ -290,8 +290,8 @@ impl Session {
     /// - after `asserterror` (corpus:"REC StaleMx Ops"/Step Rollback): nothing after it refuses (rm_rb_1c, rm_rb_2c, om_rb_2c: contact
     ///   before the rollback does not count), a Get and Modify of the row after it writes (rm_rb_rm_2c);
     /// - after a failed guarded `Codeunit.Run` whose rollback undid no write, for the buffer's `Modify()` only: nothing after it
-    ///   refuses (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify Guarded_ModifyCommitError_ThenModify), and so does one Get of the
-    ///   row through another variable (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler Guarded_ModifyCommitError_ThenHandler: `stored after run` reads the row, then the
+    ///   refuses (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify), and so does one Get of the
+    ///   row through another variable (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler: `stored after run` reads the row, then the
     ///   handler codeunit's `Rec.Modify()`).
     ///
     /// Any other rollback or anything else after it (a Get alone after an asserterror; after a guarded run a Delete, a
@@ -353,7 +353,7 @@ impl Session {
     /// statement written with a literal (`ExceptionKind::Dialog`) in a transaction that held no lock is the rollback the corpus
     /// measures: after an asserterror (corpus:"REC StaleMx Ops"/Step `rb`), and after a guarded run that did Modify, Commit and
     /// `Error('literal')`, where a later Modify through the caller's stale buffer raises DB:RecordChanged
-    /// (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify _ThenModify; al-runner issue 7795).
+    /// (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify _ThenModify; al-runner issue 7795).
     /// An `Error` with a Label, a variable or StrSubstNo (`DialogComputed`) or another error is not measured (docs/probes-needed.md).
     /// A guarded run whose rollback undid a write, and rollbacks of both kinds in one transaction, are not measured.
     /// A guarded run comes here through `guarded_run_rollback` (`guarded_run_body.rs`), which knows only the run with the pinned body.

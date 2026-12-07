@@ -560,7 +560,7 @@ impl Session {
             .as_ref()
             .is_some_and(|s| s.handlers.iter().any(|h| h.kind == UiKind::SessionSettings));
         // In a test method without a handler: "Unhandled UI: SessionSettings " (one space, nothing after it) with the
-        // code MissingUIHandler (corpus:"LT PlT SessionSettings"/RequestSessionUpdate_False RequestSessionUpdate_False, the
+        // code MissingUIHandler (corpus:"LT PlT SessionSettings"/RequestSessionUpdate_False, the
         // same text and code as the other kinds). Outside a test method it is not pinned.
         if !bound && self.ui_state.scope.is_none() {
             return Err(Signal::Unsupported(

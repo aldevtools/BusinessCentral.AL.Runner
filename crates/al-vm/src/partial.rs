@@ -150,7 +150,7 @@ impl Session {
                     // Another row: what the old buffer held is not known to carry over, except after a load of every missing
                     // field, which carries nothing (corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich `key_after_next_loaded_*`).
                     // A Get of another row after a whole fetched row carries nothing either (record/
-                    // corpus:"LT RY Reset Load Fields"/ResetThenGet_AfterEarlierFullGet ResetThenGet_AfterEarlierFullGet `control without Reset`: `notes=No`).
+                    // corpus:"LT RY Reset Load Fields"/ResetThenGet_AfterEarlierFullGet `control without Reset`: `notes=No`).
                     let carried = match &old.have {
                         _ if old.missing_loaded => FieldSet::Of(Vec::new()),
                         FieldSet::All if via_get => FieldSet::Of(Vec::new()),
@@ -307,7 +307,7 @@ impl Session {
             }
             merged[p] = match (&merged[p], &stored[p]) {
                 // A Blob the record calculated or wrote keeps its content (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob
-                // CalcFields_OnNotLoadedFlowAndBlob); an unread one takes the row's (corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere RN_StaleModify_BlobChangedElsewhere).
+                // CalcFields_OnNotLoadedFlowAndBlob); an unread one takes the row's (corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere).
                 (Value::Blob(a), _) if a.borrow().loaded || a.borrow().written => continue,
                 (_, Value::Blob(b)) => Value::Blob(self.copy_blob_db_row(&t, p, b)),
                 (_, v) => v.clone(),
@@ -378,8 +378,8 @@ impl Session {
                 // (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal flow_only_cnt_loaded, mixed_cnt_loaded; corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal cnt_loaded). A
                 // FlowFilter reads the same: Yes after a partial
                 // fetch, after a read of an unloaded field and after Next (record/load-fields/
-                // corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich RN_JitRead_UnloadedField_LoadsWhich, `_loaded_KindFilter`). After a fetch of the whole
-                // row both read as loaded too (corpus:"LT Y67 LF Tests"/Record_NoRequest_SetStatement Record_NoRequest_SetStatement
+                // corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich, `_loaded_KindFilter`). After a fetch of the whole
+                // row both read as loaded too (corpus:"LT Y67 LF Tests"/Record_NoRequest_SetStatement
                 // `1 none` loaded=YesYesYesYesYesYes). On a record that fetched nothing they follow the stored fields: No after
                 // Clear, Init or SetLoadFields, Yes once a field was assigned (record/load-fields/Y87RecordRefLoadFields.al,
                 // codeunit 94656 Rec_Cleared, Rec_Init, Rec_KeyAssigned, Ref_*).
@@ -392,13 +392,13 @@ impl Session {
                     // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched assigned,
                     // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert Init and Validate, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch Insert and Modify, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary temporary).
                     // Any assignment counts, a field assigned its own default value too
-                    // (corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValue, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValueTextAndBoolean, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterInitAndAssigningTheDefaultValue). Insert, Modify and
+                    // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
                     return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
-                // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
-                // corpus:"LT P81 LoadFields"/LoadFields_BlobNotLoaded_CalcFields LoadFields_BlobNotLoaded_CalcFields `loaded_notes_before`; a Media field is not: `_loaded_Pic` No).
+                // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
+                // corpus:"LT P81 LoadFields"/LoadFields_BlobNotLoaded_CalcFields `loaded_notes_before`; a Media field is not: `_loaded_Pic` No).
                 let blob = |p: usize| {
                     schema.is_some_and(|s| {
                         s.fields
@@ -451,7 +451,7 @@ impl Session {
     /// missing key; on a record that holds a whole fetched row it changes nothing (corpus:"PY LoadFields Probe", BC 27.5 and
     /// 29.0), and the function form answers true, after Get, FindFirst and Find('-'), over values assigned since and when the row
     /// was deleted meanwhile (corpus:"LT P170 LoadFields"). On a record that holds a partial
-    /// buffer it reads the fields asked for from the row and answers true (corpus:"LT P170 LoadFields"/P170_LoadFields_Function_AfterGetUnderSetLoadFields P170_LoadFields_Function_AfterGetUnderSetLoadFields);
+    /// buffer it reads the fields asked for from the row and answers true (corpus:"LT P170 LoadFields"/P170_LoadFields_Function_AfterGetUnderSetLoadFields);
     /// when one of them was assigned or changed since the fetch, what BC keeps is not pinned: refused.
     pub(crate) fn load_fields_row(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let wanted = positions(args)?;

@@ -1965,7 +1965,7 @@ impl Session {
 
     /// An install routine of an app runs (or no longer runs): BC runs it in a session without a client. `GuiAllowed()` is
     /// false, `CurrentClientType()` is SOAP, a `Message` does not stop it, and StrMenu, Confirm and `Page.Run` raise
-    /// CallbackNotAllowed (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage, corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction).
+    /// CallbackNotAllowed (errors/RlInstallUi.al:210-241, metadata/CmInstallLeads.al:54-61).
     /// Not set while the company is built: Company-Initialize and the company data codeunit keep their own rules.
     pub fn set_install_without_client(&mut self, on: bool) {
         self.install_without_client = on;
@@ -2504,8 +2504,8 @@ impl Session {
                 // 1=No,2=No,3=No,`; corpus bump 37).
                 // A temporary record handed by value to a parameter declared `temporary`, or to one of a TableType = Temporary
                 // table, is the same: an empty table of its own, the current values, no filters in any filter group, the primary
-                // key ascending, no marks (corpus:"LT QD Stored To Temp Param"/RN_TempRecord_ToTemporaryParameter RN_TempRecord_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter
-                // _FilterGroups_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter _KeyAndOrder_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_Marks_ToTemporaryParameter _Marks_; corpus:"LT QD Stored To Temp Param"/RN_TableTypeTemporary_ByValueParameter RN_TableTypeTemporary_ByValueParameter for
+                // key ascending, no marks (corpus:"LT QD Stored To Temp Param"/RN_TempRecord_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter
+                // _FilterGroups_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter _KeyAndOrder_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_Marks_ToTemporaryParameter _Marks_; corpus:"LT QD Stored To Temp Param"/RN_TableTypeTemporary_ByValueParameter for
                 // the parameter with and without `temporary`; al-runner issue 5768).
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Record(_, true))

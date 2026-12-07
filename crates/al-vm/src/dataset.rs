@@ -316,7 +316,7 @@ impl Header {
         out.push_str("    </ReportRequest>\r\n");
         if self.company_block {
             // BC 29: the company information is a sibling of `ReportRequest`, the address lines one element of their
-            // own (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines19To36, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines37To54, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines55To72). The captions
+            // own (text/PnBReportSaveAs.al:558-596, reports/W3ReportDataset.al:532-590). The captions
             // are the texts those probes read (en-US); the values are the fields of the Company Information record.
             out.push_str("    <CompanyMetadata>\r\n");
             element(out, 6, "CompanyName", &self.company_name)?;
@@ -769,7 +769,7 @@ impl Dataset {
     ///
     /// A Decimal column is `xs:decimal` with its value as it is and a `<Name>Format` column after it, the column's
     /// `decimalformatter` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile, `AmountCFormat` `#,##0.00`; the other formatters: lt-y67-saveasxml-columns/
-    /// corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters Columns_DecimalFormatters, `column_formatter`). An empty Text is `<Name />` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<NameC />`). Refused: a row whose
+    /// corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters, `column_formatter`). An empty Text is `<Name />` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<NameC />`). Refused: a row whose
     /// every nested item broke, an item that read rows and wrote none, a column of an unpinned type, a column name used twice.
     pub(crate) fn finish_data_set(self, declared: &[DeclaredItem]) -> Result<Vec<u8>, Signal> {
         let flat = &self.flat;
@@ -1013,7 +1013,7 @@ mod tests {
         text[text.find("</xs:schema>|").unwrap() + 13..].to_string()
     }
 
-    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_NestedDataItems_DataFile SaveAsXml_NestedDataItems_DataFile (and TO_SaveAsXml_Nested_Rows on
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_NestedDataItems_DataFile (and TO_SaveAsXml_Nested_Rows on
     // corpus branch al-runtime-rs-staging-pub-to): one Result per child row with the parent's columns first, a parent without
     // child rows only its own; a Decimal adds its Format column (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile), an empty Text is an empty element (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
     #[test]
@@ -1057,7 +1057,7 @@ mod tests {
         );
     }
 
-    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_TwoTopLevelDataItems_DataFile SaveAsXml_TwoTopLevelDataItems_DataFile: the rows of each item with only its own columns, one item after the other.
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_TwoTopLevelDataItems_DataFile: the rows of each item with only its own columns, one item after the other.
     #[test]
     fn data_items_side_by_side_give_their_rows_one_after_the_other() {
         let items = declared(&[("Parent", &[("PId", "xs:int")]), ("Child", &[("CLine", "xs:int")])]);
@@ -1098,7 +1098,7 @@ mod tests {
             .collect()
     }
 
-    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows Y17_SaveAsXml_A3_Rows: one Result per leaf with the columns of every
+    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows: one Result per leaf with the columns of every
     // level above it; a middle row whose nested item ran with no row gives a Result with the columns down to it (C 1/20), a parent
     // whose child item has no row one with its own (P 2). corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Schema the schema lists the declared columns depth first.
     #[test]
@@ -1153,7 +1153,7 @@ mod tests {
         );
     }
 
-    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows Y17_SaveAsXml_B2_Rows: children in declaration order per parent; a child item without rows gives a
+    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows: children in declaration order per parent; a child item without rows gives a
     // Result with the parent's columns, also when the other child has rows (P 2, P 3). corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Rows B3_Rows: a child item that breaks in
     // OnPreDataItem gives none (P 3 has only its C row).
     #[test]
@@ -1231,7 +1231,7 @@ mod tests {
         assert!(schema_columns(&text).contains("PName"));
     }
 
-    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile SaveAsXml_ColumnTypes_DataFile: a Date is `xs:dateTime` with
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile: a Date is `xs:dateTime` with
     // `msdata:DateTimeMode="Local"`, written `2024-12-25T00:00:00+00:00` and left out when blank; a Boolean `xs:boolean`, `true` or
     // `false`; an Option `xs:string`, the member.
     #[test]

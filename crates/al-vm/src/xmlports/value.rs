@@ -279,7 +279,7 @@ impl Session {
                     && digits.split('.').count() <= 2
                     && digits.split('.').all(|p| p.bytes().all(|b| b.is_ascii_digit()));
                 // A value without whole digits imports (`.5`: al-runner issue 6924; xmlports/shapes-properties/
-                // corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import RT_Full_Decimals_FormatEvaluateXml_Import, `0.5` at corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import).
+                // corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import, `0.5` at corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import).
                 // More than 15 whole or 18 fractional digits are no Decimal of the XML form: a port without FormatEvaluate reads the
                 // text as Evaluate does first and, when that fails, here; 20 whole digits fail with Evaluate's error
                 // (corpus:"LT Y83 Misc Tests"/Decimal_Import_Xml, needs the corpus bump).
@@ -511,7 +511,7 @@ pub(super) fn parse_duration_text(t: &str) -> Option<i64> {
     any.then_some(total)
 }
 
-/// The error of a text that is no Guid (corpus:"LT QR XP Container Tests"/TS_Guid_Import_Element TS_Guid_Import_Element).
+/// The error of a text that is no Guid (corpus:"LT QR XP Container Tests"/TS_Guid_Import_Element).
 fn invalid_guid() -> Signal {
     xerr(al_builtins::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
 }

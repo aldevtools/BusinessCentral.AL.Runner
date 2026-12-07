@@ -203,11 +203,11 @@ impl Session {
             };
             if read_ok {
                 // The first read of a part's control after the Lookup, a part no TestPage call reached before: BC runs the refresh
-                // then, with the open's reads again (corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_CardReadAfterLookup Y63_CardPart_CardReadAfterLookup `card no log`,
-                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LookupReadEachControl Y63_PartThenOther_LookupReadEachControl `part no log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_FirstPartReadAfterLookup Y63_TwoPart_FirstPartReadAfterLookup `other no
-                // log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_PartReadBeforeLookup Y63_PartThenOther_PartReadBeforeLookup `other no log`: the part read before the Lookup shows
-                // `R1|R1/` with no log). A part a call reached before the Lookup runs nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LookupReadEachControl Y63_TwoPart_LookupReadEachControl,
-                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_LookupReadEachControl Y63_CardPart_LookupReadEachControl: `before` read every control, `read log` empty). Pinned with a second
+                // then, with the open's reads again (corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_CardReadAfterLookup `card no log`,
+                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LookupReadEachControl `part no log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_FirstPartReadAfterLookup `other no
+                // log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_PartReadBeforeLookup `other no log`: the part read before the Lookup shows
+                // `R1|R1/` with no log). A part a call reached before the Lookup runs nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LookupReadEachControl,
+                // corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_LookupReadEachControl: `before` read every control, `read log` empty). Pinned with a second
                 // part; with one part the reads run nothing (Y26).
                 if !Rc::ptr_eq(st, &root) && root.borrow().parts.len() > 1 && !st.borrow().lookup_left.part_touched() {
                     root.borrow_mut().lookup_left.refresh_taken();
@@ -236,7 +236,7 @@ impl Session {
             && target.is_none();
         if part_move && !self.fn_log_controls(&root).is_empty() {
             // On a host with function controls the first TestPart move runs the refresh as the open's reads again, then moves the
-            // part (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup Y54_ThreeLinkCurr_PartNextAfterLookup `part next log` = `open log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_PartsReadBeforeThenNext
+            // part (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup `part next log` = `open log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_PartsReadBeforeThenNext
             // Y63_TwoPart_PartsReadBeforeThenNext); every control then shows the values as they are now.
             root.borrow_mut().lookup_left.refresh_taken();
             self.replay_open_reads(&root)?;

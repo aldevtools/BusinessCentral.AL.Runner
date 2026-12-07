@@ -82,7 +82,7 @@ impl Session {
 
     /// `Lookup()` on a control with its own `TableRelation` (and no OnLookup): the lookup page opens modally and the pick
     /// writes the relation's field. The page is the control's `LookupPageId` (pages/controls/
-    /// corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK P115_Lookup_PageIdAndRelation_OK: the related table has none; a pick writes `Descr`, the
+    /// corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK: the related table has none; a pick writes `Descr`, the
     /// relation's field) or else the related table's `LookupPageId` (corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation
     /// P113_LK_LookupWithPageRelation). Not pinned, so refused: a where() or conditional relation, a control relation over
     /// a field with its own relation or OnLookup, two different pages, a table with only a DrillDownPageId or no page.
@@ -197,7 +197,7 @@ impl Session {
         self.refuse_relation_lookup_onto_find_list(&related)?;
         // A field that holds a value: the lookup page opens on the related row that holds it, a value that is no row opens on the
         // first row like a blank field (corpus:"LT Y80 LK Tests" Y80_LK_Card_HoldsMiddle, _HoldsNoRow,
-        // _HoldsBlank, _HoldsLowerCase, _AltHoldsMiddle; corpus:"LT P82 Lookups"/Lookup_TableRelation_Ok Lookup_TableRelation_Ok for the first row). Pinned for a
+        // _HoldsBlank, _HoldsLowerCase, _AltHoldsMiddle; corpus:"LT P82 Lookups"/Lookup_TableRelation_Ok for the first row). Pinned for a
         // related table of up to four rows; a larger table is refused (how much of it the page reads around the row is not pinned).
         let start = if holds_value {
             self.lookup_start_row(&related, &current, pos)?

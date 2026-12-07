@@ -889,7 +889,7 @@ pub(crate) struct ReportState {
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
-    /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport Handler_RunsReport).
+    /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
@@ -907,7 +907,7 @@ pub(crate) struct ReportState {
     /// The filters each data item record got from a `SetTableView`: the request page shows those and not the filters a procedure
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
-    /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
+    /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
     pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).

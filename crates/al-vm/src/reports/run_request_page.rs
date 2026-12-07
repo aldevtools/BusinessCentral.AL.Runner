@@ -20,7 +20,7 @@ impl Session {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
             // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage UseRequestPageFalse_RunModalAndRunRequestPage).
+            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
             if self.report_run_modal_done_on(&inst) {
                 return Err(running::already_run());
             }
@@ -91,7 +91,7 @@ impl Session {
     /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
     fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
-        // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler RunRequestPage_WithReportHandler).
+        // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }

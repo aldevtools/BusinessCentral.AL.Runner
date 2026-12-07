@@ -130,7 +130,7 @@ impl Session {
     /// Date 01-02-2020 and the RecordId of table 60000 with key 1 while that row exists (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction) on a RecordRef never opened (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction),
     /// the Conversion error naming NavBoolean, NavGuid, NavDate or NavRecordId; the Text '' or 'abc' on a RecordRef
     /// never opened, the Conversion error naming NavText (corpus:"LT UH Unopened RecordRef"/GetTable_VariantEmptyText
-    /// GetTable_VariantEmptyText, corpus:"LT UH Unopened RecordRef"/GetTable_VariantTextNonEmpty GetTable_VariantTextNonEmpty; steps corpus:"LT UH Unopened RecordRef"/Try `gt_empty`, corpus:"LT UH Unopened RecordRef"/Try `gt_text`). A RecordRef emptied by `Clear` or
+    /// GetTable_VariantEmptyText, corpus:"LT UH Unopened RecordRef"/GetTable_VariantTextNonEmpty; steps corpus:"LT UH Unopened RecordRef"/Try `gt_empty`, corpus:"LT UH Unopened RecordRef"/Try `gt_text`). A RecordRef emptied by `Clear` or
     /// `Open(0)` is not one never opened: no probe measured GetTable there.
     pub(crate) fn get_table_variant_not_record(&self, lib: &LibraryValue, arg: Option<&Value>) -> Option<Signal> {
         if self.ret_used {

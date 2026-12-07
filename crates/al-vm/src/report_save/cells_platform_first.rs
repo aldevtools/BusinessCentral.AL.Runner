@@ -74,7 +74,7 @@ fn base(answer: AnswerForm, format: Format) -> Key {
 /// false with (`cells::unsupported_rows`), at every site (SaveAsTriggerErrors.al:604-683, the `Pdf stmt` and `Word stmt`
 /// calls). A processing-only report: the save goes on to the processing-only answer (`reports/save_processing_only.rs`, no
 /// trigger runs), as Pdf does (`cells::policy_rows`). Pinned with the answer used as Word (corpus:"LT PnH SaveAs Tests"/Formats_ProcessingOnly_PdfWord
-/// Formats_ProcessingOnly_PdfWord), Excel and Html (corpus:"LT PnH SaveAs Tests"/Formats_ProcessingOnly_ExcelHtmlXml Formats_ProcessingOnly_ExcelHtmlXml); measured as Word in the
+/// Formats_ProcessingOnly_PdfWord), Excel and Html (corpus:"LT PnH SaveAs Tests"/Formats_ProcessingOnly_ExcelHtmlXml); measured as Word in the
 /// statement form (SaveAsTriggerErrors.al:684-763, the `Word stmt` calls).
 pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::SaveasPlatformErrorBeforeTriggers, p);

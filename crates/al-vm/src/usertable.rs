@@ -6,7 +6,7 @@
 //!   triggers, so a subscriber reads the raw text and the text it assigns is the one normalised and
 //!   checked (corpus:"Test User Auth Email Order", corpus:"Test User Auth Email Order"/AuthEmailOrder_EmailSetByOnBeforeModifySubscriberIsCheckedForUniqueness).
 //! - A normalised address another ENABLED user carries is refused; a disabled user neither holds
-//!   its address exclusively nor is refused (corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfAnotherEnabledUserIsRefused, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfADisabledUserIsAccepted, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_EmailOfAnotherEnabledUserIsRefused,
+//!   its address exclusively nor is refused (TestUserAuthEmailTrigger.al:162-204, :207-220,
 //!   corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisabledUserWithAnEnabledUsersEmailIsAccepted, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_DisabledUserToAnEnabledUsersEmailIsAccepted).
 //! - Modify refuses a user name another user carries (corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAnotherUsersNameIsRefused, corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAFreshNameIsAccepted).
 //! - Modify that changes the email clears the user's "Authentication Object ID"

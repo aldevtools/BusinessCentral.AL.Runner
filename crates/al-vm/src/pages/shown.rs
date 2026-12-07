@@ -6,7 +6,7 @@
 //! - an action on the main card refreshes the card and every part, with or without `CurrPage.Update(false)` (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_MainAction
 //!   RP_SharedState_MainAction, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_main_update`);
 //! - an action on the FactBox refreshes the FactBox only, also with `CurrPage.Update(false)` in it (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxAction
-//!   RP_SharedState_FactBoxAction `after_factbox_action_read`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxActionWithUpdate RP_SharedState_FactBoxActionWithUpdate);
+//!   RP_SharedState_FactBoxAction `after_factbox_action_read`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxActionWithUpdate);
 //! - `First()` on a ListPart that declares OnAfterGetCurrRecord refreshes that part only (:4641 `after_factbox_action`, :4677
 //!   `after_set`);
 //! - `Next()` on that part and `Next()` on the card (no OnAfterGetRecord, no OnAfterGetCurrRecord, parts without a link)
@@ -36,7 +36,7 @@
 //! A list computes each control of its repeater whose source is a function or an expression once per row, when it reads its
 //! rows: right after the row's OnAfterGetRecord (`row_exprs`). The client then shows the value the row had then, after
 //! FindFirstField, FindNextField and Next too, which run no trigger and no control function (misc/lt-y14-triage/
-//! corpus:"LT Y14 PG Tests"/Trapped_FindFirstField_FunctionControl Trapped_FindFirstField_FunctionControl and corpus:"LT Y14 PG Tests"/OpenView_FindFirstField_FunctionControl OpenView_FindFirstField_FunctionControl, `open log`
+//! corpus:"LT Y14 PG Tests"/Trapped_FindFirstField_FunctionControl and corpus:"LT Y14 PG Tests"/OpenView_FindFirstField_FunctionControl, `open log`
 //! `agr(A);describe(A);agr(B);describe(B);agr(A);`, `log` empty; corpus:"LT Y13 PG Tests"/Shown, corpus:"LT Y13 PG Tests"/Y13_PG_FindFirstField_ExpressionControls; corpus
 //! master). Pinned for a List page with OnAfterGetRecord and no OnFindRecord or OnNextRecord, without parts, that the test
 //! opened with OpenView or caught with Trap() (`row_expr_controls`). Any other call on the page than those and a control's
@@ -158,10 +158,10 @@ impl Session {
                     0
                 }
                 // Visible of a field or an action runs no trigger and changes no value (pages/expression-refresh/
-                // corpus:"LT Y17 RF Tests"/RF_Visible_PartControl RF_Visible_PartControl, corpus:"LT Y17 RF Tests"/RF_Visible_CardControl RF_Visible_CardControl `visible log` empty, totals kept).
+                // corpus:"LT Y17 RF Tests"/RF_Visible_PartControl, corpus:"LT Y17 RF Tests"/RF_Visible_CardControl `visible log` empty, totals kept).
                 PageMethod::Value | PageMethod::Visible if on_control && r.is_ok() => 0,
                 // After a cancelled Lookup nothing changed: a move of a part refreshes nothing and reads nothing (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterCancel
-                // Y54_ThreeLinkCurr_PartNextAfterCancel, corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_PartNextAfterCancel Y63_CardPart_PartNextAfterCancel `part next log` empty, every control as before).
+                // Y54_ThreeLinkCurr_PartNextAfterCancel, corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_PartNextAfterCancel `part next log` empty, every control as before).
                 PageMethod::First | PageMethod::Next | PageMethod::Last | PageMethod::Previous
                     if !on_root
                         && target.is_none()
@@ -370,7 +370,7 @@ impl Session {
                 }
                 // An action of a Document page whose parts are ListParts linked to it by fields refreshes the page and its
                 // parts, also when it calls a procedure of a part that writes the part's rows, with or without
-                // `CurrPage.Update(false)` (corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure RF_CardAction_CallsPartProcedure, corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure_Update _Update: `invoke log`
+                // `CurrPage.Update(false)` (Y17ExprRefresh.al:653 RF_CardAction_CallsPartProcedure, :682 _Update: `invoke log`
                 // `proc;card agcr;find;agr 10000;...;agcr 10000`, totals recomputed).
                 if on_root
                     && page_type(st) == Some(ir::PageType::Document)
@@ -401,8 +401,8 @@ impl Session {
             }
             // First, Next and Last on a ListPart linked by fields to its Document or Card host, the only part: the part refreshes
             // (its OnAfterGetCurrRecord recomputed the values when it ran; First on the row shown runs nothing and keeps them),
-            // the host stays (corpus:"LT Y17 RF Tests"/RF_PartNext_NewLineSaved RF_PartNext_NewLineSaved `22.00/3`, corpus:"LT Y17 RF Tests"/RF_PartNext_ExistingRows RF_PartNext_ExistingRows `60.00/2`,
-            // corpus:"LT Y17 RF Tests"/RF_PartFirst_Linked RF_PartFirst_Linked `first log` empty, `15.00/2`).
+            // the host stays (corpus:"LT Y17 RF Tests"/RF_PartNext_NewLineSaved `22.00/3`, corpus:"LT Y17 RF Tests"/RF_PartNext_ExistingRows `60.00/2`,
+            // corpus:"LT Y17 RF Tests"/RF_PartFirst_Linked `first log` empty, `15.00/2`).
             (PageMethod::First | PageMethod::Next | PageMethod::Last, None)
                 if !on_root
                     && notes.is_empty()
@@ -608,7 +608,7 @@ impl Session {
         // `lookup;validate R2;agcr R1;lookup;validate R3`). Without row triggers the refresh shows nothing (al-runner issue
         // 6466, the reporter's page). With them the Lookup left the refresh for later (`defer_lookup_refresh`) and the reads
         // after it show the values as they are now (al-runner issue 6519; corpus writer Y26, corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh
-        // Y26_ThreeLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkCurr_LookupRefresh Y26_TwoLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkPlain_LookupRefresh Y26_TwoLinkPlain_LookupRefresh; corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupShowsPickedResource on the
+        // Y26_ThreeLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkPlain_LookupRefresh; corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupShowsPickedResource on the
         // Y15 host); a Lookup that did not leave it is refused, and so is a host with row triggers whose part links no field or
         // one (not measured).
         if with_parts && (self.declares(root, "onaftergetrecord") || self.declares(root, "onaftergetcurrrecord")) {

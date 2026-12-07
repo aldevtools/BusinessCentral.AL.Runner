@@ -2,8 +2,8 @@
 //!
 //! The corpus measures a write through the caller's buffer after one failed guarded run only: a static
 //! `Codeunit.Run(Id, Rec)` of a TableNo codeunit whose OnRun changes fields of Rec, calls `Rec.Modify()`, then `Commit()`,
-//! then `Error('literal')` (corpus:"CRT Runner"/OnRun CRT Runner, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler Guarded_ModifyCommitError_ThenHandler,
-//! corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify Guarded_ModifyCommitError_ThenModify; BC 27.5, 28.5, 29.0). Each guarded run that is running holds a `GuardedBody`
+//! then `Error('literal')` (corpus:"CRT Runner"/OnRun CRT Runner, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler,
+//! corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify; BC 27.5, 28.5, 29.0). Each guarded run that is running holds a `GuardedBody`
 //! (`TxState::guarded_bodies`) that follows these steps. A record method, a Commit, a `Codeunit.Run` or an asserterror that is
 //! not the next pinned step makes the body `Other`, and the rollback of such a run is one the stale-buffer rule does not
 //! know (`stale_rule.rs` refuses a write through a stale buffer after it, as before the pin).

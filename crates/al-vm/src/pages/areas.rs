@@ -87,8 +87,8 @@ impl Session {
         // (the areas it read then, `st.areas`) until it is closed and opened again (corpus branch al-runtime-rs-staging-r6962,
         // corpus:"LT ACW Tests" AreasSetInPageTrigger_FewerTags_FieldsRead `after` `a;b;s;`,
         // `reopened` `a;b;ERR(...)`, _OtherTags_, _FromEmpty_, AreasSetInTest_FewerTags_; issue 7001). Pinned on master as well by
-        // corpus:"W2 Area Tests"/ChangeAfterOpen_OpenedBasic_ThenSuite ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
-        // corpus:"LT AN Area Tests"/An06_AreaRemovedAfterOpen_SetValue An06_AreaRemovedAfterOpen_SetValue, corpus:"LT AN Area Tests"/An06_AreaAddedAfterOpen_SetValue An06_AreaAddedAfterOpen_SetValue.
+        // corpus:"W2 Area Tests"/ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
+        // corpus:"LT AN Area Tests"/An06_AreaRemovedAfterOpen_SetValue, corpus:"LT AN Area Tests"/An06_AreaAddedAfterOpen_SetValue.
         let Some(areas) = enabled(&st.borrow().areas) else {
             return Ok(());
         };

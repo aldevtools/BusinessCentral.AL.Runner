@@ -58,7 +58,7 @@ const RAW_SOURCE: u8 = 18;
 
 /// Whether the import reads its source before OnPreXmlPort (corpus:"LT P112 Csv Tests"/P112_Import_EmptySource) but decodes it after: a
 /// VariableText port that declares WINDOWS decodes with the encoding in force when it reads, also one OnPreXmlPort set
-/// (corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_Semicolon_Import VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import).
+/// (corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import).
 pub(super) fn defers_decoding(xp: &ir::XmlPort) -> bool {
     xp.format == ir::XmlFormat::VariableText && xp.text_encoding.as_deref() == Some("windows")
 }

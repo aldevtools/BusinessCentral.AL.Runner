@@ -387,7 +387,7 @@ impl Session {
         }
         // ClearAll in a page resets the globals of its page extensions too: a flag an extension set in its OnOpenPage reads
         // false in the extension's OnAfterGetRecord once the base page's OnAfterGetRecord called ClearAll, for a base page of the
-        // same app and of another (corpus:"LT CE Page Ext Tests"/ClearAll_InOwnBasePage_ExtensionGlobal ClearAll_InOwnBasePage_ExtensionGlobal, corpus:"LT CE Page Ext Tests"/ClearAll_InBaseAppPage_ExtensionGlobal
+        // same app and of another (corpus:"LT CE Page Ext Tests"/ClearAll_InOwnBasePage_ExtensionGlobal, corpus:"LT CE Page Ext Tests"/ClearAll_InBaseAppPage_ExtensionGlobal
         // ClearAll_InBaseAppPage_ExtensionGlobal). The extension's Rec, xRec and CurrPage stay, as the page's own do.
         let engine = self.engine.clone();
         let o = &engine.program.objects[object];
@@ -1237,7 +1237,7 @@ impl Session {
 
     /// Before a read or a write of global `i` of the frame's instance by its own name while a procedure that got the same
     /// global by `var` runs. In the frame of that procedure, when it is of the same instance, the parameter and the global
-    /// are one variable (corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Var Global Alias"/VarGlobal_IntegerAndTextInsideP): the parameter's value goes to the
+    /// are one variable (codeunits/procedures/VarGlobalAlias.al:96-110, :160-169): the parameter's value goes to the
     /// global first. Refused: a procedure of another instance got it (not pinned), or code that the procedure did not call
     /// (a trigger a builtin runs) reaches it while the parameter holds the value.
     #[inline]
@@ -1734,7 +1734,7 @@ impl Session {
                 self.note_insert_value_read(&rc, &r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
-                    // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
+                    // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
                     let stored = self.engine.program.objects[r.table as usize]
                         .table
                         .as_ref()
@@ -1960,7 +1960,7 @@ impl Session {
                 };
                 if let Ok(Value::Record(dst)) = dst {
                     // A record variable takes no record of another table; that only happens through a Variant
-                    // (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack Variant_Reassign_ReadBack).
+                    // (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack).
                     if dst.borrow().table != src.borrow().table && !matches!(self.place_type(p, f), RtType::Variant) {
                         return Err(Signal::Error(Box::new(AlError {
                             message: "The requested operation is not supported.".into(),

@@ -428,7 +428,7 @@ impl Session {
                     })
             }
             // A RecordRef never opened that no other variable holds: what a fresh one holds, every member reads as on one never
-            // opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number Untouched_Number). A closed or cleared one holds another
+            // opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number). A closed or cleared one holds another
             // state (al-builtins `recordref_closed.rs`). It has no fingerprint (al-builtins `value_codec`).
             (Value::Library(k, a), Value::Library(_, b)) if *k == al_builtins::library_kind::LibraryKind::RecordRef => {
                 let (Ok(x), Ok(y)) = (a.try_borrow(), b.try_borrow()) else {
@@ -920,7 +920,7 @@ codeunit 50104 Driver
     }
 
     // A RecordRef the SingleInstance codeunit holds directly and never opened holds what a fresh one holds: every member reads
-    // as on one never opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number Untouched_Number), so it is no change, with no
+    // as on one never opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number), so it is no change, with no
     // mark. One another RecordRef variable holds is a change.
     #[test]
     fn a_never_opened_record_ref_global_is_no_change_unless_shared() {

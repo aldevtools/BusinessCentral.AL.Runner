@@ -71,7 +71,7 @@ fn text_prop(o: &Object, name: &str, max: usize) -> String {
 }
 
 /// A source table view as BC formats it: `SORTING(Field2,Field1) ORDER(1) WHERE(Field2=CONST(1),Field3=FILTER(1..5))`.
-/// Pinned shapes (corpus:"W2 Meta Tests"/SourceTableView_Shapes SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId RP_LookupPageSortedBySecondaryKey_CardPageId,
+/// Pinned shapes (corpus:"W2 Meta Tests"/SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId,
 /// corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FivePropertyPage_ReportsEachDeclaredValue, corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FlagsPage_ReportsThreeDeclaredSourceObjectFlags): `sorting` over one or more fields and `order(descending)`, each followed by a
 /// space; `where` with one or more conditions, each `const` of an integer, option, enum or Text value or `filter` of an
 /// integer range `a .. b`, and on a Date field `filter('')`, `filter(0D)`, `filter(<> '')` and `const(0D)`
@@ -405,7 +405,7 @@ fn page_metadata_row(
             .map_err(|e| format!("page '{}': CardPageID {e}", o.name))
             .map(|id| Value::Integer(id as i32)),
     }));
-    // Editable: the declared literal, Yes when undeclared (corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId RP_LookupPageSortedBySecondaryKey_CardPageId:
+    // Editable: the declared literal, Yes when undeclared (corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId:
     // a List with Editable = false reads No, a Card that declares none Yes). Other page types without the property are not
     // pinned (docs/probes-needed.md).
     r[pos(t, 4)] = col(allowed(c, o, "Editable").map(Value::Boolean));
@@ -448,7 +448,7 @@ fn page_metadata_row(
     r[pos(t, 22)] = Value::Boolean(has_source && lit_bool(o, "SaveValues", false));
     r[pos(t, 23)] = Value::Boolean(has_source && lit_bool(o, "AutoSplitKey", false));
     // DataCaptionFields that cannot be resolved leave only this column unknown, as an unpinned view does (al-runner issue
-    // 6251: corpus:"LT SS Page Meta Filter View"/PageMetadata_FilteredRead_ApiPageOfTable PageMetadata_FilteredRead_ApiPageOfTable reads the table beside such a page).
+    // 6251: corpus:"LT SS Page Meta Filter View"/PageMetadata_FilteredRead_ApiPageOfTable reads the table beside such a page).
     r[pos(t, 24)] = if has_source {
         match caption_fields(o, src) {
             Ok(text) => Value::Text(text.into()),

@@ -46,7 +46,7 @@ impl Session {
         );
         // Rec itself holds the link as filters in filter group 0: GetFilters reads them, GetRangeMin and GetRangeMax of a linked
         // field the linked value (pages/lt-outside-worksheet-2/
-        // corpus:"LT RT Lr Tests"/RT_Lr_StatusAndCode_Trap_H1 RT_Lr_StatusAndCode_Trap_H1 `A:Order No.: H1, Status: Released`, `Min:H1;Max:H1`, corpus:"LT RT Lr Tests"/RT_Lr_CodeOnly_Trap_H1 a Code-only
+        // corpus:"LT RT Lr Tests"/RT_Lr_StatusAndCode_Trap_H1 `A:Order No.: H1, Status: Released`, `Min:H1;Max:H1`, corpus:"LT RT Lr Tests"/RT_Lr_CodeOnly_Trap_H1 a Code-only
         // link, corpus:"LT RT Lr Tests"/RT_Lr_Const_Trap const, corpus:"LT RT Lr Tests"/RT_Lr_RangeFilter_Trap a filter(..) range `Min:H1;Max:H2`). Filters in another group, or several on the field, are not
         // pinned. The target's SourceTableView puts its filters in group 2 beside the link, and GetFilters in group 0 reads the
         // link alone (corpus:"W1 RunObject Tests"/TargetWithSourceTableView_OrNoSourceTable ViewTargetLink `id=0 filters=Grp: 2` on a Card with `where(Grp = const(1))`), and so
@@ -68,7 +68,7 @@ impl Session {
         // Count() counts the linked rows of the view, Find() looks for the buffer's primary key (No for a List whose key is
         // blank, Yes on a Card linked on its own key, reading the row), FindFirst() and FindLast() move Rec to the first or
         // last linked row of the view, and leave the buffer as it was when there is none
-        // (the file header of corpus:"LT SJ RunPageLink Open Find", corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Trap_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Handler_I3_NoRows, corpus:"LT SJ RunPageLink Open Find"/SJ_PositiveDescFind_Handler_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_DescFindLast_Handler_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_ItemCard_Find_Trap_I2, corpus:"LT SJ RunPageLink Open Find"/OpenOn).
+        // (testpage/SjRunPageLinkOpenFind.al:14-21, :314-334, :353-365, :397-425, :427-450).
         let filled = rec.borrow().unpinned_buffer == Some(RUN_PAGE_LINK_OPEN_FILLED);
         let find_read = filled
             && match method {
@@ -80,13 +80,13 @@ impl Session {
                 },
                 // CalcFields uses the FlowFilter the link set (corpus:"LT Y41 RunPageLink Open"/RPL_List_FlowFilterLink
                 // RPL_List_FlowFilterLink `cf=P1 hostcount=1`), and a temporary Rec inserts a row, also one outside the link
-                // (corpus:"LT Y41 RunPageLink Open"/RPL_TempList_InsertInOpen RPL_TempList_InsertInOpen `insert blank=Yes`, then `count=1` inside the link), with Init between the inserts.
+                // (corpus:"LT Y41 RunPageLink Open"/RPL_TempList_InsertInOpen `insert blank=Yes`, then `count=1` inside the link), with Init between the inserts.
                 RecordOp::CalcFields => true,
                 // Rec answers the link filter like any record: HasFilter, GetView, and CopyFilter of the linked field or of a FlowFilter
                 // (the target's own filter is replaced, by nothing for a FlowFilter the link does not set), also through a var parameter
-                // of a part's procedure (corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_LinkedField_ToOther G616_CopyFilter_LinkedField_ToOther
-                // `after=P1`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_FlowFilterNotLinked_ToOther _FlowFilterNotLinked_ToOther `after= hasfilter=No`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec G616_PartUpdateForm_VarRec, corpus:"LT Y61 RunPageLink CopyFilter"/G616_HasFilter_GetView_FilterGroup_Count_FindFirst
-                // `hasfilter=Yes;...;view=VERSION(1) SORTING(Field1) WHERE(Field1=1(P1))`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter G616_FlowFilterLink_CopyFilter).
+                // of a part's procedure (corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_LinkedField_ToOther
+                // `after=P1`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_FlowFilterNotLinked_ToOther _FlowFilterNotLinked_ToOther `after= hasfilter=No`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec, corpus:"LT Y61 RunPageLink CopyFilter"/G616_HasFilter_GetView_FilterGroup_Count_FindFirst
+                // `hasfilter=Yes;...;view=VERSION(1) SORTING(Field1) WHERE(Field1=1(P1))`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter).
                 RecordOp::HasFilter | RecordOp::GetView | RecordOp::CopyFilter => true,
                 RecordOp::Insert | RecordOp::Init => rec.borrow().temporary && args.is_empty(),
                 _ => false,

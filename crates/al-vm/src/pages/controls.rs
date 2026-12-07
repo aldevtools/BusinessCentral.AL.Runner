@@ -136,7 +136,7 @@ impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, if it is one: a Text variable
     /// given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError), a table field's overlong text
     /// (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
-    /// says the same (corpus:"TP NoSource GlobalRec SetValue" SetValue_TextThatDoesNotFit_Errors corpus:"TP NoSource GlobalRec SetValue"/SetValue_TextThatDoesNotFit_Errors `railcar 21
+    /// says the same (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_TextThatDoesNotFit_Errors :258 `railcar 21
     /// chars`, an upper-case entry). Whether it shows a lower-case entry upper-cased
     /// is not pinned.
     fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Result<Option<String>, Signal> {
@@ -310,7 +310,7 @@ impl Session {
         let ctl = &page.controls[idx];
         let current = self.control_value(st, idx)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
-        // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue TempRecordControl_SetValue `set_log`, `c_after`;
+        // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
         // (as `control_type` on a page with a source table; a Decimal, a Text or a Date). The page also refreshes after a later action
         // there (AGCR, corpus:"W1 Controls Tests"/TempRecordControl_SetValue#'buf_log' `buf_log`), which `action_invoke` serves for the page types whose refresh is pinned.
@@ -371,7 +371,7 @@ impl Session {
         }
         // With a table OnValidate: the table's validation (its events and OnValidate) first, then the page's
         // OnBeforeValidateEvent, OnBeforeValidate, the control's OnValidate, OnAfterValidate, the page's OnAfterValidateEvent
-        // (corpus:"LT PnB Page Ext"/ModifyValidateTriggers_AroundTableOnValidate ModifyValidateTriggers_AroundTableOnValidate `Name.OnValidate:2,E1.Name.Before,
+        // (corpus:"LT PnB Page Ext"/ModifyValidateTriggers_AroundTableOnValidate `Name.OnValidate:2,E1.Name.Before,
         // E1.Name.After`; corpus writer TT's branch al-runtime-rs-staging-tt, corpus:"MCV Validate Trigger Tests"
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
         // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
@@ -392,7 +392,7 @@ impl Session {
         // An Integer on an Enum control selects the value of that ordinal, also when its caption is blank (all spaces), although
         // that caption trims to '' and the empty text is refused: on a card with a row, for a control bound to a table field
         // and one bound to a page variable (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank
-        // SetValue_FCompat_VariantInts_FromBlank, corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_IntVars_FromBlank IntVars, corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank SetValue_VCompat_VariantInts_FromBlank; controls/
+        // SetValue_FCompat_VariantInts_FromBlank, corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_IntVars_FromBlank IntVars, corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank; controls/
         // corpus:"W2 Value Tests"/Enum_VariableControl_OtherSpellings `empty`). A variable control on a list, a page without a source
         // table or without a row
         // keeps assumption testpage-setvalue-blank-enum-member (Tests-ERM ERM Budget 134922 and ERM Budget UI 134927 call
@@ -676,7 +676,7 @@ impl Session {
                     .map(|(_, v)| unquote(v))
             });
             // On a list the table field's property is pinned as on a card, with no Refresh hint in the text
-            // (corpus:"LT X Table Props Tests"/QZ_CharAllowed_TestPage_List QZ_CharAllowed_TestPage_List); the page control's property there and
+            // (corpus:"LT X Table Props Tests"/QZ_CharAllowed_TestPage_List); the page control's property there and
             // a part are not.
             let list_pinned = rec_bound && page_prop.is_none() && st.borrow().host.is_none();
             if let Some(allowed) = page_prop.or(field_prop) {
@@ -733,7 +733,7 @@ impl Session {
             Ok(v) => v,
             Err(al_builtins::pagefmt::ParseError::Invalid) => {
                 // A control bound to a writable expression of a page with no source table says it too
-                // (corpus:"LT P167 Page Array SetValue"/ArrayElementField_SetValueUnconvertible_IsRefused ArrayElementField_SetValueUnconvertible_IsRefused).
+                // (corpus:"LT P167 Page Array SetValue"/ArrayElementField_SetValueUnconvertible_IsRefused).
                 let no_source_expr = {
                     let engine = self.engine();
                     let ctl = &page_of(&engine, st).controls[idx];
@@ -1100,7 +1100,7 @@ impl Session {
                 // Out of the table field's OnValidate of a control bound to a field of Rec, on a control without its own OnValidate,
                 // it ends the SetValue quietly as well, on a List and a Card, directly and after a Confirm answered No: the test goes
                 // on, the last error has the empty text and code NSValidateField:Dialog, the control shows the old value and the
-                // stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
+                // stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
                 // corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
                 // later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
                 let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
@@ -1268,7 +1268,7 @@ impl Session {
         // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (PartLineBeforeHostKey.al:
         // 2116 QH_BlankRows_ReadHostControl, :1939 QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it
         // inserts the host as without the rows, and the part then links to the new key; of the key field it does nothing
-        // (corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField QH_BlankRows_ActivateHostField, corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl _ActivateKeyControl,
+        // (corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField, corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl _ActivateKeyControl,
         // corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_CardHost _CardHost). Nothing else.
         if st.borrow().new_host_part_rows && st.borrow().host.is_none() {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
@@ -1298,7 +1298,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.require_open(&c.page)?;
         if c.page.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
+            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
             // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_.
             if method.method() == PageMethod::SetValue {
                 return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
@@ -1402,7 +1402,7 @@ impl Session {
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
                 // OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
                 // also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
-                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK Nav_LookupHandler_GoToKey_ThenOK).
+                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
                 // Other built-in actions after it are not pinned.
                 let taken = st.borrow_mut().after_goto.take();
                 if let Some(left) = taken {
@@ -1471,7 +1471,7 @@ impl Session {
         // Neither is one that application areas removed.
         self.access_by_permission_check(st, idx, m)?;
         // From BC 28 a page extension's control whose source is a bare quoted name of a table extension's field is not found
-        // by a TestPage read of its Value (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError WD_BareNameExt_ValueReadError, `The field
+        // by a TestPage read of its Value (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, `The field
         // with ID = n is not found on the page.`, TestFieldNotFound). Its other methods are not pinned (Editable() raises the
         // same error on real BC, the file's header; not asserted).
         let bare_ext = self.has(al_version::Gate::ExtControlBareQuotedSourceNotFoundFrom28)
@@ -2064,7 +2064,7 @@ impl Session {
     /// the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the extensions'
     /// OnAfterValidate. Pinned on a Card that is not modal (corpus:"W2 Ext Tests":
     /// 367-386 Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
-    /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger Validate_VariableControlWithoutOwnTrigger; al-runner issue
+    /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger; al-runner issue
     /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
     /// OpenEdit (corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenOk, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ControlWithoutOwnTrigger, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ExtensionControlsBeforeAndAfter, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenCancel, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_OpenEdit). The cells corpus PR
     /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption

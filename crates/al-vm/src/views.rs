@@ -174,7 +174,7 @@ impl Session {
                 return unsupported("a filter value that needs quoting");
             }
             // A literal text with `*` or `?` (from `=%1`, `>%1`, `<=%1`, a range end, SetRange, or `*` and `?` alone) is shown in
-            // single quotes (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_GreaterPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_LessOrEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_TwoPlaceholders_WildcardValues `'A*B'..AXB`, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues; al-runner issue
+            // single quotes (record/filters/PlaceholderWildcardValue.al:249-298, :300-325 `'A*B'..AXB`, :401-419; al-runner issue
             // 7460; `*` alone: corpus:"LT BL Wildcard GetFilter"/Placeholders, corpus:"W4 Filter Tests" `star_alone`). With an apostrophe it is not pinned.
             if s.contains(['*', '?']) && !s.contains('"') {
                 // In a view the text is not pinned (except `*` alone, as before).
@@ -778,7 +778,7 @@ impl Session {
                             .filter(|v| !v.contains('\'') && !v.contains('"') && v.starts_with(['<', '>']))
                             .unwrap_or(value);
                         // `const(0D)` on a Date field is the blank date, in every view (corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Const0D
-                        // Y76_Action_RunPageView_Const0D, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView Y76_Part_SubPageView `const part`).
+                        // Y76_Action_RunPageView_Const0D, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView `const part`).
                         let const_blank_date = !runtime
                             && kind == "CONST"
                             && matches!(ty, al_builtins::value::RtType::Date)
@@ -793,7 +793,7 @@ impl Session {
                         // (`''` here) does, in a top-level page's SourceTableView (testpage/CdTestPageLeads.al:842
                         // SH_SourceTableView_DateFilterBlank_Rows; Item58_SourceTableView_Filter0D at :521 for filter(0D)) and in an
                         // action's RunPageView, a part's SubPageView, a report's, XMLport's and query's view (pages/view-filters/
-                        // corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Blank Y76_Action_RunPageView_Blank, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView Y76_Part_SubPageView, corpus:"LT Y76 VB Tests"/Y76_Report_DataItemTableView, corpus:"LT Y76 VB Tests"/Y76_Xmlport_SourceTableView, corpus:"LT Y76 VB Tests"/Y76_Query_DataItemTableFilter).
+                        // corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Blank, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView, corpus:"LT Y76 VB Tests"/Y76_Report_DataItemTableView, corpus:"LT Y76 VB Tests"/Y76_Xmlport_SourceTableView, corpus:"LT Y76 VB Tests"/Y76_Query_DataItemTableFilter).
                         let value = if empty.is_none()
                             && kind == "FILTER"
                             && matches!(ty, al_builtins::value::RtType::Date)
@@ -1082,8 +1082,8 @@ fn is_plain_member(value: &str) -> bool {
 /// corpus:"LT CE Page Run Tests" SetTableView_FilterOnAnotherField `Kind=0`).
 /// - `const(0D)` and `filter(0D)` on a Date field filter on the blank date (the third list: how the filter reads back is not
 ///   pinned, so the page refuses every read of it) (corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Const0D
-///   Item58_SourceTableView_Const0D, corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D Item58_SourceTableView_Filter0D: the rows with 0D show).
-/// - `const('')` on a Text field sets no filter (corpus:"LT CD TestPage Leads"/Item58_SourceTableView_ConstEmptyTextAndEnum Item58_SourceTableView_ConstEmptyTextAndEnum: a row
+///   Item58_SourceTableView_Const0D, corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D: the rows with 0D show).
+/// - `const('')` on a Text field sets no filter (corpus:"LT CD TestPage Leads"/Item58_SourceTableView_ConstEmptyTextAndEnum: a row
 ///   whose field is `x` shows), and on a Code field too (al-runner issue 7371). On a field of another type nothing pins it, so
 ///   it is refused.
 pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceView, Signal> {
@@ -1124,7 +1124,7 @@ pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceVie
                         items.push(format!("{field}={kind}(''){tail}"));
                     }
                     // `filter('')` (written `FILTER()` here) on a Code field selects the blank value, and `Filter.GetFilter` reads `''`
-                    // (corpus:"PG VwBlank Tests"/SourceTableView_C20Filter_RowsAndFilters SourceTableView_C20Filter_RowsAndFilters).
+                    // (corpus:"PG VwBlank Tests"/SourceTableView_C20Filter_RowsAndFilters).
                     RtType::Code(_) if kind == "FILTER" && value.is_empty() => {
                         items.push(format!("{field}={kind}(''){tail}"));
                     }
@@ -1143,7 +1143,7 @@ pub(crate) fn page_source_view(t: &TableDef, view: &str) -> Result<PageSourceVie
                         items.push(item.to_string());
                     }
                     // `filter(Order)` of one Enum member and `const(Item)` of an Option member read back as the member's number
-                    // in `Filter.GetFilter` (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters SourceTableView_Reported_RowsAndFilters
+                    // in `Filter.GetFilter` (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters
                     // `Doc Type=[1]`, `Kind=[1]`). Other filter texts keep main's reading.
                     RtType::Enum(_) if kind == "FILTER" && is_plain_member(value) => {
                         number_fields.push(pos);

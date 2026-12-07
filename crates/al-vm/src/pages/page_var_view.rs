@@ -105,7 +105,7 @@ impl Session {
 
     /// A Page variable whose Page-typed ModalPageHandler called SetRecord, after the run: SetSelectionFilter hands the key filter on
     /// that row as on a row the page stands on, after LookupOK and LookupCancel, and replaces the record's filters, group 2 too
-    /// (corpus:"LT Y41 Sel After Close"/SetRecordCancelHandler G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_LookupOK
+    /// (ui-handlers/Y41SelectionAfterClose.al:198 G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, :221
     /// _FilterGroup2View, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_FilterGroup2View _Cancel).
     pub(super) fn closed_on_handler_set_record(&self, st: &St) -> bool {
         let s = st.borrow();
@@ -133,7 +133,7 @@ impl Session {
     /// The new line of an editable list of its own, with the blank key (OnNewRecord may have filled other fields): SetSelectionFilter
     /// hands the filter on the blank key, `Id: 0` and a count of 0, and marks nothing, whether the list opened on the new line because its
     /// view has no row or Next moved past the last row onto it (corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_NoRow
-    /// G612_EditableList_NewLine_OnNewRecordFills_NoRow, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_Rows _Rows, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_NoOnNewRecord_NoRow G612_EditableList_NewLine_NoOnNewRecord_NoRow, a List with
+    /// G612_EditableList_NewLine_OnNewRecordFills_NoRow, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_Rows _Rows, corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_NoOnNewRecord_NoRow, a List with
     /// DelayedInsert run from a Page variable whose Rec a procedure filtered).
     pub(super) fn on_list_new_line_blank_key(&mut self, st: &St, src: &Rec) -> Result<bool, Signal> {
         let on_line = {
@@ -151,7 +151,7 @@ impl Session {
 
     /// A Card or NavigatePage over a temporary table that SetRecord of a Page variable handed a record and that has no row: GetRecord
     /// after the run hands back what its Rec holds, the blank row with what an action assigned (pages/lt-y61-page-probes/
-    /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Agree G617b_SetRecord_RunModal_Agree `getrecord` = `//Yes`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Ok _Ok `//No`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree
+    /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Agree `getrecord` = `//Yes`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_SetRecord_RunModal_Ok _Ok `//No`, corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree
     /// G617b_NavigatePage_SetRecord_RunModal_Agree `//Yes`).
     pub(super) fn empty_temp_card_by_set_record(&mut self, st: &St, src: &Rec) -> Result<bool, Signal> {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();

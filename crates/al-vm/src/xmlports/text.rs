@@ -315,7 +315,7 @@ impl Session {
         let tables = self.xp_text_tables(schema, top, false, true)?;
         let variable = xp.format == ir::XmlFormat::VariableText;
         // The separators are read for each row after its OnAfterGetRecord: one set there applies from that row on
-        // (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export Assign_InOnAfterGetRecord_Export, m101, m111, m114).
+        // (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export, m101, m111, m114).
         let nested = match &tables[..] {
             [(table, _)] if variable => text_nested::child_table(schema, *table),
             _ => None,
@@ -347,7 +347,7 @@ impl Session {
                 // Item106_TwoTablesDefaultSeparator `export`: `"2","Beta"\r\n\r\n"7"`, _TwoTablesNewLineSeparator); the last record has
                 // none. A table without a record is not pinned.
                 // Pinned for the pair a LinkTable ties together when the first has no record, so the second has none either:
-                // the text is the table separator alone (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader VT_Export_NoHeader `||`, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader FT_Export_NoHeader).
+                // the text is the table separator alone (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader `||`, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
                 let no_header =
                     parts.iter().all(|(_, empty)| *empty) && linked_pair(schema, &[tables[0].0, tables[1].0]);
                 if !no_header && parts.iter().any(|(_, empty)| *empty) {
@@ -359,7 +359,7 @@ impl Session {
                 parts.into_iter().map(|(t, _)| t).collect::<Vec<_>>().join(&tsep)
             }
         };
-        // An encoding the program set wins over the declared one (corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export TextEncoding_AssignForms_Export:
+        // An encoding the program set wins over the declared one (corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export:
         // UTF16 72 bytes, MSDos and Windows 35 without a byte order mark, UTF8 38 with one; corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export m121 set in OnAfterGetRecord).
         let (utf8, encoding) = match assigned::set_in_run(inst) {
             Some(_) if !variable => {

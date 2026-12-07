@@ -28,7 +28,7 @@ impl Session {
 
     /// A ModalPageHandler that raised an error left its page open: the platform still asks the close, the parts first with
     /// None, then the page with its own action, and RunModal raises the handler's error (pages/triggers/
-    /// corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerCancel_HostVetoes RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
+    /// corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
     /// for a refusal by a page with open parts, and for a close allowed in lookup mode (corpus:"LT WB Modal Close Tests"); a page without
     /// parts, or one where no close trigger is declared, closes as before without asking; another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
