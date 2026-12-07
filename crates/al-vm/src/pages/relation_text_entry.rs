@@ -108,7 +108,7 @@ impl Session {
                     _ => typed,
                 };
                 match ty {
-                    Some(ty @ (RtType::Text(_) | RtType::Code(_))) if self.measured_variable_page(st, idx) => {
+                    Some(ty @ (RtType::Text(_) | RtType::Code(_))) if self.measured_variable_page(st, idx, text_variable) => {
                         self.variable_entry(st, idx, typed.as_deref(), &ty, text.as_deref(), args)
                     }
                     _ if text_variable && !blank => unsupported(
@@ -125,18 +125,38 @@ impl Session {
         }
     }
 
-    /// The pages of the measured variable cells: a Card without a source table opened on its own (not as a part), or a
-    /// report's request page; the control the object's own, bound to its own variable, which no extension modifies.
-    fn measured_variable_page(&self, st: &St, idx: usize) -> bool {
+    /// The pages of the measured variable cells: a Card without a source table opened on its own (not as a part), a report's
+    /// request page, or, for a Text variable only, a ConfirmationDialog, StandardDialog or NavigatePage without a source
+    /// table (`dialog_page`); the control the object's own, bound to its own variable, which no extension modifies.
+    fn measured_variable_page(&self, st: &St, idx: usize, text_variable: bool) -> bool {
         let engine = self.engine();
         let c = &page_of(&engine, st).controls[idx];
         let card = self.is_card(st) && !self.has_source(st) && !self.is_request_page(st);
+        let dialog = text_variable && self.dialog_page(st) && !self.has_source(st);
         matches!(c.binding, ir::Binding::Var(_))
             && c.owner.is_none()
             && c.ext_triggers.is_empty()
             && c.ext_replaced.is_empty()
             && st.borrow().host.is_none()
-            && (card || self.is_request_page(st))
+            && (card || dialog || self.is_request_page(st))
+    }
+
+    /// The assumption a served cell marks: the dialogs entry on a dialog page and for the cells it measures on a Card
+    /// (`new_card_cell`), else the entry of the Card and request page cells.
+    fn entry(&self, st: &St, new_card_cell: bool) -> Assumption {
+        if new_card_cell || self.dialog_page(st) {
+            Assumption::TestPageSetValueTableRelationDialogs
+        } else {
+            Assumption::TestPageSetValueTableRelation
+        }
+    }
+
+    /// Whether the page is of type ConfirmationDialog, StandardDialog or NavigatePage.
+    fn dialog_page(&self, st: &St) -> bool {
+        matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::ConfirmationDialog | al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
+        )
     }
 
     /// The entry `typed` (`None`: a value that is no text) into a variable control of type `ty` related by `text` (`None`:
@@ -163,7 +183,8 @@ impl Session {
         let (Some(typed), Some(text)) = (typed, text) else {
             return outside();
         };
-        let Some(related) = self.measured_relation(text, text_variable)? else {
+        let request = self.is_request_page(st);
+        let Some(related) = self.measured_relation(text, text_variable, request)? else {
             return outside();
         };
         // A non-English session gives the platform's own texts, which are not modelled (Edges :522, :546: Dutch).
@@ -181,11 +202,11 @@ impl Session {
         if let Shape::NonKey(field) = related.shape {
             // NameVar_* (:519-:567), NameVar_Blank (:1082), RequestName_Exact (More :434) and a Code variable's
             // Edges :399, :784, :795: from an empty control; the blank entry on a Card.
-            let blank_measured = !blank || !self.is_request_page(st);
+            let blank_measured = !blank || !request;
             if !(empty && fits(typed, control_length) && blank_measured) {
                 return outside();
             }
-            assume(Assumption::TestPageSetValueTableRelation);
+            assume(self.entry(st, false));
             let msg = format!(
                 "The following field must be included into the table's primary key: Field: {} Table: {}",
                 related.table.fields[field].name, related.table.name
@@ -193,8 +214,16 @@ impl Session {
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
         // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), and a text longer than the variable gives the
-        // length error (Edges :570), as on main.
-        if blank || !fits(typed, control_length) {
+        // length error (Edges :570), as on main. A text of spaces only, into a Text variable related to the bare table, is no
+        // blank entry but one that finds no row: the does-not-exist error with Code='' (dialogs probe).
+        let spaces = blank
+            && text_variable
+            && !request
+            && !typed.is_empty()
+            && matches!(related.shape, Shape::Bare)
+            && !related.integer_key
+            && !related.caption_ml;
+        if (blank && !spaces) || !fits(typed, control_length) {
             return Ok(());
         }
         let Ok(Value::Code(upper)) = ops::convert(Value::Text(typed.into()), &RtType::Code(None)) else {
@@ -203,19 +232,23 @@ impl Session {
         let upper = upper.to_string();
         // An Integer-stored key is measured with digits, no leading zero and a number in the Integer range, on a Card (Edges
         // :439, :706); a CaptionML table on a Card, with an ENU caption on the table and the key field (Edges :417).
-        let card = !self.is_request_page(st);
+        let card = !request;
         let digits =
             upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0') && upper.parse::<i32>().is_ok();
         if (related.integer_key && !(card && digits)) || (related.caption_ml && !(card && related.enu)) {
             return outside();
         }
+        // Cells the dialogs probe measures on a Card too (modal handler), which the earlier probes did not: a Text variable
+        // related to an Integer-stored key, a text of spaces only, a padded exact key and a lower-case exact key inside a
+        // filter. They mark the dialogs entry whatever the page is.
+        let mut new_card_cell = text_variable && (related.integer_key || spaces);
         // A text longer than the key (and not the variable) fails with the length error at the key's length (Edges :736,
         // :747), measured on an empty Text variable of a Card, typed in upper case.
         if !fits(&upper, key_length) {
             if !(text_variable && card && empty && typed == upper && matches!(related.shape, Shape::Bare)) {
                 return outside();
             }
-            assume(Assumption::TestPageSetValueTableRelation);
+            assume(self.entry(st, new_card_cell));
             return Err(self.relation_entry_error(st, idx, too_long(typed, key_length))?);
         }
         let filter = match &related.shape {
@@ -235,13 +268,22 @@ impl Session {
             "the TableRelation completion of a TestPage entry",
         )?;
         let first = if padded {
-            // A text with a leading or trailing space completes nothing (Edges :682, :693); with an exact key it is not
-            // measured.
-            let bare_card = matches!(related.shape, Shape::Bare) && !self.is_request_page(st);
-            if exact || !text_variable || !bare_card {
+            // A text with a leading or trailing space completes nothing (Edges :682, :693), also spaces only; beside an exact
+            // key it takes the stored key when the trimmed text is that key in upper case (dialogs probe, ' PRJ-001').
+            let bare_card = matches!(related.shape, Shape::Bare) && !request;
+            if !text_variable || !bare_card {
                 return outside();
             }
-            None
+            if exact {
+                let found = self.first_key_starting(&related, None, &upper)?;
+                if typed.trim() != upper || upper.is_empty() || found.as_deref() != Some(upper.as_str()) {
+                    return outside();
+                }
+                new_card_cell = true;
+                found
+            } else {
+                None
+            }
         } else {
             self.first_key_starting(&related, filter.as_ref(), &upper)?
         };
@@ -249,26 +291,30 @@ impl Session {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
             // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges :439), also
             // beside an exact key outside the filter (More :797, Edges :629) and as the exact key inside it beside a longer
-            // one outside (Edges :617). A lower-case exact key inside a filter is not measured.
+            // one outside (Edges :617). A lower-case exact key inside a filter gives the stored key too (dialogs probe), not
+            // measured on a request page.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
-                    return outside();
+                    if request {
+                        return outside();
+                    }
+                    new_card_cell = true;
                 }
                 // A key longer than the control: the length error (Edges :641), measured on a Code variable.
                 if !fits(&found, control_length) {
                     if text_variable || !empty {
                         return outside();
                     }
-                    assume(Assumption::TestPageSetValueTableRelation);
+                    assume(self.entry(st, new_card_cell));
                     return Err(self.relation_entry_error(st, idx, too_long(&found, control_length))?);
                 }
-                assume(Assumption::TestPageSetValueTableRelation);
+                assume(self.entry(st, new_card_cell));
                 args[0] = Value::Text(found.into());
                 Ok(())
             }
             // Else an exact key outside the filter is taken as typed (:494, :984; More :400, :606).
             None if exact => {
-                assume(Assumption::TestPageSetValueTableRelation);
+                assume(self.entry(st, new_card_cell));
                 args[0] = Value::Text(typed.into());
                 Ok(())
             }
@@ -276,7 +322,7 @@ impl Session {
             // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; Edges :417, :439, :582, :682); the control
             // keeps its value (:1048; More :525).
             None => {
-                assume(Assumption::TestPageSetValueTableRelation);
+                assume(self.entry(st, new_card_cell));
                 let mut row = vec![Value::Null; related.table.fields.len()];
                 row[key] = Value::Code(upper.into());
                 let msg = format!(
@@ -333,7 +379,7 @@ impl Session {
     /// the key, `x` a plain value. The table is one of the workspace whose primary key is one Code field stored as text, with
     /// no CaptionML on the table or that field; for a Code variable the bare table may store that key as an Integer (Edges
     /// :439), and for a Text variable the table or its key field may declare a CaptionML (Edges :417).
-    fn measured_relation(&self, text: &str, text_variable: bool) -> Result<Option<Related>, Signal> {
+    fn measured_relation(&self, text: &str, text_variable: bool, request: bool) -> Result<Option<Related>, Signal> {
         let head = before_where(text);
         let Some((table_name, field_name)) = simple_relation(head) else {
             return Ok(None);
@@ -353,7 +399,7 @@ impl Session {
         // A key stored as an Integer is measured on a Code variable (Edges :439), CaptionML on a Text variable (Edges :417).
         let storage = match table.fields[key].code_storage {
             CodeStorage::Text => true,
-            CodeStorage::Integer => !text_variable,
+            CodeStorage::Integer => !text_variable || !request,
             _ => false,
         };
         let table_ml = declared_caption_ml(&engine.program.objects[*object].properties);
