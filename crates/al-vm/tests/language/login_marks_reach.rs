@@ -16,7 +16,7 @@ const SRC: &str = "codeunit 50100 C {
     procedure ThroughRow(): Integer var R: Record T; R2: Record T; begin
         R.K := 1; R.D := WorkDate(); R.Insert(); R2.Get(1); if R2.D = 0D then exit(2); exit(1); end;
     procedure RowOnly(): Integer var R: Record T; R2: Record T; Ok: Boolean; begin
-        // Statement-form Insert and Get are sinks of their operands (reach.rs rule 3); a used result is not.
+        // No jump on the row: the one sink is the Insert, whose record picks the row it writes (sinks.rs).
         R.K := 1; R.D := WorkDate(); Ok := R.Insert(); Ok := R2.Get(1); exit(1); end;
 }
 codeunit 50101 G {
@@ -66,9 +66,12 @@ fn a_login_value_that_decides_a_jump_flags_its_mark() {
     assert_eq!(marks_of("ThroughRow", a).1, vec![a]);
 }
 
+/// `Insert` with a used result does not raise when the key exists: the record's marks pick the row it writes, so they
+/// flag at the instruction (exec/reach/sinks.rs `picks_rows_to_write`; review round 1 of PR 10360, M1).
 #[test]
-fn a_marked_row_read_back_but_not_tested_flags_nothing() {
-    assert_eq!(marks_of("RowOnly", Assumption::ALL[0]).1, Vec::<Assumption>::new());
+fn a_marked_row_inserted_with_a_used_result_flags_at_the_insert() {
+    let a = Assumption::ALL[0];
+    assert_eq!(marks_of("RowOnly", a).1, vec![a]);
 }
 
 #[test]
@@ -185,26 +188,39 @@ fn a_marked_blob_only_read_flags_nothing() {
 }
 
 /// Owner decision 2026-12-07 (exec/reach/tracked.rs): a value marked with install-user-login-other-company that reaches
-/// a builtin off the list (`Randomize` sets the session's seed, where no mark follows it) refuses the run; the mark of
-/// every other source passes it as before.
+/// a builtin off the list (`Randomize` sets the session's seed, where no mark follows it) refuses the run that read a row
+/// the assumed install code wrote. A run that got the value another way is flagged with the id and runs on, and the
+/// reason is kept for the tests after it (exec/reach/leak.rs; review round 1, H1). The mark of every other source
+/// passes the builtin as before.
 #[test]
-fn an_install_user_login_value_refuses_at_a_builtin_whose_effects_are_not_followed() {
-    let run = |a: Assumption| {
+fn an_install_user_login_value_at_a_builtin_whose_effects_are_not_followed_refuses_or_flags() {
+    use al_builtins::assumptions::{HitSet, clear_install_rows_read, row_marks_reach};
+    let run = |a: Assumption, read_install_row: bool| {
         let mut b = al_testkit::Built::from_source(SRC);
         b.session.set_work_date(739_000);
         b.session.mark_login_values(HitBits::EMPTY.with(a));
+        clear_install_rows_read();
+        if read_install_row {
+            row_marks_reach(HitSet::of(HitBits::EMPTY.with(a)).installed());
+        }
         clear_hits();
         b.run_in("C", "Seeds").map_err(|e| format!("{e:?}"))
     };
-    let why = run(Assumption::InstallUserLoginOtherCompany).expect_err("refused");
-    assert!(
-        why.contains("reaches the builtin `System.Randomize#1`, whose effects the assumption marks do not follow"),
-        "{why}"
-    );
+    let source = Assumption::InstallUserLoginOtherCompany;
+    let text = "reaches the builtin `System.Randomize#1`, whose effects the assumption marks do not follow";
+    let why = run(source, true).expect_err("refused");
+    assert!(why.contains(text), "{why}");
+    assert_eq!(al_vm::reach::take_leak(), None);
+    assert!(matches!(run(source, false), Ok(al_builtins::value::Value::Integer(1))));
+    assert_eq!(take_hits(), vec![source]);
+    let leaked = al_vm::reach::take_leak().expect("the reason is kept");
+    assert!(leaked.contains(text), "{leaked}");
     let other = Assumption::ALL
         .iter()
         .copied()
         .find(|&a| a != Assumption::InstallUserLoginOtherCompany)
         .expect("a second assumption");
-    assert!(matches!(run(other), Ok(al_builtins::value::Value::Integer(1))));
+    assert!(matches!(run(other, true), Ok(al_builtins::value::Value::Integer(1))));
+    assert_eq!(al_vm::reach::take_leak(), None);
+    clear_install_rows_read();
 }
