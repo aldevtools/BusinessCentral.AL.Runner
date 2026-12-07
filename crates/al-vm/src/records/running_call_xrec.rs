@@ -50,6 +50,25 @@ pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 /// share.
 pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
 
+/// The buffers of the cells of the Validate whose subscriber calls a table procedure (`Session::measured_validate_state`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ValidateState {
+    /// After the record's own Insert.
+    OwnInsert,
+    /// After the record's own Insert and Modify.
+    OwnModify,
+    /// After Get of the row the open transaction inserted.
+    Get,
+    /// After FindFirst of that row.
+    FindFirst,
+    /// The record of a page, read by `GoToKey`.
+    PageRead,
+    /// A record that read and wrote no row.
+    Fresh,
+    /// A temporary record after its own Insert.
+    Temporary,
+}
+
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
 /// committed version, the read.
 pub(super) type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
@@ -426,7 +445,9 @@ impl Session {
         let attributed = self.attributed_test_code(0, skip);
         let r = rc.borrow();
         let measured = match run.site {
-            Some(ValidateSite::AlRecordValidate) => return self.measured_buffer(&r, Rc::as_ptr(rc) as usize).then_some(false),
+            Some(ValidateSite::AlRecordValidate) => {
+                return self.measured_buffer(&r, Rc::as_ptr(rc) as usize).then_some(false);
+            }
             Some(ValidateSite::FieldRef) => from_test() && self.buffer_after_get(&r) && r.dirty_base.is_none(),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
@@ -1233,6 +1254,31 @@ impl Session {
     pub(super) fn buffer_of_own_insert(r: &RecordState) -> bool {
         use al_builtins::value::ReadBy::NoRead;
         !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
+    }
+
+    /// Which of the buffers a cell of corpus PR 1870 (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`) or corpus
+    /// PR 2020 measured `r` is, by equality on its origin facts; `None` for any other buffer. Read by `validate_event_xrec`.
+    pub(super) fn measured_validate_state(&self, r: &RecordState) -> Option<ValidateState> {
+        use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
+        if r.temporary {
+            return (Self::origin_facts(r) == Some((true, false, false, false, false, NoRead)))
+                .then_some(ValidateState::Temporary);
+        }
+        if Self::buffer_of_own_insert(r) {
+            Some(ValidateState::OwnInsert)
+        } else if Self::origin_facts(r) == Some((true, false, false, true, false, NoRead)) && r.position.is_none() {
+            Some(ValidateState::OwnModify)
+        } else if self.buffer_after_get(r) {
+            Some(ValidateState::Get)
+        } else if self.read_of_unwritten_insert(r, (true, true, false, false, false, AlFindFirst)) {
+            Some(ValidateState::FindFirst)
+        } else if self.buffer_of_test_page(r) {
+            Some(ValidateState::PageRead)
+        } else if self.never_read_record(r) {
+            Some(ValidateState::Fresh)
+        } else {
+            None
+        }
     }
 }
 

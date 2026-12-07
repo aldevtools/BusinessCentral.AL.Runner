@@ -482,4 +482,42 @@ codeunit 56358 "NXR Tests"
         ValidateTwoArguments(Found, 3);
         H.Expect('A x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;X x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;');
     end;
+
+    // Refusals: a caller on a buffer no cell measured (FieldRef after Get; Validate after Rename). Main refuses them too.
+
+    [Test]
+    procedure Refused_ExtPlain_FieldRef_AfterGet()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        Log.Reset('');
+        ValidateFieldRef(R, 1);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_ExtTrig_FieldRef_AfterGet()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        Log.Reset('');
+        ValidateFieldRef(R, 2);
+        H.Expect('unmeasured');
+    end;
+
+    [Test]
+    procedure Refused_Plain_FieldRef_AfterGet()
+    var
+        R: Record "NXR Row";
+    begin
+        H.Stored(R);
+        R.Get('A');
+        Log.Reset('');
+        ValidateFieldRef(R, 3);
+        H.Expect('unmeasured');
+    end;
 }

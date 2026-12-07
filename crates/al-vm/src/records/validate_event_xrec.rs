@@ -14,6 +14,7 @@
 //! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
 //! `running_call_xrec`).
 
+use super::running_call_xrec::ValidateState;
 use crate::records::{Rec, ValidateRun, ValidateSite};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -56,6 +57,37 @@ enum FieldKind {
     /// A field a table extension of the table declares without an OnValidate trigger (assumption
     /// `xrec-validate-event-ext-field-no-trigger`: corpus PR 2020, XRecEventFromTableProcHandOn.al:568-:650).
     ExtUntriggered,
+}
+
+/// The callers of a Validate whose subscriber calls a table procedure that the cells measured (`Session::validate_caller`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValidateCaller {
+    /// `Record.Validate(Field)` or `Record.Validate(Field, Value)` from a test codeunit's own procedures.
+    TestRecordValidate,
+    /// `Record.Validate` in the OnAction of a page action.
+    PageAction,
+    /// `Record.Validate` in a subscriber of the OnAfterModifyEvent of the table.
+    AfterModifySubscriber,
+    /// `FieldRef.Validate` from a test codeunit's own procedures.
+    FieldRef,
+    /// The write of a TestPage control.
+    TestPageControl,
+}
+
+/// The callers and buffers the cells of the field kinds of assumptions `xrec-validate-event-field-kinds` and
+/// `xrec-validate-event-ext-field-no-trigger` hold (corpus PR 1870, record/validate/XRecRouteMatrixFieldKindsCallersStates.al:
+/// the Validate from a test codeunit on the buffers of `State_*`; `Caller_*` for each other caller; corpus PR 2020,
+/// XRecEventFromTableProcHandOn.al:568-:633 the Validate from a test codeunit after Insert, Get and fresh). Every other
+/// caller or buffer keeps the refusal.
+fn measured_caller_state(caller: ValidateCaller, state: ValidateState) -> bool {
+    use {ValidateCaller::*, ValidateState::*};
+    matches!(
+        (caller, state),
+        (TestRecordValidate, OwnInsert | Get | Fresh | Temporary | FindFirst)
+            | (FieldRef, OwnInsert)
+            | (TestPageControl | PageAction, PageRead)
+            | (AfterModifySubscriber, OwnModify)
+    )
 }
 
 /// How the subscriber of a validate event declares its parameters and its codeunit, as a cell measured it.
@@ -255,6 +287,12 @@ impl Session {
         let assumed = shape.flatten();
         let run = self.sole_validate_run(*handle)?;
         let untouched = self.untouched_since(run, rc);
+        let caller = self.validate_caller(*handle, *depth, table);
+        // The assumed kinds hold exactly the cells' callers on the cells' buffers (`measured_caller_state`).
+        let cell = assumed.is_none()
+            || caller
+                .zip(self.measured_validate_state(&rc.borrow()))
+                .is_some_and(|(c, s)| measured_caller_state(c, s));
         let measured = *handle == Rc::as_ptr(rc) as usize
             && self.frames[n - 1] == f.object
             && frame.routine == f.routine
@@ -269,7 +307,8 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && self.table_or_its_extension(object, table)
             && (untouched || (ev.after && self.changed_after_before_event(run, rc)))
-            && self.measured_validate_caller(*handle, *depth, table)
+            && caller.is_some()
+            && cell
             && self.running_xrecs(table, rc).is_empty();
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
         // procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
@@ -391,20 +430,20 @@ impl Session {
     ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
     /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
     ///   card's `New()` started) from a test codeunit's own procedures.
-    fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
+    fn validate_caller(&self, handle: usize, depth: usize, table: usize) -> Option<ValidateCaller> {
         let test_code = || depth > 0 && self.xrec_test_codeunit_frames(0, self.frames.len() - depth);
         match self.sole_validate_site(handle) {
-            Some(ValidateSite::AlRecordValidate) => {
-                test_code() || self.page_action_at(depth - 1) || self.after_modify_subscriber_at(depth - 1, table)
+            Some(ValidateSite::AlRecordValidate) if test_code() => Some(ValidateCaller::TestRecordValidate),
+            Some(ValidateSite::AlRecordValidate) if self.page_action_at(depth - 1) => Some(ValidateCaller::PageAction),
+            Some(ValidateSite::AlRecordValidate) if self.after_modify_subscriber_at(depth - 1, table) => {
+                Some(ValidateCaller::AfterModifySubscriber)
             }
-            Some(
-                ValidateSite::FieldRef
-                | ValidateSite::TestPageControl {
-                    new_line_of_trapped_static_card: false,
-                    ..
-                },
-            ) => test_code(),
-            _ => false,
+            Some(ValidateSite::FieldRef) if test_code() => Some(ValidateCaller::FieldRef),
+            Some(ValidateSite::TestPageControl {
+                new_line_of_trapped_static_card: false,
+                ..
+            }) if test_code() => Some(ValidateCaller::TestPageControl),
+            _ => None,
         }
     }
 
