@@ -1424,3 +1424,43 @@ tableextension 70405 "NXT Own Ext" extends "NXT Own"
     begin
     end;
 }
+
+// No extension, a primary key of two fields; its own OnDelete writes Rec's view on the second field by Mode before it
+// validates: 1 SetRange to this row's Line No. (this row only), 2 SetFilter 1..9 (every row). The caller filters the first
+// field, which the act does not write: no TV cell measures that (TV_DeleteAll_* filter Entry No. in the caller and the act).
+table 70404 "NXT Own Two Key"
+{
+    fields
+    {
+        field(1; "Doc No."; Integer) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Note; Text[30]) { }
+        field(4; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('TK' + Format(Mode) + '.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+        field(5; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Doc No.", "Line No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        case Mode of
+            1:
+                SetRange("Line No.", "Line No.");
+            2:
+                SetFilter("Line No.", '1..9');
+        end;
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}

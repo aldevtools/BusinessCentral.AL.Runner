@@ -147,8 +147,8 @@ codeunit 70407 "NXT Tests"
         Expect('EXTROW3.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
-    // The same with six extensions of this app: the cells measure one to five (E5_DeleteAll_Range_FirstExt :1279), so the
-    // copy follows Rec's view, as on main; the test reads its fields only.
+    // The same with six extensions of this app: the number of extensions decides nothing (E3, E4 and E5_DeleteAll_Range_*
+    // :1225-:1517 give one answer in every position), so the Validate gets the row with the caller's filters.
     [Test]
     procedure ExtRowSix_DeleteAll_ExtValidates()
     var
@@ -161,7 +161,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        ExpectFields('EXTROW6.AUX', 'ROW1');
+        Expect('EXTROW6.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
     // One extension of this app on a table of another app (deps/dep-row) with no own trigger, its OnBeforeDelete validating
@@ -286,9 +286,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // With two extensions of this app, a field each, and a SetFilter on Rec in the table's own OnDelete before the Validate:
-    // the cells measure that SetFilter with none and one extension only (TV_DeleteAll_SetFilterInTrigger :1575,
-    // TV1_DeleteAll_SetFilterInTrigger :1619), so the SetFilter ends the measured shape and the Validate keeps main's xRec.
-    // Only its filters, Rec's at the Validate in both cells, are asserted: main's fields there come from the bug.
+    // the number of extensions decides nothing (TV_DeleteAll_SetFilterInTrigger :1575 with none,
+    // TV1_DeleteAll_SetFilterInTrigger :1619 with one), so the Validate gets the row with Rec's filters.
     [Test]
     procedure OwnTwoFlt_DeleteAll_SetFilterInTrigger()
     var
@@ -301,12 +300,12 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        ExpectFilters('OWN2F.AUX', 'Entry No.: 1..9');
+        Expect('OWN2F.AUX', 'ROW1/Entry No.: 1..9');
     end;
 
-    // On a temporary record of a table with one extension of this app, a field only: a temporary row's own trigger is
-    // measured with no extension (T0_DeleteAll_Range_Temporary :947) or one that declares OnBeforeDelete
-    // (T1D_DeleteAll_Range_Temporary :975), so the Validate keeps main's xRec.
+    // On a temporary record of a table with one extension of this app, a field only: between the temporary cells with no
+    // extension (T0_DeleteAll_Range_Temporary :947) and one that declares OnBeforeDelete (T1D_DeleteAll_Range_Temporary
+    // :975), the number of extensions decides nothing, so the Validate gets the row with no filters (main gives the same).
     [Test]
     procedure OwnOneTemp_DeleteAll_OwnValidates()
     var
@@ -544,8 +543,8 @@ codeunit 70407 "NXT Tests"
         ExpectDep('DEPS.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
-    // The same with two extensions of its own app, a field each: the cells measure none or one there (D0, DS), so the
-    // Validate keeps main's xRec; the test reports that it ran.
+    // The same with two extensions of its own app, a field each: the number decides nothing (D0 :1739 with none, DS :1801
+    // with one), so the Validate gets the row with the caller's filters.
     [Test]
     procedure DepTwo_DeleteAll_OwnValidates()
     var
@@ -559,7 +558,7 @@ codeunit 70407 "NXT Tests"
         DepLog.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        ExpectDepNoted('DEP2.AUX');
+        ExpectDep('DEP2.AUX', 'ROW1/Entry No.: 1..2');
     end;
 
     // D0's table on a temporary record: no cell measures a temporary row on a dependency app's table, so the Validate keeps
@@ -965,6 +964,99 @@ codeunit 70407 "NXT Tests"
     local procedure DeleteAllView(Mode: Integer)
     begin
         DeleteAllViews(Mode, Mode);
+    end;
+
+    // The caller filters the first field of a two-field key, the row's SetRange on the second keeps this row only: BC's Rec
+    // carries the caller's filter beside the act's (TK_DeleteAll_OtherKeyField_SetRangeInTrigger :2084), which the row's Rec
+    // here does not, so the Validate keeps main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_OtherKeyFieldSetRange()
+    begin
+        DeleteAllTwoKey(1);
+        ExpectFilters('TK1.AUX', 'Line No.: 1');
+    end;
+
+    // The same with a SetFilter on the second field that keeps every row.
+    [Test]
+    procedure View_DeleteAll_OtherKeyFieldSetFilter()
+    begin
+        DeleteAllTwoKey(2);
+        ExpectFilters('TK2.AUX', 'Line No.: 1..9');
+    end;
+
+    // The caller filters a field outside the key (Mode), the row's SetRange on the key keeps this row only: the same
+    // (TV_DeleteAll_CallerOffKey_SetRangeInTrigger :2115), so the Validate keeps main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_CallerOffKeySetRange()
+    begin
+        DeleteAllViewsCaller(1, 1);
+        ExpectFilters('VIEW1.AUX', 'Entry No.: 1');
+    end;
+
+    // The same with the cells' SetFilter, which keeps every row.
+    [Test]
+    procedure View_DeleteAll_CallerOffKeySetFilter()
+    begin
+        DeleteAllViewsCaller(2, 1);
+        ExpectFilters('VIEW2.AUX', 'Entry No.: 1..9');
+    end;
+
+    // No caller's filter, the row's SetRange keeps this row only: the row with Rec's filters
+    // (TV_DeleteAll_NoCallerFilter_SetRangeInTrigger :2146).
+    [Test]
+    procedure View_DeleteAll_NoCallerFilterSetRange()
+    begin
+        DeleteAllViewsCaller(1, 0);
+        Expect('VIEW1.AUX', 'ROW1/Entry No.: 1');
+    end;
+
+    // The same with the cells' SetFilter, for both rows (TV_DeleteAll_NoCallerFilter_SetFilterInTrigger :2161).
+    [Test]
+    procedure View_DeleteAll_NoCallerFilterSetFilter()
+    begin
+        DeleteAllViewsCaller(2, 0);
+        Expect('VIEW2.AUX', 'ROW1/Entry No.: 1..9');
+        Expect('VIEW2.AUX.2', 'ROW2/Entry No.: 1..9');
+    end;
+
+    // Rows 1 and 2 of "NXT Own View" in mode Mode, deleted by DeleteAll(true) under a filter on Mode (CallerFilter 1) or
+    // none (0).
+    local procedure DeleteAllViewsCaller(Mode: Integer; CallerFilter: Integer)
+    var
+        R: Record "NXT Own View";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Mode := Mode;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Insert(false);
+        Log.Reset();
+        if CallerFilter = 1 then
+            R.SetRange(Mode, Mode);
+        R.DeleteAll(true);
+    end;
+
+    // Rows (1, 1) and (1, 2) of "NXT Own Two Key" in mode Mode, deleted by DeleteAll(true) under the caller's filter on
+    // Doc No.
+    local procedure DeleteAllTwoKey(Mode: Integer)
+    var
+        R: Record "NXT Own Two Key";
+    begin
+        R.DeleteAll(false);
+        R."Doc No." := 1;
+        R."Line No." := 1;
+        R.Note := 'ROW1';
+        R.Mode := Mode;
+        R.Insert(false);
+        R."Line No." := 2;
+        R.Note := 'ROW2';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Doc No.", 1);
+        R.DeleteAll(true);
     end;
 
     // Rows 1, 2 and 3 of "NXT Own View" in modes Mode1, Mode2 and Mode3, the log empty.

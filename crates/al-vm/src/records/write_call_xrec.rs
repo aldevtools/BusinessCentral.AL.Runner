@@ -938,11 +938,12 @@ impl Session {
     /// or a procedure it called, a subscriber, or a table's own trigger that hands its xRec to every reader,
     /// [`XrecReaders::Every`]), main's answer: the copy, its view Rec's. Else only in the table's own trigger (directly
     /// or in a procedure it called, a hop being no shape) after the row's own act of the TV cells, while Rec's view is
-    /// theirs: Rec has a filter, every one in the standard filter group and on a primary key field, the row in the
-    /// view, and of the rows of the caller's view still in the table, after a `SetRange` this row only (of two or
-    /// more), after a `SetFilter` every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it
-    /// inherited (corpus PR 2010 XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger`
-    /// :1561, `TV_DeleteAll_ValidateSetRangeValidate` :1590 and `TV1_*` :1605, :1634, `SetRange("Entry No.", 1)`;
+    /// theirs: Rec has a filter, every one in the standard filter group and on a primary key field, each filter of the
+    /// caller on a field Rec's filters hold now (the act replaced it), the row in the view, and of the rows
+    /// of the caller's view still in the table, after a `SetRange` this row only (of two or more), after a `SetFilter`
+    /// every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it inherited (corpus PR 2010
+    /// XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger` :1561,
+    /// `TV_DeleteAll_ValidateSetRangeValidate` :1590 and `TV1_*` :1605, :1634, `SetRange("Entry No.", 1)`;
     /// `TV_DeleteAll_SetFilterInTrigger` :1575 and `TV1_*` :1619, `SetFilter("Entry No.", '1..9')`, row 2 after row 1's
     /// write as row 1). Every other reader keeps main's answer, no copy, which no cell reads; a filter the match cannot
     /// read and a store that cannot count are other views.
@@ -962,11 +963,17 @@ impl Session {
         };
         let filters = {
             let r = rec.borrow();
-            // The cells' acts each leave a filter on the key.
+            // The cells' acts each leave a filter on the key. BC's Rec there holds the caller's filters beside the act's,
+            // the row's Rec here none of them (records/delete_all.rs `row_record`): the copy's view is BC's only where the
+            // act wrote every field the caller filters, or the caller filters none (corpus PR 2010
+            // XRecOwnValidateTests.al `TV_DeleteAll_NoCallerFilter_*` :2146, :2161 `xf=Entry No.: 1`; a caller's filter
+            // on another field shows beside the act's, `TK_DeleteAll_OtherKeyField_*` :2084, :2099 `xf=Doc No.: 1, Line
+            // No.: 1`, `TV_DeleteAll_CallerOffKey_*` :2115, :2130 `xf=Entry No.: 1, Mode: RANGE`).
             let on_key =
                 !r.filters.is_empty() && (r.filters.iter()).all(|f| f.group == 0 && t.keys[0].contains(&f.field));
+            let replaced = (row.filters.iter()).all(|c| r.filters.iter().any(|f| f.field == c.field));
             let in_view = al_builtins::filter::all_match_on(&r.filters, &r.fields, !r.temporary).unwrap_or(false);
-            if !(on_key && in_view) {
+            if !(on_key && in_view && replaced) {
                 return false;
             }
             r.filters.clone()

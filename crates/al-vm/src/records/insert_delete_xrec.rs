@@ -69,20 +69,6 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
-/// The numbers of table extensions that declare no trigger of any kind (fields only, as XRecOwnValidateObjects.al:294-388,
-/// :1345-1367, :1416-1462),
-/// all in the table's app, of a table of the app under test for which corpus PR 2010 measures the copy of a row of a
-/// `DeleteAll` in the table's own trigger, the row with the caller's filters (`Session::call_scope`;
-/// XRecOwnValidateTests.al): none (`T0_DeleteAll_Range` :718, `TP_DeleteAll_Range_Proc` :1082,
-/// `TP_DeleteAll_Range_Direct` :1095), one (`T1_DeleteAll_Range` :1532, `T1_DeleteAll_NoFilter` :822),
-/// two (`T2_DeleteAll_SetRangeOneValue` :877), three (`T3_DeleteAll_Range` :1649), four
-/// (`T4_DeleteAll_FilterAlternatives` :849), five (`T5_DeleteAll_Range` :1679) and six (`T6_DeleteAll_Range` :1709); on
-/// a table of a dependency app none and one only ([`RowLayout::Dependency`]).
-/// Of extensions that declare such triggers only the one of the T1D cells is measured there (`T1D_DeleteAll_Range` :792;
-/// [`T1D_TRIGGERS`]), and on a temporary record none (`T0_DeleteAll_Range_Temporary` :947) and that one
-/// (`T1D_DeleteAll_Range_Temporary` :975). Seven or more are not measured.
-const OWN_ROW_FIELD_ONLY_EXTENSIONS: std::ops::RangeInclusive<usize> = 0..=6;
-
 /// The triggers of the one table extension of the T1D cells (`T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary`
 /// :975), as corpus PR 2010 XRecOwnValidateObjects.al:397-409 ("LT XOV T1D E1") writes them (`pages/pinned_body.rs`
 /// `routine_text`, with name slots); `Session::declares_as_t1d` compares them line for line.
@@ -113,27 +99,22 @@ const DR_TRIGGERS: [(&str, &str); 1] = [(
 const DR_CALLEE: &str = "\"«T»\".ReadX: var «V»: Codeunit \"«L»\"; begin «V».Add(((((('P.' + Tag) + ' x=') + \
                          xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end";
 
-/// The numbers of table extensions, all in the table's app, of a table outside Microsoft's apps for which corpus PR 2010
-/// measures the copy an OnValidate gets in their triggers in a row of a `DeleteAll`, the row with the caller's filters
-/// (`Session::call_scope`; XRecOwnValidateTests.al): one (`ER_DeleteAll_Range` :1053, `EO_DeleteAll_Range_*` :1160-:1186
-/// in OnDelete, OnAfterDelete and a procedure, `EW_DeleteAll_Range_*` :1199, :1212 beside an own OnDelete), two
-/// (`ES_DeleteAll_Range_*` :1108-:1147) and three to five (`E3_DeleteAll_Range_FirstExt` :1225, `E4_*` :1252, `E5_*`
-/// :1279 in the first extension's OnBeforeDelete, and `E3_*` :1335-:1387, `E4_*` :1400-:1452, `E5_*` :1465-:1517 in its
-/// OnDelete, OnAfterDelete and a procedure and in a middle and the last extension's OnBeforeDelete). Six or more are not
-/// measured. On a table of a dependency app outside Microsoft's, one extension of the app under test, in its trigger only
-/// (`DR_DeleteAll_Range` :1832, [`RowLayout::OneFromAppUnderTest`], `Session::declares_as_dr`).
-const EXT_ROW_EXTENSIONS: std::ops::RangeInclusive<usize> = 1..=5;
-
-/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of corpus PR 2010 place them
-/// (`Session::call_scope`).
+/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of corpus PR 2010 place
+/// them (`Session::call_scope`). Their number decides nothing: the cells give one answer for every number they ran
+/// (XRecOwnValidateTests.al, the own trigger with none to six that add fields only: `T0_DeleteAll_Range` :718,
+/// `T1_DeleteAll_Range` :1532, `T1_DeleteAll_NoFilter` :822, `T2_DeleteAll_SetRangeOneValue` :877, `T3_DeleteAll_Range`
+/// :1649, `T4_DeleteAll_FilterAlternatives` :849, `T5_DeleteAll_Range` :1679, `T6_DeleteAll_Range` :1709; an
+/// extension's trigger with one to five, in the first, a middle and the last extension: `ER_DeleteAll_Range` :1053,
+/// `ES_DeleteAll_Range_*` :1108-:1147, `EO_DeleteAll_Range_*` :1160-:1186, `EW_DeleteAll_Range_*` :1199, :1212,
+/// `E3_*`-`E5_*` :1225-:1517; maintainer review of runner PR 10410: no gate on a count taken from the probe's size).
 #[derive(Clone, Copy)]
 enum RowLayout {
-    /// On a table of the app under test, these many, all in its app (the `T*`, `TP`, `TV*`, `ER`, `EO`, `EW`, `ES` and
-    /// `E3`-`E5` cells).
-    UnderTest(usize),
-    /// On a table of a dependency app, these many, all in its app (XApp A's own: `D0_DeleteAll_Range` :1739 none,
+    /// On a table of the app under test, all in its app (the `T*`, `TP`, `TV*`, `ER`, `EO`, `EW`, `ES` and `E3`-`E5`
+    /// cells).
+    UnderTest,
+    /// On a table of a dependency app, all in its app (XApp A's own: `D0_DeleteAll_Range` :1739 none,
     /// `DS_DeleteAll_Range` :1801 one that adds a field only).
-    Dependency(usize),
+    Dependency,
     /// One, of the app under test, on a table of a dependency app (`DX_DeleteAll_Range` :1770 field only,
     /// `DR_DeleteAll_Range` :1832 with an OnBeforeDelete that validates, [`Session::declares_as_dr`]).
     OneFromAppUnderTest,
@@ -171,18 +152,18 @@ struct OwnValidateCell {
     acts: CellActs,
 }
 
-/// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of the
-/// table and with extensions of other apps: those of corpus PR 1829 (Sales Header, Purchase Header, which declare insert and
-/// delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose OnBeforeInsert writes
-/// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec in a single statement with
-/// none to five extensions (`T0_*` .. `T5_*`, `T1D_*`) and in a row of a `DeleteAll` with the counts
-/// [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] names and the extension of [`T1D_TRIGGERS`], on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :947,
-/// `T1D_DeleteAll_Range_Temporary` :975). The cells gate a row of a `DeleteAll` on a
-/// Microsoft table whose extensions declare no insert or delete trigger (every single statement there serves every reader,
-/// as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
-/// `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table, statement and record there
-/// keeps main's answer. `BankAccReconLine_Insert` :392 ran with no extension of another app that declares a trigger: a
-/// single statement there serves every reader, so it is no cell here.
+/// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of
+/// the table and with extensions of other apps: those of corpus PR 1829 (Sales Header, Purchase Header, which declare
+/// insert and delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose
+/// OnBeforeInsert writes its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec in
+/// a single statement with none to five extensions (`T0_*` .. `T5_*`, `T1D_*`) and in a row of a `DeleteAll` with any
+/// number that add fields only ([`RowLayout`]) and the extension of [`T1D_TRIGGERS`], on a normal and a temporary
+/// record (`T0_DeleteAll_Range_Temporary` :947, `T1D_DeleteAll_Range_Temporary` :975). The cells gate a row of a
+/// `DeleteAll` on a Microsoft table whose extensions declare no insert or delete trigger (every single statement there
+/// serves every reader, as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand
+/// in a placement of `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table,
+/// statement and record there keeps main's answer. `BankAccReconLine_Insert` :392 ran with no extension of another app
+/// that declares a trigger: a single statement there serves every reader, so it is no cell here.
 const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
     // Sales Header: SalesHeader_Insert :150, SalesHeader_Insert_SetRange :169; the repro of runner issue 10402.
     OwnValidateCell {
@@ -836,29 +817,27 @@ impl Session {
 
     /// The scope of an insert or delete on table `t`: one statement, or the row of `delete_all` with the places whose copy
     /// holds the caller's filters ([`RowCopy`]), the one place that decides them:
-    /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only,
-    ///   [`Self::own_trigger_readers`]); on another table in a [`RowLayout`] where no extension declares a trigger of any
-    ///   kind (the cells' extensions declare fields only, XRecOwnValidateObjects.al:294-388, :1345-1367, :1416-1462): on a
-    ///   normal record as many as
-    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] on a table of the app under test, none or one in its app on a dependency app's
-    ///   table (`D0_DeleteAll_Range` :1739, `DS_DeleteAll_Range` :1801), or one of the app under test there
-    ///   (`DX_DeleteAll_Range` :1770); on a temporary record (where the copy holds no filters, and a [`CallPath::Plain`] row
-    ///   runs the call only here) none on a table of the app under test (`T0_DeleteAll_Range_Temporary` :947). With a
-    ///   trigger, the one of the T1D cells in the table's app on a table of the app under test, normal or temporary
-    ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary` :975);
-    /// - one `SetRange` or one `SetFilter` on Rec there keeps the copy for a Validate or a procedure on Rec there (each
-    ///   directly or in a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with none
-    ///   or one field-only extension on a table of the app under test, on a normal record, in the views of the TV cells
-    ///   only (`write_call_xrec.rs` `Session::row_view_serves`: `TV_DeleteAll_SetRangeInTrigger` :1561,
-    ///   `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other reader after a write of Rec's view in
-    ///   a row keeps main's answer, and so does every row after one that wrote Rec's view in any other way or whose
-    ///   view left a later row out, and a row after one that left the SetFilter cells' view until its own `SetFilter`
-    ///   leaves that same view (`write_call_xrec.rs` `RowsAfter`);
-    /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
-    ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
-    /// - for an OnValidate in a trigger of the extensions, or a procedure it called, as many as [`EXT_ROW_EXTENSIONS`] in
-    ///   its app on a table of the app under test; in the trigger only, one of the app under test on a dependency app's
-    ///   table, laid out as the DR cell ([`Self::declares_as_dr`]).
+    /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only, /
+    //[`Self::own_trigger_readers`]); on another table in a [`RowLayout`] where no extension declares a trigger of any /
+    //kind (the cells' extensions declare fields only, XRecOwnValidateObjects.al:294-388, :1345-1367, :1416-1462), any /
+    //number of them: on a normal record on a table of the app under test, in its app on a dependency app's table /
+    //(`D0_DeleteAll_Range` :1739, `DS_DeleteAll_Range` :1801), or one of the app under test there /
+    //(`DX_DeleteAll_Range` :1770); on a temporary record (where the copy holds no filters, and a [`CallPath::Plain`]
+    //row /   runs the call only here) on a table of the app under test (`T0_DeleteAll_Range_Temporary` :947). With a
+    //trigger, /   the one of the T1D cells in the table's app on a table of the app under test, normal or temporary /
+    //([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary` :975); / - one `SetRange`
+    //or one `SetFilter` on Rec there keeps the copy for a Validate or a procedure on Rec there (each /   directly or in
+    //a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with /   field-only
+    //extensions on a table of the app under test, on a normal record, in the views of the TV cells /   only
+    //(`write_call_xrec.rs` `Session::row_view_serves`: `TV_DeleteAll_SetRangeInTrigger` :1561, /
+    //`TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other reader after a write of Rec's view in /
+    //a row keeps main's answer, and so does every row after one that wrote Rec's view in any other way or whose /
+    //view left a later row out, and a row after one that left the SetFilter cells' view until its own `SetFilter` /
+    //leaves that same view (`write_call_xrec.rs` `RowsAfter`); / - a Validate in a procedure the table's own trigger
+    //called is the chain of the layout's cell and /   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no
+    //extension): a hop is no shape (CLAUDE.md rule 3); / - for an OnValidate in a trigger of the extensions, or a
+    //procedure it called, extensions in its app on a table of /   the app under test; in the trigger only, one of the
+    //app under test on a dependency app's table, laid out as the DR /   cell ([`Self::declares_as_dr`]).
     fn call_scope(&self, t: &TableDef, delete_all: Option<&Rec>) -> CallScope {
         let Some(c) = delete_all else {
             return CallScope::Statement;
@@ -876,20 +855,16 @@ impl Session {
             .any(|e| objects[*e].routines.iter().any(|r| r.is_trigger));
         let layout = self.row_layout(table);
         let own_measured = match (layout, declares_any_trigger, c.temporary) {
-            (Some(RowLayout::UnderTest(n)), true, _) => n == 1 && self.declares_as_t1d(t),
-            (Some(RowLayout::UnderTest(n)), false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),
-            (Some(RowLayout::UnderTest(n)), false, true) => n == 0,
-            (Some(RowLayout::Dependency(n)), false, false) => n <= 1,
-            (Some(RowLayout::OneFromAppUnderTest), false, false) => true,
+            (Some(RowLayout::UnderTest), true, _) => self.declares_as_t1d(t),
+            (Some(RowLayout::UnderTest), false, _) => true,
+            (Some(RowLayout::Dependency | RowLayout::OneFromAppUnderTest), false, false) => true,
             _ => false,
         };
-        let view_write_measured = matches!(layout, Some(RowLayout::UnderTest(0 | 1)))
-            && own_measured
-            && !declares_any_trigger
-            && !c.temporary;
+        let view_write_measured =
+            matches!(layout, Some(RowLayout::UnderTest)) && own_measured && !declares_any_trigger && !c.temporary;
         let ext_triggers = match layout {
             _ if left => ExtRowCopy::No,
-            Some(RowLayout::UnderTest(n)) if EXT_ROW_EXTENSIONS.contains(&n) => ExtRowCopy::TriggersAndProcedures,
+            Some(RowLayout::UnderTest) => ExtRowCopy::TriggersAndProcedures,
             Some(RowLayout::OneFromAppUnderTest) if self.declares_as_dr(t) => ExtRowCopy::Triggers,
             _ => ExtRowCopy::No,
         };
@@ -936,10 +911,9 @@ impl Session {
             .iter()
             .all(|e| program.objects[*e].app == program.objects[table].app)
         {
-            let n = extensions.len();
             return Some(match table_role {
-                AppRole::Dependency => RowLayout::Dependency(n),
-                AppRole::UnderTest => RowLayout::UnderTest(n),
+                AppRole::Dependency => RowLayout::Dependency,
+                AppRole::UnderTest => RowLayout::UnderTest,
             });
         }
         match extensions {
