@@ -1,9 +1,10 @@
 //! al-runner issues 10397, 10398 and 10399: AL0124 for a property a page layout member does not take, AL0577 for a view
-//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4773 of corpus pull
+//! layout without `SharedLayout = false` and AL0537 for views on a page that is not a List (cases 4700-4774 of corpus pull
 //! request 2009). The cases pin which shapes are refused; these tests pin where the diagnostic is and the shapes the checks
 //! leave alone because no case measured them.
 
 use super::*;
+use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
 
 const TABLE: &str = "table 50000 T { fields { field(1; No; Code[20]) { } } keys { key(PK; No) { } } }";
 
@@ -158,10 +159,10 @@ fn views_on_a_page_of_another_app(
 
 #[test]
 fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
-    // Cases 4770 (the System Application) and 4773 (the Base Application): an extension and a customization of a List
-    // page of another app, the views with SharedLayout absent, false and true; AL0577 at the first and the third, no
-    // AL0537. The app of the page does not change the answer, so a List page of any other app is judged.
-    use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
+    // Cases 4770 (the System Application), 4773 (the Base Application) and 4774 (cross-app fixture A, not Microsoft's): an
+    // extension and a customization of a List page of another app, the views with SharedLayout absent, false and true;
+    // AL0577 at the first and the third, no AL0537. The app of the page does not change the answer, so a List page of any
+    // other app is judged; alc sees every other app as a dependency, so one of the same workspace is judged the same.
     let views = |v: &str| {
         format!(
             "views {{ addfirst {{ view({v}1) {{ layout {{ }} }} view({v}2) {{ SharedLayout = false; layout {{ }} }} \
@@ -197,8 +198,7 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
 
 #[test]
 fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_that_is_not_a_list() {
-    // Cases 4770, 4771 and 4773 measure List pages of other apps only.
-    use crate::workspace::AppKind::{Dependency, Workspace as InWorkspace};
+    // Cases 4770, 4771, 4773 and 4774 measure List pages of other apps only.
     let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } } } }";
     for (base_app, kind) in [
         (al_ir::SYSTEM_APPLICATION_APP_ID, Dependency),

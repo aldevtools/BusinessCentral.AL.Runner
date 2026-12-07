@@ -70,7 +70,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0577",
-        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771 and 4773 of corpus pull request 2009, assumption `page-member-rules`)",
+        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`)",
     ),
     (
         "AL0172",

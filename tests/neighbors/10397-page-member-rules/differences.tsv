@@ -1,5 +1,5 @@
 # key	entry
 # Every shape here keeps compiling on head (the new AL0124, AL0537 and AL0577 checks do not judge it), so no test
 # differs from main. The refused shapes cannot sit in this app: a compile error fails the whole app. They are Rust
-# tests in crates/al-sema/src/alcodes/tests/views_and_layout_properties.rs and must-not-compile 4700-4773 of corpus
+# tests in crates/al-sema/src/alcodes/tests/views_and_layout_properties.rs and must-not-compile 4700-4774 of corpus
 # pull request 2009.
