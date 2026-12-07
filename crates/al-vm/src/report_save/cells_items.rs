@@ -1,10 +1,10 @@
 //! The rows of the save table for a report whose run wrote no dataset row because of its data items: two or three top-level
 //! data items (corpus pull request 1508, merged, not yet pinned, the answer used; corpus pull request 1513, open, the statement;
 //! assumption `report-save-top-level-items-no-row`), and trees below the top level whose top-level items all yield no row (corpus
-//! pull requests 1717 and 1991, merged, not yet pinned; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
-//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, WrSaveAsBranchNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
+//! pull requests 1717 and 1991, merged, not yet pinned, and 2013, open; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
+//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, WrSaveAsBranchNoRows.al, WrSaveAsMixedTops.al) declare their default layout with `DefaultRenderingLayout`, no report
 //! trigger and no report extension, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row.
-//! All measured the same on BC 27.5, 28.5 and 29.0 (the nested ones in the CI runs of corpus pull requests 1717 and 1991).
+//! All measured the same on BC 27.5, 28.5 and 29.0 (the nested ones in the CI runs of corpus pull requests 1717 and 1991; WrSaveAsMixedTops.al on a local BC, its CI run pending).
 //! The top-level probes' labels and request-page reports (SaeStatementTests.al:185-244, Pdf, two items) are not told apart.
 
 use super::Format;
@@ -37,6 +37,9 @@ const NEST: &str = "reports/layouts-word-render/WrSaveAsNestedNoRows.al";
 /// Corpus pull request 1991 (merged, not yet pinned): trees that branch (parent > (A, B), parent > (A > A1, B), parent > A > (A1, A2), two
 /// top-level items with children, parent > (A, B, C)), every item on Integer; every top-level item breaks.
 const BR: &str = "reports/layouts-word-render/WrSaveAsBranchNoRows.al";
+/// Corpus pull request 2013 (open): two top-level items, each with one Integer child, in each pair of ways (break B, view empty V, empty
+/// table T: BV, VB, BT, TB, VT, TV, VV, TT), as Pdf, the answer used and the statement.
+const MIX: &str = "reports/layouts-word-render/WrSaveAsMixedTops.al";
 /// Every top-level item breaks, as Pdf (each pair: the answer used, the statement): `SaveAsPdf_NestedNoRows`,
 /// `SaveAsPdf_ThreeLevelsNoRows` and their `_Statement` forms; `SaveAsPdf_ParentBreaks`, `_NestParent`, `_DeepParent`, `_TopsBreak`
 /// and `_ThreeParent` of the branching trees.
@@ -73,8 +76,32 @@ const BREAK_HTML: [&[Pin]; 2] = [
 /// Every top-level item's view matches no row, or its table is empty, as Pdf: `SaveAsPdf_NestedViewEmpty`,
 /// `SaveAsPdf_NestedTableEmpty`, `SaveAsPdf_ThreeLevelsViewEmpty`, and their `_Statement` forms.
 const EMPTY_PDF: [&[Pin]; 2] = [
-    &[pin(NEST, 465), pin(NEST, 573), pin(NEST, 519)],
-    &[pin(NEST, 487), pin(NEST, 593), pin(NEST, 541)],
+    &[
+        pin(NEST, 465),
+        pin(NEST, 573),
+        pin(NEST, 519),
+        pin(MIX, 403),
+        pin(MIX, 442),
+        pin(MIX, 481),
+        pin(MIX, 520),
+        pin(MIX, 559),
+        pin(MIX, 598),
+        pin(MIX, 637),
+        pin(MIX, 676),
+    ],
+    &[
+        pin(NEST, 487),
+        pin(NEST, 593),
+        pin(NEST, 541),
+        pin(MIX, 420),
+        pin(MIX, 459),
+        pin(MIX, 498),
+        pin(MIX, 537),
+        pin(MIX, 576),
+        pin(MIX, 615),
+        pin(MIX, 654),
+        pin(MIX, 693),
+    ],
 ];
 /// An RDLC copy of 91741 (report 91748, :623-655) and of 91981 (report 91996, parent > (A, B)), every top-level item breaks, as Pdf
 /// and as Word: `SaveAsPdf_NestedNoRowsRdlc`, `SaveAsPdf_ParentBreaksRdlc`, `SaveAsWord_NestedNoRowsRdlc`,
@@ -142,7 +169,7 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
 /// A tree with an item below a top-level one whose top-level items all yield no row, a Word layout: the answer used is false with
 /// `ReportResultEmpty`, nothing written; as a statement the error is raised. BC raises it exactly when every top-level item
 /// breaks; a break below a top-level item never changes it, whatever the tree (WrSaveAsBranchNoRows.al:865-1507), so the tree is
-/// not a shape. Measured as Pdf for every way the top-level items yield no row, and as Word and Html for the items that break
+/// not a shape. Measured as Pdf for every way the top-level items yield no row (two items in two different ways: corpus pull request 2013), and as Word and Html for the items that break
 /// (the pins above). The probes' reports declare one layout, in their rendering section, and no request page. Their RDLC copies,
 /// where the top-level items break, answer true and write nothing as Pdf and as Word, in both forms. Every other format, layout
 /// kind and form misses: Xml keeps its dataset (WrSaveAsBranchNoRows.al:961, :978; WrSaveAsNestedNoRows.al:760, :777).

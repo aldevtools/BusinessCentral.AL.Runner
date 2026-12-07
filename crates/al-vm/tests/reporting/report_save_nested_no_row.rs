@@ -496,6 +496,28 @@ report 51093 "SN Tops Table Break"
     rendering { layout(L) { Type = Word; LayoutFile = 'Sn51093.docx'; } }
 }
 
+report 51094 "SN Three Tops Mixed"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } } dataitem(T3; "RT Row") { column(T3Id; Id) { } dataitem(D; Integer) { DataItemTableView = where(Number = const(1)); column(DNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51094.docx'; } }
+}
+
+report 51095 "SN Tops Mixed Rdlc"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51095.rdl'; } }
+}
+
 codeunit 51067 "SN Tests"
 {
     // The answer, whether the stream holds anything, and the error the save left.
@@ -609,6 +631,10 @@ codeunit 51067 "SN Tests"
     procedure TopsBreakTablePdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Break Table")); end;
     procedure TopsTableBreakPdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Table Break")); end;
     procedure TopsMixedPdf(): Text begin exit(Used(Report::"SN Tops Mixed", ReportFormat::Pdf)); end;
+    procedure TopsMixedPdfStatement(): Text begin exit(Statement(Report::"SN Tops Mixed", ReportFormat::Pdf)); end;
+    procedure TopsMixedWord(): Text begin exit(Used(Report::"SN Tops Mixed", ReportFormat::Word)); end;
+    procedure ThreeTopsMixedPdf(): Text begin NoRow(); exit(Saved(Report::"SN Three Tops Mixed")); end;
+    procedure TopsMixedRdlcPdf(): Text begin exit(Used(Report::"SN Tops Mixed Rdlc", ReportFormat::Pdf)); end;
     procedure BranchChildTriggerPdf(): Text begin exit(Used(Report::"SN Branch Child Trigger", ReportFormat::Pdf)); end;
     procedure OtherEmptyViewPdf(): Text begin exit(Used(Report::"SN Other Empty View", ReportFormat::Pdf)); end;
 
@@ -764,10 +790,10 @@ fn a_nested_rdlc_report_whose_parent_breaks_answers_true_and_writes_nothing() {
 }
 
 /// The RDLC shapes no cell measures keep main's answer, the placeholder: the parent writes its row; the parent's view matches
-/// no row; the parent skips its row in OnAfterGetRecord.
+/// no row; the parent skips its row in OnAfterGetRecord; two top-level items that break and that are empty by a view.
 #[test]
 fn the_nested_rdlc_shapes_the_probe_did_not_measure_keep_main_s_placeholder() {
-    for p in ["RdlcRowsPdf", "RdlcViewEmptyPdf", "RdlcSkipPdf"] {
+    for p in ["RdlcRowsPdf", "RdlcViewEmptyPdf", "RdlcSkipPdf", "TopsMixedRdlcPdf"] {
         assumptions::clear_hits();
         assert_eq!(al_testkit::text(run(p)), "Yes|Yes||", "{p}");
         assert!(
@@ -837,11 +863,10 @@ fn branching_rdlc_trees_where_every_top_item_breaks_answer_true_and_write_nothin
     }
 }
 
-/// Top-level items that yield no row in different ways, and an item below one that has a trigger: no cell measures them, main
-/// refuses.
+/// An item below a top-level one with a trigger, three top-level items in different ways, and two in different ways as Word: no cell measures them, main refuses.
 #[test]
 fn branching_trees_the_probe_did_not_measure_keep_main_s_refusal() {
-    for p in ["TopsMixedPdf", "BranchChildTriggerPdf"] {
+    for p in ["BranchChildTriggerPdf", "ThreeTopsMixedPdf", "TopsMixedWord"] {
         refused(p, "not measured on BC");
     }
 }
@@ -858,16 +883,28 @@ fn a_word_report_whose_top_items_are_both_empty_tables_answers_the_empty_report_
     assert!(assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
 }
 
-/// Top-level items that are empty in two different ways (a view that matches no row and an empty table; a break and an empty
-/// table; either order): no corpus case measures the pair, so main's refusal stays until the probe of the mixed pairs exists.
+/// Two top-level items that yield no row in two different ways (corpus pull request 2013, WrSaveAsMixedTops.al, all eight pairs
+/// of break, view empty and table empty, both orders, used and statement, BC 27.5, 28.5 and 29.0): the empty-report error,
+/// marking the assumption.
 #[test]
-fn top_items_that_are_empty_in_two_different_ways_keep_main_s_refusal() {
+fn a_word_report_whose_two_top_items_are_empty_in_different_ways_answers_the_empty_report_error() {
     for p in [
+        "TopsMixedPdf",
+        "TopsMixedPdfStatement",
         "TopsViewTablePdf",
         "TopsTableViewPdf",
         "TopsBreakTablePdf",
         "TopsTableBreakPdf",
     ] {
-        refused(p, "not measured on BC");
+        assumptions::clear_hits();
+        assert_eq!(
+            al_testkit::text(run(p)),
+            format!("No|No|ReportResultEmpty|{EMPTY}"),
+            "{p}"
+        );
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
     }
 }

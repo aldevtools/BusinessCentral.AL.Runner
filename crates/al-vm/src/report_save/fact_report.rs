@@ -41,12 +41,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     };
     // A tree with an item below a top-level one whose top-level items all yield no row in one way (`tops_empty_at_once`); without
     // an item below the top level the run's `Rows::Zero` and the top-level cells answer.
-    let empty_tree = tops_empty_at_once(program, schema)
-        .filter(|_| report.items.iter().any(|i| i.parent.is_some()))
-        .map(|way| match way {
-            Way::Break => DataItems::TreeTopsBreak,
-            Way::ViewEmpty | Way::TableEmpty => DataItems::TreeTopsEmpty,
-        });
+    let empty_tree = tops_empty_at_once(program, schema).filter(|_| report.items.iter().any(|i| i.parent.is_some()));
     // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
     // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
     // layout of its own.
@@ -135,15 +130,19 @@ enum Way {
     TableEmpty,
 }
 
-/// How every top-level data item of the report yields no row, when they all do in the same one of the three ways (`Way`; two
-/// items that differ in the way are not measured, so they refuse) corpus pull
-/// requests 1717 and 1991 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al and WrSaveAsBranchNoRows.al,
-/// `top_empty_way`), whatever the tree below them (one or many items, chains or branches, any depth; BC raises the empty-report
-/// error exactly when every top-level item breaks and no item below changes it: WrSaveAsBranchNoRows.al:865-1507). Every item
-/// below a top-level one reads Integer through `DataItemTableView = where(Number = const(1))` and declares no trigger, every
-/// item has a column, and the report declares no Labels block and no column with IncludeCaption. The run then writes no dataset
-/// row, and runs no AL code of an item.
-fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<Way> {
+/// The data items of a report whose every top-level item yields no row in one of the three ways (`Way`) corpus pull requests 1717
+/// and 1991 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al and WrSaveAsBranchNoRows.al, `top_empty_way`), whatever the
+/// tree below them (one or many items, chains or branches, any depth; BC raises the empty-report error exactly when every
+/// top-level item breaks and no item below changes it: WrSaveAsBranchNoRows.al:865-1507):
+/// - `TreeTopsBreak` when every top-level item breaks (any number of them);
+/// - `TreeTopsEmpty` when they all yield no row in a way and at least one does not break, as in one way for any number of items
+///   (WrSaveAsBranchNoRows.al:1312, WrSaveAsNestedNoRows.al:573 for two) and, for exactly two top-level items, in two different
+///   ways: corpus pull request 2013 (reports/layouts-word-render/WrSaveAsMixedTops.al, reports 92515-92522) measures all eight
+///   pairs of Break, view empty and table empty, in both orders, with the same empty-report error whatever the ways.
+/// Every item below a top-level one reads Integer through `DataItemTableView = where(Number = const(1))` and declares no
+/// trigger, every item has a column, and the report declares no Labels block and no column with IncludeCaption. The run then
+/// writes no dataset row, and runs no AL code of an item. Three or more top-level items in different ways refuse (not measured).
+fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<DataItems> {
     let report = schema.report();
     let below = report
         .items
@@ -155,9 +154,22 @@ fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<Way> 
         .iter()
         .all(|i| !i.columns.is_empty() && i.columns.iter().all(|c| !c.include_caption))
         && report.labels.is_empty();
-    let mut tops = report.items.iter().filter(|i| i.parent.is_none());
-    let way = top_empty_way(program, schema, tops.next()?)?;
-    (below && plain && tops.all(|t| top_empty_way(program, schema, t) == Some(way))).then_some(way)
+    let ways: Option<Vec<Way>> = report
+        .items
+        .iter()
+        .filter(|i| i.parent.is_none())
+        .map(|t| top_empty_way(program, schema, t))
+        .collect();
+    let ways = ways.filter(|w| below && plain && !w.is_empty())?;
+    let same_way = ways.iter().all(|w| *w == ways[0]);
+    if !same_way && ways.len() != 2 {
+        return None;
+    }
+    Some(if ways.iter().all(|w| *w == Way::Break) {
+        DataItems::TreeTopsBreak
+    } else {
+        DataItems::TreeTopsEmpty
+    })
 }
 
 /// `DataItemTableView` of every item of the probe's reports but the empty top-level items (WrSaveAsNestedNoRows.al:64, :68,

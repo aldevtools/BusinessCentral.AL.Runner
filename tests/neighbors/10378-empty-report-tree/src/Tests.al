@@ -543,3 +543,68 @@ codeunit 97475 "NBT TableTable_PdfBoolean"
         Save.Run(Report::"NBT TableTable", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
     end;
 }
+
+codeunit 97476 "NBT Mixed_PdfStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Mixed_PdfStatement_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT Mixed", ReportFormat::Pdf, 'Statement', 'raised ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97477 "NBT ViewTable_PdfStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewTable_PdfStatement_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT ViewTable", ReportFormat::Pdf, 'Statement', 'raised ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97478 "NBT Mixed_WordBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Mixed_WordBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT Mixed", ReportFormat::Word, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97479 "NBT MixedThree_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedThree_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThree", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97480 "NBT MixedRdlc_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedRdlc_PdfBoolean_TrueNothing()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedRdlc", ReportFormat::Pdf, 'Boolean', 'Yes / written No head empty');
+    end;
+}

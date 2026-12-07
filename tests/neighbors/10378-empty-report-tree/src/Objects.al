@@ -267,3 +267,93 @@ report 97420 "NBT TopTrigger"
     rendering { layout(L) { Type = Word; LayoutFile = './src/NbtTopTrigger.docx'; } }
     var Hits: Integer;
 }
+
+// Corpus pull request 2013, WrSaveAsMixedTops.al: two top-level items in two different ways, each with one child (B break, V view empty, T empty table)
+report 97460 "NBT ViewTable"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; "NBT Row") { column(T2Code; Code) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtViewTable.docx'; } }
+}
+
+report 97461 "NBT TableView"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "NBT Row") { column(T1Code; Code) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtTableView.docx'; } }
+}
+
+report 97462 "NBT BreakTable"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; "NBT Row") { column(T2Code; Code) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtBreakTable.docx'; } }
+}
+
+report 97463 "NBT TableBreak"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "NBT Row") { column(T1Code; Code) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; Integer) { DataItemTableView = where(Number = const(1)); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtTableBreak.docx'; } }
+}
+
+report 97464 "NBT ViewBreak"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; Integer) { DataItemTableView = where(Number = const(1)); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtViewBreak.docx'; } }
+}
+
+report 97465 "NBT TableTable"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "NBT Row") { column(T1Code; Code) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; "NBT Row") { column(T2Code; Code) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtTableTable.docx'; } }
+}
+
+report 97466 "NBT MixedThree"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } } dataitem(T3; "NBT Row") { column(T3Code; Code) { } dataitem(D; Integer) { DataItemTableView = where(Number = const(1)); column(DNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtMixedThree.docx'; } }
+}
+
+report 97467 "NBT MixedRdlc"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/NbtMixedRdlc.rdl'; } }
+}
+
