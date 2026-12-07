@@ -19,10 +19,10 @@
 //!   order (4241 fieldgroups, 4242 and 4249 keys, 4243 var, 4244 trigger, 1376 procedure). A body with no member after the
 //!   properties gives the first two at its `}` and the third at the token after it, or at the end of the file (4245
 //!   empty, 4246 properties only, 4307 the next object's keyword). A table extension needs no `fields` (4251-4253).
-//! - AL0926 is BC 29's ([`AL0926_FROM`]). On BC 27 and 28 the first section out of its place ends the object with
-//!   AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310), except right after
-//!   a plain var section ([`Walk::section_ends_object`]). BC 27's compiler does not know `analysisviews` and reads it as
-//!   a property (4255, 4256, 4311-4320); this check reads it as a section on every major.
+//! - AL0926 is BC 29's ([`al_version::section_order_al0926`]). On BC 27 and 28 the first section out of its place ends
+//!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310);
+//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). BC 27's compiler does not know
+//!   `analysisviews` and reads it as a property (4255, 4256, 4311-4320); this check reads it as a section on every major.
 //!
 //! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
@@ -587,10 +587,6 @@ struct Body<'k> {
 /// The text alc gives, with AL0104 `'}' expected`, at a property after a member that is not a property (4330).
 pub(super) const AL0198: &str = "Expected one of the application object keywords (table, tableextension, page, pageextension, pagecustomization, profile, profileextension, codeunit, report, reportextension, xmlport, query, controladdin, dotnet, enum, enumextension, interface, permissionset, permissionsetextension, entitlement)";
 
-/// The first BC major whose compiler (AL 18.0 on BC 29) has AL0926; AL 16.4 on BC 27 and AL 17.0 on BC 28 end the object
-/// at a section out of its place instead ([`Walk::section_ends_object`]). An unknown major is the newest.
-const AL0926_FROM: u16 = 29;
-
 /// The object keywords, the list of [`AL0198`] (a test holds the two equal).
 pub(super) const OBJECT_KEYWORDS: &[&str] = &[
     "table",
@@ -793,23 +789,22 @@ impl Walk<'_> {
     }
 
     /// The pair at the keyword of `section` in a body of `kind`, the first section out of its place, where the compiler
-    /// has no AL0926 (BC 27 and 28, before [`AL0926_FROM`]): it ends the object as a late property does (corpus PR 1982
-    /// cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page 4809-4812, 4815,
-    /// 4818; after `protected var` 4796; corpus PR 1992 cases 4900-4915). Right after a plain var section only a page's
-    /// `actions` is the pair (4904): the compiler reads layout, views, schema, fields and requestpage there as the next
-    /// variable (4788, 4791, 4817, 4823, 4882, a recovery no rule serves) and no case measures another section or kind
-    /// there. Nor where the skipped text holds an object keyword. AL0926 stays in each of those, there and after it, so
-    /// the object is still rejected. Whether it gave the pair.
+    /// has no AL0926 (BC 27 and 28, [`al_version::section_order_al0926`]): it ends the object as a late property does
+    /// (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page
+    /// 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or protected, directly or after
+    /// properties read as variables, only a page's `actions` is measured as the pair (4904 after `var`, 4796 after
+    /// `protected var`, 4915 after such a property): the compiler reads layout, views, schema, fields and requestpage
+    /// after `var` as the next variable (4788, 4791, 4817, 4823, 4882, a recovery no rule serves), and no case measures
+    /// another section or kind there. Nor where the skipped text holds an object keyword. AL0926 stays in each of those,
+    /// there and after it, so the object is still rejected. Whether it gave the pair.
     fn section_ends_object(&mut self, kind: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
-        let has_al0926 = self.ws.bc_major().is_none_or(|m| m >= AL0926_FROM);
+        let has_al0926 = al_version::section_order_al0926(self.ws.bc_major()).value;
         let page_actions = kind == "page"
             && ast::Section::cast(section.clone()).is_some_and(|s| s.name().eq_ignore_ascii_case("actions"));
-        let read_as_variable = !page_actions
-            && section
-                .prev_sibling()
-                .and_then(ast::VarSection::cast)
-                .is_some_and(|v| !v.is_protected());
-        !has_al0926 && !read_as_variable && self.ends_object(section, out)
+        let after_var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
+            .find(|n| ast::Property::cast(n.clone()).is_none())
+            .is_some_and(|n| ast::VarSection::cast(n).is_some());
+        !has_al0926 && (page_actions || !after_var) && self.ends_object(section, out)
     }
 
     /// The diagnostics of `property`, right after a var section, read as a variable declaration: the three at its `=`

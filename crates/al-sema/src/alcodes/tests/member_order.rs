@@ -254,8 +254,9 @@ fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
 
 // Right after a plain var section the compilers of BC 27 and 28 read layout, views, schema, fields and requestpage as a
 // variable name (corpus PR 1982 cases 4788, 4791, 4817, 4823, 4882), a recovery no rule serves, so AL0926 stays there and
-// at the sections after it, and the object is still rejected. `actions` there is the pair (corpus PR 1992 case 4904), and
-// so is a section after `protected var` (4796) or after a property read as a variable (4915).
+// at the sections after it, and the object is still rejected. Only a page's `actions` there is measured as the pair:
+// after `var` (corpus PR 1992 case 4904), after `protected var` (4796) and after a property read as a variable (4915).
+// Every other section after either var section, directly or after such a property, keeps AL0926.
 #[test]
 fn before_bc_29_a_section_right_after_var_keeps_al0926() {
     let after_var = "page 50000 P { var X: Integer; layout { } actions { } }";
@@ -265,11 +266,19 @@ fn before_bc_29_a_section_right_after_var_keeps_al0926() {
     );
     let actions = "page 50000 P { layout { } var X: Integer; actions { } }";
     assert_eq!(order_on(actions, 28), pair(at(actions, "actions", 0)));
+    let protected_actions = "page 50000 P { layout { } protected var X: Integer; actions { } }";
+    assert_eq!(
+        order_on(protected_actions, 27),
+        pair(at(protected_actions, "actions", 0))
+    );
     let protected = "page 50000 P { protected var X: Integer; layout { } }";
-    assert_eq!(order_on(protected, 27), pair(at(protected, "layout", 0)));
+    assert_eq!(order_on(protected, 27), vec![al0926(protected, "layout", 0)]);
     let after_property = "page 50000 P { layout { } var X: Integer; Caption = 'A'; actions { } }";
     let mut got = order_on(after_property, 28);
     assert_eq!(got.split_off(3), pair(at(after_property, "actions", 0)));
+    let property_then_views = "page 50000 P { layout { } var X: Integer; Caption = 'A'; views { } }";
+    let mut got = order_on(property_then_views, 28);
+    assert_eq!(got.split_off(3), vec![al0926(property_then_views, "views", 0)]);
 }
 
 /// AL0104 `'}' expected` and AL0198 at `offset`.

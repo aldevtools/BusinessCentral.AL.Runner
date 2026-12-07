@@ -144,6 +144,24 @@ pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bo
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL 18.0); `false`
+/// on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with AL0104 and AL0198 (open
+/// corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887 `@until 28`; open corpus PR 1992,
+/// cases 4381-4395 and 4408 and their twins 4900-4915). A must-not-compile case holds no `#if` guard, so this stays here
+/// after the bump. Another major inherits the nearest measured one; no major is the newest, 29 (al-sema
+/// `alcodes/member_order.rs`).
+pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    match major {
+        Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
+        None => resolve_for(TABLE, None, 0),
+    }
+}
+
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
 /// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
 /// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and
