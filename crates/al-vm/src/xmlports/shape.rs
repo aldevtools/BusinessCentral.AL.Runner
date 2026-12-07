@@ -353,12 +353,14 @@ pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
 }
 
 /// A root table element of an Xml export port with `MaxOccurs = Once` and `MinOccurs = Zero`, whose nodes are leaf field elements and
-/// leaf text elements without triggers, and whose only trigger is OnAfterGetRecord: one row writes the root with its elements, no
-/// row writes the XML declaration alone, two rows write the first row only (xmlports/shapes-properties/XpRootTableOnceZeroExport.al
-/// ROZ_Fields_SetRecFilterOneRow, ROZ_Fields_NoRow, ROZ_Fields_TwoRows with field elements only; ROZ_Warning_* with a text element set in
-/// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export and
-/// reads a real table, with no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or attributes; any other port
-/// keeps the refusal.
+/// leaf text elements without triggers or MaxOccurs, and whose only trigger, if any, is OnAfterGetRecord. Its export writes the root
+/// with its elements for the first row only, and the XML declaration alone for no row (xmlports/shapes-properties/
+/// XpRootTableOnceZeroExport.al:204 ROZ_Fields_SetRecFilterOneRow, :221 ROZ_Fields_NoRow, :233 ROZ_Fields_TwoRows with field elements
+/// only; :245 ROZ_Warning_SetRecFilterOneRow, :262 ROZ_Warning_NoRow, :274 ROZ_Warning_TwoRows with a text element set in
+/// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export, a
+/// table element that is not UseTemporary, no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or
+/// attributes; any other port keeps the refusal. The rows, flow requests and record state the pass in `pass.rs` serves beyond those six
+/// cases are the assumption `xmlport-root-once-zero-rows`.
 pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
     let (xp, n) = (schema.xp(), schema.node(top));
     let kids = schema.children(top);
@@ -385,7 +387,20 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
             let m = schema.node(k);
             matches!(m.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
                 && m.triggers.is_empty()
+                && m.max_unbounded.is_none()
                 && !m.min_zero
                 && schema.children(k).is_empty()
         })
+}
+
+/// Marks `xmlport-root-once-zero-rows` unless the export is one of the six pinned cases of `zero_once_table_root`: at most two rows,
+/// an OnAfterGetRecord, no Skip, Break or Quit in it, and no OnPostXmlPort that could read the record the export leaves.
+pub(super) fn assume_once_zero_rows(schema: &Schema, node: usize, rows_read: usize, flowed: bool) {
+    let post = schema.engine.program.objects[schema.object]
+        .routines
+        .iter()
+        .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnPostXmlPort"));
+    if rows_read > 2 || flowed || post || schema.node(node).triggers.is_empty() {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroRows);
+    }
 }

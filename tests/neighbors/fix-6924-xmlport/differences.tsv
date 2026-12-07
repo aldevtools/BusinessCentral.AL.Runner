@@ -5,3 +5,22 @@ NB XM Tests 1::VT_TextColumn_TwoRows	PINNED corpus:"XP XTM Tests"/XTM_VariableTe
 NB XM Tests 11::Root_Zero_OneRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow
 NB XM Tests 12::Root_Zero_NoRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_NoRow
 NB XM Tests 13::Root_Zero_TwoRows	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows
+NB XM Tests 28::VT_TextColumn_DefaultDelimiter	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 29::VT_TextColumn_DeclaredDelimiter	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 30::VT_TextColumn_DelimiterSetInOnPre	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 32::VT_TextColumn_NeverAssigned	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 33::VT_TextColumn_MinOccursZero	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 34::VT_TextColumn_BigText	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 35::VT_TextColumn_FirstColumn	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 36::VT_TextColumn_AfterGetRecord	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 37::Root_Zero_NoTrigger_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 38::Root_Zero_NoTrigger_NoRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 39::Root_Zero_ThreeRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 40::Root_Zero_Skip_ThreeRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 41::Root_Zero_Skip_OneRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 42::Root_Zero_Break_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 43::Root_Zero_Quit_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 44::Root_Zero_SkipAtSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 45::Root_Zero_PostSeesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 46::Root_Zero_PostSeesFirstAfterBreak	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 47::Root_Zero_PostNotRunAfterQuit	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)

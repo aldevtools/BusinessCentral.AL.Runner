@@ -671,6 +671,16 @@ codeunit 88139 "NB XM Helper"
         Shape.Insert();
     end;
 
+    procedure SeedThree()
+    var
+        Shape: Record "NB XM Shape";
+    begin
+        Seed();
+        Shape.Id := 3;
+        Shape.Name := 'C';
+        Shape.Insert();
+    end;
+
     procedure ExportVT(PortId: Integer; var Buf: Record "NB XM Blob")
     var
         OutS: OutStream;
