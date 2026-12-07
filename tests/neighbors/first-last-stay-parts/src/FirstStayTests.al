@@ -820,14 +820,15 @@ codeunit 62553 "NB FS Tests"
     var
         Host: TestPage "NB FS Worksheet";
     begin
-        // FirstStayParts.al FSP_Wks_SingleRowLast `last log` H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;: through a new line.
+        // FirstStayParts.al FSP_Wks_SingleRowLast `last log` H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;: through a new line, and no part
+        // runs. This host declares no trigger, so only the parts could log, and they run nothing.
         Data.Seed();
         Data.KeepFirstParent();
         Host.OpenView();
         Log.Take();
         if not Host.Last() then
             Error('Last answered No');
-        ExpectRan(Log.Take(), 'H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;');
+        ExpectRan(Log.Take(), '');
     end;
 
     [Test]
