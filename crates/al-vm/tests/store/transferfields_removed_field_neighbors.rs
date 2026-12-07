@@ -445,7 +445,11 @@ fn two_tables_of_one_app_with_ext_fields_of_another_app_serve_every_argument_for
     let mut b = built();
     for (mode, want) in [(1, "A Yes"), (2, "T Yes"), (3, "A Yes"), (4, "T Yes")] {
         take_hits();
-        assert_eq!(served(&mut b, "TwoExtFieldsMode", vec![Value::Integer(mode)]), want, "mode {mode}");
+        assert_eq!(
+            served(&mut b, "TwoExtFieldsMode", vec![Value::Integer(mode)]),
+            want,
+            "mode {mode}"
+        );
         assert_eq!(
             take_hits(),
             vec![Assumption::TransferFieldsRemovedSourceTypes],

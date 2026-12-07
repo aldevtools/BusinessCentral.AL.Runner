@@ -51,7 +51,8 @@ mod layouts {
     /// The target's app depends on the source's, each field in the table of its own app (1796 P1, P9; 2026 RunT*).
     pub(super) const TARGET_DEPENDS: Layout = layout(TargetDependsOnSource, TargetDependsOnSource, true, true);
     /// As [`TARGET_DEPENDS`] with the removed source field of a table extension of a third app (1796 P7; 3 TB_*).
-    pub(super) const SOURCE_FIELD_IN_OTHER_APP: Layout = layout(TargetDependsOnSource, TargetDependsOnSource, true, false);
+    pub(super) const SOURCE_FIELD_IN_OTHER_APP: Layout =
+        layout(TargetDependsOnSource, TargetDependsOnSource, true, false);
     /// The target's app depends on the source's, the removed field of a table extension of the target's own app (2026 RunMainExt;
     /// 3 TM_*).
     pub(super) const SOURCE_FIELD_IN_TARGET_APP: Layout = layout(TargetDependsOnSource, Same, true, false);
@@ -122,9 +123,7 @@ fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: T
                 && [ONE_APP, TARGET_DEPENDS, SOURCE_FIELD_IN_OTHER_APP].contains(&(apps.layout)())
         }
         // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
-        (T::Boolean, T::Code(Some(5))) => {
-            matches!(args, (false, true) | (false, false)) && (apps.layout)() == ONE_APP
-        }
+        (T::Boolean, T::Code(Some(5))) => matches!(args, (false, true) | (false, false)) && (apps.layout)() == ONE_APP,
         _ => false,
     }
 }
