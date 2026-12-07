@@ -71,11 +71,18 @@ fn assigning_a_character_into_a_code_upper_cases_it() {
 
 /// Tests-ERM "ERM Copy Name To Ledg. Entries".AddBlankEntry opens a table that has no row in the demo
 /// data, so `FindLast` is false and the FieldRef is never assigned, then calls `FieldRef.Value(..)`.
-/// types/PSUnassignedFieldRef.al pins the read members as errors; assigning Value on one is not pinned, so it is
-/// refused and says why.
+/// recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al Unassigned_ValueSetter pins an Integer and a Text value as
+/// NotInitialized, whatever the value; an argument type no case measured (a Decimal) is refused and says why.
 #[test]
-fn assigning_value_on_a_field_ref_that_was_never_assigned_is_refused_as_not_pinned() {
-    let r = run("procedure F() var F: FieldRef; begin F.Value(1); end;");
+fn assigning_value_on_a_field_ref_that_was_never_assigned_raises_for_the_measured_types_only() {
+    for v in ["1", "99", "'x'"] {
+        let r = run(&format!("procedure F() var F: FieldRef; begin F.Value({v}); end;"));
+        assert!(
+            matches!(&r, Err(Signal::Error(e)) if e.code == "NotInitialized"),
+            "{v}: {r:?}"
+        );
+    }
+    let r = run("procedure F() var F: FieldRef; begin F.Value(1.5); end;");
     assert!(
         matches!(&r, Err(Signal::Unsupported(m)) if m.contains("FieldRef.Value") && m.contains("never assigned") && m.contains("not pinned")),
         "{r:?}"
