@@ -473,6 +473,98 @@ tableextension 70436 "NXT Dep Own Trig Ext" extends "NXT Dep Own Trig"
     end;
 }
 
+// An extension of this app on a table of another app with no own trigger: its OnBeforeDelete validates in a procedure.
+tableextension 70477 "NXT Dep Row Proc Ext" extends "NXT Dep Row Proc"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        ValidateAux();
+    end;
+
+    procedure ValidateAux()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+// An extension of this app on a table of another app that declares OnModify: its OnBeforeDelete validates.
+tableextension 70478 "NXT Dep Row Own Trig Ext" extends "NXT Dep Row Own Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+// No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 6 flip one fact of the SetFilter cell each.
+table 70479 "NXT Own View"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('VIEW' + Format(Mode) + '.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+        field(4; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        case Mode of
+            1:
+                SetRange("Entry No.", 1);
+            2, 5:
+                SetFilter("Entry No.", '1..9');
+            3:
+                SetFilter("Entry No.", '2..9');
+            4:
+                SetFilter(Note, '<>X');
+            6:
+                SetFilterOnKey();
+        end;
+        Note := 'TRIG';
+        if Mode = 5 then
+            ValidateAux()
+        else
+            Validate(Aux, 7);
+    end;
+
+    local procedure SetFilterOnKey()
+    begin
+        SetFilter("Entry No.", '1..9');
+    end;
+
+    local procedure ValidateAux()
+    begin
+        Validate(Aux, 7);
+    end;
+}
+
 // Three extensions of this app, a field each, on a table whose own OnDelete validates: a row's own trigger is measured
 // with none to six such extensions.
 table 70450 "NXT Own Three"

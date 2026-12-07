@@ -709,6 +709,165 @@ codeunit 70407 "NXT Tests"
         ExpectFields('ST.DESC', 'ROW1');
     end;
 
+    // A table of another app (deps/dep-row) with no extension, whose own OnDelete validates: the row with the caller's
+    // filters (D0_DeleteAll_Range :1739).
+    [Test]
+    procedure DepZero_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Dep Zero";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDep('DEP0.AUX', 'ROW1/Entry No.: 1..2');
+    end;
+
+    // The same with one extension of its own app, a field only (DS_DeleteAll_Range :1801).
+    [Test]
+    procedure DepSelf_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Dep Self";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDep('DEPS.AUX', 'ROW1/Entry No.: 1..2');
+    end;
+
+    // The same with two extensions of its own app, a field each: the cells measure none or one there (D0, DS), so the
+    // Validate keeps main's xRec; the test reports that it ran.
+    [Test]
+    procedure DepTwo_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Dep Two";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('DEP2.AUX');
+    end;
+
+    // D0's table on a temporary record: no cell measures a temporary row on a dependency app's table, so the Validate keeps
+    // main's xRec; the test reports that it ran.
+    [Test]
+    procedure DepZeroTemp_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Dep Zero" temporary;
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('DEP0.AUX');
+    end;
+
+    // DR's layout, the Validate in a procedure the extension's OnBeforeDelete calls: DR_DeleteAll_Range :1832 measures it
+    // in the trigger only, so the Validate keeps main's xRec; the test reports that it ran.
+    [Test]
+    procedure DepRowProc_DeleteAll_ExtProcValidates()
+    var
+        R: Record "NXT Dep Row Proc";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('DEPRP.AUX');
+    end;
+
+    // DR's layout on a table that declares a table-level trigger of its own (OnModify, which a delete never runs): DR's
+    // table declares none, so the Validate keeps main's xRec; the test reports that it ran.
+    [Test]
+    procedure DepRowOwnTrig_DeleteAll_ExtValidates()
+    var
+        R: Record "NXT Dep Row Own Trig";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('DEPRT.AUX');
+    end;
+
+    // A SetRange on Rec in the table's own OnDelete of a row, then a Validate: the row's fields with Rec's filters
+    // (TV_DeleteAll_SetRangeInTrigger :1561).
+    [Test]
+    procedure View_DeleteAll_SetRangeInTrigger()
+    begin
+        DeleteAllView(1);
+        Expect('VIEW1.AUX', 'ROW1/Entry No.: 1');
+    end;
+
+    // A SetFilter on the primary key that keeps the row in the view, then a Validate: the same
+    // (TV_DeleteAll_SetFilterInTrigger :1575).
+    [Test]
+    procedure View_DeleteAll_SetFilterInTrigger()
+    begin
+        DeleteAllView(2);
+        Expect('VIEW2.AUX', 'ROW1/Entry No.: 1..9');
+    end;
+
+    // A SetFilter on the primary key that leaves the row out of the view: the cells keep both rows in it, so the Validate
+    // keeps main's xRec. Only its filters, Rec's at the Validate in every TV cell, are asserted.
+    [Test]
+    procedure View_DeleteAll_SetFilterRowOut()
+    begin
+        DeleteAllView(3);
+        ExpectFilters('VIEW3.AUX', 'Entry No.: 2..9');
+    end;
+
+    // A SetFilter on a field outside the primary key: the cells filter on Entry No. only, so the Validate keeps main's xRec.
+    [Test]
+    procedure View_DeleteAll_SetFilterOffKey()
+    begin
+        DeleteAllView(4);
+        ExpectFilters('VIEW4.AUX', 'Note: <>X');
+    end;
+
+    // The cells' SetFilter in the trigger, then the Validate in a procedure the trigger calls: the cells validate in the
+    // trigger itself, so the Validate keeps main's xRec.
+    [Test]
+    procedure View_DeleteAll_SetFilterThenProcValidates()
+    begin
+        DeleteAllView(5);
+        ExpectFilters('VIEW5.AUX', 'Entry No.: 1..9');
+    end;
+
+    // The cells' SetFilter in a procedure the trigger calls, then the Validate in the trigger: the cells set it in the
+    // trigger itself, so the Validate keeps main's xRec.
+    [Test]
+    procedure View_DeleteAll_ProcSetFilterThenValidates()
+    begin
+        DeleteAllView(6);
+        ExpectFilters('VIEW6.AUX', 'Entry No.: 1..9');
+    end;
+
     // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
 
     // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
@@ -776,5 +935,38 @@ codeunit 70407 "NXT Tests"
         Logged := Log.Get(Site);
         if CopyStr(Logged, StrPos(Logged, '/') + 1) <> Expected then
             Error('%1: expected filters ''%2'', got ''%3''', Site, Expected, Logged);
+    end;
+
+    // One row (Entry No. 1, Note ROW1) of "NXT Own View" in mode Mode, deleted by DeleteAll(true) under the filter 1..2.
+    local procedure DeleteAllView(Mode: Integer)
+    var
+        R: Record "NXT Own View";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Mode := Mode;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+    end;
+
+    local procedure ExpectDep(Site: Text; Expected: Text)
+    var
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        if DepLog.Get(Site) <> Expected then
+            Error('%1: expected ''%2'', got ''%3''', Site, Expected, DepLog.Get(Site));
+    end;
+
+    // For a layout no cell measures, where main's xRec there may come from the bug: reports only that the OnValidate ran
+    // (principle: a neighbor never asserts a value a cell shows BC does not give).
+    local procedure ExpectDepNoted(Site: Text)
+    var
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        if DepLog.Get(Site) = '<not noted>' then
+            Error('%1: the OnValidate did not run', Site);
     end;
 }

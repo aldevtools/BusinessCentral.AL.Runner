@@ -117,10 +117,11 @@ pub(crate) struct WriteCall {
     /// A `SetRange` or `SetFilter` ran on Rec since the call: from then on the copy of a row follows Rec's view, not the
     /// caller's filters ([`Self::give_copy`]), and so does a copy given before ([`Self::follow_rec_view`]).
     view_written: Cell<bool>,
-    /// A `SetFilter` ran on Rec directly in the table's own trigger of a row whose [`RowCopy::own_set_filter`] holds: the
-    /// call keeps its measured shape for a Validate directly in that trigger only, the shape of the cells; every other
-    /// reader of the copy gets main's answer ([`Session::note_write_call_touch`]).
-    own_filter_set: Cell<bool>,
+    /// A `SetFilter` ran on Rec directly in the table's own trigger of a row whose [`RowCopy::set_filter_measured`] holds:
+    /// the call keeps its measured shape for a Validate directly in that trigger only, while the row stays in a view on its
+    /// primary key, the shape of the cells; every other reader of the copy gets main's answer
+    /// ([`Session::note_write_call_touch`], [`Session::row_in_key_view`]).
+    set_filter_ran: Cell<bool>,
     /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
     /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error.
     after_own_insert: bool,
@@ -157,8 +158,8 @@ pub(crate) struct RowCopy {
     /// In the table's own trigger, directly or in a procedure it called.
     pub(crate) own_trigger: bool,
     /// A `SetFilter` on Rec directly in the table's own trigger keeps the call in its measured shape for a Validate there
-    /// ([`Session::note_write_call_touch`], [`WriteCall::own_filter_set`]).
-    pub(crate) own_set_filter: bool,
+    /// ([`Session::note_write_call_touch`], [`WriteCall::set_filter_ran`]).
+    pub(crate) set_filter_measured: bool,
     /// For an OnValidate in a trigger of a table extension, or in a procedure such a trigger called.
     pub(crate) ext_triggers: ExtRowCopy,
 }
@@ -628,7 +629,7 @@ impl Session {
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
             view_written: Cell::new(false),
-            own_filter_set: Cell::new(false),
+            set_filter_ran: Cell::new(false),
             after_own_insert: rec
                 .borrow()
                 .version_entry
@@ -780,7 +781,7 @@ impl Session {
         f: &Frame,
     ) -> Option<(Rc<WriteCall>, CopyPlace)> {
         let call = self.live_write_call(rc)?;
-        if call.own_filter_set.get() {
+        if call.set_filter_ran.get() {
             return None;
         }
         let d = self.frames.len().checked_sub(1)?;
@@ -796,8 +797,7 @@ impl Session {
     /// own trigger, or a table extension's trigger; below that, in an insert or delete, [`CopyPlace::ExtProcedure`].
     fn copy_place(&self, call: &WriteCall, rc: &Rec, t: usize, d: usize) -> CopyPlace {
         let table = rc.borrow().table as usize;
-        let in_extension =
-            super::insert_delete_xrec::extensions_of(&self.engine.program, table).contains(&self.frames[t]);
+        let in_extension = crate::table_facts::extensions_of(&self.engine.program, table).contains(&self.frames[t]);
         if !in_extension {
             CopyPlace::OwnTrigger
         } else if call.insert_delete.is_some() && d > t {
@@ -819,10 +819,23 @@ impl Session {
         }
         let d = self.frames.len().checked_sub(1)?;
         let place = self.copy_place(&call, rec, t, d);
-        if call.own_filter_set.get() && !(place == CopyPlace::OwnTrigger && t == d) {
+        if call.set_filter_ran.get() && !(place == CopyPlace::OwnTrigger && t == d && self.row_in_key_view(rec)) {
             return None;
         }
         Some(call.xrec(rec, place))
+    }
+
+    /// Whether Rec's view after a `SetFilter` in the table's own trigger of a row is the cells': every filter in the
+    /// standard filter group, on a primary key field, and the row in it (corpus PR 2010 XRecOwnValidateTests.al
+    /// `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_DeleteAll_SetFilterInTrigger` :1619: `SetFilter("Entry No.", '1..9')`,
+    /// both rows stay in the view). A filter the match cannot read counts as another view.
+    fn row_in_key_view(&self, rec: &Rec) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let r = rec.borrow();
+        let on_key = (r.filters.iter()).all(|f| f.group == 0 && t.keys[0].contains(&f.field));
+        on_key && al_builtins::filter::all_match_on(&r.filters, &r.fields, !r.temporary).unwrap_or(false)
     }
 
     /// Before a read of `x`'s view (`Session::record_op` on it or with it as an argument, `by_value_view.rs`
@@ -850,8 +863,8 @@ impl Session {
     /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
     /// running on it: a `SetRange` or `SetFilter` writes Rec's view ([`WriteCall::view_written`]); one outside
     /// [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]), except a `SetFilter` directly in the table's own
-    /// trigger of a row whose [`RowCopy::own_set_filter`] holds, which keeps it for a Validate there only
-    /// ([`WriteCall::own_filter_set`]); their xRecs' view keeps following Rec. In the table's own
+    /// trigger of a row whose [`RowCopy::set_filter_measured`] holds, which keeps it for a Validate there only
+    /// ([`WriteCall::set_filter_ran`]); their xRecs' view keeps following Rec. In the table's own
     /// trigger of a call that handed its xRec out to the Validate only, one of the cell's record methods ([`CellActs`]: by
     /// Microsoft's code, or by the cell's subscriber) waits for the trigger's return ([`WriteCall::cell_touched`]).
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
@@ -875,13 +888,13 @@ impl Session {
             return;
         }
         match self.own_row_set_filter(rec) {
-            Some(call) => call.own_filter_set.set(true),
+            Some(call) => call.set_filter_ran.set(true),
             None => self.touch_write_calls(method, rec),
         }
     }
 
     /// The newest call on `rec` when a `SetFilter` on it runs directly in the table's own trigger of that call, a row whose
-    /// [`RowCopy::own_set_filter`] holds (corpus PR 2010 XRecOwnValidateTests.al `TV_DeleteAll_SetFilterInTrigger` :1575,
+    /// [`RowCopy::set_filter_measured`] holds (corpus PR 2010 XRecOwnValidateTests.al `TV_DeleteAll_SetFilterInTrigger` :1575,
     /// `TV1_DeleteAll_SetFilterInTrigger` :1619).
     fn own_row_set_filter(&self, rec: &Rec) -> Option<Rc<WriteCall>> {
         let call = self.live_write_call(rec)?;
@@ -889,7 +902,7 @@ impl Session {
             return None;
         };
         let d = self.frames.len().checked_sub(1)?;
-        let direct = row.own_set_filter
+        let direct = row.set_filter_measured
             && self.trigger_of_call_at(&call, rec, d, Reader::Validate) == Some(d)
             && self.copy_place(&call, rec, d, d) == CopyPlace::OwnTrigger;
         direct.then_some(call)

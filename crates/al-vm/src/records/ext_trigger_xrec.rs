@@ -211,7 +211,7 @@ impl Drop for AtCall {
 fn table_code_names_xrec(program: &al_ir::Program, table: usize) -> bool {
     let objects = &program.objects;
     let base_slot = objects[table].xrec_slot;
-    let exts = super::insert_delete_xrec::extensions_of(program, table);
+    let exts = crate::table_facts::extensions_of(program, table);
     std::iter::once(table).chain(exts.iter().copied()).any(|o| {
         let own_slot = objects[o].xrec_slot;
         objects[o].routines.iter().any(|routine| {

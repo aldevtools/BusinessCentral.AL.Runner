@@ -47,6 +47,7 @@ use super::write_call_xrec::{
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
+use crate::table_facts::extensions_of;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
@@ -124,9 +125,22 @@ enum RowLayout {
     OneFromAppUnderTest,
 }
 
-/// The table extension objects of table object `table` of `program`.
-pub(super) fn extensions_of(program: &al_ir::Program, table: usize) -> &[usize] {
-    (program.objects[table].table.as_ref()).map_or(&[][..], |s| &s.extensions[..])
+/// What an app of the program is to the run: the app under test, or one of its dependencies.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AppRole {
+    UnderTest,
+    Dependency,
+}
+
+/// The role of app `app` of `program`; `None` for an app the program does not know.
+pub(super) fn app_role(program: &al_ir::Program, app: u32) -> Option<AppRole> {
+    (program.apps.get(app as usize)).map(|a| {
+        if a.dependency {
+            AppRole::Dependency
+        } else {
+            AppRole::UnderTest
+        }
+    })
 }
 
 /// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec corpus PR 2010 measures (draft, not yet pinned;
@@ -617,8 +631,9 @@ impl Session {
     fn placement_pinned(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
-        let known = |app: u32| self.dependency_app(app).is_some();
-        let under_test = |app: u32| self.dependency_app(app) == Some(false);
+        let role = |app: u32| app_role(&self.engine.program, app);
+        let known = |app: u32| role(app).is_some();
+        let under_test = |app: u32| role(app) == Some(AppRole::UnderTest);
         let o = &objects[table];
         let microsoft = self.microsoft_table(table);
         let of_1829 = self.of_1829(table);
@@ -628,7 +643,7 @@ impl Session {
         let ext_measured = |e: usize| {
             let app = objects[e].app;
             let other_dependency =
-                self.dependency_app(app) == Some(true) && !self.of_microsoft_app(app) && app != o.app;
+                role(app) == Some(AppRole::Dependency) && !self.of_microsoft_app(app) && app != o.app;
             under_test(app) || other_dependency
         };
         let exts = extensions_of(&self.engine.program, table);
@@ -816,9 +831,12 @@ impl Session {
     ///   trigger, the one of the T1D cells in the table's app on a table of the app under test, normal or temporary
     ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary` :975);
     /// - a `SetFilter` on Rec there keeps the measured shape for a Validate directly in that trigger
-    ///   ([`WriteCall::own_filter_set`]) with none or one field-only extension on a table of the app under test, on a
-    ///   normal record (`TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_DeleteAll_SetFilterInTrigger` :1619: `x=ROW1/2
-    ///   xf=Entry No.: 1..9`, Rec's filters at the Validate);
+    ///   ([`WriteCall::set_filter_ran`]) with none or one field-only extension on a table of the app under test, on a
+    ///   normal record, while every filter of Rec is on its primary key and the row stays in the view
+    ///   (`TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_DeleteAll_SetFilterInTrigger` :1619: `x=ROW1/2 xf=Entry No.: 1..9`,
+    ///   Rec's filters at the Validate);
+    /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
+    ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, as many as [`EXT_ROW_EXTENSIONS`] in
     ///   its app on a table of the app under test; in the trigger only, one of the app under test on a dependency app's
     ///   table, laid out as the DR cell ([`Self::declares_as_dr`]).
@@ -840,7 +858,7 @@ impl Session {
             (Some(RowLayout::OneFromAppUnderTest), false, false) => true,
             _ => false,
         };
-        let own_set_filter = matches!(layout, Some(RowLayout::UnderTest(0 | 1)))
+        let set_filter_measured = matches!(layout, Some(RowLayout::UnderTest(0 | 1)))
             && own_measured
             && !declares_any_trigger
             && !c.temporary;
@@ -852,7 +870,7 @@ impl Session {
         CallScope::Row(RowCopy {
             filters: c.filters.clone(),
             own_trigger: self.microsoft_table(table) || own_measured,
-            own_set_filter,
+            set_filter_measured,
             ext_triggers,
         })
     }
@@ -879,28 +897,26 @@ impl Session {
         if self.microsoft_table(table) {
             return None;
         }
-        let objects = &self.engine.program.objects;
-        let dependency = |o: usize| self.dependency_app(objects[o].app);
-        let table_dependency = dependency(table)?;
-        let extensions = extensions_of(&self.engine.program, table);
-        if extensions.iter().all(|e| objects[*e].app == objects[table].app) {
+        let program = &self.engine.program;
+        let role = |o: usize| app_role(program, program.objects[o].app);
+        let table_role = role(table)?;
+        let extensions = extensions_of(program, table);
+        if extensions
+            .iter()
+            .all(|e| program.objects[*e].app == program.objects[table].app)
+        {
             let n = extensions.len();
-            return Some(if table_dependency {
-                RowLayout::Dependency(n)
-            } else {
-                RowLayout::UnderTest(n)
+            return Some(match table_role {
+                AppRole::Dependency => RowLayout::Dependency(n),
+                AppRole::UnderTest => RowLayout::UnderTest(n),
             });
         }
         match extensions {
-            &[e] if table_dependency && dependency(e) == Some(false) => Some(RowLayout::OneFromAppUnderTest),
+            &[e] if table_role == AppRole::Dependency && role(e) == Some(AppRole::UnderTest) => {
+                Some(RowLayout::OneFromAppUnderTest)
+            }
             _ => None,
         }
-    }
-
-    /// Whether app `app` is a dependency (`Some(true)`) or the app under test (`Some(false)`); `None` for an app the
-    /// program does not know.
-    fn dependency_app(&self, app: u32) -> Option<bool> {
-        self.engine.program.apps.get(app as usize).map(|a| a.dependency)
     }
 
     /// Whether table `t` stands as in `DR_DeleteAll_Range` :1832: no table-level trigger of its own, and its one extension
