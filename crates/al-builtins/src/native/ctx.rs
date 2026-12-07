@@ -291,7 +291,11 @@ pub trait Ctx: FormatCtx {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
     /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
-    fn record_setfilter_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
