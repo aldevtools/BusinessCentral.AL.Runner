@@ -4,7 +4,7 @@
 //   no corpus cell measures (Reset, key assign, Rename, SetFilter or SetRange on the key field, Init, TransferFields, Validate, a
 //   procedure that does one of them). Main refuses the root; head keeps main's refusal (follow-up issue: measure them). No test asserts a
 //   result: the value on BC is not measured.
-// Fixtures used: table 88100 and helper codeunit 88139 (NbXmlportNeighbors.al), xmlports 88164-88173, codeunit 88199, test codeunit 88198.
+// Fixtures used: table 88100 and helper codeunit 88139 (NbXmlportNeighbors.al), xmlports 88164-88173, codeunit 88199, test codeunits 88198 and 88153 (the log call alone, so no refused test runs before it).
 // BC versions: 27, 28, 29
 
 xmlport 88164 "NB XR Open 1"
@@ -415,6 +415,14 @@ codeunit 88198 "NB XM Tests 59"
         Helper.SeedThree();
         Helper.ExportXml(Xmlport::"NB XR Open 9", Shape, Buf);
     end;
+}
+
+codeunit 88153 "NB XM Tests 60"
+{
+    Subtype = Test;
+
+    var
+        Helper: Codeunit "NB XM Helper";
 
     [Test]
     procedure Root_Zero_LogCall()
