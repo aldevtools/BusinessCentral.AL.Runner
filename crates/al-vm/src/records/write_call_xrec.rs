@@ -178,7 +178,8 @@ pub(crate) enum RowsAfter {
     /// reads; or the view a row ended with left out a row of the caller's view still in the table, where BC runs no
     /// such row (`TV_DeleteAll_SetRangeInTrigger` :1561: `lines 1`, `left 1`) and which rows it runs after that no cell
     /// measures; or code wrote the view of the `DeleteAll`'s caller, which the later rows' copies hold, also while no
-    /// row ran a call. Every later row keeps main's answer (`insert_delete_xrec.rs` `Session::call_scope`).
+    /// row ran a call; or a nested `DeleteAll` on the caller wrote a view in its rows ([`Session::end_row_views`]).
+    /// Every later row keeps main's answer (`insert_delete_xrec.rs` `Session::call_scope`).
     ViewLeft,
 }
 
@@ -1044,8 +1045,8 @@ impl Session {
                 RowsAfter::ViewLeft
             };
             // A row runs a call only between `start_row_views` and `end_row_views`, which hold its caller's mark
-            // (during a `DeleteAll` on the same caller that its code runs, the inner one, which `end_row_views` passes
-            // on).
+            // (during a `DeleteAll` on the same caller that its code runs, the inner one, which `end_row_views` turns
+            // into the outer `ViewLeft`).
             if let Some((_, mark)) = marks.iter_mut().find(|(c, _)| *c == row.caller)
                 && !matches!(mark, RowsAfter::ViewLeft)
             {
@@ -1100,9 +1101,9 @@ impl Session {
     }
 
     /// The rows of the `DeleteAll` on `caller` ended: its mark goes, and the mark `outer` [`Self::start_row_views`] set
-    /// aside comes back, as [`RowsAfter::ViewLeft`] once code wrote a view in these rows: which view the outer rows
-    /// left still enter with no cell measures (an outer row may run this `DeleteAll` after it moved a later row out of
-    /// the caller's filter, so that row is still to come).
+    /// aside comes back, as [`RowsAfter::ViewLeft`] once code wrote a view in these rows: no cell measures the view the
+    /// remaining outer rows enter with (an outer row may run this `DeleteAll` after it moved a later row out of the
+    /// caller's filter, so that row is still to come).
     pub(crate) fn end_row_views(&mut self, caller: &Rec, outer: Option<RowsAfter>) {
         let inner = self.take_row_view(caller);
         let outer = match (outer, inner) {
