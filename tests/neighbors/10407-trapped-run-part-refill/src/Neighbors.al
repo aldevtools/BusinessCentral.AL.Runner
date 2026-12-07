@@ -1,10 +1,9 @@
 // The shapes next to the cells of the probe PartRefillTrappedRun.al (al-runner issue 10407): each sets up a measured shape
 // (the test filters the part and calls First, the host's action refills the part, the test sets its filter again) and
 // changes one fact the cell reads: a route no cell of that host measured, a write no cell made, another filter field, a
-// call after First no cell made, or a host step other than an action that asked the part's Update (a header SetValue on the
-// header card, GoToRecord on the Card of PartRefillCardAction.al). Main and the head refuse them alike, except the Card's
-// GoToRecord, which main served.
-codeunit 79089 "LT PFT Neighbors"
+// call after First no cell made, or a host step no cell measured on that route asking the part's Update (GoToRecord on the
+// Card opened by a trapped Page variable Run()). Main and the head refuse them alike.
+codeunit 79093 "LT PFT Neighbors"
 {
     Subtype = Test;
 
@@ -172,30 +171,19 @@ codeunit 79089 "LT PFT Neighbors"
     end;
 
     [Test]
-    procedure HeaderCardDateSetValueInPlaceOfAction()
-    var
-        Card: TestPage "LT PFT Card";
-    begin
-        Initialize();
-        RunHeaderCardTrapped(Card);
-        SetHeader(Card);
-        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Card.Lines.First();
-        Card.DemandDate.SetValue(DMY2Date(2, 3, 2030));
-        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Card.Lines.First();
-    end;
-
-    [Test]
-    procedure CardGoToRecordInPlaceOfAction()
+    procedure CardTrappedGoToRecordInPlaceOfAction()
     var
         Host: Record "LT PFU Host";
         Card: TestPage "LT PFU Card";
+        CardPage: Page "LT PFU Card";
     begin
         Initialize();
-        Host.Get('KIT');
-        Card.OpenEdit();
-        Card.GoToRecord(Host);
+        Host.SetRange("No.", 'KIT');
+        CardPage.SetTableView(Host);
+        Host.FindFirst();
+        CardPage.SetRecord(Host);
+        Card.Trap();
+        CardPage.Run();
         Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
         Card.Lines.First();
         Card.GoToRecord(Host);

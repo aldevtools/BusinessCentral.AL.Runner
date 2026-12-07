@@ -347,6 +347,7 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
+        r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
                 part,
@@ -364,6 +365,7 @@ impl Session {
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
+        r.tree_call_running = false;
         if result.is_err()
             && let Some(last) = r.tree_calls.last_mut()
         {
@@ -374,6 +376,19 @@ impl Session {
         {
             last.no = true;
         }
+    }
+
+    /// The test's call on the host of `part` itself that runs now (`PageState::tree_call_running`); `None` when no call on the
+    /// host runs, when the calls do not tell (`PageState::tree_calls_unknown`), and for a page that is no direct part of a
+    /// top-level page.
+    pub(super) fn running_host_call(part: &St) -> Option<TestCall> {
+        let (host, idx) = Self::tree_root(part);
+        idx?;
+        let h = host.borrow();
+        if h.host.is_some() || h.tree_calls_unknown || !h.tree_call_running {
+            return None;
+        }
+        h.tree_calls.last().filter(|c| c.part.is_none()).map(|c| c.call)
     }
 
     /// The calls the test made on the host of `part` and on its parts since the host opened, as `part` sees them, the running

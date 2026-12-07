@@ -1,8 +1,9 @@
 //! al-runner issue 10407: the part refill gate of al-runner issue 10256 (`part_update_left_view.rs`, `part_refill_pins.rs`) on
-//! more routes and a header card. The corpus probe pages/parts/PartRefillTrappedRun.al (corpus pull request 2008, open; green
-//! on a local Business Central of each major the corpus CI requires), one copy in the neighbor app of this change with the
-//! objects of PartRefillCardAction.al it uses, and the shapes next to it. When the probe is pinned, delete the probe's tests
-//! here and read the objects from the corpus file.
+//! more routes, a header card and the host step that asks the part's Update. The corpus probes pages/parts/
+//! PartRefillTrappedRun.al (corpus pull request 2008, merged, not pinned yet) and PartRefillHostStep.al (corpus pull request
+//! 2031, open), green on a local Business Central of each major the corpus CI requires; one copy each in the neighbor app of
+//! this change with the objects of PartRefillCardAction.al they use, and the shapes next to them. When the probes are pinned,
+//! delete the probes' tests here and read the objects from the corpus files.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -11,7 +12,8 @@ use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 
 const PROBE: &str = concat!(
     include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/PfuObjects.al"),
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Probe.al")
+    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Probe.al"),
+    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/HostStep.al")
 );
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Neighbors.al");
 
@@ -110,10 +112,26 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
     }
 }
 
+/// A host step in place of the action (the copy of pages/parts/PartRefillHostStep.al): the Card's GoToRecord on OpenEdit and
+/// OpenView, main's path, and a second Demand Date SetValue on the header card, on OpenEdit and the trapped Page variable
+/// Run(), pass through the assumption.
+#[test]
+fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_row() {
+    let list = outcomes(PROBE, "LT PFS Host Step Tests");
+    for name in [
+        "OpenEdit_CardGoToRecordInPlaceOfAction_FirstFindsFilteredRow",
+        "OpenView_CardGoToRecordInPlaceOfAction_FirstFindsFilteredRow",
+        "OpenEdit_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow",
+        "TrappedPageVarRun_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow",
+    ] {
+        assert_flagged_pass(&list, name);
+    }
+}
+
 /// A fact no cell measured keeps the refusal: the Round Card on a trapped route, a Page variable run without SetTableView, the
 /// header card on a route it was not measured on (a trapped static Page.Run, OpenView), Selected set to false, a filter on
-/// Line No., a move or read after First no cell made, and an Update asked by a host step other than an action (a header
-/// SetValue on the header card, GoToRecord on the Card).
+/// Line No., a move or read after First no cell made, and an Update asked by a host step no cell measured on that route
+/// (GoToRecord on the Card opened by a trapped Page variable Run()).
 #[test]
 fn issue_10407_shapes_no_cell_measured_stay_refused() {
     let list = outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT PFT Neighbors");
@@ -126,8 +144,7 @@ fn issue_10407_shapes_no_cell_measured_stay_refused() {
         ("HeaderCardFilterOnLineNo", "First"),
         ("HeaderCardNextAfterFirst", "Next"),
         ("HeaderCardValueOfLineNoAfterFirst", "Value"),
-        ("HeaderCardDateSetValueInPlaceOfAction", "First"),
-        ("CardGoToRecordInPlaceOfAction", "First"),
+        ("CardTrappedGoToRecordInPlaceOfAction", "First"),
     ] {
         assert_refused(&list, name, how);
     }
