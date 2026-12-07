@@ -1,0 +1,221 @@
+// Neighbors of al-runner issue 10452 (records/by_value_view.rs `by_value_ref_runs`): a record handed by value through an
+// integration event, passed on as a Variant to a procedure that takes it with RecordRef.GetTable. The first two tests are the
+// reporter's repro; the others vary one fact: the filter group (2, not the measured 0), the key, a member that reads the view.
+table 79860 "NRV Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Transaction No."; Integer) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Description; Text[100]) { }
+        field(4; Payload; Blob) { }
+        field(5; "Line Count"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NRV Line");
+        }
+    }
+
+    keys
+    {
+        key(PK; "Transaction No.", "Line No.") { Clustered = true; }
+        key(Desc; Description) { }
+    }
+}
+
+codeunit 79863 "NRV State"
+{
+    SingleInstance = true;
+
+    var
+        Mode: Integer;
+
+    procedure SetMode(NewMode: Integer)
+    begin
+        Mode := NewMode;
+    end;
+
+    procedure GetMode(): Integer
+    begin
+        exit(Mode);
+    end;
+}
+
+codeunit 79861 "NRV Copy"
+{
+    var
+        State: Codeunit "NRV State";
+
+    procedure Run(Group: Integer; Mode: Integer; SecondKey: Boolean): Text
+    var
+        NRVLine: Record "NRV Line";
+        Result: Text;
+    begin
+        State.SetMode(Mode);
+        NRVLine.FilterGroup(Group);
+        NRVLine.SetRange("Transaction No.", 1);
+        NRVLine.FilterGroup(0);
+        if SecondKey then
+            NRVLine.SetCurrentKey(Description);
+        NRVLine.FindFirst();
+        OnBeforeHandleLine(NRVLine, Result);
+        exit(Result);
+    end;
+
+    local procedure Take(FromRec: Variant): Text
+    var
+        FromRecRef: RecordRef;
+        PrimaryKey: KeyRef;
+        FlowRef: FieldRef;
+    begin
+        FromRecRef.GetTable(FromRec);
+        case State.GetMode() of
+            0:
+                begin
+                    PrimaryKey := FromRecRef.KeyIndex(1);
+                    exit(Format(PrimaryKey.FieldCount()) + ':' + PrimaryKey.FieldIndex(2).Name());
+                end;
+            5:
+                begin
+                    PrimaryKey := FromRecRef.KeyIndex(1);
+                    exit(Format(PrimaryKey.Record().Number()));
+                end;
+            1:
+                begin
+                    FlowRef := FromRecRef.Field(4);
+                    FlowRef.CalcField();
+                    exit(Format(FlowRef.Value()));
+                end;
+            2:
+                exit(Format(FromRecRef.CurrentKeyIndex()));
+            3:
+                exit(FromRecRef.GetFilters());
+            4:
+                begin
+                    FlowRef := FromRecRef.Field(5);
+                    FlowRef.CalcField();
+                    exit(Format(FlowRef.Value()));
+                end;
+        end;
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnBeforeHandleLine(NRVLine: Record "NRV Line"; var Result: Text)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NRV Copy", 'OnBeforeHandleLine', '', false, false)]
+    local procedure CopyOnHandleLine(NRVLine: Record "NRV Line"; var Result: Text)
+    begin
+        Result := Take(NRVLine);
+    end;
+}
+
+codeunit 79862 "NRV Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    local procedure Seed()
+    var
+        NRVLine: Record "NRV Line";
+        OutStr: OutStream;
+    begin
+        if NRVLine.Get(1, 10000) then
+            exit;
+        NRVLine."Transaction No." := 1;
+        NRVLine."Line No." := 10000;
+        NRVLine.Description := 'First';
+        NRVLine.Payload.CreateOutStream(OutStr);
+        OutStr.WriteText('*');
+        NRVLine.Insert();
+    end;
+
+    [Test]
+    procedure Reporter_KeyIndex_Group0()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 0, false), '2:Line No.');
+    end;
+
+    [Test]
+    procedure Reporter_CalcField_Blob_Group0()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 1, false), '*');
+    end;
+
+    [Test]
+    procedure KeyIndex_FilterInGroup2()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(2, 0, false), '2:Line No.');
+    end;
+
+    [Test]
+    procedure CalcField_Blob_FilterInGroup2()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(2, 1, false), '*');
+    end;
+
+    [Test]
+    procedure KeyIndex_SecondaryKeyCurrent()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 0, true), '2:Line No.');
+    end;
+
+    [Test]
+    procedure KeyIndex_KeyRecord_RunsOnTheMark()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 5, false), '79860');
+    end;
+
+    [Test]
+    procedure CurrentKeyIndex_ReadsTheView_StaysRefused()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 2, false), '1');
+    end;
+
+    [Test]
+    procedure GetFilters_ReadsTheView_StaysRefused()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 3, false), '');
+    end;
+
+    [Test]
+    procedure CalcField_FlowField_ReadsTheFlowFilters_StaysRefused()
+    var
+        Copy: Codeunit "NRV Copy";
+    begin
+        Seed();
+        Check(Copy.Run(0, 4, false), '1');
+    end;
+}

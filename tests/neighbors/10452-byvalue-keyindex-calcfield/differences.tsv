@@ -1,0 +1,7 @@
+# key	entry
+NRV Tests::KeyIndex_FilterInGroup2	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
+NRV Tests::KeyIndex_KeyRecord_RunsOnTheMark	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
+NRV Tests::KeyIndex_SecondaryKeyCurrent	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
+NRV Tests::Reporter_KeyIndex_Group0	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
+NRV Tests::CalcField_Blob_FilterInGroup2	PINNED corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField the Blob loads by the row's primary key, no view read; the reporter's repro passes on BC 29.1
+NRV Tests::Reporter_CalcField_Blob_Group0	PINNED corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField the Blob loads by the row's primary key, no view read; the reporter's repro passes on BC 29.1

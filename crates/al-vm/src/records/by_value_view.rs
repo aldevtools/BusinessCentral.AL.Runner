@@ -1702,6 +1702,9 @@ impl Session {
                     | "Field"
                     | "FieldIndex"
                     | "FieldExist"
+                    // The key's fields are table metadata, as the key count is (corpus:"LT RfT Meta"/Keys_Basics, the KeyIndex
+                    // loop; CurrentKeyIndex stays the view's); the KeyRef it gives reads no view.
+                    | "KeyIndex"
             ),
             "FieldRef" => matches!(
                 method,
