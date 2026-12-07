@@ -4,7 +4,7 @@
 //   no corpus cell measures (Reset, key assign, Rename, SetFilter or SetRange on the key field, Init, TransferFields, Validate, a
 //   procedure that does one of them). Main refuses the root; head keeps main's refusal (follow-up issue: measure them). No test asserts a
 //   result: the value on BC is not measured.
-// Fixtures used: table 88100 and helper codeunit 88139 (NbXmlportNeighbors.al), xmlports 88164-88173, codeunit 88199, test codeunits 88198 and 88153 (the log call alone, so no refused test runs before it).
+// Fixtures used: table 88100 and helper codeunit 88139 (NbXmlportNeighbors.al), xmlports 88164-88175, codeunits 88199, 88210, 88211, test codeunits 88198 and 88153 (the log call alone, so no refused test runs before it).
 // BC versions: 27, 28, 29
 
 xmlport 88164 "NB XR Open 1"
@@ -298,6 +298,93 @@ xmlport 88173 "NB XR Log Call"
         Log: Codeunit "NB XM Log";
 }
 
+xmlport 88174 "NB XR Open 10"
+{
+    // a direct call of an event publisher (its subscriber deletes rows of the table)
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    Direction = Export;
+    Encoding = UTF8;
+    UseRequestPage = false;
+
+    schema
+    {
+        tableelement(Party; "NB XM Shape")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            fieldelement(Id; Party.Id) { }
+            fieldelement(Name; Party.Name) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Pub.OnRaise();
+            end;
+        }
+    }
+
+    var
+        Pub: Codeunit "NB XM Pub";
+}
+
+xmlport 88175 "NB XR Open 11"
+{
+    // a call of a plain procedure that calls an event publisher
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    Direction = Export;
+    Encoding = UTF8;
+    UseRequestPage = false;
+
+    schema
+    {
+        tableelement(Party; "NB XM Shape")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            fieldelement(Id; Party.Id) { }
+            fieldelement(Name; Party.Name) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                ViaProcedure();
+            end;
+        }
+    }
+
+    var
+        Pub: Codeunit "NB XM Pub";
+
+    local procedure ViaProcedure()
+    begin
+        Pub.Raise();
+    end;
+}
+
+codeunit 88210 "NB XM Pub"
+{
+    procedure Raise()
+    begin
+        OnRaise();
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnRaise()
+    begin
+    end;
+}
+
+codeunit 88211 "NB XM Pub Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB XM Pub", 'OnRaise', '', false, false)]
+    local procedure OnRaiseDeleteAll()
+    var
+        Other: Record "NB XM Shape";
+    begin
+        Other.DeleteAll();
+    end;
+}
+
 codeunit 88199 "NB XM Log"
 {
     SingleInstance = true;
@@ -414,6 +501,26 @@ codeunit 88198 "NB XM Tests 59"
     begin
         Helper.SeedThree();
         Helper.ExportXml(Xmlport::"NB XR Open 9", Shape, Buf);
+    end;
+
+    [Test]
+    procedure Root_Zero_Open_PublisherCall()
+    var
+        Shape: Record "NB XM Shape";
+        Buf: Record "NB XM Blob";
+    begin
+        Helper.SeedThree();
+        Helper.ExportXml(Xmlport::"NB XR Open 10", Shape, Buf);
+    end;
+
+    [Test]
+    procedure Root_Zero_Open_ProcedureCallsPublisher()
+    var
+        Shape: Record "NB XM Shape";
+        Buf: Record "NB XM Blob";
+    begin
+        Helper.SeedThree();
+        Helper.ExportXml(Xmlport::"NB XR Open 11", Shape, Buf);
     end;
 }
 

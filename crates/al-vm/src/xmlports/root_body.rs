@@ -17,7 +17,7 @@
 //! - SetCurrentKey of a field in no key, and Ascending(false) (ROR_Write_SetCurrentKeyDescending :789);
 //! - Skip, Break and Quit of the port, under an `if` or alone (ROR_Skip_FirstRow :494, ROR_Break_FirstRow :548,
 //!   ROR_Quit_FirstRow :602), and `case` and `if` on the values of those cells;
-//! - a call of a procedure that touches no record and calls no builtin, only variables of text, number, date, option and enum
+//! - a call of a procedure that is no event publisher, touches no record and calls no builtin, only variables of text, number, date, option and enum
 //!   types (the log codeunit of the cells: ROR_LoggingTrigger_ZeroToThreeRows :464, `Log.Add`, `Log.GetMode()`,
 //!   `Log.GetStopKey()`), and the assignment of a constant or of such values to a variable.
 
@@ -183,7 +183,9 @@ impl Cx<'_> {
             depth: self.depth + 1,
             events: self.events,
         };
-        !r.is_trigger && cx.stmts(r.body.stmts())
+        // A publisher has no body but runs its subscribers on the call (dispatch publish()): they may touch any record.
+        let publisher = self.events.publishers.contains_key(&(object, routine));
+        !publisher && !r.is_trigger && cx.stmts(r.body.stmts())
     }
 
     fn scalar_global(&self, i: usize) -> bool {
@@ -232,7 +234,9 @@ impl Cx<'_> {
 
     /// Table `table` has no OnModify / OnDelete trigger with a body (`op` is `modify` or `delete`) and no subscriber to
     /// OnBefore/After<op>Event: they receive the record by var, and the cells do not measure what they leave in it
-    /// (al-runner issue 10438). The trigger and the events of the other write are not asked.
+    /// (al-runner issue 10438). The trigger and the events of the other write are not asked, nor are table-extension triggers:
+    /// Modify() and Delete() without arguments run no trigger (the cells ROR_Write_ModifyNonKeyField :691 and
+    /// ROR_Write_DeleteCurrentRow :723 call them so).
     fn no_write_hooks(&self, table: u32, op: &str) -> bool {
         let trigger = format!("on{op}");
         let no_trigger = self.program.objects[table as usize].routines.iter().all(|r| {

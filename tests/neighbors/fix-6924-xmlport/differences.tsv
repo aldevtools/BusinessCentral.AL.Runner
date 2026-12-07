@@ -37,3 +37,4 @@ NB XM Tests 57::Root_Zero_Write_W8_SetCurrentKeyDescending	ASSUMED xmlport-root-
 NB XM Tests 58::Root_Zero_Write_TwoRows_NoPost	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_OtherVariableDeletesSecondRow)
 # OnAfterGetRecord of that root calls a procedure that touches no record (the log codeunit of the cells): main refused the root.
 NB XM Tests 60::Root_Zero_LogCall	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_LoggingTrigger_ZeroToThreeRows)
+# OnAfterGetRecord of that root calls an event publisher, directly or through a plain procedure: its subscriber may touch any record, unmeasured; main refused the root and head keeps that. No test asserts a result.
