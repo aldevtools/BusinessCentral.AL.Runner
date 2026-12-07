@@ -11,8 +11,8 @@
 //! it, true), both over a normal table (TableType absent or Normal), each read with `Visible()` or `Editable()`; and of the ListPart, a column in its repeater bound to a field of Rec that declares no
 //! property but ApplicationArea, read with `Visible()` or `Editable()`. A read that raised, a read of another part or column,
 //! and a read of any other property keep main's refusal. So does a part read on a page the test opened with OpenNew
-//! (`ext_validate_on_variable_assumed`): BC inserts the new host at that read (..._ListPlus_OpenNew `rows = 2`), the test
-//! client here does not.
+//! (`ext_validate_on_variable_assumed`): BC inserts the new host at any one such read (..._ListPlus_OpenNew_VisibleOfPart
+//! `rows after read = 2`), the test client here does not.
 
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;

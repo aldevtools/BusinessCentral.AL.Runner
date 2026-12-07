@@ -2196,8 +2196,9 @@ impl Session {
         };
         let list_plus = matches!(page_type, Some(T::ListPlus));
         let s = st.borrow();
-        // A part read on a page the test opened with OpenNew inserts the new host on BC (ModifyVariableControlPartReads.al
-        // ModifyVariableControl_AfterPartReads_ListPlus_OpenNew `rows = 2`), which the test client here does not do: refused.
+        // A part read on a page the test opened with OpenNew inserts the new host on BC at the read (ModifyVariableControlPartReads.al
+        // ModifyVariableControl_AfterPartReads_ListPlus_OpenNew_VisibleOfPart `rows after read = 2`), which the test client here
+        // does not do: refused.
         let new_host = s.mode == PageMode::New;
         let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
             && s.tree_calls.iter().all(|c| match c.part {

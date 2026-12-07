@@ -438,8 +438,8 @@ fn part_reads_the_probe_does_not_measure_are_still_refused() {
     refused("ListColumnVisibleThenSet");
 }
 
-/// On OpenNew a part read inserts the new host on BC (ModifyVariableControl_AfterPartReads_ListPlus_OpenNew `rows = 2`), which
-/// the test client here does not do: the SetValue after it stays refused.
+/// On OpenNew a single part read inserts the new host on BC (ModifyVariableControl_AfterPartReads_ListPlus_OpenNew_VisibleOfPart
+/// `rows after read = 2`), which the test client here does not do: the SetValue after it stays refused.
 #[test]
 fn a_part_read_on_a_page_opened_with_open_new_is_still_refused() {
     refused("OpenNewPartVisibleThenSet");
