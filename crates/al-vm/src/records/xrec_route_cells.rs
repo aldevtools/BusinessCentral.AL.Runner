@@ -85,7 +85,7 @@ pub(super) enum RecordSince {
 /// Who called the outermost Validate.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Callers {
-    /// A test codeunit's own procedures (`only_test_codeunit_frames`).
+    /// A test codeunit's own procedures (`xrec_test_codeunit_frames`).
     Test,
     /// The test procedure calling one procedure of another codeunit (`codeunit_procedure_caller`); also one of `Assumed`.
     CodeunitProcedure,
