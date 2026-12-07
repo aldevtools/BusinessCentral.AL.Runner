@@ -1568,9 +1568,7 @@ impl Session {
             // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => {
-                let before = self
-                    .has_source(st)
-                    .then(|| self.sourced_rec(st).borrow().fields.clone());
+                let before = self.page_fields_if(st, self.has_source(st))?;
                 let r = self.control_set_value(st, idx, args)?;
                 self.resync_parts_linked_by(st, idx, before.as_deref())?;
                 self.refresh_host_after_part_edit(st)?;
@@ -1770,9 +1768,7 @@ impl Session {
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
             PageMethod::SetValue => {
-                let before = self
-                    .has_source(st)
-                    .then(|| self.sourced_rec(st).borrow().fields.clone());
+                let before = self.page_fields_if(st, self.has_source(st))?;
                 let r = self.set_value_reading_held_row(st, idx, args)?;
                 self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
                 self.resync_parts_after_set_value(st, idx, before.as_deref())?;
