@@ -21,7 +21,8 @@ impl Session {
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
-    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
+    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`). A temporary `rec` also keeps
+    /// the Modify in its origin (`note_temporary_write`).
     pub(super) fn note_modify(
         &mut self,
         rec: &Rec,
@@ -30,6 +31,7 @@ impl Session {
         before: u64,
         (run, changed): (bool, Vec<u32>),
     ) {
+        self.note_temporary_write(rec, al_builtins::value::TemporaryWrite::Modify);
         self.note_write(
             rec,
             t,

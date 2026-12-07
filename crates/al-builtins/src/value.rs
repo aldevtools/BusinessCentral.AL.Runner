@@ -1137,6 +1137,17 @@ pub enum TemporaryWrite {
     Other,
 }
 
+impl TemporaryWrite {
+    /// A Rename of a record whose key was (`same_key`) or was not the new one.
+    pub fn rename(same_key: bool) -> TemporaryWrite {
+        if same_key {
+            TemporaryWrite::Other
+        } else {
+            TemporaryWrite::Rename
+        }
+    }
+}
+
 impl TemporaryWrites {
     /// The writes after `write` followed these.
     pub fn then(self, write: TemporaryWrite) -> TemporaryWrites {

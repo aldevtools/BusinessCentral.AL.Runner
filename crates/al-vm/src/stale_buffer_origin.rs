@@ -38,12 +38,14 @@ impl Session {
         });
     }
 
-    /// The variable's own write `write` of the temporary `rec` was written: its origin keeps what the record wrote since its
+    /// The variable's own write `write` of `rec` was written; for a temporary `rec` its origin keeps what the record wrote since its
     /// Insert (`TemporaryWrites`), which no row version tells, as a temporary record has none. A write through a RecordRef is
     /// no cell's (`Other`).
     pub(crate) fn note_temporary_write(&self, rec: &Rec, write: TemporaryWrite) {
         let through_ref = self.through_recordref;
-        if let Some(o) = rec.borrow_mut().row_origin.as_mut() {
+        let mut r = rec.borrow_mut();
+        let temporary = r.temporary;
+        if let Some(o) = r.row_origin.as_mut().filter(|_| temporary) {
             o.temporary_writes = if through_ref {
                 TemporaryWrites::Other
             } else {
