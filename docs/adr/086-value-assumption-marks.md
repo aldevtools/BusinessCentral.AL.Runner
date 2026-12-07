@@ -250,7 +250,10 @@ leaves the value where a later read is clean. Two parts close this:
   no outcome names it. Its step is kept for the codeunit (`Scratch::unfollowed`) and goes onto what the codeunit
   carries (`run.rs` `carry_disabled`, `Carried::after_refused`): a later codeunit that reads a table it wrote or
   names runs flagged `ran-after-refused-step`. Main does not run such a reader (the test that read the source was
-  not run there), so no pass of main is lost. In a `--strict-order` session the codeunit stops the session as on
+  not run there). The carry mark is per codeunit (`mark_unit`), so a test of a later codeunit that touches no
+  carried table is flagged too, and a true pass of main becomes flagged: the neighbor rows
+  `Last0_Before_WritesRow` and `NotTaken0_Before_WritesRow` (they do not read the carried table; a later test of
+  their codeunit does). Issue 10459 makes the mark per test. In a `--strict-order` session the codeunit stops the session as on
   main, and the later codeunits name that step (`strict_walk.rs` `stop_reason`).
 - The write-side twin of the `DeleteAll` case: `ModifyAll` under a marked filter, and `Modify` or `Insert` with a
   marked key and a used result, write no row when the filter or key matches none, and raise nothing. The rows they
