@@ -134,7 +134,7 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     assert!(
         why.contains(
             "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
-             a tree whose top-level items are all empty as measured; one; three top-level; two top-level)"
+             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; three top-level; two top-level)"
         ),
         "{why}"
     );
@@ -485,13 +485,13 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
     let breaks = [DataItems::TreeTopsBreak];
     let empties = [DataItems::TreeTopsEmpty];
-    for items in breaks.into_iter().chain(empties) {
-        let formats: &[Format] = if breaks.contains(&items) {
-            &[Format::Pdf, Format::Word, Format::Html]
-        } else {
-            &[Format::Pdf]
-        };
-        for &format in formats {
+    // Every way the top-level items yield no row, as Pdf, Word and Html (corpus pull request 2013, WrSaveAsMixedTops.al:2259-2616).
+    for items in breaks
+        .into_iter()
+        .chain(empties)
+        .chain([DataItems::TreeTopsBreakAndView])
+    {
+        for format in [Format::Pdf, Format::Word, Format::Html] {
             for form in [AnswerForm::Used, AnswerForm::Statement] {
                 let f = Facts {
                     format,
@@ -526,8 +526,16 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
             assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
         }
     }
+    // A Break and a view empty top-level item with an RDLC layout (corpus pull request 2013, WrSaveAsMixedTops.al:2870-2983).
+    for format in [Format::Pdf, Format::Word] {
+        for form in [AnswerForm::Used, AnswerForm::Statement] {
+            let f = rdlc(DataItems::TreeTopsBreakAndView, format, form);
+            assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
+        }
+    }
     for f in [
         rdlc(DataItems::TreeTopsEmpty, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreakAndView, Format::Html, AnswerForm::Used),
         rdlc(DataItems::TreeTopsBreak, Format::Html, AnswerForm::Used),
         rdlc(DataItems::TreeTopsBreak, Format::Excel, AnswerForm::Used),
     ] {
@@ -546,14 +554,6 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
         after(DataItems::ParentAndChild, AnswerForm::Used),
         after(DataItems::ParentAndChild, AnswerForm::Statement),
         after(DataItems::Other, AnswerForm::Used),
-        Facts {
-            format: Format::Word,
-            ..two
-        },
-        Facts {
-            format: Format::Html,
-            ..two
-        },
         Facts {
             format: Format::Excel,
             ..two

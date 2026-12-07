@@ -608,3 +608,198 @@ codeunit 97480 "NBT MixedRdlc_PdfBoolean"
         Save.Run(Report::"NBT MixedRdlc", ReportFormat::Pdf, 'Boolean', 'Yes / written No head empty');
     end;
 }
+
+codeunit 97481 "NBT MixedThree_WordBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedThree_WordBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThree", ReportFormat::Word, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97482 "NBT MixedThree_HtmlStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedThree_HtmlStatement()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThree", ReportFormat::Html, 'Statement', 'raised ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97483 "NBT Mixed_HtmlBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Mixed_HtmlBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT Mixed", ReportFormat::Html, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97484 "NBT ViewTable_WordStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewTable_WordStatement()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT ViewTable", ReportFormat::Word, 'Statement', 'raised ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97485 "NBT TableTable_HtmlBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableTable_HtmlBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT TableTable", ReportFormat::Html, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97486 "NBT FourLeaf_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FourLeaf_PdfBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT FourLeaf", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97487 "NBT FourLeaf_HtmlStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FourLeaf_HtmlStatement()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT FourLeaf", ReportFormat::Html, 'Statement', 'raised ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97488 "NBT FourLeaf_XmlCompleted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FourLeaf_XmlCompleted()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT FourLeaf", ReportFormat::Xml, 'Completed', 'completed / written Yes head ');
+    end;
+}
+
+codeunit 97489 "NBT MixedThree_XmlCompleted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedThree_XmlCompleted()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThree", ReportFormat::Xml, 'Completed', 'completed / written Yes head ');
+    end;
+}
+
+codeunit 97490 "NBT MixedRdlc_WordBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedRdlc_WordBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedRdlc", ReportFormat::Word, 'Boolean', 'Yes / written No head empty');
+    end;
+}
+
+codeunit 97491 "NBT MixedRdlc_PdfCompleted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedRdlc_PdfCompleted()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedRdlc", ReportFormat::Pdf, 'Completed', 'completed / written No head empty');
+    end;
+}
+
+codeunit 97492 "NBT MixThreeRdlc_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixThreeRdlc_PdfBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThreeRdlc", ReportFormat::Pdf, 'Boolean', 'Yes / written No head empty');
+    end;
+}
+
+codeunit 97493 "NBT MixThreeRdlc_WordCompleted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixThreeRdlc_WordCompleted()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedThreeRdlc", ReportFormat::Word, 'Completed', 'completed / written No head empty');
+    end;
+}
+
+codeunit 97494 "NBT MixedRow_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedRow_PdfBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedRow", ReportFormat::Pdf, 'Boolean', 'Yes / written Yes head %PDF');
+    end;
+}
+
+codeunit 97495 "NBT MixedRow_WordBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MixedRow_WordBoolean()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT MixedRow", ReportFormat::Word, 'Boolean', 'Yes / written Yes head ');
+    end;
+}

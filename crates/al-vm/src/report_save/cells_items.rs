@@ -52,6 +52,8 @@ const BREAK_PDF: [&[Pin]; 2] = [
         pin(BR, 1195),
         pin(BR, 1312),
         pin(BR, 1468),
+        pin(MIX, 1996),
+        pin(MIX, 2092),
     ],
     &[
         pin(NEST, 227),
@@ -61,6 +63,8 @@ const BREAK_PDF: [&[Pin]; 2] = [
         pin(BR, 1212),
         pin(BR, 1329),
         pin(BR, 1485),
+        pin(MIX, 2013),
+        pin(MIX, 2109),
     ],
 ];
 /// The same as Word: `SaveAsWord_NestedNoRows`, `SaveAsWord_ThreeLevelsNoRows`, `SaveAsWord_ParentBreaks`, and the statements.
@@ -88,6 +92,12 @@ const EMPTY_PDF: [&[Pin]; 2] = [
         pin(MIX, 598),
         pin(MIX, 637),
         pin(MIX, 676),
+        pin(MIX, 1868),
+        pin(MIX, 1900),
+        pin(MIX, 1932),
+        pin(MIX, 1964),
+        pin(MIX, 2028),
+        pin(MIX, 2060),
     ],
     &[
         pin(NEST, 487),
@@ -101,8 +111,50 @@ const EMPTY_PDF: [&[Pin]; 2] = [
         pin(MIX, 615),
         pin(MIX, 654),
         pin(MIX, 693),
+        pin(MIX, 1885),
+        pin(MIX, 1917),
+        pin(MIX, 1949),
+        pin(MIX, 1981),
+        pin(MIX, 2045),
+        pin(MIX, 2077),
     ],
 ];
+/// Corpus pull request 2013, as Word and as Html: the eight pairs (reports 92515-92522, :2259-:2514 two procedures each, Word then Html), BVT
+/// and VTB (:2548, :2565, :2599, :2616) and, as the statement, BV and BVT (:2701, :2716, :2731, :2746).
+const EMPTY_WORD: [&[Pin]; 2] = [
+    &[
+        pin(MIX, 2259),
+        pin(MIX, 2293),
+        pin(MIX, 2327),
+        pin(MIX, 2361),
+        pin(MIX, 2395),
+        pin(MIX, 2429),
+        pin(MIX, 2463),
+        pin(MIX, 2497),
+        pin(MIX, 2548),
+        pin(MIX, 2599),
+    ],
+    &[pin(MIX, 2701), pin(MIX, 2731)],
+];
+const EMPTY_HTML: [&[Pin]; 2] = [
+    &[
+        pin(MIX, 2276),
+        pin(MIX, 2310),
+        pin(MIX, 2344),
+        pin(MIX, 2378),
+        pin(MIX, 2412),
+        pin(MIX, 2446),
+        pin(MIX, 2480),
+        pin(MIX, 2514),
+        pin(MIX, 2565),
+        pin(MIX, 2616),
+    ],
+    &[pin(MIX, 2716), pin(MIX, 2746)],
+];
+/// An RDLC layout whose top-level items yield no row in the ways Break and view empty (BV :2870, BVT :2934; Pdf then Word, and the statements
+/// :2887, :2951, :2919, :2983): completed, returned Yes, no error, an empty stream.
+const MIXED_RDLC_PDF: [&[Pin]; 2] = [&[pin(MIX, 2870), pin(MIX, 2934)], &[pin(MIX, 2887), pin(MIX, 2951)]];
+const MIXED_RDLC_WORD: [&[Pin]; 2] = [&[pin(MIX, 2902), pin(MIX, 2966)], &[pin(MIX, 2919), pin(MIX, 2983)]];
 /// An RDLC copy of 91741 (report 91748, :623-655) and of 91981 (report 91996, parent > (A, B)), every top-level item breaks, as Pdf
 /// and as Word: `SaveAsPdf_NestedNoRowsRdlc`, `SaveAsPdf_ParentBreaksRdlc`, `SaveAsWord_NestedNoRowsRdlc`,
 /// `SaveAsWord_ParentBreaksRdlc` and their `_Statement` forms (al-runner issues 9798, 10378).
@@ -166,12 +218,11 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
     }
 }
 
-/// A tree with an item below a top-level one whose top-level items all yield no row, a Word layout: the answer used is false with
-/// `ReportResultEmpty`, nothing written; as a statement the error is raised. BC raises it exactly when every top-level item
-/// breaks; a break below a top-level item never changes it, whatever the tree (WrSaveAsBranchNoRows.al:865-1507), so the tree is
-/// not a shape. Measured as Pdf for every way the top-level items yield no row (two items in two different ways: corpus pull request 2013), and as Word and Html for the items that break
-/// (the pins above). The probes' reports declare one layout, in their rendering section, and no request page. Their RDLC copies,
-/// where the top-level items break, answer true and write nothing as Pdf and as Word, in both forms. Every other format, layout
+/// A tree whose top-level items all yield no row, a Word layout: the answer used is false with
+/// `ReportResultEmpty`, nothing written; as a statement the error is raised. BC raises it exactly when no top-level item yields a
+/// row; a break below a top-level item never changes it, whatever the tree (WrSaveAsBranchNoRows.al:865-1507), and neither do the
+/// count and the mix of the ways (corpus pull request 2013, WrSaveAsMixedTops.al:403-:2514), so none is a shape. Measured as Pdf, Word and Html. The probes' reports declare one layout, in their rendering section, and no request page. Their RDLC copies,
+/// where the top-level items break, or break and are empty by a view (`TreeTopsBreakAndView`), answer true and write nothing as Pdf and as Word, in both forms. Every other format, layout
 /// kind and form misses: Xml keeps its dataset (WrSaveAsBranchNoRows.al:961, :978; WrSaveAsNestedNoRows.al:760, :777).
 pub(super) fn tree_tops_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopEmpty, p);
@@ -180,6 +231,11 @@ pub(super) fn tree_tops_rows(t: &mut Vec<Cell>) {
         (DataItems::TreeTopsBreak, Format::Word, BREAK_WORD),
         (DataItems::TreeTopsBreak, Format::Html, BREAK_HTML),
         (DataItems::TreeTopsEmpty, Format::Pdf, EMPTY_PDF),
+        (DataItems::TreeTopsEmpty, Format::Word, EMPTY_WORD),
+        (DataItems::TreeTopsEmpty, Format::Html, EMPTY_HTML),
+        (DataItems::TreeTopsBreakAndView, Format::Pdf, EMPTY_PDF),
+        (DataItems::TreeTopsBreakAndView, Format::Word, EMPTY_WORD),
+        (DataItems::TreeTopsBreakAndView, Format::Html, EMPTY_HTML),
     ] {
         for (form, pins) in [(AnswerForm::Used, pins[0]), (AnswerForm::Statement, pins[1])] {
             let key = Key {
@@ -191,13 +247,18 @@ pub(super) fn tree_tops_rows(t: &mut Vec<Cell>) {
             t.push(cell(key, Answer::Empty, Events::NotRaised(&[]), marks(pins)));
         }
     }
-    for (format, pins) in [(Format::Pdf, BREAK_RDLC_PDF), (Format::Word, BREAK_RDLC_WORD)] {
+    for (data_items, format, pins) in [
+        (DataItems::TreeTopsBreak, Format::Pdf, BREAK_RDLC_PDF),
+        (DataItems::TreeTopsBreak, Format::Word, BREAK_RDLC_WORD),
+        (DataItems::TreeTopsBreakAndView, Format::Pdf, MIXED_RDLC_PDF),
+        (DataItems::TreeTopsBreakAndView, Format::Word, MIXED_RDLC_WORD),
+    ] {
         for (form, pins) in [(AnswerForm::Used, pins[0]), (AnswerForm::Statement, pins[1])] {
             let key = Key {
                 own_layout: Is(true),
                 sole_layout: Is(true),
                 init_triggers: Is(false),
-                ..base(form, format, Kind::Rdlc, DataItems::TreeTopsBreak)
+                ..base(form, format, Kind::Rdlc, data_items)
             };
             t.push(cell(key, Answer::TrueNothing, Events::NotRaised(&[]), marks(pins)));
         }

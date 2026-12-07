@@ -19,7 +19,7 @@ pub(crate) struct ReportFacts {
     pub sole_layout: bool,
     pub init_triggers: bool,
     /// The data items of a run that writes no dataset row, when the tree has an item below a top-level one and every top-level
-    /// item yields no row in one way corpus pull requests 1717 and 1991 measure (`tops_empty_at_once`); `None` otherwise. Applied after the run only
+    /// item yields no row in a way corpus pull requests 1717, 1991 and 2013 measure (`tops_empty_at_once`); no item below a top-level one only with more than three items; `None` otherwise. Applied after the run only
     /// (`Facts::with_rows`): a run that wrote rows keeps `data_items`.
     pub empty_tree: Option<DataItems>,
 }
@@ -39,9 +39,10 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
     };
-    // A tree with an item below a top-level one whose top-level items all yield no row in one way (`tops_empty_at_once`); without
-    // an item below the top level the run's `Rows::Zero` and the top-level cells answer.
-    let empty_tree = tops_empty_at_once(program, schema).filter(|_| report.items.iter().any(|i| i.parent.is_some()));
+    // A tree whose top-level items all yield no row (`tops_empty_at_once`); two or three top-level items without an item below
+    // them are answered by the run's `Rows::Zero` and the top-level cells (corpus pull request 1508).
+    let empty_tree = tops_empty_at_once(program, schema)
+        .filter(|_| report.items.iter().any(|i| i.parent.is_some()) || report.items.len() > 3);
     // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
     // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
     // layout of its own.
@@ -130,19 +131,19 @@ enum Way {
     TableEmpty,
 }
 
-/// The data items of a report whose every top-level item yields no row in one of the three ways (`Way`) corpus pull requests 1717
-/// and 1991 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al and WrSaveAsBranchNoRows.al, `top_empty_way`), whatever the
-/// tree below them (one or many items, chains or branches, any depth; BC raises the empty-report error exactly when every
-/// top-level item breaks and no item below changes it: WrSaveAsBranchNoRows.al:865-1507):
-/// - `TreeTopsBreak` when every top-level item breaks (any number of them);
-/// - `TreeTopsEmpty` when they all yield no row in a way and at least one does not break, as in one way for any number of items
-///   (WrSaveAsBranchNoRows.al:1312, WrSaveAsNestedNoRows.al:573 for two) and, for exactly two top-level items, in two different
-///   ways: corpus pull request 2013 (reports/layouts-word-render/WrSaveAsMixedTops.al, reports 92515-92522) measures all eight
-///   pairs of Break, view empty and table empty, in both orders, with the same empty-report error whatever the ways.
+/// The data items of a report whose every top-level item yields no row in one of the three ways (`Way`) corpus pull requests 1717,
+/// 1991 and 2013 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al, WrSaveAsBranchNoRows.al and WrSaveAsMixedTops.al,
+/// `top_empty_way`), whatever the tree below them and however many top-level items there are, in any mix and order (BC gives the
+/// empty-report error exactly when no top-level item yields a row: WrSaveAsMixedTops.al:403-:693 the pairs, :1868-:2092 three and
+/// four items):
+/// - `TreeTopsBreak` when every top-level item breaks;
+/// - `TreeTopsBreakAndView` when they yield no row in more than one way, a Break and an empty view among them (the RDLC layout
+///   measures this mix, WrSaveAsMixedTops.al:2870-:2983);
+/// - `TreeTopsEmpty` for every other way or mix.
 ///
 /// Every item below a top-level one reads Integer through `DataItemTableView = where(Number = const(1))` and declares no
 /// trigger, every item has a column, and the report declares no Labels block and no column with IncludeCaption. The run then
-/// writes no dataset row, and runs no AL code of an item. Three or more top-level items in different ways refuse (not measured).
+/// writes no dataset row, and runs no AL code of an item but the Break.
 fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<DataItems> {
     let report = schema.report();
     let below = report
@@ -162,12 +163,10 @@ fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<DataI
         .map(|t| top_empty_way(program, schema, t))
         .collect();
     let ways = ways.filter(|w| below && plain && !w.is_empty())?;
-    let same_way = ways.iter().all(|w| *w == ways[0]);
-    if !same_way && ways.len() != 2 {
-        return None;
-    }
     Some(if ways.iter().all(|w| *w == Way::Break) {
         DataItems::TreeTopsBreak
+    } else if ways.contains(&Way::Break) && ways.contains(&Way::ViewEmpty) {
+        DataItems::TreeTopsBreakAndView
     } else {
         DataItems::TreeTopsEmpty
     })

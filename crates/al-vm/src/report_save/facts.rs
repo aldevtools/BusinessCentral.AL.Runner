@@ -80,14 +80,18 @@ pub(crate) enum DataItems {
     One,
     /// A top-level item and one item inside it.
     ParentAndChild,
-    /// A tree with an item below a top-level one (any number of items, chains or branches, any depth) where every top-level item
+    /// A tree (any number of top-level items, chains or branches, any depth) where every top-level item
     /// calls `CurrReport.Break()` in OnPreDataItem and no item runs AL code; only after a run that wrote no dataset row
     /// (`Facts::with_rows`, `fact_report::tops_empty_at_once`; corpus pull request 1717, reports/layouts-word-render/
     /// WrSaveAsNestedNoRows.al, report 91741 :55-87; corpus pull request 1991, WrSaveAsBranchNoRows.al, reports 91981, 91985, 91987, 91990 and 91994).
     TreeTopsBreak,
     /// The same where every top-level item's view matches no row or its table of the app holds none (reports 91821 :353-380 and
-    /// 91822 :382-408, 91823 :410-442).
+    /// 91822 :382-408, 91823 :410-442; corpus pull request 2013, WrSaveAsMixedTops.al:403-:693, :1868-:2092).
     TreeTopsEmpty,
+    /// The same where the top-level items yield no row in more than one way, one of them calling `CurrReport.Break()` and one reading
+    /// Integer through a view that matches no row (any count and order, with or without items below; corpus pull request 2013,
+    /// reports/layouts-word-render/WrSaveAsMixedTops.al, reports 92515, 92516, 92532-92535, 92543, 92546, 92547).
+    TreeTopsBreakAndView,
     /// Exactly two items, both top-level (corpus pull request 1508, reports/saveas-empty-items/SaeFixtures.al, report 75460).
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
@@ -326,6 +330,7 @@ describe!(DataItems {
     DataItems::ParentAndChild => "one inside one",
     DataItems::TreeTopsBreak => "a tree whose top-level items all break as measured",
     DataItems::TreeTopsEmpty => "a tree whose top-level items are all empty as measured",
+    DataItems::TreeTopsBreakAndView => "a tree whose top-level items are all empty, by a Break and by an empty view",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
     DataItems::Other => "another tree",

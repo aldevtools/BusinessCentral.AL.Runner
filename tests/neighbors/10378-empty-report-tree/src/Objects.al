@@ -357,3 +357,39 @@ report 97467 "NBT MixedRdlc"
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/NbtMixedRdlc.rdl'; } }
 }
 
+
+// Four top-level items and none below them, the ways B, V, T, B (WrSaveAsMixedTops.al:1932 four tops, :2220 the leaf)
+report 97468 "NBT FourLeaf"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } } dataitem(T3; "NBT Row") { column(T3Code; Code) { } } dataitem(T4; Integer) { DataItemTableView = where(Number = const(1)); column(T4Num; Number) { } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtFourLeaf.docx'; } }
+}
+
+// Break, empty view, empty table with an RDLC layout (WrSaveAsMixedTops.al:2934, report 92547)
+report 97469 "NBT MixedThreeRdlc"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } } dataitem(T3; "NBT Row") { column(T3Code; Code) { } dataitem(D; Integer) { DataItemTableView = where(Number = const(1)); column(DNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/NbtMixedThreeRdlc.rdl'; } }
+}
+
+// The third top-level item gives a row (WrSaveAsMixedTops.al:2124 RBV, :2188 BVR)
+report 97470 "NBT MixedRow"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } } dataitem(T3; Integer) { DataItemTableView = where(Number = const(1)); column(T3Num; Number) { } dataitem(D; Integer) { DataItemTableView = where(Number = const(1)); column(DNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NbtMixedRow.docx'; } }
+}
