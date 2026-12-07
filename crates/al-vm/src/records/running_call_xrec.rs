@@ -1275,7 +1275,7 @@ impl Session {
         }
         if r.temporary {
             use al_builtins::value::TemporaryWrites::{InsertOnly, Modified, Renamed, RenamedTwice};
-            let Some(table) = r.temp_id.as_ref() else { return None };
+            let table = r.temp_id.as_ref()?;
             if Self::origin_facts(r) != Some((true, false, false, false, false, NoRead)) {
                 return None;
             }
