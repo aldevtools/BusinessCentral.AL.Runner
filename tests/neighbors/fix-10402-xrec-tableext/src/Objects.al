@@ -372,6 +372,107 @@ tableextension 70427 "NXT Dep Row Ext" extends "NXT Dep Row"
     end;
 }
 
+// Its own OnDelete validates, and six extensions of this app add a field only: more extensions than the cells measure.
+table 70428 "NXT Own Six"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWN6.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70429 "NXT Own Six E1" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+tableextension 70430 "NXT Own Six E2" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+tableextension 70431 "NXT Own Six E3" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70402; "NXT Note 3"; Text[30]) { }
+    }
+}
+
+tableextension 70432 "NXT Own Six E4" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70403; "NXT Note 4"; Text[30]) { }
+    }
+}
+
+tableextension 70433 "NXT Own Six E5" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70404; "NXT Note 5"; Text[30]) { }
+    }
+}
+
+tableextension 70434 "NXT Own Six E6" extends "NXT Own Six"
+{
+    fields
+    {
+        field(70405; "NXT Note 6"; Text[30]) { }
+    }
+}
+
+// An extension of this app, a field only, on a table of another app (deps/dep-row) whose own OnDelete validates.
+tableextension 70435 "NXT Dep Own Ext" extends "NXT Dep Own"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+// An extension of this app that declares OnBeforeDelete, which writes nothing, on a table of another app whose own
+// OnDelete validates.
+tableextension 70436 "NXT Dep Own Trig Ext" extends "NXT Dep Own Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {

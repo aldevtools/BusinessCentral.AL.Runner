@@ -66,6 +66,20 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
+/// The numbers of table extensions, all in the table's app, of a table outside Microsoft's apps for which corpus PR 2010
+/// measures the copy of a row of a `DeleteAll` with the caller's filters (`Session::app_layout_measured`;
+/// XRecOwnValidateTests.al): in the table's own trigger with none (`T0_DeleteAll_Range` :708, `TP_DeleteAll_Range_*`
+/// :1072, :1085), one (`T1_DeleteAll_NoFilter` :812, `T1D_DeleteAll_Range` :782), two (`T2_DeleteAll_SetRangeOneValue`
+/// :867) and four (`T4_DeleteAll_FilterAlternatives` :839), five giving the copy at the call in a single statement
+/// (`T5_Delete` :597); and in their triggers with one (`ER_DeleteAll_Range`
+/// :1043, `EO_DeleteAll_Range_*` :1150-:1176 in OnDelete, OnAfterDelete and a procedure, `EW_DeleteAll_Range_*` :1189,
+/// :1202 beside an own OnDelete), two (`ES_DeleteAll_Range_*` :1098-:1137) and three to five
+/// (`E3_DeleteAll_Range_FirstExt` :1215, `E4_*` :1242, `E5_*` :1269 in the first extension's OnBeforeDelete, and `E3_*`
+/// :1325-:1377, `E4_*` :1390-:1442, `E5_*` :1455-:1507 in its OnDelete, OnAfterDelete and a procedure and in a middle and
+/// the last extension's OnBeforeDelete). Six or more are not measured; three and five in the table's own trigger of a row
+/// lie between the measured counts (review r44 of runner PR 10410 chose this one gate for both places).
+const APP_EXTENSION_COUNTS: std::ops::RangeInclusive<usize> = 0..=5;
+
 /// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec corpus PR 2010 measures (draft, not yet pinned;
 /// runner issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll` (`row`) or a single
 /// statement, on a temporary (`temporary`) or a normal record. The OnValidate gets the copy at the call; for a row, the row
@@ -273,8 +287,8 @@ pub(crate) struct ByStatement<'a> {
     /// The call of a table where `ExtXrecMiss::NoExtensionTrigger` holds (`Session::insert_delete_call`): it hands out the
     /// trigger's xRec ([`WriteCall::hand_out_own_trigger`]), whose filters then follow Rec's in a single statement, so a
     /// procedure the trigger calls on Rec and the OnValidate of a Validate there get its copy; in a row of a `DeleteAll` the
-    /// copy holds the caller's filters in the table's own trigger on a normal record (`CallScope::Row`). Which calls run it
-    /// is `Session::own_trigger_readers`'s answer.
+    /// copy holds the caller's filters in the table's own trigger where the layout is measured (`CallScope::MeasuredRow`,
+    /// `Session::call_scope`). Which calls run it is `Session::own_trigger_readers`'s answer.
     plain: Option<&'a WriteCallGuard>,
 }
 
@@ -486,7 +500,8 @@ impl Session {
         // on Rec there and the OnValidate of a Validate there get the copy at the call, as after a `Modify(true)`
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and the
-        // copy gets the caller's filters in the table's own trigger (`CallScope::Row`; corpus PR 2010
+        // copy gets the caller's filters in the table's own trigger where `Self::call_scope` measures the layout
+        // (`CallScope::MeasuredRow`; corpus PR 2010
         // XRecOwnValidateTests.al `T0_DeleteAll_Range`). Which readers the trigger's xRec serves, and whether a row of a
         // `DeleteAll` runs the call at all, is `Self::own_trigger_readers`'s answer.
         let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
@@ -498,7 +513,7 @@ impl Session {
             if own_trigger == XrecReaders::Kept {
                 return (Err(ExtXrecMiss::NoExtensionTrigger), None);
             }
-            let scope = delete_all.map_or(CallScope::Statement, |c| CallScope::Row(c.borrow().filters.clone()));
+            let scope = self.call_scope(table, delete_all);
             let write = self.push_write_call(kind, rec, rec.borrow().fields.to_vec(), None, scope, own_trigger);
             return (Err(ExtXrecMiss::NoExtensionTrigger), Some(write));
         }
@@ -533,11 +548,7 @@ impl Session {
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let scope = if live.statement {
-            CallScope::Statement
-        } else {
-            CallScope::Row(live.xfilters.clone())
-        };
+        let scope = self.call_scope(table, delete_all);
         let own_trigger = self.own_trigger_readers(table, kind, row, temporary, CallPath::Measured);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
@@ -688,7 +699,6 @@ impl Session {
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
-        write: Option<&WriteCall>,
         at_call: Option<AtCall>,
         rec: &Rec,
         main: Option<Rec>,
@@ -707,7 +717,7 @@ impl Session {
             return Some(c.xrec(rec));
         }
         let x = at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main);
-        if let (Some(x), Some(write)) = (&x, write.filter(|_| by.plain.is_some() || measured.is_some())) {
+        if let (Some(x), Some(write)) = (&x, by.write().filter(|_| by.plain.is_some() || measured.is_some())) {
             write.hand_out_own_trigger(x, rec);
         }
         x
@@ -718,7 +728,9 @@ impl Session {
     /// - every reader in a single statement of a [`CallPath::Plain`] call, on every table, as on main;
     /// - every reader on a table outside Microsoft's apps, in a single statement and in a row of a `DeleteAll`, on a normal
     ///   and a temporary record (XRecOwnValidateTests.al `T0_DeleteAll_Range` :708, `T0_DeleteAll_Range_Temporary` :937,
-    ///   `T1D_DeleteAll_Range_Temporary` :965);
+    ///   `T1D_DeleteAll_Range_Temporary` :965), except in a row of a [`CallPath::Plain`] call on a table whose layout no
+    ///   cell measures ([`Self::app_layout_measured`]): no reader there, and the row runs no call, as on main (a
+    ///   [`CallPath::Measured`] call there gives the copy following Rec's view, as on main, [`CallScope::Row`]);
     /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
@@ -731,13 +743,47 @@ impl Session {
         temporary: bool,
         path: CallPath,
     ) -> XrecReaders {
-        if (path == CallPath::Plain && !row) || !self.of_microsoft_app(self.engine.program.objects[table].app) {
+        if path == CallPath::Plain && !row {
             return XrecReaders::Every;
+        }
+        if !self.of_microsoft_app(self.engine.program.objects[table].app) {
+            return if path == CallPath::Measured || self.app_layout_measured(table) {
+                XrecReaders::Every
+            } else {
+                XrecReaders::Kept
+            };
         }
         let id = self.base_application_table_id(table);
         (OWN_VALIDATE_CELLS.iter())
             .find(|c| Some(c.table) == id && c.kind == kind && c.row == row && c.temporary == temporary)
             .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
+    }
+
+    /// The scope of an insert or delete on table object `table`: one statement, or the row of `delete_all`, whose copy holds
+    /// the caller's filters on a Microsoft table (its own trigger serves the cells only, [`Self::own_trigger_readers`]) and
+    /// where [`Self::app_layout_measured`], else follows Rec's view, as on main.
+    fn call_scope(&self, table: usize, delete_all: Option<&Rec>) -> CallScope {
+        match delete_all {
+            None => CallScope::Statement,
+            Some(c)
+                if self.of_microsoft_app(self.engine.program.objects[table].app) || self.app_layout_measured(table) =>
+            {
+                CallScope::MeasuredRow(c.borrow().filters.clone())
+            }
+            Some(_) => CallScope::Row,
+        }
+    }
+
+    /// Table object `table` is outside Microsoft's apps and its extensions, as many as [`APP_EXTENSION_COUNTS`], are all in
+    /// its app: the layouts in which the cells measure the copy of a row of a `DeleteAll` with the caller's filters. Six or
+    /// more extensions, or one of another app, are not measured.
+    fn app_layout_measured(&self, table: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let app = objects[table].app;
+        let extensions = objects[table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+        !self.of_microsoft_app(app)
+            && APP_EXTENSION_COUNTS.contains(&extensions.len())
+            && extensions.iter().all(|e| objects[*e].app == app)
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -897,9 +943,8 @@ impl Session {
         let Some(tr) = self.table_trigger(t, name) else {
             return Ok(());
         };
-        let write = by.write();
-        let x = self.insert_delete_table_xrec(&by, write, at_call, rec, main);
-        let ByStatement { call, statement, .. } = by;
+        let x = self.insert_delete_table_xrec(&by, at_call, rec, main);
+        let (call, statement) = (by.call, by.statement);
         let x = x.as_ref();
         let before = call
             .and(x)
@@ -918,7 +963,7 @@ impl Session {
         if let Some(c) = statement_call {
             c.watch_own_trigger(false);
         }
-        if let Some(w) = write {
+        if let Some(w) = by.write() {
             w.own_trigger_returned();
         }
         ran?;

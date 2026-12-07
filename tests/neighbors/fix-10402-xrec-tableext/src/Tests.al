@@ -56,7 +56,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A table without extensions: the rows of a DeleteAll(true) give the OnValidate the row as read with the caller's
-    // filters (corpus PR 2010, XRecOwnValidateTests.al T0_DeleteAll_Range).
+    // filters (corpus PR 2010, XRecOwnValidateTests.al TP_DeleteAll_Range_Direct :1085).
     [Test]
     procedure Plain_DeleteAll_Range()
     var
@@ -226,7 +226,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The row as DeleteAll read it, with no filters: a row of a DeleteAll(true) on a temporary record of a table without
-    // extensions, the shape of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary.
+    // extensions, a chain of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary :937 (the row with no filters on a
+    // temporary record) and TP_DeleteAll_Range_Direct :1085 (a Validate called straight from the own OnDelete).
     [Test]
     procedure Plain_DeleteAll_Temporary()
     var
@@ -245,7 +246,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The row with the caller's filters: a Validate in a table extension's OnBeforeDelete in a row of a DeleteAll(true), the
-    // shape of XRecOwnValidateTests.al ER_DeleteAll_Range.
+    // chain of XRecOwnValidateTests.al ER_DeleteAll_Range :1043 (one extension beside the own OnDelete) and
+    // E3_DeleteAll_Range_FirstExt :1215 (the Validate in an extension's OnBeforeDelete).
     [Test]
     procedure ExtRow_DeleteAll_ExtValidates()
     var
@@ -278,7 +280,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // A Validate in a procedure that a table extension's OnBeforeDelete calls, in a row of a DeleteAll(true): the row with
-    // the caller's filters, the shape of XRecOwnValidateTests.al ES_DeleteAll_Range_ExtProc.
+    // the caller's filters, the shape of XRecOwnValidateTests.al EO_DeleteAll_Range_ExtProc :1176.
     [Test]
     procedure ExtRowProc_DeleteAll_ProcValidates()
     var
@@ -412,6 +414,61 @@ codeunit 70407 "NXT Tests"
         R.DeleteAll(true);
         if DepLog.Get('DEPROW.AUX') <> 'ROW1/' then
             Error('DEPROW.AUX: expected ''ROW1/'', got ''%1''', DepLog.Get('DEPROW.AUX'));
+    end;
+
+    // A Validate in the table's own OnDelete in a row of a DeleteAll(true) on a table with six extensions of this app, a
+    // field each: the cells measure none to five extensions (T0_DeleteAll_Range :708 to T5_Delete :597), so the Validate
+    // keeps main's xRec.
+    [Test]
+    procedure OwnSix_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own Six";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWN6.AUX', 'TRIG/');
+    end;
+
+    // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure
+    // extensions in the table's own app, so the Validate keeps main's xRec.
+    [Test]
+    procedure DepOwn_DeleteAll_OtherAppFieldExt()
+    var
+        R: Record "NXT Dep Own";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if DepLog.Get('DEPOWN.AUX') <> 'ROW1/' then
+            Error('DEPOWN.AUX: expected ''ROW1/'', got ''%1''', DepLog.Get('DEPOWN.AUX'));
+    end;
+
+    // The same with an extension of this app that declares OnBeforeDelete: the measured path, whose copy keeps main's view.
+    [Test]
+    procedure DepOwnTrig_DeleteAll_OtherAppTriggerExt()
+    var
+        R: Record "NXT Dep Own Trig";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if DepLog.Get('DEPOWNT.AUX') <> 'ROW1/' then
+            Error('DEPOWNT.AUX: expected ''ROW1/'', got ''%1''', DepLog.Get('DEPOWNT.AUX'));
     end;
 
     // Delete(true) on a temporary Purchase Header, which no cell measures (OWN_VALIDATE_CELLS has Delete on a temporary
