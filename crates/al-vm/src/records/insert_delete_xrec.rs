@@ -66,7 +66,8 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
-/// The numbers of table extensions that declare no insert or delete trigger, all in the table's app, of a table outside
+/// The numbers of table extensions that declare no trigger of any kind (fields only, as XRecOwnValidateObjects.al:291-345),
+/// all in the table's app, of a table outside
 /// Microsoft's apps for which corpus PR 2010 measures the copy of a row of a `DeleteAll` in the table's own trigger, the
 /// row with the caller's filters (`Session::call_scope`; XRecOwnValidateTests.al): none (`T0_DeleteAll_Range` :708,
 /// `TP_DeleteAll_Range_Proc` :1072, `TP_DeleteAll_Range_Direct` :1085), one (`T1_DeleteAll_Range` :1522,
@@ -527,7 +528,7 @@ impl Session {
         let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
         let temporary = rec.borrow().temporary;
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
-        let scope = self.call_scope(t, microsoft, declared, delete_all);
+        let scope = self.call_scope(t, microsoft, delete_all);
         if !declared && !self.placement_pinned(t) {
             let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Plain, &scope, microsoft);
             if own_trigger == XrecReaders::Kept {
@@ -781,17 +782,17 @@ impl Session {
             .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
     }
 
-    /// The scope of an insert or delete on table `t` (a Microsoft table: `microsoft`; `declared`: one of its extensions
-    /// declares an insert or delete trigger): one statement, or the row of `delete_all` with the places whose copy holds
-    /// the caller's filters ([`RowCopy`]), the one place that decides them:
+    /// The scope of an insert or delete on table `t` (a Microsoft table: `microsoft`): one statement, or the row of
+    /// `delete_all` with the places whose copy holds the caller's filters ([`RowCopy`]), the one place that decides them:
     /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only,
     ///   [`Self::own_trigger_readers`]), and on another table whose extensions are all in its app, as many as
-    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares such a trigger, else the one of the T1D cells
-    ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :782); on a temporary record (where
-    ///   the copy holds no filters, and a [`CallPath::Plain`] row runs the call only here) none, or that one;
+    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares a trigger of any kind (the cells' extensions declare
+    ///   fields only, XRecOwnValidateObjects.al:291-345), else the one of the T1D cells ([`Self::declares_as_t1d`],
+    ///   `T1D_DeleteAll_Range` :782); on a temporary record (where the copy holds no filters, and a
+    ///   [`CallPath::Plain`] row runs the call only here) none, or that one;
     /// - for an OnValidate in a trigger of the extensions, on a table outside Microsoft's apps whose extensions are all in
     ///   its app, as many as [`EXT_ROW_EXTENSIONS`].
-    fn call_scope(&self, t: &TableDef, microsoft: bool, declared: bool, delete_all: Option<&Rec>) -> CallScope {
+    fn call_scope(&self, t: &TableDef, microsoft: bool, delete_all: Option<&Rec>) -> CallScope {
         let Some(c) = delete_all else {
             return CallScope::Statement;
         };
@@ -799,6 +800,12 @@ impl Session {
         let same_app = (!microsoft)
             .then(|| self.same_app_extensions(t.object as usize))
             .flatten();
+        let objects = &self.engine.program.objects;
+        let extensions = objects[t.object as usize]
+            .table
+            .as_ref()
+            .map_or(&[][..], |s| &s.extensions[..]);
+        let declared = (extensions.iter()).any(|e| objects[*e].routines.iter().any(|r| r.is_trigger));
         let own_measured = |n: usize| match (declared, c.temporary) {
             (true, _) => n == 1 && self.declares_as_t1d(t),
             (false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),

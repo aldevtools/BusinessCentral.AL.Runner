@@ -665,6 +665,88 @@ tableextension 70460 "NXT Own Ext OnDelete E1" extends "NXT Own Ext OnDelete"
     end;
 }
 
+// The log of the T1D cells (XRecOwnValidateObjects.al:445-471), its Add as the cell's.
+codeunit 70465 "NXT Line Log"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+
+    procedure Add(Line: Text)
+    begin
+        Lines.Add(Line);
+    end;
+}
+
+// A log whose Add differs from the cell's.
+codeunit 70466 "NXT Line Log Two"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+
+    procedure Add(Line: Text)
+    begin
+        Lines.Add(Line);
+        Lines.Add(Line);
+    end;
+}
+
+// T1D_DeleteAll_Range :782's extension (XRecOwnValidateObjects.al:387-407), its triggers and bodies as the cell's.
+table 70475 "NXT Own T1D"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1D.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70476 "NXT Own T1D E1" extends "NXT Own T1D"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The T1D extension without its OnBeforeInsert: the trigger set differs.
 table 70461 "NXT Own BD Only"
 {
     fields
@@ -702,10 +784,14 @@ tableextension 70462 "NXT Own BD Only E1" extends "NXT Own BD Only"
     }
 
     trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
     begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
     end;
 }
 
+// The T1D extension whose OnBeforeDelete also writes Rec: that body differs.
 table 70463 "NXT Own T1D Writes"
 {
     fields
@@ -743,13 +829,223 @@ tableextension 70464 "NXT Own T1D Writes E1" extends "NXT Own T1D Writes"
     }
 
     trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
     begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
     end;
 
     trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
     begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
         Rec."NXT Note" := 'EXT';
     end;
+}
+
+// The T1D extension whose OnBeforeInsert logs Rec, not xRec: that body differs (a row never runs it).
+table 70467 "NXT Own T1D BI Differs"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1DBI.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70468 "NXT Own T1D BI Differs E1" extends "NXT Own T1D BI Differs"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BI x=' + Rec.Note + '/' + Format(Rec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The T1D extension calling a log whose Add differs: the procedure they call differs.
+table 70469 "NXT Own T1D Callee"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1DC.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70470 "NXT Own T1D Callee E1" extends "NXT Own T1D Callee"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log Two";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log Two";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The T1D extension whose field declares OnValidate: the trigger set differs.
+table 70471 "NXT Own T1D Field Trig"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1DF.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70472 "NXT Own T1D Field Trig E1" extends "NXT Own T1D Field Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// One extension of this app whose field declares OnValidate, no insert or delete trigger.
+table 70473 "NXT Own Field Trig"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNFT.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70474 "NXT Own Field Trig E1" extends "NXT Own Field Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+    }
 }
 
 // One extension each, a field only: the shape of runner issue 10402.
