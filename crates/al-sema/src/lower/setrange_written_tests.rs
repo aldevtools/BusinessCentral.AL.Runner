@@ -110,9 +110,9 @@ fn every_other_shape_keeps_the_catalog_id() {
             "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
             "Record.SetFilter#1",
         ),
-        // Two values, a Record.SetRange of three values, a value of a type lowering does not know: the catalog id.
+        // Two values, a Record.SetRange of two values, a value of a type lowering does not know: the catalog id.
         ("", "Rec.SetFilter(D, '%1|%2', F2.Value(), F2.Value());", "Record.SetFilter#1"),
-        ("X: Text;", "Rec.SetRange(D, X, X, X);", "Record.SetRange#1"),
+        ("X: Text;", "Rec.SetRange(D, X, X);", "Record.SetRange#1"),
         ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);", "Record.SetFilter#1"),
         ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, F2.Value());", "Record.SetFilter#1"),
         ("", "Rec.SetFilter(D, 'a');", "Record.SetFilter#1"),
