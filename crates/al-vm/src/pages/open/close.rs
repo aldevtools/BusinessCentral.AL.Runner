@@ -134,7 +134,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let held = self.page_xrec_fields(st);
         let old_key = table.primary_key(&held);
@@ -180,7 +180,7 @@ impl Session {
         if self.engine().events.is_subscribed(object, "onmodifyrecordevent") {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
             return Ok(false);
@@ -226,7 +226,7 @@ impl Session {
                 s.dirty && s.cursor == Cursor::Row
             };
             if changed {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let differs = !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st));
                 let object = st.borrow().object as usize;
                 // OK that writes the row leaves it changed for the save below (`request_ok_writes_changed_row`).
@@ -296,7 +296,7 @@ impl Session {
         saved?;
         let pending = st.borrow_mut().pending.take();
         if let Some(fields) = pending {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             rec.borrow_mut().fields = fields.into();
             self.ret_used = false;
             self.tx.immediate_errors = true;
@@ -495,7 +495,7 @@ impl Session {
             || (action == "LookupCancel" && (via_action || st.borrow().field_run))
             || (statement && via_action && (action == "OK" || action == "Cancel"));
         if hands_back && self.has_source(st) && (on_row || on_new) {
-            let fields = self.page_rec(st).borrow().fields.clone();
+            let fields = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().selection = Some(fields.into_vec());
         }
         let by = if test_close {
@@ -643,7 +643,7 @@ impl Session {
 
     /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
     pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let mut rec = self.page_rec(st).borrow().clone();
+        let mut rec = self.sourced_rec(st).borrow().clone();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;

@@ -22,7 +22,7 @@ impl Session {
         if !shape {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().temporary {
             return Ok(());
         }

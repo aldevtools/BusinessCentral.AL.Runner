@@ -347,7 +347,7 @@ impl Session {
             return Ok(CarriedMove::No);
         }
         st.borrow_mut().lookup_left.take_curr_record_raised();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let measured = !carried_before
             && match method {
                 PageOp::TestPageNext => self.on_first_row_of_view(&rec)?,

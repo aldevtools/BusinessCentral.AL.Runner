@@ -194,8 +194,8 @@ impl Session {
         {
             return false;
         }
-        let host_table = self.page_rec(host).borrow().table as usize;
-        let part_table = self.page_rec(child).borrow().table as usize;
+        let host_table = self.sourced_rec(host).borrow().table as usize;
+        let part_table = self.sourced_rec(child).borrow().table as usize;
         cell_shapes(cells).iter().any(|shape| {
             let want: Vec<&str> = shape.procedures.iter().map(String::as_str).collect();
             let mut names = Names::default();

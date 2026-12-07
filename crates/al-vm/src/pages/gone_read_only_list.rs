@@ -64,7 +64,7 @@ impl Session {
             // the lists of `read_only_view_list_shows_nothing` (corpus master corpus:"LT Y80 Gone Row Tests":
             // Y80_Gone_ReadOnly_OpenEdit_DeleteAllUpdate `second action log` empty, also Y80_Gone_NoNew_OpenView_*). One that put
             // rows back, or a modal page, is not pinned.
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             self.ret_used = true;
             let refilled = matches!(
@@ -79,7 +79,7 @@ impl Session {
             return Ok(());
         }
         if st.borrow().modal {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             self.settle_on_blank_rec(st, &rec)?;
         }
         Ok(())
@@ -90,7 +90,7 @@ impl Session {
         if !(st.borrow().gone_temp_list && st.borrow().open && st.borrow().cursor == Cursor::None) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         Ok(matches!(
@@ -104,7 +104,7 @@ impl Session {
         if !self.gone_temp_list_refilled(st)? {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         {
             let mut s = st.borrow_mut();
             s.gone_blank_no_new_line = false;

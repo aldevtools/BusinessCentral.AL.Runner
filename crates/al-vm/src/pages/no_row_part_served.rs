@@ -89,7 +89,7 @@ impl Session {
         let Some(link) = self.part_link(st) else {
             return Ok(false);
         };
-        let host_table = self.table(&self.page_rec(host))?;
+        let host_table = self.table(&self.page_rec(host)?)?;
         let object = st.borrow().object as usize;
         let props = ["SourceTableTemporary", "InsertAllowed", "DeleteAllowed"].map(|p| self.object_property(object, p));
         let own_view = self.object_property(object, "SourceTableView");
@@ -191,7 +191,7 @@ impl Session {
     /// filter is in the link's group (a SubPageView's included).
     fn filters_as_measured(&mut self, st: &St, table: &TableDef) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let view_filters = match self.object_property(object, "SourceTableView") {
             None => Vec::new(),
             Some(raw) => {

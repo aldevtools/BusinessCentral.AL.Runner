@@ -127,7 +127,7 @@ impl Session {
         if !at_open || !self.has_source(st) || !self.own_area_session_pinned() {
             return Ok(None);
         }
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         if !self.table_code_is(table, &[]) {
             return Ok(None);
         }
@@ -174,7 +174,7 @@ impl Session {
             Some(PageType::List) if view => &EXPRESSION_LIST_CALLS,
             _ => return Ok(false),
         };
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         Ok(self.table_runs_no_trigger(table) && Self::own_area_calls_pinned(st, calls))
     }
 
@@ -255,7 +255,7 @@ impl Session {
             }
             page_type
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         let table_props = {
             let engine = self.engine();

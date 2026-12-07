@@ -37,7 +37,7 @@ impl Session {
                 "{how}() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)"
             ));
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
         match (how, at) {
@@ -74,7 +74,7 @@ impl Session {
     /// (WD_DayListDesc_OpensOnDayThirty_First).
     fn first_over_rows_held_above(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<bool, Signal> {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListFirstAboveHeldRows);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if at > 0 {
             self.read_held_row(st, at)?;
             self.read_held_row(st, 0)?;
@@ -132,7 +132,7 @@ impl Session {
     /// (al-runner issue 9957 PR review).
     fn next_onto_last_row_held(&mut self, st: &St, last: usize) -> Result<bool, Signal> {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListNextOntoLastHeldRowReadsOn);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         self.read_held_row(st, last - 1)?;
         self.read_held_row(st, last)?;
         let mut new_rows = Vec::new();
@@ -164,7 +164,7 @@ impl Session {
 
     /// Reads row `at` of the rows the client holds: the row as stored, then the row's population; what it shows is kept.
     fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let stored = st.borrow().window[at].stored.clone();
         rec.borrow_mut().fields = stored.into();
         self.populate_current(st)?;

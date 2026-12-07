@@ -70,7 +70,7 @@ impl Session {
             ])
         );
         let order = {
-            let r = self.page_rec(st);
+            let r = self.page_rec(st)?;
             let r = r.borrow();
             r.key != 0 && r.ascending
         } && self

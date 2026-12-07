@@ -121,13 +121,15 @@ impl Session {
                 return None;
             }
         }
-        if !(self.is_list_page(st) || self.is_card(st)) || !self.has_source(st) || self.page_rec(st).borrow().temporary
+        if !(self.is_list_page(st) || self.is_card(st))
+            || !self.has_source(st)
+            || self.sourced_rec(st).borrow().temporary
         {
             return None;
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.sourced_rec(st).borrow().table as usize;
         CellPage::ALL.into_iter().find(|page| {
             let (want_page, want_table, want_callees) = page.code();
             let (mut callees, mut names) = (Callees::new(), Names::default());
@@ -251,7 +253,7 @@ impl Session {
                 return Ok(true);
             }
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // Every cell's first SetValue or action runs with no filter on Rec in any group; the gate checks it here instead of
         // taking it from the calls alone (a filter that keeps the three rows would otherwise match the no-change cells). No
         // test reaches this check today: in the runner a TestPage filter before OpenEdit fails (the page is not open), and
@@ -292,7 +294,7 @@ impl Session {
         if !v.page.is_some_and(CellPage::reads_first) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let shape = {
             let s = st.borrow();
             !s.dirty && !s.draft && s.cursor == Cursor::Row && s.open
@@ -342,7 +344,7 @@ impl Session {
                 let ir::Binding::Field(f) = page_of(&engine, st).controls[*i].binding else {
                     return false;
                 };
-                let table = self.page_rec(st).borrow().table as usize;
+                let table = self.sourced_rec(st).borrow().table as usize;
                 engine.tables[table]
                     .as_ref()
                     .and_then(|t| t.fields.get(f))
@@ -354,7 +356,7 @@ impl Session {
 
     /// The primary key of the first row of the page's view.
     fn validate_view_first_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         Ok(self
             .view_rows(&Self::full_view(&rec), 1)?
@@ -427,7 +429,7 @@ impl Session {
             Some(true) => Upd::True,
         };
         if p.ctl.is_none() {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
             v.last_read = match self.view_index(&rec, &key)? {
                 Some(0) => Some(key),
@@ -444,7 +446,7 @@ impl Session {
     /// What the call of `p` did to the view of the page's record (see `Change`), in the primary key, ascending, filter group
     /// 0, without marks.
     fn validate_view_change(&mut self, st: &St, p: &Pending) -> Result<Change, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let plain = {
             let r = rec.borrow();
             r.key == 0
@@ -502,7 +504,7 @@ impl Session {
         if st.borrow().validate_view.pending.is_none() {
             return;
         }
-        let typed = (!save).then(|| self.page_rec(st).borrow().fields.clone());
+        let typed = (!save).then(|| self.sourced_rec(st).borrow().fields.clone());
         if let Some(p) = st.borrow_mut().validate_view.pending.as_mut() {
             p.update = Some(save);
             p.typed = typed;
@@ -540,7 +542,7 @@ impl Session {
             None => Upd::None,
         };
         let change = self.validate_view_change(st, &p)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let key = table.primary_key(&rec.borrow().fields);
         let settled = match self.view_index(&rec, &key)? {
@@ -767,7 +769,7 @@ impl Session {
         let ir::Binding::Field(f) = page_of(&engine, st).controls[idx].binding else {
             return None;
         };
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.sourced_rec(st).borrow().table as usize;
         match engine.tables[table].as_ref()?.fields.get(f)?.name.as_str() {
             "Name" => Some(Ctl::Name),
             "Value" => Some(Ctl::Value),

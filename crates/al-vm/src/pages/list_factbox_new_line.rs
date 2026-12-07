@@ -116,7 +116,7 @@ impl Session {
         if !(self.page_code_is(host, &host_code)? && self.page_code_is(part, &part_code)?) {
             return Ok(None);
         }
-        let (host_rec, part_rec) = (self.page_rec(host), self.page_rec(part));
+        let (host_rec, part_rec) = (self.page_rec(host)?, self.page_rec(part)?);
         let table = self.table(&host_rec)?;
         let &[key] = table.keys[0].as_slice() else {
             return Ok(None);
@@ -222,7 +222,7 @@ impl Session {
 
     /// The control of host `host` bound to the key field of its table, when there is exactly one.
     fn only_key_control(&self, host: &St) -> Result<Option<usize>, Signal> {
-        let key = self.table(&self.page_rec(host))?.keys[0].clone();
+        let key = self.table(&self.page_rec(host)?)?.keys[0].clone();
         let engine = self.engine();
         let mut found = page_of(&engine, host)
             .controls
@@ -303,7 +303,7 @@ impl Session {
             return Ok(false);
         };
         let anchor = st.borrow().after_new.clone();
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let anchor_keyed = anchor.is_some_and(|a| {
             let k = table.primary_key(&a);
             !Self::same_values(&k, &table.primary_key(&self.initial_fields(table.object as usize)))
@@ -435,7 +435,7 @@ impl Session {
     /// field holds, which, converted to that field, is not the blank value and is the key of no stored row (`'B'` into a
     /// Code[10] field, :18, on a view of row `A`).
     fn held_key_measured(&mut self, host: &St, key: usize, args: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(host);
+        let rec = self.page_rec(host)?;
         let table = self.table(&rec)?;
         let (field, len) = match table.keys[0].as_slice() {
             [field] => match table.fields[*field].ty {
@@ -485,7 +485,7 @@ impl Session {
                 let s = st.borrow();
                 s.cursor == Cursor::NewLine && s.draft && !s.draft_stored
             }
-            && self.key_is_new(&self.page_rec(st))?;
+            && self.key_is_new(&self.page_rec(st)?)?;
         if !keyed {
             if matches!(line, FactboxLine::EmptyOpen | FactboxLine::HeldRead) {
                 st.borrow_mut().factbox_line = FactboxLine::Off;
@@ -529,7 +529,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let here = self.row_key(&rec)?;
         let held_here = st
             .borrow()

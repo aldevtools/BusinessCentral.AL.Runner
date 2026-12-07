@@ -43,7 +43,7 @@ impl Session {
                 "a failed insert of a new host that {m} of its part tried, after its triggers wrote to the database (whether BC rolls the writes back is not pinned)"
             ));
         }
-        let rec = self.page_rec(host);
+        let rec = self.page_rec(host)?;
         // The insert gives the record its SystemId before the triggers run; the other fields must be as before. The page's record
         // is put back as it was, without the SystemId (which SystemId it holds after the failed insert is not pinned; nothing
         // pinned after the swallow reads it).

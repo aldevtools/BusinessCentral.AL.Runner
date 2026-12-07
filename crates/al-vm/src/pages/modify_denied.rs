@@ -31,7 +31,7 @@ impl Session {
         {
             return Ok(r);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(r);

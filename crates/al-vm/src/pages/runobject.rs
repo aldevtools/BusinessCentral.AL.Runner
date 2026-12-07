@@ -82,7 +82,7 @@ impl Session {
                 if !self.has_source(st) {
                     return unsupported("RunObject of a codeunit with TableNo from a page without a source table");
                 }
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 if rec.borrow().table != wants {
                     return unsupported("RunObject of a codeunit whose TableNo is not the host's source table");
                 }
@@ -100,7 +100,7 @@ impl Session {
         // A Document host saved that way reads its parts after its row (:670 Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).
         let saved = std::mem::take(&mut st.borrow_mut().saved_before_run_object);
         if saved && self.is_list(st) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             if self.stored_row(&rec)?.is_some() {
                 let key = self.row_key(&rec)?;
                 self.read_list_again_from_row_as(st, &rec, &key, false)?;
@@ -424,11 +424,11 @@ impl Session {
             }
         }
         self.page_instance(target)?;
-        let base = self.page_rec(target);
+        let base = self.page_rec(target)?;
         let rec = Rc::new(RefCell::new(base.borrow().clone()));
         let table = self.table(&rec)?;
         let host_rec = if self.has_source(host) {
-            Some(self.page_rec(host))
+            Some(self.page_rec(host)?)
         } else {
             None
         };
@@ -553,7 +553,7 @@ impl Session {
         if st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }

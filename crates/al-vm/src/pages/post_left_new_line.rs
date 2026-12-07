@@ -364,7 +364,7 @@ impl Session {
         held: Option<&[Vec<Value>]>,
     ) -> Result<Option<PostStart>, Signal> {
         let Some(held) = held else { return Ok(None) };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let run_filter = {
             let r = rec.borrow();
             if !fresh_from_reset(&r) {
@@ -442,7 +442,7 @@ impl Session {
         if !calls_ok {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         let object = st.borrow().object as usize;
         let Some((page, subscribers)) = self.new_line_code(object, table) else {

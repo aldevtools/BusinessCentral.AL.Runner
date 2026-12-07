@@ -35,7 +35,7 @@ impl Session {
         if !shape {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         let rows = matches!(
@@ -114,7 +114,7 @@ impl Session {
         if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return unsupported("a card that finds its own rows, closed by its deleted row (not pinned)");
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         for which in [">", "<"] {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             self.ret_used = true;

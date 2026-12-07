@@ -104,7 +104,7 @@ impl Session {
             return Ok(());
         }
         self.flush_data_caption(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let shown = rec.borrow().fields.clone();
         let table = rec.borrow().table as usize;
         rec.borrow_mut().fields = self.initial_fields(table);
@@ -128,7 +128,7 @@ impl Session {
         if !shape || !self.card_with_data_caption_expression(st) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let shown = rec.borrow().fields.clone();
         let table = rec.borrow().table as usize;
         rec.borrow_mut().fields = self.initial_fields(table);

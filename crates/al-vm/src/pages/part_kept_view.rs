@@ -108,7 +108,7 @@ impl Session {
             h.open && (h.control_onvalidate.is_some() || h.in_action)
         };
         if asked_by_host {
-            let view = Self::view_outside_link(&self.page_rec(st).borrow());
+            let view = Self::view_outside_link(&self.sourced_rec(st).borrow());
             st.borrow_mut().part_kept_view.keep(view);
         }
     }
@@ -165,7 +165,7 @@ impl Session {
         if quiet && self.opened_view_back(child) {
             assume(QUIET_ENTRY);
         }
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let mut r = rec.borrow_mut();
         r.filters
             .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
@@ -180,7 +180,7 @@ impl Session {
         if !child.borrow().open || !self.has_source(child) {
             return;
         }
-        let view = Self::view_outside_link(&self.page_rec(child).borrow());
+        let view = Self::view_outside_link(&self.sourced_rec(child).borrow());
         child.borrow_mut().part_kept_view.open(view);
     }
 
@@ -193,7 +193,7 @@ impl Session {
         if !child.borrow().part_kept_view.holds_a_view() || !self.declares(host, "onaftergetcurrrecord") {
             return Ok(false);
         }
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let (view, opened) = {
             let c = child.borrow();
             let kept = &c.part_kept_view;
@@ -234,7 +234,7 @@ impl Session {
         let differs = {
             let c = child.borrow();
             c.part_kept_view.opened().is_some_and(|opened| {
-                !Self::same_view_outside_link(&Self::view_outside_link(&self.page_rec(child).borrow()), opened)
+                !Self::same_view_outside_link(&Self::view_outside_link(&self.sourced_rec(child).borrow()), opened)
             })
         };
         if !differs {
@@ -267,7 +267,7 @@ impl Session {
 
     /// Part `child`'s filters outside the link become the view it opened with. Whether they changed.
     fn opened_view_back(&self, child: &St) -> bool {
-        let rec = self.page_rec(child);
+        let rec = self.sourced_rec(child);
         let c = child.borrow();
         let Some(opened) = c.part_kept_view.opened() else {
             return false;
@@ -288,7 +288,7 @@ impl Session {
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the
     /// link field reads the new row's value (`GoToRecord_CurrRecCard_RefillOnI1_PartFilterIsI2`).
     pub(super) fn kept_view_link_first(&self, child: &St) {
-        let rec = self.page_rec(child);
+        let rec = self.sourced_rec(child);
         let mut r = rec.borrow_mut();
         let (mut link, rest): (Vec<FieldFilter>, Vec<FieldFilter>) = std::mem::take(&mut r.filters)
             .into_iter()

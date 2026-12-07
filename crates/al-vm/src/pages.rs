@@ -232,6 +232,8 @@ pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
 mod held_above;
+#[cfg(test)]
+mod page_rec_refusal;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -420,18 +422,33 @@ impl Session {
         self.engine.clone()
     }
 
-    /// The page's `Rec`.
-    fn page_rec(&self, st: &St) -> Rec {
+    /// The page's `Rec`. A page without a source table has none: that is refused, naming the page and the calling line,
+    /// never a panic that takes the rest of the test codeunit down.
+    #[track_caller]
+    fn page_rec(&self, st: &St) -> Result<Rec, Signal> {
         let object = st.borrow().object as usize;
-        let slot = self.engine.program.objects[object]
-            .rec_slot
-            .expect("page with a source table");
+        let obj = &self.engine.program.objects[object];
+        let Some(slot) = obj.rec_slot else {
+            return Err(Signal::unsupported(format!(
+                "the Rec of page {} \"{}\", which has no source table (read at {})",
+                obj.id.map_or_else(|| "?".to_string(), |id| id.to_string()),
+                obj.name,
+                std::panic::Location::caller()
+            )));
+        };
         let inst = st.borrow().instance.clone().expect("open page");
         let v = inst.borrow().globals[slot].clone();
         match v {
-            Value::Record(r) => r,
+            Value::Record(r) => Ok(r),
             other => panic!("Rec is {}", other.describe()),
         }
+    }
+
+    /// The page's `Rec` where the page has a source table by the code before: `has_source` was checked, or the code runs
+    /// only with a row. Anywhere else use [`Self::page_rec`], which refuses.
+    #[track_caller]
+    fn sourced_rec(&self, st: &St) -> Rec {
+        self.page_rec(st).unwrap_or_else(|_| panic!("page with a source table"))
     }
 
     fn require_open(&self, st: &St) -> Result<(), Signal> {
@@ -572,7 +589,7 @@ impl Session {
             None
         };
         if declared && name == "onaftergetcurrrecord" && stored_row && self.has_source(st) {
-            let started = self.page_rec(st).borrow().fields.clone();
+            let started = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().agcr_started = Some(started.into_vec());
         }
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
@@ -615,7 +632,7 @@ impl Session {
             if let Some(held) = held_xrec {
                 self.set_xrec_fields(st, held);
             }
-            let now = self.page_rec(st).borrow().fields.clone();
+            let now = self.page_rec(st)?.borrow().fields.clone();
             let mut s = st.borrow_mut();
             if name == "onaftergetrecord" {
                 s.agr_xrec = Some(now.into_vec());
@@ -625,7 +642,7 @@ impl Session {
         }
         self.end_page_call(st);
         if name == "onaftergetrecord" && result.is_ok() && self.has_source(st) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             if !s.agr_rows.contains(&key) {
@@ -737,7 +754,7 @@ impl Session {
             .into_iter()
             .map(|slot| (slot, inst.borrow().globals[slot].clone()))
             .collect();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
         s.row_prop_vars.insert(key, values);
@@ -772,7 +789,7 @@ impl Session {
         if values.is_empty() {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
         s.row_vars_behind_outside_call = false;
@@ -797,7 +814,7 @@ impl Session {
     /// whose filter is a single value on it: the part link) of an open page (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue
     /// `L.AGR(D1/10000|d1 l1 x=/0)`, `L.AGCR(D1/10000|d1 l1 x=D1/0)`, `U.AGCR(D1/10000 x=/0)`, `H.AGCR(D1 x=)`).
     fn blank_fetch_xrec(&mut self, st: &St, with_filters: bool) -> Result<Vec<Value>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let mut fields = self.initial_fields(rec.borrow().table as usize);
         if with_filters {
@@ -844,7 +861,7 @@ impl Session {
             return;
         }
         if st.borrow().instance.is_some() {
-            self.page_rec(st).borrow_mut().field_descending = 0;
+            self.sourced_rec(st).borrow_mut().field_descending = 0;
         }
     }
 
@@ -957,7 +974,7 @@ impl Session {
         if engine.program.objects[object].rec_slot.is_none() {
             return self.no_source_page_event(st, event, allow);
         }
-        let rec = Value::Record(self.page_rec(st));
+        let rec = Value::Record(self.page_rec(st)?);
         let xobj = &engine.program.objects[object];
         let xrec = {
             let inst = st.borrow().instance.clone().expect("open page");
@@ -1012,7 +1029,7 @@ impl Session {
         if !engine.events.is_subscribed(object, event) {
             return Ok(());
         }
-        let rec = Value::Record(self.page_rec(st));
+        let rec = Value::Record(self.page_rec(st)?);
         let xrec = {
             let inst = st.borrow().instance.clone().expect("open page");
             let v = engine.program.objects[object]
@@ -1054,7 +1071,7 @@ impl Session {
             return unsupported(format!("page event {event} on a page without a source table"));
         }
         let names = vec!["Rec".to_string()];
-        let mut args = vec![Value::Record(self.page_rec(st))];
+        let mut args = vec![Value::Record(self.page_rec(st)?)];
         let call = crate::dispatch::EventCall {
             object,
             event,

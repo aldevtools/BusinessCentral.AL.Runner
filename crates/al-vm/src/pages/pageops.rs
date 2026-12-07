@@ -253,7 +253,7 @@ impl Session {
                 // Err_FieldNoNotExisting).
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
-                    if self.page_rec(&st).borrow().table != r.borrow().table {
+                    if self.page_rec(&st)?.borrow().table != r.borrow().table {
                         return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
                     }
                     if let Some(Value::Integer(no)) = args.get(2) {
@@ -400,7 +400,7 @@ impl Session {
             && st.borrow().open
             && self.has_source(st)
         {
-            Some(self.row_key(&self.page_rec(st))?)
+            Some(self.row_key(&self.page_rec(st)?)?)
         } else {
             None
         };
@@ -538,7 +538,7 @@ impl Session {
                 PageMethod::Close
                     if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
                 {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     if self.stored_row(&rec)?.is_some() {
                         self.populate_current(st)?;
                     }
@@ -634,7 +634,7 @@ impl Session {
                 // Last that stays on the row does, and what GoToKey, GoToRecord, the Find*Field methods and New do
                 // to a part without a link, is not pinned: they keep re-reading every part as before.
                 let stayed = match &before {
-                    Some(key) => self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st))?, key),
+                    Some(key) => self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st)?)?, key),
                     None => false,
                 };
                 let skipped_unlinked = match name {
@@ -707,7 +707,7 @@ impl Session {
                 self.set_xrec_fields(st, seen);
             }
             self.save_record_now(st, method)?;
-            let stored = self.page_rec(st).borrow().fields.clone();
+            let stored = self.page_rec(st)?.borrow().fields.clone();
             self.set_xrec_fields(st, xrec);
             self.validate_step_saved(st, &stored);
             st.borrow_mut().xrec_after_validate = Some(stored.into_vec());
@@ -808,7 +808,7 @@ impl Session {
                 self.require_open(st)?;
                 // On a tree, whether the row was expanded with Expand(true) (corpus:"LT AH Tree Tests"/Walk).
                 if self.has_source(st) && self.tree_indentation(st).is_some() && st.borrow().cursor == Cursor::Row {
-                    let key = self.row_key(&self.page_rec(st))?;
+                    let key = self.row_key(&self.page_rec(st)?)?;
                     return Ok(Value::Boolean(
                         st.borrow().expanded.iter().any(|k| Self::same_key(k, &key)),
                     ));
@@ -1042,7 +1042,7 @@ impl Session {
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
-                        let rec = self.page_rec(st);
+                        let rec = self.page_rec(st)?;
                         rec.borrow_mut().fields = r.borrow().fields.clone();
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
@@ -1249,7 +1249,7 @@ impl Session {
                 self.restore_shown_row_on_close(st)?;
                 let a = self.close_action(st, "Close");
                 let restored = st.borrow().close_restored_row;
-                let fields = restored.then(|| self.page_rec(st).borrow().fields.clone());
+                let fields = restored.then(|| self.sourced_rec(st).borrow().fields.clone());
                 let r = self.close_by_page_code(st, &a)?;
                 self.note_code_close_veto(st, &a)?;
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
@@ -1408,7 +1408,7 @@ impl Session {
                 return Ok(());
             }
             if st.borrow().draft && !st.borrow().draft_stored && {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 self.stored_row(&rec)?.is_some()
             } {
                 let mut s = st.borrow_mut();
@@ -1426,7 +1426,7 @@ impl Session {
                 let s = st.borrow();
                 s.cursor == Cursor::NewLine && s.draft
             } && self.new_row_part_pinned(st)
-                && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+                && !Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st));
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }

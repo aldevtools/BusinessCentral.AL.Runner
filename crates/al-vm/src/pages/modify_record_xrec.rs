@@ -42,7 +42,7 @@ impl Session {
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let entry = self.page_xrec_record(st).map(|xrec| ModifyRecordXRec {
-            rec: Rc::as_ptr(&self.page_rec(st)) as usize,
+            rec: Rc::as_ptr(&self.sourced_rec(st)) as usize,
             page,
             trigger: page_of(&engine, st)
                 .triggers

@@ -31,7 +31,7 @@ impl Session {
             &self.engine.object_facts[st.borrow().object as usize].page_type,
             Some(al_ir::PageType::Other(t)) if t == "listpart"
         );
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if host_has_source
             || !unlinked
             || !list_part

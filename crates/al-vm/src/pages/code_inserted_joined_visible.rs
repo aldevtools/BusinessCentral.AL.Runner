@@ -214,7 +214,7 @@ impl Session {
         else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let r = rec.borrow();
         Ok(!matches!(r.fields.get(field), Some(Value::Enum(x, o)) if *x == e && *o == ordinal))
     }

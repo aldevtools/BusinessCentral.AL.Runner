@@ -31,7 +31,7 @@ impl Session {
         if !delayed {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let Some(field) = blank_not_blank_key(&engine, &rec) else {
             return Ok(());
         };

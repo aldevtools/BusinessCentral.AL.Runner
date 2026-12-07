@@ -60,8 +60,8 @@ impl Session {
         if !matches!(control.prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both")) {
             return Ok(());
         }
-        let hrec = self.page_rec(&host);
-        let crec = self.page_rec(part);
+        let hrec = self.page_rec(&host)?;
+        let crec = self.page_rec(part)?;
         let table = self.table(&hrec)?;
         if hrec.borrow().temporary
             || hrec.borrow().table != crec.borrow().table
@@ -123,7 +123,7 @@ impl Session {
         let Some(DeferredReread::Pending(key)) = pending else {
             return Ok(());
         };
-        if self.clean_document_refresh_row(st) && Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
+        if self.clean_document_refresh_row(st) && Self::same_key(&key, &self.row_key(&self.page_rec(st)?)?) {
             st.borrow_mut().refresh.ask();
             self.run_refresh(st)?;
         }
@@ -143,7 +143,7 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty {
             return Ok(None);
         }
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;

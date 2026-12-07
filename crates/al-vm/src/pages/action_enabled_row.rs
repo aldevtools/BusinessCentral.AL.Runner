@@ -53,7 +53,7 @@ impl Session {
         if !list || !self.has_source(st) {
             return Ok(false);
         }
-        let table = self.table(&self.page_rec(st))?.object as usize;
+        let table = self.table(&self.page_rec(st)?)?.object as usize;
         let on_field = self.engine.program.objects[table].id == Some(FIELD_TABLE);
         Ok(on_field && super::flag_denied(&self.engine(), object, "Editable")? && self.page_code_is(st, &CODE)?)
     }
@@ -130,7 +130,7 @@ impl Session {
         if !slots.iter().all(|slot| assigned.contains(slot)) {
             return Ok(None);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let read_here = {
             let s = st.borrow();
             let last_is_here = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));

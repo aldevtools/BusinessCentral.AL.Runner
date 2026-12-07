@@ -14,7 +14,7 @@ impl Session {
         if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut key = st.borrow().window[target].key.clone();
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut key)?, Value::Boolean(true)) {
@@ -39,7 +39,7 @@ impl Session {
 
     pub(super) fn read_client_row_in(&mut self, st: &St, target: usize, once_more: bool) -> Result<(), Signal> {
         let before = self.xrec_before_move(st);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let stored = st.borrow().window[target].stored.clone();
         rec.borrow_mut().fields = stored.into();
         // A list with OnAfterGetRecord alone reads nothing when the cursor moves onto a row the client holds (testpage/
@@ -88,7 +88,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let Some(origin) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);

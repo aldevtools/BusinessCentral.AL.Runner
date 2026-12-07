@@ -74,7 +74,7 @@ impl Session {
             sibling_parts: false,
             user_filter: false,
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let (root, part) = Self::tree_root(st);
         let shape = part.is_some()
             && root.borrow().test_open_edit()

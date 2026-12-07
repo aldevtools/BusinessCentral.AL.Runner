@@ -52,7 +52,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().marked_only {
             return Ok(());
         }
@@ -131,7 +131,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(
@@ -152,7 +152,7 @@ impl Session {
     /// `forget_rows_held_behind_a_new_first_row`.
     pub(super) fn go_to_key_walk_start(&mut self, st: &St) -> Result<(Vec<Value>, Cursor, bool), Signal> {
         self.forget_rows_held_behind_a_new_first_row(st)?;
-        let fields = self.page_rec(st).borrow().fields.clone();
+        let fields = self.page_rec(st)?.borrow().fields.clone();
         let s = st.borrow();
         Ok((fields.into_vec(), s.cursor, s.draft))
     }

@@ -80,7 +80,7 @@ impl Session {
         let ir::Binding::Field(field) = layout.controls[index].binding else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if table.keys[0].contains(&field) {
             return Ok(false);
@@ -96,7 +96,7 @@ impl Session {
     pub(super) fn trapped_card_blank_part_shape(&self, st: &St, single_part: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let layout = page_of(&engine, st);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let host_triggers_match = if single_part {
             layout.triggers.is_empty()
@@ -144,7 +144,7 @@ impl Session {
         let ir::Binding::Field(typed) = page_of(&self.engine(), st).controls[index].binding else {
             return blank_part_host_refusal(PageMethod::SetValue);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let after = rec.borrow().fields.clone();
         let mut kept = before.is_some_and(|before| {
@@ -170,7 +170,7 @@ impl Session {
         if !std::mem::take(&mut st.borrow_mut().trapped_blank_part_edit) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let mut blank_key = true;
         for &k in &table.keys[0] {

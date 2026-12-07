@@ -67,7 +67,7 @@ impl Session {
             };
             kind && c.owner.is_none() && c.ext_triggers.is_empty()
         });
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.sourced_rec(st).borrow().table as usize;
         let subscribers = engine.events.any_subscriber_of(object) || engine.events.any_subscriber_of(table);
         let s = st.borrow();
         let opened = !s.caught_by_trap

@@ -70,9 +70,9 @@ impl Session {
         if part.borrow().cursor != Cursor::Row || part.borrow().object == host.borrow().object {
             return Ok(());
         }
-        let row = self.page_rec(part).borrow().fields.clone();
-        let host_rec = self.page_rec(&host);
-        let linked_rec = self.page_rec(&linked);
+        let row = self.page_rec(part)?.borrow().fields.clone();
+        let host_rec = self.page_rec(&host)?;
+        let linked_rec = self.page_rec(&linked)?;
         let saved = (
             host_rec.borrow().fields.clone(),
             linked_rec.borrow().fields.clone(),

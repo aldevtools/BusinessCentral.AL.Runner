@@ -78,7 +78,7 @@ impl Session {
         let rows = self.view_row_count(st)?;
         let below = |s: &mut Self, which: &str| -> Result<bool, Signal> {
             let Some(anchor) = &anchor else { return Ok(false) };
-            let probe = Rc::new(RefCell::new(s.page_rec(st).borrow().clone()));
+            let probe = Rc::new(RefCell::new(s.page_rec(st)?.borrow().clone()));
             s.ret_used = true;
             let op = if which == "-" {
                 RecordOp::FindFirst
@@ -160,7 +160,7 @@ impl Session {
             Some(false) => return Self::refuse_unpinned_new_line_move(PageMethod::GoToKey),
             Some(true) => {}
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let table = self.table(&rec)?;
@@ -209,7 +209,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let last = st.borrow().window.len().checked_sub(1);
         let Some(at) = last.filter(|&at| Self::same_key(&st.borrow().window[at].key, &key)) else {
             return Ok(None);

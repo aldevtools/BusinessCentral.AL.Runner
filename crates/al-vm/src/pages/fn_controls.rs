@@ -62,7 +62,7 @@ impl Session {
         if controls.is_empty() || st.borrow().draft || st.borrow().cursor != Cursor::Row {
             return Ok(());
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         if agr {
             let mut s = st.borrow_mut();
             if std::mem::take(&mut s.fn_skip_agr) {
@@ -123,7 +123,7 @@ impl Session {
                 return Ok(None);
             }
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let held = st
             .borrow()
             .fn_rows

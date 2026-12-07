@@ -33,7 +33,7 @@ impl Session {
         let Value::Integer(level) = inst.borrow().globals[slot] else {
             return Ok(());
         };
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let mut s = st.borrow_mut();
         match s.tree_levels.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
             Some(entry) => entry.1 = level,
@@ -121,7 +121,7 @@ impl Session {
         if self.tree_var_slot(st).is_none() {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) {
             return Ok(());
         }
@@ -161,7 +161,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) {
             return Ok(false);
         }

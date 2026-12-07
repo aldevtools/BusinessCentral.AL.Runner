@@ -116,7 +116,7 @@ impl Session {
                 && page.extensions.is_empty()
                 && page.ext_triggers.is_empty()
                 && !engine.events.any_subscriber_of(object)
-                && table_code(&engine, self.page_rec(state).borrow().table as usize) == Some((Vec::new(), false))
+                && table_code(&engine, self.sourced_rec(state).borrow().table as usize) == Some((Vec::new(), false))
         };
         drop(host);
         if !shape(st)

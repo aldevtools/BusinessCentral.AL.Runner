@@ -63,7 +63,7 @@ impl Session {
         let Some(anchor) = st.borrow().after_new.clone() else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         Ok(Self::same_key(
             &table.primary_key(&anchor),
             &table.primary_key(&rows[0]),
@@ -73,7 +73,7 @@ impl Session {
     fn unsettled_pages_pinned(&self, st: &St) -> Result<bool, Signal> {
         Ok(Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
             && self.has_auto_split_key(st)
-            && !Self::reads_in_view_order(&self.page_rec(st))
+            && !Self::reads_in_view_order(&self.page_rec(st)?)
             && self.part_pages_are(st, &PAGES)?
             && self.part_key_is_link_then_integer(st)?)
     }
@@ -155,7 +155,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let (typed, dirty, x) = (
             rec.borrow().fields.clone(),
             child.borrow().dirty,
