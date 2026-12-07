@@ -1,5 +1,5 @@
 //! The bytes of a placeholder output, one small valid file per format. Only the kind is meant to match BC: the file
-//! signature a test can tell (reports/layouts-saveas/AMReportOutputTests.al:41-52 `Head`: `%PDF-`, `PK`, `<`) and that it is
+//! signature a test can tell (corpus:"LT AM Report Output Tests"/Head `Head`: `%PDF-`, `PK`, `<`) and that it is
 //! not empty. The content is never BC's, and a read of it is refused (`al_builtins::placeholder_output`).
 
 use std::sync::LazyLock;
@@ -116,7 +116,7 @@ pub fn placeholder_pdf() -> Vec<u8> {
 const XML_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 
 /// A minimal valid .docx: a zip with `[Content_Types].xml`, the package relationships and `word/document.xml` holding one
-/// empty paragraph (AMReportOutputTests.al:187 `main_part` Yes/No: the main part is `word/document.xml`).
+/// empty paragraph (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsWord `main_part` Yes/No: the main part is `word/document.xml`).
 pub fn placeholder_docx() -> Vec<u8> {
     let types = format!(
         "{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -141,7 +141,7 @@ pub fn placeholder_docx() -> Vec<u8> {
 }
 
 /// A minimal valid .xlsx: a zip with `[Content_Types].xml`, the package relationships, `xl/workbook.xml`, its relationships
-/// and one empty sheet (AMReportOutputTests.al:235 `main_part` No/Yes: the main part is `xl/workbook.xml`).
+/// and one empty sheet (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsExcel `main_part` No/Yes: the main part is `xl/workbook.xml`).
 pub fn placeholder_xlsx() -> Vec<u8> {
     let types = format!(
         "{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -179,7 +179,7 @@ pub fn placeholder_xlsx() -> Vec<u8> {
     ])
 }
 
-/// A minimal valid html page (AMReportOutputTests.al:205 `kind` markup: it starts with `<`).
+/// A minimal valid html page (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml `kind` markup: it starts with `<`).
 pub fn placeholder_html() -> Vec<u8> {
     al_builtins::placeholder_output::HTML.to_vec()
 }

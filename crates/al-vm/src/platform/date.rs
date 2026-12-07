@@ -1,7 +1,7 @@
 //! The `Date` table (2000000007): one computed row per period, for the period types Date, Week,
 //! Month, Quarter and Year. The key is ("Period Type", "Period Start").
 //!
-//! Pinned by corpus record/TestDateVirtualTable.al:
+//! Pinned by corpus:"Test Date Virtual Table":
 //! - the columns of each period type (lines 33-121): Date is numbered Monday = 1 to Sunday = 7 and
 //!   named for the weekday; Week starts on Monday, is numbered by its ISO week and named for the
 //!   number; Month is numbered 1 to 12 and named for the month; Quarter and Year are named for
@@ -166,7 +166,7 @@ fn row(t: &TableDef, ty: i64, start: i64) -> Row {
     let mut r = blank(t);
     r[pos(t, PERIOD_TYPE)] = option(t, PERIOD_TYPE, ty as i32);
     r[pos(t, PERIOD_START)] = Value::Date(start as i32, false);
-    // "Period End" is a closing date (TestDateVirtualTable.al:124-146).
+    // "Period End" is a closing date (corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeMonth_February2024_EndsOnTheLeapDay, corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeQuarter_CarriesQuarterNumber).
     r[pos(t, PERIOD_END)] = Value::Date(end as i32, true);
     r[pos(t, PERIOD_NO)] = Value::Integer(no as i32);
     r[pos(t, PERIOD_NAME)] = Value::Text(name.clone().into());
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn the_first_period_of_each_type_is_the_first_that_fits_whole_in_year_one() {
-        // TestDateVirtualTable.al:405-436
+        // corpus:"Test Date Virtual Table"/Record_Date_FirstPeriodStart_PerPeriodType_IsTheFirstPeriodThatFitsInYearOne
         let first = |ty| start_at_or_after(ty, 0);
         assert_eq!(first(0), Some(d(1, 1, 3)));
         assert_eq!(first(1), Some(d(1, 1, 8)));
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn the_last_period_of_each_type_is_the_last_that_fits_whole_in_year_9999() {
-        // TestDateVirtualTable.al:351-399
+        // corpus:"Test Date Virtual Table"/Record_Date_LastPeriodStart_PerPeriodType_IsTheLastPeriodThatFitsInTheYear9999
         let last = |ty| start_at_or_before(ty, last_day());
         assert_eq!(last(0), Some(d(9999, 12, 31)));
         assert_eq!(last(1), Some(d(9999, 12, 20)));
