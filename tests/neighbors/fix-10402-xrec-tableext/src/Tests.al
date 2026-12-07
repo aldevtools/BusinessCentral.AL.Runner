@@ -1110,9 +1110,9 @@ codeunit 70407 "NXT Tests"
         ExpectFilters('VIEW22.AUX', '');
     end;
 
-    // A Modify(true) of a record of another table whose OnModify writes its xRec's view, then the Validate: a trigger
-    // xRec of another table than the row's, so the row keeps the copy (TP_DeleteAll_Range_Direct :1095, V :1102; other
-    // tables' code is no shape).
+    // A Modify(true) of a record of another table whose OnModify writes its xRec's view, then the Validate: that xRec
+    // is no xRec of the row's Rec and neither Rec's view nor its value passes through it, so the row keeps the copy
+    // (TP_DeleteAll_Range_Direct :1095, V :1102).
     [Test]
     procedure View_DeleteAll_OtherTableXrecSetFilter()
     begin

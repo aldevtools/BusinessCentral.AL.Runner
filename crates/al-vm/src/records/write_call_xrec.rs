@@ -1023,7 +1023,7 @@ impl Session {
                 on_rec
                     || r.caller == handle
                     || xrec_of.contains(&call.handle)
-                    || (trigger_xrec && same_table(xrec_table, call.rec.upgrade().and_then(|r| table_of(&r))))
+                    || (trigger_xrec && same_table(xrec_table, call.rec.upgrade().and_then(|rc| table_of(&rc))))
             });
             if !writes_rows_view && !(on_rec && filter_act) {
                 continue;
@@ -1043,10 +1043,11 @@ impl Session {
             } else {
                 RowsAfter::ViewLeft
             };
-            match marks.iter_mut().find(|(c, _)| *c == row.caller) {
-                Some((_, RowsAfter::ViewLeft)) => {}
-                Some((_, mark)) => *mark = after,
-                None => marks.push((row.caller, after)),
+            // A row runs a call only between `start_row_views` and `end_row_views`, which hold its caller's mark.
+            if let Some((_, mark)) = marks.iter_mut().find(|(c, _)| *c == row.caller)
+                && !matches!(mark, RowsAfter::ViewLeft)
+            {
+                *mark = after;
             }
         }
     }
@@ -1086,33 +1087,30 @@ impl Session {
             .map(|(_, m)| m.clone())
     }
 
-    /// The rows of a `DeleteAll` on `caller` start ([`RowsAfter::Running`]): the mark of a `DeleteAll` on it whose
-    /// row's code runs this one goes aside until they end ([`Self::end_row_views`]).
+    /// The rows of a `DeleteAll` statement of AL code on `caller` start ([`RowsAfter::Running`]): the mark of a
+    /// `DeleteAll` on it whose row's code runs this one goes aside until they end ([`Self::end_row_views`]).
     pub(crate) fn start_row_views(&mut self, caller: &Rec) -> Option<RowsAfter> {
-        let handle = Rc::as_ptr(caller) as usize;
-        let mut marks = self.row_views.borrow_mut();
-        let outer = marks
-            .iter()
-            .position(|(c, _)| *c == handle)
-            .map(|at| marks.remove(at).1);
-        marks.push((handle, RowsAfter::Running));
+        let outer = self.take_row_view(caller);
+        self.row_views
+            .borrow_mut()
+            .push((Rc::as_ptr(caller) as usize, RowsAfter::Running));
         outer
     }
 
     /// The rows of the `DeleteAll` on `caller` ended: its mark goes, and the mark `outer` [`Self::start_row_views`] set
-    /// aside comes back, as [`RowsAfter::ViewLeft`] when this one ended so (a write of the caller's view among them).
+    /// aside comes back.
     pub(crate) fn end_row_views(&mut self, caller: &Rec, outer: Option<RowsAfter>) {
+        self.take_row_view(caller);
+        let handle = Rc::as_ptr(caller) as usize;
+        self.row_views.borrow_mut().extend(outer.map(|m| (handle, m)));
+    }
+
+    /// Removes the mark of the running `DeleteAll` on `caller` and returns it.
+    fn take_row_view(&self, caller: &Rec) -> Option<RowsAfter> {
         let handle = Rc::as_ptr(caller) as usize;
         let mut marks = self.row_views.borrow_mut();
-        let inner = marks
-            .iter()
-            .position(|(c, _)| *c == handle)
-            .map(|at| marks.remove(at).1);
-        let outer = match (outer, inner) {
-            (Some(_), Some(RowsAfter::ViewLeft)) => Some(RowsAfter::ViewLeft),
-            (outer, _) => outer,
-        };
-        marks.extend(outer.map(|m| (handle, m)));
+        let at = marks.iter().position(|(c, _)| *c == handle)?;
+        Some(marks.remove(at).1)
     }
 
     /// Before a read of `x`'s view (`Session::record_op` on it or with it as an argument, `by_value_view.rs`
@@ -1137,12 +1135,12 @@ impl Session {
         }
     }
 
-    /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
-    /// running on it: a write of a view goes to [`Self::note_view_write`]; one outside [`MEASURED_ACTS`] ends their
-    /// measured shape ([`WriteCall::touched`]), except the act of the TV cells; their xRecs' view keeps following Rec.
-    /// In the table's own trigger of a call that handed its xRec out to the Validate only, one of the cell's record
-    /// methods ([`CellActs`]: by Microsoft's code, or by the cell's subscriber) waits for the trigger's return
-    /// ([`WriteCall::cell_touched`]).
+    /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to
+    /// the calls running on it and to the marks of a running `DeleteAll` on it: a write of a view goes to
+    /// [`Self::note_view_write`]; one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]),
+    /// except the act of the TV cells; their xRecs' view keeps following Rec. In the table's own trigger of a call that
+    /// handed its xRec out to the Validate only, one of the cell's record methods ([`CellActs`]: by Microsoft's code,
+    /// or by the cell's subscriber) waits for the trigger's return ([`WriteCall::cell_touched`]).
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
         if self.write_calls.borrow().is_empty() && self.row_views.borrow().is_empty() {
             return;
