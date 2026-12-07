@@ -851,8 +851,9 @@ impl Session {
     ///   or one field-only extension on a table of the app under test, on a normal record, in the views of the TV cells
     ///   only (`write_call_xrec.rs` `Session::row_view_serves`: `TV_DeleteAll_SetRangeInTrigger` :1561,
     ///   `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other reader after a write of Rec's view in
-    ///   a row keeps main's answer, and so does every row after one whose view left a later row out, and a row after one
-    ///   that wrote Rec's view until its own act (`write_call_xrec.rs` `RowsAfter`);
+    ///   a row keeps main's answer, and so does every row after one that wrote Rec's view in any other way or whose view
+    ///   left a later row out, and a row after one that left the SetFilter cells' view until its own `SetFilter` leaves
+    ///   that same view (`write_call_xrec.rs` `RowsAfter`);
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
     ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, as many as [`EXT_ROW_EXTENSIONS`] in
@@ -862,10 +863,11 @@ impl Session {
         let Some(c) = delete_all else {
             return CallScope::Statement;
         };
-        // A row after one whose view left a later row out keeps main's answer everywhere; one after a row that wrote Rec's
-        // view starts with that write (`write_call_xrec.rs` `RowsAfter`).
+        // A row after one that wrote Rec's view other than the SetFilter cells, or whose view left a later row out, keeps
+        // main's answer everywhere; one after a row that left the SetFilter cells' view starts with it
+        // (`write_call_xrec.rs` `RowsAfter`).
         let after = self.row_views_after(c);
-        let left = after == Some(RowsAfter::ViewLeft);
+        let left = matches!(after, Some(RowsAfter::ViewLeft));
         let caller = Rc::as_ptr(c) as usize;
         let c = c.borrow();
         let table = t.object as usize;
@@ -894,7 +896,10 @@ impl Session {
         CallScope::Row(RowCopy {
             filters: c.filters.clone(),
             caller,
-            inherits_view: after == Some(RowsAfter::ViewWritten),
+            inherited_view: match after {
+                Some(RowsAfter::Kept(view)) => Some(view),
+                _ => None,
+            },
             own_trigger: !left && (self.microsoft_table(table) || own_measured),
             view_write_measured: !left && view_write_measured,
             ext_triggers,

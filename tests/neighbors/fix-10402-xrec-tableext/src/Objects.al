@@ -609,6 +609,8 @@ table 70479 "NXT Own View"
     }
 
     trigger OnDelete()
+    var
+        Holder: Codeunit "NXT View Holder";
     begin
         case Mode of
             1:
@@ -637,8 +639,16 @@ table 70479 "NXT Own View"
                 end;
             11:
                 SetFilter("Entry No.", '1..9');
+            13:
+                SetCurrentKey("Entry No.");
             14:
                 SetFilter("Entry No.", Format("Entry No."));
+            15:
+                SetFilter("Entry No.", '1..8');
+            16:
+                SetRange("Entry No.", "Entry No.");
+            17:
+                Holder.DeleteNone();
         end;
         Note := 'TRIG';
         if Mode in [11, 12] then
@@ -664,6 +674,30 @@ table 70479 "NXT Own View"
     local procedure ValidateAux()
     begin
         Validate(Aux, 7);
+    end;
+}
+
+// One record of "NXT Own View" for the whole session, so that a row's OnDelete reaches the caller of its DeleteAll.
+codeunit 70401 "NXT View Holder"
+{
+    SingleInstance = true;
+
+    var
+        R: Record "NXT Own View";
+
+    // DeleteAll(true) of rows 1 to Count.
+    procedure DeleteAllRows(Count: Integer)
+    begin
+        R.SetRange("Entry No.", 1, Count);
+        R.DeleteAll(true);
+    end;
+
+    // A DeleteAll(true) on the same record that finds no row, the filters of DeleteAllRows(3) set back after it.
+    procedure DeleteNone()
+    begin
+        R.SetRange("Entry No.", 99);
+        R.DeleteAll(true);
+        R.SetRange("Entry No.", 1, 3);
     end;
 }
 

@@ -200,9 +200,10 @@ impl Session {
             if (events || global || (run && trigger)) && descending && rows.len() >= 2 {
                 return self.delete_all_in_scan_order(t, rec, run, rows);
             }
-            let done = self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows);
             // The marks of a row that wrote Rec's view last for the rows of this statement only.
-            self.end_row_views(rec);
+            let outer = self.start_row_views(rec);
+            let done = self.delete_rows_one_by_one(t, rec, cx, run, rows_of_al, rows);
+            self.end_row_views(rec, outer);
             done?;
             return Ok(Value::Null);
         }
