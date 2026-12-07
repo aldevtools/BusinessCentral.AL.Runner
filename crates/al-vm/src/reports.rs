@@ -1745,8 +1745,8 @@ impl Session {
         for (rec, filters) in kept {
             rec.borrow_mut().filters = filters;
         }
-        for i in 0..report.items.len() {
-            if report.items[i].parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
+        for (i, item) in report.items.iter().enumerate() {
+            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
                 return Ok(false);
             }
         }
