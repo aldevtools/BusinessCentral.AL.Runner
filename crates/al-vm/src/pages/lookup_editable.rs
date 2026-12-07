@@ -21,7 +21,7 @@ pub(super) enum LookupLock {
 
 impl Session {
     /// What lookup mode locks on this page. Pinned per page type, run modally from a Page variable with `LookupMode(true)`:
-    /// a List locks everything (corpus:"CER Tests"/List_RunModal_LookupMode List_RunModal_LookupMode); a Card, a Worksheet, a
+    /// a List locks everything (corpus:"CER Tests"/List_RunModal_LookupMode); a Card, a Worksheet, a
     /// Document and a ListPlus lock nothing (corpus:"CER Tests"/Card_RunModal_LookupMode, corpus:"CER Tests"/Worksheet_RunModal_LookupMode, corpus:"CER Tests"/Document_RunModal_LookupMode, corpus:"CER Tests"/ListPlus_RunModal_LookupMode); a ListPart locks everything, a CardPart the page and its Rec
     /// controls, a StandardDialog, a NavigatePage and a ConfirmationDialog nothing (corpus:"PNL Lookup Editable Types"/ListPart_LookupModeTrueAndFalse_Editable
     /// ListPart, corpus:"PNL Lookup Editable Types"/CardPart_LookupModeTrueAndFalse_Editable CardPart, corpus:"PNL Lookup Editable Types"/StandardDialog_LookupModeTrueAndFalse_Editable StandardDialog, corpus:"PNL Lookup Editable Types"/NavigatePage_LookupModeTrueAndFalse_Editable NavigatePage, corpus:"PNL Lookup Editable Types"/ConfirmationDialog_LookupModeTrueAndFalse_Editable ConfirmationDialog). `None`: another page type,
@@ -53,7 +53,7 @@ impl Session {
     }
 
     /// A ListPart, a CardPart and a NavigatePage in lookup mode report OK, not LookupOK: when the handler invokes OK
-    /// (corpus:"LT PNS Events"/NoSourceCardPart_RunModal_OK_EventLog NoSourceCardPart_RunModal_OK_EventLog, corpus:"LT PNS Events"/NoSourceListPart_RunModal_OK_EventLog ListPart, corpus:"LT PNS Events"/NoSourceNavPage_RunModal_OK_EventLog NavigatePage,
+    /// (corpus:"LT PNS Events"/NoSourceCardPart_RunModal_OK_EventLog, corpus:"LT PNS Events"/NoSourceListPart_RunModal_OK_EventLog ListPart, corpus:"LT PNS Events"/NoSourceNavPage_RunModal_OK_EventLog NavigatePage,
     /// a static Page.RunModal) and when it invokes nothing (corpus:"PNL Lookup Editable Types"/ListPart_LookupModeTrueAndFalse_Editable `lookup action` = OK,
     /// corpus:"PNL Lookup Editable Types"/CardPart_LookupModeTrueAndFalse_Editable, corpus:"PNL Lookup Editable Types"/NavigatePage_LookupModeTrueAndFalse_Editable, LookupMode(true) on a Page variable).
     pub(super) fn lookup_reads_plain_ok(&self, st: &St) -> bool {

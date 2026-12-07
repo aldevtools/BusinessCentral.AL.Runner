@@ -516,7 +516,7 @@ impl Session {
         let page = page_of(&engine, st);
         // The request page of a report never runs OnAfterGetRecord, whatever the report's data items do
         // (corpus:"LT RP GetRec": no `rp OnAfterGetRecord` in any of the three runs).
-        // With a source table it runs, before OnAfterGetCurrRecord (corpus:"LT AB Tests"/ReqPageBaseReportOk ReqPageBaseReportOk,
+        // With a source table it runs, before OnAfterGetCurrRecord (corpus:"LT AB Tests"/ReqPageBaseReportOk,
         // corpus:"LT Y80 RX Tests" Y80_RX_ReadOnly_OK `handler start`).
         if name == "onaftergetrecord"
             && engine.program.objects[object].is_kind(al_ir::ObjKind::Report)
@@ -535,7 +535,7 @@ impl Session {
         // row it is the row OnAfterGetCurrRecord ran with before (a blank row with the part link first). Every other trigger
         // keeps the xRec the page holds (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue, corpus:"LT QI SP Tests"/QI_HostSaveRecord_PartMovedToSecondRow, corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord).
         // On a new row OnAfterGetCurrRecord sees the xRec the page holds, the new row as it was set up (misc/lt-probes-needed-7/
-        // corpus:"LT PnG New Record"/HandedRecordNoFilters HandedRecordNoFilters `List.OnNewRecord;List.AGCR(,)` after `List.AGCR(N1,)`; corpus:"LT PnG Show Row"
+        // corpus:"LT PnG New Record"/HandedRecordNoFilters `List.OnNewRecord;List.AGCR(,)` after `List.AGCR(N1,)`; corpus:"LT PnG Show Row"
         // ListLosesOnlyRowDeleteNoUpdate `List.OnNewRecord;List.AGCR(,)` after `List.AGR(U1,Upd 1)`), and so does the next one on a
         // stored row (`agcr_after_new`).
         let stored_row = {

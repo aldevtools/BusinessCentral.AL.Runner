@@ -18,7 +18,7 @@ use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
 /// whose language is not known (a package, whose files are not read; a file that could not be read; a language without a
 /// known culture). An app whose files are all of other languages keeps its source texts, as an app without a file does:
-/// corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File TA_Captions_Language_Without_File (nl-NL file, 1031: field caption, table
+/// corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File (nl-NL file, 1031: field caption, table
 /// caption and option caption keep the source) and the corpus cases that read captions, CaptionML, option captions and
 /// control captions under 1031 in the corpus app that ships the nl-NL file (for example misc/lt-probes-needed-5/
 /// corpus:"LT PnE Format Option" OptionField_CaptionDiffersFromMember_German, corpus:"LT AP TestPage Tests" Ap17_NotBlank_List).
@@ -613,7 +613,7 @@ impl Session {
     /// Item and the enum Sales Document Type, extended by an app with an nl-NL file under 1043: fields the extension does not
     /// touch, fields it modifies with a `Caption` (with a unit of the extension's own id, of the original table's id, or of
     /// the wrong kind in the file, all ignored), and enum values (localization/app-xliff/lt-r7144-ext-caption/
-    /// corpus:"LT R7184 Base App Caption"/R7184_ItemFieldCaptions_English, corpus:"LT R7184 Base App Caption"/R7184_ItemOptionCaptions_Dutch, corpus:"LT R7184 Base App Caption"/R7184_BaseAppEnumValue_Dutch and Sales Line in corpus:"LT R7187 Page Caption", al-runner issue 7184). For a page it
+    /// R7184BaseAppCaption.al:91-122, :145-165 and Sales Line in R7187PageCaption.al, al-runner issue 7184). For a page it
     /// decides the controls the extensions leave alone (`control_caption_translation`, which reads the extensions' own units
     /// for the captions they set): Base Application's Payment Methods and Territories, extended by an app with an nl-NL file
     /// under 1043 (corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch, corpus:"LPX Base Page Caption"/LPX_ActionOnlyExtensionAndPlainPage_ControlCaptions_Dutch, al-runner issue 7327). Not decided here

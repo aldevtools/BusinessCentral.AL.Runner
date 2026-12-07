@@ -20,7 +20,7 @@ impl Session {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
             // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage UseRequestPageFalse_RunModalAndRunRequestPage).
+            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
             if self.report_run_modal_done_on(&inst) {
                 return Err(running::already_run());
             }
@@ -31,7 +31,7 @@ impl Session {
             // RequestPageXml also when old parameters are given (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RequestPage:
             // `SubstituteReport(69860,ParametersOnly,in=-1)`; corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB, corpus:"LT Y14 Rep Tests"/RunRequestPage_Old_Swap_HandlerA).
             // A subscriber that sets another report swaps it: that report's request page opens, its handler runs and
-            // the parameters are that report's (corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_Platform_HandlerA platform event, corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerA OnAfterSubstituteReport,
+            // the parameters are that report's (Y14ReportSubstitute.al:225 platform event, :261 OnAfterSubstituteReport,
             // corpus:"LT Y14 Rep Tests"/RunRequestPage_Old_Swap_HandlerA with old parameters; corpus master).
             let number = self.substitute_static(args.first(), 1, "")?;
             // SetupPrinters follows, once, with an empty Printers (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents
@@ -91,7 +91,7 @@ impl Session {
     /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
     fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
-        // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler RunRequestPage_WithReportHandler).
+        // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }

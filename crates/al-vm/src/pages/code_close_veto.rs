@@ -2,9 +2,9 @@
 //! OnQueryClosePage a second time, with the same action, and the page stays open when it refuses again.
 //!
 //! Pinned on a Card not run modally, for a close from OnAfterGetCurrRecord while the TestPage opens with OpenView
-//! (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseVeto_PartAccess_Observe CLP_AGCR_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect `operation.trace`
+//! (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect `operation.trace`
 //! `PARENT.AGCR;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;BEFORE.PART;...;PARENT.QUERY:OK;`) and for a close from an action
-//! (corpus:"LT Y37 PC Tests"/CLP_Action_CloseVeto_PartAccess_Observe CLP_Action_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
+//! (corpus:"LT Y37 PC Tests"/CLP_Action_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
 //! corpus:"LT Y89 Gone Single Move"/Y89_CA_False_OpenEdit_1Row_closeact `action log` `/Q:OK:10;Q:OK:10`, OpenEdit and OpenView). On a
 //! Card run modally through a static RunModal with a record, the action's close is asked again too, with the same LookupCancel
 //! (corpus:"LT Y89 Gone Single Move"/Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the

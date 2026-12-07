@@ -47,7 +47,7 @@ impl Session {
             if sibling {
                 // LinkTable naming the table element right before it: the header element's record reads blank in the line's
                 // OnBeforeInsertRecord and the line's link field stays blank, on every line
-                // (corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_HeadersFirst LinkSibling_Import_HeadersFirst `ins line -1|;ins line -2|;`).
+                // (corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_HeadersFirst `ins line -1|;ins line -2|;`).
                 let ptable = parent.borrow().table as usize;
                 let init = self.initial_fields(ptable);
                 parent.borrow_mut().fields = init;
@@ -152,7 +152,7 @@ impl Session {
                     }
                     assigned.push(pos);
                     // A link field the document gives another value than the record above fails the import there, before the
-                    // elements below (corpus:"LT AH XmlPort Link Tests"/Mixed_Import Mixed_Import and corpus:"LT AH XmlPort Link Tests"/Grand_Import Grand_Import, `ParentId` 99
+                    // elements below (corpus:"LT AH XmlPort Link Tests"/Mixed_Import and corpus:"LT AH XmlPort Link Tests"/Grand_Import, `ParentId` 99
                     // under `Id` 1: `P1=p1 ` stored, nothing after). Pinned for an element and fields without triggers.
                     if sibling {
                         self.xp_sibling_link_conflict(schema, node, &rec, &links)?;
@@ -442,7 +442,7 @@ impl Session {
 
     /// A line whose LinkTable is the table element right before it, with a link field the document gives a value other than the
     /// blank link: "The data conflicts with the LinkTable and LinkFields setup of Table <element>." (xmlports/shapes-properties/
-    /// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_LineWithDoc LinkSibling_Import_LineWithDoc, `Doc="Z1"` as an attribute). When the error comes against the
+    /// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_LineWithDoc, `Doc="Z1"` as an attribute). When the error comes against the
     /// triggers of the node that assigns the link field is not pinned: such a node with triggers is refused.
     fn xp_sibling_link_conflict(
         &mut self,
@@ -648,7 +648,7 @@ impl Session {
         }
         let modify = stored.is_some() && (again || n.auto_update || n.auto_replace);
         // A temporary table element saves without the table's triggers: pinned for a nested one with AutoReplace
-        // (corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace TempChild_AutoReplace, trace corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace: no `tC+` or `tC~`) and for the insert of a new row
+        // (corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace, trace corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace: no `tC+` or `tC~`) and for the insert of a new row
         // (corpus:"LT Y14 SM Tests"/XmlPortImport_TemporaryTableElement_Triggers, a top-level element: no OnInsert, corpus master). The modify of a row a
         // temporary table element already holds is not pinned: refused where the table has a trigger.
         let nested = n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table);
@@ -740,7 +740,7 @@ impl Session {
                 }
                 // An OnAfterInitRecord that assigns a field the document does not carry: which of its value and the stored
                 // one wins is not pinned. When both are equal it does not matter (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren
-                // NoAutoReplace_NewParentTwoChildren, corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingChildUnderNewParent NoAutoReplace_ExistingChildUnderNewParent log only).
+                // NoAutoReplace_NewParentTwoChildren, corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingChildUnderNewParent log only).
                 if has_init_trigger && !uncarried_same {
                     return unsupported(
                         "AutoUpdate with an OnAfterInitRecord that assigns fields the document does not carry (which values win is not pinned)",

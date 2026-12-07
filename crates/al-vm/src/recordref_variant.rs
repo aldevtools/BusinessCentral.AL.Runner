@@ -22,7 +22,7 @@ type Lib = Rc<RefCell<LibraryValue>>;
 type WeakLib = Weak<RefCell<LibraryValue>>;
 
 /// "Microsoft.Dynamics.Nav.Runtime.NavVariant variable not initialized." (NotInitialized): `RecordRef.SetTable` and
-/// `RecordRef.GetTable` of a Variant that holds nothing (corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant WC_SetTable_EmptyVariant;
+/// `RecordRef.GetTable` of a Variant that holds nothing (corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant;
 /// corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_AssertError, corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_TryFunction).
 pub(crate) fn variant_not_initialized() -> Signal {
     crate::transactions::al_error_code(
@@ -418,7 +418,7 @@ impl VariantRefs {
 
 impl crate::Session {
     /// A RecordRef (held by a Variant) handed by value to a Record parameter of table `table`: of the same table, the Record
-    /// `ops::record_ref_into_record` makes (corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter VariantRecordRef_PassedToRecordParameter).
+    /// `ops::record_ref_into_record` makes (corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter).
     /// Of another table it raises ObjectDefinitionChanged, naming the first field of the ref's table: pinned for that field a Code
     /// where the parameter's table has an Integer (corpus:"LT AR Record Probes" SG_VariantRecordRef_OtherTable_AssignAndParameter `param`, corpus bump PR
     /// 738); other pairs of types and a ref not open raise an unpinned error.

@@ -1,5 +1,5 @@
 //! A name in a view given to `SetView` that names no field of the table. BC drops a WHERE condition on such a name and gives
-//! the primary key for a SORTING of one (corpus:"LT SetView Caption"/SetView_UnknownField_ErrorText SetView_UnknownField_ErrorText:
+//! the primary key for a SORTING of one (corpus:"LT SetView Caption"/SetView_UnknownField_ErrorText:
 //! `WHERE(Nothing Here=CONST(5))` sets no filter; corpus:"LT P86 SetView"/SetView_Malformed#'v3' SetView_Malformed `v3`
 //! `WHERE(Nope=CONST(1))`, corpus:"LT P86 SetView"/SetView_Sorting#'v8' SetView_GetViewRoundTrip_NameFormSetFilter `v8` `SORTING(Nonexistent)`). Pinned only for a view
 //! given at run time, for a name that is the only condition or the only SORTING field, and for a plain name or a `Field<n>`

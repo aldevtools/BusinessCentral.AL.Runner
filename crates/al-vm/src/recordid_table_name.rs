@@ -11,7 +11,7 @@ use crate::Session;
 use al_builtins::native::Signal;
 use al_builtins::value::LibraryValue;
 
-/// `"<name>"` is read as `<name>` (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_Others `name in quotes`, :165-167: `"LT WA RecId Row": 2` reads
+/// `"<name>"` is read as `<name>` (N582EvalFieldRefUnused.al:151 `name in quotes`, :165-167: `"LT WA RecId Row": 2` reads
 /// back `LT WA RecId Row: 2`).
 pub(crate) fn unquoted(name: &str) -> &str {
     match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {

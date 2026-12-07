@@ -585,7 +585,7 @@ impl Providers {
 
     /// The Feature Key rows: the served ones, with the rows a Modify stored (`Enabled`) over them.
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
-    /// (corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertCopy_FoundByGetElsewhere, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertTrue_FoundByGet, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertInitRow_ColumnsReadBack, corpus:"LT RV Active Session Writes"/RV_ActiveSession_ModifyAndDeleteInsertedRow, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertRolledBackByAssertError).
+    /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
@@ -805,7 +805,7 @@ impl Providers {
             Virtual::ApiWebhookEntity | Virtual::TenantMedia | Virtual::Media | Virtual::Unprovided => {
                 unreachable!("refused or listed before")
             }
-            // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows).
+            // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
             Virtual::Printer => Vec::new(),
             // No rows for any table, at install and at test time (al-language-onprem corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime,
             // corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). The rows are a fact of the server, not of the reading app: the corpus publishes its Cloud and OnPrem apps

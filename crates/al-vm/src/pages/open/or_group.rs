@@ -8,7 +8,7 @@ use super::*;
 impl Session {
     /// A record handed to the page with filters in FilterGroup(-1) (Page.Run(Id, Rec), SetTableView) reaches OnOpenPage
     /// without them; its marks and MarkedOnly stay (corpus:"LT Y50 OG Tests"/G521_PageRunRec_OrMarks
-    /// G521_PageRunRec_OrMarks `open g0=Marked: Yes gm1=Marked: Yes`, corpus:"LT Y50 OG Tests"/G521_SetTableView_GroupMinus1Current_Lookup G521_SetTableView_GroupMinus1Current_Lookup `open g0=
+    /// G521_PageRunRec_OrMarks `open g0=Marked: Yes gm1=Marked: Yes`, corpus:"LT Y50 OG Tests"/G521_SetTableView_GroupMinus1Current_Lookup `open g0=
     /// gm1= n=5`: the page shows every row).
     pub(super) fn drop_handed_or_group(&mut self, st: &St, has_source: bool) {
         st.borrow_mut().or_group_handed.clear();
@@ -69,9 +69,9 @@ impl Session {
 
     /// Whether the FilterGroup(-1) filters OnOpenPage left may be dropped on a page whose code runs later: pinned with marks
     /// and MarkedOnly (the page shows the marked rows; later code reads `Marked: Yes` in every group and MarkedOnly true,
-    /// corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Walk G521_OnOpenPage_OrMarks_Walk, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Action _Action, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Empty _Empty), and without marks and MarkedOnly
-    /// (every row shows, later code reads no filter, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrOnly_LaterCode G521_OnOpenPage_OrOnly_LaterCode). MarkedOnly with no row marked is
-    /// the empty page (corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Empty G521_OnOpenPage_OrMarks_Empty). Marks without MarkedOnly are not pinned.
+    /// corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Walk, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Action _Action, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Empty _Empty), and without marks and MarkedOnly
+    /// (every row shows, later code reads no filter, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrOnly_LaterCode). MarkedOnly with no row marked is
+    /// the empty page (corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Empty). Marks without MarkedOnly are not pinned.
     pub(super) fn or_group_drop_pinned(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let r = rec.borrow();

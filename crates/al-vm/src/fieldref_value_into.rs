@@ -48,7 +48,7 @@ impl Session {
                 _ => ("", "", false),
             };
             // A text of letters into a Date field: the date format error with code Evaluate:Conversion from BC 28,
-            // a conversion error before (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption FieldRef_Value_TextIntoBooleanDateGuidOption,
+            // a conversion error before (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption,
             // `Date Field := abc`); the field keeps its value.
             if letters && matches!(fty, RtType::Date) {
                 let (message, code) = if self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28) {

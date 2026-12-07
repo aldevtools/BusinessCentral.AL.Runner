@@ -2,7 +2,7 @@
 //! processing report the action ran): the list is back on its new-row line with the row behind it (`empty_page_after_action`,
 //! `PageState::empty_list_row_behind`). The calls that follow (al-runner issue 7478;
 //! corpus:"PAG OneRow Tests", BC 27.5, 28.5 and 29.0):
-//! - OK closes the page and inserts nothing; the row stays (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok OneRow_DelayedInsertList_ReportWithRequestPage_Ok, corpus:"PAG OneRow Tests"/OneRow_PlainList_ReportWithRequestPage_Ok
+//! - OK closes the page and inserts nothing; the row stays (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Ok, corpus:"PAG OneRow Tests"/OneRow_PlainList_ReportWithRequestPage_Ok
 //!   OneRow_PlainList_ReportWithRequestPage_Ok);
 //! - on the DelayedInsert list, Next answers No and the line stays (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Next); Previous, Last and GoToKey of the row answer Yes and
 //!   show the row (corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Previous, corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_Last, corpus:"PAG OneRow Tests"/OneRow_DelayedInsertList_ReportWithRequestPage_GoToKey); the test then reads the controls and OK closes the page, inserting nothing (corpus:"PAG OneRow Tests"/RunDelayed).

@@ -206,7 +206,7 @@ impl Session {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for child in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
-            // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState RP_SharedState_TestCodeChangesState pass through
+            // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
                 return unsupported(

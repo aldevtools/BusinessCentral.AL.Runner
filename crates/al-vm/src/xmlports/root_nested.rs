@@ -121,7 +121,7 @@ fn line_table(schema: &Schema, line: usize) -> bool {
 
 impl Session {
     /// Imports document `root` into a `root_holding_table` port through `xp_import_record`. In BC a failed import leaves every
-    /// temporary table of the port empty (corpus:"XP Root Table Tests"/RT_Full_DecimalWithComma_Import RT_Full_DecimalWithComma_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutLines_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutReference_Import: the failures there
+    /// temporary table of the port empty (corpus:"XP Root Table Tests"/RT_Full_DecimalWithComma_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutLines_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutReference_Import: the failures there
     /// come before any row is stored); a failure after a row was stored in one is not pinned and is refused.
     pub(super) fn xp_import_root_holding_table(
         &mut self,

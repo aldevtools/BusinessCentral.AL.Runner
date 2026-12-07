@@ -538,7 +538,7 @@ impl Session {
     }
 
     /// `Query.SaveAsXml(Number, OutStream)`. Of a query: the file of the instance call with no filters, and Yes
-    /// (corpus:"LT SM QryXml Content"/SaveAsXml_Static_Content SaveAsXml_Static_Content). Of an id no query has: No, and
+    /// (corpus:"LT SM QryXml Content"/SaveAsXml_Static_Content). Of an id no query has: No, and
     /// nothing raises (corpus:"LT P105 XmlQry Tests"/P105_SaveAsXml_Stream_NameFilter, corpus:"LT P105 XmlQry Tests"/P105_SaveAsXml_Stream_UnknownId). With the answer dropped that raises MetadataNotFound
     /// (corpus:"LT CG Query Leads"/SaveAs_UnknownQueryId_Errors), served from the callers corpus PR 1716 measures (`Session::missing_object_of_run`)
     /// and refused from every other.
@@ -610,7 +610,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         // Format 0 answers No and writes nothing; formats 1 and 2 with an empty FormatArgument write the default file, and
         // format 1 with a one-character FormatArgument separates the values with it
-        // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Default, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format0, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format1, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Format2, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_FormatArgument, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_FormatArgumentTab, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Static, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_StaticFormat). Other formats and arguments, format 0
+        // (reports/request-page/P105QryCsv.al:49-155, :250-268). Other formats and arguments, format 0
         // with the answer dropped, and a separator that a value contains, are not pinned.
         let sep = match (args.get(1), args.get(2)) {
             (None, _) => ",".to_string(),
@@ -979,7 +979,7 @@ impl Session {
         let top = q.top.unwrap_or(def.top);
         let run = q.run.as_mut().expect("open");
         // The cap counts the rows returned since Open, so a re-read returns only the rows still owed
-        // (corpus:"QRO Query Order After Write"/Top2_NoWrite_ReadsTwoRows, corpus:"QRO Query Order After Write"/Top2_ModifyInLoop_StillReadsTwoRows, corpus:"QTP Query Top Property"/Property_ModifyInLoop_StillReadsTwoRows).
+        // (corpus queries/TestQueryOrderAfterWrite.al:127-149, TestQueryTopProperty.al:94-108).
         if (top > 0 && run.returned >= top as usize) || run.next >= run.rows.len() {
             run.current = None;
             return Ok(Value::Boolean(false));
@@ -1004,8 +1004,8 @@ impl Session {
     /// - the group columns, the run-time filters and the OrderBy form one of the measured cells (`aggregated_reread_cell`).
     ///
     /// The re-read reads the table as it is, so the kind of write is not a fact of the gate; the probes wrote with Insert, Modify,
-    /// Delete, ModifyAll and DeleteAll (corpus:"LT QAW Aggregated Write Loop"/RunLoop, corpus:"LT QAW Aggregated Write Loop"/DoAction, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT P160 Query Live Write"). Expected
-    /// rows: corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_NoWrite_Control, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFieldOutsideTheQuery, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFilterAndGroupFields, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_InsertAndDelete, corpus:"LT QAW Aggregated Write Loop"/RunDescending, corpus:"LT QAW Aggregated Write Loop"/Aggregated_OrderByDescending_WritesInLoop, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT QAW Aggregated Write Loop"/AggregatedSum_NoOrderBy_NoFilter_WritesInLoop, corpus:"LT P160 Query Live Write"/Aggregated_InsertIntoReadGroupAndNewGroups, corpus:"LT P160 Query Live Write"/Aggregated_DeleteAndModifyBetweenReads, corpus:"LT P160 Query Live Write"/Aggregated_DeleteAllBetweenReads.
+    /// Delete, ModifyAll and DeleteAll (QueryAggregatedWriteInLoop.al:166-236 and :373-416, QueryLiveWrite.al:90-163). Expected
+    /// rows: QueryAggregatedWriteInLoop.al:254-433, QueryLiveWrite.al:108-159.
     fn aggregated_reread_pinned(&self, def: &ir::Query, qs: &Qs) -> bool {
         use ir::QueryMethod as M;
         let [item] = def.items.as_slice() else {
@@ -1500,7 +1500,7 @@ impl Session {
             let item = &def.items[c.item];
             let field = c.field.expect("a column over a field");
             // A column over a RecordId field returns the stored RecordId and groups and orders by it like the field
-            // (corpus:"LT AZ Query Tests"/RecordIdColumn_GroupAndOrderBy RecordIdColumn_GroupAndOrderBy).
+            // (corpus:"LT AZ Query Tests"/RecordIdColumn_GroupAndOrderBy).
             let row = &self.filled(item.table, &joined[c.item]);
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
             let mut v = if schema.stored {
@@ -1777,7 +1777,7 @@ impl Session {
                 columns[ci] = v;
             }
             // HAVING: the filters on aggregated columns see the group's result (corpus
-            // corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_EvaluatesAgainstGroupResult_NotRawRow, corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_ExcludingEveryGroup_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter).
+            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100).
             if !columns_pass(&plan.having, &columns)? {
                 continue;
             }

@@ -61,7 +61,7 @@ fn table_in_text_above(schema: &Schema, c: usize) -> bool {
 
 /// A leaf text element whose only export trigger is OnBeforePassVariable: the value it sets is written, once. An
 /// OnAfterAssignVariable next to it never runs on export and changes nothing it writes (al-runner issue 7355;
-/// corpus:"LT X63 Tests"/XTT_BothValueTable_Export XTT_BothValueTable_Export, corpus:"LT X63 Tests"/XTT_BothTableValue_Export XTT_BothTableValue_Export
+/// corpus:"LT X63 Tests"/XTT_BothValueTable_Export, corpus:"LT X63 Tests"/XTT_BothTableValue_Export
 /// `Pre;T1.BeforePass;Post;` with `<T1>x</T1>` for 0, 1 and 2 rows, before and after the table element).
 pub(super) fn valued_leaf(schema: &Schema, k: usize) -> bool {
     let m = schema.node(k);
@@ -74,7 +74,7 @@ pub(super) fn valued_leaf(schema: &Schema, k: usize) -> bool {
 }
 
 /// The import trigger of a text element. On export it never runs: a leaf text element with it alone writes its variable as it
-/// is (al-runner issue 7355; corpus:"LT X63 Tests"/XTT_AfterOnly_Export XTT_AfterOnly_Export `<T1 />` with the log `Pre;Post;`, corpus:"LT X63 Tests"/XTT_AfterOnlyPreset_Export
+/// is (al-runner issue 7355; corpus:"LT X63 Tests"/XTT_AfterOnly_Export `<T1 />` with the log `Pre;Post;`, corpus:"LT X63 Tests"/XTT_AfterOnlyPreset_Export
 /// XTT_AfterOnlyPreset_Export `<T1>pre</T1>`).
 const IMPORT_ONLY: &str = "onafterassignvariable";
 
@@ -145,7 +145,7 @@ pub(super) fn plain_tree_root(schema: &Schema, top: usize) -> bool {
 /// A `plain_tree_root` as an export takes it: the root may also have triggers, and it may be a `value_then_table_root`. Its
 /// OnPreXmlItem and OnAfterGetRecord run in document order around the triggers below it, the import triggers (OnAfterInitRecord,
 /// OnBeforeInsertRecord, OnAfterInsertRecord, OnBeforeModifyRecord, OnAfterModifyRecord) never run (al-runner issue 7355;
-/// corpus:"LT X63 Tests"/XTT_TableTriggers_Export XTT_TableTriggers_Export
+/// corpus:"LT X63 Tests"/XTT_TableTriggers_Export
 /// `Pre;orders.OnPreXmlItem;orders.OnAfterGetRecord;T1.BeforePass;r.OnPreXmlItem;r.OnAfterGetRecord;Post;`).
 pub(super) fn plain_export_root(schema: &Schema, top: usize) -> bool {
     value_then_table_root(schema, top) || plain_tree_shape(schema, top)

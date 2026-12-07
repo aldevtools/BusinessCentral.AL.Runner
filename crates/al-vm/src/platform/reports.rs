@@ -53,7 +53,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let Some(id) = id else { continue };
         let pkg = ids::package_id(c.owner(o));
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
-        // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties, corpus master: `rows 1`, layout name
+        // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
         if o.kind == al_ir::ObjKind::Report {
             for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
@@ -475,7 +475,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let mut r = key.clone();
         r[pos(t, 2)] = Value::Text(o.name.clone().into());
         // Caption: the Caption literal, else the English CaptionML, else the name (metadata/platform-tables/
-        // corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1:P175_Meta_Rdlc_Part1, _Multi_, _ProcessingOnly_ and _Word_).
+        // corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1, _Multi_, _ProcessingOnly_ and _Word_).
         match super::objects::declared_caption(prop(o, "Caption"), prop(o, "CaptionML"), &o.name) {
             Ok(c) => r[pos(t, 3)] = Value::Text(c.chars().take(250).collect()),
             Err(why) => {

@@ -41,7 +41,7 @@ pub(super) fn signal(
     // <type>[.<member>] failed with this message: <.NET message>`, code `DotNetInvoke:UriFormat` / `DotNetInvoke:Xml`,
     // caught by a TryFunction and by Codeunit.Run (onprem-dotnet corpus:"LT WD TryFunction DotNet Error",
     // corpus branch al-runtime-rs-staging-1030c, al-runner issue 6305). XmlDocument.Load and LoadXml raise any XmlException
-    // in the same form (corpus:"LT AE XmlDocument Load Errors"/LoadXml_NotXml LoadXml_NotXml, corpus:"LT AE XmlDocument Load Errors"/Load_EmptyStream Load_EmptyStream). Other
+    // in the same form (corpus:"LT AE XmlDocument Load Errors"/LoadXml_NotXml, corpus:"LT AE XmlDocument Load Errors"/Load_EmptyStream). Other
     // exceptions of these members stay refused.
     let pinned = match (kind, e.clr_type.as_str()) {
         (MemberKind::Construct, "System.UriFormatException") if clr_type.eq_ignore_ascii_case("System.Uri") => {
@@ -52,7 +52,7 @@ pub(super) fn signal(
         }
         // XML Buffer.LoadFromText of text that is not well formed, or of an empty text: the XmlException of
         // `XmlTextReaderImpl.Read` reaches AL as `A call to System.Xml.XmlTextReaderImpl.Read failed with this message: ...`
-        // (corpus:"XB Load Tests"/XmlBuffer_LoadFromText_Invalid_Raises XmlBuffer_LoadFromText_Invalid_Raises; BC 27.5, 28.5, 29.0).
+        // (corpus:"XB Load Tests"/XmlBuffer_LoadFromText_Invalid_Raises; BC 27.5, 28.5, 29.0).
         (MemberKind::Call, "System.Xml.XmlException")
             if clr_type.eq_ignore_ascii_case("System.Xml.XmlTextReaderImpl") && member.eq_ignore_ascii_case("Read") =>
         {

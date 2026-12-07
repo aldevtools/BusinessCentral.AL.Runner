@@ -156,7 +156,7 @@ impl Session {
 impl Session {
     /// A List with Editable = false opened for view, without the new-row line, that lost its only row to an action raises nothing
     /// and shows no row, as a List with the line opened for view does (corpus:"W1 Update Tests"/List_ActionDeletesTheOnlyRow_WithoutUpdate;
-    /// corpus:"LT RM Ws Gone Row Tests"/SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate `R:10000;`, shown
+    /// corpus:"LT RM Ws Gone Row Tests"/SH_ListViewNotEditable_OpenView_DeleteCurrentUpdate `R:10000;`, shown
     /// blank, First No). A List opened for view that is editable, and a non-editable one opened for edit, are not pinned.
     pub(super) fn read_only_view_list_shows_nothing(&mut self, st: &St) -> bool {
         let engine = self.engine();

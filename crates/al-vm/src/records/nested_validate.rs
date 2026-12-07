@@ -617,7 +617,7 @@ impl Session {
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
     pub(crate) fn outer_validate_before(&self, handle: usize, table_object: usize) -> Option<BeforeImage> {
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
         let own = self
@@ -754,7 +754,7 @@ impl Session {
     /// `with_value` whether the Validate hands a new value.
     /// In a table procedure that no operation of the record called (a plain call, whose xRec is a blank record:
     /// `enter_record`), a Validate of the procedure's own Rec passes that xRec, not the record as it is
-    /// (corpus:"LT UP This Field Tests"/UP_This_ValidateTestFieldCompound UP_This_ValidateTestFieldCompound: `this.Validate(Qty, 5)` after
+    /// (corpus:"LT UP This Field Tests"/UP_This_ValidateTestFieldCompound: `this.Validate(Qty, 5)` after
     /// Qty := 3 sees old=0, and `this.Qty := 7; this.Validate(this.Qty)` sees old=0). In the page's OnModifyRecord a Validate
     /// of the page's Rec passes the page's xRec or is refused (`pages/modify_record_xrec.rs`). Called from other code, the xRec is the record
     /// before the call (corpus:"Test xRec Contracts"/OnValidate_NonNested_InnerTrigger_SeesCurrentBeforeImage, corpus:"Probe Table Events").

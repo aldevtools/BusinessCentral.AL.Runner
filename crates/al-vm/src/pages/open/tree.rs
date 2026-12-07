@@ -21,9 +21,9 @@ impl Session {
     /// A tree page (ShowAsTree) whose repeater says TreeInitialState = ExpandAll or CollapseAll and whose page declares
     /// OnAfterGetRecord or OnAfterGetCurrRecord. When it opens it reads the rows below the level-0 rows too, though it shows only the
     /// level-0 rows (al-runner issue 6119; corpus writer TW, branch al-runtime-rs-staging-tw, corpus:"LT TW Tree Expand Tests"/ExpandRowWithChildThenWalk; the reporter's run on real BC: rows 1, 2, 3 (a child of 2) and 4 with Rec on 4 read `R4;R3;R2;R1;R4;
-    /// R4;C4`; which rows show is corpus:"LT AA Part List Tests"/AA_Repeater_TreeExpandedRows AA_Repeater_TreeExpandedRows). CollapseAll reads the
+    /// R4;C4`; which rows show is corpus:"LT AA Part List Tests"/AA_Repeater_TreeExpandedRows). CollapseAll reads the
     /// same (al-runner issue 6523;
-    /// corpus:"LT Y28 Collapsed Tree Tests"/Y28_CollapsedOpenAndWalk Y28_CollapsedOpenAndWalk `agr1;agr2;agr3;agr4;agr5;agr1;agr1;agcr1`).
+    /// corpus:"LT Y28 Collapsed Tree Tests"/Y28_CollapsedOpenAndWalk `agr1;agr2;agr3;agr4;agr5;agr1;agr1;agcr1`).
     /// A tree without TreeInitialState reads the same (corpus:"LT Y72 Tree Default State").
     pub(in crate::pages) fn tree_expand_all_with_row_triggers(&self, st: &St) -> bool {
         let engine = self.engine();
@@ -46,7 +46,7 @@ impl Session {
 
     /// A tree page (ShowAsTree) whose IndentationColumn is not a field of the source table (a page variable). Its first row shows (a
     /// row without a parent), but the rows after it show by the levels the variable takes, which is not modelled: BC walks the
-    /// top-level rows (corpus:"LT Y28 Collapsed Tree Tests"/Y28_VariableIndentationColumn Y28_VariableIndentationColumn, walk 1,4 with the variable set in
+    /// top-level rows (corpus:"LT Y28 Collapsed Tree Tests"/Y28_VariableIndentationColumn, walk 1,4 with the variable set in
     /// OnAfterGetRecord). A move between its rows is refused.
     pub(in crate::pages) fn tree_over_variable(&self, st: &St) -> Result<bool, Signal> {
         let Some(expr) = self.tree_indentation(st) else {
@@ -231,7 +231,7 @@ impl Session {
     }
 
     /// `Expand(on)` on the row a tree stands on: Expand(true) shows the row's direct children, Expand(false) hides them again, and
-    /// IsExpanded reads which (corpus:"LT AH Tree Tests"/Walk Walk, corpus:"LT AH Tree Tests"/Tree_ThroughPageRun Tree_ThroughPageRun `T1 T5` -> `T1 T2 T4 T5`
+    /// IsExpanded reads which (corpus:"LT AH Tree Tests"/Walk, corpus:"LT AH Tree Tests"/Tree_ThroughPageRun `T1 T5` -> `T1 T2 T4 T5`
     /// -> `T1 T5`, GoToKey of a hidden child `No`). A row's parent is the nearest row before it, in the page's order, with a lower
     /// level. Pinned for expanding a row with children and collapsing an expanded one, a second Expand of either, and Expand(true)
     /// on a leaf (without a parent; with one, on a page with row triggers); anything else is refused.
@@ -246,7 +246,7 @@ impl Session {
         // With OnAfterGetRecord or OnAfterGetCurrRecord, Expand(true) and Expand(false) run no row trigger and the row and the values
         // its OnAfterGetRecord computed stay; the next move reads the row it lands on as any move does (al-runner issue 6119; corpus writer TW, branch al-runtime-rs-staging-tw, corpus:"LT TW Tree Expand Tests"/ExpandRowWithChildThenWalk; the
         // reporter's run on real BC: `expand=2/PARENT/L2:` then `next=T/3/CHILD/L3:R3;R3;C3`, and after Expand(false) `next=4/ROOT2/L4:
-        // R4;R4;C4`). Measured on a tree whose TreeInitialState is ExpandAll, and on CollapseAll by corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionCountOnExpandedChild Y28_ActionCountOnExpandedChild; no initial state is not pinned.
+        // R4;R4;C4`). Measured on a tree whose TreeInitialState is ExpandAll, and on CollapseAll by corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionCountOnExpandedChild; no initial state is not pinned.
         let row_triggers = self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord");
         // Pinned by corpus:"LT TW Tree Expand Tests" (was assumption `tree-expand-runs-no-row-trigger`).
         if row_triggers && !self.tree_expand_all_with_row_triggers(st) {
@@ -279,10 +279,10 @@ impl Session {
                     s.expanded.remove(i);
                 }
                 // A second Expand(true) or Expand(false) on a row with children changes nothing (
-                // corpus:"LT P82 TestPage"/Tree_Expand_IsExpanded Tree_Expand_IsExpanded, corpus:"LT P82 TestPage"/Tree_Rows_WhileCollapsed Tree_Rows_WhileCollapsed; a page without row triggers).
+                // corpus:"LT P82 TestPage"/Tree_Expand_IsExpanded, corpus:"LT P82 TestPage"/Tree_Rows_WhileCollapsed; a page without row triggers).
                 (true, Some(_)) | (false, None) if has_children && !row_triggers => return Ok(()),
                 // The same with OnAfterGetRecord and OnAfterGetCurrRecord on an ExpandAll tree: no row trigger runs, the cursor stays
-                // (corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandFalseOnCollapsed G517_Mixed_ExpandFalseOnCollapsed, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueTwice_Walk
+                // (corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandFalseOnCollapsed, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueTwice_Walk
                 // G517_Mixed_ExpandTrueTwice_Walk).
                 (true, Some(_)) | (false, None) if has_children => return Ok(()),
                 // Expand(true) on a row without children and without a parent (a level-0 row, or every row at level 1 with no

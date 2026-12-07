@@ -39,7 +39,7 @@ impl Session {
                     );
                 }
                 // With MarkedOnly it reads the page's own filters, the dropped ones gone (pages/or-filter-groups-on-page-rec/
-                // corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_TestPageFilter G521_OnOpenPage_OrMarks_TestPageFilter `getfilter` = `Yes/`).
+                // corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_TestPageFilter `getfilter` = `Yes/`).
                 if st.borrow().or_group_dropped && !rec.borrow().marked_only {
                     return unsupported(
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
@@ -72,7 +72,7 @@ impl Session {
                         .any(|g| g.field == pos && g.group == super::parts::LINK_GROUP)
                     {
                         // The part sets its own filter on the field next to the link: BC reads numbers for equal filters
-                        // (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_PartAlsoSetsFilter Lq_Option_PartAlsoSetsFilter); other combinations are not pinned.
+                        // (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_PartAlsoSetsFilter); other combinations are not pinned.
                         return unsupported(
                             "TestFilter.GetFilter of an Option or Enum field with the part's own filter next to its SubPageLink (not pinned)",
                         );
@@ -115,7 +115,7 @@ impl Session {
                         return Ok(Value::Text("<>0".to_string().into()));
                     }
                     // A Boolean that a SourceTableView (group 2) or an action's RunPageView (group 3) filters with `const(true)`
-                    // reads `1` (corpus:"LT RZ RunPageLink View"/RZ_Link_WhereView_I1 RZ_Link_WhereView_I1, corpus:"LT RZ RunPageLink View"/RZ_LinkAndRunPageViewWhere_DescendingView_I1
+                    // reads `1` (corpus:"LT RZ RunPageLink View"/RZ_Link_WhereView_I1, corpus:"LT RZ RunPageLink View"/RZ_LinkAndRunPageViewWhere_DescendingView_I1
                     // RZ_LinkAndRunPageViewWhere_DescendingView_I1). `const(false)` there is not pinned.
                     (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
                         if matches!(first.as_ref().map(|f| f.group), Some(2 | 3)) =>
@@ -242,8 +242,8 @@ impl Session {
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
         // A list that reads each row once more in a key other than its primary key refills as it opens, the first row three times
-        // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill Name_Filter_Refill
-        // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
+        // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
+        // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
         self.save_row(st)?;
         {
             let mut s = st.borrow_mut();

@@ -142,7 +142,7 @@ impl Session {
             ids::REPORT_BREAK_1 => self.report_flow_builtin(&running, Flow::Break),
             ids::REPORT_SETTABLEVIEW_1 => {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
-                // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun Y36_BareSetTableView_ThenRun).
+                // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
@@ -157,7 +157,7 @@ impl Session {
             // is fixed (en-US): the language is kept and changes no formatting (dates and decimals read
             // the same after 1031, ibid.).
             // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
-            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
+            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
             ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
                 let i = self.variable_culture(&inst)?;
@@ -280,7 +280,7 @@ impl Session {
                 }
             }
             // Without a subscriber to SubstituteReport the id itself, also for 0 and an id no report has, with no error
-            // (corpus:"LT P91 Unsure Tests"/GetSubstituteReportId_Values GetSubstituteReportId_Values `own` Yes, `zero` 0,
+            // (corpus:"LT P91 Unsure Tests"/GetSubstituteReportId_Values `own` Yes, `zero` 0,
             // `unknown` 71999). With one, SubstituteReport is raised with RunMode Normal, RequestPageXml '', an unopened RecordRef
             // and NewReportId -1, and a NewReportId a subscriber set is the answer, -1 left as it was the id itself
             // (P91Unsure.al:112-170 Sq_GetSubstituteReportId_LoggingSubscriber, _PlatformSubscriberChanges, _Unbound).
@@ -381,7 +381,7 @@ impl Session {
             // Language_SetAndRead, `region0:|region1:de-DE|date2:05.03.24|num2:1.234,5`).
             // A report whose FormatRegion property is set: neither the getter nor the setter is measured there.
             // `FormatRegion` of a report variable outside a run: `de-DE` is kept with the variable, read back, and the region of its
-            // SaveAs (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE RB_SaveAs_ReportVariableFormatRegionDeDE). Another region is
+            // SaveAs (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE). Another region is
             // not pinned there.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
@@ -441,7 +441,7 @@ impl Session {
             // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
             // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (
-            // corpus:"W3 ObjId Probe"/QV_Preview_SaveAsXml_Column QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
+            // corpus:"W3 ObjId Probe"/QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
             // preview action is refused.
             ids::REPORT_PREVIEW_1 => match self.report.report_preview_pinned.last() {
                 // OnInitReport answers false whatever started the report: Run, Execute, SaveAs and RunRequestPage
@@ -1642,7 +1642,7 @@ impl Session {
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
                 // After the Preview action a report without a valid layout fails as after OK (
-                // corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
+                // corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
                 // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
                 // and either action on a report with neither a layout nor columns, are not pinned.
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
@@ -1917,8 +1917,8 @@ impl Session {
             iterations += 1;
             // The CalcFields property: the listed FlowFields of the row, before its triggers. Pinned for one field of a
             // top-level item (corpus:"LT PnH Link Tests"/CalcFields_Property_CalculatesTheFlowField) and for two
-            // fields of a nested item a report extension adds (corpus:"LT AQ Report Tests"/CalcFields_ExtensionDataItem_Values CalcFields_ExtensionDataItem_Values);
-            // a listed field that is not a FlowField fails the run (corpus:"LT AQ Report Tests"/CalcFields_NormalField_Run CalcFields_NormalField_Run).
+            // fields of a nested item a report extension adds (corpus:"LT AQ Report Tests"/CalcFields_ExtensionDataItem_Values);
+            // a listed field that is not a FlowField fails the run (corpus:"LT AQ Report Tests"/CalcFields_NormalField_Run).
             if !item.calc_fields.is_empty() {
                 self.calc_fields(&rec, &item.calc_fields)?;
             }
@@ -2341,14 +2341,14 @@ impl Session {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
-            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout OtherFormats_NoLayout;
-            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
+            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
+            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
             // way, it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms PW_RaisedEvents_SaveAsForms `saveas var xml`
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
             // `OnDocumentReady(69860,in=No);`).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
                 document_ready = true;
@@ -2372,7 +2372,7 @@ impl Session {
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused:TextRdlc_SaveAsHtml_IsRefused,
+            // fails for the layout, and nothing after (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused,
             // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
             // subscriber that substitutes another report is not pinned.
             if record_ref.is_none()
@@ -3386,7 +3386,7 @@ impl Session {
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
         // the order of its `add` blocks and then its labels (format-evaluate/
-        // corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order Sq_TwoDataItems_Labels_Order, corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_ExtensionLabels_Order Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
+        // corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order, corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
         // Line, Tail; `add(Line)` before `add(Head)`; corpus:"LT SM RptMrg Labels" for one data
         // item; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset). Two extensions that add captions or labels are not
         // pinned (their order) and are refused when the dataset is written.
@@ -3583,7 +3583,7 @@ impl Session {
                 Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field)?
             }
             // A SaveAsXml data file writes a Boolean as `xs:boolean`, `true` or `false`, and a Date as `xs:dateTime` at midnight
-            // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile SaveAsXml_ColumnTypes_DataFile).
+            // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
             Value::Boolean(b) => {
                 schema_type = Some("xs:boolean");
                 data = dataset::DataFileText::Text(b.to_string());

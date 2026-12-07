@@ -22,7 +22,7 @@ impl Session {
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
         let whole = self.last_reads_long_view_pinned(st, find_page)?;
-        // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last OpenEdit_100Rows_Last `81: 20..100`): that page
+        // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
         if (st.borrow().new_line && whole.is_none()) || st.borrow().window_eof || (find_page && !rec.borrow().ascending)
@@ -221,7 +221,7 @@ impl Session {
     }
 
     /// The entry condition of the tree rule: the rows the view holds past the window on the pinned scenario, else `None`.
-    /// Every fact is what corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk Tree_TempSource_60Rows_OpenView_Walk has, and all of them are required:
+    /// Every fact is what corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk has, and all of them are required:
     /// - the page (page 63433, corpus:page:"PNL LL Tree"): PageType List, Editable = false, a temporary source without code, in its primary key,
     ///   ascending, no filter, no marks; ShowAsTree over an Integer field of Rec; its only code the page triggers OnOpenPage
     ///   and OnAfterGetRecord; a repeater of fields of Rec; no part, no action, no page extension, no subscriber

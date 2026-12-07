@@ -153,7 +153,7 @@ impl Session {
                 return unsupported("XmlPort export with TextEncoding = UTF8 (not pinned)");
             }
             // A table element as the root is written once per row, one root element after the other; with no row, once with
-            // the record as it stands (corpus:"LT AG XP Import"/QX_RootTableElement_Export QX_RootTableElement_Export, corpus:"LT AG XP Import"/QX_RootTableElement_Export_TwoRows _TwoRows).
+            // the record as it stands (corpus:"LT AG XP Import"/QX_RootTableElement_Export, corpus:"LT AG XP Import"/QX_RootTableElement_Export_TwoRows _TwoRows).
             if table_root {
                 // Namespaces on a table element root that is written once (MaxOccurs = Once over Integer, the PEPPOL shape):
                 // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export, corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixLast_Export, corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_UseDefault, corpus:"LT Y17 Xp Ns Tests"/XpNs_PrefixedOnly_UnprefixedRoot (UTF8). Several roots, UTF16 or
@@ -349,7 +349,7 @@ impl Session {
         let rec = self.xp_record(inst, tn)?;
         let t = self.table(&rec)?;
         // The schema of the table element: its elements in a sequence, then its attributes, in schema order
-        // (corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypes BdInlineSchema_FieldTypes, corpus:"BD XmlPort Tests"/BdInlineSchema_Attributes BdInlineSchema_Attributes). An Integer
+        // (corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypes, corpus:"BD XmlPort Tests"/BdInlineSchema_Attributes). An Integer
         // element is `xs:int` and a BigInteger one `xs:long`, both with `default="0"`; every other pinned type is `xs:string`.
         // A field attribute is `xs:string` whatever its type, `use="required"` unless Occurrence = Optional; a text attribute
         // is required; a text element with MinOccurs = Zero is `minOccurs="0" maxOccurs="unbounded"`.
@@ -422,8 +422,8 @@ impl Session {
                 }
             }
         }
-        // An optional table element without rows writes none (corpus:"BD XmlPort Tests"/BdInlineSchema_NoRowsAttributes BdInlineSchema_NoRowsAttributes); one that is
-        // not optional writes the record as it stands (corpus:"BD XmlPort Tests"/BdInlineSchema_NoRows BdInlineSchema_NoRows), as `xp_export_table` does.
+        // An optional table element without rows writes none (corpus:"BD XmlPort Tests"/BdInlineSchema_NoRowsAttributes); one that is
+        // not optional writes the record as it stands (corpus:"BD XmlPort Tests"/BdInlineSchema_NoRows), as `xp_export_table` does.
         if rows.is_empty() && !tn.min_zero {
             return unsupported("XmlPort export with InlineSchema and no rows (not pinned)");
         }
@@ -497,7 +497,7 @@ impl Session {
                 ir::XmlNodeKind::FieldAttr => {
                     let v = got!(self.xp_field_text(inst, schema, child));
                     // An Optional field attribute whose text is empty is left out, a Required one is written as `attr=""`
-                    // (corpus:"LT RA XP Export Tests"/RA_FieldAttribute_Occurrence_Export_EmptyValues RA_FieldAttribute_Occurrence_Export_EmptyValues: Text, Code
+                    // (corpus:"LT RA XP Export Tests"/RA_FieldAttribute_Occurrence_Export_EmptyValues: Text, Code
                     // and a blank Date left out or empty, `OptNum="0"` and `OptFlag="No"` written).
                     if v.is_empty() && c.required == Some(false) {
                         continue;
@@ -527,7 +527,7 @@ impl Session {
                     }
                     // A leaf text element below the root: Quit leaves it out and ends the document, Break leaves it out and ends the
                     // export, the siblings after it are not passed (their OnPreXmlItem does not run) and OnPostXmlPort runs
-                    // (corpus:"LT AY Flow Trigger Tests"/Export_head_Break Export_head_Break `pre1;head1;post;`, corpus:"LT AY Flow Trigger Tests"/Export_head_Quit Export_head_Quit
+                    // (corpus:"LT AY Flow Trigger Tests"/Export_head_Break `pre1;head1;post;`, corpus:"LT AY Flow Trigger Tests"/Export_head_Quit
                     // `pre1;head1;` with `<Root />`).
                     if c.parent.is_some_and(|p| schema.node(p).parent.is_none()) {
                         match Self::xp_flow(inst) {
@@ -751,7 +751,7 @@ impl Session {
             };
         }
         // Break in OnBeforePassField leaves the field element out of the row alone; the row and the export go on
-        // (corpus:"LT AY Flow Trigger Tests"/Export_passfield_Break Export_passfield_Break: `<Row><Id>2</Id></Row>`).
+        // (corpus:"LT AY Flow Trigger Tests"/Export_passfield_Break: `<Row><Id>2</Id></Row>`).
         if got!(self.xp_site(inst, schema, child, "onbeforepassfield")) == Some(Flow::Break) {
             Self::xp_clear_flow(inst);
             return Ok(false);
@@ -760,7 +760,7 @@ impl Session {
         let empty = v.is_empty();
         let mut e = Elem::new(&doc_name(schema, child));
         // An empty value writes no text, so the elements below it are indented like any element content
-        // (corpus:"LT AT XmlPort FieldElem Edges"/AT_EmptyFieldElement_ChildText_Export AT_EmptyFieldElement_ChildText_Export `<Name>` then
+        // (corpus:"LT AT XmlPort FieldElem Edges"/AT_EmptyFieldElement_ChildText_Export `<Name>` then
         // `<Child>c1</Child>` on its own line; corpus:"LT AT XmlPort FieldElem Edges"/AT_EmptyFieldElement_EmptyChild_Export `<Child />`).
         let text_below = schema
             .children(child)

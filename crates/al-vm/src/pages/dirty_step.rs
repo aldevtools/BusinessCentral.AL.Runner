@@ -50,7 +50,7 @@ impl Session {
             }
         }
         // A host with a part linked by field(filter(...)) saves its edit before the action, and the part reads its rows once, at
-        // the action's CurrPage.Update (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage LT_C311_Link_ValueChangedOnPage
+        // the action's CurrPage.Update (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
         // `update log` `LP.c B2 ...` once, `rows after update` B1,B2, and after a reopen).
         let engine = self.engine();
         let filter_linked = page_of(&engine, st).controls.iter().any(|c| {
@@ -105,7 +105,7 @@ impl Session {
 
     /// After a control validated: the row CurrPage.SaveRecord stored becomes xRec, and a change a page variable control's
     /// OnValidate made to Rec in code marks the row edited, so the next page variable SetValue, an action, Next or Close saves
-    /// it (corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_Reporter_NameSecretActivate Y65_Worksheet_Reporter_NameSecretActivate,
+    /// it (corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_Reporter_NameSecretActivate,
     /// corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretOnlyThenActivate _SecretOnlyThenActivate, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenAction _SecretThenAction, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenClose _SecretThenClose, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenNext _SecretThenNext, corpus:"LT Y65 Code Change Next Field"/Y65_Card_NameSecretActivate Card, corpus:"LT Y65 Code Change Next Field"/Y65_List_NameSecretActivate List;
     /// writer Y65's corpus branch, assumption page-var-validate-code-change-saved until the pin).
     pub(super) fn after_validate_rows(&mut self, st: &St) {
@@ -134,7 +134,7 @@ impl Session {
 
     /// Before an action reads the row of a page that holds an edit again (it asks for that refresh here): a top-level page
     /// without row triggers saves the row first; the read clears the edit, which was lost before (corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenAction
-    /// Y65_Worksheet_SecretThenAction, corpus:"LT Y65 Code Change Next Field"/Y65_Card_TableTriggerChangeThenAction Y65_Card_TableTriggerChangeThenAction `peek db ... cnt=7`; writer Y65's corpus branch,
+    /// Y65_Worksheet_SecretThenAction, corpus:"LT Y65 Code Change Next Field"/Y65_Card_TableTriggerChangeThenAction `peek db ... cnt=7`; writer Y65's corpus branch,
     /// assumption page-var-validate-code-change-saved until the pin; the save before an action is pinned for pages with row
     /// triggers by corpus:"LT Y45 Save Before Action", file header lines 7-26).
     pub(super) fn save_edit_before_action_read(&mut self, st: &St) -> Result<(), Signal> {
@@ -181,7 +181,7 @@ impl Session {
         }
         // A page variable outside the repeater of a page that has one (a journal's batch field in a header group) saves
         // nothing first: its OnValidate runs, then its CurrPage.SaveRecord saves (pages/journal-batch-switch/
-        // corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_AfterEdit UpdWs_BatchSwitch_AfterEdit `validate log` `V:start 20000;M:B1/20000;...`).
+        // corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_AfterEdit `validate log` `V:start 20000;M:B1/20000;...`).
         let has_repeater = page_of(&engine, st)
             .controls
             .iter()
@@ -216,7 +216,7 @@ impl Session {
             }
         } else if Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)) {
             // A stored row of a ListPart on a Document host set to the values it holds is not saved first, as an untouched one
-            // (corpus:"PG NV New Row Page Variable"/Plain_StoredRow_SameValueThenVariableWithUpdate Plain_StoredRow_SameValueThenVariableWithUpdate `V-UPD 10000 | T-V 10000 2 | MOD 10000 2`,
+            // (corpus:"PG NV New Row Page Variable"/Plain_StoredRow_SameValueThenVariableWithUpdate `V-UPD 10000 | T-V 10000 2 | MOD 10000 2`,
             // the same with DelayedInsert corpus:"PG NV New Row Page Variable"/Delayed_StoredRow_SameValueThenVariableWithUpdate, AutoSplitKey corpus:"PG NV New Row Page Variable"/Split_StoredRow_SameValueThenVariableWithUpdate, both corpus:"PG NV New Row Page Variable"/DelayedSplit_StoredRow_SameValueThenVariableWithUpdate and PopulateAllFields corpus:"PG NV New Row Page Variable"/DelayedSplitPop_StoredRow_SameValueThenVariableWithUpdate).
             if self.new_row_part_pinned(st) {
                 return Ok(());

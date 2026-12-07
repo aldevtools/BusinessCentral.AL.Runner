@@ -90,7 +90,7 @@ fn literal_error(e: &AlError) -> bool {
 /// What measures the error of a SaveAs.
 #[derive(PartialEq)]
 enum Cover {
-    /// corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError PW_TriggerError_InPreReport_LastError.
+    /// corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError.
     Pinned,
     /// The cells of corpus pull request 1579 (`saveas-trigger-error-reaches-caller`).
     Assumed,
@@ -603,7 +603,7 @@ impl Session {
     ///   layout of its own and one report extension that only adds a Word layout ("SAE No Layout Rpt",
     ///   SaveAs_NoLayoutExtWord_*).
     ///
-    /// Pinned: corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError PW_TriggerError_InPreReport_LastError, `Error('literal')` in OnPreReport of "LT PnB
+    /// Pinned: corpus:"LT PnB SaveAs Xml"/PW_TriggerError_InPreReport_LastError, `Error('literal')` in OnPreReport of "LT PnB
     /// Rep" (errors/PnBObjects.al): no layout and no extension, two top-level data items and one inside the first, the used
     /// `Rep.SaveAs('', Xml, OutStream)` on a variable, no row written. Not read: the pinned report's OnInitReport and request
     /// page, and writes before the report body (the write mark starts at the run); none of them changes what the last

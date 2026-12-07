@@ -4,7 +4,7 @@
 //! `PermissionTestHelper`: `Clear`/`Dispose` and the constructor leave no set assigned, `AddEffectivePermissionSet(RoleId)`
 //! adds one. With no set assigned the user's own permissions apply, and the test user is SUPER: everything is allowed
 //! (corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed). With sets assigned the session has exactly their union
-//! (corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert, corpus:"Test Perm Mock Enforcement"/MockedSet_WithTheGrant_AllowsInsert, corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet).
+//! (TestPermissionsMockEnforcement.al:28-72, lt-permissions-mock-indirect/TestMockBasics.al:20-79).
 //!
 //! The content of each set comes from its source (ADR-062 section 3): the grants it declares, wildcards included, and
 //! the sets it includes. When the union grants every object kind at Yes by wildcard (SUPER, which System Application
@@ -393,7 +393,7 @@ impl SetModel {
     }
 
     /// Whether the assigned sets `found` (Role IDs `roles`) are in the shape corpus:"LT PC Probes"/PC_A_Composition pins
-    /// (sets corpus:permissionset:"LT PC Inc Both", corpus:permissionset:"LT PC X", corpus:permissionset:"LT PC Y", PC_A_Composition ops 4-6, allowed, corpus:"LT PC Probes"/PC_A_Composition, after `Mock.Set(X)` and `Mock.Assign(Y)` in
+    /// (sets :65-71, PC_A_Composition ops 4-6, allowed, :269-287, after `Mock.Set(X)` and `Mock.Assign(Y)` in
     /// both orders, :504-517): 'All Objects' and two sets, one of them `y` excluding exactly the other `x`; `x` and `y`
     /// include nothing and `x` excludes nothing. Then `y`'s exclusion takes nothing from `x`.
     fn assigned_exclusion_measured(&self, roles: &[String], found: &[usize]) -> bool {

@@ -332,8 +332,8 @@ fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -
 }
 
 /// The shapes of a relation that names a table and no field whose RelationFieldNo BC gives as 0, the target table staying
-/// RelationTableNo (corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField FieldTable_RelationWithoutField, corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp
-/// FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo FieldTable_FilterOnRelationFieldNo; fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext").
+/// RelationTableNo (corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField, corpus:"RFN Relation Field No Tests"/FieldTable_FlowFilterExtensionPlatformBaseApp
+/// FieldTable_FlowFilterExtensionPlatformBaseApp, corpus:"RFN Relation Field No Tests"/FieldTable_FilterOnRelationFieldNo; fields corpus:table:"RFN Source", corpus:tableextension:"RFN Source Ext").
 /// Each fact is required by equality, as the probe has it:
 /// - one arm, no condition (the caller), the target named alone, also after a namespace (`table_name`; a relation onto
 ///   SystemRowVersion is lowered to no field and names the field after the table);

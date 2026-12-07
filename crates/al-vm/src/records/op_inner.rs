@@ -131,7 +131,7 @@ impl Session {
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
-        // corpus:"LT Company Information Values"/QG_CompanyInformation_CorpusRow QG_CompanyInformation_CorpusRow, corpus:"LT Company Information Values"/QG_AccountingPeriod_CorpusRows QG_AccountingPeriod_CorpusRows) and holds G/L entries
+        // corpus:"LT Company Information Values"/QG_CompanyInformation_CorpusRow, corpus:"LT Company Information Values"/QG_AccountingPeriod_CorpusRows) and holds G/L entries
         // (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' `G/L entries exist` Yes); the runtime has
         // only what install code wrote (ADR-047 rejected). A test that writes its own rows is answered, and so is the
         // pinned `IsEmpty` of G/L Entry (`demo_gl_entry_is_empty`). Media Resources holds
@@ -543,7 +543,7 @@ impl Session {
                 }
                 // A SystemId that an OnBeforeInsertEvent subscriber, the table's OnInsert or a table extension's OnBeforeInsert or
                 // OnInsert sets is kept in the variable and the stored row, without InsertWithSystemId, also through
-                // RecordRef.Insert and on a temporary record (corpus:"LT QR SystemId Events"/QR_TableExt_OnBeforeInsert, corpus:"LT QR SystemId Events"/QR_TableExt_OnInsert, corpus:"LT QR SystemId Events"/QR_RecordRef_Insert_TableExtOnBeforeInsert, corpus:"LT QR SystemId Events"/QR_Temporary_TableExtOnInsert;
+                // RecordRef.Insert and on a temporary record (record/system-fields/QrSystemIdTests.al:56-78, :150-196;
                 // corpus:"LT AT SystemId OnInsert"/AT_SystemId_OnInsert_InsertTrue, corpus:"LT AT SystemId OnInsert"/AT_SystemId_OnInsert_Preset_InsertTrue; corpus:"LT AF SystemId BeforeInsert").
                 if let (false, Some(i), Some(platform), Some(set)) = (keep_id, id_slot, assigned, set_by_code) {
                     let same = |a: &Value, b: &Value| matches!((a, b), (Value::Guid(x), Value::Guid(y)) if x == y);
@@ -726,7 +726,7 @@ impl Session {
                             // duplicate's values, after the error is deferred: a read of the table inside them raises it and the
                             // Insert fails (corpus:"LT Y38 DK Tests" DK_AfterEvent_Statement_ThenCount,
                             // DK_AfterEvent_InsertFalse, DK_ExtAfterTrigger_Statement, DK_AfterEvent_ReadInsideSubscriber;
-                            // corpus:"LT DbT Events"/Insert_DuplicateKey Insert_DuplicateKey).
+                            // corpus:"LT DbT Events"/Insert_DuplicateKey).
                             if run {
                                 self.run_insert_delete_ext_trigger(&t, "OnAfterInsert", rec, call.0.as_ref())?;
                             }
@@ -803,14 +803,14 @@ impl Session {
                     return Ok(answer);
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
-                // (corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, corpus:"Test Record SystemId"/Record_Modify_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId, corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain).
+                // (corpus record/TestRecordSystemId.al:176-215, :285-330).
                 let (audit, kept) = self.modify_audit(&t, rec, stored.as_deref(), run);
                 // One xRec handle for the events, the triggers and the global trigger, so a change a
                 // subscriber makes to it reaches the rest. When code drives the Modify, xRec equals
                 // Rec (corpus:"Test xRec Contracts"/OnModify_xRec_MirrorsRecValues_WhenCalledFromCode;
                 // corpus:"Probe Table Events"/ModifyRenameDelete_EventsAndTrigger pins the
                 // same for the events). A row a page saves carries the page's own previous row
-                // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue Record_Modify_FromPage_xRecHoldsPreviousValue).
+                // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue).
                 let stored_row = stored.clone();
                 // The buffer's version before this Modify and its origin, for the own Modify after an own Insert or Get below.
                 let version_before = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| {
@@ -998,7 +998,7 @@ impl Session {
                 };
                 let args = from_id.as_deref().unwrap_or(args);
                 // More values than the primary key has fields raise, with the result used and unused
-                // (corpus:"LT Y36 SameArity"/Y36_SameArity_Get_IntegerArgs Y36_SameArity_Get_IntegerArgs: two
+                // (corpus:"LT Y36 SameArity"/Y36_SameArity_Get_IntegerArgs: two
                 // Integers on a one-field key of a table without a Caption). A table with a Caption is not pinned (name or caption).
                 if from_id.is_none() && args.len() > t.keys[0].len() {
                     let o = &self.engine.program.objects[t.object as usize];
@@ -1846,9 +1846,9 @@ impl Session {
                 let snapshot = rec.borrow().fields.to_vec();
                 let new_value = match args.get(1) {
                     // Validate of an Option field with a BigInteger beyond Integer raises Overflow, where an assignment raises
-                    // ConversionCast (corpus:"LT P79 Big Option Arg Field"/Field_ValidateBigToOption Field_ValidateBigToOption). An Enum
+                    // ConversionCast (corpus:"LT P79 Big Option Arg Field"/Field_ValidateBigToOption). An Enum
                     // field takes a BigInteger only through FieldRef.Validate (a Variant parameter), and raises the same
-                    // (corpus:"LT BigInt To Option"/QO_Variant_ToEnumFieldRef_Validate QO_Variant_ToEnumFieldRef_Validate).
+                    // (corpus:"LT BigInt To Option"/QO_Variant_ToEnumFieldRef_Validate).
                     Some(Value::BigInteger(n))
                         if i32::try_from(*n).is_err() && matches!(field.ty, RtType::Option(_) | RtType::Enum(_)) =>
                     {

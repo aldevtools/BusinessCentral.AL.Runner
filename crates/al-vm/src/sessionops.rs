@@ -91,7 +91,7 @@ impl Session {
             }
             // Never registered, so none is found and none is the default. The corpus only calls
             // them for ExternalSQL and expects them not to throw
-            // (corpus:"Test Database Extended"/Database_HasTableConnection_ExternalSQL_NotThrow, corpus:"Test Database Extended"/Database_HasTableConnection_Default_NotThrow, corpus:"Test System Extended"/DatabaseGetDefaultTableConnection_ExternalSQL_CloudSandbox_IsCallable).
+            // (session-system/TestDatabaseExtended.al:75-92, TestSystemExtended.al:664-672).
             ("Has", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Boolean(false)),
             ("GetDefault", "ExternalSQL") => return Ok(Value::Text(String::new().into())),
             // Unregistering a name that was never registered is no error, for every connection type
@@ -286,7 +286,7 @@ impl Session {
         match id {
             ids::DATABASE_SETUSERPASSWORD_1 => return self.set_user_password(args), // `user_password.rs`
             // The counter has handed out `next_row_version` so far; the database never reports
-            // zero (corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ReturnsPositiveBigInteger, corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ValueIncreases_OnInsert, corpus:"Test BC Database Contracts"/Database_LastUsedRowVersion_Increases_AfterInsert).
+            // zero (session-system/TestSystemExtended.al:635-659, TestBCDatabaseContracts.al:100-117).
             // What the database holds committed, raised by the rows the open transaction sent: a row inserted in the open
             // transaction does not count until a Get of its table or a Modify (`Session::last_used_row_version`).
             ids::DATABASE_LASTUSEDROWVERSION_1 => return self.last_used_row_version_native(),
@@ -417,7 +417,7 @@ impl Session {
                     match args.get(1) {
                         Some(Value::Integer(n)) if *n >= 1 => i64::from(*n),
                         // :NumberSequence_Range_Zero_ThrowsSqlError (the sequence must exist first); a negative count
-                        // of -3 too (corpus:"LT PlT NumberSequence"/Range_Variants Range_Variants).
+                        // of -3 too (corpus:"LT PlT NumberSequence"/Range_Variants).
                         // Other negative counts are not pinned and stay refused.
                         Some(Value::Integer(n)) if (*n == 0 || *n == -3) && self.sequences.contains_key(&key) => {
                             return error_code(
@@ -445,7 +445,7 @@ impl Session {
                 let last = first.and_then(|f| s.increment.checked_mul(count - 1).and_then(|d| f.checked_add(d)));
                 let (Some(first), Some(last)) = (first, last) else {
                     // A Next past the BigInteger range raises the SQL error and the sequence is gone afterwards
-                    // (corpus:"LT PlT NumberSequence Limits"/UpperLimit_NoCycle UpperLimit_NoCycle, corpus:"LT PlT NumberSequence Limits"/LowerLimit_Descending LowerLimit_Descending, corpus:"LT PlT NumberSequence Limits"/LargeIncrement_NoCycle
+                    // (corpus:"LT PlT NumberSequence Limits"/UpperLimit_NoCycle, corpus:"LT PlT NumberSequence Limits"/LowerLimit_Descending, corpus:"LT PlT NumberSequence Limits"/LargeIncrement_NoCycle
                     // LargeIncrement_NoCycle). A Range past it is not pinned.
                     if method == "Next" {
                         self.remove_sequence(&key);

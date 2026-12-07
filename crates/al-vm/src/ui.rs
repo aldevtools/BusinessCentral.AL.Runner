@@ -192,7 +192,7 @@ impl Session {
                     || (typed_modal(kind, r.params, &r.by_var, ty(0), ty(1)))
                     || typed_page(kind, r.params, &r.by_var, ty(0))
             }
-            // ReportHandler(var R: Report "X") (corpus:"LT AE Report Handler"/Run_StaticCall; must-not-compile 0985 rejects
+            // ReportHandler(var R: Report "X") (reports/reporthandler/AeReportHandler.al:43; must-not-compile 0985 rejects
             // any other shape).
             UiKind::Report => r.params == 1 && r.by_var == [true] && self.is_report_type(ty(0)),
             // SessionSettingsHandler(var SessionSettings: SessionSettings): Boolean
@@ -560,7 +560,7 @@ impl Session {
             .as_ref()
             .is_some_and(|s| s.handlers.iter().any(|h| h.kind == UiKind::SessionSettings));
         // In a test method without a handler: "Unhandled UI: SessionSettings " (one space, nothing after it) with the
-        // code MissingUIHandler (corpus:"LT PlT SessionSettings"/RequestSessionUpdate_False RequestSessionUpdate_False, the
+        // code MissingUIHandler (corpus:"LT PlT SessionSettings"/RequestSessionUpdate_False, the
         // same text and code as the other kinds). Outside a test method it is not pinned.
         if !bound && self.ui_state.scope.is_none() {
             return Err(Signal::Unsupported(

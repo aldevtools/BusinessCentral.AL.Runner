@@ -232,13 +232,13 @@ impl Session {
 
     /// The handler of the relation's list page raised an error and left it open: the platform asks the close with the action of
     /// a handler that returned, OnQueryClosePage and OnClosePage run, and the lookup raises the handler's error
-    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_NoError CardField_Lookup_HandlerError_NoError `Q-codes LookupCancel; C-codes;`,
+    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_NoError `Q-codes LookupCancel; C-codes;`,
     /// ListPartField_Lookup_HandlerError_NoError `Q-codes LookupOK; C-codes;`). An OnQueryClosePage that shows an unhandled message
-    /// stops the close there, and the handler's error still comes out (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_QueryCloseError CardField_Lookup_HandlerError_QueryCloseError
+    /// stops the close there, and the handler's error still comes out (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_QueryCloseError
     /// `Q-codes LookupCancel;`). An error of OnClosePage then is refused by `close_with`.
     pub(super) fn close_relation_lookup_after_handler_error(&mut self, st: &St) -> Result<(), Signal> {
         // The handler's error is that unhandled message, raised by the close OK or Cancel asked in the handler: the close is
-        // not asked again (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError CardField_Lookup_HandlerOkFirstRow_QueryCloseError `Q-codes LookupOK;`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError _HandlerCancel_).
+        // not asked again (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError `Q-codes LookupOK;`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError _HandlerCancel_).
         if st.borrow().close.error() {
             self.mark_closed(st);
             return Ok(());
@@ -265,13 +265,13 @@ impl Session {
     /// - The platform's close after the handler returned, stopped by an OnQueryClosePage that shows an unhandled message, or
     ///   failed in OnClosePage (CardField_Lookup_HandlerReturns_ClosePageError, _HandlerReturns_ClosePageConfirmUnhandled,
     ///   ListPartField_Lookup_HandlerReturns_ClosePageError `value= | Q-codes ...; C-codes;`): the
-    ///   lookup comes back without an error and writes nothing (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_QueryCloseError CardField_Lookup_HandlerReturns_QueryCloseError
+    ///   lookup comes back without an error and writes nothing (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_QueryCloseError
     ///   `value= | Q-codes LookupCancel;` CEM_NO_ERROR, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Returns_QueryCloseError _HandlerPicksC2Returns_QueryCloseError,
     ///   ListPartField_Lookup_HandlerReturns_QueryCloseError). Whether that message becomes the last error is not pinned: the
     ///   last error refuses to be read until the next error replaces it.
     /// - Every other error comes out wrapped: an AL error of the handler with the code `TestWrapped:Dialog` (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_NoError
     ///   CardField_Lookup_HandlerError_NoError), the unhandled message of OnQueryClosePage after OK, Cancel or Close() with
-    ///   `TestWrapped:MissingUIHandler` (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError CardField_Lookup_HandlerOkFirstRow_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_QueryCloseError); a code already
+    ///   `TestWrapped:MissingUIHandler` (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_QueryCloseError); a code already
     ///   wrapped stays (OnClosePage at Close(), CardField_Lookup_HandlerClose_ClosePageError `TestWrapped`). Another code has no
     ///   pinned wrapped form: it becomes the unpinned mark.
     pub(super) fn relation_lookup_error(&mut self, related: &St, e: Signal) -> Result<Value, Signal> {
@@ -300,7 +300,7 @@ impl Session {
 
     /// An error of OnClosePage `r` when an action or the platform closes the relation's list page from a pinned place: the page
     /// closes, and the error comes out wrapped as at `TestPage.Close()`, for an AL error and for a Confirm no handler took
-    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_ClosePageError CardField_Lookup_HandlerOkFirstRow_ClosePageError `One or more errors occurred while closing the
+    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_ClosePageError `One or more errors occurred while closing the
     /// page.\\CEM close page error` `TestWrapped`, CardField_Lookup_HandlerOkFirstRow_ClosePageConfirmUnhandled `...page.\\Unhandled
     /// UI: Confirm CEM close confirm?`, ListPartField_Lookup_HandlerCancel_ClosePageError). `None` for every other page and error.
     pub(super) fn relation_close_page_error(&mut self, st: &St, r: &Result<Option<Value>, Signal>) -> Option<Signal> {

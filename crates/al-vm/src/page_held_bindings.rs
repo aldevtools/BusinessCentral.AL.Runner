@@ -227,7 +227,7 @@ impl Session {
         let var_run = self.events.page_var_runs.iter().any(|p| p.as_ptr() == Rc::as_ptr(st));
         let s = st.borrow();
         // A Page variable that never ran holds its instance like a codeunit variable does (types/operators-expressions/
-        // corpus:"LT Y73 Object Tests"/Page_OwnType_And_Codeunit_Variable Page_OwnType_And_Codeunit_Variable binds a global of one); once the variable is gone it
+        // corpus:"LT Y73 Object Tests"/Page_OwnType_And_Codeunit_Variable binds a global of one); once the variable is gone it
         // is not pinned.
         // A page still open that no variable holds any more (a local TestPage left open at the end of a test method or of
         // a helper procedure) is gone: TestEventManualBinding.al:393 Test11j, :404 Test11k (and :379 Test11i: it lives

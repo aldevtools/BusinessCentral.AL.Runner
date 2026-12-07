@@ -316,8 +316,8 @@ pub(super) fn repeats(schema: &Schema, c: usize) -> bool {
 /// without triggers (al-runner issue 7396; corpus:"LT XRT Root Table No Children" xmlports 75062-75068). Its export
 /// writes one empty root element per row, `<MyRequest />`, one with the record as it stands when there is no row unless
 /// MinOccurs = Zero, one at most with MaxOccurs = Once, each root declaring the port's namespace prefix or default namespace
-/// (corpus:"LT XRT Root Table No Children" RootTableNoChildren_*_Export, corpus:"LT XRT Root Table No Children"/RootTableOnlyAttribute_Export_Control RootTableOnlyAttribute_Export_Control, BC 27, 28, 29). Its triggers among
-/// OnPreXmlItem and OnAfterGetRecord run as for any table element (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Triggers_Export RootTableNoChildren_Triggers_Export
+/// (corpus:"LT XRT Root Table No Children" RootTableNoChildren_*_Export, corpus:"LT XRT Root Table No Children"/RootTableOnlyAttribute_Export_Control, BC 27, 28, 29). Its triggers among
+/// OnPreXmlItem and OnAfterGetRecord run as for any table element (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Triggers_Export
 /// `pre port;pre;get P1;get P2;post port;`); the import triggers of that port are allowed as no export runs them.
 pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
     const TRIGGERS: [&str; 5] = [

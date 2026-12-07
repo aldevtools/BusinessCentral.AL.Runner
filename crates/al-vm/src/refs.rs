@@ -73,7 +73,7 @@ pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
 }
 
 /// A `RecordRef` handle on the record `rec` itself: a change the subscriber makes reaches the row being written and the caller's
-/// variable (corpus:"LT V Platform Event Tests"/GlobalTriggers_SubscriberChangesTheRecordItIsHanded_RowI GlobalTriggers_SubscriberChangesTheRecordItIsHanded_RowI: `dbmut` and `dbmod`).
+/// variable (corpus:"LT V Platform Event Tests"/GlobalTriggers_SubscriberChangesTheRecordItIsHanded_RowI: `dbmut` and `dbmod`).
 pub(crate) fn record_ref_shared(rec: &crate::records::Rec) -> Value {
     handle("RecordRef", LibraryValue::RecordRef(rec.clone()))
 }
@@ -366,8 +366,8 @@ impl Session {
 
     /// The text of a `SetFilter` on a RecordId field, `<table name>: <key values>` as `Format(RecordId)` writes it, alone or after
     /// `<>` (corpus:"LT WC Record Id Filter", al-runner issue 6309): it filters on that RecordId, and `GetFilter` writes it back
-    /// (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_PlaceholderAndRange WC_RecordIdFilter_PlaceholderAndRange `not equal`). The table is named by
-    /// its name, not its caption; a text that names no table raises the evaluate error (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_EmptyAndWrongText WC_RecordIdFilter_EmptyAndWrongText);
+    /// (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_PlaceholderAndRange `not equal`). The table is named by
+    /// its name, not its caption; a text that names no table raises the evaluate error (corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_EmptyAndWrongText);
     /// a two-field key with one value given is accepted and keeps no row (`missing key part`). `None`: another filter text
     /// (operators, wildcards, ranges), read as before.
     pub(crate) fn record_id_filter_text(&mut self, text: &str) -> Result<Option<Result<FilterExpr, String>>, Signal> {
@@ -618,7 +618,7 @@ impl Session {
                             // corpus:"LT P92 Counts"/Truncate_Unopened (Truncate_Unopened).
                             | "Truncate"
                             // corpus:"LT P92 SetTable"/SetTable_Unopened (never opened and closed), record/load-fields/
-                            // corpus:"LT P81 RecordRef Tables"/SetTable_ClosedRecordRef_Error SetTable_ClosedRecordRef_Error; corpus:"LT P92 Locking"/RecordLevelLocking_Unopened.
+                            // corpus:"LT P81 RecordRef Tables"/SetTable_ClosedRecordRef_Error; corpus:"LT P92 Locking"/RecordLevelLocking_Unopened.
                             | "SetTable"
                             | "RecordLevelLocking"
                             // Never opened, Open(0) and closed (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_NotOpen, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_TableZeroAndClosed), with and without Wait.
@@ -723,7 +723,7 @@ impl Session {
         self.recordref_open_target_check(no)?;
         let Some(table) = self.table_object(no) else {
             // A moved table: the open fails with AL:MetadataNotFound (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite). Opened by the test method itself, the
-            // text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite MovedTable_OwnApp_ReadAndWrite).
+            // text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite).
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
                 if self.in_test_method_itself() {
@@ -769,7 +769,7 @@ impl Session {
         // A table of TableType CRM can only be opened through a registered table connection; with none
         // registered the open fails (session-system/TestCrmTableNoConnectionContracts.al:111-118, BC 27.5).
         // With one registered, what the open does is not pinned. A temporary open needs none: its field walk and FieldExist
-        // answer (corpus:"LT FTS Timestamp Row Types"/Rows, corpus:"LT FTS Timestamp Row Types"/TryRecordRef, corpus:"LT FTS Timestamp Row Types"/FieldTable_TimestampRow_CdsTable on table 5341). Other table types are
+        // answer (metadata/platform-tables/FieldTimestampRowTableTypes.al:54-66, :221 on table 5341). Other table types are
         // not pinned.
         let table_type = self.engine.object_facts[table].table_type.as_ref();
         match table_type {
@@ -962,7 +962,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?;
                 match stored {
                     // A row stored again since the record read it: BC compares with what the record read, not with the stored
-                    // row (corpus:"LT AS GetTable IsDirty"/StoredRowChangedAfterRead StoredRowChangedAfterRead `dirty_unchanged` No), and
+                    // row (corpus:"LT AS GetTable IsDirty"/StoredRowChangedAfterRead `dirty_unchanged` No), and
                     // the runtime does not keep that; refused.
                     Some(row)
                         if t.fields
@@ -1147,7 +1147,7 @@ impl Session {
                     // A RecordRef as the source (only through a Variant: B.GetTable(A) does not compile, must-not-compile
                     // case 1140): a copy of its table, buffer, filters and current row, not shared afterwards
                     // (corpus:"LT AS RecRef GetTable Ref"). A ref that is not open is a Conversion error and
-                    // leaves the target unopened (corpus:"LT AS RecRef GetTable Ref"/FromNotOpen FromNotOpen).
+                    // leaves the target unopened (corpus:"LT AS RecRef GetTable Ref"/FromNotOpen).
                     Some(Value::Library(name, other)) => {
                         self.get_table_ref_source(&lib.borrow(), name, &other.borrow(), from_variant, args.first())?
                     }
@@ -1436,7 +1436,7 @@ impl Session {
                 // corpus:"Probe RecordRef Contracts":RecordRef_FieldCount_ExcludesSystemFields_...);
                 // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
-                // corpus:"LT PnD Removed Field Ref"/FieldByIndex FieldByIndex `index0`).
+                // corpus:"LT PnD Removed Field Ref"/FieldByIndex `index0`).
                 if i == 0 {
                     if let Some(pos) = t.fields.iter().position(|f| f.id == SYSTEM_ROW_VERSION_ID) {
                         return Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)));
@@ -1556,7 +1556,7 @@ impl Session {
         if args.len() == 1 {
             match args.first() {
                 Some(Value::Null) => {
-                    // corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant WC_SetTable_EmptyVariant.
+                    // corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant.
                     return Err(crate::recordref_variant::variant_not_initialized());
                 }
                 Some(Value::Library(name, other)) if name.eq_ignore_ascii_case("RecordRef") => {
@@ -1571,7 +1571,7 @@ impl Session {
         let same_table = rec.borrow().table == dst.borrow().table;
         // Into a record of another table: the error, and the record keeps its buffer
         // (corpus:"LT P81 RecordRef Tables"/SetTable_OtherTable_Error, corpus:"LT P81 RecordRef Tables"/GetTable_OtherTable_ReplacesRecordRef, corpus:"LT P81 RecordRef Tables"/SetTable_ClosedRecordRef_Error, corpus:"LT P81 RecordRef Tables"/SetTable_OpenedOtherTable_Error, SetTable_OtherTable_Error,
-        // SetTable_OpenedOtherTable_Error, corpus:"LT P81 RecordRef Tables"/GetTable_Variant_OfOtherTable_ThenSetTable GetTable_Variant_OfOtherTable_ThenSetTable).
+        // SetTable_OpenedOtherTable_Error, corpus:"LT P81 RecordRef Tables"/GetTable_Variant_OfOtherTable_ThenSetTable).
         if !same_table {
             return Err(crate::transactions::al_error_code(
                 "The table IDs do not match.",
@@ -1736,7 +1736,7 @@ impl Session {
                 return Ok(Value::Blob(al_builtins::stream::unread_content_blob()));
             }
         }
-        // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare:IsDirty_SetLoadFields_ReadUnloadedThenCompare).
+        // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare).
         if rec.borrow().load.partial {
             rec.borrow_mut().load.touch(pos);
         }
@@ -1784,7 +1784,7 @@ impl Session {
                     // the field as it was (corpus:"LT NumTxt Format"/FieldRefSetValue_NumberOnCodeAndText_Result, FieldRefSetValue_NumberOnCodeAndText_Result).
                     // A BigInteger beyond Integer into an Option or an Enum field raises Overflow, where an assignment to a
                     // variable raises TypeConversion (corpus:"LT BigInt To Option"/QO_Variant_ToOptionFieldRef_Value
-                    // QO_Variant_ToOptionFieldRef_Value, corpus:"LT BigInt To Option"/QO_Variant_ToEnumFieldRef_Value QO_Variant_ToEnumFieldRef_Value).
+                    // QO_Variant_ToOptionFieldRef_Value, corpus:"LT BigInt To Option"/QO_Variant_ToEnumFieldRef_Value).
                     if let Value::BigInteger(n) = v {
                         if i32::try_from(*n).is_err() && matches!(field.ty, RtType::Option(_) | RtType::Enum(_)) {
                             return al_builtins::native::raise(
@@ -1878,7 +1878,7 @@ impl Session {
             // whether FieldRef.CalcField says the same is not pinned, so it is refused.
             "CalcField" => {
                 // FieldRef.CalcField of a Blob of a row read without CalcFields loads the blob, as Record.CalcFields
-                // does (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField Blob_ReadWithoutCalcFields_ThenCalcField).
+                // does (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField).
                 let blob = self.engine.program.objects[t.object as usize]
                     .table
                     .as_ref()
@@ -2007,8 +2007,8 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
 }
 
 /// The filter members measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the runtime
-/// cannot tell apart (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms Unassigned_SetRange_Forms,
-/// corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with one Text and no placeholder value,
+/// cannot tell apart (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
+/// corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with one Text and no placeholder value,
 /// GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''), GetRangeMax were measured only never
 /// assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
 fn unassigned_filter_member_measured(method: &str, args: &[Value]) -> bool {
@@ -2324,7 +2324,7 @@ impl Session {
             };
         };
         // An Enum or Option value passed for the Integer argument is its ordinal (al-runner issue 7450: recordref-fieldref/
-        // corpus:"RRF EnVar Tests"/EnumFieldRefValue_FieldRefEnumMethods_EveryMember EnumFieldRefValue_FieldRefEnumMethods_EveryMember and corpus:"RRF EnVar Tests"/EnumVariableInVariant_FieldRefEnumMethods an Enum on the
+        // corpus:"RRF EnVar Tests"/EnumFieldRefValue_FieldRefEnumMethods_EveryMember and corpus:"RRF EnVar Tests"/EnumVariableInVariant_FieldRefEnumMethods an Enum on the
         // Enum field, corpus:"RRF EnVar Tests"/OptionValueInVariant_OnTheEnumField_Contrast an Option on the Enum field, corpus:"RRF EnVar Tests"/EnumFieldRefValue_OnTheOptionField_Contrast an Enum on the Option field). An Option value by index on an
         // Option field is not pinned and stays refused.
         let ordinal_arg = |args: &[Value], by_index: bool| -> Result<i64, Signal> {

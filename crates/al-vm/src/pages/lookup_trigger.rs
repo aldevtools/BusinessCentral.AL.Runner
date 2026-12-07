@@ -12,7 +12,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         // OnLookup(var Text): Boolean. The text it writes back replaces the field's value, and
         // the Boolean says whether the user picked anything (corpus
-        // corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup,
+        // corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup,
         // corpus:"Test Page Modal Handler Tests"/LookupModeModalClosesWithLookupOkAndValueReachesTheField). The text the trigger starts with is the
         // control's current text (assumed, docs/probes-needed.md).
         let object = owner.unwrap_or(st.borrow().object as usize);

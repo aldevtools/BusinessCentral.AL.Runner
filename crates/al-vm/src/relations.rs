@@ -615,7 +615,7 @@ impl Session {
             [w] if !on_key(w) => Some("DB:NothingInsideFilter"),
             // Several conditions, one or more outside the primary key: DB:NothingInsideFilter, plain (corpus:table:"LT RM Line",
             // corpus:"LT Relation Where Multi"/TwoNonKeyConditions_Validate, corpus:"LT Relation Where Multi"/MixedKeyAndNonKey_Validate, corpus:"LT Relation Where Multi"/ThreeConditions_Validate; corpus:"REC WhKey Tests"/Plain_KeyAndBooleanNonKeyCondition_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_OneKeyAndNonKeyCondition_ErrorCodes, corpus:"REC WhKey Tests"/ThreeFieldKey_WholeKeyAndNonKeyCondition_ErrorCodes) and inside an if() arm, beside a key condition
-            // (corpus:"REC WhKey Tests"/IfArm_KeyAndBooleanNonKeyCondition_ErrorCodes) or not (corpus:"LT R6 Rel Qualified Const"/ConditionalChain ConditionalChain).
+            // (corpus:"REC WhKey Tests"/IfArm_KeyAndBooleanNonKeyCondition_ErrorCodes) or not (corpus:"LT R6 Rel Qualified Const"/ConditionalChain).
             _ if wheres.len() > 1 && wheres.iter().any(|w| !on_key(w)) => Some("DB:NothingInsideFilter"),
             // Conditions on primary key fields only that name the whole key with the related field: DB:RecordNotFound, plain and
             // inside an if() arm (corpus:"LT PnF Relation Filter Cond"/RelationFilter_BlankZone, corpus:"LT PnF Relation Filter Cond"/RelationFilter_FilledZone, corpus:"LT PnF Relation Filter Cond"/RelationConst_Arms; corpus:"LT RWV Tests"
@@ -628,7 +628,7 @@ impl Session {
             [_, ..] => None,
             // No where(): a related field that is the whole primary key answers DB:PrimRecordNotFound
             // (corpus:"LT TR Arms"; corpus:"REC IfDb Tests"/IfConstDatabase_OwnTables_ArmOfEachTableNumber), one in no key DB:NothingInsideFilter
-            // (corpus:"LT Relation Where Multi"/BsTryValidateName, corpus:"LT Relation Where Multi"/BsProbeName, corpus:"LT Relation Where Multi"/RelationToNonKeyField_Validate RelationToNonKeyField_Validate), the last field of a longer primary key, plain,
+            // (corpus:"LT Relation Where Multi"/BsTryValidateName, corpus:"LT Relation Where Multi"/BsProbeName, corpus:"LT Relation Where Multi"/RelationToNonKeyField_Validate), the last field of a longer primary key, plain,
             // DB:NothingInsideFilter (corpus:"REC WhKey Tests"/ThreeFieldKey_NoWhere_ErrorCodes).
             [] if pk.as_slice() == [rel_pos] => Some("DB:PrimRecordNotFound"),
             [] if related.keys.iter().all(|k| !k.contains(&rel_pos)) => Some("DB:NothingInsideFilter"),

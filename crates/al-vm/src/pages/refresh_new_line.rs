@@ -107,7 +107,7 @@ impl Session {
     ///
     /// From the untouched new-row line of an empty view, to a view with rows, the page leaves the line and refreshes as from a
     /// stored row: it stands on the row Rec is on, else the next row of the view after Rec's key, else the one before
-    /// (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
+    /// (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
     /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000` as corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows from a row; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_NoFindInCode_ToEmptyBatch _NoFind, Rec still the
     /// new-line buffer, lands on 20000; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_FilterGroup0 _ThenLast; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_WithFactBox _UpdateTrue; corpus:"LT Y17 JB Tests"/SwitchBack the same on a List). To a view without rows it
     /// shows the new-row line of that view, as from a stored row (`show_new_line_of_empty_view`; measured, see
@@ -266,7 +266,7 @@ impl Session {
 
     /// `CurrPage.Update(true)` in a control's OnValidate, on the untouched new-row line, after page code moved Rec onto a stored
     /// row (the batch switch with Find('-')): the page leaves the line and modifies that row, OnModifyRecord and the table's
-    /// OnModify running inside the OnValidate (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue G520_FromNewLine_ToBatchWithRows_UpdateTrue
+    /// OnModify running inside the OnValidate (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue
     /// `V:start 0;M:B2/10000;L.OnModify:B2/10000;V:done 10000;...`). `CurrPage.SaveRecord()` in the same place saves the row
     /// too, then the page refreshes as after Update(true): assumption `new-line-saverecord-found-row` (corpus pull request 1470,
     /// pages/failed-update/StaleUpdateNewLine.al:498, :914, :1242, :1318), only in `found_row_cell` and only when the save was

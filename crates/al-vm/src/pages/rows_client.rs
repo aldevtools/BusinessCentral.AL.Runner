@@ -6,8 +6,8 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// A move onto a row the client holds reads that row from the table again, so a change made elsewhere since the window
-    /// was read shows (corpus:"W1 Update Tests"/List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
-    /// changed`; corpus:"LT PnG Refresh"/BufferEditOfOnAfterGetRecordOnAList BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that
+    /// was read shows (corpus:"W1 Update Tests"/List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
+    /// changed`; corpus:"LT PnG Refresh"/BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that
     /// reads its rows from the table; a page with OnFindRecord or OnNextRecord keeps the row it holds (what the client asks
     /// such a page for is not pinned). A held row the table no longer has is refused (not pinned).
     pub(super) fn reread_held_row(&mut self, st: &St, target: usize) -> Result<(), Signal> {
@@ -47,8 +47,8 @@ impl Session {
         // The same holds with OnFindRecord and OnNextRecord declared: corpus:"LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext
         // Nav_TwelveRows_OpenLastPreviousFirstNext (`after_last`, `after_previous3`, `after_first`, `after_next2` all empty).
         // A list (or list part) with OnFindRecord, a filtered SourceTableView and no row trigger asks the page nothing either
-        // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious ViewList_FirstNextLastPrevious,
-        // corpus:"LT QC Find View Tests"/NextList_NextLog NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2 DocPart_OpenEdit_LinesOfH2: the logs are empty).
+        // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious,
+        // corpus:"LT QC Find View Tests"/NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2: the logs are empty).
         if !self.declares(st, "onaftergetcurrrecord")
             && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
         {
@@ -110,7 +110,7 @@ impl Session {
         let mut gone_seen = false;
         while !found && idx < st.borrow().window.len() {
             // The key asked for was deleted by code after the list read it, and the cursor stands on the first row: the first step
-            // of the scan is a move onto a gone row (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted Y80_Moved_All_GoToKeyDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted
+            // of the scan is a move onto a gone row (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted
             // Y80_Moved_NoNew_GoToKeyDeleted); the scan goes on over the rows the page holds afterwards.
             if idx == 1 && origin == 0 && !gone_seen && at_key(self, 1) == Some(true) {
                 gone_seen = self.moved_onto_deleted(st, PageMethod::Next, 0, 1, false)?.is_some();

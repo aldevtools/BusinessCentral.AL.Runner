@@ -9,7 +9,7 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// Never ran, `Update(true)` or `Update()` after the page's code set fields of a new record of its source table: BC inserts
     /// the record, through OnInsertRecord and the table's OnInsert, numbered by AutoSplitKey (corpus PR 1133, in the pin since c9aac994,
-    /// corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateTrue UpdateNeverRunPage_NewRecord_UpdateTrue, corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateNoArgument
+    /// corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateTrue, corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateNoArgument
     /// _UpdateNoArgument; issue 6951; the Base Application "Table Filter" page fills its lines this way). Update(false) inserts
     /// nothing (corpus:"LT R6951 Tests"/UpdateNeverRunPage_NewRecord_UpdateFalse _UpdateFalse). With the blank record it does nothing (corpus:"LT BL Unopened CurrPage"
     /// Direct_Part_UpdateTrue), and so does `SaveRecord`.

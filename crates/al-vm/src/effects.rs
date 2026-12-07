@@ -173,7 +173,7 @@ enum Inst {
 pub(crate) enum Effect {
     /// Only writes to variables of SingleInstance codeunits (the description names the first). Refusing such page opens
     /// costs baseline cases: the corpus counts the runs in a SingleInstance log (record/captions/
-    /// corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
+    /// corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
     /// Application's Sales Line CaptionClass Mgmt keeps the document header in one. Kept, not pinned (al-runner issue 5870).
     Kept(String),
     /// Anything else that outlives the call: refused.
@@ -621,7 +621,7 @@ fn get_table_on_local(id: al_builtins::builtin_id::BuiltinId, receiver: Option<&
 }
 
 /// Message, Confirm and Error with a text: whether a run raises one is a fact of the run, so the walk lets them through
-/// (corpus:table:"CCF Row"/NotTakenCc NotTakenCc, not taken with the empty record, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenView_NoSetupRow_KindPostal, corpus:"CCF State Free Tests"/StateFree_Card_OpenNew_SetupRow; al-runner issue
+/// (corpus:table:"CCF Row"/NotTakenCc, not taken with the empty record, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenView_NoSetupRow_KindPostal, corpus:"CCF State Free Tests"/StateFree_Card_OpenNew_SetupRow; al-runner issue
 /// 7391). On a page whose empty-record runs have no pinned number, each of them refuses when any CaptionClass run of the page
 /// raises it (`pages::CaptionDialogs::Refused`, set by `Session::run_caption_empty_unpinned` and kept for the page's later row
 /// runs by `Session::fill_field_captions_with_row`).
@@ -641,7 +641,7 @@ fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
 
 /// The Record writes of AL code (Insert, Modify, Delete, Rename, ModifyAll, DeleteAll) that the walk of
 /// [`Engine::lasting_effect`] lets through when they sit in the expression's own routine inside an `if` whose condition reads
-/// only fields of Rec and constants, as the dialogs of corpus:table:"CCF Row"/NotTakenCc NotTakenCc do
+/// only fields of Rec and constants, as the dialogs of corpus:table:"CCF Row"/NotTakenCc do
 /// (`if Id = 777 then`; al-runner issue 7391): a write no run takes leaves nothing, so the number of runs has no reader. Such a
 /// write refuses when a run of the expression on a page whose empty-record runs have no pinned number executes it
 /// (`Session::caption_write_refusal`). Any other write, and every write in the strict walk of the DataCaptionExpression open,
@@ -671,9 +671,9 @@ fn local_slot(arg: &Arg) -> Option<usize> {
 impl Walk<'_> {
     /// `Enum.AsInteger` in a procedure of the table itself reads a value and leaves nothing behind: a Card and a List over a
     /// table whose CaptionClass expression calls it open as any other (corpus:"HC CaptionClass Plain Tests"/CardControlCaptions_PlainExpressions_KindResource
-    /// CardControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/ListControlCaptions_PlainExpressions_KindResource ListControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen
+    /// CardControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/ListControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen
     /// CountCard_AsIntegerExpression_RunsAtOpen; BC 27.5, 28.5 and 29.0; al-runner issue 7379). So does the call inside a
-    /// procedure of a codeunit the expression calls (corpus:"CCF Helper"/KindNumber KindNumber, called by
+    /// procedure of a codeunit the expression calls (corpus:"CCF Helper"/KindNumber, called by
     /// HelperCc at corpus:table:"CCF Row"/HelperCc; the Card, List and part captions at corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_List_OpenView_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Host_PartAndCuePart_Captions).
     fn as_integer_in_table_or_codeunit(&self, id: al_builtins::builtin_id::BuiltinId, at: (usize, usize)) -> bool {
         let name = id.name();

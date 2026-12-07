@@ -204,7 +204,7 @@ impl Session {
         if let Some(step) = s.validate_step.as_mut() {
             // On a row that held an unsaved edit before the step the edit stays, as before this rule: what real BC keeps of the
             // earlier edit is not pinned (a probe is queued), and the passing case that reaches it observes neither
-            // (corpus:"ALT Page Update Gone Test"/UnsavedKeyedRow_OnValidateUpdateFalse_Trace UnsavedKeyedRow_OnValidateUpdateFalse_Trace).
+            // (corpus:"ALT Page Update Gone Test"/UnsavedKeyedRow_OnValidateUpdateFalse_Trace).
             step.update_false = (step.pinned || step.temp_ws_preloaded) && !step.was_dirty;
         }
     }

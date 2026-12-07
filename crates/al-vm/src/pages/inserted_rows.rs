@@ -26,8 +26,8 @@ impl Session {
     /// stored, without a read (what the client reads for them is not pinned). A list that held a full first window of a longer
     /// view holds the first window of the new view the same way: a row inserted before every row or among the rows it held is
     /// found by GoToKey and GoToRecord, with 20, 21 and 60 rows, with and without `CurrPage.Update()`, on a Worksheet with both
-    /// row triggers (corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_Update Y7344_Both_InsertBeforeAll_Update, corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_NoUpdate
-    /// _NoUpdate, corpus:"LT FW Tests"/Y7344_Both_InsertMiddle_Update Y7344_Both_InsertMiddle_Update `found=Yes now=A|R1010A`; al-runner issue 7344); the rows it held that
+    /// row triggers (corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_Update, corpus:"LT FW Tests"/Y7344_Both_InsertBeforeAll_NoUpdate
+    /// _NoUpdate, corpus:"LT FW Tests"/Y7344_Both_InsertMiddle_Update `found=Yes now=A|R1010A`; al-runner issue 7344); the rows it held that
     /// the new row pushes past the window are dropped, as a block read past the window reads them again. A row the action
     /// deleted, a tree and a list that serves its rows from OnFindRecord or OnNextRecord keep the rows as they were.
     pub(super) fn hold_rows_an_action_inserted(&mut self, st: &St) -> Result<(), Signal> {

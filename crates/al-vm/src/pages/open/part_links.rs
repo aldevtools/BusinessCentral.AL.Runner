@@ -380,7 +380,7 @@ impl Session {
 
     /// The first validation of a part's link value raised an error as the host opened: the error is swallowed, OnNewRecord and
     /// OnAfterGetCurrRecord run once on the line as stamped and the part runs nothing more; the open goes on (pages/
-    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
+    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
     /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_). The part then answers
     /// Last() with No and runs nothing, and a write raises TestRowNotFound (`last = ok No`, `log-last` empty, `type|code =
     /// TestRowNotFound`). Pinned for a part with AutoSplitKey and DelayedInsert and for one with neither, on the first validation
@@ -429,8 +429,8 @@ impl Session {
 
     /// `stamp_from_filters` with validation, the validate triggers seeing `before` as xRec: a part's blank line that held no row
     /// validates its link value with a blank xRec, not with the line as stamped (pages/parts/
-    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, corpus:"LT QJ Part Propagation Tests"/QT_ValPartDelayed_Empty_Last
-    /// QT_ValPartDelayed_, corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last QT_ValPartPlain_; corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
+    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, corpus:"LT QJ Part Propagation Tests"/QT_ValPartDelayed_Empty_Last
+    /// QT_ValPartDelayed_, corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last QT_ValPartPlain_; corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
     /// `before` is the table's blank record; with another held row the xRec is not pinned and the line as stamped stays.
     pub(in crate::pages) fn stamp_from_filters_seen_as(&mut self, st: &St, before: Vec<Value>) -> Result<(), Signal> {
         self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo)
@@ -566,7 +566,7 @@ impl Session {
         }
         let number = match (lower, upper) {
             // The blank line of a top-level list that took key filter values, typed without New(), starts at 10000
-            // (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow QL_Jnl_SheetFG2_OpenOnNoRow),
+            // (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow),
             // and so does the placeholder line of an empty part (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine).
             (None, _) if starts_low && !burned => step,
             // An empty grid burns one interval on the blank placeholder row.

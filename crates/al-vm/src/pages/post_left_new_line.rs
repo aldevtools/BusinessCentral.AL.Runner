@@ -147,7 +147,7 @@ type Cell = (PageText, usize, OtherRow, Subscribers, Opened);
 /// B1), runs nothing on Close and leaves no row of batch B1. The cells of the base page need both subscriber codeunits declared
 /// (`Subscribers::Unbound` when none is bound), as the corpus app declares them; the cells of the Batch Name page need none.
 const VARIANT_CELLS: &[Cell] = &[
-    // corpus:"TP R7821V Tests"/TPV7821_Base_OneLine_PageRun TPV7821_Base_OneLine_PageRun
+    // corpus:"TP R7821V Tests"/TPV7821_Base_OneLine_PageRun
     (PageText::Base, 1, OtherRow::None, Subscribers::Unbound, Opened::PageRun),
     // :386 TPV7821_ExtraField_OneLine_PageRun, :401 _OpenEdit
     (
@@ -241,7 +241,7 @@ impl Session {
     /// corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_OtherBatchRowRemains; al-runner issue 6027). With two to six rows shown before the action BC 28 runs OnNewRecord
     /// and OnAfterGetCurrRecord once more, BC 27 and BC 29 twice (corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines
     /// _TwoLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FourLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FiveLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_SixLines, `#if BC28PLUS and not BC29PLUS`; the reporter's page
-    /// corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines Y1_Post_ThreeLines; al-runner issues 6292, 7197): the settle
+    /// corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines; al-runner issues 6292, 7197): the settle
     /// runs the first, the caller the second.
     ///
     /// With the new-row line, filtered to one batch in filter group 2, the list runs its blank line three times as when the
@@ -313,8 +313,8 @@ impl Session {
     }
 
     /// The blank-line pairs the new-row line runs after its three when the view held `rows` rows when Post started
-    /// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun TPV7821_TwoLines_PageRun: five pairs in all on BC 27.5 and 29.0, four on BC
-    /// 28.5, `#if BC28PLUS and not BC29PLUS`; corpus:"TP R7821V Tests"/TPV7821_ThreeLines_PageRun TPV7821_ThreeLines_PageRun: five on all three; one row: three).
+    /// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun: five pairs in all on BC 27.5 and 29.0, four on BC
+    /// 28.5, `#if BC28PLUS and not BC29PLUS`; corpus:"TP R7821V Tests"/TPV7821_ThreeLines_PageRun: five on all three; one row: three).
     fn extra_blank_pairs(&self, rows: usize) -> usize {
         match rows {
             2 if self.blank_pair_once_on_28() => 1,

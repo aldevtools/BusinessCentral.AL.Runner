@@ -83,7 +83,7 @@ impl Session {
             // holds there, whatever filters are set (any filter group) and whatever the current key is
             // (corpus:"REC GetFewer Key Values" Get_NoValues_AllBlankRowPresent, Get_OneValue_OnlyRowsWithNonBlankRest,
             // Get_OneValue_RecordHoldsValueInOmittedField, Get_OneValue_FilterOnOmittedField, Get_OneValue_FilterOnAnotherField,
-            // Get_OneValue_SecondaryKeyIsCurrent; corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ Get_Fewer_Values_Than_Key_Fields_BQ). Types pinned:
+            // Get_OneValue_SecondaryKeyIsCurrent; corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ). Types pinned:
             // Code, Integer, Option, Guid (Get_FewerValues_IntegerOptionGuidOmitted_Found), Boolean, Decimal, BigInteger, DateTime,
             // Time, Text, Duration (Get_OneValue_SevenTypesOmitted), DateFormula and Date (Get_OneValue_DateFormulaOmitted), an
             // Option whose first member has a name (Get_OneValue_OptionWithNamedFirstMemberOmitted), and an Enum, with ordinal 0 even
@@ -141,7 +141,7 @@ impl Session {
     }
 
     /// The key field values the not-found error of `Get(args)` names, in the record's field slots: `fields` (the record
-    /// variable's values) with each key field replaced. Error text and code: corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ Get_Fewer_Values_Than_Key_Fields_BQ
+    /// variable's values) with each key field replaced. Error text and code: corpus:"LT RcA GetFind"/Get_Fewer_Values_Than_Key_Fields_BQ
     /// and corpus:"LT P98 GetRecordId" P98_Get_RecordId_Missing_*.
     pub(crate) fn get_not_found_ident(
         &self,

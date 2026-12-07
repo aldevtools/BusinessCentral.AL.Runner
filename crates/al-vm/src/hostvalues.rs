@@ -171,7 +171,7 @@ impl Session {
                 Ok(Value::Integer(self.session_id()))
             }
             // An id no session has is not active (corpus:"Test Session Complete"/Session_IsSessionActive_InvalidSession_ReturnsFalse: 99999; metadata/platform-tables/
-            // corpus:"LT PlT Session"/SessionId_Relations: 0 and 2147483647); the running session is (corpus:"LT PlT Session"/SessionId_Relations SessionId_Relations). In
+            // corpus:"LT PlT Session"/SessionId_Relations: 0 and 2147483647); the running session is (corpus:"LT PlT Session"/SessionId_Relations). In
             // the session runner 130450 runs its codeunits in after the held login, the hub session is not (assumption
             // `hub-login-later-runners`, corpus PR 1657, LgnRunnerSessions.al:439).
             ids::SESSION_ISSESSIONACTIVE_1 => match args.first() {
@@ -340,7 +340,7 @@ impl Session {
     }
 
     /// `WorkDate()` answers the date set, or today until AL sets one; `WorkDate(Date)` sets it
-    /// (corpus:"Test Session Functions"/Session_WorkDate_ReturnsDate, corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate, corpus:"Test DateTime Contracts"/WorkDate_IsSetableAndGettable). The
+    /// (session-system/TestSessionFunctions.al:53-65, session-system/TestDateTimeContracts.al:150-158). The
     /// date is the session's, so a new session starts at today again (ADR-001).
     /// The work date as a day number: the date set, or today.
     pub(crate) fn work_date_day(&self) -> Option<i32> {
@@ -428,7 +428,7 @@ impl Session {
     /// the user's security id, the same instant in both pairs (corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp).
     /// They are written below the trigger, so `OnInsert` and `OnBeforeInsertEvent` still see the
     /// default values and the buffer holds the stamps when `Insert` returns
-    /// (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_RecSystemStampsNotYetWrittenInOnInsert, corpus:"Test Storage Write Routes"/StorageWrite_InsertTrue_BeforeEventSeesNothingWritten_AfterEventSeesTheWrite).
+    /// (record/TestXRecStampFields.al:75-99, TestStorageLayerFieldWriteRoutes.al:114-125).
     ///
     /// A temporary record is not stamped: the stamps are written by the SQL layer, which a
     /// temporary record never reaches (docs/probes-needed.md; unpinned).

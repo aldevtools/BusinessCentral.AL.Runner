@@ -327,7 +327,7 @@ impl Session {
             return unsupported(format!("the request page of report \"{name}\": {why}"));
         }
         // A parameters string without the XML declaration fails before the page opens: no handler is needed, and a bound one
-        // does not run (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_NoDeclaration RPB_RunRequestPage_NoDeclaration).
+        // does not run (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_NoDeclaration).
         if let Some(xml) = seed.filter(|x| !x.is_empty() && !x.starts_with(PARAMETERS_DECLARATION)) {
             let call = super::request_options::ParamsCall::RunRequestPage;
             return Err(super::request_options::no_declaration_error(xml, call).unwrap_or_else(Signal::unsupported));
@@ -425,8 +425,8 @@ impl Session {
 
     /// A handler that returns without OK, Cancel or another close action: the page closes with Cancel, OnQueryClosePage(Cancel)
     /// seeing what the handler set, then OnClosePage; the report does not run, `RunRequestPage` returns '' and a SaveValues page
-    /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
-    /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage Handler_DoesNotClosePage;
+    /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
+    /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
     /// entries, OnAfterGetCurrRecord, close triggers of an extension or close event subscribers: such a page is refused. An
     /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
@@ -497,8 +497,8 @@ impl Session {
         }
         // One refused entry whose own TestValidation error is the one leaving the handler (the handler did not catch its
         // SetValue) closes the page the same way: OnQueryClosePage(Cancel) sees the variable's old value, then OnClosePage
-        // (corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun RI_HandlerSetValue_OnValidateError_ReachesRun, an OnValidate
-        // error; corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun RI_HandlerSetValue_NotEvaluable_ReachesRun, a value that cannot be evaluated). Two refused entries,
+        // (corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun, an OnValidate
+        // error; corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun, a value that cannot be evaluated). Two refused entries,
         // an unsaved entry, or another error leaving the handler are not pinned.
         let refused_entry_left = {
             let s = st.borrow();
@@ -792,7 +792,7 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 // A text of spaces leaves GetFilter on the request page at the old filter while the report runs unfiltered
-                // (corpus:"LT AO TestPage Probes"/RequestPage_SetFilterSpace RequestPage_SetFilterSpace, corpus:"LT AO TestPage Probes"/SF_RequestPage_SetFilterTwoSpaces SF_RequestPage_SetFilterTwoSpaces): the page does not
+                // (corpus:"LT AO TestPage Probes"/RequestPage_SetFilterSpace, corpus:"LT AO TestPage Probes"/SF_RequestPage_SetFilterTwoSpaces): the page does not
                 // keep a filter apart from the one the report gets, so it is refused.
                 if text.trim().is_empty() {
                     return unsupported(
@@ -1026,7 +1026,7 @@ impl Session {
         } else {
             format!("<Options>{options}</Options>")
         };
-        // A report without data items has no `DataItems` element (corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_Platform_HandlerA, corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB, corpus
+        // A report without data items has no `DataItems` element (reports/Y14ReportSubstitute.al:225, :276, corpus
         // master). Without options as well the text is not pinned by a test.
         let items = if items.is_empty() {
             if options.is_empty() {

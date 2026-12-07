@@ -1,6 +1,6 @@
 //! `New()` on a ListPart of a host the test opened with OpenView. BC denies it: "New method failed because Insert is not
 //! allowed. Page = <part>, Id = <id>.", code DB:ClientInsertDenied, and no trigger runs
-//! (corpus:"PG ST Insert Timing"/Doc_OpenView_New Doc_OpenView_New `view|text`, `log` `[]`; corpus:"PG ST Insert Timing"/Card_OpenView_New
+//! (corpus:"PG ST Insert Timing"/Doc_OpenView_New `view|text`, `log` `[]`; corpus:"PG ST Insert Timing"/Card_OpenView_New
 //! Card_OpenView_New). The measured shape, a direct part of that page, raises that error; every other part below such a
 //! page, at any depth, refuses the `New()`.
 //!

@@ -35,7 +35,7 @@ impl Session {
         }
         // A row the action changed and then deleted (a codeunit that modifies and deletes Rec: Make Order, Post) is not
         // written again on a card: the card closes (`settle_after_action`) and nothing is re-inserted (corpus master 97c29f86,
-        // corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card PgSave_ActionDeletesEditedRow_Card `stored` `B/b/No;`, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesRow_NoEdit_Card
+        // corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `stored` `B/b/No;`, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesRow_NoEdit_Card
         // without the edit). A list then moves on with reads the gone-row path does not model yet (corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_List_Next
         // PgSave_ActionDeletesEditedRow_List_Next `P.AGR:B;P.AGR:B;P.AGCR:B/b;` twice, the row edited before the action):
         // refused. Without an edit before the action a list keeps the path it had (no corpus test pins its reads; Microsoft's

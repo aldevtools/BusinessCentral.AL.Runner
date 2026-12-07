@@ -3,7 +3,7 @@
 //! but the server side reads the row the part moved to: the host runs OnAfterGetRecord twice and OnAfterGetCurrRecord for it
 //! (its function controls after each), the linked part runs OnAfterGetRecord alone (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_PartsNextAfterCancel
 //! Y63_TwoPart_PartsNextAfterCancel `other next log` `o-agr R2;o-agr R2;o-fn R2;o-agcr R2;o-fn R2;h-agr R2;h-agr R2;h-fn R2;
-//! h-agcr R2;h-fn R2;p-agr R2`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LinkedPartNextFirst Y63_TwoPart_LinkedPartNextFirst, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_OtherPartNextFirst _OtherPartNextFirst, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LinkedPartNextFirst
+//! h-agcr R2;h-fn R2;p-agr R2`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LinkedPartNextFirst, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_OtherPartNextFirst _OtherPartNextFirst, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LinkedPartNextFirst
 //! Y63_PartThenOther_LinkedPartNextFirst). Closing the page then reads the row the host stands on: the linked part, then the host
 //! (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_OtherPartNextFirst `close log` `p-agr R1;h-agr R1`).
 

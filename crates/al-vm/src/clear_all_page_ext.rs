@@ -7,7 +7,7 @@ impl Session {
     /// OnOpenPage and one set in OnAfterGetRecord read 0 once the extension's OnAfterGetRecord called ClearAll, and the row
     /// stays (corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InPageExtension_OnAfterGetRecord). The extension's
     /// own globals go in a procedure called through a Page variable that is not open and in its OnOpenPage
-    /// (corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InPageExtension_WhatIsCleared ClearAll_InPageExtension_WhatIsCleared). The base page keeps Rec, xRec
+    /// (corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InPageExtension_WhatIsCleared). The base page keeps Rec, xRec
     /// and CurrPage, which it shares with the extension. A second extension of the page with globals, or a global temporary
     /// record in the base page, is not pinned and refused.
     pub(crate) fn clear_all_base_page(&mut self, f: &Frame) -> Result<Value, Signal> {

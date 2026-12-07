@@ -99,7 +99,7 @@ fn xerr(message: impl Into<String>, code: &str) -> Signal {
 }
 
 /// The schema error of an attribute `name` (`uri:local` for one in a namespace) that its element does not declare
-/// (corpus:"LT XpT Import Basic"/Import_AttributeOnItem Import_AttributeOnItem).
+/// (corpus:"LT XpT Import Basic"/Import_AttributeOnItem).
 fn attribute_not_declared(name: &str) -> Signal {
     schema_error(format!("The '{name}' attribute is not declared."))
 }
@@ -305,9 +305,9 @@ impl Session {
     /// `SetTableView`: the filters of the given record go to the first table element, in schema order and nested ones included,
     /// whose table is the record's table; a second element of the same table keeps all its rows
     /// (corpus:"Test XmlPort Object"/XmlPort_SetTableView_RestrictsExportedRows; xmlports/set-table-view/
-    /// corpus:"XP SetTableView Element"/SetTableView_RecordOfLaterSiblingElement_Export SetTableView_RecordOfLaterSiblingElement_Export, corpus:"XP SetTableView Element"/SetTableView_RecordOfNestedChildElement_Export _RecordOfNestedChildElement_Export,
+    /// corpus:"XP SetTableView Element"/SetTableView_RecordOfLaterSiblingElement_Export, corpus:"XP SetTableView Element"/SetTableView_RecordOfNestedChildElement_Export _RecordOfNestedChildElement_Export,
     /// corpus:"XP SetTableView Element"/SetTableView_TwoElementsOfTheSameTable_Export _TwoElementsOfTheSameTable_Export). A record of a table no element uses
-    /// raises XmlPortNodeNotFound (same file, corpus:"XP SetTableView Element"/SetTableView_RecordOfTableNoElementUses SetTableView_RecordOfTableNoElementUses).
+    /// raises XmlPortNodeNotFound (same file, corpus:"XP SetTableView Element"/SetTableView_RecordOfTableNoElementUses).
     fn xp_set_view(&mut self, inst: &Inst, view: Option<&Value>) -> Result<(), Signal> {
         let schema = self.xp_schema(inst)?;
         if !schema.xp().nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table) {
@@ -512,7 +512,7 @@ impl Session {
         } else if dir == Dir::Import && schema.xp().format != ir::XmlFormat::Xml {
             let text = match self.xp_read_source(inst, schema.xp()) {
                 // A table-rooted text port fails with the root error whatever the bytes are, also ones that are no UTF-8 or
-                // UTF-16 text (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16 Encoding_ImportCsvUtf16; no trigger runs there).
+                // UTF-16 text (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16; no trigger runs there).
                 Err(Signal::Unsupported(_)) if import_xml::text_port_with_table_root(schema.xp()) => {
                     return Err(import_xml::root_type_error());
                 }

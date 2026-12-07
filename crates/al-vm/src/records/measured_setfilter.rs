@@ -12,7 +12,7 @@
 
 use super::*;
 
-/// The caller and shape of every GlobalLanguage filter cell (corpus:"LT GL Filter Language"/TrySetFilter TrySetFilter,
+/// The caller and shape of every GlobalLanguage filter cell (corpus:"LT GL Filter Language"/TrySetFilter,
 /// corpus:"LT GL Filter NonMember"/TrySetFilter): `Record.SetFilter` called in AL code with the field and the filter text
 /// only (no placeholder argument), on a record that is not temporary, in filter group 0. The same caller with the text exactly
 /// `<>%1` and one Text argument is the shape of the placeholder cells of corpus PR 1503 (open; record/filters/

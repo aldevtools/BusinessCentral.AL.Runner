@@ -48,7 +48,7 @@ impl Session {
                 Ok(_) => {}
                 // An error of OnQueryClosePage (a Confirm with no ConfirmHandler, an AL Error with no MessageHandler) stops the
                 // close and the test passes; OnClosePage does not run (corpus CI of branch al-runtime-rs-staging-y65,
-                // corpus:"LT Y65 QC Page Types"/Y65_Open06_Read Y65_Open07, corpus:"LT Y65 QC Page Types"/Y65_Open09_Read Y65_Open10, corpus:"LT Y65 QC Page Types"/Y65_Close_Card_AskNoDefault_NoHandler Y65_Open12,
+                // testpage/lifecycle/Y65ClosePageTypes.al:853 Y65_Open07, :907 Y65_Open10, :977 Y65_Open12,
                 // corpus:"LT Y65 QC Page Types"/Y65_Open12_Read Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
@@ -67,7 +67,7 @@ impl Session {
     /// OpenEdit or OpenView does (corpus:"LT Y47 QC Left Open"). A Card does too, with or without OnQueryClosePage, opened with
     /// OpenEdit or OpenNew (on a new key, or then moved to a stored row with GoToRecord): the value set on it is saved as
     /// `Close()` saves it, and OnQueryClosePage runs with CloseAction OK after the value is set (corpus
-    /// corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery Y7345_Write1_EditValid_NoQuery, corpus:"LT SC Tests"/Y7345_Write2_EditValid_Query _Write2_EditValid_Query, corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery
+    /// corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery, corpus:"LT SC Tests"/Y7345_Write2_EditValid_Query _Write2_EditValid_Query, corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery
     /// _Write6_OpenNewNewKey_NoQuery, corpus:"LT SC Tests"/Y7345_Write7_OpenNewNewKey_Query _Write7, corpus:"LT SC Tests"/Y7345_Write8_OpenNewGoToExisting_NoQuery _Write8_OpenNewGoToExisting_NoQuery, corpus:"LT SC Tests"/Y7345_Write9_OpenNewGoToExisting_Query _Write9, read by corpus:"LT SC Tests"/Y7345_Read2_RowsAfterAllCards
     /// Y7345_Read2_RowsAfterAllCards; al-runner issue 7345). A Card whose last SetValue failed in OnValidate does not close:
     /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery

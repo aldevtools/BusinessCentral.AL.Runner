@@ -192,10 +192,10 @@ impl Session {
         // OpenView_DescendingWithOnFindRecord_CurrentRow `find(=><)=1`).
         let which = if self.declares(st, "onfindrecord") {
             // A view that filters asks the same `=><` once, list, card and list part alike
-            // (corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow ViewCard_OpenView_FindStringAndRow,
-            // corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1 DocPart_OpenEdit_LinesOfH1).
+            // (corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow,
+            // corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1).
             // A list page variable run in lookup mode (LookupMode(true)) with no record is asked `=>` (pages/list-order/
-            // corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK Nav_LookupHandler_GoToKey_ThenOK `log` `F:=>=Yes;R:R1001;N:1=1;...`). So is a list the
+            // corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK `log` `F:=>=Yes;R:R1001;N:1=1;...`). So is a list the
             // static Page.RunModal(0 or Id, Rec) runs in lookup mode, positioned or not (corpus branch al-runtime-rs-staging-r6962,
             // corpus:"LT SRF Tests" StaticRunModalZero_FilteredNotPositioned_FirstThenOK `F:=>=Yes;R:V2;...`,
             // _FilteredOnRow_, _NoFilterNotPositioned_, StaticRunModalPageId_; issue 6992). What the list of a TableRelation
@@ -363,9 +363,9 @@ impl Session {
                 self.land_on_new_line_over_empty_view(st)?;
             }
             // A list with no row but the blank line reads it twice, as a list of one row reads its row (misc/lt-probes-needed-3/
-            // corpus:"LT PnC TestPage Insert"/New_OnEmptyPage:New_OnEmptyPage `OnNewRecord` three times with the New() call, misc/lt-probes-needed-7/
+            // corpus:"LT PnC TestPage Insert"/New_OnEmptyPage `OnNewRecord` three times with the New() call, misc/lt-probes-needed-7/
             // corpus:"LT PnG New Record"/HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
-            // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow QL_Jnl_SheetFG2_OpenOnNoRow
+            // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
             if self.is_list(st) && st.borrow().host.is_none() && !once {
                 let table = self.page_rec(st).borrow().table as usize;
@@ -460,7 +460,7 @@ impl Session {
                 self.card_part_blank_on_new_host(st)?;
             } else if self.has_source(st) && st.borrow().host.is_some() && st.borrow().mode == PageMode::Edit {
                 // A part of a host that moved to a row without lines holds no row of the old link: Rec is blank, so the part's
-                // action sees no Line No. (corpus:"PG R6889 RS Probe"/RunStep4 RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `ACT;CU;T.INS(10);...`,
+                // action sees no Line No. (corpus:"PG R6889 RS Probe"/RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `ACT;CU;T.INS(10);...`,
                 // a host filtered to D2|D3 and moved there by GoToRecord from D1, whose part held D1's lines). A ListPart of a
                 // Card or Document host keeps the values its link pins (`empty_part_rec`).
                 self.empty_part_rec(st)?;

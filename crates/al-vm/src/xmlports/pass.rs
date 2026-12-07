@@ -155,7 +155,7 @@ impl Session {
         }
         // LinkTable naming the table element right before it: the lines of the header element's record as its loop left it (the
         // last header) are written, and none without a header row (corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_TwoHeaders
-        // LinkSibling_Export_TwoHeaders, corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_NoHeader LinkSibling_Export_NoHeader). A header record whose link fields hold their initial
+        // LinkSibling_Export_TwoHeaders, corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Export_NoHeader). A header record whose link fields hold their initial
         // values cannot tell a header row with blank link values from no header row; with lines that match those values it is not
         // pinned.
         if !rows.is_empty() && link_sibling(schema, node) && self.xp_link_values_initial(inst, schema, node)? {
@@ -243,7 +243,7 @@ impl Session {
                 other => other?,
             }
         } else if rows.is_empty() && n.link_node.is_some() {
-            // An optional linked element without rows passes no field (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables Export_TriggerOrder_EmptyTables:
+            // An optional linked element without rows passes no field (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_EmptyTables:
             // `Chi.PreXmlItem count=0` and no `Chi.Id.BeforePassField`).
         } else if rows.is_empty() && !n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table) {
             // An optional element that is not linked and not below another table element runs no trigger of its nodes without rows:

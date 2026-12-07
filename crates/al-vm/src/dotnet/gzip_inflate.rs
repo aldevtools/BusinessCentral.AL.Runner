@@ -8,7 +8,7 @@
 //! corpus:"LT P170 GZip Edges" (streams of 1 to 10 bytes, a corrupt first block, method
 //! 99, a flipped byte, two members, bytes after a member) and corpus:"GZZ GZip Trailer", corpus:"GZZ GZip Trailer Text 1MB",
 //! corpus:"GZZ GZip Trailer Sizes" (the same folder): a wrong CRC32 or ISIZE keeps nothing up to 131072 decoded bytes, 131072 for
-//! 131073 to 262143 (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_Size163840, corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes, corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes2), 917504 for 1 MB (corpus:"GZZ GZip Trailer Text 1MB"/GZipDecompress_TrailerWrong_Size1MB); stored blocks keep
+//! 131073 to 262143 (GZipTrailerSizes.al:191-205, :219-236), 917504 for 1 MB (GZipTrailerText1MB.al:189); stored blocks keep
 //! the plain bytes inside the first 131072 or 1048576 input bytes (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_NoiseSizes_CrcWrong, corpus:"GZZ GZip Trailer"/GZipDecompress_Noise1MB_TrailerAndMiddle);
 //! a corrupt byte in the middle (corpus:"GZZ GZip Trailer Text 1MB"/GZipDecompress_Pattern1MB_MiddleCorrupt, corpus:"GZZ GZip Trailer"/GZipDecompress_Noise1MB_TrailerAndMiddle); header fields and header errors
 //! (corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer, corpus:"GZZ GZip Trailer"/GZipDecompress_Method99_HeaderShapes, corpus:"GZZ GZip Trailer"/GZipDecompress_CorruptFirstBlock_Shapes, corpus:"GZZ GZip Trailer"/GZipDecompress_ThreeAndFourByteStreams); cut trailers (corpus:"GZZ GZip Trailer"/GZipDecompress_CutInsideTrailer); two members (corpus:"GZZ GZip Trailer"/GZipDecompress_TwoMembers_SecondCrcWrong,

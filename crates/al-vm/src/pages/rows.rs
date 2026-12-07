@@ -538,8 +538,8 @@ impl Session {
                 rec.borrow_mut().fields = first.stored.clone().into();
             }
             // A view of one row is not read again before OnNextRecord(-1) (corpus:"LT AI List Navigation Order"/Next_OneRow_Nav
-            // Next_OneRow_Nav `F:=><=Yes;R:R1001;N:1=0;N:-1=0`, corpus:"LT AI List Navigation Order"/Next_OneRow_NavCurr Next_OneRow_NavCurr; testpage/
-            // corpus:"LT AN TestPage Tests"/An11_DeleteOnlyRow `F=><>A;RA;N1>0A;N-1>0A;`); two rows are (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav Next_TwoRows_Nav).
+            // Next_OneRow_Nav `F:=><=Yes;R:R1001;N:1=0;N:-1=0`, corpus:"LT AI List Navigation Order"/Next_OneRow_NavCurr; testpage/
+            // corpus:"LT AN TestPage Tests"/An11_DeleteOnlyRow `F=><>A;RA;N1>0A;N-1>0A;`); two rows are (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav).
             if keys.len() > 1 {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
@@ -586,13 +586,13 @@ impl Session {
             // The closing OnFindRecord(`=`) and its read belong to the OnAfterGetCurrRecord that follows; a
             // list without that trigger ends after OnNextRecord(-1) when that answers 0 (corpus:"LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext
             // Nav_TwelveRows_OpenLastPreviousFirstNext `open`, a list of 12 rows with OnFindRecord, OnNextRecord and
-            // OnAfterGetRecord; corpus:"LT AI List Paging Order"/Paging_Open_Nav Paging_Open_Nav, 25 rows: the same end after
-            // a full window; corpus:"LT F3 Part Reads"/FilterView_OneHost_OpenAndMoves FilterView_OneHost_OpenAndMoves, a part of 3 rows).
+            // OnAfterGetRecord; corpus:"LT AI List Paging Order"/Paging_Open_Nav, 25 rows: the same end after
+            // a full window; corpus:"LT F3 Part Reads"/FilterView_OneHost_OpenAndMoves, a part of 3 rows).
             let with_current = self.declares(st, "onaftergetcurrrecord");
             let reread = with_current;
             if !with_current && stepped_back {
                 // A full window and rows before its first one ends the same way, no OnFindRecord('=') and no read of the first
-                // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos OpenOnRow_TenthOfForty_Pos:
+                // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = keys.len() >= Self::WINDOW;
                 return self.read_rows_before_the_first(st, keys, full);
@@ -632,7 +632,7 @@ impl Session {
                 // A List with OnFindRecord, a descending filtered SourceTableView and no row trigger that opens on the last row of
                 // its view steps back over the rows above it, with OnNextRecord(-1) until that answers 0 when the page declares
                 // it, else without asking the page; the rows it holds then start at the first row of the view and the cursor
-                // stays on the row it opened on (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves QV_DescKind_FindNext_Moves
+                // stays on the row it opened on (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves
                 // `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=-1:3;N(-1)=-1:5;N(-1)=0:5;`, `01_first = Yes|5|`; corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves
                 // QV_DescKind_FindOnly_Moves, the same rows with an empty log). A view of one row: one OnNextRecord(-1) that answers 0
                 // (corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_1Rows
@@ -671,7 +671,7 @@ impl Session {
             }
             // An ascending find list without row triggers whose view ends inside the window, also a view of one row: the same
             // probe, and the moves then ask the page nothing, Next on the last row included (misc/lt-probes-needed-6/
-            // corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_1Rows RK_Asc_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, _5Rows
+            // corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_1Rows `open = 1|F(=><)=Yes:1;N(1)=0:1;N(-1)=0:1;`, _5Rows
             // `walk = 2,3,4,5,end:5`; :1409, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_1Rows, _5Rows; corpus:"LT PnF Find List Moves"/RK_Asc_Find_1Rows).
             let ascending_find_list_ended = no_row_triggers
                 && view_ended_at_open
@@ -708,7 +708,7 @@ impl Session {
         st.borrow_mut().window = keys;
         // The row the cursor stands on is read once more after the window: a list of 60 rows
         // raises OnAfterGetRecord 21 times when it opens, rows 1 to 20 and then row 1 again
-        // (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows TestPage_List_OpenReads21Rows).
+        // (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows).
         // A view of one row needs no repositioning read: the window ends on the row the cursor stands on (misc/
         // corpus:"LT PnG New Record"/HandedRecordWithOnlyPrimaryKeyValue, one row read twice, against HandedRecordNoFilters,
         // two rows read four times).
@@ -755,7 +755,7 @@ impl Session {
         }
         // A refill from the first row (a TestPage filter change) after such an open reads the same: the window, then the first row
         // three times before OnAfterGetCurrRecord (pages/onopenpage-moves-rec/SuRefillKey.al:299 Name_Filter_Refill `filter`
-        // `4:R4;R2;R3;R4;R4;R4;C4;` against corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `2:R2;R3;R4;R2;R2;C2;`; corpus:"LT SY Key Moves Tests"/Name_FilterMoves Name_FilterMoves).
+        // `4:R4;R2;R3;R4;R4;R4;C4;` against corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `2:R2;R3;R4;R2;R2;C2;`; corpus:"LT SY Key Moves Tests"/Name_FilterMoves).
         // A view of one row and one of more rows than a window holds read the same: the window from the first row of the view,
         // then that row three more times (corpus master 97c29f86, corpus:"LT Y17 RK Tests"/Refill_Desc_OneRow
         // `10:R10;R10;R10;C10;`, corpus:"LT Y17 RK Tests"/Refill_Desc_MoreThanWindow `29:R29;R28;...;R7;R29;R29;R29;C29;`, corpus:"LT Y17 RK Tests"/Refill_Asc_OneRow and corpus:"LT Y17 RK Tests"/Refill_Asc_MoreThanWindow ascending,
@@ -802,8 +802,8 @@ impl Session {
     /// The open read of a modal list in a key other than the primary key, descending, with OnAfterGetRecord and
     /// OnAfterGetCurrRecord, that lands on the last row of its view (a blank record handed to Page.RunModal, `=><`): the client
     /// reads that row and then the rows above it, up to 20, then the row three times before OnAfterGetCurrRecord (corpus master
-    /// 930653fe, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last WD_ModalGoToKey_Descending_Last `opening log`
-    /// `R:D01,R:D02,...,R:D21,R:D01,R:D01,R:D01,C:D01` for 30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows WD_ModalGoToKey_Descending_FiveRows `R:D01,...,R:D05,
+    /// 930653fe, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last `opening log`
+    /// `R:D01,R:D02,...,R:D21,R:D01,R:D01,R:D01,C:D01` for 30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows `R:D01,...,R:D05,
     /// R:D01,R:D01,R:D01,C:D01`; al-runner issue 6363). The client then holds those rows, the cursor on the last one.
     fn read_rows_up_from_the_landed_last_row(
         &mut self,
@@ -845,7 +845,7 @@ impl Session {
     /// The open read of a descending find list with OnAfterGetCurrRecord whose first row read is the last of the view: the client
     /// asks OnNextRecord(-1) and reads each row above, at most a window of 20 (no OnNextRecord(-1) after the 20th), then reads the
     /// row it opened on, asks OnFindRecord(`=`) and reads it again; OnAfterGetCurrRecord follows (misc/lt-probes-needed-6/
-    /// corpus:"LT PnF Find List Moves"/FindList_Descending_3Rows FindList_Descending_3Rows `F(=><);R1;N(1);N(-1);R2;N(-1);R3;N(-1);R1;F(=);R1;C`, corpus:"LT PnF Find List Moves"/FindList_Descending_25Rows
+    /// corpus:"LT PnF Find List Moves"/FindList_Descending_3Rows `F(=><);R1;N(1);N(-1);R2;N(-1);R3;N(-1);R1;F(=);R1;C`, corpus:"LT PnF Find List Moves"/FindList_Descending_25Rows
     /// _25Rows `...;R20;N(-1);R21;R1;F(=);R1;C`). The window holds the rows in client order, the cursor on its last row.
     fn read_rows_up_from_the_last(&mut self, st: &St, forward: Vec<crate::pages::WindowRow>) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -995,9 +995,9 @@ impl Session {
     /// rows; a part, and more rows than a window in all, are refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
-    /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
-    /// above; corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
-    /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav PageRun_RecordOnThirtiethOfSixty_Nav,
+    /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
+    /// above; corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
+    /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
     /// WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows). Moves on the rows it then holds: `held_above.rs`.
     fn read_rows_before_the_first(
@@ -1226,8 +1226,8 @@ impl Session {
             ));
         }
         // A list opened for view over an empty view holds no row: First answers No and reads nothing, also after the test stored a
-        // row the view admits (corpus:"LT PnG Show Row"/QG_ViewEmptyList_RowStoredByTest_ThenFirst QG_ViewEmptyList_RowStoredByTest_ThenFirst `first` No,
-        // `first_no` and `first_log` empty; corpus:"W1 Show Row Tests"/FilteredList_InsertedRowTheViewHides FilteredList_InsertedRowTheViewHides). An action shows the row
+        // row the view admits (corpus:"LT PnG Show Row"/QG_ViewEmptyList_RowStoredByTest_ThenFirst `first` No,
+        // `first_no` and `first_log` empty; corpus:"W1 Show Row Tests"/FilteredList_InsertedRowTheViewHides). An action shows the row
         // (`empty_page_after_action`). The other moves are not pinned there.
         let empty_view_list = {
             let s = st.borrow();
@@ -1314,7 +1314,7 @@ impl Session {
         // The client keeps a saved new line where it was typed, below its anchor. Where First or Previous go when that is not the
         // row's place in the key order is not pinned (corpus:"LT P81 Page Temp Source"/RunModal_TempRecord_NewRow
         // RunModal_TempRecord_NewRow: `N1`, typed below `T1`, is the second row the client shows): refused. Last goes to the last
-        // row by key (corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource NewRowOfTheTemporarySource `last-no = C`); Next is handled below.
+        // row by key (corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource `last-no = C`); Next is handled below.
         if let (PageMethod::First | PageMethod::Previous, Some(anchor), Cursor::Row) = (how, &anchor, cursor_now) {
             if self.saved_row_out_of_key_order(st, anchor.clone())? {
                 return unsupported(format!(
@@ -1332,7 +1332,7 @@ impl Session {
         let before = self.page_rec(st).borrow().fields.clone();
         st.borrow_mut().moving_next = how == PageMethod::Next;
         // On a Card, Previous runs no CaptionClass expression and First and Last run them once with the new row, which Caption()
-        // then reads (corpus:"LT QD CaptionClass Areas"/SI_Card_Last_Previous_First SI_Card_Last_Previous_First `last_calls = rest=20@3;...`,
+        // then reads (corpus:"LT QD CaptionClass Areas"/SI_Card_Last_Previous_First `last_calls = rest=20@3;...`,
         // `previous_calls` empty, `first_calls = rest=20@1;...`).
         if self.caption_moves_pinned(st, true) {
             let mut s = st.borrow_mut();
@@ -1420,8 +1420,8 @@ impl Session {
     }
 
     /// A move on a list opened with OpenNew, before anything is typed: First and Next answer No, run no trigger and leave the
-    /// cursor on the new row (corpus:"LT P84 List Tests"/TestPage_Real_OpenNew TestPage_Real_OpenNew `tp_new3_count = 0`,
-    /// `tp_new3_last_id = 0`; corpus:"LT OpenNew FindRecord"/List_OpenNew_TableWithRows List_OpenNew_TableWithRows
+    /// cursor on the new row (corpus:"LT P84 List Tests"/TestPage_Real_OpenNew `tp_new3_count = 0`,
+    /// `tp_new3_last_id = 0`; corpus:"LT OpenNew FindRecord"/List_OpenNew_TableWithRows
     /// `first_row_after_new = No`, `close_trace` empty; corpus:"LT FltNew Lands On New Line"/OpenNew_FilterSetFilter_ThenNext_AndFirst
     /// OpenNew_FilterSetFilter_ThenNext_AndFirst: First, Next and Previous answer No, no trigger runs). Last is not pinned.
     fn move_on_open_new_list(&mut self, how: PageMethod) -> Result<Value, Signal> {
@@ -1524,7 +1524,7 @@ impl Session {
             if how == PageMethod::First && at_first {
                 return Ok(Some(true));
             }
-            // Previous on a view of one row asks nothing (corpus:"LT PnF Find List Moves"/PW_FindList_Descending_1Rows PW_FindList_Descending_1Rows `desc1_prev`
+            // Previous on a view of one row asks nothing (corpus:"LT PnF Find List Moves"/PW_FindList_Descending_1Rows `desc1_prev`
             // empty); with more rows it is not pinned and refused.
             if how == PageMethod::Previous && at_first && st.borrow().window.len() == 1 {
                 return Ok(Some(false));
@@ -1552,7 +1552,7 @@ impl Session {
             return Ok(None);
         };
         // After a refresh that read the view to its end, Next on the last row answers false without asking the page (pages/lt-f3-pages/
-        // corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate Nav_ActionChangesViewThenUpdate `after_walk` is empty); after an open or a GoToKey that read to the end,
+        // corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate `after_walk` is empty); after an open or a GoToKey that read to the end,
         // see `PageState::view_read_to_end`.
         let read_to_end =
             (st.borrow().window_eof && !self.declares(st, "onaftergetcurrrecord") && window.len() < Self::WINDOW)
@@ -1573,10 +1573,10 @@ impl Session {
             return Ok(Some(false));
         }
         // First on the first row right after the refresh of CurrPage.Update settled the list there reads nothing: on a list with
-        // OnFindRecord and OnNextRecord (corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow Same_Nav_OnOpenRow, corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow
-        // Same_NavCurr_OnOpenRow `after_first` empty; corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate Nav_ActionChangesViewThenUpdate
+        // OnFindRecord and OnNextRecord (corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow, corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow
+        // Same_NavCurr_OnOpenRow `after_first` empty; corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate
         // `after_walk` empty), and on a list whose action's filter left its row (corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain
-        // DropCurrent_RowsAfter_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr DropCurrent_RowsAfter_PlainCurr). Only a field read may come between (`settled_first_row`).
+        // DropCurrent_RowsAfter_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr). Only a field read may come between (`settled_first_row`).
         // In any other state First on the first row of a list with OnFindRecord and OnNextRecord is not pinned; it keeps reading
         // the row as before, for baseline cases 86441 NextList_OpenAndWalk, NextList_NextLog and FreeList_OpenAndWalk (First after
         // the open).
@@ -1585,7 +1585,7 @@ impl Session {
         }
         // Previous on the top row of a descending filtered find list without row triggers whose whole view the client holds
         // answers false and asks the page nothing, OnNextRecord declared or not (
-        // corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves QV_DescKind_FindNext_Moves `12_previous_top = No|5|`, corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves), also when the rows it
+        // corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves `12_previous_top = No|5|`, corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves), also when the rows it
         // holds are a full window or more and the step back up to the top answered 0 (RK_DescKind_FindNext_20Rows, _21Rows, _25Rows
         // `back` ends with `end:<top>`, nothing asked). The same on an ascending view whose first row the client holds
         // (corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_1Rows, _5Rows, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_1Rows, _5Rows `back` ends
@@ -1600,7 +1600,7 @@ impl Session {
         // First on a plain list (OnAfterGetRecord and OnAfterGetCurrRecord, rows from the table) whose cursor stands on the first
         // row reads nothing, in the primary key and in another key (corpus:"LT SG List Key Moves"
         // SG_Pk_OneRow_Open, SG_Key_OneRow_Open `first` = `A|`, corpus bump PR 738; three rows: misc/lt-probes-needed-7/
-        // corpus:"LT PnG RunObject Options"/LinkAndViewOnAList LinkAndViewOnAList `plain-list`, the handler's First right after the open).
+        // corpus:"LT PnG RunObject Options"/LinkAndViewOnAList `plain-list`, the handler's First right after the open).
         if how == PageMethod::First
             && at == 0
             && st.borrow().host.is_none()
@@ -1611,9 +1611,9 @@ impl Session {
             return Ok(Some(true));
         }
         // Last on such a list in its primary key whose cursor stands on the last row of a view that ends inside the window reads
-        // nothing either (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill Id_Filter_Refill `last` `Yes/4:`, after a GoToRecord
+        // nothing either (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `last` `Yes/4:`, after a GoToRecord
         // miss left the cursor on row 4). In another key the same holds for a view of one row (corpus master 97c29f86,
-        // corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne Refill_Desc_ManyThenOne `last` `Yes/10:` after a refill to one row); with more
+        // corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne `last` `Yes/10:` after a refill to one row); with more
         // rows it is not pinned and reads the row as before.
         if how == PageMethod::Last
             && at + 1 == window.len()
@@ -1647,7 +1647,7 @@ impl Session {
         // Next and Previous in a key other than the primary key read the row once more (`reads_once_more_in_its_key`).
         // Next onto the last row of a full window of an ascending find list with OnNextRecord and no row trigger reads on from
         // there with OnNextRecord(1) until it answers 0; the client then holds the whole view and no later move asks the page
-        // (corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_20Rows RK_Asc_FindNext_20Rows `walk = ...,20[N(1)=0:20;],end:20`, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_21Rows
+        // (corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_20Rows `walk = ...,20[N(1)=0:20;],end:20`, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_21Rows
         // _21Rows `...,20[N(1)=1:21;N(1)=0:21;],21,end:21`, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_25Rows _25Rows; corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_20Rows, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_21Rows, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_25Rows RK_AscKind_FindNext_20Rows to _25Rows). A
         // second full window is not pinned.
         if how == PageMethod::Next
@@ -1831,7 +1831,7 @@ impl Session {
     ///
     /// A list with OnFindRecord only, a filtered SourceTableView and no row trigger reaches a row it holds the same way, and a key it
     /// does not hold, with the whole view held, answers false and stays without asking the page (corpus branch
-    /// al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_GoToKey ViewList_GoToKey `gotokey_2 = No:1`, empty logs).
+    /// al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_GoToKey `gotokey_2 = No:1`, empty logs).
     fn go_to_key_find_without_row_triggers(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
         let find_only_view = !self.declares(st, "onnextrecord") && self.filtered_find_list_without_row_triggers(st);
         if !(self.declares(st, "onfindrecord") && self.declares(st, "onnextrecord") || find_only_view)
@@ -1858,7 +1858,7 @@ impl Session {
         }
         if st.borrow().window.len() < Self::WINDOW || st.borrow().window_eof {
             // With OnNextRecord too, on a descending filtered view of a List page, a key it does not hold answers false and asks
-            // the page nothing (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves QV_DescKind_FindNext_Moves
+            // the page nothing (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves
             // `10_gotorecord2_out = No|1|`). An ascending one is not pinned.
             let descending_find_next = self.filtered_find_list_without_row_triggers(st) && !rec.borrow().ascending;
             if find_only_view || descending_find_next {
@@ -1935,7 +1935,7 @@ impl Session {
             }
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
-        // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit RM_List_OpenEdit `goto log` =
+        // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
         // `R:4;R:4;R:4;C:4;R:2;R:2;R:2;C:2;...`, corpus:"LT RM Init Key Tests"/RM_List_OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun, corpus:"LT RM Init Key Tests"/RM_List_RunModal, corpus:"LT RM Init Key Tests"/RM_List_OpenEdit_InitKeyRowExists). A longer view keeps the assumption.
         if held < Self::WINDOW && self.still_reads_once_more(st) {
             return self.read_client_row_in(st, idx, true);
@@ -2184,7 +2184,7 @@ impl Session {
             };
             if let Some(at) = held {
                 // With OnAfterGetCurrRecord the client steps from the first row to the key one move at a time (pages/lt-ai-list-
-                // corpus:"LT AI List Navigation Order"/GoToRecord_BeforeAnyNavigation_NavCurr GoToRecord_BeforeAnyNavigation_NavCurr `R:R1002;F:==Yes;R:R1002;C:R1002;R:R1003;
+                // corpus:"LT AI List Navigation Order"/GoToRecord_BeforeAnyNavigation_NavCurr `R:R1002;F:==Yes;R:R1002;C:R1002;R:R1003;
                 // ...;C:R1004`). Pinned from the first row onto a later one; from another row not. Onto the first row while
                 // standing on it the row is read as by a move (not pinned, kept as before: corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow
                 // List_DeletedByAction_PassThroughFind_OnlyRow does not observe those reads).
@@ -2403,7 +2403,7 @@ impl Session {
         for trap in self.pages.traps.clone() {
             // The trap ends with the last variable holding the page. A by-var parameter hands its page
             // back to the caller, and a page another variable still holds keeps the trap alive (corpus
-            // corpus:"Test Page Trap Shared Scope"/TrapSharedByTwoLocalsSurvivesWhenOneIsAssignedOut TrapSharedByTwoLocalsSurvivesWhenOneIsAssignedOut,
+            // corpus:"Test Page Trap Shared Scope"/TrapSharedByTwoLocalsSurvivesWhenOneIsAssignedOut,
             // corpus:"Test Page Trap Scope Tests" TrapAssignedOutOfALocalVariableSurvives).
             let mut local_holders = 0;
             let mut handed_back = false;
@@ -2609,8 +2609,8 @@ impl Session {
             return Ok(Value::Null);
         }
         // A second non-modal Run of a Page variable runs its OnInit again (pages/lifecycle/
-        // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
-        // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice PageVariable_RunModalTwice). A run of the other kind than the one before, and a
+        // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
+        // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
@@ -2699,7 +2699,7 @@ impl Session {
 
     /// What `Page.RunModal(Id, Rec, Field)` does with the field when a Page-typed handler answered. Only an answer other than
     /// LookupOK is accepted, and then the field keeps its value (corpus:"LT F3 RunModal Field"/Card_PageTypedHandler, corpus:"LT F3 RunModal Field"/Dialog_OK Card_PageTypedHandler,
-    /// corpus:"LT F3 RunModal Field"/Dialog_PageTypedHandler Dialog_PageTypedHandler, corpus:"LT F3 RunModal Field"/List_PageTypedHandler List_PageTypedHandler: the handler leaves Response, the action is None and the field and
+    /// corpus:"LT F3 RunModal Field"/Dialog_PageTypedHandler, corpus:"LT F3 RunModal Field"/List_PageTypedHandler: the handler leaves Response, the action is None and the field and
     /// the row keep their values; the TestPage handlers are pinned by corpus:"LT P106 Run Static"). Microsoft's Segment Line.RunCreateInteraction
     /// runs `PAGE.RunModal(PAGE::"Create Interaction", Rec, "Interaction Template Code")` and Tests-Marketing answer it with a
     /// Page-typed handler that leaves Response alone (33 tests). A LookupOK answer stays refused.
@@ -2857,9 +2857,9 @@ impl Session {
             ));
         }
         // A plain `TestPage.Close()` in the handler of a modal page: RunModal raises; the static RunModal of a Dialog page, with
-        // and without a record (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome ModalHandler_CallsClose_RunModalOutcome), and a Page
+        // and without a record (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome), and a Page
         // variable's RunModal of a Card given SetRecord, whose Rec is the blank record without filters afterwards
-        // (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
+        // (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
         // after an open over an empty view (`empty_open_test_close_measured`).
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
         if modal && closed_in_handler && !self.relation_closed_in_handler(&st) {

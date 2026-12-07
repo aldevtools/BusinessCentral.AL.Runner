@@ -75,7 +75,7 @@ fn member(v: Option<&Value>) -> Option<String> {
 /// Percent-encodes `s` for a query value. Letters, digits, `-`, `.`, `_` and `~` stay; every other printable ASCII
 /// character but the backtick, and non-ASCII characters (UTF-8), are encoded with capital hex digits
 /// (corpus:"LT P95 GetUrl Company"/GetUrl_Company_Variants, corpus:"LT GUB GetUrl Bookmark Filter": filter_*, corpus:"LT T GetUrl Tests"/GetUrl_Web_CompanyCharacters
-/// GetUrl_Web_CompanyCharacters and corpus:"LT T GetUrl Tests"/GetUrl_Web_FilterCharacters GetUrl_Web_FilterCharacters). The backtick and control characters
+/// GetUrl_Web_CompanyCharacters and corpus:"LT T GetUrl Tests"/GetUrl_Web_FilterCharacters). The backtick and control characters
 /// are not pinned and are refused.
 fn encode(s: &str) -> Result<String, Signal> {
     let mut out = String::new();

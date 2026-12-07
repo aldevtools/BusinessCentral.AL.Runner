@@ -146,7 +146,7 @@ impl Session {
             }
         }
         // `Lookup = false` on a control over a field with a TableRelation, with no OnLookup: Lookup() opens no page and raises
-        // nothing (corpus:"LT U Page Props Tests"/PageExt_LookupOnAndOff PageExt_LookupOnAndOff `ext_off_pages_opened = 0`, a page
+        // nothing (corpus:"LT U Page Props Tests"/PageExt_LookupOnAndOff `ext_off_pages_opened = 0`, a page
         // extension's control). With an OnLookup, or on a request page, it is not pinned.
         if method == PageMethod::Lookup && lit("lookup").is_some_and(|v| v.eq_ignore_ascii_case("false")) {
             if !found.is_empty() || self.is_request_page(st) {
@@ -323,7 +323,7 @@ impl Session {
         }
         // Without the row triggers, with a part, in a key other than the primary key: the page still shows the row it showed
         // before the drilldown until the next call other than a field read; the rest reads as without that (corpus writer Y1,
-        // branch al-runtime-rs-staging-y1, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartNoTriggers Y1_Clear_NameKeyWithPartNoTriggers
+        // branch al-runtime-rs-staging-y1, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartNoTriggers
         // `after drilldown` `4` with Rec left on row 1, then `goto 2 filtered` `false/1`; al-runner issue 6289). In the primary key
         // it is not pinned and stays as it was.
         if update_false && !row_triggers && with_parts && self.page_rec(st).borrow().key != 0 {
@@ -347,7 +347,7 @@ impl Session {
         // is refused (`marked_only_unshown_call`).
         // In the primary key, when the drilldown left Rec on another row than the one shown, the page refills as
         // corpus:"LT SC Marked DrillDown Tests" pins for the moves after it (below), but a field read before any move still shows the old
-        // row (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord Id_DrillDown_GoToRecord `drilldown` `1:`, Rec left on row 5): that read is refused.
+        // row (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord `drilldown` `1:`, Rec left on row 5): that read is refused.
         let rec_moved = shown_before.as_ref().is_some_and(|shown| {
             let rec = self.page_rec(st);
             self.table(&rec)
@@ -430,7 +430,7 @@ impl Session {
             && !self.still_reads_once_more(st)
         {
             // In the primary key the other moves read the marked rows from the table, from Rec where the drilldown left it
-            // (corpus:"LT SC Marked DrillDown Tests"/BothTriggersListAndGoTo BothTriggersListAndGoTo).
+            // (corpus:"LT SC Marked DrillDown Tests"/BothTriggersListAndGoTo).
             let left = st.borrow_mut().marked_refill_in_key.take();
             if let Some(left) = left {
                 self.page_rec(st).borrow_mut().fields = left.into();
@@ -536,9 +536,9 @@ impl Session {
             return Ok(r);
         }
         // In a key other than the primary key the client holds the marked rows in that key's order and stays on Rec's row too
-        // (al-runner issue 6467; corpus:"LT Y15 SK Reapply Tests"/Y15_SK_FirstAfterExternalRefresh Y15_SK_FirstAfterExternalRefresh `goto 2 after`
+        // (al-runner issue 6467; corpus:"LT Y15 SK Reapply Tests"/Y15_SK_FirstAfterExternalRefresh `goto 2 after`
         // `false/1/1`, `next after` `false/1/1`, `last after` `true/1/1`). A GoToRecord as the first move after the refresh
-        // (corpus:"LT Y15 SK Reapply Tests"/Y15_SK_GoToRecordAfterRefreshWithoutFirst Y15_SK_GoToRecordAfterRefreshWithoutFirst) does not run here yet: an earlier test of its codeunit is refused, so
+        // (corpus:"LT Y15 SK Reapply Tests"/Y15_SK_GoToRecordAfterRefreshWithoutFirst) does not run here yet: an earlier test of its codeunit is refused, so
         // that move stays the assumption `reapply-marks-other-key`.
         let other_key = rec.borrow().key != 0;
         let refuse = || {
@@ -774,14 +774,14 @@ impl Session {
     /// (corpus:"TPAE Tests", TPAE_ActionEnabledBoolField_FalseRow_IsDisabledAndItsTriggerIsSkipped).
     pub(super) fn action_invoke(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // A Card and a NavigatePage run OnAfterGetCurrRecord after the action and read their expression controls live
-        // (`no_source_expr_set_action_pinned`; corpus:"W1 Controls Tests"/TempRecordControl_SetValue TempRecordControl_SetValue `buf_log` = `buf=changed;AGCR;`).
+        // (`no_source_expr_set_action_pinned`; corpus:"W1 Controls Tests"/TempRecordControl_SetValue `buf_log` = `buf=changed;AGCR;`).
         if st.borrow().expr_set_no_source && !self.no_source_expr_set_action_pinned(st) {
             return unsupported(
                 "an action after a SetValue on a control bound to an expression of a page with no source table (the refresh after the action is not modelled)",
             );
         }
         // A duplicate-key Insert the action made comes out at the page's next read of the table, still inside Invoke, with the
-        // wrapped code (corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert PageAction_DuplicateInsert: `TestWrapped:CSideDuplicateKey`).
+        // wrapped code (corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert: `TestWrapped:CSideDuplicateKey`).
         // One that was pending before the action is not pinned and keeps its code.
         let pending_before = self.tx.open.deferred_insert.is_some();
         let raised_before = self.tx.deferred_raised;
@@ -832,7 +832,7 @@ impl Session {
         };
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         // An action that turned MarkedOnly on for a list with row triggers: the moves after it walk only the marked rows
-        // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark Id_Action_Mark `goto 3`). With
+        // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
         // CurrPage.Update(false) the refresh holds the marked rows it read (`read_list_again_from_row_as`); in any other shape the
         // client rows kept here still hold every row, so every call but Close after it is refused.
         if r.is_ok()
@@ -886,7 +886,7 @@ impl Session {
         // corpus:"ASK Tests":TestPage_ActionInvoke_OnANewSubpageRow_*).
         let was_dirty = st.borrow().dirty;
         // A new row of a card whose key a SetValue typed is stored before the next action's trigger (pages/table-globals-page/
-        // corpus:"LT P165 Page Globals"/QG_NewDraft_KeyTyped_ThenBumpAction QG_NewDraft_KeyTyped_ThenBumpAction: `stored after the SetValue` No, `stored
+        // corpus:"LT P165 Page Globals"/QG_NewDraft_KeyTyped_ThenBumpAction: `stored after the SetValue` No, `stored
         // after BumpOnly` Yes, `Seen after BumpOnly` I0, `LastCount after ReadCount` 2).
         // Pinned for an action with OnAction only; before a RunObject action it is not pinned and stays as it was.
         let plain_draft = page_of(&engine, st).controls[idx].run_object.is_none()
@@ -1207,7 +1207,7 @@ impl Session {
                         && st.borrow().tree_shown.iter().any(|k| Self::same_key(k, &key));
                     if !held.iter().any(|k| Self::same_key(k, &key)) && tree_shows {
                         // A tree whose action left Rec on a row it did not show shows that row with its parent expanded
-                        // (`apply_tree_cut`; corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate Y28_ActionGetChildAndUpdate: current 2, walk 1,2,3,4).
+                        // (`apply_tree_cut`; corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate: current 2, walk 1,2,3,4).
                         // A page with row triggers reads the rows again from that row in the refresh that follows
                         // (`read_list_again_from_row_as`, `agr2;agr2;agr3;agr4;agr5;agr2;agr1;agr2;agr2;agcr2`); without a
                         // refresh the page reads them again the same way (R7168_ActionGetChildWithoutRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildWithoutRefresh:
@@ -1225,7 +1225,7 @@ impl Session {
             }
             // A new row of a card whose key the action set is stored right after the action, on fresh table globals: its
             // OnInsert and the next action see none of what the action set in them (pages/table-globals-page/
-            // corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_WhenStored QG_NewDraft_KeySetByAction_WhenStored `stored after the action` Yes, `Seen
+            // corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_WhenStored `stored after the action` Yes, `Seen
             // read` I0, `LastCount after the second action` 0; corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_ThenCloseAtOnce _ThenCloseAtOnce; corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_ThenBumpAction _ThenBumpAction; corpus:"LT P165 Page Globals"/Card_NewDraft_KeySetByActionThenClose
             // Card_NewDraft_KeySetByActionThenClose). An action that changes nothing leaves it as it is (corpus:"LT P165 Page Globals"/QG_NewDraft_NoKey_BumpAction_ThenClose
             // QG_NewDraft_NoKey_BumpAction_ThenClose). One that changes other fields of it and not the key is not pinned.
@@ -1311,7 +1311,7 @@ impl Session {
                     {
                         // On such a list the client first reads the changed row as the action left it, then saves it, then reads
                         // the list again; the next OnAfterGetCurrRecord sees the saved row as xRec (misc/lt-probes-needed-7/
-                        // corpus:"LT PnG Refresh"/QL_RecAssign_OwnRowChanged_ThenClose QL_RecAssign_OwnRowChanged_ThenClose `ACT.end(A,own changed x=A,orig A);P.AGR(A,own
+                        // corpus:"LT PnG Refresh"/QL_RecAssign_OwnRowChanged_ThenClose `ACT.end(A,own changed x=A,orig A);P.AGR(A,own
                         // changed);P.MODR(...);T.MOD(...);P.AGR(A,own changed);...;P.AGCR(A,own changed x=A,own changed)`).
                         st.borrow_mut().dirty = true;
                         st.borrow_mut().refresh.note_save_after_first_read();
@@ -1370,15 +1370,15 @@ impl Session {
                     st.borrow_mut().refresh.read_without_curr();
                 }
                 // On a list without parts too: `Act:Save:after;AGR:R1:7;QueryClose` (pages/bare-page-methods/
-                // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage SaveRecordAction_BareMatchesCurrPage).
+                // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage).
                 if saved && self.is_list(st) && st.borrow().parts.is_empty() && st.borrow().host.is_none() {
                     st.borrow_mut().refresh.read_without_curr();
                 }
                 st.borrow_mut().refresh.ask_after_action();
             } else if read_after_goto && reads_rows && self.is_list(st) && !self.declares(st, "onaftergetcurrrecord") {
                 // After such a GoToKey an action without CurrPage.Update on a list with OnFindRecord and OnNextRecord is followed by
-                // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice Nav_GoToKey_ThenActionWithoutUpdate_Twice
-                // `R:R1003;R:R1003;A:act=R1003;R:R1003;F:=>=Yes;R:R1003;N:1=1;...` against corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenValueRead_ThenUpdateAction Nav_GoToKey_ThenValueRead_ThenUpdateAction).
+                // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice
+                // `R:R1003;R:R1003;A:act=R1003;R:R1003;F:=>=Yes;R:R1003;N:1=1;...` against corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenValueRead_ThenUpdateAction).
                 // Without that GoToKey it is not pinned and stays as it was.
                 st.borrow_mut().refresh.ask_after_action();
             }
@@ -1412,7 +1412,7 @@ impl Session {
             }
             // A card without a source table runs OnAfterGetCurrRecord once after each action, also after one that called
             // CurrPage.Update(false) (corpus:"LT P146 Page Expr SetValue"/P146_NoSourceTable_SetValue_And_Action
-            // P146_NoSourceTable_SetValue_And_Action `log after bump`, corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenEdit_StepLog QG_NoSource_OpenEdit_StepLog `qg action;qg agcr;`,
+            // P146_NoSourceTable_SetValue_And_Action `log after bump`, corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenEdit_StepLog `qg action;qg agcr;`,
             // `qg update;qg update done;qg agcr;`); so do the page types `no_source_action_refresh_pinned` names. Another page
             // type is not pinned.
             if !self.has_source(st) && st.borrow().open && !self.is_request_page(st) {
@@ -1533,7 +1533,7 @@ impl Session {
     /// After an action on a list opened for view that stands on the draft row New() started, untouched: the client drops the
     /// draft and stores nothing.
     /// - `CurrPage.Update(false)`: it goes back to the row New() was started from, which it reads as when it opens
-    ///   (corpus:"LT SC Update Empty Row"/TryNewThenInvoke, corpus:"LT SC Update Empty Row"/OpenView_NewDraftRow_ActionUpdate OpenView_NewDraftRow_ActionUpdate `agcr id=1 count=2 ;
+    ///   (corpus:"LT SC Update Empty Row"/TryNewThenInvoke, corpus:"LT SC Update Empty Row"/OpenView_NewDraftRow_ActionUpdate `agcr id=1 count=2 ;
     ///   agcr id=0 count=2 ; before id=0 ; after id=0 ; agcr id=1 count=2`, `rows after` 2; from the second and the last of three
     ///   rows corpus:"LT Y6 Update Draft Row"/Draft_FromLastRow_UpdateFalse, corpus:"LT Y6 Update Draft Row"/Draft_FromSecondRow_UpdateFalse, corpus master).
     /// - `CurrPage.Update(true)`: back to the first row, from the first and from the last row (corpus:"LT Y6 Update Draft Row"/Draft_FromFirstRow_UpdateTrue,
@@ -1634,8 +1634,8 @@ impl Session {
     }
 
     /// Before the action's trigger. A list opened for view over an empty table reads its blank record once when the test stored
-    /// a row of the view since (corpus:"LT PnG Show Row"/QG_ViewEmptyList_RowStoredByTest_ThenReads QG_ViewEmptyList_RowStoredByTest_ThenReads `action_log`
-    /// `List.AGR(,);ReadTable(,No);...`), and nothing when the view is still empty (corpus:"LT PnG Show Row"/QG_ViewEmptyList_InsertViaRec_StepLog QG_ViewEmptyList_InsertViaRec_StepLog).
+    /// a row of the view since (corpus:"LT PnG Show Row"/QG_ViewEmptyList_RowStoredByTest_ThenReads `action_log`
+    /// `List.AGR(,);ReadTable(,No);...`), and nothing when the view is still empty (corpus:"LT PnG Show Row"/QG_ViewEmptyList_InsertViaRec_StepLog).
     /// Rows stored before the action are pinned for no other shape.
     fn empty_page_before_action(&mut self, st: &St, shape: EmptyShape) -> Result<(), Signal> {
         let n = self.view_row_count(st)?;
@@ -1649,7 +1649,7 @@ impl Session {
             }
             // A Worksheet with the new-row line opened for edit on an empty view, left on that line by an action that inserted
             // rows through another record variable: the next action first reads the line, OnAfterGetRecord on the blank Rec
-            // (corpus:"LT RM Ws Gone Row Tests"/SH_WsWithNew_EmptyOpen_FillThenDeleteAllUpdate SH_WsWithNew_EmptyOpen_FillThenDeleteAllUpdate, two rows).
+            // (corpus:"LT RM Ws Gone Row Tests"/SH_WsWithNew_EmptyOpen_FillThenDeleteAllUpdate, two rows).
             // Another number of rows is the registered assumption `empty-worksheet-filled-by-action`.
             (EmptyShape::EditList, _)
                 if self.engine.object_facts[st.borrow().object as usize].page_type
@@ -1674,7 +1674,7 @@ impl Session {
     /// After the action's trigger on a page that showed no stored row (`empty_page_shape`). Pinned for a view of none or one row
     /// after the action (corpus:"LT PnG Show Row", writer QG):
     /// - Rec is that row (the action inserted it through Rec): the client reads it three times, then OnAfterGetCurrRecord, with
-    ///   xRec on the row in edit mode and blank in view mode, and stays on it (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaRec_StepLog QG_EmptyList_InsertViaRec_StepLog
+    ///   xRec on the row in edit mode and blank in view mode, and stays on it (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaRec_StepLog
     ///   `List.AGR(NEW1,Created)` three times `;List.AGCR(NEW1,NEW1)`, corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaRecAndUpdate_StepLog _InsertViaRecAndUpdate, corpus:"LT PnG Show Row"/QG_ViewEmptyList_InsertViaRec_StepLog
     ///   QG_ViewEmptyList_InsertViaRec_StepLog `List.AGCR(NEW1,)`).
     /// - another row (inserted through another variable, or stored by the test): read twice, OnAfterGetCurrRecord with a blank
@@ -1686,8 +1686,8 @@ impl Session {
     /// A card opened for view shows the one row (corpus:"W1 Show Row Tests"/Card_ViewOpen_InsertThroughAnotherVariable). More rows, and an empty view after an action on a page
     /// opened for view, are not pinned.
     /// Answers whether it handled the action; the other cases go on as any action does: a view of more rows (testpart/
-    /// corpus:"BNR Blank Part Tests"/NoRow_Action_TempListTwoInsertsAndFindLast_ShowsTheLastRow NoRow_Action_TempListTwoInsertsAndFindLast_ShowsTheLastRow) and an empty view of a page with row triggers
-    /// opened for view (corpus:"LT AP TestPage Tests"/Ap10_SetSelectionFilter_FilterHidesAll_TestPageFilter Ap10_SetSelectionFilter_FilterHidesAll_TestPageFilter) are pinned
+    /// corpus:"BNR Blank Part Tests"/NoRow_Action_TempListTwoInsertsAndFindLast_ShowsTheLastRow) and an empty view of a page with row triggers
+    /// opened for view (corpus:"LT AP TestPage Tests"/Ap10_SetSelectionFilter_FilterHidesAll_TestPageFilter) are pinned
     /// there.
     fn empty_page_after_action(
         &mut self,
@@ -1971,7 +1971,7 @@ impl Session {
             return Ok(());
         }
         // No row of the new view follows: the page stands on the nearest row before it, and moves go on from there
-        // (corpus:"LT Y15 NV Tests"/Y15_NV_ReporterShape Y15_NV_ReporterShape `after show included` `2/Yes`, `next end`
+        // (corpus:"LT Y15 NV Tests"/Y15_NV_ReporterShape `after show included` `2/Yes`, `next end`
         // `false/2`; corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction Next `false/2`, Previous `true/1`; corpus:"LT Y15 NV Tests"/Y15_NV_GoToAfterAction GoToRecord and GoToKey; corpus:"LT Y15 NV Tests"/Y15_NV_NarrowWithoutUpdate the same without
         // CurrPage.Update). A view left without rows shows a blank row, and First and Last answer false (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView
         // `after none` `[]`, `none first` `false/[]`; al-runner issue 6468).
@@ -2064,7 +2064,7 @@ impl Session {
     /// RZ_PlainList_* the List: `R:C;R:E;R:C;R:A;R:C;R:C;C:C`). A page that offers the new-row line reads the same (an
     /// insert-allowed Worksheet with AutoSplitKey and DelayedInsert whose OnValidate calls SaveRecord, sets the filter in filter
     /// group 2 and moves Rec with Find('-') before the Update, the General Journal batch switch: corpus master 97c29f86,
-    /// corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows UpdWs_BatchSwitch_ToBatchWithRows `V:done 10000;R:B2/10000;
+    /// corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows `V:done 10000;R:B2/10000;
     /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000`, corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_BackToEarlierBatch back to an earlier batch, corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_BackToEarlierBatch_NoFind the same without the Find, which stands on
     /// the previous row B1/30000). `false` for every other page or call: the refresh runs as before.
     fn refresh_after_validate_filter(
@@ -2205,7 +2205,7 @@ impl Session {
         let unmarked_by_action = by_action_update_false && !rec.borrow().marked_only && st.borrow().unmarking_action;
         if once_more && !read_first {
             // After a control's OnValidate the first read is the row the page stood on, also when the new filter excludes it
-            // (corpus:"LT RZ Update From Validate"/SF_Key_FilterDropsRow_Next_Clear_GoToRecord SF_Key_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Key_FilterKeepsRow_Next
+            // (corpus:"LT RZ Update From Validate"/SF_Key_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Key_FilterKeepsRow_Next
             // SF_Key_FilterKeepsRow_Next; al-runner issue 5888). Pinned on a Worksheet only: on another page type it is refused.
             if !self.is_worksheet(st) {
                 return unsupported(
@@ -2287,7 +2287,7 @@ impl Session {
         let mut more_rows = moved;
         if has_before {
             // Without OnAfterGetCurrRecord the reads end with the way back: the row is not put back (corpus:"LT AI List Update Order"/Keep_Plain
-            // Keep_Plain `...R:R1002;R:R1001`, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Plain DropCurrent_NoRowsAfter_Plain `...R:R1002;R:R1001`).
+            // Keep_Plain `...R:R1002;R:R1001`, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Plain `...R:R1002;R:R1001`).
             more_rows = with_current;
             if moved {
                 // The client reads the row again when it steps back onto it from the rows past it; the first row
@@ -2343,7 +2343,7 @@ impl Session {
         if once_more {
             self.populate_current(st)?;
         }
-        // Without OnAfterGetCurrRecord the refresh reads nothing more (corpus:"LT AI List Update Order"/Keep_Plain Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain
+        // Without OnAfterGetCurrRecord the refresh reads nothing more (corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain
         // DropCurrent_RowsAfter_Plain).
         if !with_current {
             st.borrow_mut().refresh.note_reads_done();
@@ -2364,7 +2364,7 @@ impl Session {
         } else if read_first && marked_by_action {
             // An action marked rows, turned MarkedOnly on and called CurrPage.Update(false): the client holds the marked rows this
             // refresh read, from the first of them, and a GoToRecord steps from the first (pages/onopenpage-moves-rec/
-            // corpus:"LT SU Refill Key Tests"/Name_Action_Mark Name_Action_Mark `goto 3` `Yes/3:R2;R2;R2;C2;R5;R5;R5;C5;R3;R3;R3;C3;`, corpus:"LT SU Refill Key Tests"/Id_Action_Mark Id_Action_Mark
+            // corpus:"LT SU Refill Key Tests"/Name_Action_Mark `goto 3` `Yes/3:R2;R2;R2;C2;R5;R5;R5;C5;R3;R3;R3;C3;`, corpus:"LT SU Refill Key Tests"/Id_Action_Mark
             // `goto 3` `Yes/3:R2;R2;C2;R3;R3;C3;`). Pinned for marked rows that fit a window.
             if back.len() + rows.len() > Self::WINDOW || view_left {
                 return unsupported(
@@ -2381,8 +2381,8 @@ impl Session {
         } else if read_first && unmarked_by_action {
             // The client holds the rows of the view without MarkedOnly this refresh read: a GoToRecord finds a row that was not
             // marked, and First goes to the first row of the page's key (corpus writer Y1, branch al-runtime-rs-staging-y1,
-            // corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers Y1_Clear_NameKeyWithPartAndTriggers `goto 2 cleared` `true/2`, `first
-            // cleared` `true/4`; corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers_Row4 _Row4; corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_PrimaryKeyWithPartAndTriggers Y1_Clear_PrimaryKeyWithPartAndTriggers `true/4`, `true/1`; al-runner issue 6289).
+            // corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers `goto 2 cleared` `true/2`, `first
+            // cleared` `true/4`; corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers_Row4 _Row4; corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_PrimaryKeyWithPartAndTriggers `true/4`, `true/1`; al-runner issue 6289).
             // Pinned for a view that fits a window.
             if back.len() + rows.len() > Self::WINDOW || view_left {
                 return unsupported(
@@ -2403,7 +2403,7 @@ impl Session {
             // issue 6381). With more rows
             // than a window, a page that reads its rows from the table holds what the refresh read: the way back reached the
             // first row of the view, so the rows are the new view's from its start (al-runner issue 6469:
-            // corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25 Y15_WV_FromLast25 `first` `true/A01 0:-`, `count` `25/A25`, `next`
+            // corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25 `first` `true/A01 0:-`, `count` `25/A25`, `next`
             // `true/A03`, `last after` `true/A25`). With OnFindRecord the rows are not pinned: the next move is refused. A list walked past
             // its first window holds the first window of the view, as from inside it (`reads_again_from_row_held`).
             let held = back.len() + rows.len() > Self::WINDOW;
@@ -2423,7 +2423,7 @@ impl Session {
             // After a control's OnValidate the client holds the rows of the new view this refresh read, from the first row of the
             // view to the window after the row it settled on: the next move reads as on a page without a refresh, and a GoToRecord
             // from a later row steps from the first row (corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterKeepsRow_Next
-            // SF_PlainWs_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterDropsRow_Next_Clear_GoToRecord SF_PlainWs_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterKeepsRow_GoToRecord
+            // SF_PlainWs_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_PlainWs_FilterKeepsRow_GoToRecord
             // SF_PlainWs_FilterKeepsRow_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Key_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Key_FilterDropsRow_Next_Clear_GoToRecord, corpus:"LT RZ Update From Validate"/SF_Pk_FilterKeepsRow_Next, corpus:"LT RZ Update From Validate"/SF_Pk_FilterDropsRow_Next_Clear_GoToRecord the same in another key and in the primary key; al-runner issues 5914,
             // 5888). The rows the client held before are those of the old filters (RZ_PlainWs_B_G1 `next` `Yes|E`, `rows`
             // `A,C,E,`), and on a List First and Next list the rows of the new view (corpus:"LT RZ Update From Validate" RZ_PlainList_B_G1,
@@ -2445,7 +2445,7 @@ impl Session {
 
     /// `CurrPage.Update` on a list with OnFindRecord, OnNextRecord and OnAfterGetRecord (no OnAfterGetCurrRecord) whose action just
     /// changed the view so that the stored row the cursor stands on is outside it: the call itself reads the row (pages/lt-f3-pages/
-    /// corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate Nav_ActionChangesViewThenUpdate `after_update` begins `AGR(R1003) | AGR(R1003) | OnlyBig done`, both reads
+    /// corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate `after_update` begins `AGR(R1003) | AGR(R1003) | OnlyBig done`, both reads
     /// before the action: the one after the GoToKey and the one before every action). Remembers it for the refresh.
     pub(super) fn is_worksheet(&self, st: &St) -> bool {
         self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
@@ -2476,7 +2476,7 @@ impl Session {
             return Ok(());
         }
         // The call reads nothing itself: the second read before `OnlyBig done` is the one after the GoToKey (no read between
-        // `A:filter` and `A:done` in corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Nav DropCurrent_NoRowsAfter_Nav).
+        // `A:filter` and `A:done` in corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Nav).
         st.borrow_mut().refresh.note_view_left();
         Ok(())
     }
@@ -2590,7 +2590,7 @@ impl Session {
             s.window.clear();
             s.window_from_start = false;
             // The rows above the open read went with the window: the next move asks the triggers again, as after any Update
-            // (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, a descending find
+            // (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, a descending find
             // list). Left set, First indexed the empty window (al-runner issue 5802).
             s.window_top_unread = false;
             s.read_up_from_last = ReadUpFromLast::Off;
@@ -2602,7 +2602,7 @@ impl Session {
         }
         // A list whose filters no longer hold the row it stands on, when CurrPage.Update asked for the refresh: which row it
         // settles on, and what a move reads then, is pinned only after an action (`read_list_again_from_row`,
-        // corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain DropCurrent_RowsAfter_Plain). Tests-SCM 137831
+        // corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain). Tests-SCM 137831
         // BinContentsPage_CanSwitchLocationFilterWithoutRenamingRecord reaches it: Bin Contents (page 7374) filters to a location
         // without rows in a control's OnValidate.
         // On a page without the row triggers, the list settles on the next row of the view after the old key, else the one
@@ -2709,7 +2709,7 @@ impl Session {
             self.populate_current(st)?;
         } else {
             // A list with OnFindRecord alone does not tell the view left the row (`note_view_left`): the client reads the row it
-            // settles on (corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly DropCurrent_RowsAfter_FindOnly `A:done;R:R1003;F:=>=Yes`).
+            // settles on (corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly `A:done;R:R1003;F:=>=Yes`).
             if !self.declares(st, "onnextrecord") {
                 if let Some(fields) = self.row_after_view_left(&rec)? {
                     rec.borrow_mut().fields = fields.into();
@@ -2779,8 +2779,8 @@ impl Session {
         rec.borrow_mut().fields = first.stored.clone().into();
         if !with_current {
             // Without OnAfterGetCurrRecord the refresh ends after the step back: no row is put back and `=` is not asked
-            // (corpus:"LT AI List Update Order"/Keep_Nav Keep_Nav, corpus:"LT AI List Update Order"/Same_Nav Same_Nav, corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow Same_Nav_OnOpenRow).
-            // corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow Same_Nav_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
+            // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Same_Nav, corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow).
+            // corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
             st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
             before.extend(forward);
             st.borrow_mut().window = before;
@@ -2788,7 +2788,7 @@ impl Session {
             st.borrow_mut().refresh.cancel();
             return self.sync_parts(st);
         }
-        // The client puts its row back only when the step back left it (corpus:"LT AI List Update Order"/Keep_NavCurr Keep_NavCurr
+        // The client puts its row back only when the step back left it (corpus:"LT AI List Update Order"/Keep_NavCurr
         // `...R:R1001;N:-1=0;R:R1002;F:==Yes`); on the first row of the view it asks `=` at once (corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow
         // Same_NavCurr_OnOpenRow `...R:R1001;N:-1=0;F:==Yes;R:R1001;C:R1001`).
         if !before.is_empty() {
@@ -2803,7 +2803,7 @@ impl Session {
             self.page_event(st, "onaftergetcurrrecordevent", None, None)
         })();
         self.torn_down_on_error(st, r)?;
-        // corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow Same_NavCurr_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
+        // corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
         st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
         before.extend(forward);
         st.borrow_mut().window = before;
@@ -2813,13 +2813,13 @@ impl Session {
     }
 
     /// `CurrPage.Close()` in an action of a list that put another row (another primary key) into Rec: the row the list showed is
-    /// read back into Rec, with OnAfterGetRecord (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction QL_RecAssign_OtherChanged_CloseInAction
+    /// read back into Rec, with OnAfterGetRecord (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
     /// `P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A)`: the action's code after the call sees the shown row). Rec still on the shown
     /// row is left as it is.
     ///
     /// With OnQueryClosePage or OnClosePage the read back comes before them, so both see the shown row as Rec and xRec; a change
     /// the action made to its own row is dropped without a read (no OnModifyRecord, nothing stored), and the client reads the row
-    /// once more after the action, also when Rec was not touched (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction QN_CloseQ_Sheet_OtherChanged_CloseInAction
+    /// once more after the action, also when Rec was not touched (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction
     /// `P.AGR(A,orig A);P.AGR(A,orig A);P.QCP(A,orig A x=A,orig A a=OK);P.CP(A,orig A x=A,orig A);ACT.end(A,orig A x=A,orig A);
     /// P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherUnchanged_CloseInAction _OtherUnchanged, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_TempChanged_CloseInAction _TempChanged from a temporary record, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OwnRowChanged_CloseInAction _OwnRowChanged and corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_NoChange_CloseInAction _NoChange
     /// `P.AGR(A,orig A);P.QCP(...)...;P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction under Page.RunModal `a=LookupCancel`; the List page corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OwnRowChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_NoChange_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_ThenTestPageClose, corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction).
@@ -2878,7 +2878,7 @@ impl Session {
         };
         if again {
             // A second action on the blank Rec runs OnNewRecord and OnAfterGetCurrRecord once more and reads no row
-            // (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate_Twice RM_Ws_OpenEdit_DeleteAllUpdate_Twice `N:0;C:0;`, an action
+            // (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate_Twice `N:0;C:0;`, an action
             // that leaves the table empty). One that leaves rows in the view is not pinned.
             let rec = self.page_rec(st);
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -2917,7 +2917,7 @@ impl Session {
             self.page_trigger(st, "onclosepage", vec![])?;
             self.mark_closed(st);
             // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
-            // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card PgSave_ActionDeletesEditedRow_Card `invoke|code`).
+            // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
             self.last_error = al_builtins::native::AlError {
                 message: String::new(),
                 code: "PageCloseRequest".into(),
@@ -2968,7 +2968,7 @@ impl Session {
             rec.borrow_mut().fields = fresh.clone();
             // A list filtered to one value of key fields (a journal's template and batch, in filter group 2 or 0): the blank line takes
             // the filter values, validated, before OnNewRecord, and xRec holds them too, each of the three times (misc/
-            // corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `T.Template.V(T1);T.Batch.V(B1);P.NEW(T1/B1/0
+            // corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `T.Template.V(T1);T.Batch.V(B1);P.NEW(T1/B1/0
             // x=T1/B1/0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` three times, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteWithUpdate_OnlyRow with CurrPage.Update, corpus:"LT PnG Refresh"/QL_Jnl_ListFG2_DeleteWithUpdate_OnlyRow a List page, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG0_DeleteWithUpdate_OnlyRow filter
             // group 0). A filter on a field outside the primary key is not pinned.
             let mut filtered = false;
@@ -3063,7 +3063,7 @@ impl Session {
     /// (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate `R:10000;N:0;C:0;`, blank controls, `first log` empty). The blank
     /// Rec takes a single-value filter of a primary-key field set in filter group 0 or 2, before OnNewRecord; a filter on a field
     /// outside the key or a range is not taken
-    /// (corpus:"LT RT Uf Tests"/RT_UfWs_KeyFieldGroup2 RT_UfWs_KeyFieldGroup2 `R:5;N:Yes:0:;C:Yes:0:;`, corpus:"LT RT Uf Tests"/RT_UfWs_KeyFieldGroup0 filter group
+    /// (corpus:"LT RT Uf Tests"/RT_UfWs_KeyFieldGroup2 `R:5;N:Yes:0:;C:Yes:0:;`, corpus:"LT RT Uf Tests"/RT_UfWs_KeyFieldGroup0 filter group
     /// 0, corpus:"LT RT Uf Tests"/RT_UfWs_NonKeyFieldGroup2 a field outside the key, corpus:"LT RT Uf Tests"/RT_UfWs_BothKeyFieldsGroup2 both key fields `N:Yes:5:`, corpus:"LT RT Uf Tests"/RT_UfWs_RangeOnSecondKeyFieldGroup2 a range, corpus:"LT RT Uf Tests"/RT_UfListNoNew_KeyFieldGroup2 a List). Another filter group, a
     /// value from several filters, PopulateAllFields or a stamped field that validates are not pinned.
     pub(super) fn settle_on_blank_rec(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
@@ -3215,8 +3215,8 @@ impl Session {
     }
 
     /// A list that serves its rows from OnFindRecord lost its current row to an action. The client asks
-    /// the trigger again (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow List_DeletedByAction_OnFindRecord_PicksTheRow,
-    /// corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_MiddleRow List_DeletedByAction_PassThroughFind_MiddleRow, corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_LastRow _LastRow, corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow _OnlyRow):
+    /// the trigger again (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow,
+    /// corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_MiddleRow, corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_LastRow _LastRow, corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow _OnlyRow):
     /// * when it knows other rows of the list: `=` (the gone row), `=>` (from there on), and `=` again for
     ///   the row it settled on, which is the one `=>` answered, else the row before the gone one;
     /// * when it knows no other row: `=>` and `=><` only, and then it shows the blank line, raising
@@ -3320,7 +3320,7 @@ impl Session {
 }
 
 /// The code an error of an action's OnAction carries after the test page's Invoke. Pinned:
-/// - `Dialog` (Error()): corpus:"LT P82 CurrPage"/ActionError_Surfaces ActionError_Surfaces, corpus:"LT AZ Error Texts"/PageAction_ErrorCodes.
+/// - `Dialog` (Error()): corpus:"LT P82 CurrPage"/ActionError_Surfaces, corpus:"LT AZ Error Texts"/PageAction_ErrorCodes.
 /// - `MissingUIHandler`: corpus:"LT P133 Msg In Handlers"/P133_ModalHandler_ActionRaisesMessage_NoMessageHandlerDeclared.
 /// - `TestField`: corpus:"LT AZ Error Texts"/PageAction_ErrorCodes (`TestWrapped:TestField`).
 /// - `DB:RecordNotFound` (Get): corpus:"LT AZ Error Texts"/PageAction_ErrorCodes (`TestWrapped:CSideRecordNotFound`).

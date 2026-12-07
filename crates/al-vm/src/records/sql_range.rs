@@ -199,9 +199,9 @@ impl Session {
     /// as for a duplicate key: main's shape, without a Blob or AutoIncrement field, the result not used, no after-insert
     /// table extension trigger or subscriber; a value only corpus:"LT SD Floor 1753" measured (`InsertEvidence::ProbeHour`,
     /// `ProbePlain`, `ProbeOutside`) only by the Insert statement into the tables it measured. Pinned
-    /// (corpus:"LT SD Floor 1753"/Subscriber_Date_1 Subscriber_Date_1, corpus:"LT SD Floor 1753"/Subscriber_DateTime_1 Subscriber_DateTime_1): with the
+    /// (corpus:"LT SD Floor 1753"/Subscriber_Date_1, corpus:"LT SD Floor 1753"/Subscriber_DateTime_1): with the
     /// measured Before and After insert subscribers and Insert(true), the After event still fires, then the next access
-    /// fails; corpus:"LT SD Floor 1753"/Extra_SubscriberReadsDate Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
+    /// fails; corpus:"LT SD Floor 1753"/Extra_SubscriberReadsDate: so does the one After subscriber that logs the Date field, and it sees the
     /// value. Pinned (`blob_insert_measured`): an Insert into a table with a Blob field and no insert code raises the error at the
     /// Insert. A CRM table has no SQL column: what its table connection does with such a value is not pinned. Every other
     /// shape is refused.
@@ -280,8 +280,8 @@ impl Session {
 
     /// A Modify of a row with a value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"):
     /// the Modify raises the platform's error and writes nothing, after the Before event and the table's
-    /// OnModify trigger and without the After event (corpus:"LT SD Floor 1753"/Subscriber_Date_1 Subscriber_Date_1: log `beforeModify;`; corpus:"LT SD Floor 1753"/Extra_TriggerLog Extra_TriggerLog: log
-    /// `trigModify:1753-06-15;`; corpus:"LT SD Floor 1753"/RowAfterError_1 RowAfterError_1: the row keeps its values; corpus:"LT SD Floor 1753"/Kept_RecordAfterModifyError Kept_RecordAfterModifyError: the record
+    /// OnModify trigger and without the After event (corpus:"LT SD Floor 1753"/Subscriber_Date_1: log `beforeModify;`; corpus:"LT SD Floor 1753"/Extra_TriggerLog: log
+    /// `trigModify:1753-06-15;`; corpus:"LT SD Floor 1753"/RowAfterError_1: the row keeps its values; corpus:"LT SD Floor 1753"/Kept_RecordAfterModifyError: the record
     /// keeps what the trigger set), also when its result is used (`if not Modify()` raises, it does not answer false: corpus:"LT SD Floor 1753"/Modify_Date_Forms_1
     /// Modify_Date_Forms_1),
     /// in the measured cells of `modify_cell_measured`. Every other Modify of such a value is refused: RecordRef.Modify, a
@@ -316,8 +316,8 @@ impl Session {
 
     /// ModifyAll(field, value) of AL code on a Record variable that does not run the triggers, of a table whose modify events no
     /// subscriber declares (`bulk`, one statement for every row): a value the column cannot hold raises the platform's error
-    /// at the ModifyAll. Pinned (corpus:"LT SD Floor 1753"/ModifyAll_Forms_1 ModifyAll_Forms_1,
-    /// corpus:"LT SD Floor 1753"/ModifyAll_Forms_2 ModifyAll_Forms_2, corpus:"LT SD Floor 1753"/Trigger_ModifyAll_1 Trigger_ModifyAll_1 `trig modifyall`, corpus:"LT SD Floor 1753"/Extra_ModifyAllNoRow Extra_ModifyAllNoRow; corpus:"LT SD Floor 1753"/RowAfterError_2 RowAfterError_2:
+    /// at the ModifyAll. Pinned (corpus:"LT SD Floor 1753"/ModifyAll_Forms_1,
+    /// corpus:"LT SD Floor 1753"/ModifyAll_Forms_2, corpus:"LT SD Floor 1753"/Trigger_ModifyAll_1 `trig modifyall`, corpus:"LT SD Floor 1753"/Extra_ModifyAllNoRow; corpus:"LT SD Floor 1753"/RowAfterError_2:
     /// the rows keep their values) in the cells of `modify_all_cell_measured`, for a field the table declares itself. Any other ModifyAll of AL
     /// code of such a value over no row is refused: main raised nothing there, and the measured ModifyAll(.., false) over no
     /// row raises, so whether the other forms raise is not known. With rows it keeps main's path: row by row through Modify.
@@ -354,8 +354,8 @@ impl Session {
         Ok(())
     }
 
-    /// A Rename to a key value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"/Rename_DateKey_1 Rename_DateKey_1,
-    /// corpus:"LT SD Floor 1753"/Rename_DateKey_2 Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1 Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1 Rename_DateTimeKey_1): the Rename raises the
+    /// A Rename to a key value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"/Rename_DateKey_1,
+    /// corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1): the Rename raises the
     /// platform's error and the row keeps its key, for a Date in 1753, the Date 1752-12-31 and a DateTime in 1753, in a table
     /// whose primary key is that one field and that has no rename code, Blob field or related field, by the Rename statement
     /// of AL code on a Record variable, its result not used, of a stored row whose fields outside the key the record holds as

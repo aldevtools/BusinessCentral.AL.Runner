@@ -115,8 +115,8 @@ impl Session {
     }
 
     /// `New()` below a row whose next row in the grid has a lower number raises "The line cannot be split." before the line
-    /// starts (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst SeqAsc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/SeqAsc_NewWithNoMove SeqAsc_NewWithNoMove, corpus:"PG SK Split Key Other Order"/SeqAsc_TwoNewRowsInARow, corpus:"PG SK Split Key Other Order"/SeqAsc_RunModalHandlerAddsRowThenOK in a modal handler,
-    /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirstAndNext SeqDesc_NewAfterFirstAndNext, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirstAndNext PkDesc, corpus:"PG SK Split Key Other Order"/OwnSeq_NewAfterFirst OwnSeq, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewAfterFirst SeqDelayed).
+    /// starts (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/SeqAsc_NewWithNoMove, corpus:"PG SK Split Key Other Order"/SeqAsc_TwoNewRowsInARow, corpus:"PG SK Split Key Other Order"/SeqAsc_RunModalHandlerAddsRowThenOK in a modal handler,
+    /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirstAndNext, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirstAndNext PkDesc, corpus:"PG SK Split Key Other Order"/OwnSeq_NewAfterFirst OwnSeq, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewAfterFirst SeqDelayed).
     pub(in crate::pages) fn split_view_check_at_new(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
@@ -175,9 +175,9 @@ impl Session {
     }
 
     /// `number` when no stored row of the same leading key holds it; else the number between that row and the next stored row
-    /// in primary key order (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast SeqAsc_NewAfterLast: below 20000 with no row after it, 30000 is
-    /// taken, the line is 35000; corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirstAndNext SeqAsc_NewAfterFirstAndNext: between 10000 and 40000, 20000 is taken, 25000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirst
-    /// SeqDesc_NewAfterFirst 35000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast SeqDesc_NewAfterLast: 40000 is taken and no row follows, 50000; corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterLast PkDesc_NewAfterLast
+    /// in primary key order (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast: below 20000 with no row after it, 30000 is
+    /// taken, the line is 35000; corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirstAndNext: between 10000 and 40000, 20000 is taken, 25000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirst
+    /// SeqDesc_NewAfterFirst 35000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast: 40000 is taken and no row follows, 50000; corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterLast
     /// 25000). No whole number between that row and the next one is not pinned: refused.
     pub(in crate::pages) fn split_view_free(&mut self, rec: &Rec, number: D) -> Result<D, Signal> {
         let Some(after) = self.split_stored_after(rec, number, true)? else {
@@ -204,7 +204,7 @@ impl Session {
     }
 
     /// The number `auto_split_key` gives a line of a part read in another order, from the numbers of `lower` and `upper`. Pinned:
-    /// an empty part (20000, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart SeqAsc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/PkDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/OwnSeq_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewOnEmptyPart), a line after
+    /// an empty part (20000, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/PkDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/OwnSeq_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewOnEmptyPart), a line after
     /// the last row or between two rows with numbers that are not negative (see `split_view_free`). A line started from the
     /// placeholder line or typed on it, and negative numbers, are not pinned in another order: refused.
     pub(in crate::pages) fn split_in_view_number(
@@ -244,7 +244,7 @@ impl Session {
     }
 
     /// The last row of the view of an AutoSplitKey part read in another order, read again: a line the part inserted goes to its
-    /// place in the view, the last one too (corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow SeqDesc_TwoNewRowsInARow `INS 35000 ... | NEW 0
+    /// place in the view, the last one too (corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow `INS 35000 ... | NEW 0
     /// x=35000`: Seq No. 0 sorts last in descending order). `None` for any other part (`part_new_xrec` keeps the window's last
     /// row).
     pub(in crate::pages) fn split_view_last_row(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {

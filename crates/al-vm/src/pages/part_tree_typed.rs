@@ -10,7 +10,7 @@ use super::*;
 impl Session {
     /// A part over a table, standing on no row, whose repeater is a tree and whose view is sorted by another key than the primary
     /// key. Its action that leaves rows is read by `land_empty_tree_part_after_action` in the one shape
-    /// corpus:"PG R6889 RS Probe"/RunStep4 RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ pin; any other is refused.
+    /// corpus:"PG R6889 RS Probe"/RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ pin; any other is refused.
     pub(super) fn empty_tree_part_in_key(&self, st: &St) -> bool {
         if st.borrow().host.is_none() || st.borrow().cursor != Cursor::None || !self.has_source(st) {
             return false;

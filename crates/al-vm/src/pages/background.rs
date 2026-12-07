@@ -437,7 +437,7 @@ impl Session {
                     self.torn_down_on_error(st, r)?;
                 }
                 // A failing worker under ErrorLevel Ignore: the error trigger runs, and the page stays open even though the
-                // trigger did not mark the error as handled (corpus:"W2 Bg Tests"/ErrorLevel_Ignore ErrorLevel_Ignore,
+                // trigger did not mark the error as handled (corpus:"W2 Bg Tests"/ErrorLevel_Ignore,
                 // `open|ok` = Yes, `log` = `error(id=n,row=L1,handled_in=false);`). On the measured Extra shape the same
                 // dispatch as its default-level error arm first refuses a worker or trigger error kind outside the cells
                 // (review of al-runner PR 8840, 19:11Z).

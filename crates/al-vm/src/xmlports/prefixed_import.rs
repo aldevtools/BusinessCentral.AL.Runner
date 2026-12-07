@@ -5,7 +5,7 @@
 //! The layouts are the ports of corpus PR 1859 (tests/al-language/xmlports/import/XpPrefixedImport.al, xmlports 71778 to
 //! 71790, and XpPrefixedImportWhole.al, xmlports 74154 to 74170; measured on BC 27.5, 28.5 and 29.0), served through the
 //! assumption `xmlport-prefixed-import` until a bump pins the files. A root text element and a table element with a prefix
-//! and field elements without one is pinned (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported Import_PrefixedAsExported).
+//! and field elements without one is pinned (xmlports/import/XpTNamespaces.al:44-97, :231 Import_PrefixedAsExported).
 //! Every other port, and every document `Session::xp_import_prefixed` does not take, keeps the rules of `import_xml.rs`.
 //!
 //! What BC does with a `Prefixed` port (XpPrefixedImportWhole.al:1297 Error_After_GoodRecords, :1383
@@ -175,7 +175,7 @@ fn measured_nodes(xp: &ir::XmlPort) -> Option<(usize, usize, [usize; 2])> {
 }
 
 /// Whether every import into the port fails with the empty-prefix error, whatever the document: a prefix on the root text
-/// element and a table element (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported), and the root-only and table-only layouts
+/// element and a table element (XpTNamespaces.al:44-97, :231), and the root-only and table-only layouts
 /// (XpPrefixedImport.al:357 "LT XpP Import Root Only", :402 "LT XpP Import Table Only"). A `Prefixed` port keeps this
 /// answer, as on main, for a document `Session::xp_import_prefixed` does not take.
 pub(super) fn empty_prefix_port(xp: &ir::XmlPort, top: usize) -> bool {

@@ -3,9 +3,9 @@
 //!
 //! Pinned by corpus:"CEM Modal Handler Tests" (BC 27.5, 28.5, 29.0): on a Card and a List with no parts, run by a
 //! static `Page.RunModal` or a Page variable's `RunModal`, whose handler edited an existing row and returned, the save at close
-//! raises the error of the page's OnModifyRecord (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerEditReturns_PageModifyRecordError CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerEditReturns_PageModifyRecordError
+//! raises the error of the page's OnModifyRecord (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerEditReturns_PageModifyRecordError
 //! ListStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerTableRefusesReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerTableRefusesReturns_PageModifyRecordError _HandlerTableRefusesReturns_PageModifyRecordError)
-//! or of the table's OnModify (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerTableRefusesReturns_NoError CardStaticRunModal_HandlerTableRefusesReturns_NoError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerTableRefusesReturns_NoError the List, and the
+//! or of the table's OnModify (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerTableRefusesReturns_NoError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerTableRefusesReturns_NoError the List, and the
 //! CardVariableRunModal and ListVariableRunModal cells of the same name): RunModal fails with the error's own text and the code
 //! TestWrapped; OnQueryClosePage and OnClosePage do not run.
 //!
@@ -149,7 +149,7 @@ impl Session {
             (al_ir::PageType::Card | al_ir::PageType::List, Run::StaticRecordUsed) => {
                 Some(PinnedCodes::DialogAndTestField)
             }
-            // corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode List_CodeunitTestField_LastErrorCode: `asserterror Page.RunModal(Id, Rec)`.
+            // corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode: `asserterror Page.RunModal(Id, Rec)`.
             (al_ir::PageType::List, Run::StaticRecordStatement) => Some(PinnedCodes::DialogAndTestField),
             // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerEditReturns_PageModifyRecordError (`Page.RunModal(Id, Row)` as a statement) and the CardVariableRunModal and
             // ListVariableRunModal cells; corpus:"MCS Modal Close Save Tests"/Worksheet_Error_HandlerEditReturns the Worksheet, corpus:"MCS Modal Close Save Tests"/ListVariableLookupMode_Error_HandlerEditReturns the List in LookupMode.

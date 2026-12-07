@@ -315,7 +315,7 @@ enum Logo<'a> {
 /// The size of the measured JPEG logo, width by height (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE `Height=8;Width=8`).
 const MEASURED_JPEG_SIZE: (i32, i32) = (8, 8);
 
-/// A PNG logo is served (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD UsLogo_TinyPng_AppD, corpus:"LT US App Logo"/UsLogo_BigPng_AppC UsLogo_BigPng_AppC), Mime
+/// A PNG logo is served (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD, corpus:"LT US App Logo"/UsLogo_BigPng_AppC), Mime
 /// Type `image/png`. A JPEG built as the measured one ([`al_builtins::media::jfif_logo_size`]) of the measured size, 8 x 8, is
 /// served the same (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE, cross-app fixture E's logo.jpg) on a row that rests on no assumption (the
 /// fixture's row rests on none), Mime Type `image/png` before BC 29 and `image/jpeg` from BC 29 (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).

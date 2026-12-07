@@ -127,7 +127,7 @@ impl Session {
     }
 
     /// `RecordRef.SetAutoCalcFields`: a read then calculates the fields as for a Record (
-    /// corpus:"Test SetAutoCalcFields On Get"/RecordRef_SetAutoCalcFields_ThenGet_Calculates RecordRef_SetAutoCalcFields_ThenGet_Calculates pins Get with one FlowField; the other reads share the Record rule).
+    /// corpus:"Test SetAutoCalcFields On Get"/RecordRef_SetAutoCalcFields_ThenGet_Calculates pins Get with one FlowField; the other reads share the Record rule).
     /// The numbers are checked in order (corpus:"LT Y71 RecRef LoadFields"/SetAutoCalcFields_ZeroAndUnknown, corpus:"LT Y71 RecRef LoadFields"/TryAreLoaded, corpus:"LT Y71 RecRef LoadFields"/AreLoaded): 0 names the timestamp field
     /// and raises `The timestamp field in the <table> table must be a FlowField.` (DB:Ok), an unknown number raises FieldNotFound,
     /// and a normal field the FlowField error that names it.

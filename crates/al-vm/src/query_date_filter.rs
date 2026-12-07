@@ -13,7 +13,7 @@ pub(crate) const NO_MATCH: &str = " does not match your device's date settings.\
 ///   _ZeroDateForms, Query_ColumnFilter_ZeroDate_AndRuntimeFilters, writer Y62). Other forms with `0D` in them are not pinned.
 /// - A date literal (`20260101D`, `20180829D`) or eight digits that are no month, day and year (`29082018`) raise when the query reads
 ///   (corpus:"LT Y62 Date Filter Short"/Query_DataItemTableFilter_ZeroDateForms `filter(0D .. 20260101D)`, `filter(20260101D ..)`;
-///   corpus:"LT CG Query Leads"/DataItemTableFilter_DateAsNumberAndAsDateLiteral DataItemTableFilter_DateAsNumberAndAsDateLiteral).
+///   corpus:"LT CG Query Leads"/DataItemTableFilter_DateAsNumberAndAsDateLiteral).
 pub(crate) fn static_text<'a>(text: &'a str, ty: &RtType) -> Result<Cow<'a, str>, Signal> {
     if !matches!(ty, RtType::Date) {
         return Ok(Cow::Borrowed(text));

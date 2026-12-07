@@ -89,11 +89,11 @@ impl Session {
         };
         let out = kind == LibraryKind::OutStream;
         if mscorlib && d.type_name == "System.Object" && out {
-            // corpus:"LT SG DotNet Streams"/SG_OutStreamToObject SG_OutStreamToObject: the variable stays null.
+            // corpus:"LT SG DotNet Streams"/SG_OutStreamToObject: the variable stays null.
             return al_builtins::native::raise("The type NavOutStream is unknown.", "NotSupportedType");
         }
         // The corpus declares the type in mscorlib (the file header of corpus:"LT SG DotNet Streams"); Base Application's `DotNet Stream` alias names it
-        // in netstandard, and corpus:"LT SG DotNet Streams"/SG_BaseAppDotNetStream_FromOutStream SG_BaseAppDotNetStream_FromOutStream runs that path.
+        // in netstandard, and corpus:"LT SG DotNet Streams"/SG_BaseAppDotNetStream_FromOutStream runs that path.
         let stream_assembly = mscorlib || d.assembly.eq_ignore_ascii_case("netstandard");
         if !(stream_assembly && d.type_name == "System.IO.Stream") {
             return unsupported(format!(

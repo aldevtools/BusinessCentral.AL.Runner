@@ -425,7 +425,7 @@ impl Session {
             .is_some_and(|d| d.table == table as usize);
         if self.tx.open.insert_buffer[i].keys.len() < SEND_AT {
             // A duplicate that stays pending after the queue was sent once in this transaction is the other half of the rule
-            // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3 Dup_6thInsert_OfCommittedRow_CommitAfter3).
+            // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3).
             return r;
         }
         self.tx.open.insert_buffer[i].send();

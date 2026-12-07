@@ -162,7 +162,7 @@ impl Session {
     }
 
     /// OK on a request page with a changed row writes the row, and the report reads it through Rec (corpus
-    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers RS_RequestPageRec_ReadInReportTriggers: `typed` set on a control bound to
+    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers: `typed` set on a control bound to
     /// Rec, then `rows` `A/20000/typed` and `pre_rec` `[A/20000/typed]`). Pinned for a row of a table that runs no code when it is
     /// written (no trigger, extension trigger, event subscriber or global trigger) on a page without OnModifyRecord, whose
     /// ModifyAllowed is not false; whether such code runs, and any other shape, are not pinned and stay refused.
@@ -263,7 +263,7 @@ impl Session {
         // Close is not pinned (docs/probes-needed.md). With two such refusals which error is left last is not pinned: the last
         // error then refuses to be read (corpus:"LT F3 Validation Error"/GetValidationError_TwoErrors closes such a page and reads nothing).
         // A list drops its row the same way after a refusal of an OnValidate trigger, a new row included (testpage/
-        // corpus:"LT PW Close Revalidate"/PW_List_RefusedOnValidate_ThenClose, corpus:"LT PW Close Revalidate"/PW_List_NewRow_RefusedOnValidate_ThenClose: Close
+        // PwCloseRevalidate.al:247 PW_List_RefusedOnValidate_ThenClose, :303 PW_List_NewRow_RefusedOnValidate_ThenClose: Close
         // answers ok, runs no OnModify, stores nothing); the last error it leaves is not pinned. After other refusals a list keeps
         // its edits (the earlier behavior; not pinned: docs/probes-needed.md, Close after a refused entry).
         let list = self.is_list(st);
@@ -515,7 +515,7 @@ impl Session {
     /// StandardDialog both; a NavigatePage only OK; a PromptDialog Cancel, and OK unless it declares
     /// systemaction(OK); a ConfirmationDialog neither).
     /// Whether `OK` of a lookup-mode modal page that shows no row is missing. Pinned for a list page variable with
-    /// LookupMode(true) (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
+    /// LookupMode(true) (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
     /// TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow): the action is not found. The lookup of `Page.RunModal(Id, Rec)`
     /// and other page types are not pinned and are refused.
     pub(in crate::pages) fn lookup_ok_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
@@ -550,9 +550,9 @@ impl Session {
             }
         }
         // A Card that the static Page.RunModal(Id, Rec) opened on a record filtered to no row is the same (pages/lt-y61-page-probes/
-        // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
+        // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
-        // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
+        // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
         if !self.is_list_page(st) && page_type != "card" {
             return Err(Signal::unsupported(format!(
                 "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
@@ -603,7 +603,7 @@ impl Session {
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
         let picked = picked.or_else(|| self.empty_open_hand_back(st));
         // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
-        // corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
+        // corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
         // pinned (only GetRecord of a page variable after OK on an empty table is, corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalOkOnEmptyTable
         // `id=0`), so a later use of Rec refuses. A partner test reached it.
         let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));

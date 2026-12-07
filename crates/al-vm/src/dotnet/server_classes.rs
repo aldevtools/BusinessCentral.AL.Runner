@@ -313,7 +313,7 @@ fn environment_name(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -
 /// `TryGetStringTenantSetting(name, out value)`: the three settings System Application reads, with
 /// the values the oracle tenant answers through the wrappers `Tenant Information.GetTenantId` and
 /// `GetTenantDisplayName` and `Azure AD Tenant.GetAadTenantId`
-/// (corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers:TenantAndAzureAd_Answers, corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers). The
+/// (corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers, corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers). The
 /// wrappers return the out value as it is; `GetAadTenantId` returns it when it is not a Guid, so
 /// the setting itself is `common`. The names are matched without regard to case. Any other name (`DatabaseServer`,
 /// `DatabaseName`, `DefaultCompany`, the other Mount-NAVTenant settings, the empty name, an unknown one) is not found: false,

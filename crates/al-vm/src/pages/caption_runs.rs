@@ -12,8 +12,8 @@ use super::*;
 
 impl Session {
     /// The page type whose CaptionClass runs a Worksheet page shares: it runs them as a List (pages/lt-y61-page-probes/
-    /// corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_4DifferentFields G615_Worksheet_4DifferentFields, corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_1Field G615_Worksheet_1Field). A ListPlus with its field in a
-    /// group runs them as a Card on the open, also once with the row on GoToRecord (corpus:"LT Y61 CaptionClass Count"/G615_ListPlus_1Field G615_ListPlus_1Field); its moves are not
+    /// corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_4DifferentFields, corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_1Field). A ListPlus with its field in a
+    /// group runs them as a Card on the open, also once with the row on GoToRecord (corpus:"LT Y61 CaptionClass Count"/G615_ListPlus_1Field); its moves are not
     /// built, so it is `None` like every other page.
     pub(super) fn caption_runs_like(&self, st: &St) -> Option<al_ir::PageType> {
         use al_ir::PageType;
@@ -30,8 +30,8 @@ impl Session {
     /// its own (no host, not modal) opened with OpenView or OpenEdit. Pinned by writer SX (record/captions/
     /// corpus:"LT SX CaptionClass Count"): one expression field, Card 8 and List 7; two with the same expression text, 9 and 8 each.
     /// And by writer Y61 (corpus:"LT Y61 CaptionClass Count", three cycles alike on every major): on a List each field
-    /// runs 9 times for three fields with the same text (corpus:"LT Y61 CaptionClass Count"/G615_List_3Fields_SameText), 10 for four fields with different or the same texts (corpus:"LT Y61 CaptionClass Count"/G615_List_4DifferentFields, corpus:"LT Y61 CaptionClass Count"/G615_List_4SameTextFields),
-    /// 21 for fifteen fields with different texts (corpus:"LT Y61 CaptionClass Count"/G615_List_15Fields_DictRead); a Worksheet as a List (corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_4DifferentFields four fields, corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_1Field one). `None` for any other shape: the counts are pinned per number of fields only.
+    /// runs 9 times for three fields with the same text (:540), 10 for four fields with different or the same texts (:468, :516),
+    /// 21 for fifteen fields with different texts (:564); a Worksheet as a List (:492 four fields, :639 one). `None` for any other shape: the counts are pinned per number of fields only.
     fn caption_empty_runs_pinned(&self, st: &St, exprs: &[(usize, String)]) -> Option<usize> {
         use al_ir::PageType;
         let page_type = {
@@ -49,7 +49,7 @@ impl Session {
         };
         let same_text = exprs.iter().all(|(_, e)| e.trim() == exprs[0].1.trim());
         // A Card over a table with three fields, one of them with an expression, runs it 9 times (record/captions/
-        // corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen CountCard_AsIntegerExpression_RunsAtOpen `open empty=9 rows=1`, two cycles, BC 27.5,
+        // corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen `open empty=9 rows=1`, two cycles, BC 27.5,
         // 28.5 and 29.0); SX's table has two fields (corpus:table:"LT SX One").
         let fields = {
             let rec = self.page_rec(st);
@@ -72,7 +72,7 @@ impl Session {
     /// The empty-record runs of the open of page `st`; `Ok(true)` when the open's row run ran too (`caption_state_free_pin`).
     /// How many times: writer SX pinned it for a Card or a List opened with OpenView or OpenEdit over a table with one CaptionClass
     /// expression field (Card 8, List 7) or two with the same expression (Card 18, List 16 in all; corpus
-    /// corpus:"LT SX CaptionClass Count"/SX_CardOne_OpenEdit SX_CardOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_CardTwo_OpenEdit SX_CardTwo_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListOne_OpenEdit SX_ListOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListTwo_OpenEdit
+    /// corpus:"LT SX CaptionClass Count"/SX_CardOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_CardTwo_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListTwo_OpenEdit
     /// SX_ListTwo_OpenEdit and their OpenView twins, the same in three cycles on every supported major; al-runner issue 5870),
     /// and the other cells of `caption_empty_runs_pinned`.
     pub(super) fn run_caption_open_empty_runs(
@@ -301,7 +301,7 @@ impl Session {
     /// behind that AL code can read later: such an open is refused (`effects.rs`). Every open that runs them is a flagged pass at
     /// best (owner decision 2026-10-21). A dialog or an Error with a text that a run raises refuses, here and in the page's later
     /// row runs (`PageState::caption_dialogs_refused`): the run-time half of `effects.rs`, whose walk lets an expression reach
-    /// them as long as no run takes that branch (corpus:table:"CCF Row"/NotTakenCc NotTakenCc with an empty
+    /// them as long as no run takes that branch (corpus:table:"CCF Row"/NotTakenCc with an empty
     /// record, al-runner issue 7391). So does a Record write that the walk let through, when the expression's own routine runs it
     /// (`PageState::caption_writes_checked`, `Session::caption_write_refusal`).
     fn run_caption_empty_unpinned(

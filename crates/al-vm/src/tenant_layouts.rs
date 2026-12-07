@@ -1,7 +1,7 @@
 //! The platform table Tenant Report Layout (2000000232), a stored table with these pinned limits
 //! (corpus:"LT Y6 Tenant Report Layout" and corpus:"LT TRL Resource Rows", corpus master, BC 27, 28 and 29):
 //!
-//! - A fresh tenant holds no row (corpus:"LT TRL Resource Rows"/FreshTenant_AllRows FreshTenant_AllRows: Count 0 and an empty FindSet, no filter), so
+//! - A fresh tenant holds no row (corpus:"LT TRL Resource Rows"/FreshTenant_AllRows: Count 0 and an empty FindSet, no filter), so
 //!   the reads (Find*, Next, Count, IsEmpty, Get) and Delete or DeleteAll answer from the rows the session inserted.
 //!   ModifyAll stays limited to a filter on the Report ID of one report of an app that is not Microsoft's; Modify, Rename and
 //!   the other writes are not pinned: refused.

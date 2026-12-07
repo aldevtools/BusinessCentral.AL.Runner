@@ -12,7 +12,7 @@
 //! rows the test stored then refuse too.
 //!
 //! A pending refresh whose view still starts with the held rows keeps the answer from the held rows, as before: the corpus cases
-//! that reach it pass with it (corpus:"PG R6889 RS Probe"/PG6889RS_Step1_HostCallsPartSetEditable PG6889RS_Step1_HostCallsPartSetEditable and the Step2* and
+//! that reach it pass with it (corpus:"PG R6889 RS Probe"/PG6889RS_Step1_HostCallsPartSetEditable and the Step2* and
 //! Step3 cases: the host's OnAfterGetCurrRecord calls `CurrPage.Lines.Page.SetEditable(true)`, whose `CurrPage.Update(false)`
 //! still waits when the test calls `First()` on the part; corpus:"LT SC Lookup Global Rec Tests"/TW_LookupOnValidateUpdatesThePart
 //! TW_LookupOnValidateUpdatesThePart). A part that serves its rows through OnFindRecord or OnNextRecord is not compared: its

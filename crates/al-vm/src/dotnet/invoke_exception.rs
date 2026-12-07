@@ -31,7 +31,7 @@ use al_host::dotnet::DotNetException;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The exception classes of the measured calls, with their code (corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor,
+/// The exception classes of the measured calls, with their code (DotNetExceptionOutcome.al:234-235, :237-238, :248-249,
 /// corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor).
 const MEASURED: [(&str, &str); 4] = [
     ("System.ArgumentNullException", "DotNetInvoke:ArgumentNull"),

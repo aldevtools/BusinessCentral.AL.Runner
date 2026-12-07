@@ -7,7 +7,7 @@ use super::*;
 /// Separator `kind` (0 delimiter, 1 field, 2 record, 3 table) as an export or import uses it. A value the program set is
 /// used as it is: a token such as `<TAB>`, `<None>` or `<CR/LF>` is written literally, an empty text leaves the
 /// separator out (corpus:"LT Y67 Sep Tests"/FieldSeparator_AssignForms_Export, corpus:"LT Y67 Sep Tests"/FieldDelimiter_AssignForms_Export, corpus:"LT Y67 Sep Tests"/RecordAndTableSeparator_AssignForms_Export m8, m9, m13; corpus:"LT Y67 Sep Tests"/RecordAndTableSeparator_AssignForms_Export m16, m18; corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export
-/// m26; corpus:"LT Y67 Sep Tests"/Assign_Import Assign_Import `record sep crlf token`). A declared one reads its tokens (`text_separator`).
+/// m26; corpus:"LT Y67 Sep Tests"/Assign_Import `record sep crlf token`). A declared one reads its tokens (`text_separator`).
 pub(super) fn separator(inst: &Inst, kind: u8, declared: Option<&str>, default: &str) -> Result<String, Signal> {
     let set = inst
         .borrow()
