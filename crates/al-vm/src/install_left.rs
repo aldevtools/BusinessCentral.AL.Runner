@@ -71,6 +71,8 @@ impl Session {
         let Session {
             // Same engine: the caller keys what it keeps by `Engine::uid`.
             engine: _,
+            // The culture of the session the code ran in: not what install code left.
+            session_culture: _,
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,

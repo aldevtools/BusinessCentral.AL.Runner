@@ -1,0 +1,3 @@
+# No test differs: the change adds an opt-in command-line option, and with no option every shape here stays en-US
+# (ADR-013). The session-culture shapes have no neighbor test: main's binary does not take `--culture`. The fr-FR
+# shape goes through a report's CurrReport.FormatRegion, an independent pinned path both binaries share.
