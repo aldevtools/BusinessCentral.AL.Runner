@@ -1818,7 +1818,7 @@ const TINY_PNG: [u8; 67] = [
 /// al-runner issue 6148, the rest of cause 2: the Published Application Logo of an app whose manifest declares a logo is a
 /// media with a value, the same id on every read, and a Media row that holds the logo file's bytes unchanged: image/png, the
 /// picture's height and width, every other column empty, Prohibit Cache No. Pin: onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD
-/// UsLogo_TinyPng_AppD and corpus:"LT US App Logo"/UsLogo_BigPng_AppC UsLogo_BigPng_AppC. A logo that is no PNG stays refused.
+/// UsLogo_TinyPng_AppD and corpus:"LT US App Logo"/UsLogo_BigPng_AppC. A logo that is no PNG stays refused.
 #[test]
 fn issue_6148_extension_logo_of_an_app_with_a_logo() {
     let main = format!(
@@ -2277,7 +2277,7 @@ codeunit 50000 T {{ Subtype = Test;
 /// al-runner issue 6148: Guided Experience Impl.InsertGuidedExperienceItem imports the app's logo with the extension id (a
 /// Guid) as the description: `Icon.ImportStream(IconInStream, ExtensionId)`. The Tenant Media row's Description is the
 /// Guid's text form in braces and upper case, MIME type image/png, the picture's size, no file name. Pin: onprem
-/// corpus:"LT US App Logo"/UsLogo_GuidedExperienceIcon_CallerD UsLogo_GuidedExperienceIcon_CallerD (corpus PR 816). Its bytes (re-encoded) stay refused.
+/// corpus:"LT US App Logo"/UsLogo_GuidedExperienceIcon_CallerD (corpus PR 816). Its bytes (re-encoded) stay refused.
 #[test]
 fn issue_6148_media_import_stream_with_a_guid_description() {
     let main = format!(
@@ -2457,7 +2457,7 @@ codeunit 50101 T
 #[test]
 fn issue_6213_text_n_true_branch_and_unbounded_text_false_branch() {
     // Another length than 10 and 250 (here Text[30]) runs too: the false branch converts to the true branch's Text[N] for
-    // every length (corpus:"LT Y31 Cd Text10"/Text10_Text Text10_Text).
+    // every length (corpus:"LT Y31 Cd Text10"/Text10_Text).
     for (name, outcome) in run_with_deps(&[], ISSUE_6213_OBJECTS) {
         assert_eq!(outcome, Outcome::Pass, "{name}");
     }
@@ -2468,7 +2468,7 @@ fn issue_6213_text_n_true_branch_and_unbounded_text_false_branch() {
 /// fails as that assignment does. Pins: corpus:"LT SS Ternary Builtin" (corpus branch al-runtime-rs-staging-ss1030 at
 /// c36d14ea, not yet on master): Ternary_TextNTrue_BuiltinFalse_ValuesAndLengths (corpus:"LT SS Ternary Builtin"/Ternary_TextNTrue_BuiltinFalse_ValuesAndLengths) and _IntoShorterTarget (corpus:"LT SS Ternary Builtin"/Ternary_TextNTrue_BuiltinFalse_IntoShorterTarget).
 /// A false value longer than 50 raises StringLengthExceeded when the branch is taken, as a false branch longer than the true
-/// branch's Text[N] does (corpus:"LT Y31 Cd Text10"/Text10_Text Text10_Text, `eleven` and `guidlow`).
+/// branch's Text[N] does (corpus:"LT Y31 Cd Text10"/Text10_Text, `eleven` and `guidlow`).
 const ISSUE_6213B_OBJECTS: &str = "
 codeunit 50100 \"TB Holder\"
 {

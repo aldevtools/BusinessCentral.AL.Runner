@@ -321,7 +321,7 @@ fn passes(tests: &str) {
 
 const HELPERS: &str = "procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual then Error('expected <%1> got <%2>', Expected, Actual); end;";
 
-// corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives
 #[test]
 fn a_procedure_on_a_page_variable_runs_after_on_init_and_before_the_open() {
     passes(&format!(
@@ -334,7 +334,7 @@ fn a_procedure_on_a_page_variable_runs_after_on_init_and_before_the_open() {
     ));
 }
 
-// corpus:"POI Tests"/POI_SetterBeforeRun_RunsAfterOnInitAndSurvives POI_SetterBeforeRun_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeRun_RunsAfterOnInitAndSurvives
 #[test]
 fn the_non_modal_run_of_a_page_variable_keeps_what_the_setter_chose() {
     passes(&format!(
@@ -347,7 +347,7 @@ fn the_non_modal_run_of_a_page_variable_keeps_what_the_setter_chose() {
     ));
 }
 
-// corpus:"POI Tests"/POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives
+// corpus:"POI Tests"/POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives
 #[test]
 fn a_trapped_run_receives_the_page_variables_instance() {
     passes(&format!(
@@ -385,7 +385,7 @@ fn a_getter_on_a_page_variable_that_never_ran_reads_the_declared_default() {
     ));
 }
 
-// corpus:"MQC Tests"/PersistInQueryClosePage_HandlerOk_WriteReachesTheTable PersistInQueryClosePage_HandlerOk_WriteReachesTheTable
+// corpus:"MQC Tests"/PersistInQueryClosePage_HandlerOk_WriteReachesTheTable
 #[test]
 fn a_page_variable_handed_a_record_writes_it_back_in_on_query_close_page() {
     passes(&format!(
@@ -399,7 +399,7 @@ fn a_page_variable_handed_a_record_writes_it_back_in_on_query_close_page() {
     ));
 }
 
-// corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow EditableBoundToPageVariable_FollowsTheRow
+// corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow
 #[test]
 fn clear_of_a_closed_test_page_gives_a_fresh_variable() {
     passes(&format!(
@@ -418,8 +418,8 @@ const EIGHT: &str = "procedure Seed(Alternate: Boolean) var R: Record \"PM Row\"
     for I := 1 to 8 do begin R.Init(); R.\"No.\" := 'L000' + Format(I); R.Descr := 'Row'; if Alternate then if I mod 2 = 1 then R.Descr := 'Included' else R.Descr := 'Excluded'; R.Insert(); end;
 end;";
 
-// corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset,
-// corpus:"ALT Page Find Record Tests"/OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd
+// corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset,
+// corpus:"ALT Page Find Record Tests"/OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd
 #[test]
 fn first_and_next_walk_the_rows_the_triggers_serve() {
     passes(&format!(
@@ -499,8 +499,8 @@ const LOOK: &str = "procedure OpenOn(var C: TestPage \"PM Look Card\") var L: Re
     X.DeleteAll(); X.Code := 'PL-A'; X.Insert();
     C.OpenEdit(); C.GoToRecord(L); end;";
 
-// corpus:"TFL Tests"/Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup,
-// corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup
+// corpus:"TFL Tests"/Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup,
+// corpus:"TFL Tests"/Lookup_ControlWithTrigger_WinsOverTheTableFieldsOnLookup
 #[test]
 fn lookup_runs_the_controls_trigger_else_the_table_fields() {
     passes(&format!(
@@ -567,7 +567,7 @@ fn an_unhandled_lookup_with_writes_pending_is_refused() {
 const BG: &str = "procedure SeedBg() var R: Record \"PM Row\"; begin R.DeleteAll();
     R.\"No.\" := 'A'; R.Insert(); R.\"No.\" := 'FAIL-H'; R.Descr := 'handled'; R.Insert(); R.\"No.\" := 'FAIL-U'; R.Descr := ''; R.Insert(); end;";
 
-// corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_CompletesBeforeOpenViewReturns, corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_UnhandledErrorPropagates ..._HandledErrorDoesNotPropagate
+// testpage/TestPageBgTask_Tests.al:61 EnqueueBackgroundTask_CompletesBeforeOpenViewReturns, :146 ..._HandledErrorDoesNotPropagate
 #[test]
 fn an_enqueued_task_has_completed_when_the_call_returns_and_a_handled_error_is_swallowed() {
     passes(&format!(
@@ -595,7 +595,7 @@ fn an_unhandled_task_error_tears_the_page_down() {
     ));
 }
 
-// corpus:"Test Page BgTask Tests"/RunPageBackgroundTask_ReturnsWorkerResult, corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_WorkerRename_RefusedByReadOnlySession ..._WorkerInsert_RefusedByReadOnlySession
+// testpage/TestPageBgTask_Tests.al:104 RunPageBackgroundTask_ReturnsWorkerResult, :210 ..._WorkerInsert_RefusedByReadOnlySession
 #[test]
 fn run_page_background_task_returns_the_result_and_the_worker_cannot_write() {
     passes(&format!(
@@ -1072,7 +1072,7 @@ fn a_table_procedure_called_on_rec_in_a_page_trigger_sees_the_pages_xrec() {
 // re-reads the row, asks `=>`, reads on to the end, steps back to the start and asks `=` (Base Application's sales subforms have
 // OnFindRecord alone; there Next moves the record: assumption update-refresh-list-onfindrecord, docs/probes-needed.md).
 // Without OnAfterGetCurrRecord the refresh ends after the step back and `=` is not asked (pages/list-order/
-// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_FindOnly DropCurrent_NoRowsAfter_FindOnly); the row is read twice before
+// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_FindOnly); the row is read twice before
 // the action after a GoToKey (corpus:"LT AI List Update Order"/Keep_Nav).
 #[test]
 fn current_page_update_on_a_list_with_on_find_record_alone_refreshes_it_instead_of_being_refused() {

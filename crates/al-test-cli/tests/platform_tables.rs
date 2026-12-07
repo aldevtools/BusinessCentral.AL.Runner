@@ -2354,7 +2354,7 @@ codeunit 50000 "T" {{ Subtype = Test;
 /// BC 29 adds four FlowFields to every table, listed in the Field table after SystemModifiedBy: 2000000005
 /// SystemCreatedByUserName and 2000000007 SystemModifiedByUserName (Text 50), 2000000006 SystemCreatedByFullName and
 /// 2000000008 SystemModifiedByFullName (Text 80) (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord;
-/// corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers, corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
+/// 167-168, :267-268). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
 /// DataClassification SystemMetadata, all others blank or zero (Access and IsAllowedInCustomizations count as pinned once the
 /// corpus bump regenerates `pinned_columns.rs`) (corpus master
 /// corpus:"LT Y35 UN Field Rows" C305_UserNameFieldRows_OwnTable). Their package ids differ
@@ -2747,7 +2747,7 @@ fn a_tests_run_method_id_is_refused_where_its_number_would_show() {
 
 // "Agent Task".TaskExists (System Application, through "Agent Task Impl.".TaskExists): IsEmpty on the virtual table Agent Task
 // after two SetRange calls and ReadIsolation fails with the agent service's error, code DB:Ok (metadata/session-system/
-// corpus:"LT RH Agent Session"/RH_AgentTask_TaskExistsUnknownAgent RH_AgentTask_TaskExistsUnknownAgent), from a partner app too. An operation no probe covers
+// corpus:"LT RH Agent Session"/RH_AgentTask_TaskExistsUnknownAgent), from a partner app too. An operation no probe covers
 // (Modify) stays refused.
 #[test]
 fn agent_task_is_empty_from_microsoft_code_reports_agents_unavailable() {
@@ -2901,7 +2901,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// "Page Metadata".SourceTableView for a view with sorting, order and several conditions, as BC formats it (corpus
-/// corpus:"W2 Meta Tests"/SourceTableView_Shapes SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId RP_LookupPageSortedBySecondaryKey_CardPageId; al-runner issue
+/// corpus:"W2 Meta Tests"/SourceTableView_Shapes, corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId; al-runner issue
 /// 5758). `order(ascending)` adds nothing (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions); a const of a lower-case Code value is
 /// not pinned and stays refused.
 #[test]
@@ -3660,7 +3660,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// order(ascending) adds nothing, a Code const reads without its quotes and a Decimal `filter(> 0)` reads `FILTER(>0)`
-/// (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions PageMetadata_SourceTableView_SortingOrderTwoConditions).
+/// (corpus:"LT AW Page Meta Tests"/PageMetadata_SourceTableView_SortingOrderTwoConditions).
 #[test]
 fn ascending_code_const_and_decimal_greater_filter_are_in_page_metadata() {
     let o = outcomes(
@@ -5414,7 +5414,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 // The platform renders the layout Tenant Report Layout Selection names for the report. A Pdf save writes a placeholder only
 // while that layout is an RDLC or Word layout of the report (ADR-040 amendment "A placeholder PDF"); an Excel layout writes no
-// output on BC (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf ExcelLayout_SaveAsPdf), so a selection of one refuses.
+// output on BC (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf), so a selection of one refuses.
 // The report writes one dataset row: a save of a Word report with no row is a separate rule (`report_save` rows with no dataset row, refused but for
 // the pinned Html-to-stream shape), and this test is about the layout selection.
 #[test]

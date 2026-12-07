@@ -236,8 +236,8 @@ fn passes_app(app_id: &str, src: &str) {
 
 // G5-02: Feature Key Get matches the ID case-insensitively and shows the listed casing; SetRange stays case-sensitive; Insert
 // (with and without triggers, of an unknown or a listed ID) and Delete of a listed row raise "The Feature Key table is
-// read-only." code DB:Ok and change nothing (corpus:"LT Y48 Feature Key Writes"/FK_Get_OtherCasing FK_Get_OtherCasing,
-// corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId FK_Insert_UnknownId, corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId_RunTrigger FK_Insert_UnknownId_RunTrigger, corpus:"LT Y48 Feature Key Writes"/FK_Insert_ListedId FK_Insert_ListedId, corpus:"LT Y48 Feature Key Writes"/FK_Delete_ListedRow FK_Delete_ListedRow).
+// read-only." code DB:Ok and change nothing (corpus:"LT Y48 Feature Key Writes"/FK_Get_OtherCasing,
+// corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId, corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId_RunTrigger, corpus:"LT Y48 Feature Key Writes"/FK_Insert_ListedId, corpus:"LT Y48 Feature Key Writes"/FK_Delete_ListedRow).
 #[test]
 fn feature_key_get_ignores_case_and_writes_raise_read_only() {
     passes(

@@ -53,7 +53,7 @@ fn a_card_with_on_find_record_is_asked_equals_and_reads_its_row_around_an_action
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// corpus:"LT BE Card OnFindRecord Tests"/CardTemp_PageRun_StoredRec CardTemp_PageRun_StoredRec: BC shows the stored row on a card over a temporary table; Page.Run(Id, Rec)
+// corpus:"LT BE Card OnFindRecord Tests"/CardTemp_PageRun_StoredRec: BC shows the stored row on a card over a temporary table; Page.Run(Id, Rec)
 // makes the card's Rec a database record (corpus:"LT Y61 Stored Rec To Temp Card"/G617b_PageRunIdRec_TrapTestPage_CountAndStep), so the run goes on.
 #[test]
 fn a_stored_record_handed_to_a_temporary_card_runs() {

@@ -129,6 +129,6 @@ fn a_host_value_is_read_as_a_filter_text() {
     let got = outcomes_in(SRC, "C");
     assert!(matches!(got[0], (_, Outcome::Pass)), "{got:?}");
     // The part follows a SetValue of the host field at once; an action saves the edit first and the part reads its rows once, at
-    // the action's CurrPage.Update (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage LT_C311_Link_ValueChangedOnPage).
+    // the action's CurrPage.Update (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage).
     assert!(matches!(got[1], (_, Outcome::Pass)), "{got:?}");
 }

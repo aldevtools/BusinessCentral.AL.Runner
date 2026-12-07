@@ -186,7 +186,7 @@ fn seed_days() -> &'static str {
     "procedure SeedDays() var D: Record \"LRO Day\"; I: Integer; begin D.DeleteAll(); for I := 1 to 6 do begin D.\"Day No.\" := I; D.Insert(); end; end;"
 }
 
-// corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage OpenOnRow_SetPositionInOnOpenPage: a list whose OnOpenPage puts the cursor on
+// corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage: a list whose OnOpenPage puts the cursor on
 // row 4 of 6 reads on to the end, then back from row 3 to the first row, each row once, until OnNextRecord(-1) answers 0 (the
 // corpus log loses its first entry, the OnFindRecord call: its first Add writes Id 0, which Dump leaves out; that call is
 // `=>`, AiListOrderTests.al:851, :871 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog / _SecondLastRow_OpenLog); the

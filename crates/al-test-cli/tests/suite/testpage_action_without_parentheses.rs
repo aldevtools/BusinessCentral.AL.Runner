@@ -1,6 +1,6 @@
 //! A parameterless TestPage method written without parentheses (`P.OK.Invoke()`, `P.Cancel.Invoke()`) is the same call as
 //! with them, as for any parameterless method: the corpus reads a TestField's Caption without
-//! parentheses as the method (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses Ca07_CaptionWithoutParentheses) and the
+//! parentheses as the method (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses) and the
 //! Assert fixture calls RecRef.Count without them (corpus:"Assert"/RecordCount). A control of the page with that name still
 //! wins (corpus:"Keyword Action Name Tests"/NonKeywordActionDeleteInvokeRunsItsTrigger invokes an action named Delete).
 

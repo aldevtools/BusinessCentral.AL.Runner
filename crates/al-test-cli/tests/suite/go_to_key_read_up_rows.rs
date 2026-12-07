@@ -27,7 +27,7 @@ page 62792 "GKU Docs"
 }
 "#;
 
-/// The corpus test's shape (corpus:"LT WD Modal GoToKey Desc"/Seed, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last, corpus:"LT WD Modal GoToKey Desc"/PickDescHandler: a blank record handed to RunModal) for `rows` rows and the wanted key `want`.
+/// The corpus test's shape (WdModalGoToKeyDescSecondary.al:131-160, :220-230: a blank record handed to RunModal) for `rows` rows and the wanted key `want`.
 fn outcome(rows: u32, want: &str) -> Outcome {
     outcome_from(rows, want, "Clear(Doc);")
 }

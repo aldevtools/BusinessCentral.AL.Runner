@@ -453,7 +453,7 @@ codeunit 95985 "TP R7138 Log"
 }
 "##;
 
-/// corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet TP7138_RunPageLinkList_WalkFirstNext_CopyGet and corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_ShownRowOnly_CopyGet TP7138_RunPageLinkList_ShownRowOnly_CopyGet.
+/// corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet and corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_ShownRowOnly_CopyGet.
 #[test]
 fn probe_7138_copies_of_rec_and_their_get() {
     let o = outcomes_in(PROBE, "TP R7138 Probe");

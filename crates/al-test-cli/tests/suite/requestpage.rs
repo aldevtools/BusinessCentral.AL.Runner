@@ -845,7 +845,7 @@ fn a_request_page_with_show_filter_false_opens_but_its_data_items_are_refused() 
     assert!(why.contains("ShowFilter"), "{why}");
 }
 
-// corpus:"Probe RP SaveAsXml"/SaveAsXml_ParametersFile_RawForm:SaveAsXml_ParametersFile_RawForm and
+// corpus:"Probe RP SaveAsXml"/SaveAsXml_ParametersFile_RawForm and
 // :TemporaryPath_EndsWithTheTempFolderAndABackslash: CR LF line ends, no line end after the last element, the parameter names
 // followed by their fixed GUIDs, an execution time with seven fraction digits and +00:00.
 #[test]
@@ -1072,7 +1072,7 @@ local procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual 
     if Mode = 'ok' then RP.OK().Invoke() else RP.Cancel().Invoke();
 end;";
 
-// corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun RI_HandlerSetValue_OnValidateError_ReachesRun and corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun
+// corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun and corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun
 // RI_HandlerSetValue_NotEvaluable_ReachesRun: the error leaves Report.Run as the TestValidation error, the page closes with
 // Cancel (the refused value is not kept), OnPreReport does not run, and the next run is a normal one.
 #[test]

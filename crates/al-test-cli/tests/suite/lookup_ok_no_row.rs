@@ -1,5 +1,5 @@
 //! `Page.RunModal(Id, Rec)` whose handler answers OK on a lookup page that shows no row (an empty view of a list that has no
-//! new-row line, corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine NotEditable_RunModalById_HasNoNewRowLine), and a page variable
+//! new-row line, corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine), and a page variable
 //! in lookup mode on such a view.
 
 use al_test_cli::report::Outcome;
@@ -59,7 +59,7 @@ fn ok_on_a_static_lookup_page_without_a_row_is_not_found() {
     assert_eq!(o[1].1, Outcome::Pass, "{:?}", o[1]);
 }
 
-// corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow TV_GetRecord_AfterLookupOk_FilteredToNoRow and corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
+// corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow and corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
 // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow: a list page variable with LookupMode(true) whose view shows no row has
 // no OK action (TestActionNotFound); Cancel closes it with LookupCancel.
 #[test]

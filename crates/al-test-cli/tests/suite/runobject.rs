@@ -351,7 +351,7 @@ fn a_codeunit_target_runs_on_the_hosts_own_record() {
     ));
 }
 
-// corpus:"TPRL Tests"/ActionRunPageLink_Field_FiltersTargetToTheHostsCurrentRow:ActionRunPageLink_Field_FiltersTargetToTheHostsCurrentRow, _Const_, _Filter_
+// corpus:"TPRL Tests"/ActionRunPageLink_Field_FiltersTargetToTheHostsCurrentRow, _Const_, _Filter_
 // corpus:"ARLG Tests"/RunPageLink_FilterLandsInGroup0_NotTheLinkGroup
 #[test]
 fn run_page_link_filters_the_target_in_filter_group_zero() {

@@ -570,7 +570,7 @@ fn a_handler_status_whose_reason_phrase_is_not_pinned_is_refused() {
     assert_eq!(got[1].1, Outcome::Pass, "{got:?}");
 }
 
-// corpus:"LT AY Http Handler"/PY_ReasonPhrase_1:PY_ReasonPhrase_1 to _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_1 to _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
 // only a status gives the status's reason phrase.
 #[test]
 fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_major() {
@@ -606,7 +606,7 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
     }
 }
 
-// corpus:"LT AY Http Handler"/PY_ReasonPhrase_2:PY_ReasonPhrase_2 and _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_2 and _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
 // one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). 301, 302 and 304 raise InvalidValue
 // with a text pinned only for 60 characters (PY_ReasonPhrase_1): the code is readable, the text is refused.
 #[test]
@@ -924,7 +924,7 @@ fn an_unpinned_no_base_address_form_reaching_a_handler_is_refused() {
     }
 }
 
-// GetDotNetType of an AL Enum is pinned for Enum "Sales Document Type" only (corpus:"LT BB GetDotNetType"/GetDotNetType_VariantClosingDate): another
+// GetDotNetType of an AL Enum is pinned for Enum "Sales Document Type" only (dotnet/dotnet/BbGetDotNetType.al:341): another
 // enum is refused when lowered.
 #[test]
 fn get_dotnet_type_of_an_unpinned_enum_is_refused() {
@@ -1012,7 +1012,7 @@ const COOKIE_HELPERS: &str = r#"
 const COOKIE_PARSE_ERROR: &str =
     "An error occurred when parsing the Cookie header for Uri ''https://bccookie.microsoft.com/''.|AL:Cookie";
 
-// corpus:"LT Http Cookie Forms"/Response_ExpiresForms Response_ExpiresForms.
+// corpus:"LT Http Cookie Forms"/Response_ExpiresForms.
 #[test]
 fn set_cookie_expires_forms() {
     all_pass(
@@ -1038,7 +1038,7 @@ fn set_cookie_expires_forms() {
     );
 }
 
-// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms Response_MaxAgeForms.
+// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms.
 #[test]
 fn set_cookie_max_age_forms() {
     all_pass(
@@ -1095,7 +1095,7 @@ fn set_cookie_lists_names_and_case() {
     );
 }
 
-// corpus:"LT Http Cookie Forms"/Response_OtherAttributes Response_OtherAttributes.
+// corpus:"LT Http Cookie Forms"/Response_OtherAttributes.
 #[test]
 fn set_cookie_other_attributes() {
     all_pass(
@@ -1150,7 +1150,7 @@ fn cookie_name_setter_rejects_separators_dollar_and_blanks() {
     );
 }
 
-// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms Response_MaxAgeForms pins `99999999999` (the parse error) and small values only: a number past the
+// corpus:"LT Http Cookie Forms"/Response_MaxAgeForms pins `99999999999` (the parse error) and small values only: a number past the
 // Integer range other than that one is refused.
 #[test]
 fn set_cookie_max_age_past_the_integer_range_is_refused() {

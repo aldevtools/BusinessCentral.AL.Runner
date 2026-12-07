@@ -87,7 +87,7 @@ fn evaluate_into_a_record_id_reads_an_option_key_field() {
     );
 }
 
-// The shapes of an Option key value corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyShapes RecordId_OptionKeyShapes pins:
+// The shapes of an Option key value corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyShapes pins:
 // a name in another case, blanks around it and a quoted empty value.
 #[test]
 fn evaluate_into_a_record_id_reads_case_blanks_and_a_quoted_empty_option_key() {

@@ -1,5 +1,5 @@
-//! The Printer system table (2000000039) has no rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows;
-//! al-runner issue 6916). RecordRef.Open stays refused in a Cloud app (corpus:"LT Y21 Env Columns"/Y21_Printer_RecordRefRefused Y21_Printer_RecordRefRefused).
+//! The Printer system table (2000000039) has no rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows;
+//! al-runner issue 6916). RecordRef.Open stays refused in a Cloud app (corpus:"LT Y21 Env Columns"/Y21_Printer_RecordRefRefused).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 

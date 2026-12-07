@@ -1574,7 +1574,7 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // issue 6896) passes on BC 29 only; on 27 and 28 the stored size of 1 byte in a compressed field is not pinned (gate
     // ProbedValuesDifferFrom29) and the case is refused.
     // Corpus bump to master 92da8280 makes it 35: 95439 OtherRecordOption_OneRow_Values and
-    // OtherRecordOption_TwoRows_AfterNext_Values (corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values, corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_TwoRows_AfterNext_Values, al-runner issue 7005)
+    // OtherRecordOption_TwoRows_AfterNext_Values (pages/controls/OtherRecordOptionMembers.al:146, :194, al-runner issue 7005)
     // pass on BC 29 only, where the control shows the OptionCaption (gate OtherRecordOptionCaptionFrom29); before BC 29 a
     // control bound to another record's Option field is refused.
     // Train 1105f makes it 36: the runtime pull request for issue 7005 shows the member names on BC 28 (confirmed on Windows)
