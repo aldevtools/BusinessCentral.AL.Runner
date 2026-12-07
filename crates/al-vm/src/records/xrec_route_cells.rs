@@ -85,7 +85,7 @@ pub(super) enum RecordSince {
 /// Who called the outermost Validate.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Callers {
-    /// A test codeunit's own procedures (`xrec_test_codeunit_frames`).
+    /// A test codeunit's own procedures, the test method with the one attribute `[Test]` (`only_test_codeunit_frames`).
     Test,
     /// The test procedure calling one procedure of another codeunit (`codeunit_procedure_caller`); also one of `Assumed`.
     CodeunitProcedure,
@@ -325,7 +325,9 @@ impl Session {
         table: usize,
         tries_above: usize,
     ) -> Option<Callers> {
-        if self.xrec_test_codeunit_frames(0, self.frames.len() - caller) {
+        // The bare `[Test]` of the pinned cells; a method with `[HandlerFunctions]` or `[Scope('OnPrem')]` is one of the callers
+        // `callers_assumed` lists (`xrec_test_method`), as on main (review of PR 10433, 2026-12-07).
+        if self.only_test_codeunit_frames(0, self.frames.len() - caller) {
             return Some(Callers::Test);
         }
         let base = self.test_frame_base();

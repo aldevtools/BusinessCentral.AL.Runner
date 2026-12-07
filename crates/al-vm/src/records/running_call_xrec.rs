@@ -339,15 +339,19 @@ impl Session {
         }
         if var_param {
             // A subscriber of a table event right above the trigger (a Modify in the trigger) is not the codeunit called from it.
-            if self.through_own_procedure(object, table, rc) {
-                return Some(Chain::pinned(table));
+            if let Some(attributed) = self.through_own_procedure(object, table, rc) {
+                return Some(Chain {
+                    assumed: attributed,
+                    ..Chain::pinned(table)
+                });
             }
             if subscriber {
                 return None;
             }
-            if let Some(trigger_object) = self.through_write_trigger(object, table, rc) {
+            if let Some((trigger_object, attributed)) = self.through_write_trigger(object, table, rc) {
                 return Some(Chain {
                     copy: true,
+                    assumed: attributed,
                     ..Chain::pinned(trigger_object)
                 });
             }
@@ -387,20 +391,24 @@ impl Session {
     /// itself; below the codeunit procedure (plain or reached through an interface, as on main also a subscriber of a table event
     /// the procedure raised; `XTC Mover.Handle` :294-296, `XTC Iface Mover.Handle` :322-324), a procedure of the table that is no
     /// trigger (`CallPlain` :141-145, `CallIface` :148-154), then the table's field OnValidate (:46-58); the Validate is
-    /// `validate_of_own_procedure_chain`.
-    fn through_own_procedure(&self, object: usize, table: usize, rc: &Rec) -> bool {
+    /// `validate_of_own_procedure_chain`. `Some(attributed)` when the chain is one of those, `attributed`: its test method
+    /// carries attributes beyond `[Test]` (`attributed_test_code`).
+    fn through_own_procedure(&self, object: usize, table: usize, rc: &Rec) -> Option<bool> {
         let n = self.frames.len();
         if n < 3 {
-            return false;
+            return None;
         }
         let (proc_o, proc_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let proc = &self.engine.program.objects[proc_o].routines[proc_frame.routine];
-        object == table
+        let shape = object == table
             && proc_o == table
             && !proc_frame.event
             && !proc.is_trigger
-            && self.field_on_validate_at(table, n - 3)
-            && self.validate_of_own_procedure_chain(rc, n - 3)
+            && self.field_on_validate_at(table, n - 3);
+        if !shape {
+            return None;
+        }
+        self.validate_of_own_procedure_chain(rc, n - 3)
     }
 
     /// The Validate whose trigger runs in frame `trigger`, in the chain `through_own_procedure` (record/validate/
@@ -411,15 +419,14 @@ impl Session {
     ///   `RecordRef.Open`, `Get` and the Finds set), so a RecordRef that read the row itself keeps main's refusal;
     /// - `SetValue` of a TestPage control straight from the test procedure, on the Card that `OpenEdit` and `GoToKey` positioned on
     ///   the row `AfterInsert` inserted (`Way3_TestPageSetValue` :447-467; the site's `after_go_to_key_on_card`).
-    fn validate_of_own_procedure_chain(&self, rc: &Rec, trigger: usize) -> bool {
-        let Some(run) = self.sole_validate_run(Rc::as_ptr(rc) as usize) else {
-            return false;
-        };
-        let from_test =
-            || run.depth == trigger && run.with_value && self.xrec_test_codeunit_frames(0, self.frames.len() - trigger);
+    fn validate_of_own_procedure_chain(&self, rc: &Rec, trigger: usize) -> Option<bool> {
+        let run = self.sole_validate_run(Rc::as_ptr(rc) as usize)?;
+        let skip = self.frames.len() - trigger;
+        let from_test = || run.depth == trigger && run.with_value && self.xrec_test_codeunit_frames(0, skip);
+        let attributed = self.attributed_test_code(0, skip);
         let r = rc.borrow();
-        match run.site {
-            Some(ValidateSite::AlRecordValidate) => self.measured_buffer(&r, Rc::as_ptr(rc) as usize),
+        let measured = match run.site {
+            Some(ValidateSite::AlRecordValidate) => return self.measured_buffer(&r, Rc::as_ptr(rc) as usize).then_some(false),
             Some(ValidateSite::FieldRef) => from_test() && self.buffer_after_get(&r) && r.dirty_base.is_none(),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
@@ -428,7 +435,8 @@ impl Session {
                 trapped_static_list_line: false,
             }) => from_test() && self.buffer_of_test_page(&r),
             _ => false,
-        }
+        };
+        measured.then_some(attributed)
     }
 
     /// The codeunit procedure, no event subscriber and not reached through an interface (`iface_frames`), called straight from the
@@ -481,8 +489,9 @@ impl Session {
     /// from the table's OnInsert, OnModify or OnDelete (`RunWriteTrigger` :108, `CallPlain` :141; `OnInsert_Codeunit` :567,
     /// `OnModify_Codeunit` :597, `OnDelete_Codeunit` :627), straight from a table extension's OnBeforeModify (:197-213,
     /// `ExtOnBeforeModify_Codeunit` :712). The procedure reads the trigger's xRec values; the cells only read it, so a copy keeps
-    /// main's answer for an assignment or a filter (the trigger reads its own xRec). The object whose trigger runs.
-    fn through_write_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<usize> {
+    /// main's answer for an assignment or a filter (the trigger reads its own xRec). The object whose trigger runs, and whether the
+    /// test method carries attributes beyond `[Test]` (`attributed_test_code`).
+    fn through_write_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<(usize, bool)> {
         let n = self.frames.len();
         let cu = self.frames[n - 1];
         if object != table || self.engine.object_facts[cu].single_instance || self.iface_frames.contains(&(n - 1)) {
@@ -503,9 +512,11 @@ impl Session {
         if object != table || n == 0 || self.frames[n - 1] != f.object || self.call_stack[n - 1].routine != f.routine {
             return None;
         }
-        let trigger_object = self.write_trigger_below(table, rc, n, [1, 0])?;
+        let (trigger_object, attributed) = self.write_trigger_below(table, rc, n, [1, 0])?;
         let (o, r, x) = self.instance_rec_xrec(f)?;
-        (o == trigger_object && Rc::ptr_eq(&r, rc)).then_some(x)
+        let shared = (o == trigger_object && Rc::ptr_eq(&r, rc)).then_some(x)?;
+        Self::mark_attributed_test(attributed);
+        Some(shared)
     }
 
     /// The write trigger record/validate/XRecTableProcThroughCodeunit.al measured running on `rc` (a record of table `table`)
@@ -515,8 +526,8 @@ impl Session {
     /// or `Modify(true)` or `Delete(true)` on the buffer `AfterGet`; its trigger is the table's OnInsert, OnModify or OnDelete,
     /// or a table extension's OnBeforeModify. The trigger and the code it called ran no record method on `rc` and left its fields
     /// as the trigger found them (`write_trigger_untouched`; the cells' `RunWriteTrigger` :104-119 and `XTC Mover.Handle`
-    /// :294-297 touch nothing). The object whose trigger runs.
-    fn write_trigger_below(&self, table: usize, rc: &Rec, end: usize, procedures: [usize; 2]) -> Option<usize> {
+    /// :294-297 touch nothing). The object whose trigger runs, and whether the test method carries attributes beyond `[Test]` (`attributed_test_code`).
+    fn write_trigger_below(&self, table: usize, rc: &Rec, end: usize, procedures: [usize; 2]) -> Option<(usize, bool)> {
         use al_builtins::record_op::RecordOp;
         let r = rc.borrow();
         let after_get = self.buffer_after_get(&r);
@@ -551,7 +562,7 @@ impl Session {
                 && self.write_trigger_untouched(rc, &r.fields, t)
                 && self.own_procedures_between(table, t, end)
                 && self.xrec_test_codeunit_frames(0, self.frames.len() - t);
-            shape.then_some(trigger_object)
+            shape.then(|| (trigger_object, self.attributed_test_code(0, self.frames.len() - t)))
         })
     }
 
@@ -673,7 +684,10 @@ impl Session {
         a.name.eq_ignore_ascii_case("Scope") && a.args == [al_ir::Const::Text("OnPrem".to_string())]
     }
 
-    /// Whether `r` is the test method of the xRec cells: `[Test]` with `[HandlerFunctions]` and `[Scope('OnPrem')]` allowed, any
+    /// Whether `r` is the test method of the xRec cells (one of three definitions of "the test method": the bare `[Test]` of
+    /// `only_test_codeunit_frames`, which the pinned cells and `validate_callers` use, and the one `[Test]` with one
+    /// `ConfirmHandler` of `measured_test_method` in by_value_view/hand_on.rs, which that file's probes measure; this one is
+    /// the widest, and its paths mark an attributed method, `attributed_test_code`): `[Test]` with `[HandlerFunctions]` and `[Scope('OnPrem')]` allowed, any
     /// other attribute not. A handler registration is no AL frame: the stack below the Validate is the test method's own, with
     /// or without handlers (the tests of issue 6924 carry `[HandlerFunctions]` and call Validate in the test method; the
     /// neighbor tests `*_HandlerTest_*`). One owner of "the test code" for every xRec check (`xrec_test_codeunit_frames`).
@@ -690,6 +704,22 @@ impl Session {
     /// [`Session::only_test_codeunit_frames`] for the xRec checks: the test method is one `xrec_test_method` accepts.
     pub(crate) fn xrec_test_codeunit_frames(&self, by: usize, skip: usize) -> bool {
         self.only_test_codeunit_frames_with(by, skip, |_, r| Self::xrec_test_method(r))
+    }
+
+    /// Whether the test code below the last `skip` frames has a test method with attributes beyond the bare `[Test]` that
+    /// `xrec_test_method` accepts (`[HandlerFunctions]`, `[Scope('OnPrem')]`): no pinned cell has them (they carry `[Test]`
+    /// alone), the open probes of assumption `xrec-table-proc-callers-subscribers` do. A path that serves the test code of the
+    /// pinned cells marks the pass with that assumption when this holds (`mark_attributed_test`); nothing is lost against main,
+    /// which refused those shapes or ran them through the same assumption (review of PR 10433, 2026-12-07).
+    pub(crate) fn attributed_test_code(&self, by: usize, skip: usize) -> bool {
+        self.xrec_test_codeunit_frames(by, skip) && !self.only_test_codeunit_frames(by, skip)
+    }
+
+    /// Marks the pass with assumption `xrec-table-proc-callers-subscribers` when `attributed` (`attributed_test_code`).
+    pub(crate) fn mark_attributed_test(attributed: bool) {
+        if attributed {
+            assumptions::assume(Assumption::XrecTableProcCallersSubscribers);
+        }
     }
 
     /// The object and the routine frame `d` runs.

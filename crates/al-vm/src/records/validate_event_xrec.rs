@@ -87,11 +87,17 @@ fn direct_call_shape(kind: FieldKind, form: SubscriberForm, after: bool) -> Opti
 }
 
 impl Session {
+    /// Whether a table extension declares an OnBeforeValidate or OnAfterValidate for `field`: writers no cell measures (review of
+    /// PR 9063, 2026-11-25), the one place of that rule.
+    fn has_ext_validate_trigger(field: &al_ir::Field) -> bool {
+        !(field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty())
+    }
+
     /// The measured kind of `field` of table `t`, if it is one ([`FieldKind`]).
     fn field_kind(&self, t: &TableDef, field: &al_ir::Field) -> Option<FieldKind> {
         let own = t.object as usize;
         let trigger = field.on_validate.map(|(o, _)| o);
-        if !(field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty()) {
+        if Self::has_ext_validate_trigger(field) {
             return None;
         }
         if trigger == Some(own) {
@@ -120,7 +126,7 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         // The probe's validated fields have no table extension OnBeforeValidate or OnAfterValidate, writers no cell measures
         // (review of PR 9063, 2026-11-25).
-        let no_ext_validate = field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty();
+        let no_ext_validate = !Self::has_ext_validate_trigger(field);
         if !self.listened(t, event, Some(&field.name))? {
             if before {
                 self.note_kept_by_before_event(handle, no_ext_validate);
@@ -278,6 +284,10 @@ impl Session {
         }
         if let Some(a) = assumed.filter(|_| measured) {
             assumptions::assume(a);
+        }
+        // The pinned cells have the bare `[Test]` method (`attributed_test_code`).
+        if measured {
+            Self::mark_attributed_test(self.attributed_test_code(0, n - depth));
         }
         measured.then(|| xrec.clone())
     }
