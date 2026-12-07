@@ -11,7 +11,8 @@
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
 //! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
-//! the procedures it calls (`callees_are`). A pinned line may hold name slots (`Names`, read back
+//! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
+//! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
 //! with `bound`) where the pins measured the same answer under other names. Anything it cannot write
 //! gives `None`, so the object is not the pinned one.
 
@@ -475,9 +476,39 @@ pub(super) fn table_is(
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
 }
 
+/// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
+/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_are`): the T1D cells of
+/// `records/insert_delete_xrec.rs`.
+pub(crate) fn extension_triggers_are(
+    engine: &crate::Engine,
+    ext: usize,
+    want: &[(&str, &str)],
+    callees: &[&str],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    let triggers: Vec<_> = (program.objects[ext].routines.iter().enumerate())
+        .filter(|(_, r)| r.is_trigger)
+        .collect();
+    if triggers.len() != want.len() {
+        return false;
+    }
+    let mut called = Vec::new();
+    for (name, body) in want {
+        let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
+        else {
+            return false;
+        };
+        if !routine_text(program, ext, r, &mut called).is_some_and(|b| names.line_is(&b, body)) {
+            return false;
+        }
+    }
+    callees_are(engine, &called, callees, names)
+}
+
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls
 /// nothing itself, and its object has no subscriber.
-pub(crate) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner).is_some_and(|text| {

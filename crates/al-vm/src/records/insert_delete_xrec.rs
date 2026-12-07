@@ -822,32 +822,15 @@ impl Session {
     /// for line and the procedure they call the cell's ([`T1D_TRIGGERS`], [`T1D_CALLEE`]; recurring finding 25: a trigger
     /// name says nothing about what runs). Its OnBeforeInsert never runs in a row.
     fn declares_as_t1d(&self, t: &TableDef) -> bool {
-        use crate::pages::pinned_body::{Names, callees_are, routine_text};
-        let program = &self.engine.program;
-        let Some(&[e]) = program.objects[t.object as usize]
+        use crate::pages::pinned_body::{Names, extension_triggers_are};
+        let extensions = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
-            .map(|s| &s.extensions[..])
-        else {
+            .map(|s| &s.extensions[..]);
+        let Some(&[e]) = extensions else {
             return false;
         };
-        let triggers: Vec<_> = (program.objects[e].routines.iter().enumerate())
-            .filter(|(_, r)| r.is_trigger)
-            .collect();
-        let (mut names, mut callees) = (Names::default(), Vec::new());
-        if triggers.len() != T1D_TRIGGERS.len() {
-            return false;
-        }
-        for (name, body) in T1D_TRIGGERS {
-            let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
-            else {
-                return false;
-            };
-            if !routine_text(program, e, r, &mut callees).is_some_and(|b| names.line_is(&b, body)) {
-                return false;
-            }
-        }
-        callees_are(&self.engine, &callees, &[T1D_CALLEE], &mut names)
+        extension_triggers_are(&self.engine, e, &T1D_TRIGGERS, &[T1D_CALLEE], &mut Names::default())
     }
 
     /// The number of table extensions of table object `table`, if every one is in the table's app.
