@@ -21,3 +21,4 @@ NBT RdlcBranch_WordStatement::RdlcBranch_WordStatement_NothingWritten	ASSUMED re
 NBT RdlcDeep_WordBoolean::RdlcDeep_WordBoolean_TrueNothing	ASSUMED report-save-nested-items-top-empty (corpus PR 1991, the tree is not a shape: WrSaveAsBranchNoRows.al:1577 and WrSaveAsNestedNoRows.al:977)
 NBT ViewEmpty_PdfBoolean::ViewEmpty_PdfBoolean_EmptyReportError	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:465; the tree is not a shape: corpus PR 1991, WrSaveAsBranchNoRows.al:865)
 NBT TopsViewEmpty_PdfBoolean::TopsViewEmpty_PdfBoolean_EmptyReportError	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:465; corpus PR 1991, WrSaveAsBranchNoRows.al:1312)
+NBT TableTable_PdfBoolean::TableTable_PdfBoolean_EmptyReportError	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:573; corpus PR 1991, WrSaveAsBranchNoRows.al:1312)

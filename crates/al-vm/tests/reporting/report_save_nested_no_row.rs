@@ -441,6 +441,61 @@ report 51088 "SN Branch Child Trigger"
     rendering { layout(L) { Type = Word; LayoutFile = 'Sn51088.docx'; } }
 }
 
+report 51089 "SN Tops View Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; "RT Row") { column(T2Id; Id) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51089.docx'; } }
+}
+
+report 51090 "SN Tops Table View"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "RT Row") { column(T1Id; Id) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; Integer) { DataItemTableView = where(Number = filter('1&2')); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51090.docx'; } }
+}
+
+report 51091 "SN Tops Table Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "RT Row") { column(T1Id; Id) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; "RT Row") { column(T2Id; Id) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51091.docx'; } }
+}
+
+report 51092 "SN Tops Break Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; Integer) { DataItemTableView = where(Number = const(1)); column(T1Num; Number) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; } dataitem(T2; "RT Row") { column(T2Id; Id) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51092.docx'; } }
+}
+
+report 51093 "SN Tops Table Break"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(T1; "RT Row") { column(T1Id; Id) { } dataitem(A; Integer) { DataItemTableView = where(Number = const(1)); column(ANum; Number) { } } } dataitem(T2; Integer) { DataItemTableView = where(Number = const(1)); column(T2Num; Number) { } dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } } trigger OnPreDataItem() begin CurrReport.Break(); end; }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'Sn51093.docx'; } }
+}
+
 codeunit 51067 "SN Tests"
 {
     // The answer, whether the stream holds anything, and the error the save left.
@@ -548,6 +603,11 @@ codeunit 51067 "SN Tests"
     procedure BranchRdlcWordStatement(): Text begin exit(Statement(Report::"SN Branch Rdlc", ReportFormat::Word)); end;
     procedure TopsOneBreaksPdf(): Text begin exit(Used(Report::"SN Tops One Breaks", ReportFormat::Pdf)); end;
     procedure BranchKidsBreakPdf(): Text begin exit(Used(Report::"SN Branch Kids Break", ReportFormat::Pdf)); end;
+    procedure TopsViewTablePdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops View Table")); end;
+    procedure TopsTableViewPdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Table View")); end;
+    procedure TopsTableTablePdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Table Table")); end;
+    procedure TopsBreakTablePdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Break Table")); end;
+    procedure TopsTableBreakPdf(): Text begin NoRow(); exit(Saved(Report::"SN Tops Table Break")); end;
     procedure TopsMixedPdf(): Text begin exit(Used(Report::"SN Tops Mixed", ReportFormat::Pdf)); end;
     procedure BranchChildTriggerPdf(): Text begin exit(Used(Report::"SN Branch Child Trigger", ReportFormat::Pdf)); end;
     procedure OtherEmptyViewPdf(): Text begin exit(Used(Report::"SN Other Empty View", ReportFormat::Pdf)); end;
@@ -747,8 +807,7 @@ fn a_word_report_whose_branching_tree_has_every_top_item_break_answers_the_empty
 }
 
 /// A top-level item that gives a row, or only items below one that break (WrSaveAsBranchNoRows.al:1351 only T1 breaks, :1000
-/// the kids break), keeps main's Pdf; as Xml the dataset is saved (:961); the RDLC copy answers true and writes nothing
-/// (:1545, :1594).
+/// the kids break), keeps main's Pdf; as Xml the dataset is saved (:961).
 #[test]
 fn branching_trees_where_a_top_item_gives_a_row_keep_main_s_answer() {
     for p in ["TopsOneBreaksPdf", "BranchKidsBreakPdf"] {
@@ -762,6 +821,12 @@ fn branching_trees_where_a_top_item_gives_a_row_keep_main_s_answer() {
     assumptions::clear_hits();
     assert_eq!(al_testkit::text(run("BranchXml")), "Yes|Yes|");
     assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
+}
+
+/// The RDLC copy of a branching tree whose top-level item breaks answers true and writes nothing (WrSaveAsBranchNoRows.al:1545,
+/// :1594).
+#[test]
+fn branching_rdlc_trees_where_every_top_item_breaks_answer_true_and_write_nothing() {
     for p in ["BranchRdlcPdf", "BranchRdlcWordStatement"] {
         assumptions::clear_hits();
         assert_eq!(al_testkit::text(run(p)), "Yes|No||", "{p}");
@@ -777,6 +842,32 @@ fn branching_trees_where_a_top_item_gives_a_row_keep_main_s_answer() {
 #[test]
 fn branching_trees_the_probe_did_not_measure_keep_main_s_refusal() {
     for p in ["TopsMixedPdf", "BranchChildTriggerPdf"] {
+        refused(p, "not measured on BC");
+    }
+}
+
+/// Top-level items that yield no row in the same way (WrSaveAsBranchNoRows.al:1312 two breaking tops; WrSaveAsNestedNoRows.al:573
+/// a table with no row): the empty-report error, marking the assumption. Two empty tables are a chain of those two pins.
+#[test]
+fn a_word_report_whose_top_items_are_both_empty_tables_answers_the_empty_report_error() {
+    assumptions::clear_hits();
+    assert_eq!(
+        al_testkit::text(run("TopsTableTablePdf")),
+        format!("No|No|ReportResultEmpty|{EMPTY}")
+    );
+    assert!(assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
+}
+
+/// Top-level items that are empty in two different ways (a view that matches no row and an empty table; a break and an empty
+/// table; either order): no corpus case measures the pair, so main's refusal stays until the probe of the mixed pairs exists.
+#[test]
+fn top_items_that_are_empty_in_two_different_ways_keep_main_s_refusal() {
+    for p in [
+        "TopsViewTablePdf",
+        "TopsTableViewPdf",
+        "TopsBreakTablePdf",
+        "TopsTableBreakPdf",
+    ] {
         refused(p, "not measured on BC");
     }
 }

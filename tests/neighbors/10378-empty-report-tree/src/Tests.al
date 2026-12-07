@@ -465,3 +465,81 @@ codeunit 97452 "NBT TopTrigger_PdfBoolean"
         Save.Run(Report::"NBT TopTrigger", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
     end;
 }
+
+codeunit 97470 "NBT ViewTable_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewTable_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT ViewTable", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97471 "NBT TableView_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableView_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT TableView", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97472 "NBT BreakTable_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BreakTable_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT BreakTable", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97473 "NBT TableBreak_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableBreak_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT TableBreak", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97474 "NBT ViewBreak_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewBreak_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT ViewBreak", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}
+
+codeunit 97475 "NBT TableTable_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableTable_PdfBoolean_EmptyReportError()
+    var
+        Save: Codeunit "NBT Save";
+    begin
+        Save.Run(Report::"NBT TableTable", ReportFormat::Pdf, 'Boolean', 'No ReportResultEmpty/The report couldn’t be generated, because it was empty. Adjust your filters and try again. written No head empty');
+    end;
+}

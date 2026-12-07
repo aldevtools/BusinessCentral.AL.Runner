@@ -1,10 +1,10 @@
 //! The rows of the save table for a report whose run wrote no dataset row because of its data items: two or three top-level
 //! data items (corpus pull request 1508, merged, not yet pinned, the answer used; corpus pull request 1513, open, the statement;
 //! assumption `report-save-top-level-items-no-row`), and trees below the top level whose top-level items all yield no row (corpus
-//! pull requests 1717 and 1991, open; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
-//! reports/layouts-word-render/WrSaveAsNestedNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
+//! pull requests 1717 and 1991, merged, not yet pinned; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
+//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, WrSaveAsBranchNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
 //! trigger and no report extension, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row.
-//! Both measured the same on BC 27.5, 28.5 and 29.0 (the nested one in corpus pull request 1717's CI).
+//! All measured the same on BC 27.5, 28.5 and 29.0 (the nested ones in the CI runs of corpus pull requests 1717 and 1991).
 //! The top-level probes' labels and request-page reports (SaeStatementTests.al:185-244, Pdf, two items) are not told apart.
 
 use super::Format;
@@ -31,10 +31,10 @@ const WORD_THREE_STMT: &[Pin] = &[pin(STMT, 49)];
 /// An RDLC layout, two items with no row: `Rdlc_EE`.
 const RDLC_TWO: &[Pin] = &[pin(RDLC, 18)];
 
-/// Corpus pull request 1717 (open): the nested reports as Pdf, two levels (91741 the parent breaks, 91821 its view matches no
+/// Corpus pull request 1717 (merged, not yet pinned): the nested reports as Pdf, two levels (91741 the parent breaks, 91821 its view matches no
 /// row, 91822 its table is empty) and three levels (91743 the parent breaks, 91823 its view matches no row).
 const NEST: &str = "reports/layouts-word-render/WrSaveAsNestedNoRows.al";
-/// Corpus pull request 1991 (open): trees that branch (parent > (A, B), parent > (A > A1, B), parent > A > (A1, A2), two
+/// Corpus pull request 1991 (merged, not yet pinned): trees that branch (parent > (A, B), parent > (A > A1, B), parent > A > (A1, A2), two
 /// top-level items with children, parent > (A, B, C)), every item on Integer; every top-level item breaks.
 const BR: &str = "reports/layouts-word-render/WrSaveAsBranchNoRows.al";
 /// Every top-level item breaks, as Pdf (each pair: the answer used, the statement): `SaveAsPdf_NestedNoRows`,

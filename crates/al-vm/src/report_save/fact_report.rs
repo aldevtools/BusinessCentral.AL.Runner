@@ -45,7 +45,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         .filter(|_| report.items.iter().any(|i| i.parent.is_some()))
         .map(|way| match way {
             Way::Break => DataItems::TreeTopsBreak,
-            Way::Empty => DataItems::TreeTopsEmpty,
+            Way::ViewEmpty | Way::TableEmpty => DataItems::TreeTopsEmpty,
         });
     // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
     // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
@@ -129,11 +129,14 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
 enum Way {
     /// It calls `CurrReport.Break()` in OnPreDataItem.
     Break,
-    /// Its view matches no row, or its table of the app holds none.
-    Empty,
+    /// It reads Integer through a view that matches no row.
+    ViewEmpty,
+    /// It reads a table of the app through no view and the table holds no row.
+    TableEmpty,
 }
 
-/// How every top-level data item of the report yields no row, when they all do in the same one of the three ways corpus pull
+/// How every top-level data item of the report yields no row, when they all do in the same one of the three ways (`Way`; two
+/// items that differ in the way are not measured, so they refuse) corpus pull
 /// requests 1717 and 1991 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al and WrSaveAsBranchNoRows.al,
 /// `top_empty_way`), whatever the tree below them (one or many items, chains or branches, any depth; BC raises the empty-report
 /// error exactly when every top-level item breaks and no item below changes it: WrSaveAsBranchNoRows.al:865-1507). Every item
@@ -183,9 +186,10 @@ fn top_empty_way(program: &al_ir::Program, schema: &Schema, top: &al_ir::ReportI
     if breaks && only_pre && item_source(program, top, Some(VIEW_ONE)) {
         return Some(Way::Break);
     }
-    let empty = (no_item_trigger(top) && item_source(program, top, Some(VIEW_NONE)))
-        || (no_item_trigger(top) && top.view.is_none() && app_table_without_type(program, top));
-    empty.then_some(Way::Empty)
+    if no_item_trigger(top) && item_source(program, top, Some(VIEW_NONE)) {
+        return Some(Way::ViewEmpty);
+    }
+    (no_item_trigger(top) && top.view.is_none() && app_table_without_type(program, top)).then_some(Way::TableEmpty)
 }
 
 fn no_item_trigger(item: &al_ir::ReportItem) -> bool {
