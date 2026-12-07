@@ -204,14 +204,18 @@ impl Session {
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;
         }
-        let r = self.populate_window(part);
-        {
-            let mut p = part.borrow_mut();
-            p.landing_first = false;
-            p.window_from_start = true;
+        let r = self
+            .populate_window(part)
+            .and_then(|()| self.row_key(&self.page_rec(part)));
+        let mut p = part.borrow_mut();
+        p.landing_first = false;
+        p.window_from_start = true;
+        // An error of the part's triggers ends the refill: no read after it counts as the refill's.
+        if r.is_err() {
+            p.host_refill = HostRefill::None;
         }
-        r?;
-        let stands_on = self.row_key(&self.page_rec(part))?;
+        drop(p);
+        let stands_on = r?;
         let mut p = part.borrow_mut();
         // The read ends on the top row it holds (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `...;R1;N(-1)=0:1;`).
         let last_read = p.window.first().map(|w| w.key.clone());
