@@ -500,7 +500,7 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        Expect('OWNOD.AUX', '?');
+        Expect('OWNOD.AUX', 'ROW1/');
     end;
 
     // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure

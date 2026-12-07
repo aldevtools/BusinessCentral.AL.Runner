@@ -779,7 +779,9 @@ impl Session {
             return CallScope::Statement;
         };
         let c = c.borrow();
-        let same_app = (!microsoft).then(|| self.same_app_extensions(t.object as usize)).flatten();
+        let same_app = (!microsoft)
+            .then(|| self.same_app_extensions(t.object as usize))
+            .flatten();
         let own_measured = |n: usize| match (declared, c.temporary) {
             (true, _) => n == 1 && self.only_before_delete_declared(t),
             (false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),
@@ -795,7 +797,9 @@ impl Session {
     /// Of the delete triggers, the extensions of table `t` declare OnBeforeDelete only.
     fn only_before_delete_declared(&self, t: &TableDef) -> bool {
         !self.ext_triggers(t, "OnBeforeDelete").is_empty()
-            && ["OnDelete", "OnAfterDelete"].iter().all(|name| self.ext_triggers(t, name).is_empty())
+            && ["OnDelete", "OnAfterDelete"]
+                .iter()
+                .all(|name| self.ext_triggers(t, name).is_empty())
     }
 
     /// The number of table extensions of table object `table`, if every one is in the table's app.
