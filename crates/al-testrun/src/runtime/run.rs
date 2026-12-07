@@ -1444,7 +1444,9 @@ fn run_codeunit_inner(
                 unfinished.push(Unfinished::runner_step(&routine.name, &why));
             }
             if let Some(why) = leaked {
-                unfinished.push(Unfinished::leaked(&routine.name, &why));
+                let left = Unfinished::leaked(&routine.name, &why);
+                scratch.unfollowed.get_or_insert_with(|| left.step.clone());
+                unfinished.push(left);
             }
             // A Commit() inside a test under Function isolation is rolled back with the rest of the test: under BC's
             // TestRunnerHub with RequiredTestIsolation = Function (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit QU_F04_NextTestSees, corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows
@@ -1589,7 +1591,7 @@ fn run_codeunit_inner(
             tests.iter().chain(&data_driven).copied(),
             changes_from,
             &skipped_installs,
-            &scratch.after_refused,
+            (&scratch.after_refused, scratch.unfollowed.as_ref()),
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1691,13 +1693,17 @@ fn carry_disabled(
     routines: impl Iterator<Item = usize> + Clone,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
-    ran: &[(String, Vec<after_refused::Step>)],
+    (ran, unfollowed): (&[(String, Vec<after_refused::Step>)], Option<&after_refused::Step>),
 ) {
     let obj = &lowered.program.objects[object];
     // The first refused step a test of it ran after (its OnRun, a runner step, an earlier refused test, install code).
+    // A test that left an unfollowed effect and passed is such a step with no test of the codeunit after it when it is
+    // the last one (`Scratch::unfollowed`, review round 3 of PR 10360, HIGH-1): what it wrote or left out is not BC's
+    // either, so the later codeunits that read it run flagged as well.
     let after_refused = (out.iter())
         .find_map(|(name, _)| ran.iter().find(|(n, _)| n == name))
         .and_then(|(_, steps)| steps.first())
+        .or(unfollowed)
         .map(|step| step.in_codeunit(&obj.name));
     let mode = if runner_disabled {
         "a test runner's TestIsolation = Disabled"
@@ -2129,7 +2135,8 @@ pub(crate) struct Carried {
     pub storage_by_reach: bool,
     /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
     pub storage_why: Option<String>,
-    /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
+    /// A test of it ran after a refused step (ADR-083), or left an unfollowed effect (`Scratch::unfollowed`): what it
+    /// left is not BC's. A later codeunit that reads `tables`
     /// runs, its tests flagged `ran-after-refused-step` with this step (`carry_after.rs` `After::mark`).
     pub after_refused: Option<after_refused::Step>,
     /// What its `OnRun` left is exactly the state the codeunit started from (`Session::holds_what_it_started_from`, and

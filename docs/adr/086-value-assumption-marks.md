@@ -245,6 +245,13 @@ leaves the value where a later read is clean. Two parts close this:
   pass of main. Carrier marks for the writes after the decision (step 4 for this source) were built first and
   deleted for this one rule: they marked the written carriers, not the ones left alone. The decisions of every
   other source change nothing for later tests, as before.
+- The same holds for the codeunits after it (review round 3 of PR 10360, HIGH-1). Such a test may be the last or
+  only test of a codeunit with `RequiredTestIsolation = Disabled` and pass: no test of the codeunit ran after it and
+  no outcome names it. Its step is kept for the codeunit (`Scratch::unfollowed`) and goes onto what the codeunit
+  carries (`run.rs` `carry_disabled`, `Carried::after_refused`): a later codeunit that reads a table it wrote or
+  names runs flagged `ran-after-refused-step`. Main does not run such a reader (the test that read the source was
+  not run there), so no pass of main is lost. In a `--strict-order` session the codeunit stops the session as on
+  main, and the later codeunits name that step (`strict_walk.rs` `stop_reason`).
 - The write-side twin of the `DeleteAll` case: `ModifyAll` under a marked filter, and `Modify` or `Insert` with a
   marked key and a used result, write no row when the filter or key matches none, and raise nothing. The rows they
   leave alone carry no mark. These three stay on the list (the rows they do write carry the write marks), and their
