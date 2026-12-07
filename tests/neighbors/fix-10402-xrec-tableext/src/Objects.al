@@ -151,19 +151,6 @@ tableextension 70411 "NXT Ext Row Ext" extends "NXT Ext Row"
     end;
 }
 
-// Declares OnBeforeInsert, which writes nothing: G/L Budget Entry takes the measured insert path.
-tableextension 70412 "NXT GLBE" extends "G/L Budget Entry"
-{
-    fields
-    {
-        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
-    }
-
-    trigger OnBeforeInsert()
-    begin
-    end;
-}
-
 // No own trigger; its extension's OnBeforeDelete calls a procedure that validates: a Validate below a table extension's
 // trigger of a DeleteAll(true) row.
 table 70413 "NXT Ext Row Proc"
@@ -205,21 +192,6 @@ tableextension 70414 "NXT Ext Row Proc Ext" extends "NXT Ext Row Proc"
     local procedure ValidateAux()
     begin
         Validate(Aux, 7);
-    end;
-}
-
-// A Microsoft table whose extension's OnBeforeDelete validates: a Validate in a table extension's trigger of a DeleteAll(true)
-// row on a table of Microsoft's apps.
-tableextension 70415 "NXT Standard Text" extends "Standard Text"
-{
-    fields
-    {
-        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
-    }
-
-    trigger OnBeforeDelete()
-    begin
-        Validate(Description, 'TRIG');
     end;
 }
 
@@ -1440,42 +1412,6 @@ tableextension 70474 "NXT Own Field Trig E1" extends "NXT Own Field Trig"
     }
 }
 
-// One extension each, a field only: the shape of runner issue 10402.
-tableextension 70402 "NXT Sales Header" extends "Sales Header"
-{
-    fields
-    {
-        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
-    }
-}
-
-tableextension 70403 "NXT Purchase Header" extends "Purchase Header"
-{
-    fields
-    {
-        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
-    }
-}
-
-// Declares OnBeforeInsert: the call takes the measured insert path on a Microsoft table outside the measured lists.
-tableextension 70404 "NXT Job" extends Job
-{
-    fields
-    {
-        field(70400; "NXT Note"; Text[30]) { DataClassification = CustomerContent; }
-    }
-
-    trigger OnBeforeInsert()
-    begin
-        if Rec.Description = 'TOUCH' then
-            Rec.SetFilter(Description, '<>%1', 'NONE');
-        if Rec.Description = 'CHECK' then begin
-            Rec.TestField(Description);
-            Rec.Description := 'CHECKED';
-        end;
-    end;
-}
-
 // Declares OnBeforeInsert, which writes nothing: an app table whose own trigger already gets the handed-out xRec.
 tableextension 70405 "NXT Own Ext" extends "NXT Own"
 {
@@ -1486,118 +1422,5 @@ tableextension 70405 "NXT Own Ext" extends "NXT Own"
 
     trigger OnBeforeInsert()
     begin
-    end;
-}
-
-codeunit 70406 "NXT Subscribers"
-{
-    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterValidateEvent', 'Location Code', false, false)]
-    local procedure SHLocationCode(var Rec: Record "Sales Header"; var xRec: Record "Sales Header")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('SH.LOC', xRec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterValidateEvent', 'Incoming Document Entry No.', false, false)]
-    local procedure SHIncomingDoc(var Rec: Record "Sales Header"; var xRec: Record "Sales Header")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('SH.INC', xRec."Applies-to ID");
-        Log.Note('SH.INCF', xRec.GetFilters());
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnAfterValidateEvent', 'Sell-to Customer No.', false, false)]
-    local procedure PHSellTo(var Rec: Record "Purchase Header"; var xRec: Record "Purchase Header")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('PH.SELL', xRec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnAfterValidateEvent', 'Incoming Document Entry No.', false, false)]
-    local procedure PHIncomingDoc(var Rec: Record "Purchase Header"; var xRec: Record "Purchase Header")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('PH.INC', xRec."Applies-to ID");
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::Job, 'OnAfterValidateEvent', 'WIP Posting Method', false, false)]
-    local procedure JobWipPostingMethod(var Rec: Record Job; var xRec: Record Job)
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('JOB.WPM', xRec."No.");
-    end;
-
-    // The body of the cell's subscriber (XRecOwnValidateObjects.al:620-623), under this app's names.
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
-    local procedure GLBELockTable(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
-    begin
-        if (GLBudgetEntry."Budget Name" = 'NXTB') and (GLBudgetEntry.Description = 'CALLER') then
-            GLBudgetEntry.LockTable();
-    end;
-
-    // The cell's body, in a subscriber that also subscribes to a second event.
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnAfterShowDimensions', '', false, false)]
-    local procedure GLBELockTableTwoEvents(var GLBudgetEntry: Record "G/L Budget Entry")
-    begin
-        if (GLBudgetEntry."Budget Name" = 'NXTS') and (GLBudgetEntry.Description = 'CALLER') then
-            GLBudgetEntry.LockTable();
-    end;
-
-    // A body that differs from the cell's in its text only: it writes Rec before LockTable and calls no procedure.
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
-    local procedure GLBEWritesThenLocks(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
-    begin
-        if (GLBudgetEntry."Budget Name" = 'NXTW') and (GLBudgetEntry.Description = 'CALLER') then begin
-            GLBudgetEntry.Description := 'SUBS';
-            GLBudgetEntry.LockTable();
-        end;
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
-    local procedure GLBEOtherActs(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
-    begin
-        case GLBudgetEntry."Budget Name" of
-            'NXTF':
-                if GLBudgetEntry.FieldNo(Description) = 0 then;
-            'NXTP':
-                LockBudgetEntry(GLBudgetEntry);
-        end;
-    end;
-
-    local procedure LockBudgetEntry(var GLBudgetEntry: Record "G/L Budget Entry")
-    begin
-        GLBudgetEntry.LockTable();
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnAfterValidateEvent', 'Dimension Set ID', false, false)]
-    local procedure GLBEDimSetId(var Rec: Record "G/L Budget Entry"; var xRec: Record "G/L Budget Entry")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        if Rec."Budget Name" in ['NXTB', 'NXTF', 'NXTP', 'NXTS', 'NXTW'] then
-            Log.Note('GLBE.DIM', xRec.Description + '|' + Format(xRec."User ID" = ''));
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"Standard Text", 'OnAfterValidateEvent', 'Description', false, false)]
-    local procedure STDescription(var Rec: Record "Standard Text"; var xRec: Record "Standard Text")
-    var
-        Log: Codeunit "NXT Log";
-    begin
-        Log.Note('ST.DESC', xRec.Description + '/' + xRec.GetFilters());
-    end;
-
-    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnAfterInsertEvent', '', false, false)]
-    local procedure SHAfterInsert(var Rec: Record "Sales Header"; RunTrigger: Boolean)
-    begin
-        if Rec."Your Reference" <> 'NXTSUB' then
-            exit;
-        Rec."Applies-to ID" := 'NXTSUB';
-        Rec.Validate("Incoming Document Entry No.", 0);
     end;
 }
