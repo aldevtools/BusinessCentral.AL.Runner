@@ -69,11 +69,12 @@ const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 /// The numbers of table extensions that declare no insert or delete trigger, all in the table's app, of a table outside
 /// Microsoft's apps for which corpus PR 2010 measures the copy of a row of a `DeleteAll` in the table's own trigger, the
 /// row with the caller's filters (`Session::call_scope`; XRecOwnValidateTests.al): none (`T0_DeleteAll_Range` :708,
-/// `TP_DeleteAll_Range_Proc` :1072, `TP_DeleteAll_Range_Direct` :1085), one (`T1_DeleteAll_NoFilter` :812), two
+/// `TP_DeleteAll_Range_Proc` :1072, `TP_DeleteAll_Range_Direct` :1085), one (`T1_DeleteAll_Range` :1522,
+/// `T1_DeleteAll_NoFilter` :812), two
 /// (`T2_DeleteAll_SetRangeOneValue` :867) and four (`T4_DeleteAll_FilterAlternatives` :839). Of extensions that declare
-/// such triggers only one is measured there (`T1D_DeleteAll_Range` :782), and on a temporary record none
-/// (`T0_DeleteAll_Range_Temporary` :937) and that one (`T1D_DeleteAll_Range_Temporary` :965). Three, five and more are
-/// not measured in a row (the `T5_*` cells are single statements).
+/// such triggers only one whose only delete trigger is OnBeforeDelete is measured there (`T1D_DeleteAll_Range` :782), and
+/// on a temporary record none (`T0_DeleteAll_Range_Temporary` :937) and that one (`T1D_DeleteAll_Range_Temporary` :965).
+/// Three, five and more are not measured in a row (the `T5_*` cells are single statements).
 const OWN_ROW_FIELD_ONLY_EXTENSIONS: [usize; 4] = [0, 1, 2, 4];
 
 /// The numbers of table extensions, all in the table's app, of a table outside Microsoft's apps for which corpus PR 2010
@@ -103,9 +104,10 @@ struct OwnValidateCell {
 /// The cells of [`OwnValidateCell`], XRecOwnValidateTests.al. They ran with the Base Application's own extensions of the
 /// table and with extensions of other apps: those of corpus PR 1829 (Sales Header, Purchase Header, which declare insert and
 /// delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose OnBeforeInsert writes
-/// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec with none to five extensions
-/// (`T0_*` .. `T5_*`, `T1D_*`), on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :937,
-/// `T1D_DeleteAll_Range_Temporary` :965): the extensions are no fact of it. The cells gate a row of a `DeleteAll` on a
+/// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec in a single statement with
+/// none to five extensions (`T0_*` .. `T5_*`, `T1D_*`) and in a row of a `DeleteAll` with the counts
+/// [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] names, on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :937,
+/// `T1D_DeleteAll_Range_Temporary` :965). The cells gate a row of a `DeleteAll` on a
 /// Microsoft table whose extensions declare no insert or delete trigger (every single statement there serves every reader,
 /// as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
 /// `insert_delete_cells.rs` (the layout of runner issue 10402); every other Microsoft table, statement and record there
@@ -508,7 +510,7 @@ impl Session {
         let microsoft = self.of_microsoft_app(self.engine.program.objects[table].app);
         let temporary = rec.borrow().temporary;
         let declared = (MEASURED_CROSS_APP_TRIGGERS.iter()).any(|name| !self.ext_triggers(t, name).is_empty());
-        let scope = self.call_scope(table, microsoft, declared, delete_all);
+        let scope = self.call_scope(t, microsoft, declared, delete_all);
         if !declared && !self.placement_pinned(t) {
             let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Plain, &scope, microsoft);
             if own_trigger == XrecReaders::Kept {
@@ -762,23 +764,24 @@ impl Session {
             .map_or(XrecReaders::Kept, |c| XrecReaders::ValidateOnly(c.acts))
     }
 
-    /// The scope of an insert or delete on table object `table` (a Microsoft table: `microsoft`; `declared`: one of its
-    /// extensions declares an insert or delete trigger): one statement, or the row of `delete_all` with the places whose
-    /// copy holds the caller's filters ([`RowCopy`]), the one place that decides them:
+    /// The scope of an insert or delete on table `t` (a Microsoft table: `microsoft`; `declared`: one of its extensions
+    /// declares an insert or delete trigger): one statement, or the row of `delete_all` with the places whose copy holds
+    /// the caller's filters ([`RowCopy`]), the one place that decides them:
     /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only,
     ///   [`Self::own_trigger_readers`]), and on another table whose extensions are all in its app, as many as
-    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares such a trigger, else one; on a temporary record (where the
-    ///   copy holds no filters, and a [`CallPath::Plain`] row runs the call only here) none, or the one that declares;
+    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares such a trigger, else one whose only delete trigger is
+    ///   OnBeforeDelete (`T1D_DeleteAll_Range` :782; its OnBeforeInsert never runs in a row); on a temporary record (where
+    ///   the copy holds no filters, and a [`CallPath::Plain`] row runs the call only here) none, or that one;
     /// - for an OnValidate in a trigger of the extensions, on a table outside Microsoft's apps whose extensions are all in
     ///   its app, as many as [`EXT_ROW_EXTENSIONS`].
-    fn call_scope(&self, table: usize, microsoft: bool, declared: bool, delete_all: Option<&Rec>) -> CallScope {
+    fn call_scope(&self, t: &TableDef, microsoft: bool, declared: bool, delete_all: Option<&Rec>) -> CallScope {
         let Some(c) = delete_all else {
             return CallScope::Statement;
         };
         let c = c.borrow();
-        let same_app = (!microsoft).then(|| self.same_app_extensions(table)).flatten();
+        let same_app = (!microsoft).then(|| self.same_app_extensions(t.object as usize)).flatten();
         let own_measured = |n: usize| match (declared, c.temporary) {
-            (true, _) => n == 1,
+            (true, _) => n == 1 && self.only_before_delete_declared(t),
             (false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),
             (false, true) => n == 0,
         };
@@ -787,6 +790,12 @@ impl Session {
             own_trigger: microsoft || same_app.is_some_and(own_measured),
             ext_triggers: same_app.is_some_and(|n| EXT_ROW_EXTENSIONS.contains(&n)),
         })
+    }
+
+    /// Of the delete triggers, the extensions of table `t` declare OnBeforeDelete only.
+    fn only_before_delete_declared(&self, t: &TableDef) -> bool {
+        !self.ext_triggers(t, "OnBeforeDelete").is_empty()
+            && ["OnDelete", "OnAfterDelete"].iter().all(|name| self.ext_triggers(t, name).is_empty())
     }
 
     /// The number of table extensions of table object `table`, if every one is in the table's app.
