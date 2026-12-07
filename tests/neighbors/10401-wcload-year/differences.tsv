@@ -17,6 +17,7 @@ NB10401 Next To It::OpenEdit_CardHost_LengthTen_PartShowsNextStart	ASSUMED part-
 NB10401 Next To It::OpenEdit_QueryCloseHost_LengthTen_ReadsAtTheClose	ASSUMED part-refill-from-host-variable (corpus PR 2007, open)
 # Main refuses this Last; after the refill it moves in the rows read, as BC does.
 NB10401 Last::OpenEdit_LastAfterSet_MovesToTheLastRowRead	ASSUMED part-refill-from-host-variable (corpus PR 2007, open)
-# NB10401 Next To It::OpenEdit_PartPreviousBeforeSet_MainsPath, NB10401 Tests::RunModal_CurrPart_SetTen_MainsPath: shapes
-# the probe does not measure, main's path on both sides. NB10401 Field::OpenEdit_FieldControl (a host control bound to a
+# NB10401 Next To It::OpenEdit_PartPreviousBeforeSet_MainsPath, _ThreeUpdates_MainsPath, _SaveThenRefresh_MainsPath,
+# _TwoPartsAsk_MainsPath and NB10401 Tests::RunModal_CurrPart_SetTen_MainsPath: shapes the probe does not measure, main's
+# path on both sides. NB10401 Field::OpenEdit_FieldControl (a host control bound to a
 # field of Rec) is refused on both sides.

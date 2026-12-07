@@ -15,16 +15,17 @@
 //!
 //! Served for the measured shapes, under assumption `part-refill-from-host-variable` until the probe is pinned
 //! (`refill_parts_after_host_validate`): a top-level ListPlus or Card host on a stored row, on a route of the cells
-//! (OpenEdit, OpenView, `TestPage.Trap` with `Page.Run(Id, Rec)`, `Page.RunModal` with and without a record); a control bound
-//! to a page variable whose OnValidate asked the part's `Update`, with or without save, once or more, and no refresh of the
-//! host; an unlinked ListPart over a temporary table, not editable, without insert or delete, with OnFindRecord,
-//! OnNextRecord and OnAfterGetRecord and without OnAfterGetCurrRecord, no extension or subscriber; the test's calls since the
-//! host opened only value reads and SetValue of the host's controls and value reads and Next of the part. The host's
-//! OnAfterGetCurrRecord, close triggers, a second part and an extension's validate triggers of the control are measured.
-//! Every other shape keeps main's path: the part is not read again. After a refill the test's calls run as they do after the
-//! open read (the cells read nothing at value reads and writes of the host and at Next, Previous, First and Last of the
-//! part); the host's Next whose OnAfterGetRecord asks the part's Update refills it again (`refill_part_after_host_next`), and
-//! the host's close reads the row the part stands on (`read_refilled_parts_on_close`).
+//! (OpenEdit, OpenView, `TestPage.Trap` with `Page.Run(Id, Rec)`, `Page.RunModal` with and without a record); a control
+//! bound to a page variable whose OnValidate asked one part's `Update` (one `Update(false)` or `Update(true)`, or two
+//! `Update(false)`) and no refresh of the host; an unlinked ListPart over a temporary table, not editable, without
+//! insert or delete, with OnFindRecord, OnNextRecord and OnAfterGetRecord and without OnAfterGetCurrRecord, no
+//! extension or subscriber; the test's calls since the host opened only value reads and SetValue of the host's controls
+//! and value reads and Next of the part. The host's OnAfterGetCurrRecord, close triggers, a second part and an
+//! extension's validate triggers of the control are measured. Every other shape keeps main's path: the part is not read
+//! again. After a refill the test's calls run as they do after the open read (the cells read nothing at value reads and
+//! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
+//! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
+//! stands on (`read_refilled_parts_on_close`).
 //!
 //! Entry points: `note_part_update_in_host_validate` (by `pageops.rs` `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
@@ -76,9 +77,9 @@ impl Session {
         ran.map(|r| r.part_updates.clone()).unwrap_or_default()
     }
 
-    /// After the OnValidate of control `idx` of `host` returned, which asked `part_updates`: each part of the measured shape
-    /// reads its rows again (see the module); `host_refreshed`: the OnValidate asked for the host's own refresh or saved it.
-    /// Any other part, host, route or ask keeps main's path: the part is not read again.
+    /// After the OnValidate of control `idx` of `host` returned, which asked `part_updates`: the one part that asked reads its
+    /// rows again when its shape, its asks and the host are measured (see the module); `host_refreshed`: the OnValidate asked
+    /// for the host's own refresh or saved it. Any other part, host, route or ask keeps main's path: the part is not read again.
     pub(super) fn refill_parts_after_host_validate(
         &mut self,
         host: &St,
@@ -86,20 +87,36 @@ impl Session {
         part_updates: &[(usize, bool)],
         host_refreshed: bool,
     ) -> Result<(), Signal> {
-        if host_refreshed {
+        let Some(&(part_idx, _)) = part_updates.first() else {
+            return Ok(());
+        };
+        // One part asked: a second part that asked nothing is not read again (`RunModal_TwoPartHost_LengthTen_OtherPartNotRead`);
+        // when two parts ask, the order of their reads is not measured.
+        let asks: Vec<bool> = part_updates.iter().map(|(_, save)| *save).collect();
+        if host_refreshed || part_updates.iter().any(|(p, _)| *p != part_idx) || !Self::asks_measured(&asks) {
             return Ok(());
         }
-        let parts = host.borrow().parts.clone();
-        for (part_idx, part) in parts {
-            // Update(true) refills as Update(false), and two updates as one (`RunModal_UpdateTrue_RefillsAsUpdateFalse`,
-            // `RunModal_TwoUpdates_RefillsOnce` and their OpenEdit cells: `U(S/10):10;R30;F(=>)=Y:31;...`).
-            let asked = part_updates.iter().any(|(p, _)| *p == part_idx);
-            if asked && self.refill_part_shape(host, part_idx, &part) && self.refill_host_measured(host, idx, part_idx)
-            {
-                self.refill_part(&part)?;
-            }
+        let Some(part) = host
+            .borrow()
+            .parts
+            .iter()
+            .find(|(i, _)| *i == part_idx)
+            .map(|(_, c)| c.clone())
+        else {
+            return Ok(());
+        };
+        if self.refill_part_shape(host, part_idx, &part) && self.refill_host_measured(host, idx, part_idx) {
+            self.refill_part(&part)?;
         }
         Ok(())
+    }
+
+    /// The part's `CurrPage.Update` calls the cells make, in order: one `Update(false)`, one `Update(true)`, which refills as
+    /// `Update(false)`, and two `Update(false)`, which refill once (`RunModal_UpdateTrue_RefillsAsUpdateFalse`,
+    /// `RunModal_TwoUpdates_RefillsOnce` and their OpenEdit cells: `U(S/10):10;R30;F(=>)=Y:31;...`). Three or more, or saves
+    /// mixed with refreshes, are not measured.
+    fn asks_measured(asks: &[bool]) -> bool {
+        matches!(asks, [_] | [false, false])
     }
 
     /// The part's shape: an unlinked ListPart over a temporary table that shows no new line, with OnFindRecord, OnNextRecord

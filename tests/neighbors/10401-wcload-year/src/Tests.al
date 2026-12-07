@@ -308,6 +308,47 @@ codeunit 51411 "NB10401 Next To It"
         HostRow.DeleteAll();
     end;
 
+    // Three updates, and Update(true) with Update(false), in the OnValidate: not measured, main's path.
+    [Test]
+    procedure OpenEdit_ThreeUpdates_MainsPath()
+    var
+        HostRow: Record "NB10401 Host";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.ThriceLength.SetValue(10);
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    [Test]
+    procedure OpenEdit_SaveThenRefresh_MainsPath()
+    var
+        HostRow: Record "NB10401 Host";
+        Host: TestPage "NB10401 Host";
+    begin
+        Open(Host);
+        Host.MixedLength.SetValue(10);
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
+    // Two parts ask their Update in the one OnValidate: the order of their reads is not measured, main's path.
+    [Test]
+    procedure OpenEdit_TwoPartsAsk_MainsPath()
+    var
+        HostRow: Record "NB10401 Host";
+        Walker: Codeunit "NB10401 Walker";
+        Host: TestPage "NB10401 Two Ask Host";
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Length.SetValue(10);
+        Host.Close();
+        HostRow.DeleteAll();
+    end;
+
     // The part moved by Previous before the SetValue: not measured, main's path.
     [Test]
     procedure OpenEdit_PartPreviousBeforeSet_MainsPath()

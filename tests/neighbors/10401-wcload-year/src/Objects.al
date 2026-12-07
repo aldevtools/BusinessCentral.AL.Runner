@@ -221,6 +221,16 @@ page 51403 "NB10401 Part"
         for i := 1 to Updates do
             CurrPage.Update(Save);
     end;
+
+    // CurrPage.Update(true), then CurrPage.Update(false).
+    procedure SetLengthMixed(NewLength: Integer)
+    begin
+        Walker.Add('U(' + Format(NewLength) + ')');
+        Rec.DeleteAll();
+        Length := NewLength;
+        CurrPage.Update(true);
+        CurrPage.Update(false);
+    end;
 }
 
 // The part above with OnAfterGetCurrRecord: another shape, main's path.
@@ -319,6 +329,22 @@ page 51405 "NB10401 Host"
                     trigger OnValidate()
                     begin
                         CurrPage.Lines.Page.SetLength(Length, false, 2);
+                    end;
+                }
+                field(ThriceLength; Length)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLength(Length, false, 3);
+                    end;
+                }
+                field(MixedLength; Length)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLengthMixed(Length);
                     end;
                 }
                 field(Len; Rec.Len)
@@ -449,6 +475,47 @@ page 51408 "NB10401 Query Host"
     begin
         exit(true);
     end;
+
+    var
+        Length: Integer;
+}
+
+// The measured host with a second part over the same page: the control's OnValidate asks both parts' Update.
+page 51409 "NB10401 Two Ask Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10401 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(Length; Length)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLength(Length, false, 1);
+                        CurrPage.Others.Page.SetLength(Length, false, 1);
+                    end;
+                }
+            }
+            part(Lines; "NB10401 Part")
+            {
+                ApplicationArea = All;
+            }
+            part(Others; "NB10401 Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
 
     var
         Length: Integer;
