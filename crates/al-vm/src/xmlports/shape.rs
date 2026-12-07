@@ -394,13 +394,38 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
 }
 
 /// Marks `xmlport-root-once-zero-rows` unless the export is one of the six pinned cases of `zero_once_table_root`: at most two rows,
-/// an OnAfterGetRecord, no Skip, Break or Quit in it, and no OnPostXmlPort that could read the record the export leaves.
+/// no OnPostXmlPort, no Skip, Break or Quit, and an OnAfterGetRecord that is empty or one assignment of a constant to a variable or
+/// text element (ROZ_Fields_*: empty body; ROZ_Warning_*: `Warning := 'Record Deleted'`). Everything else, whatever the body does to
+/// the record, goes through the read ahead (`Next()` on the record as the body left it) that only the assumption covers.
 pub(super) fn assume_once_zero_rows(schema: &Schema, node: usize, rows_read: usize, flowed: bool) {
     let post = schema.engine.program.objects[schema.object]
         .routines
         .iter()
         .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnPostXmlPort"));
-    if rows_read > 2 || flowed || post || schema.node(node).triggers.is_empty() {
+    if rows_read > 2 || flowed || post || !pinned_body(schema, node) {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroRows);
+    }
+}
+
+/// The OnAfterGetRecord of the pinned ROZ ports: none, empty, or one assignment of a constant to a global (a text element or
+/// variable), the `Warning := 'Record Deleted'` of XpRootTableOnceZeroExport.al:98.
+fn pinned_body(schema: &Schema, node: usize) -> bool {
+    let Some(r) = schema.node(node).trigger("onaftergetrecord") else {
+        return false;
+    };
+    let routine = &schema.engine.program.objects[schema.object].routines[r];
+    let stmts: Vec<&ir::Stmt> = routine.body.stmts().iter().filter(|s| !matches!(s, ir::Stmt::Pos(_))).collect();
+    match stmts.as_slice() {
+        [] => true,
+        [ir::Stmt::Assign(ir::Place::Global(_), e)] => is_constant(e),
+        _ => false,
+    }
+}
+
+fn is_constant(e: &ir::Expr) -> bool {
+    match e {
+        ir::Expr::Const(_) => true,
+        ir::Expr::Convert(_, inner) => is_constant(inner),
+        _ => false,
     }
 }

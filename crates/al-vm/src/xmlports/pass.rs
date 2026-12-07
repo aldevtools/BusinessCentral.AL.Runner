@@ -344,12 +344,10 @@ impl Session {
             }
         }
         if read_ahead && rows_read > 0 {
-            let at = {
-                let t = self.table(&rec)?;
-                let key = rec.borrow().key;
-                position(&t, key, &rec.borrow().fields)
-            };
-            ends_on = self.xp_next_row(inst, n, at)?;
+            // One step: the port calls Next() on its record as the body left it (ROR_Write_W6b: Next in the body, then the read ahead,
+            // gives post C3; W3, W5: it reads the table as the body left it). The body's filters, key, direction, key values and
+            // Rename are record states Next() serves through its own owner (`RecordOp::Next`), not a second copy here.
+            self.record_op(RecordOp::Next, &rec, &mut [])?;
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;

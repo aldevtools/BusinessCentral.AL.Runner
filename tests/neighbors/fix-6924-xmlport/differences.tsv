@@ -32,3 +32,6 @@ NB XM Tests 52::Root_Zero_Write_W4_DeleteCurrentRow	ASSUMED xmlport-root-once-ze
 NB XM Tests 53::Root_Zero_Write_W5_OtherVariableDeletesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
 NB XM Tests 54::Root_Zero_Write_W6_GetThirdRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
 NB XM Tests 55::Root_Zero_Write_W6_NextInBody	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 56::Root_Zero_Write_W7_SetRangeExcludesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetRangeExcludesSecondRow)
+NB XM Tests 57::Root_Zero_Write_W8_SetCurrentKeyDescending	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetCurrentKeyDescending)
+NB XM Tests 58::Root_Zero_Write_TwoRows_NoPost	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_OtherVariableDeletesSecondRow)
