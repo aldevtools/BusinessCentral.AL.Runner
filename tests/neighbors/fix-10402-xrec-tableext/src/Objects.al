@@ -583,8 +583,8 @@ tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
 }
 
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16 and 18 to 20 flip one fact of a cell each, and mode 17
-// runs a DeleteAll on the caller.
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16 and 18 to 22 flip one fact of a cell each, mode 17 runs a
+// DeleteAll on the caller and mode 23 writes the caller's view.
 table 70479 "NXT Own View"
 {
     fields
@@ -659,6 +659,12 @@ table 70479 "NXT Own View"
                     SetFilter("Entry No.", '1..9');
                     MarkedOnly(false);
                 end;
+            21:
+                SetFilter("Entry No.", '');
+            22:
+                Modify(true);
+            23:
+                Holder.SetCallerFilter();
         end;
         Note := 'TRIG';
         if Mode in [11, 12] then
@@ -667,6 +673,12 @@ table 70479 "NXT Own View"
             ValidateAux()
         else
             Validate(Aux, 7);
+    end;
+
+    trigger OnModify()
+    begin
+        if Mode = 22 then
+            xRec.SetFilter("Entry No.", '1..9');
     end;
 
     procedure ReadX()
@@ -702,12 +714,17 @@ codeunit 70401 "NXT View Holder"
         R.DeleteAll(true);
     end;
 
-    // A DeleteAll(true) on the same record of row 10 only, the filters of DeleteAllRows(3) set back after it.
+    // A DeleteAll(true) on the same record of row 10 only; its filter stays.
     procedure DeleteRowTen()
     begin
         R.SetRange("Entry No.", 10);
         R.DeleteAll(true);
-        R.SetRange("Entry No.", 1, 3);
+    end;
+
+    // A write of the caller's view while its DeleteAll runs.
+    procedure SetCallerFilter()
+    begin
+        R.SetFilter("Entry No.", '1..9');
     end;
 }
 

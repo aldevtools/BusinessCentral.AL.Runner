@@ -1041,9 +1041,11 @@ codeunit 70407 "NXT Tests"
         ExpectFilters('VIEW0.AUX.3', '');
     end;
 
-    // Of three rows, row 1 runs a SetFilter that leaves the others out of its view (BC runs no row after it), row 2 a
-    // DeleteAll(true) on the same caller of row 10 (whose SetCurrentKey keeps main's xRec there), row 3 the cells'
-    // SetFilter: row 3 still keeps main's xRec. Only its filters are asserted.
+    // Of three rows, row 1 runs a SetFilter that leaves the others out of its view (BC runs no row after it), row 2 sets
+    // the caller's filter to row 10 and runs a DeleteAll(true) on it (a DeleteAll in a trigger, whose row keeps main's
+    // xRec as on main), row 3 the cells' SetFilter: row 3 still keeps main's xRec, the mark of the outer DeleteAll back
+    // after the inner one (dropped, row 3's SetFilter would keep every row of the caller's filter). Only their filters
+    // are asserted.
     [Test]
     procedure View_DeleteAll_NestedDeleteAllKeepsRowsLeft()
     var
@@ -1053,15 +1055,16 @@ codeunit 70407 "NXT Tests"
         InsertViewRows(7, 17, 2);
         R."Entry No." := 10;
         R.Note := 'ROW10';
-        R.Mode := 13;
+        R.Mode := 14;
         R.Insert(false);
         Holder.DeleteAllRows(3);
-        ExpectFilters('VIEW13.AUX.10', '');
+        ExpectFilters('VIEW14.AUX.10', 'Entry No.: 10');
         ExpectFilters('VIEW2.AUX.3', 'Entry No.: 1..9');
     end;
 
-    // Row 1 runs SetRecFilter, a write of Rec's view outside the cells' SetFilter that leaves row 2 out, row 2 the
-    // cells' SetFilter: row 2 keeps main's xRec. Only its filters are asserted.
+    // Row 1 runs SetRecFilter, a write of Rec's view outside the cells' SetFilter that leaves row 2 out (BC runs no row
+    // after it), row 2, which the runner still runs, the cells' SetFilter: row 2 keeps main's xRec. Only its filters are
+    // asserted.
     [Test]
     procedure View_DeleteAll_RowAfterSetRecFilter()
     begin
@@ -1086,6 +1089,38 @@ codeunit 70407 "NXT Tests"
     begin
         DeleteAllView(20);
         ExpectFilters('VIEW20.AUX', 'Entry No.: 1..9');
+    end;
+
+    // A SetFilter that clears the key's filter: the cells' acts each leave a filter on the key, so the Validate keeps
+    // main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_SetFilterClears()
+    begin
+        DeleteAllView(21);
+        ExpectFilters('VIEW21.AUX', '');
+    end;
+
+    // A Modify(true) of Rec whose OnModify writes its xRec's view, then the Validate: the statement's xRec shares Rec's
+    // view in BC (corpus PR 1938 Plain_Xw_*), so the row's view is written and the Validate keeps main's xRec. Only its
+    // filters are asserted.
+    [Test]
+    procedure View_DeleteAll_ModifyXrecSetFilter()
+    begin
+        DeleteAllView(22);
+        ExpectFilters('VIEW22.AUX', '');
+    end;
+
+    // Row 1 writes the view of the DeleteAll's caller, then validates, and row 2 validates with no write of its own: the
+    // copies would hold the caller's filters, which no cell measures after a write of them, so both keep main's xRec.
+    // Only row 2's filters are asserted.
+    [Test]
+    procedure View_DeleteAll_CallerViewWritten()
+    var
+        Holder: Codeunit "NXT View Holder";
+    begin
+        InsertViewRows(23, 0, 0);
+        Holder.DeleteAllRows(2);
+        ExpectFilters('VIEW0.AUX.2', '');
     end;
 
     // A SetFilter on each row's own key: it leaves row 2 out of row 1's view, so BC runs no row after row 1, and row 2,
