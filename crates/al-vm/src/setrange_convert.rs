@@ -395,7 +395,7 @@ fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
         Pair::NumberIntoCode(kind) => (NUMBER_INTO_CODE, kind),
         Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
         Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
-        Pair::GuidText => return guid_text_row(at).is_some_and(|row| row.states.contains(&state)),
+        Pair::GuidText => return guid_text_row(at).is_some() && (GUID_TEXT_STATES.contains(&state)),
     };
     let called = at.written.map(|written| key(at.call, written, at.values, at.filter));
     rows.iter().any(|row| {
@@ -414,7 +414,6 @@ struct GuidTextRow {
     call: Call,
     written: Written,
     filters: &'static [Filter],
-    states: &'static [State],
 }
 
 /// Stored and temporary, filter group 0: every row of `GUID_TEXT_ROWS` is measured on both
@@ -431,43 +430,36 @@ const GUID_TEXT_ROWS: &[GuidTextRow] = &[
         call: Call::RecordSetFilter,
         written: Written::Text,
         filters: &[Filter::Pct1, Filter::NotEqual, Filter::Greater],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::RecordSetFilter,
         written: Written::FieldRefValue,
         filters: &[Filter::Pct1, Filter::NotEqual, Filter::Greater],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::RecordSetRange,
         written: Written::Text,
         filters: &[Filter::NoText],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::RecordSetRange,
         written: Written::FieldRefValue,
         filters: &[Filter::NoText],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::FieldRefSetFilterOther,
         written: Written::Typed,
         filters: &[Filter::NotEqual, Filter::Greater],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::FieldRefSetFilterOther,
         written: Written::Label,
         filters: &[Filter::NotEqual, Filter::Greater],
-        states: GUID_TEXT_STATES,
     },
     GuidTextRow {
         call: Call::FieldRefSetFilterOther,
         written: Written::FieldRefValue,
         filters: &[Filter::NotEqual, Filter::Greater],
-        states: GUID_TEXT_STATES,
     },
 ];
 
