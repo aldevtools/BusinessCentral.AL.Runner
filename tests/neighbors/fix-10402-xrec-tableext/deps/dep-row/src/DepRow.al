@@ -425,3 +425,64 @@ table 70496 "NXT Dep DR Callee"
         Log.Add('P.' + Tag);
     end;
 }
+
+// "NXT Dep Own" again; the app under test extends it with two extensions, a field each.
+table 70497 "NXT Dep Own Two"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('DEPOWN2.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+// "NXT Dep DR" again; the app under test extends it with DR's extension and one that adds a field only.
+table 70498 "NXT Dep DR Plus"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('70498.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadX(Tag: Text)
+    var
+        Log: Codeunit "NXT Dep Line Log";
+    begin
+        Log.Add('P.' + Tag + ' x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}

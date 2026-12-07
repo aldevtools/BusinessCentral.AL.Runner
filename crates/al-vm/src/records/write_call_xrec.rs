@@ -939,7 +939,8 @@ impl Session {
     /// [`XrecReaders::Every`]), main's answer: the copy, its view Rec's. Else only in the table's own trigger (directly
     /// or in a procedure it called, a hop being no shape) after the row's own act of the TV cells, while Rec's view is
     /// theirs: Rec has a filter, every one in the standard filter group and on a primary key field, each filter of the
-    /// caller on a field Rec's filters hold now (the act replaced it), the row in the view, and of the rows
+    /// caller (all in that group, `insert_delete_xrec.rs` `filters_as_measured`) on a field Rec's filters hold now (the
+    /// act replaced it; the cells at `replaced`), the row in the view, and of the rows
     /// of the caller's view still in the table, after a `SetRange` this row only (of two or more), after a `SetFilter`
     /// every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it inherited (corpus PR 2010
     /// XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger` :1561,
@@ -965,10 +966,10 @@ impl Session {
             let r = rec.borrow();
             // The cells' acts each leave a filter on the key. BC's Rec there holds the caller's filters beside the act's,
             // the row's Rec here none of them (records/delete_all.rs `row_record`): the copy's view is BC's only where the
-            // act wrote every field the caller filters, or the caller filters none (corpus PR 2010
-            // XRecOwnValidateTests.al `TV_DeleteAll_NoCallerFilter_*` :2146, :2161 `xf=Entry No.: 1`; a caller's filter
-            // on another field shows beside the act's, `TK_DeleteAll_OtherKeyField_*` :2084, :2099 `xf=Doc No.: 1, Line
-            // No.: 1`, `TV_DeleteAll_CallerOffKey_*` :2115, :2130 `xf=Entry No.: 1, Mode: RANGE`).
+            // act wrote every field the caller filters, or the caller filters none (corpus PR
+            // 2010 XRecOwnValidateTests.al `TV_DeleteAll_NoCallerFilter_*` :2146, :2161 `xf=Entry No.: 1`; a caller's
+            // filter on another field shows beside the act's, `TK_DeleteAll_OtherKeyField_*` :2084, :2099 `xf=Doc No.: 1,
+            // Line No.: 1`, `TV_DeleteAll_CallerOffKey_*` :2115, :2130 `xf=Entry No.: 1, Mode: RANGE`; issue 10441).
             let on_key =
                 !r.filters.is_empty() && (r.filters.iter()).all(|f| f.group == 0 && t.keys[0].contains(&f.field));
             let replaced = (row.filters.iter()).all(|c| r.filters.iter().any(|f| f.field == c.field));

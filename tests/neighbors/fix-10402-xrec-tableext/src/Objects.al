@@ -1427,7 +1427,8 @@ tableextension 70405 "NXT Own Ext" extends "NXT Own"
 
 // No extension, a primary key of two fields; its own OnDelete writes Rec's view on the second field by Mode before it
 // validates: 1 SetRange to this row's Line No. (this row only), 2 SetFilter 1..9 (every row). The caller filters the first
-// field, which the act does not write: no TV cell measures that (TV_DeleteAll_* filter Entry No. in the caller and the act).
+// field, which the act does not write: BC's Rec carries that filter beside the act's (TK_DeleteAll_OtherKeyField_* :2084,
+// :2099), the row's Rec here does not (issue 10441).
 table 70404 "NXT Own Two Key"
 {
     fields
@@ -1463,4 +1464,105 @@ table 70404 "NXT Own Two Key"
         Note := 'TRIG';
         Validate(Aux, 7);
     end;
+}
+
+// Two extensions of this app, a field each, on a table of another app (deps/dep-row) whose own OnDelete validates.
+tableextension 70402 "NXT Dep Own Two E1" extends "NXT Dep Own Two"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+tableextension 70403 "NXT Dep Own Two E2" extends "NXT Dep Own Two"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+// DR's extension on a copy of DR's table, and beside it one of this app that adds a field only.
+tableextension 70404 "NXT Dep DR Plus Ext" extends "NXT Dep DR Plus"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ReadX('D');
+        Validate(Aux, 9);
+    end;
+}
+
+tableextension 70409 "NXT Dep DR Plus E2" extends "NXT Dep DR Plus"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+// "NXT Own T1D" again, with the T1D extension and one that adds a field only.
+table 70400 "NXT Own T1D Plus"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1DP.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70410 "NXT Own T1D Plus E1" extends "NXT Own T1D Plus"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+tableextension 70412 "NXT Own T1D Plus E2" extends "NXT Own T1D Plus"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
 }
