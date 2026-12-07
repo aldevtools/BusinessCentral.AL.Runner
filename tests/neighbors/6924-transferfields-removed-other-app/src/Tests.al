@@ -1,0 +1,243 @@
+// TransferFields from a source whose field is declared ObsoleteState = Removed into a live target field of the same
+// number. One fact differs per test from the reported shape (al-runner issue 6924: a removed Boolean field of a table of
+// the dependency app into a live Boolean field of a table of the dependent app, default arguments).
+codeunit 50510 "NXA Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got %1, want %2', Got, Want);
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoCode5_SkipTrueInitPkFalse()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Code5";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src, false, true);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'T3KEEP');
+    end;
+
+    [Test]
+    procedure BoolIntoInt_Default()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Int";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S35');
+    end;
+
+    [Test]
+    procedure BoolIntoCode5_Default()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Code5";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
+    end;
+
+    [Test]
+    procedure LiveSource_IntoRemovedFieldOfOtherApp_Default()
+    var Src: Record "NXA Src Live"; Tgt: Record "NXA A Tgt Removed";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Src.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + '', 'S3');
+    end;
+
+    [Test]
+    procedure RemovedOnBothSides_TwoApps_Default()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Removed";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; 
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + '', 'S3');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_Default()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_InitPkFalse()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src, false);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'T3Yes');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_SkipTrueInitPkTrue()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src, true, true);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_TemporaryTarget()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool" temporary;
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_TemporarySource()
+    var Src: Record "NXA A Src Bool" temporary; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_SourceReadFromDatabase()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3; Src.Insert(); Src.Get('S');
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure ExtensionFieldOfThirdApp_IntoBool_Default()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA Tgt Ext No";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.Flag := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.Flag), 'S3Yes');
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoBool_Default()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoCode5_Default()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Code5";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoCode5_InitPkFalse()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Code5";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src, false);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'T3KEEP');
+    end;
+
+    [Test]
+    procedure BoolIntoBool_SkipTrueInitPkFalse()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src, false, true);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'T3Yes');
+    end;
+
+    [Test]
+    procedure ExtensionFieldOfTargetApp_IntoBool_Default()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA Tgt Main Ext No";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.MainFlag := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.MainFlag), 'S3Yes');
+    end;
+
+    [Test]
+    procedure TablesOfOneApp_FieldsOfTwo_Default()
+    var Src: Record "NXA A Ext Src"; Tgt: Record "NXA A Tgt Ext No";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.Flag := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.Flag), 'S3Yes');
+    end;
+
+    [Test]
+    procedure AppsWithoutDependency_BoolIntoBool_Default()
+    var Src: Record "NXA A Src Bool"; Tgt: Record "NXA C Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S3Yes');
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoBool_SkipTrueInitPkFalse()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Bool";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := true;
+        Tgt.TransferFields(Src, false, true);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'T3Yes');
+    end;
+
+    [Test]
+    procedure OneApp_BoolIntoCode10_Default()
+    var Src: Record "NXA Src Bool"; Tgt: Record "NXA Tgt Code10";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
+    end;
+
+    [Test]
+    procedure IntIntoInt_Default()
+    var Src: Record "NXA A Src Int"; Tgt: Record "NXA Tgt Int";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 5;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F2), 'S35');
+    end;
+
+    [Test]
+    procedure CodeIntoCode_Default()
+    var Src: Record "NXA A Src Code"; Tgt: Record "NXA Tgt Code20";
+    begin
+        Src."No." := 'S'; Src.Keep := 3;
+        Tgt."No." := 'T'; Tgt.Keep := 1; Tgt.F2 := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F2, 'S3KEEP');
+    end;
+}

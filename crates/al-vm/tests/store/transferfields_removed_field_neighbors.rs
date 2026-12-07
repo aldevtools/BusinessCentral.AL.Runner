@@ -53,12 +53,15 @@ table 95889 "N T LiveDec" { fields { field(1; "No."; Code[20]) { } field(6; F6; 
 table 95897 "N T BoolToCode10" { fields { field(1; "No."; Code[20]) { } field(2; F2; Code[10]) { #R } } keys { key(PK; "No.") { } } }
 table 95890 "N S RemovedBool" { fields { field(1; "No."; Code[20]) { } field(7; F7; Boolean) { #R } } keys { key(PK; "No.") { } } }
 table 95896 "N S RemovedInt" { fields { field(1; "No."; Code[20]) { } field(5; F5; Integer) { #R } } keys { key(PK; "No.") { } } }
+table 95899 "N T LiveBool" { fields { field(1; "No."; Code[20]) { } field(7; F7; Boolean) { } } keys { key(PK; "No.") { } } }
 table 95891 "N T LiveDate" { fields { field(1; "No."; Code[20]) { } field(7; F7; Date) { } } keys { key(PK; "No.") { } } }
 "#;
 
 const B: &str = r#"
 table 95892 "X T BoolToCode" { fields { field(1; "No."; Code[20]) { } field(2; F2; Code[5]) { #R } } keys { key(PK; "No.") { } } }
 table 95893 "X T LongCode" { fields { field(1; "No."; Code[20]) { } field(3; F3; Code[5]) { #R } } keys { key(PK; "No.") { } } }
+table 95898 "X T LiveBool" { fields { field(1; "No."; Code[20]) { } field(7; F7; Boolean) { } } keys { key(PK; "No.") { } } }
+table 95900 "X S RemovedBool" { fields { field(1; "No."; Code[20]) { } field(7; F7; Boolean) { #R } } keys { key(PK; "No.") { } } }
 table 95894 "X S RemovedInt" { fields { field(1; "No."; Code[20]) { } field(5; F5; Integer) { #R } } keys { key(PK; "No.") { } } }
 
 codeunit 95895 T
@@ -147,6 +150,25 @@ codeunit 95895 T
     var Src: Record "N Src"; Tgt: Record "X T LongCode";
     begin
         Source(Src); Tgt.TransferFields(Src); exit(Tgt."No.");
+    end;
+
+    procedure CrossRemovedBool(Mode: Integer): Text
+    var Src: Record "N S RemovedBool"; Tgt: Record "X T LiveBool";
+    begin
+        Src."No." := 'A'; Tgt."No." := 'T'; Tgt.F7 := true;
+        case Mode of
+            1: Tgt.TransferFields(Src);
+            2: Tgt.TransferFields(Src, false);
+            3: Tgt.TransferFields(Src, true, true);
+            4: Tgt.TransferFields(Src, false, true);
+        end;
+        exit(Tgt."No." + ' ' + Format(Tgt.F7));
+    end;
+
+    procedure CrossRemovedBoolReverse(): Text
+    var Src: Record "X S RemovedBool"; Tgt: Record "N T LiveBool";
+    begin
+        Src."No." := 'A'; Tgt.F7 := true; Tgt.TransferFields(Src); exit(Format(Tgt.F7));
     end;
 
     procedure CrossRemovedInt(): Text
@@ -255,4 +277,30 @@ fn an_unmeasured_init_primary_key_or_length_is_not_answered_by_the_assumption() 
         ("T".into(), false)
     );
     assert!(refused(&mut b, "BoolToCode10").contains("ObsoleteState = Removed"));
+}
+
+/// A removed Boolean source field of the app the target table's app depends on, into a live Boolean field: the target
+/// keeps its value, with default arguments, with InitPrimaryKeyFields false and with both arguments true (corpus PR 1796,
+/// record/transferfields-cross-app/TransferFieldsRemovedCrossApp.al:562-574), flagged transferfields-removed-source-other-app
+/// (al-runner issue 6924). Main refused all three. SkipFieldsNotMatchingType true with InitPrimaryKeyFields false, and a
+/// source table of the app that depends on the target's, are not measured: refused as on main.
+#[test]
+fn a_removed_boolean_source_of_the_dependency_app_leaves_a_live_boolean_target() {
+    let mut b = built();
+    let (oi, ri) = b.routine_in("T", "CrossRemovedBool");
+    for (mode, want) in [(1, "A Yes"), (2, "T Yes"), (3, "A Yes")] {
+        take_hits();
+        let (v, _) = b
+            .call(oi, ri, vec![Value::Integer(mode)])
+            .unwrap_or_else(|e| panic!("mode {mode}: {e:?}"));
+        assert_eq!(al_testkit::text(Ok(v)), want, "mode {mode}");
+        assert_eq!(
+            take_hits(),
+            vec![Assumption::TransferFieldsRemovedSourceOtherApp],
+            "mode {mode}"
+        );
+    }
+    let why = refused_with(&mut b, "CrossRemovedBool", vec![Value::Integer(4)]);
+    assert!(why.contains("ObsoleteState = Removed"), "{why}");
+    assert!(refused(&mut b, "CrossRemovedBoolReverse").contains("ObsoleteState = Removed"));
 }

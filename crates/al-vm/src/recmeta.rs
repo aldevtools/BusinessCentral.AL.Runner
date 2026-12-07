@@ -7,8 +7,8 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486, and
-//! `transferfields-removed-source`, corpus PR 1743) and
+//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486,
+//! `transferfields-removed-source`, corpus PR 1743, and `transferfields-removed-source-other-app`, corpus PR 1796) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -1720,9 +1720,9 @@ impl Session {
     /// The value TransferFields moves into field `dp` of the target from field `sp` of the source, or `None` when the field
     /// keeps its value. A field declared ObsoleteState = Removed on either side is no field of its table at run time (to
     /// RecordRef: recordref-fieldref/PnD12_RemovedFieldRecordRef.al:80-99,
-    /// Counts_AndExistence). For the cells `removed_pair_measured` names,
-    /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
+    /// Counts_AndExistence). For the cells `removed_pair_measured` names, the field keeps its value on the assumption
+    /// transferfields-removed-field (corpus PR 1486), transferfields-removed-source (corpus PR 1743) or
+    /// transferfields-removed-source-other-app (corpus PR 1796). Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1737,15 +1737,21 @@ impl Session {
             return self.move_field(cx, (dp, sp), updates);
         }
         let objects = &self.engine.program.objects;
-        let same_app = objects[t.object as usize].app == objects[from.object as usize].app
-            && self.field_app(t, dp) == self.field_app(from, sp);
+        let tables = (objects[t.object as usize].app, objects[from.object as usize].app);
+        let fields = (self.field_app(t, dp), self.field_app(from, sp));
+        let one_app = tables.0 == tables.1 && fields.0 == fields.1;
+        // Asked only for a cell that reads it: an answer that rests on an implied dependency flags the test (`app_graph.rs`).
+        let depends = |(target, source): (u32, u32)| {
+            (self.engine.events.apps).answer(|graph| graph.depends(target as usize, source as usize))
+        };
+        let apps = TransferApps {
+            one: one_app,
+            target_depends_on_source: &|| depends(tables) && depends(fields),
+        };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        let app = objects[t.object as usize].app;
-        if let Some(entry) = same_app
-            .then(|| removed_pair_measured(removed, types, args, |e| closed_own_enum(objects, e, app)))
-            .flatten()
-        {
+        let (app, _) = tables;
+        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e| closed_own_enum(objects, e, app)) {
             assume(entry);
             return Ok(None);
         }
@@ -2872,22 +2878,55 @@ struct TransferCall<'a> {
     cross_app: bool,
 }
 
+/// The apps of the two tables and of the two fields of one field move of TransferFields.
+#[derive(Clone, Copy)]
+struct TransferApps<'a> {
+    /// The two tables are of one app, and that app declares both fields.
+    one: bool,
+    /// The target table's app depends on the source table's app, and the app that declares the target field depends on
+    /// the app that declares the source field.
+    target_depends_on_source: &'a dyn Fn() -> bool,
+}
+
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
-/// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
-/// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
+/// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
 /// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
 fn removed_pair_measured(
     removed: (bool, bool),
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
+    apps: TransferApps<'_>,
     measured_enum: impl Fn(u32) -> bool,
 ) -> Option<Assumption> {
-    if removed_pair_pr1486(removed, from, to, args) {
+    let one_app = apps.one;
+    if one_app && removed_pair_pr1486(removed, from, to, args) {
         Some(Assumption::TransferFieldsRemovedField)
-    } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
+    } else if one_app && removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
         Some(Assumption::TransferFieldsRemovedSource)
+    } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
+        Some(Assumption::TransferFieldsRemovedSourceOtherApp)
     } else {
         None
+    }
+}
+
+/// The cells corpus PR 1796 measured with a removed Boolean source field and a live target field
+/// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp.al on corpus master, assumption
+/// transferfields-removed-source-other-app). `(Skip, InitPk)` as measured: default (false, true), InitPk false (false, false),
+/// both true (true, true). The cells main skips without the removed field deciding (another kind of field across apps,
+/// SkipFieldsNotMatchingType true) and the cells of PR 1486 and PR 1743 (Boolean into Integer in one app) are not listed.
+fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: TransferApps<'_>) -> bool {
+    use RtType as T;
+    match (from, to) {
+        // Into a Boolean. One app: :604-616. The target's app depends on the source's: a table :562-574, a temporary
+        // record :716-728, a removed field of a table extension :688-700.
+        (T::Boolean, T::Boolean) => {
+            matches!(args, (false, true) | (false, false) | (true, true))
+                && (apps.one || (apps.target_depends_on_source)())
+        }
+        // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
+        (T::Boolean, T::Code(Some(5))) => apps.one && matches!(args, (false, true) | (false, false)),
+        _ => false,
     }
 }
 

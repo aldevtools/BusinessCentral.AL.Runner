@@ -1,0 +1,11 @@
+# key	entry
+NXA Tests::BoolIntoBool_Default	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::BoolIntoBool_InitPkFalse	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::BoolIntoBool_SkipTrueInitPkTrue	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::BoolIntoBool_TemporaryTarget	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::BoolIntoBool_TemporarySource	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::BoolIntoBool_SourceReadFromDatabase	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::ExtensionFieldOfThirdApp_IntoBool_Default	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::OneApp_BoolIntoBool_Default	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::OneApp_BoolIntoCode5_Default	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
+NXA Tests::OneApp_BoolIntoCode5_InitPkFalse	ASSUMED transferfields-removed-source-other-app (corpus PR 1796, merged, not yet pinned)
