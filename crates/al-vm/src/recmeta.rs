@@ -1722,7 +1722,7 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names, the field keeps its value on the assumption
     /// transferfields-removed-field (corpus PR 1486), transferfields-removed-source (corpus PR 1743) or
-    /// transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types (corpus PR 0). Any other shape with a removed field keeps main's answer where that
+    /// transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types (corpus PR 2026). Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(

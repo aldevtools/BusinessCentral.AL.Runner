@@ -85,7 +85,7 @@ fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: T
     }
 }
 
-/// The cells corpus PR 0 measured with a removed source field and a live target field of the same type
+/// The cells corpus PR 2026 measured with a removed source field and a live target field of the same type
 /// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al, assumption transferfields-removed-source-types, the
 /// shapes PR 1796 lists as not measured). Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
 /// `(Src, false, true)`) with the same result, so the arguments are not read. A Boolean into a Boolean, by how the apps of the

@@ -380,13 +380,13 @@ fn a_removed_boolean_source_of_the_dependency_app_leaves_a_live_boolean_target()
             "mode {mode}"
         );
     }
-    // The fourth form is the probe of corpus PR 0's cell, flagged by its own entry.
+    // The fourth form is the probe of corpus PR 2026's cell, flagged by its own entry.
     take_hits();
     assert_eq!(served(&mut b, "CrossRemovedBool", vec![Value::Integer(4)]), "T Yes");
     assert_eq!(take_hits(), vec![Assumption::TransferFieldsRemovedSourceTypes]);
 }
 
-/// The cells of corpus PR 0 (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al), flagged
+/// The cells of corpus PR 2026 (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al), flagged
 /// transferfields-removed-source-types, whose entry lists them: a removed field of each type into a live field of the same type
 /// in the app that depends on the source's, with the four argument forms; a removed Boolean field with the source's app
 /// depending on the target's, with neither app depending on the other, with the two fields of a table extension of another app,
