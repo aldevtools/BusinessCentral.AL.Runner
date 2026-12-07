@@ -7,8 +7,7 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486,
-//! `transferfields-removed-source`, corpus PR 1743, and `transferfields-removed-source-other-app`, corpus PR 1796) and
+//! side (the measured cells: `records/transfer_removed.rs`) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -16,6 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
+use crate::records::transfer_removed::{TransferApps, closed_own_enum, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -2876,146 +2876,6 @@ struct TransferCall<'a> {
     init_pk: bool,
     /// The two tables belong to different apps.
     cross_app: bool,
-}
-
-/// The apps of the two tables and of the two fields of one field move of TransferFields.
-#[derive(Clone, Copy)]
-struct TransferApps<'a> {
-    /// The two tables are of one app, and that app declares both fields.
-    one: bool,
-    /// The target table's app depends on the source table's app, and the app that declares the target field depends on
-    /// the app that declares the source field.
-    target_depends_on_source: &'a dyn Fn() -> bool,
-}
-
-/// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
-/// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
-/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
-fn removed_pair_measured(
-    removed: (bool, bool),
-    (from, to): (&RtType, &RtType),
-    args: (bool, bool),
-    apps: TransferApps<'_>,
-    measured_enum: impl Fn(u32) -> bool,
-) -> Option<Assumption> {
-    let one_app = apps.one;
-    if one_app && removed_pair_pr1486(removed, from, to, args) {
-        Some(Assumption::TransferFieldsRemovedField)
-    } else if one_app && removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
-        Some(Assumption::TransferFieldsRemovedSource)
-    } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
-        Some(Assumption::TransferFieldsRemovedSourceOtherApp)
-    } else {
-        None
-    }
-}
-
-/// The cells corpus PR 1796 measured with a removed Boolean source field and a live target field
-/// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp.al on corpus master, assumption
-/// transferfields-removed-source-other-app). `(Skip, InitPk)` as measured: default (false, true), InitPk false (false, false),
-/// both true (true, true). The cells main skips without the removed field deciding (another kind of field across apps,
-/// SkipFieldsNotMatchingType true) and the cells of PR 1486 and PR 1743 (Boolean into Integer in one app) are not listed.
-fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: TransferApps<'_>) -> bool {
-    use RtType as T;
-    match (from, to) {
-        // Into a Boolean. One app: :604-616. The target's app depends on the source's: a table :562-574, a temporary
-        // record :716-728, a removed field of a table extension :688-700.
-        (T::Boolean, T::Boolean) => {
-            matches!(args, (false, true) | (false, false) | (true, true))
-                && (apps.one || (apps.target_depends_on_source)())
-        }
-        // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
-        (T::Boolean, T::Code(Some(5))) => apps.one && matches!(args, (false, true) | (false, false)),
-        _ => false,
-    }
-}
-
-/// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
-fn removed_pair_pr1486(
-    (source_removed, target_removed): (bool, bool),
-    from: &RtType,
-    to: &RtType,
-    (skip, init_pk): (bool, bool),
-) -> bool {
-    use RtType as T;
-    match (source_removed, target_removed) {
-        // A removed target field: Boolean into Code[5], any Skip, InitPk true (:428, :468) and false (:448, :488), two table
-        // extension fields :870-891; Integer into Integer, Skip false, InitPk true (:508) and false (:528); Text into Integer,
-        // InitPk true, Skip false and true (:548, :568); Code[20] into Code[5], InitPk true, a value that fits and one too
-        // long (:588, :608, :629).
-        (false, true) => matches!(
-            (from, to, skip, init_pk),
-            (T::Boolean, T::Code(Some(5)), _, _)
-                | (T::Integer, T::Integer, false, _)
-                | (T::Text(_), T::Integer, _, true)
-                | (T::Code(Some(20)), T::Code(Some(5)), _, true)
-        ),
-        // Both removed: Boolean into Code[5], InitPk true (:650, :670, :690).
-        (true, true) => matches!((from, to, init_pk), (T::Boolean, T::Code(Some(5)), true)),
-        // A removed source field: Boolean into a live Integer, InitPk true, or false with Skip true (:710, :733, :756);
-        // Integer into a live Integer, InitPk true (:779, :802).
-        (true, false) => matches!(
-            (from, to, skip, init_pk),
-            (T::Boolean, T::Integer, _, true)
-                | (T::Boolean, T::Integer, true, false)
-                | (T::Integer, T::Integer, _, true)
-        ),
-        (false, false) => false,
-    }
-}
-
-/// The cells corpus PR 1743 measured with a removed source field and a live target field
-/// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
-/// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
-fn removed_source_pr1743(
-    from: &RtType,
-    to: &RtType,
-    (skip, init_pk): (bool, bool),
-    measured_enum: impl Fn(u32) -> bool,
-) -> bool {
-    use RtType as T;
-    let args = (skip, init_pk);
-    match (from, to) {
-        // The same members: every form (:347, :374, :401, :428, :455, :482).
-        (T::Option(a), T::Option(b)) if a[..] == b[..] => true,
-        // The source's members and one more: default, InitPk false, both (:509, :533, :557).
-        (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
-            matches!(args, (false, true) | (false, false) | (true, false))
-        }
-        // As many members, the first the same and every other of a name the source lacks (`None,Alpha,Beta` into
-        // `None,Red,Blue`): default, InitPk false (:820, :844).
-        (T::Option(a), T::Option(b)) if b.len() == a.len() && a.first() == b.first() && new_names(a, &b[1..]) => {
-            matches!(args, (false, true) | (false, false))
-        }
-        // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
-        (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
-        // The same Enum, as the probe's (`closed_own_enum`): every form (next to the Option, :347, :374, :401, :428;
-        // alone, :766, :793).
-        (T::Enum(a), T::Enum(b)) => a == b && measured_enum(*a),
-        // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
-        (T::Integer | T::Boolean, T::Integer) => args == (false, false),
-        _ => false,
-    }
-}
-
-/// Whether each of `names` matches no member of `members` (names compare without case).
-fn new_names(members: &[String], names: &[String]) -> bool {
-    names
-        .iter()
-        .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
-}
-
-/// The enum facts of PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18): declared `Extensible = false`, of the
-/// tables' app `app`, and no enumextension of the run extends it.
-fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
-    let head = &objects.heads()[e as usize];
-    let extensible = head
-        .properties
-        .iter()
-        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"));
-    extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
-        && head.app == app
-        && !objects.enum_extended(e as usize)
 }
 
 /// The error of an Option key value `v` that is no member: `'<v>' is not an option. The existing options are: <captions>`
