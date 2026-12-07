@@ -270,6 +270,7 @@ mod code_inserted_coded;
 mod code_inserted_extra;
 mod code_inserted_joined_beside;
 mod code_inserted_joined_visible;
+mod code_inserted_literal_relation;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
@@ -1202,15 +1203,24 @@ impl Session {
 
 /// Whether any statement of `body` executes `exit(value)`.
 pub(super) fn has_value_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, true)
+}
+
+/// Whether any statement of `body`, nested ones included, executes `exit`, with a value or without.
+pub(super) fn has_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, false)
+}
+
+fn any_exit(body: &[ir::Stmt], with_value: bool) -> bool {
     use ir::Stmt;
     body.iter().any(|s| match s {
-        Stmt::Exit(Some(_)) => true,
-        Stmt::If(_, a, b) => has_value_exit(a) || has_value_exit(b),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => has_value_exit(b),
-        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => has_value_exit(body),
+        Stmt::Exit(v) => v.is_some() || !with_value,
+        Stmt::If(_, a, b) => any_exit(a, with_value) || any_exit(b, with_value),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any_exit(b, with_value),
+        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => any_exit(body, with_value),
         Stmt::Case {
             branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| has_value_exit(b)) || has_value_exit(otherwise),
+        } => branches.iter().any(|(_, b)| any_exit(b, with_value)) || any_exit(otherwise, with_value),
         _ => false,
     })
 }
