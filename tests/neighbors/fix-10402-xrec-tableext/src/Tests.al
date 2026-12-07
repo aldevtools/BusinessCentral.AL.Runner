@@ -486,8 +486,8 @@ codeunit 70407 "NXT Tests"
         Expect('OWN2T.AUX', 'ROW1/');
     end;
 
-    // With one extension of this app that declares OnDelete: a row's own trigger is measured with one that declares
-    // OnBeforeDelete only (T1D_DeleteAll_Range :782), so the Validate keeps main's xRec.
+    // With one extension of this app that declares OnDelete: a row's own trigger is measured with a declaring extension only
+    // as T1D_DeleteAll_Range :782 has it (OnBeforeInsert and OnBeforeDelete, its bodies), so the Validate keeps main's xRec.
     [Test]
     procedure OwnExtOnDelete_DeleteAll_OwnValidates()
     var
@@ -501,6 +501,40 @@ codeunit 70407 "NXT Tests"
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
         Expect('OWNOD.AUX', 'ROW1/');
+    end;
+
+    // With one extension of this app that declares OnBeforeDelete alone: T1D_DeleteAll_Range :782's extension also declares
+    // OnBeforeInsert, so the Validate keeps main's xRec.
+    [Test]
+    procedure OwnBDOnly_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own BD Only";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWNBD.AUX', '?');
+    end;
+
+    // With one extension of this app that declares OnBeforeInsert and OnBeforeDelete as T1D_DeleteAll_Range :782's, its
+    // OnBeforeDelete writing Rec: the cell's bodies only log xRec, so the Validate keeps main's xRec.
+    [Test]
+    procedure OwnT1DWrites_DeleteAll_OwnValidates()
+    var
+        R: Record "NXT Own T1D Writes";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        Expect('OWNT1DW.AUX', '?');
     end;
 
     // The same on a table of another app (deps/dep-row) with one extension of this app, a field only: the cells measure

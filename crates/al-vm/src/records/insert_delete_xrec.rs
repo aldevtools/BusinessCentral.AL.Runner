@@ -72,10 +72,27 @@ const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 /// `TP_DeleteAll_Range_Proc` :1072, `TP_DeleteAll_Range_Direct` :1085), one (`T1_DeleteAll_Range` :1522,
 /// `T1_DeleteAll_NoFilter` :812), two
 /// (`T2_DeleteAll_SetRangeOneValue` :867) and four (`T4_DeleteAll_FilterAlternatives` :839). Of extensions that declare
-/// such triggers only one whose only delete trigger is OnBeforeDelete is measured there (`T1D_DeleteAll_Range` :782), and
+/// such triggers only the one of the T1D cells is measured there (`T1D_DeleteAll_Range` :782; [`T1D_TRIGGERS`]), and
 /// on a temporary record none (`T0_DeleteAll_Range_Temporary` :937) and that one (`T1D_DeleteAll_Range_Temporary` :965).
 /// Three, five and more are not measured in a row (the `T5_*` cells are single statements).
 const OWN_ROW_FIELD_ONLY_EXTENSIONS: [usize; 4] = [0, 1, 2, 4];
+
+/// The triggers of the one table extension of the T1D cells (`T1D_DeleteAll_Range` :782, `T1D_DeleteAll_Range_Temporary`
+/// :965), as corpus PR 2010 XRecOwnValidateObjects.al:394-406 ("LT XOV T1D E1") writes them (`pages/pinned_body.rs`
+/// `routine_text`, with name slots); `Session::declares_as_t1d` compares them line for line.
+const T1D_TRIGGERS: [(&str, &str); 2] = [
+    (
+        "OnBeforeInsert",
+        "var «V»: Codeunit \"«L»\"; begin «V».Add(((('«a»' + xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end",
+    ),
+    (
+        "OnBeforeDelete",
+        "var «V»: Codeunit \"«L»\"; begin «V».Add(((('«b»' + xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end",
+    ),
+];
+
+/// The procedure the triggers of [`T1D_TRIGGERS`] call: XRecOwnValidateObjects.al:457-460 ("LT XOV Log".Add).
+const T1D_CALLEE: &str = "\"«L»\".Add: begin Lines.Add(Line); end";
 
 /// The numbers of table extensions, all in the table's app, of a table outside Microsoft's apps for which corpus PR 2010
 /// measures the copy an OnValidate gets in their triggers in a row of a `DeleteAll`, the row with the caller's filters
@@ -106,7 +123,7 @@ struct OwnValidateCell {
 /// delete triggers), one that adds a field only (the repro of runner issue 10402, a local BC), one whose OnBeforeInsert writes
 /// its own field (Job, G/L Budget Entry); the tables of the app under test give the same xRec in a single statement with
 /// none to five extensions (`T0_*` .. `T5_*`, `T1D_*`) and in a row of a `DeleteAll` with the counts
-/// [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] names, on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :937,
+/// [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] names and the extension of [`T1D_TRIGGERS`], on a normal and a temporary record (`T0_DeleteAll_Range_Temporary` :937,
 /// `T1D_DeleteAll_Range_Temporary` :965). The cells gate a row of a `DeleteAll` on a
 /// Microsoft table whose extensions declare no insert or delete trigger (every single statement there serves every reader,
 /// as on main) and a Microsoft table's own trigger in a call whose extensions declare one or stand in a placement of
@@ -769,8 +786,8 @@ impl Session {
     /// the caller's filters ([`RowCopy`]), the one place that decides them:
     /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only,
     ///   [`Self::own_trigger_readers`]), and on another table whose extensions are all in its app, as many as
-    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares such a trigger, else one whose only delete trigger is
-    ///   OnBeforeDelete (`T1D_DeleteAll_Range` :782; its OnBeforeInsert never runs in a row); on a temporary record (where
+    ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] where none declares such a trigger, else the one of the T1D cells
+    ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :782); on a temporary record (where
     ///   the copy holds no filters, and a [`CallPath::Plain`] row runs the call only here) none, or that one;
     /// - for an OnValidate in a trigger of the extensions, on a table outside Microsoft's apps whose extensions are all in
     ///   its app, as many as [`EXT_ROW_EXTENSIONS`].
@@ -783,7 +800,7 @@ impl Session {
             .then(|| self.same_app_extensions(t.object as usize))
             .flatten();
         let own_measured = |n: usize| match (declared, c.temporary) {
-            (true, _) => n == 1 && self.only_before_delete_declared(t),
+            (true, _) => n == 1 && self.declares_as_t1d(t),
             (false, false) => OWN_ROW_FIELD_ONLY_EXTENSIONS.contains(&n),
             (false, true) => n == 0,
         };
@@ -794,12 +811,36 @@ impl Session {
         })
     }
 
-    /// Of the delete triggers, the extensions of table `t` declare OnBeforeDelete only.
-    fn only_before_delete_declared(&self, t: &TableDef) -> bool {
-        !self.ext_triggers(t, "OnBeforeDelete").is_empty()
-            && ["OnDelete", "OnAfterDelete"]
-                .iter()
-                .all(|name| self.ext_triggers(t, name).is_empty())
+    /// Whether the one extension of table `t` declares the triggers of the T1D cells and no other, each body the cell's line
+    /// for line and the procedure they call the cell's ([`T1D_TRIGGERS`], [`T1D_CALLEE`]; recurring finding 25: a trigger
+    /// name says nothing about what runs). Its OnBeforeInsert never runs in a row.
+    fn declares_as_t1d(&self, t: &TableDef) -> bool {
+        use crate::pages::pinned_body::{Names, callees_are, routine_text};
+        let program = &self.engine.program;
+        let Some(&[e]) = program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .map(|s| &s.extensions[..])
+        else {
+            return false;
+        };
+        let triggers: Vec<_> = (program.objects[e].routines.iter().enumerate())
+            .filter(|(_, r)| r.is_trigger)
+            .collect();
+        let (mut names, mut callees) = (Names::default(), Vec::new());
+        if triggers.len() != T1D_TRIGGERS.len() {
+            return false;
+        }
+        for (name, body) in T1D_TRIGGERS {
+            let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
+            else {
+                return false;
+            };
+            if !routine_text(program, e, r, &mut callees).is_some_and(|b| names.line_is(&b, body)) {
+                return false;
+            }
+        }
+        callees_are(&self.engine, &callees, &[T1D_CALLEE], &mut names)
     }
 
     /// The number of table extensions of table object `table`, if every one is in the table's app.

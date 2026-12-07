@@ -665,6 +665,93 @@ tableextension 70460 "NXT Own Ext OnDelete E1" extends "NXT Own Ext OnDelete"
     end;
 }
 
+table 70461 "NXT Own BD Only"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNBD.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70462 "NXT Own BD Only E1" extends "NXT Own BD Only"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+    end;
+}
+
+table 70463 "NXT Own T1D Writes"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('OWNT1DW.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70464 "NXT Own T1D Writes E1" extends "NXT Own T1D Writes"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    begin
+    end;
+
+    trigger OnBeforeDelete()
+    begin
+        Rec."NXT Note" := 'EXT';
+    end;
+}
+
 // One extension each, a field only: the shape of runner issue 10402.
 tableextension 70402 "NXT Sales Header" extends "Sales Header"
 {

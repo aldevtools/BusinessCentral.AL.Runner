@@ -477,7 +477,7 @@ pub(super) fn table_is(
 
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls
 /// nothing itself, and its object has no subscriber.
-pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+pub(crate) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner).is_some_and(|text| {
