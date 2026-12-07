@@ -508,8 +508,82 @@ tableextension 70478 "NXT Dep Row Own Trig Ext" extends "NXT Dep Row Own Trig"
     end;
 }
 
+// A copy of DR's extension (XRecOwnValidateObjects.al:1475-1488, "LT XOV DR E1") on the copy of DR's table: the served
+// control of the DR pin.
+tableextension 70400 "NXT Dep DR Ext" extends "NXT Dep DR"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ReadX('D');
+        Validate(Aux, 9);
+    end;
+}
+
+// The same, with a second trigger beside DR's OnBeforeDelete.
+tableextension 70401 "NXT Dep DR Two Trig Ext" extends "NXT Dep DR Two Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ReadX('D');
+        Validate(Aux, 9);
+    end;
+
+    trigger OnAfterDelete()
+    begin
+    end;
+}
+
+// The same, with a trigger on its field beside DR's OnBeforeDelete.
+tableextension 70406 "NXT Dep DR Field Trig Ext" extends "NXT Dep DR Field Trig"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ReadX('D');
+        Validate(Aux, 9);
+    end;
+}
+
+// DR's extension on a table whose ReadX differs from DR's.
+tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        ReadX('D');
+        Validate(Aux, 9);
+    end;
+}
+
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 6 flip one fact of the SetFilter cell each.
+// :1561, TV_DeleteAll_SetFilterInTrigger :1575), and modes 3 to 8 flip one fact of a cell each.
 table 70479 "NXT Own View"
 {
     fields
@@ -546,6 +620,10 @@ table 70479 "NXT Own View"
                 SetFilter(Note, '<>X');
             6:
                 SetFilterOnKey();
+            7:
+                SetFilter("Entry No.", '1');
+            8:
+                SetRange("Entry No.", 1, 9);
         end;
         Note := 'TRIG';
         if Mode = 5 then

@@ -477,8 +477,8 @@ pub(super) fn table_is(
 }
 
 /// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
-/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_are`): the T1D cells of
-/// `records/insert_delete_xrec.rs`.
+/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_with_calls_are`: the DR
+/// cell's table procedure calls the log): the T1D and DR cells of `records/insert_delete_xrec.rs`.
 pub(crate) fn extension_triggers_are(
     engine: &crate::Engine,
     ext: usize,
@@ -503,7 +503,7 @@ pub(crate) fn extension_triggers_are(
             return false;
         }
     }
-    callees_are(engine, &called, callees, names)
+    callees_with_calls_are(engine, &called, callees, names)
 }
 
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls

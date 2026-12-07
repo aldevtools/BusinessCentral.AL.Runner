@@ -69,7 +69,8 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 /// (`MEASURED_1829_TABLES`), matched by Base Application's app id.
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
-/// The numbers of table extensions that declare no trigger of any kind (fields only, as XRecOwnValidateObjects.al:294-348),
+/// The numbers of table extensions that declare no trigger of any kind (fields only, as XRecOwnValidateObjects.al:294-388,
+/// :1345-1367, :1416-1462),
 /// all in the table's app, of a table of the app under test for which corpus PR 2010 measures the copy of a row of a
 /// `DeleteAll` in the table's own trigger, the row with the caller's filters (`Session::call_scope`;
 /// XRecOwnValidateTests.al): none (`T0_DeleteAll_Range` :718, `TP_DeleteAll_Range_Proc` :1082,
@@ -96,8 +97,21 @@ const T1D_TRIGGERS: [(&str, &str); 2] = [
     ),
 ];
 
-/// The procedure the triggers of [`T1D_TRIGGERS`] call: XRecOwnValidateObjects.al:460-463 ("LT XOV Log".Add).
-const T1D_CALLEE: &str = "\"«L»\".Add: begin Lines.Add(Line); end";
+/// The log procedure the pinned triggers and procedures call: XRecOwnValidateObjects.al:460-463 ("LT XOV Log".Add),
+/// XovXaObjects.al:24-27 ("XA XOV Log".Add).
+const LOG_ADD: &str = "\"«L»\".Add: begin Lines.Add(Line); end";
+
+/// The one trigger of the one table extension of the DR cell (`DR_DeleteAll_Range` :1832), as corpus PR 2010
+/// XRecOwnValidateObjects.al:1482-1487 ("LT XOV DR E1") writes it; `Session::declares_as_dr` compares it line for line.
+const DR_TRIGGERS: [(&str, &str); 1] = [(
+    "OnBeforeDelete",
+    "begin Rec.\"Note\" := '«a»'; Rec.ReadX('«b»'); Rec.Validate(field#2, 9); end",
+)];
+
+/// The table procedure the trigger of [`DR_TRIGGERS`] calls: XovXaObjects.al:189-194 ("XA XOV DR".ReadX), which calls
+/// [`LOG_ADD`].
+const DR_CALLEE: &str = "\"«T»\".ReadX: var «V»: Codeunit \"«L»\"; begin «V».Add(((((('P.' + Tag) + ' x=') + \
+                         xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end";
 
 /// The numbers of table extensions, all in the table's app, of a table outside Microsoft's apps for which corpus PR 2010
 /// measures the copy an OnValidate gets in their triggers in a row of a `DeleteAll`, the row with the caller's filters
@@ -823,18 +837,20 @@ impl Session {
     /// holds the caller's filters ([`RowCopy`]), the one place that decides them:
     /// - in the table's own trigger on a Microsoft table (whose own trigger serves the cells only,
     ///   [`Self::own_trigger_readers`]); on another table in a [`RowLayout`] where no extension declares a trigger of any
-    ///   kind (the cells' extensions declare fields only, XRecOwnValidateObjects.al:294-348): on a normal record as many as
+    ///   kind (the cells' extensions declare fields only, XRecOwnValidateObjects.al:294-388, :1345-1367, :1416-1462): on a
+    ///   normal record as many as
     ///   [`OWN_ROW_FIELD_ONLY_EXTENSIONS`] on a table of the app under test, none or one in its app on a dependency app's
     ///   table (`D0_DeleteAll_Range` :1739, `DS_DeleteAll_Range` :1801), or one of the app under test there
     ///   (`DX_DeleteAll_Range` :1770); on a temporary record (where the copy holds no filters, and a [`CallPath::Plain`] row
     ///   runs the call only here) none on a table of the app under test (`T0_DeleteAll_Range_Temporary` :947). With a
     ///   trigger, the one of the T1D cells in the table's app on a table of the app under test, normal or temporary
     ///   ([`Self::declares_as_t1d`], `T1D_DeleteAll_Range` :792, `T1D_DeleteAll_Range_Temporary` :975);
-    /// - a `SetFilter` on Rec there keeps the measured shape for a Validate directly in that trigger
-    ///   ([`WriteCall::set_filter_ran`]) with none or one field-only extension on a table of the app under test, on a
-    ///   normal record, while every filter of Rec is on its primary key and the row stays in the view
-    ///   (`TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_DeleteAll_SetFilterInTrigger` :1619: `x=ROW1/2 xf=Entry No.: 1..9`,
-    ///   Rec's filters at the Validate);
+    /// - a `SetRange` or `SetFilter` on Rec there keeps the copy for a Validate there (each directly or in a procedure the
+    ///   trigger called, a hop being no shape)
+    ///   ([`RowCopy::view_write_measured`]) with none or one field-only extension on a table of the app under test, on a
+    ///   normal record, in the views of the TV cells only (`write_call_xrec.rs` `Session::row_view_measured`:
+    ///   `TV_DeleteAll_SetRangeInTrigger` :1561, `TV_DeleteAll_SetFilterInTrigger` :1575, `TV1_*` :1605-:1634); every other
+    ///   reader after a write of Rec's view in a row keeps main's answer;
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
     ///   `TP_DeleteAll_Range_Proc` :1082 (the procedure hop with no extension): a hop is no shape (CLAUDE.md rule 3);
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, as many as [`EXT_ROW_EXTENSIONS`] in
@@ -858,7 +874,7 @@ impl Session {
             (Some(RowLayout::OneFromAppUnderTest), false, false) => true,
             _ => false,
         };
-        let set_filter_measured = matches!(layout, Some(RowLayout::UnderTest(0 | 1)))
+        let view_write_measured = matches!(layout, Some(RowLayout::UnderTest(0 | 1)))
             && own_measured
             && !declares_any_trigger
             && !c.temporary;
@@ -870,20 +886,20 @@ impl Session {
         CallScope::Row(RowCopy {
             filters: c.filters.clone(),
             own_trigger: self.microsoft_table(table) || own_measured,
-            set_filter_measured,
+            view_write_measured,
             ext_triggers,
         })
     }
 
     /// Whether the one extension of table `t` declares the triggers of the T1D cells and no other, each body the cell's line
-    /// for line and the procedure they call the cell's ([`T1D_TRIGGERS`], [`T1D_CALLEE`]; recurring finding 25: a trigger
+    /// for line and the procedure they call the cell's ([`T1D_TRIGGERS`], [`LOG_ADD`]; recurring finding 25: a trigger
     /// name says nothing about what runs). Its OnBeforeInsert never runs in a row.
     fn declares_as_t1d(&self, t: &TableDef) -> bool {
         use crate::pages::pinned_body::{Names, extension_triggers_are};
         let &[e] = extensions_of(&self.engine.program, t.object as usize) else {
             return false;
         };
-        extension_triggers_are(&self.engine, e, &T1D_TRIGGERS, &[T1D_CALLEE], &mut Names::default())
+        extension_triggers_are(&self.engine, e, &T1D_TRIGGERS, &[LOG_ADD], &mut Names::default())
     }
 
     /// Whether table object `table` is in a Microsoft app.
@@ -920,18 +936,26 @@ impl Session {
     }
 
     /// Whether table `t` stands as in `DR_DeleteAll_Range` :1832: no table-level trigger of its own, and its one extension
-    /// declares OnBeforeDelete and no other trigger (XRecOwnValidateObjects.al "LT XOV DR E1", XovXaObjects.al "XA XOV DR").
+    /// declares the cell's OnBeforeDelete and no other trigger, its body the cell's line for line and the procedures it
+    /// calls the cell's ([`DR_TRIGGERS`], [`DR_CALLEE`], [`LOG_ADD`]; XRecOwnValidateObjects.al "LT XOV DR E1",
+    /// XovXaObjects.al "XA XOV DR"; principle: a declaring extension is served only with the cell's triggers, bodies and
+    /// callees).
     fn declares_as_dr(&self, t: &TableDef) -> bool {
-        let objects = &self.engine.program.objects;
-        let own = objects[t.object as usize]
+        use crate::pages::pinned_body::{Names, extension_triggers_are};
+        let own = self.engine.program.objects[t.object as usize]
             .routines
             .iter()
             .any(|r| r.is_trigger && r.field.is_none());
         let &[e] = extensions_of(&self.engine.program, t.object as usize) else {
             return false;
         };
-        let triggers: Vec<_> = objects[e].routines.iter().filter(|r| r.is_trigger).collect();
-        !own && matches!(triggers.as_slice(), [r] if r.field.is_none() && r.name.eq_ignore_ascii_case("OnBeforeDelete"))
+        !own && extension_triggers_are(
+            &self.engine,
+            e,
+            &DR_TRIGGERS,
+            &[DR_CALLEE, LOG_ADD],
+            &mut Names::default(),
+        )
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call

@@ -397,8 +397,9 @@ codeunit 70407 "NXT Tests"
         ExpectFields('EXTROW6.AUX', 'ROW1');
     end;
 
-    // The same with one extension of this app on a table of another app (deps/dep-row) with no own trigger: the row with the
-    // caller's filters (DR_DeleteAll_Range :1832).
+    // One extension of this app on a table of another app (deps/dep-row) with no own trigger, its OnBeforeDelete validating
+    // without DR's ReadX: the body differs from DR_DeleteAll_Range :1832's, so the Validate keeps main's xRec; the test
+    // reports that it ran.
     [Test]
     procedure DepRow_DeleteAll_OtherAppExtValidates()
     var
@@ -412,8 +413,76 @@ codeunit 70407 "NXT Tests"
         DepLog.Reset();
         R.SetRange("Entry No.", 1, 2);
         R.DeleteAll(true);
-        if DepLog.Get('DEPROW.AUX') <> 'ROW1/Entry No.: 1..2' then
-            Error('DEPROW.AUX: expected ''ROW1/Entry No.: 1..2'', got ''%1''', DepLog.Get('DEPROW.AUX'));
+        ExpectDepNoted('DEPROW.AUX');
+    end;
+
+    // A copy of DR's table and extension: the row with the caller's filters (DR_DeleteAll_Range :1832).
+    [Test]
+    procedure DepDR_DeleteAll_CellCopy()
+    var
+        R: Record "NXT Dep DR";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDep('70493.AUX', 'ROW1/Entry No.: 1..2');
+    end;
+
+    // DR's copy, its extension declaring a second trigger: DR's declares OnBeforeDelete only, so the Validate keeps main's
+    // xRec; the test reports that it ran.
+    [Test]
+    procedure DepDR_DeleteAll_SecondTrigger()
+    var
+        R: Record "NXT Dep DR Two Trig";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('70494.AUX');
+    end;
+
+    // DR's copy, its extension declaring a field trigger: the same.
+    [Test]
+    procedure DepDR_DeleteAll_FieldTrigger()
+    var
+        R: Record "NXT Dep DR Field Trig";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('70495.AUX');
+    end;
+
+    // DR's extension on a table whose ReadX differs from DR's: the same.
+    [Test]
+    procedure DepDR_DeleteAll_OtherCallee()
+    var
+        R: Record "NXT Dep DR Callee";
+        DepLog: Codeunit "NXT Dep Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(false);
+        DepLog.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        ExpectDepNoted('70496.AUX');
     end;
 
     // A Validate in the table's own OnDelete in a row of a DeleteAll(true) on a table with six extensions of this app, a
@@ -850,22 +919,39 @@ codeunit 70407 "NXT Tests"
         ExpectFilters('VIEW4.AUX', 'Note: <>X');
     end;
 
-    // The cells' SetFilter in the trigger, then the Validate in a procedure the trigger calls: the cells validate in the
-    // trigger itself, so the Validate keeps main's xRec.
+    // The cells' SetFilter in the trigger, then the Validate in a procedure the trigger calls: the chain of
+    // TV_DeleteAll_SetFilterInTrigger :1575 and TP_DeleteAll_Range_Proc :1082 (a hop is no shape).
     [Test]
     procedure View_DeleteAll_SetFilterThenProcValidates()
     begin
         DeleteAllView(5);
-        ExpectFilters('VIEW5.AUX', 'Entry No.: 1..9');
+        Expect('VIEW5.AUX', 'ROW1/Entry No.: 1..9');
     end;
 
-    // The cells' SetFilter in a procedure the trigger calls, then the Validate in the trigger: the cells set it in the
-    // trigger itself, so the Validate keeps main's xRec.
+    // The cells' SetFilter in a procedure the trigger calls, then the Validate in the trigger: the same chain.
     [Test]
     procedure View_DeleteAll_ProcSetFilterThenValidates()
     begin
         DeleteAllView(6);
-        ExpectFilters('VIEW6.AUX', 'Entry No.: 1..9');
+        Expect('VIEW6.AUX', 'ROW1/Entry No.: 1..9');
+    end;
+
+    // A SetFilter that keeps this row and drops the next: the SetFilter cells keep both rows in the view, so the Validate
+    // keeps main's xRec. Only its filters are asserted.
+    [Test]
+    procedure View_DeleteAll_SetFilterNarrows()
+    begin
+        DeleteAllView(7);
+        ExpectFilters('VIEW7.AUX', 'Entry No.: 1');
+    end;
+
+    // A SetRange that keeps both rows: the SetRange cells keep this row only, so the Validate keeps main's xRec. Only its
+    // filters are asserted.
+    [Test]
+    procedure View_DeleteAll_SetRangeKeepsRows()
+    begin
+        DeleteAllView(8);
+        ExpectFilters('VIEW8.AUX', 'Entry No.: 1..9');
     end;
 
     // The refused runs come last: a test after a refused one is flagged ran-after-refused-step.
@@ -937,7 +1023,8 @@ codeunit 70407 "NXT Tests"
             Error('%1: expected filters ''%2'', got ''%3''', Site, Expected, Logged);
     end;
 
-    // One row (Entry No. 1, Note ROW1) of "NXT Own View" in mode Mode, deleted by DeleteAll(true) under the filter 1..2.
+    // Rows 1 (ROW1) and 2 (ROW2) of "NXT Own View" in mode Mode, deleted by DeleteAll(true) under the filter 1..2, as the TV
+    // cells; the log keeps row 1's note.
     local procedure DeleteAllView(Mode: Integer)
     var
         R: Record "NXT Own View";
@@ -946,6 +1033,9 @@ codeunit 70407 "NXT Tests"
         R."Entry No." := 1;
         R.Note := 'ROW1';
         R.Mode := Mode;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
         R.Insert(false);
         Log.Reset();
         R.SetRange("Entry No.", 1, 2);

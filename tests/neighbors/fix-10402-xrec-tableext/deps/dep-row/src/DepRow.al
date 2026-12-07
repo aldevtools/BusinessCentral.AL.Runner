@@ -277,3 +277,151 @@ table 70491 "NXT Dep Row Own Trig"
         Note := 'MOD';
     end;
 }
+
+// The log of the DR copies below, as XovXaObjects.al:12-38 ("XA XOV Log"): its Add is the one the DR pin names.
+codeunit 70492 "NXT Dep Line Log"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+
+    procedure Reset()
+    begin
+        Clear(Lines);
+    end;
+
+    procedure Add(Line: Text)
+    begin
+        Lines.Add(Line);
+    end;
+
+    procedure Count(): Integer
+    begin
+        exit(Lines.Count());
+    end;
+}
+
+// A copy of DR's table (XovXaObjects.al:165-195, "XA XOV DR"): no own trigger, a ReadX that logs xRec.
+table 70493 "NXT Dep DR"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('70493.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadX(Tag: Text)
+    var
+        Log: Codeunit "NXT Dep Line Log";
+    begin
+        Log.Add('P.' + Tag + ' x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The same; the app under test's extension declares a second trigger.
+table 70494 "NXT Dep DR Two Trig"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('70494.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadX(Tag: Text)
+    var
+        Log: Codeunit "NXT Dep Line Log";
+    begin
+        Log.Add('P.' + Tag + ' x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The same; the app under test's extension declares a field trigger.
+table 70495 "NXT Dep DR Field Trig"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('70495.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadX(Tag: Text)
+    var
+        Log: Codeunit "NXT Dep Line Log";
+    begin
+        Log.Add('P.' + Tag + ' x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The same, its ReadX logs the tag only: the callee differs from DR's.
+table 70496 "NXT Dep DR Callee"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('70496.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadX(Tag: Text)
+    var
+        Log: Codeunit "NXT Dep Line Log";
+    begin
+        Log.Add('P.' + Tag);
+    end;
+}
