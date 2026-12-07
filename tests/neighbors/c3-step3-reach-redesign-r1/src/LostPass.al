@@ -583,8 +583,9 @@ codeunit 53913 "LP Z Branch Returned"
     end;
 }
 
-// ADR-086 step 4: a carrier the marks follow (here a global) that is written after a marked value decided the test's
-// course takes the mark, so the test that reads it later is flagged. On head aafcd601a6 V2b ran clean.
+// Review round 2, V2b: a global written after a marked value decided the test's course carries no mark. The decision
+// makes the tests after it run as after a refused step (ADR-086, `exec/reach/leak.rs` `decide`), as on main. On head
+// aafcd601a6 V2b ran clean (red); with the session rule it has main's result (green, no row in differences.tsv).
 codeunit 53914 "LP V Branch Carrier"
 {
     Subtype = Test;
@@ -616,153 +617,9 @@ codeunit 53914 "LP V Branch Carrier"
     end;
 }
 
-// The row twin of V: a stored row written under the marked branch.
-codeunit 53915 "LP V Row Carrier"
-{
-    Subtype = Test;
-
-    var
-        Kept: Integer;
-
-    [Test]
-    procedure V3_ReadsMarkedRow_KeepsValueInGlobal()
-    var
-        Lib: Codeunit "LP Lib";
-    begin
-        Kept := Lib.Marked();
-    end;
-
-    [Test]
-    procedure V4_RowInsertedUnderMarkedBranch()
-    var
-        R: Record "LP Row";
-    begin
-        if Kept = 0 then begin
-            R.K := 'V4';
-            R.V := 'seen';
-            R.Insert();
-        end;
-    end;
-
-    [Test]
-    procedure V4b_NextTest_RowRead_Jump()
-    var
-        R: Record "LP Row";
-    begin
-        R.Get('V4');
-        if R.V <> 'seen' then
-            Error('the row was not written before this test');
-    end;
-}
-
-// The buffer twin of V: a record buffer and a List that a callee writes through a `var` parameter under the marked
-// branch. The callee's parameter is a local; the buffer it shares with the caller's global is the carrier.
-codeunit 53916 "LP V Buffer Carrier"
-{
-    Subtype = Test;
-
-    var
-        Kept: Integer;
-        Buf: Record "LP Row";
-        Numbers: List of [Integer];
-
-    local procedure SetField(var Target: Record "LP Row")
-    begin
-        Target.V := 'seen';
-    end;
-
-    local procedure AddTo(var Target: List of [Integer])
-    begin
-        Target.Add(1);
-    end;
-
-    [Test]
-    procedure V5_ReadsMarkedRow_KeepsValueInGlobal()
-    var
-        Lib: Codeunit "LP Lib";
-    begin
-        Kept := Lib.Marked();
-    end;
-
-    [Test]
-    procedure V6_BufferFieldAndListSetUnderMarkedBranch()
-    begin
-        if Kept = 0 then begin
-            SetField(Buf);
-            AddTo(Numbers);
-        end;
-    end;
-
-    [Test]
-    procedure V6b_NextTest_BufferRead_Jump()
-    begin
-        if Buf.V <> 'seen' then
-            Error('the buffer was not written before this test');
-    end;
-
-    [Test]
-    procedure V6c_NextTest_ListRead_Jump()
-    begin
-        if Numbers.Count() <> 1 then
-            Error('the list was not written before this test');
-    end;
-}
-
-// The SingleInstance twin of V: the global of another codeunit, written by its own procedure under the marked branch.
-codeunit 53920 "LP V Holder"
-{
-    SingleInstance = true;
-
-    var
-        N: Integer;
-
-    procedure Set(NewN: Integer)
-    begin
-        N := NewN;
-    end;
-
-    procedure Get(): Integer
-    begin
-        exit(N);
-    end;
-}
-
-codeunit 53917 "LP V Holder Carrier"
-{
-    Subtype = Test;
-
-    var
-        Kept: Integer;
-
-    [Test]
-    procedure V7_ReadsMarkedRow_KeepsValueInGlobal()
-    var
-        Lib: Codeunit "LP Lib";
-    begin
-        Kept := Lib.Marked();
-    end;
-
-    [Test]
-    procedure V8_HolderSetUnderMarkedBranch()
-    var
-        Holder: Codeunit "LP V Holder";
-    begin
-        if Kept = 0 then
-            Holder.Set(77);
-    end;
-
-    [Test]
-    procedure V8b_NextTest_HolderRead_Jump()
-    var
-        Holder: Codeunit "LP V Holder";
-    begin
-        if Holder.Get() <> 77 then
-            Error('the holder was not set before this test');
-    end;
-}
-
-// Still open (an absence mark, a later slice of ADR-086): the branch the marked value did not take writes nothing, so
-// the global keeps its value without a mark, and the test that reads it later runs clean.
+// Review round 2, V10b: the branch the marked value did not take writes nothing, so no mark on a written place can
+// reach the test that reads the global later. On head c54a44320e (carrier marks) V10b ran clean (red); with the
+// session rule it has main's result (green, no row in differences.tsv).
 codeunit 53919 "LP V Branch Not Taken"
 {
     Subtype = Test;
