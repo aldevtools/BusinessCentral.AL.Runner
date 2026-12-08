@@ -80,6 +80,8 @@ pub struct PageRun {
 pub(crate) enum PageRunCall {
     /// `Page.Run(Page::"CEM Card", Row)`: the page by its id, a record, no field argument (corpus:"CEM Runner"/RunCardStatic, corpus:"CEM Runner"/RunListStatic).
     StaticWithRecord,
+    /// `Page.Run(Page::"TP NSU Row List")`: the page by its id, no record (corpus testpage/parts/NoSrcPartOwnUpdate.al:815).
+    StaticWithoutRecord,
     /// `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (corpus:"CEM Runner"/RunCardVariable, corpus:"CEM Runner"/RunWizard).
     VariableAfterSetRecord,
     /// `Run()` and no other call of a built-in method on the Page variable (calls of the page's own procedures are not counted):
@@ -99,6 +101,7 @@ impl PageRunCall {
     pub(crate) fn of_static(by_id: bool, record: bool, field: bool, n: i32, id: u32) -> Self {
         match (by_id, record, field, i64::from(n) == i64::from(id)) {
             (true, true, false, true) => Self::StaticWithRecord,
+            (true, false, false, true) => Self::StaticWithoutRecord,
             _ => Self::Other,
         }
     }
