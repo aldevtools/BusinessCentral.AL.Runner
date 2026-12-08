@@ -376,13 +376,15 @@ fn close_reads_the_cursor_row_before_the_close_triggers_of_the_list() {
     assert!(assumptions::take_hits().contains(&Assumption::ListPreviousOnTopHeldRowCloseCodeReadsFirst));
 }
 
-// A veto of OnQueryClosePage after the read leaves the page open; what a later close reads is not measured. Refused.
+// A veto of OnQueryClosePage after the read leaves the page open; what a later close reads is not measured. Refused: by the
+// veto, or, when the procedure that holds the list ends first, by the end of its scope.
 #[test]
 fn a_close_vetoed_after_the_read_is_refused() {
     let mut b = built();
     let r = list_qc(&mut b, 21, true);
     assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("OnQueryClosePage refused after Previous on the top row")),
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("OnQueryClosePage refused after Previous on the top row")
+            || m.contains("a list left open after Previous on the top row it held")),
         "{r:?}"
     );
 }
@@ -443,4 +445,69 @@ fn the_lists_own_update_is_refused_by_its_refresh_as_on_main() {
             );
         }
     }
+}
+
+const ROUTES: &str = r##"
+codeunit 50147 "Close Routes"
+{
+    var
+        Log: Codeunit "Wide Day Log";
+        Walker: Codeunit "Wide Day Walker";
+
+    procedure OkInvokeOnTheList(): Text
+    var
+        List: TestPage "Wide Day List QC";
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        for i := 1 to 21 do
+            List.Previous();
+        Log.Take();
+        List.OK().Invoke();
+        exit(Log.Take());
+    end;
+
+    procedure ListLeftOpenByAProcedure(): Text
+    begin
+        Walker.SetDays(60, 30);
+        WalkLeftOpen();
+        exit(Log.Take());
+    end;
+
+    local procedure WalkLeftOpen()
+    var
+        List: TestPage "Wide Day List QC";
+        i: Integer;
+    begin
+        List.OpenView();
+        for i := 1 to 21 do
+            List.Previous();
+        Log.Take();
+    end;
+}
+"##;
+
+fn route(routine: &str) -> Result<Value, Signal> {
+    let mut b = Built::from_source(&format!("{SRC}{MORE}{ROUTES}"));
+    let (oi, ri) = b.routine_in("Close Routes", routine);
+    b.call(oi, ri, vec![]).map(|(v, _)| v)
+}
+
+// OK().Invoke() on the list closes with OK, as Close() does (corpus PR 2038
+// WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkInvoke `R10;Q;C;`).
+#[test]
+fn ok_invoked_on_the_list_reads_the_cursor_row_before_the_close_triggers() {
+    assert_eq!(text(route("OkInvokeOnTheList")), "R10;Q;C;");
+}
+
+// BC closes a list a procedure leaves open when the procedure ends, reading the cursor row first (corpus PR 2038
+// WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_LeftOpen `R10;Q;C;`). This runtime does not close it: refused.
+#[test]
+fn a_list_a_procedure_leaves_open_is_refused() {
+    let r = route("ListLeftOpenByAProcedure");
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("a list left open after Previous on the top row it held")),
+        "{r:?}"
+    );
 }

@@ -193,7 +193,7 @@ impl Session {
     /// `R:R1010`, `R:R1009`). On the first row after a read-on it reads that row
     /// (WD_DayList_OpensOnDayFifteen_NineteenNext_ThirtyThreePrevious_ThenPreviousTwice `close` = `R1;`). A page that read rows
     /// again since, or holds an unsaved row, is refused.
-    pub(super) fn rows_held_above_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn rows_held_above_read_at_close(&mut self, st: &St, action: &str, by_test: bool) -> Result<(), Signal> {
         for page in Self::page_and_parts(st) {
             let Some(previous) = page.borrow().window_held_above.and_then(|h| h.previous_on_top_row) else {
                 continue;
@@ -201,6 +201,7 @@ impl Session {
             if !page.borrow().open {
                 continue;
             }
+            self.refuse_close_action_after_previous_on_top_row(&page, action, by_test)?;
             if Self::read_rows_since(&page, previous) {
                 return unsupported(
                     "closing a list after Previous on its top row held, which read rows again since (not pinned)",

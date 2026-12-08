@@ -2479,7 +2479,7 @@ impl Session {
                          CurrPage.Update(false) (not pinned)"
                             .into()
                     } else {
-                        String::new()
+                        Self::held_above_close_scope_end(&page).unwrap_or_default().into()
                     }
                 });
                 return Some(format!("an open TestPage goes out of scope: {why}"));

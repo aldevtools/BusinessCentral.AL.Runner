@@ -181,6 +181,31 @@ codeunit 98068 "NB10469 Neighbor Tests"
         Result += ' close=' + Log.Take();
     end;
 
+    // The ModalPageHandler leaves the host open after Previous on the top row its part held: the runtime closes it, a close no
+    // cell measures. Head refuses it.
+    [Test]
+    [HandlerFunctions('LeaveCloseHostOpen')]
+    procedure CloseHost_RunModal_HandlerLeavesItOpen()
+    var
+        HostRow: Record "NB10469 Day Host Row";
+    begin
+        SeedHostRows(30);
+        HostRow.SetRange(Code, 'A');
+        Page.RunModal(Page::"NB10469 Close Host", HostRow);
+        Error('observed: %1 close=%2', Seen, Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure LeaveCloseHostOpen(var Host: TestPage "NB10469 Close Host")
+    var
+        I: Integer;
+    begin
+        Log.Take();
+        for I := 1 to 21 do
+            Seen += Format(Host.Lines.Previous()) + ',';
+        Seen += Host.Lines."Day No.".Value() + '|' + Log.Take();
+    end;
+
     [ModalPageHandler]
     procedure UpdateHostHandler(var Host: TestPage "NB10469 Update Host")
     var
