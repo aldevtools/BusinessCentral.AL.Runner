@@ -1014,6 +1014,9 @@ impl Session {
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+        // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
+        // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
+        let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
         // A part line whose host is a new, unsaved record with a blank link key: BC saves the host first (its OnInsert numbers it)
@@ -1181,7 +1184,10 @@ impl Session {
         // gave it (corpus:"ONPL Tests").
         // That refill is a link change: a part that then has no row runs no CaptionClass expression (corpus:"LT QD CaptionClass Areas":
         // 1068-1100 QO_Doc_OpenNew `close = empty>0=No ... rest=`).
-        if !st.borrow().parts.is_empty() || st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open) {
+        // The insert the first call on a part without a link makes refills nothing (`keeps_parts`).
+        if !keeps_parts
+            && (!st.borrow().parts.is_empty() || st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open))
+        {
             let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = true;

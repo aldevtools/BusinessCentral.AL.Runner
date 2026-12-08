@@ -12,11 +12,20 @@ NB NUT ColumnValue::ColumnValue	ASSUMED new-host-unlinked-part-read (corpus PR 2
 NB NUT PartFirst::PartFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartFirst)
 NB NUT FirstThenVisible::FirstThenVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartFirst, _ListPlus_PartVisibleTwice)
 NB NUT LineExists::LineExists_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_LineExists_PartVisible)
+NB NUT PartLast::PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartLast)
+NB NUT ColumnEditable::ColumnEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_ColumnEditable)
+NB NUT HostWithTrigger::HostWithTrigger_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_TracedListPlus_PartVisible)
+NB NUT PartWithTrigger::PartWithTrigger_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_TracedListPlus_PartVisible)
+NB NUT PartWithSubPageView::PartWithSubPageView_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostViewOnlyPart_ListPlus_PartVisible)
+# Measured: BC inserts nothing for a part in the FactBoxes; main and the head both insert nothing, the head through the assumption.
+NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedFactBox_Card_PartVisible)
 # One fact outside the measured shape, or a first call the probes do not measure: main inserts nothing, the head refuses.
 NB NUT ListHost::ListHost_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
-NB NUT HostWithTrigger::HostWithTrigger_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
-NB NUT PartWithTrigger::PartWithTrigger_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
-NB NUT PartWithSubPageView::PartWithSubPageView_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT TwoParts::TwoParts_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
-NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT CardLineExists::CardLineExists	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT CardWithTrigger::CardWithTrigger_PartRead	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT HostModifyTrigger::HostModifyTrigger_PartRead	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT DocSubPageView::DocSubPageView_PartRead	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT ListPlusFactBox::ListPlusFactBox_PartRead	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT ListPlusCardPart::ListPlusCardPart_PartRead	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT CardPartFirst::CardPartFirst_PartRead	REFUSED First() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones

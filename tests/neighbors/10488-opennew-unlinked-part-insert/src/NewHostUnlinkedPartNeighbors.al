@@ -1,10 +1,12 @@
 // Neighbors of al-runner issue 10488: the first call on a part without a link on a TestPage's new host (OpenNew). Corpus PR
 // 2042 (pages/parts/NewHostUnlinkedPartRead.al) and corpus PR 2048 (NewHostUnlinkedPartShapes.al) measure that BC inserts the
-// host at Visible(), Editable() and First() of the part and at Visible() and Value() of a column, on a ListPlus, a Card and a
-// Document host whose pages have no code and whose part is a plain ListPart in the content area. Each test below changes one
-// fact the rule reads, or makes a call it does not serve. Every test asserts the measured result (the host table's OnInsert
-// ran, 1 host row right after the call); a shape the evidence does not measure fails on main and is refused on the head, or
-// gives main's result on both.
+// host at Visible(), Editable(), First() and Last() of the part and at Visible(), Editable() and Value() of a column, on a
+// ListPlus, a Card and a Document host whose pages have no code and whose part is a plain ListPart in the content area; for
+// Visible() of the part also with page triggers that log (ListPlus, Document), a CardPart (Card), a SubPageView (ListPlus),
+// and no insert for a part in the FactBoxes (Card). Each test below changes one fact the rule reads, or makes a call it does
+// not serve. Every test asserts the measured result (the host table's OnInsert ran, 1 host row right after the call; no row
+// for a FactBox); a shape the evidence does not measure fails on main and is refused on the head, or gives main's result on
+// both.
 
 table 79600 "NB NU Host"
 {
@@ -396,6 +398,160 @@ page 79621 "NB NU Linked Card"
     }
 }
 
+page 79622 "NB NU Trigger Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('P.OnNewRecord');
+    end;
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79623 "NB NU Modify Trigger ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('P.OnModifyRecord');
+        exit(true);
+    end;
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79624 "NB NU View Document"
+{
+    PageType = Document;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines")
+            {
+                ApplicationArea = All;
+                SubPageView = where(Note = const('A'));
+            }
+        }
+    }
+}
+
+page 79625 "NB NU FactBox ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB NU Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
+page 79626 "NB NU CardPart ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Info")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
+page 79627 "NB NU CardPart Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Info") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 79629 "NB NU Library"
 {
     var
@@ -429,6 +585,18 @@ codeunit 79629 "NB NU Library"
         if Seen <> '[H.OnInsert:;]' then
             Error('log after the read: %1', Seen);
         if Host.Count() <> 1 then
+            Error('host rows after the read: %1', Host.Count());
+    end;
+
+    procedure CheckNotInserted()
+    var
+        Host: Record "NB NU Host";
+        Seen: Text;
+    begin
+        Seen := Log.Take();
+        if Seen <> '[]' then
+            Error('log after the read: %1', Seen);
+        if not Host.IsEmpty() then
             Error('host rows after the read: %1', Host.Count());
     end;
 }
@@ -634,6 +802,7 @@ codeunit 79639 "NB NUT HostWithTrigger"
     begin
         Lib.Initialize();
         P.OpenNew();
+        Log.Take();
         P.Lines.Visible();
         Lib.CheckInserted();
         P.Close();
@@ -732,7 +901,7 @@ codeunit 79643 "NB NUT TwoParts"
     end;
 }
 
-// A CardPart in the FactBoxes.
+// A CardPart in the FactBoxes of a Card host: BC inserts nothing (corpus PR 2048 NewHostUnlinkedFactBox_Card_PartVisible).
 codeunit 79644 "NB NUT FactBoxCardPart"
 {
     Subtype = Test;
@@ -750,7 +919,7 @@ codeunit 79644 "NB NUT FactBoxCardPart"
         Lib.Initialize();
         P.OpenNew();
         P.Info.Visible();
-        Lib.CheckInserted();
+        Lib.CheckNotInserted();
         P.Close();
     end;
 }
@@ -1004,6 +1173,145 @@ codeunit 79655 "NB NUT ColumnValue"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Note.Value();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A Card host with a page trigger (only ListPlus and Document hosts with triggers are measured).
+codeunit 79656 "NB NUT CardWithTrigger"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure CardWithTrigger_PartRead()
+    var
+        P: TestPage "NB NU Trigger Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A host with OnModifyRecord, a page trigger outside the traced ones.
+codeunit 79657 "NB NUT HostModifyTrigger"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure HostModifyTrigger_PartRead()
+    var
+        P: TestPage "NB NU Modify Trigger ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A part with a SubPageView on a Document host (only a ListPlus host is measured).
+codeunit 79658 "NB NUT DocSubPageView"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure DocSubPageView_PartRead()
+    var
+        P: TestPage "NB NU View Document";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A ListPart in the FactBoxes of a ListPlus host (only a Card host is measured).
+codeunit 79659 "NB NUT ListPlusFactBox"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure ListPlusFactBox_PartRead()
+    var
+        P: TestPage "NB NU FactBox ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A CardPart in the content of a ListPlus host (only a Card host is measured).
+codeunit 79660 "NB NUT ListPlusCardPart"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure ListPlusCardPart_PartRead()
+    var
+        P: TestPage "NB NU CardPart ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// First() of a CardPart in the content of a Card host (only Visible() is measured).
+codeunit 79661 "NB NUT CardPartFirst"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure CardPartFirst_PartRead()
+    var
+        P: TestPage "NB NU CardPart Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.First();
         Lib.CheckInserted();
         P.Close();
     end;

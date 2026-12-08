@@ -37,6 +37,8 @@ const PART_PAGES: PinnedPart = PinnedPart {
     part_field_validate_update: false,
     part_expression_controls: false,
     unlinked: false,
+    card_part: false,
+    view_filter: false,
     sibling_parts: false,
     user_filter: false,
 };
