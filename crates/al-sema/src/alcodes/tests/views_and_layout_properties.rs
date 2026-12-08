@@ -211,3 +211,51 @@ fn al0577_is_not_judged_for_an_unmeasured_shared_layout_or_a_property_after_the_
     assert!(at(&view("layout { } layout { }"), "AL0577").is_empty());
     assert!(at(&view("SharedLayout = FALSE; layout { }"), "AL0577").is_empty());
 }
+
+// Corpus pull request 1992: next to the AL0104 and AL0198 pair or AL0926 alc gives no AL0124 at a layout member, no AL0537
+// and no AL0577, also before the error and on a page that holds none, and the three are judged only in an app in which
+// member order finds no error. Each pair: the case's shape, then its control without the error, which gives the code.
+#[test]
+fn page_member_rules_are_not_judged_in_an_app_with_a_member_order_error() {
+    let codes = |src: &str| -> Vec<&'static str> {
+        let ws = load(&[TABLE, src]);
+        let found = check_workspace(&ws).into_iter().map(|d| d.code);
+        found.filter(|c| ["AL0124", "AL0537", "AL0577"].contains(c)).collect()
+    };
+    let p = "page 50001 P { SourceTable = T;";
+    let field = "field(No; Rec.No) { }";
+    let ext =
+        "pageextension 50002 E extends P { layout { addlast(Content) { field(N2; Rec.No) { } } Caption = 'A'; } }";
+    let card = format!("{p} PageType = Card; layout {{ area(Content) {{ {field} }} }} views {{ view(V) {{ }} }} }}");
+    let mut wrong = Vec::new();
+    for (erring, control, code) in [
+        // 4371 of corpus pull request 1992: a property after the field of an area (the pair), on the property itself.
+        (
+            format!("{p} layout {{ area(Content) {{ {field} Caption = 'A'; }} }} }}"),
+            format!("{p} layout {{ area(Content) {{ Caption = 'A'; {field} }} }} }}"),
+            "AL0124",
+        ),
+        // 4389: the layout after the actions (AL0926), its area with a property after the field.
+        (
+            format!("{p} actions {{ }} layout {{ area(Content) {{ {field} Caption = 'A'; }} }} }}"),
+            format!("{p} layout {{ area(Content) {{ Caption = 'A'; {field} }} }} actions {{ }} }}"),
+            "AL0124",
+        ),
+        // 4438: the pair inside the layout of a view that changes it without SharedLayout = false.
+        (
+            format!("{p} PageType = List; views {{ view(V) {{ layout {{ modify(No) {{ }} Caption = 'A'; }} }} }} }}"),
+            format!("{p} PageType = List; views {{ view(V) {{ layout {{ modify(No) {{ }} }} }} }} }}"),
+            "AL0577",
+        ),
+        // 4440: views on a Card page, the pair in the layout of a page extension of it.
+        (format!("{card}\n{ext}"), card.clone(), "AL0537"),
+    ] {
+        if !codes(&erring).is_empty() {
+            wrong.push(format!("judged: {erring}"));
+        }
+        if codes(&control) != [code] {
+            wrong.push(format!("not {code}: {control}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

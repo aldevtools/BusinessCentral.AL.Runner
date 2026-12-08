@@ -14,8 +14,9 @@
 //! TableRelation, DrillDownPageId, DecimalPlaces, ...) on a group to a variable, a field, an unknown name, a comparison
 //! or a call. alc gives the AL0124 alone there too: it does not read the value of a name the member does not take. Not
 //! judged: [`NOT_JUDGED`], names no list has, the layout of a page extension or page customization, actions and request
-//! pages (assumption `page-member-rules`). `InitValue` on a page field, a name no list has, is AL0124 of
-//! `object_properties` in alcodes.rs (corpus 0315).
+//! pages (assumption `page-member-rules`), and nothing in an app in which member order finds an error (corpus pull
+//! request 1992, 4389 and 4908; alcodes.rs `check_workspace_parts`). `InitValue` on a page field, a name no list has,
+//! is AL0124 of `object_properties` in alcodes.rs (corpus 0315).
 //! Two cells are pinned already: ApplicationArea on a group (corpus/tests/must-not-compile/cases/
 //! 1091-group-applicationarea.al:23) and AccessByPermission on a group (2785-accessbypermission-group.al:17).
 

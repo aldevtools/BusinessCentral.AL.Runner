@@ -21,6 +21,10 @@
 //!   not change the answer, while no case measures a page of another app that is not a List, which is not judged. Nor is
 //!   a `SharedLayout` that is no `true` or `false`, a view with more than one `layout` or `SharedLayout`, or with a
 //!   property after its `layout`.
+//!
+//! Neither is judged in an app in which member order finds an error (the AL0104 and AL0198 pair or AL0926): alc gives
+//! no AL0537 and no AL0577 there, also for a page or view before the error (corpus pull request 1992, 4438-4462;
+//! alcodes.rs `check_workspace_parts`).
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, Workspace};
