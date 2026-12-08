@@ -4,9 +4,12 @@
 //! `OnInsert` and `OnDelete`, xRec read there and handed by value to a codeunit holds Rec at the call: the earlier write
 //! leaves no trace, after an `Init`, a `Clear` or no reset, with or without a `Modify(true)` between.
 //! Corpus PR 2047 (open; XRecWholeWriteReadersTests.al, codeunit "LT XWR Tests", 140 cells) measures the same for the
-//! other readers of such a call (all six extension triggers, a table procedure and a Validate in the extension's trigger,
-//! xRec's filters, a Modify(true) of the extension's OnDelete after the write) and for a copy of the written record (by value,
-//! and `R2 := R`, the one write it adds here, with or without `R2.Init()` before it).
+//! other readers of such a call (all six extension triggers, a table procedure and a Validate in the extension's OnInsert and
+//! OnDelete, xRec's filters there, a Modify(true) of the extension's OnDelete after the write) and for a copy of the written
+//! record (by value, and `R2 := R`, the one write it adds here, with or without `R2.Init()` before it).
+//! XRecWholeWriteTriggersTests.al (codeunit "LT XWT Tests", 224 cells) runs the table procedure, the Validate and xRec's
+//! filters in each of the other four extension triggers (OnBeforeInsert, OnAfterInsert, OnBeforeDelete, OnAfterDelete): the
+//! same answer as in OnInsert and OnDelete, so the gate reads no trigger.
 //!
 //! One allowlist predicate ([`Session::whole_write_measured`]), every fact of a cell by equality. A write outside it sets
 //! `RecordState::whole_write_unmeasured` (`nested_validate.rs` `Session::note_fields_from_other_record`, until a `Clear`),
