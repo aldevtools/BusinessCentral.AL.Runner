@@ -396,7 +396,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. `pinned_body.rs`: objects line for line, also for `records/write_call_xrec.rs` and `records/insert_delete_xrec.rs`. Files: see the directory.
+- `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -420,7 +420,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Engine and Session, construction…
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
-- `table_facts.rs`: Per-table facts, built once, and a table's extension objects. Entry: `of_heads`, `extensions_of`.
+- `table_facts.rs`: Per-table facts, built once. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: The CaptionML captions `Evaluate` into a TableFilter reads in the session language. Entries: `table`, `field`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
