@@ -351,6 +351,7 @@ mod hidden_part_journal_code;
 mod list_card_action;
 mod no_row_part_cells;
 mod no_row_part_served;
+mod no_source_part_pins;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
