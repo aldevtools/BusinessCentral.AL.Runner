@@ -6,19 +6,19 @@
 //! here, as the platform reads it.
 //!
 //! BC raises SelectReportLayoutCode, HasCustomLayout and SelectedBuiltinLayoutType for a rendering save, in that order
-//! (events/platform-triggers/PeVTests.al:713, `saveas static html`; entry values LayoutCode `''`, LayoutType None, Success
+//! (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat, `saveas static html`; entry values LayoutCode `''`, LayoutType None, Success
 //! false). When SelectReportLayoutCode answers a selected layout BC raises no SelectedBuiltinLayoutType
 //! (reports/layouts-html-text/HtRenderedTextTests.al:494, :530, corpus pull request 1362), so the platform never reads the
-//! company's row then: a temporary selection renders the same over every row of the company (RxdDeclLayoutTests.al:811,
-//! :1336, :1651; RxdDeclEmailBodyTests.al:199, :329, :407).
+//! company's row then: a temporary selection renders the same over every row of the company (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempGuid_Html,
+//! corpus:"RXD Decl Layout Tests"/SaveAs_RdlcBoth_TempGuid_Html, corpus:"RXD Decl Layout Tests"/SaveAs_WordCompany_TempGuid_Html; corpus:"RXD Decl Email Body Tests"/EmailBody_RdlcCompany_TempGuid, corpus:"RXD Decl Email Body Tests"/EmailBody_RdlcBoth_TempGuid, corpus:"RXD Decl Email Body Tests"/EmailBody_WordCompany_TempGuid).
 //!
 //! The mapping:
 //! - SelectedBuiltinLayoutType answers RDLC or Word for a layout of the default layout's kind: [`Selection::SameKind`]
-//!   (reports/html-email-body/RxLayoutSelectionTests.al:403, :428, :501, corpus pull request 1371); of the other kind, which
+//!   (corpus:"RX Layout Selection Tests"/StoredWordBuiltin_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredWordBuiltin_WordExcel, corpus:"RX Layout Selection Tests"/StoredWordBuiltinOtherByName_HtmlPdf, corpus pull request 1371); of the other kind, which
 //!   the rendering section declares: [`Selection::OtherKind`]. For a save of a report whose `WordLayout` and `RDLCLayout`
-//!   properties declare its layouts, RDLC is the other kind too (RxdDeclLayoutTests.al:130-:293).
+//!   properties declare its layouts, RDLC is the other kind too (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Excel, corpus:"RXD Decl Layout Tests"/SaveAsRecord_RdlcCompany_TempEmpty_Excel, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Pdf, corpus:"RXD Decl Layout Tests"/SaveAsRecord_RdlcCompany_TempEmpty_Pdf, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Word, corpus:"RXD Decl Layout Tests"/SaveAsRecord_RdlcCompany_TempEmpty_Word, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAsRecord_RdlcCompany_TempEmpty_Html).
 //!   Any other answer that is not None: [`Selection::Unknown`]. A row of another company or with an empty Company Name is
-//!   not read by Microsoft's code (RxLayoutSelectionTests.al:795, :1022; RxdDeclLayoutTests.al:916, :1126).
+//!   not read by Microsoft's code (corpus:"RX Layout Selection Tests"/StoredRdlcOtherCompany_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredRdlcEmptyCompany_WithRecord_HtmlPdfXml; corpus:"RXD Decl Layout Tests"/SaveAs_RdlcEmptyCompany_Html, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcEmptyCompany_TempEmpty_Html).
 //! - A Tenant Report Layout Selection row that names a declared RDLC or Word layout is classed the same way; any other row is
 //!   [`Selection::Unknown`].
 //! - SelectReportLayoutCode answers Success with a name and LayoutType None while "Design-time Report Selection" held a
@@ -28,7 +28,7 @@
 //! - The same answer while no selection was held (the name is the company's Custom Layout row's code): a name of no Tenant
 //!   Report Layout row, while SelectedBuiltinLayoutType answers None, for a report that declares an RDLC layout in its
 //!   rendering section, is [`Stored::CustomUnknownCode`]
-//!   (RxLayoutSelectionTests.al:746, :771). Any other answer is [`Selection::Unknown`].
+//!   (corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel). Any other answer is [`Selection::Unknown`].
 //!
 //! A run, and a save that does not reach the layout selection (processing only, a layout of Type Custom, the company build),
 //! raises no SelectReportLayoutCode; while "Design-time Report Selection" holds a selection its fact is
@@ -50,7 +50,7 @@ const REPORT_LAYOUT_SELECTION: u32 = 9651;
 const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
 /// The members of the events' `LayoutType` option (codeunit Reporting Triggers).
 const LAYOUT_TYPES: [&str; 5] = ["None", "RDLC", "Word", "Excel", "Custom"];
-/// `LayoutType::None`, the entry value (PeVTests.al:713 `in=/None/No`, `in=None`), and the answers RDLC and Word.
+/// `LayoutType::None`, the entry value (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat `in=/None/No`, `in=None`), and the answers RDLC and Word.
 const NONE: i32 = 0;
 const RDLC: i32 = 1;
 const WORD_TYPE: i32 = 2;
@@ -115,7 +115,7 @@ impl Session {
     pub(super) fn selection_fact(&mut self, schema: &Schema, save: Option<Declares>) -> Result<SelectionFacts, Signal> {
         // Whether the name SelectReportLayoutCode answers comes from "Design-time Report Selection" (a temporary selection) or
         // from the company's Custom Layout row: BC answers the two differently when the name matches nothing
-        // (HtRenderedTextTests.al:543-603 false without an error; RxLayoutSelectionTests.al:746 ReportNoLayout).
+        // (HtRenderedTextTests.al:543-603 false without an error; corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf ReportNoLayout).
         let held = self.design_time_selection().is_some();
         let select = match save {
             Some(_) => self.select_layout_code(schema)?,
@@ -145,7 +145,7 @@ impl Session {
             Select::Named(name) => {
                 let builtin = self.builtin_layout_type(schema)?;
                 // The report of the pin declares an RDLC layout (report 80020, RxLayoutSelFixtures.al; its RDLC row at
-                // RxLayoutSelectionTests.al:452).
+                // corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_HtmlPdf).
                 let declares_rdlc = schema.report().rendering_layouts.iter().any(|l| l.kind == "rdlc");
                 let stored = if builtin == NONE && declares_rdlc && self.no_tenant_layout_named(&name)? {
                     Stored::CustomUnknownCode
@@ -253,7 +253,7 @@ impl Session {
     }
 
     /// ReportManagement's answer to SelectReportLayoutCode for the report (entry LayoutCode `''`, LayoutType None, Success
-    /// false; PeVTests.al:713). Its subscriber clears the selection "Design-time Report Selection" holds.
+    /// false; corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat). Its subscriber clears the selection "Design-time Report Selection" holds.
     fn select_layout_code(&mut self, schema: &Schema) -> Result<Select, Signal> {
         let Some(to) = self.report_management_subscriber("selectreportlayoutcode") else {
             return self
@@ -343,7 +343,7 @@ impl Session {
 
     /// Whether `name` is exactly one user-defined Word layout of the report for every company, without an app id: one Tenant
     /// Report Layout row of the report with that name (no other row or declared layout whose name differs only in case),
-    /// Layout Format Word, a blank Company Name and the null App ID (HtRenderedTextTests.al:494; RxdDeclLayoutTests.al:313).
+    /// Layout Format Word, a blank Company Name and the null App ID (HtRenderedTextTests.al:494; corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Html).
     fn user_word_layout(&self, schema: &Schema, name: &str) -> Result<bool, Signal> {
         let id = self.report_id(schema)?;
         let cx = self.cx.clone();

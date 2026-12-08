@@ -142,6 +142,9 @@ pub struct BlobBuf {
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
+    /// The assumption marks of the values written into the buffer (ADR-086 step 3, al-vm `exec/reach.rs` `touch`): every
+    /// copy of the content keeps them.
+    pub marks: crate::assumptions::HitSet,
 }
 
 thread_local! {
@@ -469,6 +472,7 @@ pub fn new_blob() -> BlobRef {
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        marks: crate::assumptions::HitSet::NONE,
     }))
 }
 
@@ -498,6 +502,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         render_pending: b.render_pending.clone(),
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,
+        marks: b.marks,
         ..Default::default()
     }))
 }
@@ -1366,6 +1371,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        marks: crate::assumptions::HitSet::NONE,
     });
     set_stream(
         &a[0],

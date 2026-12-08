@@ -2,7 +2,7 @@
 //! runs on the buffer, with xRec the buffer itself, then the write raises DB:RecordChanged and the row stays. Measured for the
 //! buffers of the variable's own write and for a committed-read buffer, at 1, 2 and 4 Commits, beside Inserts, Modifies,
 //! Deletes, DeleteAll and LockTable of another table, after a Get, a FindSet, a rollback and a guarded run (record/crud/
-//! StaleRuleMatrix.al: `buf=` one more than before in all 47 refused Modify(true) cells; Y27StaleOtherVarTests.al:269-299,
+//! corpus:"REC StaleMx Probe": `buf=` one more than before in all 47 refused Modify(true) cells; corpus:"LT Y27 Stale Other Var"/Y27_2C_Nothing, corpus:"LT Y27 Stale Other Var"/Y27_3C_Nothing,
 //! al-runner issue 6522; Y27StaleOwnInsertMore.al:650). A table extension's modify triggers, modify event subscribers and the
 //! OnDatabaseModify global trigger are not pinned there: with any of them the error comes before the trigger, as before.
 
@@ -49,10 +49,10 @@ impl Session {
             // The rule refused it, so the open transaction has a measured shape.
             Some(o) if o.own_write && !o.lock_only => true,
             // A committed-read buffer is refused whatever the open transaction did; the trigger order is measured where the
-            // rule knows the shape (StaleRuleMatrix.al CommittedRead_*).
+            // rule knows the shape (corpus:"REC StaleMx Probe" CommittedRead_*).
             Some(o) if !o.own_write && run && trigger.is_some() && !hooks => {
                 // With a locking ReadIsolation read in the open transaction the order is measured for own-write buffers only
-                // (record/crud/CodeunitRunTableNoWrites.al:629-741).
+                // (corpus:"CRT Stale Other Row Tests").
                 let write = crate::records::StaleWrite::Modify { run_trigger: run };
                 let contact = match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                     Ok(_) if self.locking_read_in_tx() => Err("after a ReadIsolation read that locks"),
@@ -79,7 +79,7 @@ impl Session {
     }
 
     /// Notes that a guarded Insert of `rec` answered false (the key existed): the buffer keeps the version it had, and a Modify
-    /// through it is refused when the row is newer (record/crud/Y71FailedInsertModify.al). The version's entry counts
+    /// through it is refused when the row is newer (corpus:"LT Y71 Failed Insert Modify"). The version's entry counts
     /// it.
     pub(crate) fn note_failed_insert(&self, t: &TableDef, rec: &Rec, outcome: &Result<Value, Signal>) {
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
@@ -122,7 +122,7 @@ impl Session {
     }
 
     /// Refuses a Modify through a stale buffer before its events run (`stale_verdict` Refused). After a failed Insert the events
-    /// and triggers run first and the write raises (`check_failed_insert_stale`; Y71FailedInsertModify.al:
+    /// and triggers run first and the write raises (`check_failed_insert_stale`; corpus:"LT Y71 Failed Insert Modify":
     /// FailedInsert_ThenModify_CommitBetween `BeforeModify:No,BeforeModify:No`). `versions`: the buffer's, the stored row's.
     pub(crate) fn refuse_stale_modify(
         &mut self,
@@ -134,7 +134,7 @@ impl Session {
         versions: (i64, i64),
     ) -> Result<(), Signal> {
         let after_failed_insert = rec.borrow().failed_insert.is_some_and(|v| v != 0 && v == versions.0);
-        // A committed-read buffer refused with OnModify first is measured for a Get buffer only (StaleRuleMatrix.al CommittedRead_*
+        // A committed-read buffer refused with OnModify first is measured for a Get buffer only (corpus:"REC StaleMx Probe" CommittedRead_*
         // `get_committed`); Y89StaleFind.al writes Find buffers with Modify(false) and Delete only (docs/probes-needed.md).
         let find_buffer = rec
             .borrow()

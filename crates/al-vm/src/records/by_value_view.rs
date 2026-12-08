@@ -38,9 +38,9 @@
 //! record handed to a stored parameter of a codeunit procedure called by name loses its group-0
 //! filters, and from a test codeunit its ad hoc key (`temporary_into_stored_param`, assumption
 //! `by-value-temporary-adhoc-key`, al-runner issue 9662). The others are pinned by
-//! record/filters/ByValueRecordView.al (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
+//! corpus:"BVV By Value View Tests" (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
 //! table` holds that assumption in `RecordState::view_assumption`, marked on a read of its view. An
-//! event subscriber's parameter gets the fresh view (ByValueRecordView.al:964-978) only where
+//! event subscriber's parameter gets the fresh view (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter) only where
 //! `event_args` says `EventArg::Measured` (a by-value parameter of a codeunit's
 //! IntegrationEvent(false, false) without CommitBehavior, of a publisher codeunit that is not
 //! SingleInstance, raised by a call of the publisher (`event_publisher`, once per raise), to a
@@ -89,7 +89,7 @@ pub(crate) fn by_value_mark(why: &str) -> bool {
     why == BY_VALUE_VIEW || why == BY_VALUE_EVENT_READS
 }
 
-/// What record/filters/ByValueRecordView.al pins of one Record parameter of an event subscriber ([`Session::event_args`]).
+/// What corpus:"BVV By Value View Tests" pins of one Record parameter of an event subscriber ([`Session::event_args`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum EventArg {
     /// The parameter of the measured cell (record/filters/ByValueRecordView.al:286-308): the publisher, its parameter, the raise
@@ -271,7 +271,7 @@ fn reads_no_view(method: RecordOp) -> bool {
     )
 }
 
-/// Whether record/filters/ByValueRecordView.al pins the view of `s`, handed by value to a callee [`Session::measured_callee`]
+/// Whether corpus:"BVV By Value View Tests" pins the view of `s`, handed by value to a callee [`Session::measured_callee`]
 /// names: every filter in filter
 /// group -1, 0, 2 or 4 (`ByValue_GroupMinus1Filter`, `ByValue_GroupMinus1_TwoFields`, `ByValue_Group0Filter_*`,
 /// `ByValue_Group2Filter`, `ByValue_Group4Filter`, `ByValue_FlowFieldFilter_*`, `ByValue_CalcFields_*`), the caller standing
@@ -295,8 +295,8 @@ fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool 
 
 /// Whether the probe measured what else `s` holds that a copy could keep: no SetLoadFields, or one before any read
 /// (`ByValue_SetLoadFields`; [`load_after_read`]), and the state [`plain_state`] names. Every cell of
-/// record/filters/ByValueRecordView.al has these. SecurityFiltering of a by-value parameter is pinned on its own
-/// (al-language/reports/runtime/SFSecurityFilteringFlow.al, `RecordState::security_filtering_unpinned`).
+/// corpus:"BVV By Value View Tests" has these. SecurityFiltering of a by-value parameter is pinned on its own
+/// (corpus:"LT SF Flow", `RecordState::security_filtering_unpinned`).
 fn measured_state(s: &RecordState) -> bool {
     !load_after_read(s) && plain_state(s)
 }
@@ -347,8 +347,8 @@ fn group0_declared_view(s: &RecordState) -> bool {
 
 /// Whether `s` has the view [`group0_declared_view`] names on the primary key, no SetLoadFields, and the state
 /// [`measured_state`] names. The caller's record of `ByValue_EventSubscriberParameter`
-/// (record/filters/ByValueRecordView.al:967-972, `SetRange(Status, Posted)` on a fresh record) and of
-/// `ByValue_TemporaryToPlainParameter` (:984-995).
+/// (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter, `SetRange(Status, Posted)` on a fresh record) and of
+/// `ByValue_TemporaryToPlainParameter` (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter).
 fn group0_view(s: &RecordState) -> bool {
     group0_declared_view(s) && s.key == 0 && s.load.list.request().is_none() && measured_state(s)
 }
@@ -364,8 +364,8 @@ fn fresh_view(s: &RecordState) -> bool {
 /// - [`EventArg::Main`]: the copy keeps main's view (not measured).
 /// - `s` has the view of a fresh record ([`fresh_view`]): the copy keeps it (main; there is nothing to drop).
 /// - [`EventArg::Measured`] and `cell_record` (`s` is the caller's record of the cell, `Session::cell_record`): the view of
-///   [`primary_view`] (record/filters/ByValueRecordView.al:975 `sub f={} n=3;`), marked [`BY_VALUE_EVENT_READS`]: only
-///   GetFilters and Count of it run (:306).
+///   [`primary_view`] (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter `sub f={} n=3;`), marked [`BY_VALUE_EVENT_READS`]: only
+///   GetFilters and Count of it run (corpus:"BVV Subscriber"/HandleThing).
 /// - Else (the publisher's parameter is a by-value Record) the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a
 ///   read of its view refuses. A copy of a marked `s` keeps main's view and the mark.
 fn subscriber_view(s: &RecordState, copy: &Rec, arg: EventArg, cell_record: bool) {
@@ -385,7 +385,7 @@ fn subscriber_view(s: &RecordState, copy: &Rec, arg: EventArg, cell_record: bool
     }
 }
 
-/// Whether `a` is the subscriber attribute of the cell (record/filters/ByValueRecordView.al:301): `[EventSubscriber]` with six
+/// Whether `a` is the subscriber attribute of the cell (corpus:"BVV Subscriber"/HandleThing): `[EventSubscriber]` with six
 /// arguments, the element '' and SkipOnMissingLicense and SkipOnMissingPermission `false`.
 fn cell_subscriber_attribute(a: &ir::Attribute) -> bool {
     let args = crate::events::split_args(&a.text);
@@ -682,7 +682,7 @@ fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
 
 impl Session {
     /// The copy of `rc` a by-value parameter of type `param` of the procedure of `call` gets (`record_by_value_into`): it keeps
-    /// what Record.IsDirty compares with (record/Y8RecordIsDirtyShapes.al:321-324 `by_value_dirty` Yes, `by_value_clean` No)
+    /// what Record.IsDirty compares with (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `by_value_dirty` Yes, `by_value_clean` No)
     /// and has the view [`Session::by_value_view`] gives it. `index`: the parameter's position.
     pub(crate) fn record_param_copy(&mut self, rc: &Rec, param: &RtType, call: &ByValueCall, index: usize) -> Value {
         let v = self.record_by_value_into(rc, param);
@@ -719,11 +719,11 @@ impl Session {
 
     /// The publisher of one raise (`publisher`: the routine `publish` raises and whether its argument is a `var` parameter of
     /// the raising routine, [`Session::raise_arg_var_param`]; `None` for an event the platform raises) and whether its own
-    /// facts are those of the pinned cell (record/filters/ByValueRecordView.al:286-296), every fact by equality: a codeunit
-    /// that states no property (:286-296), the event a `local` procedure with exactly one parameter (:294), declared
+    /// facts are those of the pinned cell (corpus:"BVV Publisher"), every fact by equality: a codeunit
+    /// that states no property (corpus:"BVV Publisher"), the event a `local` procedure with exactly one parameter (corpus:"BVV Publisher"/OnThing), declared
     /// `[IntegrationEvent(false, false)]` with IncludeSender, GlobalVarAccess and Isolated off and no `[CommitBehavior]`
-    /// attribute (:293), raised by a call of the publisher procedure whose argument is a `var` parameter of the raising
-    /// procedure (:288-290).
+    /// attribute (corpus:"BVV Publisher"/OnThing), raised by a call of the publisher procedure whose argument is a `var` parameter of the raising
+    /// procedure (corpus:"BVV Publisher"/Raise).
     pub(crate) fn event_publisher(&self, publisher: Option<(usize, usize, bool, bool)>) -> Option<EventPublisher> {
         let (object, routine, var_param_arg, item_row) = publisher?;
         let engine = &self.engine;
@@ -889,7 +889,7 @@ impl Session {
 
     /// The evidence for `source` handed by value to a Record parameter of type `param` of the procedure of `call`, called by
     /// name; `None` when there is none. An interface call is not measured.
-    /// - [`Evidence::Pinned`] (record/filters/ByValueRecordView.al): a codeunit's procedure (`BVV
+    /// - [`Evidence::Pinned`] (corpus:"BVV By Value View Tests"): a codeunit's procedure (`BVV
     ///   Callee`, and `DescribeLocal`, a local procedure of the test codeunit), or a table's procedure whose parameter is a
     ///   record of that table, called from a codeunit on `source` itself (`CountSameStatus`, called as
     ///   `Row.CountSameStatus(Row)` from the test codeunit in `ByValue_TableProcedure_OwnRecByValue`).
@@ -1412,9 +1412,9 @@ impl Session {
         }
     }
 
-    /// Whether `s` is the caller's record of the subscriber cell (record/filters/ByValueRecordView.al:964-972), every fact by
+    /// Whether `s` is the caller's record of the subscriber cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter), every fact by
     /// equality: a fresh record (it read no row, no field written, no Insert of its own, no ChangeCompany) with the view
-    /// [`group0_view`] names and exactly one filter, `SetRange(Status, ..)` in group 0 on a field of FieldClass Normal (:969).
+    /// [`group0_view`] names and exactly one filter, `SetRange(Status, ..)` in group 0 on a field of FieldClass Normal (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter).
     fn cell_record(&self, s: &RecordState) -> bool {
         matches!(s.filters.as_slice(), [f] if normal_field(self.engine.program.objects[s.table as usize].table.as_ref(), f.field))
             && group0_view(s)
@@ -1458,7 +1458,7 @@ impl Session {
 
     /// Whether the call of publisher `routine` of `object` from routine `caller` of the same object, whose locals are
     /// `caller_locals`, hands the publisher's only parameter (`values`) the record a `var` parameter of `caller` holds
-    /// (`Raise(var R)` calls `OnThing(R)`, record/filters/ByValueRecordView.al:288-290). `finish_call` asks it at each
+    /// (`Raise(var R)` calls `OnThing(R)`, corpus:"BVV Publisher"/Raise). `finish_call` asks it at each
     /// publisher call; [`Session::event_publisher`] reads the answer.
     pub(crate) fn raise_arg_var_param(
         &self,
@@ -1482,9 +1482,9 @@ impl Session {
 
     /// The copy a by-value parameter that is not declared temporary, of a table that is not TableType = Temporary, of the
     /// procedure of `call` gets of the temporary record `rc`: a record of the stored table
-    /// (record/temporary/TempRecordByValue.al:TempRecord_ByValue_ToPersistentParameter, :TempRecord_ByValue_ModifyAndDeleteAll),
+    /// (corpus:"LT TRV Tests"/TempRecord_ByValue_ToPersistentParameter, corpus:"LT TRV Tests"/TempRecord_ByValue_ModifyAndDeleteAll),
     /// with the record's current values. The corpus pins one view
-    /// (record/filters/ByValueRecordView.al:980-1003 `ByValue_TemporaryToPlainParameter`: `temp=No f={}`): a codeunit's procedure
+    /// (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter `ByValue_TemporaryToPlainParameter`: `temp=No f={}`): a codeunit's procedure
     /// called by name, the caller with at least one filter and the view [`group0_view`] names. That copy has no filters. The same shape through an interface call is marked [`BY_VALUE_VIEW`]. An event
     /// subscriber's copy is not measured: parameter `index`, whose publisher parameter is a by-value Record
     /// ([`EventArg::Measured`] or [`EventArg::PublisherByValue`]), without the view of a fresh record ([`fresh_view`]), is
@@ -1655,8 +1655,8 @@ impl Session {
     }
 
     /// `RecordRef.GetTable` of `rec`, from a Record or a Variant that holds one (`refs.rs` `gettable_record_copy`): the RecordRef
-    /// takes the record's buffer (from a Record: recordref-fieldref/AsGetTableIsDirty.al:19-32; from a Variant:
-    /// recordref-fieldref/recordref/TestRecordRefVariantGetTable.al:78-96), and a copy marked [`BY_VALUE_VIEW`] or [`BY_VALUE_EVENT_READS`] hands
+    /// takes the record's buffer (from a Record: corpus:"LT AS GetTable IsDirty"/ReadThenChanged; from a Variant:
+    /// corpus:"Test RecRef Variant GetTable"/GetTableFromVariant_CopiesUnsavedBufferValue), and a copy marked [`BY_VALUE_VIEW`] or [`BY_VALUE_EVENT_READS`] hands
     /// it its mark: the RecordRef answers what reads no view ([`Session::by_value_ref_runs`]) and refuses the rest, as the
     /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view). An xRec
     /// of a running call takes Rec's view first (`write_call_xrec.rs` `Session::pull_xrec_view`).
@@ -1669,17 +1669,17 @@ impl Session {
 
     /// RecordRef or FieldRef method `method` (`kind`) on a RecordRef whose record `rec` holds the mark of a by-value copy whose
     /// view is not pinned ([`by_value_mark`], handed on by [`Session::by_value_view_into_ref`]). It runs when it reads neither
-    /// the view nor the marks: the table's metadata (Number: recordref-fieldref/recordref/TestRecordRefVariantGetTable.al:47;
-    /// Name: recordref-fieldref/P107RecRefNames.al:304; Caption: recordref-fieldref/Y5TestFieldExtCaption.al:110; KeyCount and
-    /// FieldCount: recordref-fieldref/Bn3Key16.al:70-72), IsTemporary (kept by GetTable:
-    /// recordref-fieldref/recordref/SetTableTemporaryToPermanent.al:69-78), RecordId (the buffer's primary key with no Find:
-    /// recordref-fieldref/recordref/RfTWrite.al:443-449), a FieldRef (Field and FieldIndex:
-    /// recordref-fieldref/recordref/TestRecordRefField.al:13-48; FieldExist: recordref-fieldref/P107RecRefNames.al:72), and a
-    /// field's value and metadata (FieldRef Value read and written: TestRecordRefField.al:26-35; Number and Name:
-    /// TestRecordRefField.al:21 and :127; Caption: record/captions/R6985FieldCaptionArea.al:160; Type:
-    /// recordref-fieldref/PnD12_RemovedFieldRecordRef.al:49; Class: recordref-fieldref/recordref/RfTValues.al:198; Length:
-    /// recordref-fieldref/fieldref/FieldRefLengthKinds.al:49). Every other method refuses with the mark. That the copy holds the
-    /// caller's row and its fields: record/filters/ByValueRecordView.al:30 (the copy has the primary key and all fields loaded,
+    /// the view nor the marks: the table's metadata (Number: corpus:"Test RecRef Variant GetTable"/GetTableFromVariant_BindsTable_FindLoadsRow;
+    /// Name: corpus:"LT P107 RecRef Names"/TryOpen; Caption: corpus:"LT Y5 MC Caption Tests"/Y5_ExtCaption_TableCaptionAndRecordRefCaption; KeyCount and
+    /// FieldCount: corpus:"LT BN3 Key16 Tests"/BN3_KeyOf16FieldsPlusPrimaryKey), IsTemporary (kept by GetTable:
+    /// corpus:"LT SetTblTmp Rows"/SetTable_TempIntoPermanent_State), RecordId (the buffer's primary key with no Find:
+    /// corpus:"LT RfT Write"/RecordId_And_Rec_Relation), a FieldRef (Field and FieldIndex:
+    /// corpus:"Test RecordRef Field"/RecordRef_Field_ByNumber_ReturnsFieldRef, corpus:"Test RecordRef Field"/RecordRef_Field_ValueSetGet_Roundtrips, corpus:"Test RecordRef Field"/RecordRef_FieldIndex_ReturnsFieldRef; FieldExist: corpus:"LT P107 RecRef Names"/P107_FieldExistByName), and a
+    /// field's value and metadata (FieldRef Value read and written: corpus:"Test RecordRef Field"/RecordRef_Field_ValueSetGet_Roundtrips; Number and Name:
+    /// corpus:"Test RecordRef Field"/RecordRef_Field_ByNumber_ReturnsFieldRef, corpus:"Test RecordRef Field"/RecordRef_Field_Name_ReturnsFieldName; Caption: corpus:"R6985 FieldCaption Area"/FieldRefCaption_ClaimedArea; Type:
+    /// corpus:"LT PnD Removed Field Ref"/TryField; Class: corpus:"LT RfT Values"/Value_Blob_Cases; Length:
+    /// corpus:"LT FLK FieldRef Length"/TryLength). Every other method refuses with the mark. That the copy holds the
+    /// caller's row and its fields: the file header of corpus:"BVV By Value View Tests" (the copy has the primary key and all fields loaded,
     /// also after a SetLoadFields in the caller) and the field reads of a copy (`records.rs` `buffer_read_refused`).
     pub(crate) fn by_value_ref_runs(kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
         let mark = rec.borrow().unpinned_buffer;
@@ -1718,7 +1718,7 @@ impl Session {
     /// Whether `method` runs on `rec` with its mark kept, by `record_op_inner`, when `rec` is marked [`BY_VALUE_VIEW`] or
     /// [`BY_VALUE_EVENT_READS`] (`false`: another mark, for `unpinned_buffer_op`). It runs when it reads neither the view
     /// nor the marks ([`reads_no_view`]). Under [`BY_VALUE_EVENT_READS`] only GetFilters and Count run besides
-    /// (record/filters/ByValueRecordView.al:306). Under [`BY_VALUE_VIEW`] it runs when it is `CalcFields` and no filter of
+    /// (corpus:"BVV Subscriber"/HandleThing). Under [`BY_VALUE_VIEW`] it runs when it is `CalcFields` and no filter of
     /// the copy is on a FlowFilter field (in no filter group: BC hands the copy none of group 0), and when it is `Reset`,
     /// which gives the copy the view of a reset record: the mark goes when the copy holds no marks. Every other method
     /// refuses. The triggers and events a method runs see the mark.

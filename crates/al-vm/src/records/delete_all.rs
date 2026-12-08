@@ -34,7 +34,7 @@ impl Session {
         cx: &al_data::AccessContext,
         run: bool,
     ) -> Result<Value, Signal> {
-        // The platform takes no delete on Tenant License State (record/TestPlatformTablesWritableContracts.al:96-101).
+        // The platform takes no delete on Tenant License State (corpus:"Probe Platform Tables Writable"/TenantLicenseState_TakesInsert_ButNoDelete).
         // The rows of a DeleteAll statement of AL code on a Record variable run as Delete statements for `insert_delete_xrec.rs`
         // (corpus PR 1794, XRecInsDelTests.al:1146, and PR 1812, XRecPartialDepTests.al `DepBI_DeleteAll_True`: per row, xRec
         // is that row with the caller's filters and key).
@@ -81,8 +81,8 @@ impl Session {
         let temporary = rec.borrow().temporary;
         self.coverage_cleared(t, temporary, &filters);
         // The platform asks for the table's Global Triggers setup, as the first write to the table, before it looks
-        // for rows: a row the setup subscriber inserts is deleted (events/W4GlobalTriggers.al:327, :341), and a table
-        // with no row asks too (session-system/TestEnvironmentUserTenantContracts.al:286-287, `GtTable.DeleteAll()` on an
+        // for rows: a row the setup subscriber inserts is deleted (corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable), and a table
+        // with no row asks too (corpus:"Probe Environment Contracts"/GlobalTriggers_PlainTable_FlagsAreSetOnlyBySubscribersOfTheOnAfterEvent, `GtTable.DeleteAll()` on an
         // empty table). A temporary record is not pinned and stays as it was.
         if !temporary {
             self.global_setup_asked(t)?;
@@ -128,7 +128,7 @@ impl Session {
         // With delete events or database triggers a DeleteAll deletes row by row: the events
         // and the database trigger per row, the table's and extensions' triggers only for
         // DeleteAll(true). Pinned on real BC 27.5 by the probe codeunit 68212
-        // (record/TestTableExtensionTriggerOrderContracts.al:102
+        // (corpus:"Probe Table Ext Trigger Order"/Delete_And_DeleteAll_WithAndWithoutRunTrigger
         // Delete_And_DeleteAll_WithAndWithoutRunTrigger).
         // The User table has no bulk delete: the platform deletes it row by row.
         let user_rows = self.is_user_row(t, rec.borrow().temporary);
@@ -136,10 +136,10 @@ impl Session {
         // by row what the scan finds (Post Inventory Cost to G/L ends its data item with
         // `MarkedOnly(true); DeleteAll()` and keeps the capacity entries it has not posted yet). Only the marked
         // rows that pass the filters go, with OnDelete per row for DeleteAll(true)
-        // (record/AsMarkedDeleteAll.al:27-94).
+        // (corpus:"LT AS Marked DeleteAll").
         let marked_only = rec.borrow().marked_only;
         if events || global || user_rows || (run && trigger) || marked_only {
-            // One Delete per row (record/TestTriggerContracts.al:DeleteAll_WithTrigger_FiresForEachFilteredRecord).
+            // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
             let key = rec.borrow().key;
             let mut rows = Vec::new();
             let mut after = None;
@@ -174,7 +174,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                     .is_some();
                 if !still_there {
-                    // record/crud/DeleteAllSkipsDeleted.al:DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
+                    // corpus:"LT DelAll Skips Deleted"/DeleteAllTrue_FirstDeletesAnEarlierSibling_NoneEarlier.
                     continue;
                 }
                 let row = row_record(rec, row, &shared);
@@ -200,7 +200,7 @@ impl Session {
 
     /// After a store DeleteAll on `t` (a DeleteAll in one step, or `Truncate` in autoinc.rs): in install code, a database
     /// table of `UNSEEDED_ROWS` does not count as emptied. Only the test session's own DeleteAll is pinned to empty such a
-    /// table (al-language-onprem/metadata/PtOnPremTables.al:324, :345-356; Y40 :365-385). Whether a fresh tenant's rows
+    /// table (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip; Y40 corpus:"LT PT OnPrem Tables"/Y40_PowerBIDefaultSelection_InsertModifyDelete). Whether a fresh tenant's rows
     /// are there yet when install code runs is not, so install code leaves the table unseeded and a later read refuses
     /// (`Session::is_unseeded`, which reads the mark in `self.store`).
     pub(crate) fn forget_install_emptied(&mut self, cx: &al_data::AccessContext, t: &TableDef, temporary: bool) {

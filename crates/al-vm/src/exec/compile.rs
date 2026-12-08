@@ -45,27 +45,7 @@ fn compile_form(
             locals: r.locals.iter().map(|l| l.ty.clone()).collect(),
             lowered: al_ir::types::ExprTypes::new(r),
         },
-        chunk: Chunk {
-            code: Vec::new(),
-            cap_sites: Vec::new(),
-            consts: Vec::new(),
-            places: Vec::new(),
-            types: Vec::new(),
-            calls: Vec::new(),
-            builtins: Vec::new(),
-            fors: Vec::new(),
-            appends: Vec::new(),
-            dotnets: Vec::new(),
-            aux: Vec::new(),
-            foreachs: Vec::new(),
-            specials: Vec::new(),
-            faults: Vec::new(),
-            ifaces: Vec::new(),
-            variant_copies: Vec::new(),
-            nlocals,
-            temps: 0,
-            report_locals: report_locals(program, r),
-        },
+        chunk: Chunk::empty(nlocals, report_locals(program, r)),
         next: nlocals,
         max: nlocals,
         loops: Vec::new(),
@@ -456,8 +436,8 @@ impl<'a> Compiler<'a> {
             | ids::RECORD_FINDSET_2
             | ids::RECORD_COPY_1 => (global(receiver)?, SingleWriteKind::Replace),
             // The other entries stay: a write, never the refill of a guard (corpus
-            // al-language-xhandler-lib/XhLog.al: `if Entries.ContainsKey(Id) then Entries.Set(..) else Entries.Add(..)`
-            // is a log that a later test codeunit reads, BiTestHandlerCrossApp.al:87-103).
+            // corpus:"XH Log": `if Entries.ContainsKey(Id) then Entries.Set(..) else Entries.Add(..)`
+            // is a log that a later test codeunit reads, corpus:"LT BI XH Reader"/BiXh_Plain_Final, corpus:"LT BI XH Reader"/BiXh_Own_Final).
             ids::LIST_ADD_1
             | ids::LIST_ADDRANGE_1
             | ids::LIST_ADDRANGE_2
@@ -1096,7 +1076,7 @@ impl<'a> Compiler<'a> {
         self.var_decimal_loop_mark(var)?;
         let coll = self.expr_copy(collection)?;
         // An error the DotNet member of the header raises is reported at the line of the first statement of the body
-        // (al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al:326, :332 and :335, Zip_EntriesInCreateMode `stack_list_create`
+        // (corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode#'stack_list_create', corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode, Zip_EntriesInCreateMode `stack_list_create`
         // `List line 5` for `foreach ZipArchiveEntry in ZipArchive.Entries() do` at line 4 of the routine; corpus PR 962).
         if let (ir::Expr::DotNet { .. }, Some(ir::Stmt::Pos(p)), Some(site)) =
             (collection, body.first(), self.chunk.dotnets.last_mut())

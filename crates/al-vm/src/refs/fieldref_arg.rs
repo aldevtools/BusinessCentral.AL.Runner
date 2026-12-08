@@ -28,7 +28,7 @@ impl Session {
             }
             let ty = self.fieldref_type(target)?;
             match (&*arg, &ty) {
-                // A Boolean into an Integer field is 1 or 0 (Y47ValidateFieldRef.al Y47_ValidateFieldRef_Matrix `bool_to_int`).
+                // A Boolean into an Integer field is 1 or 0 (corpus:"LT Y47 Validate FieldRef" Y47_ValidateFieldRef_Matrix `bool_to_int`).
                 (Value::Boolean(b), Some(RtType::Integer)) => *arg = Value::Integer(i32::from(*b)),
                 // A Date into a Text or Code field is its Format text (`date_to_text`, 01/15/24).
                 (Value::Date(..), Some(RtType::Text(_) | RtType::Code(_))) => {

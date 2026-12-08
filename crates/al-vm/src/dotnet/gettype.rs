@@ -4,10 +4,10 @@
 //! the .NET members. The lowering decides, from the static type of the argument, what `args[1]` (the
 //! specification text) says; this module settles it with the run-time value.
 //!
-//! - `fixed:<CLR type>`: an AL scalar variable (DotNetTypeScalars.al).
-//! - `error:<text>`: a Record or a RecordRef, which BC refuses (DotNetTypeRecord.al:`record_error`, `recordref_error`).
-//! - `variant`: a Variant; the kind it holds decides (DotNetTypeVariant.al).
-//! - `dotnet:<declared CLR type>`: a DotNet variable; the object it holds decides (DotNetTypeOfDotNet.al).
+//! - `fixed:<CLR type>`: an AL scalar variable (corpus:"LT DotNetType Scalars").
+//! - `error:<text>`: a Record or a RecordRef, which BC refuses (corpus:"LT DotNetType Record":`record_error`, `recordref_error`).
+//! - `variant`: a Variant; the kind it holds decides (corpus:"LT DotNetType Variant").
+//! - `dotnet:<declared CLR type>`: a DotNet variable; the object it holds decides (corpus:"LT DotNetType OfDotNet").
 
 use super::*;
 
@@ -31,11 +31,11 @@ impl Session {
         }
     }
 
-    /// The `System.Type` of a Variant (DotNetTypeVariant.al, DotNetTypeRecord.al:`variant_record_error`,
-    /// DotNetTypeOfDotNet.al:`variant_holding_dotnet_error`). A BigInteger in a Variant is a Decimal.
+    /// The `System.Type` of a Variant (corpus:"LT DotNetType Variant", corpus:"LT DotNetType Record":`variant_record_error`,
+    /// corpus:"LT DotNetType OfDotNet":`variant_holding_dotnet_error`). A BigInteger in a Variant is a Decimal.
     fn type_of_variant(&mut self, v: Value) -> Result<Value, Signal> {
         let name = match &v {
-            // An empty Variant (DotNetTypeVariant.al:`Empty`).
+            // An empty Variant (corpus:"LT DotNetType Variant":`Empty`).
             Value::Null => "System.Object",
             Value::Integer(_) => "System.Int32",
             Value::BigInteger(_) | Value::Decimal(_) => "System.Decimal",
@@ -66,7 +66,7 @@ impl Session {
     }
 
     /// The `System.Type` of what a DotNet variable holds, which is `GetType()` of it
-    /// (DotNetTypeOfDotNet.al:`equals_gettype=Yes`). `declared` is the CLR type the variable is declared as.
+    /// (corpus:"LT DotNetType OfDotNet":`equals_gettype=Yes`). `declared` is the CLR type the variable is declared as.
     fn type_of_dotnet(&mut self, v: Value, declared: &str) -> Result<Value, Signal> {
         match &v {
             Value::DotNet(o) => match &o.kind {
@@ -114,7 +114,7 @@ impl Session {
     /// a `System.String` answers System.Object; `System.Object`, `System.Char`, `System.Byte`, `System.Int32`,
     /// `System.Text.StringBuilder`, `System.Type` and `System.Exception` answer their own type, and so do the enums
     /// `System.DayOfWeek` and `System.Security.Cryptography.X509Certificates.X509ContentType` (writer TV, corpus branch
-    /// al-runtime-rs-staging-tv 8ae7ac0b, BbGetDotNetType.al TV_GetDotNetType_UnassignedEnumVariables; X509ContentType
+    /// al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT BB GetDotNetType" TV_GetDotNetType_UnassignedEnumVariables; X509ContentType
     /// declared from `netstandard`). Other declared types are not pinned.
     /// (`X.GetType()` of the unassigned Object then raises: `dotnet_apply`.)
     fn type_of_unassigned(&mut self, declared: &str) -> Result<Value, Signal> {
@@ -128,14 +128,14 @@ impl Session {
             | "System.Type"
             | "System.Exception" => self.type_named(declared),
             "System.DayOfWeek" => {
-                // Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/BbGetDotNetType.al TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
+                // Pinned by corpus:"LT BB GetDotNetType" TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
                 self.type_named(declared)
             }
             "System.Security.Cryptography.X509Certificates.X509ContentType" => {
-                // Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/BbGetDotNetType.al TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
+                // Pinned by corpus:"LT BB GetDotNetType" TV_GetDotNetType_UnassignedEnumVariables, TV_EnumParse_GetDotNetTypeOfUnassignedX509ContentType (was assumption `dotnet-type-unassigned-enum`).
                 self.type_named("System.Security.Cryptography.X509Certificates.X509ContentType, netstandard")
             }
-            // The open generic type definition (onprem-dotnet dotnet/dotnet/N4GetDotNetTypeGeneric.al:118-134, FullName, Name,
+            // The open generic type definition (onprem-dotnet corpus:"N4 GetDotNetType Generic"/N4_GetDotNetType_UnassignedOpenGenerics, FullName, Name,
             // Format and IsGenericTypeDefinition of these three). Other open generics stay refused below.
             "System.Collections.Generic.Dictionary`2"
             | "System.Collections.Generic.List`1"
