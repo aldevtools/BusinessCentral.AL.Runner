@@ -713,6 +713,93 @@ codeunit 50966 "SV Card Part"
 }
 "#;
 
+/// Tests that store a SaveValues Card value and end with an unhandled error (corpus PR 2030, `SdSaveValuesFailed.Codeunit.al`,
+/// cells FC and FR, BC 27.5, 28.5 and 29.0 / 28.5 and 29.0). The Card is read by `Visit`, which says what it held.
+const SAVE_VALUES_FAILED_APP: &str = r#"page 50971 "SVF Card"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50973 "SVF Card Req"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+codeunit 50972 "SVF Failed"
+{
+    Subtype = Test;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    local procedure Expect(Seen: Text; Want: Text) begin if Seen <> Want then Error('opened with %1', Seen); end;
+    [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
+    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[va] Cnt=1'); end;
+    [Test] procedure C_StoresAndFailsWithoutCommit() begin Visit('vb'); Error('fails on purpose'); end;
+    [Test] procedure D_Opens() begin Expect(Visit(''), 'E=[va] Cnt=1'); end;
+    [Test] procedure E_StoresAfterTheFailures() begin Expect(Visit('vz'), 'E=[va] Cnt=1'); end;
+    [Test] procedure F_Opens() begin Expect(Visit(''), 'E=[vz] Cnt=2'); end;
+}
+codeunit 50974 "SVF Failed Req"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Function;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card Req"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    local procedure Expect(Seen: Text; Want: Text) begin if Seen <> Want then Error('opened with %1', Seen); end;
+    [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
+    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+}
+"#;
+
+/// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): a test that ends with an unhandled
+/// error after a Commit(). Under al-runner's own runner no test end after it puts anything back: the next test and the
+/// ones after it see the committed value and the value a passed test stored, as on main, without the assumption. Under
+/// the hub (`--isolation required`) the failed test's end puts the checkpoint's values back: a flagged pass.
+#[test]
+fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_runner() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("svf");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010451", "SVF", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_FAILED_APP);
+    let junit = d.path().join("junit.xml");
+    let run = |bc: &str, isolation: &str| {
+        let args = ["test", dir.to_str().unwrap(), "--no-download", "--output-json", "--junit"];
+        let args = [&args[..], &[junit.to_str().unwrap(), "--isolation", isolation, "--bc-version", bc]].concat();
+        (json_of(&alrunner(&args)), std::fs::read_to_string(&junit).unwrap())
+    };
+    for bc in ["27.5.0.0", "29.0.0.0", "30.0.0.0"] {
+        let (doc, xml) = run(bc, "test");
+        for (name, status) in [
+            ("A_StoresCommitsAndFails", "fail"),
+            ("B_Opens", "pass"),
+            ("C_StoresAndFailsWithoutCommit", "fail"),
+            ("D_Opens", "pass"),
+            ("E_StoresAfterTheFailures", "pass"),
+            ("F_Opens", "pass"),
+        ] {
+            assert_eq!(row(&doc, &format!("Codeunit50972.{name}"))["status"], status, "{bc} {name}: {doc}");
+        }
+        // The hub's codeunit runs under its own RequiredTestIsolation only with `--isolation required`.
+        assert!(!xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
+    }
+    for bc in ["28.5.0.0", "29.0.0.0"] {
+        let (doc, xml) = run(bc, "required");
+        assert_eq!(row(&doc, "Codeunit50974.B_Opens")["status"], "pass", "{bc}: {doc}");
+        assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
+    }
+}
+
 /// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): under al-runner's own runner with
 /// TestIsolation = Function the end of a test puts back what the SaveValues pages stored, so the next test opens them
 /// without the values: a flagged pass, for a page with a source table closed by OK in a ModalPageHandler and for a Card

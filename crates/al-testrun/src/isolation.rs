@@ -140,9 +140,9 @@ impl Checkpoint {
     /// What the pages with SaveValues stored during a test goes back to the checkpoint when the test ends, under `runner`
     /// (assumption `page-save-values-function-isolation`, corpus PR 2030; al-vm `pages/open/values_test_end.rs` holds the
     /// measured shapes).
-    fn put_back_page_values(&self, session: &mut Session, runner: al_vm::FunctionRunner) {
+    fn put_back_page_values(&self, session: &mut Session, runner: al_vm::FunctionRunner, end: al_vm::TestEnd) {
         if let Some(page_values) = &self.page_values {
-            session.put_back_page_values(page_values, runner);
+            session.put_back_page_values(page_values, runner, end);
         }
     }
 
@@ -225,7 +225,7 @@ pub fn after_test(
             // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; the tests of the
             // codeunit up to its thirtieth read them through assumption hub-function-storage.
             cp.restore_for_hub(session, end);
-            cp.put_back_page_values(session, al_vm::FunctionRunner::Hub);
+            cp.put_back_page_values(session, al_vm::FunctionRunner::Hub, end);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
                 format!(
@@ -241,7 +241,7 @@ pub fn after_test(
         // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300); a key or sequence there before, by the cells of
         // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
         if probe_ran {
-            cp.put_back_page_values(session, al_vm::FunctionRunner::Own);
+            cp.put_back_page_values(session, al_vm::FunctionRunner::Own, end);
         }
         let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;
