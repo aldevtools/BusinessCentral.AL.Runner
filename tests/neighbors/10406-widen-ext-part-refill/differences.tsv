@@ -1,0 +1,13 @@
+# key	entry
+# A ListPart whose one page extension adds OnAfterGetRecord (and a field over its own variable), refilled by its ListPlus host
+# control's OnValidate with one Update(false) (al-runner issue 10515): main left the asked refresh waiting and read nothing;
+# the head reads the part again as BC does, XR after each read (corpus PR 2038, merged, not yet in the pin; probe PR 2064).
+NBX Tests::RunModal_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
+NBX Tests::Trap_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
+NBX Tests::OpenEdit_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+NBX Tests::RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# Not measured with the extension; main read the part wrongly (no refill, then its open read at the host's Next). Refused.
+NBX Find Nothing::FindNothing_ExtPart_Refused	REFUSED the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') finds nothing
+NBX Host Next::HostNext_AfterRefill_ExtPart_Refused	REFUSED the host's Next after a host control refilled its ListPart with a page extension's OnAfterGetRecord
+# Main's path on both sides (no row): OpenView, Page.RunModal(Id) without a record, a Card host, Update(true), two Updates,
+# two extensions, an extension with OnOpenPage, with an action, with a field's OnDrillDown, and a subscriber of the part.

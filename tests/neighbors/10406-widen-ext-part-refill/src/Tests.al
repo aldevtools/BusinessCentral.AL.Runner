@@ -50,6 +50,20 @@ codeunit 51530 "NBX Tests"
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';XR;';
     end;
 
+    // 20 Previous from day 30 to day 10, Previous on the top row held (the step-up to day 1 with XR after each read), then
+    // Next over the rows held (probe PR 2064 WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_ThenThreeNext_Ok).
+    local procedure PreviousWalkThenNext() Result: Text
+    var
+        Day: Integer;
+    begin
+        for Day := 29 downto 10 do
+            Result += ' PYes:' + Format(Day) + '[]';
+        Result += ' PNo:10[';
+        for Day := 9 downto 1 do
+            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';XR;';
+        Result += 'N(-1)=0:1;] NYes:11[]';
+    end;
+
     local procedure Expect(Want: Text)
     begin
         if Seen <> Want then
@@ -290,7 +304,7 @@ codeunit 51530 "NBX Tests"
     begin
         Seed(0, 'PPPPPPPPPPPPPPPPPPPPPN', 0);
         Page.RunModal(Page::"NBX Host", HostRowA());
-        Report();
+        Expect(RefillLog() + PreviousWalkThenNext() + ' close=R11;XR;');
     end;
 
     [Test]
