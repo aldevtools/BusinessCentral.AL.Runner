@@ -4,7 +4,7 @@
 //! without reads again as it opened. Al-runner issue 10489: the runner read the part once.
 //!
 //! Measured by corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests", the same
-//! on BC 27.5, 28.5 and 29.0): `OpenEdit_Open_PartReadsTwice` logs the host's call (`U(G/0):0`), the part's open read
+//! on each supported major): `OpenEdit_Open_PartReadsTwice` logs the host's call (`U(G/0):0`), the part's open read
 //! (`F(=><)=Y:30;R30;N(1)=1:31;...;R49;R30;N(-1)=-1:29;...;R10;`), then the row it stands on, `OnFindRecord('=>')` and the
 //! same window again (`R30;F(=>)=Y:30;R30;...;R49;R30;...;R10;`). The controls read once, as main does:
 //! `Page.RunModal(Id, Rec)` of the same host (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `open`), OpenEdit of a host
@@ -12,7 +12,7 @@
 //! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`).
 //!
 //! The shapes next to it, measured by probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, codeunit 69909 "PAG OR Open
-//! Read Tests", the same on BC 27.5, 28.5 and 29.0): the same second read on OpenView, on a Card host, with `Update(true)`
+//! Read Tests", the same on each supported major): the same second read on OpenView, on a Card host, with `Update(true)`
 //! or two `Update(false)`, with the rows kept and with two host rows (`OpenEdit_Open_PartReadsTwice`,
 //! `OpenView_Open_PartReadsTwice`, `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`,
 //! `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_RowsKept_PartReadsTwice`,
