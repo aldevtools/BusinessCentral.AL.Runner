@@ -492,6 +492,21 @@ impl Session {
         self.sync_parts_with(st, Sync::Move { backward })
     }
 
+    /// Part `child` of `host` shows its rows in its primary key, descending, with no ad hoc sort (a SourceTableView
+    /// `order(descending)`), on a host as the cells have it (`measured_move_host`).
+    fn part_view_descending(&mut self, host: &St, child: &St) -> bool {
+        let descending = {
+            let rec = self.page_rec(child);
+            let r = rec.borrow();
+            r.key == 0 && !r.ascending && r.adhoc.is_none() && r.field_descending == 0
+        };
+        let descending = descending && self.measured_move_host(host, child);
+        if descending {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        descending
+    }
+
     /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
     /// A host's Next() from a row whose part showed no row: the part's triggers on the row it lands on see as xRec the row the
     /// part held before it landed on its blank line, not the blank line (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain
@@ -580,6 +595,9 @@ impl Session {
                 // again after a move is not pinned.
                 let reads_a_field = entries.iter().any(|e| e.host_field().is_some());
                 if !reads_a_field && child.borrow().open {
+                    if self.const_link_part_keeps(st, i, &child) {
+                        continue;
+                    }
                     return unsupported(
                         "a host move with a part linked by const or filter terms only (whether it reads its rows again is not pinned)",
                     );
@@ -629,7 +647,14 @@ impl Session {
                     if opening && self.view_names_link_field(st, *i, child)? {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AtOpen);
                     }
-                    if let Sync::Move { backward: true } = how {
+                    // A part whose own SourceTableView sorts its primary key descending reads in the other order: first to last on a
+                    // move back, last to first on a move forward (FSP_ListWide_LastStays `last log` `O.AGR31;O.AGR32;O.AGR31;O.AGR31;
+                    // O.AGCR31;`, FSP_CardWide_NextFirst `first log` `O.AGR12;O.AGR11;...`; corpus pull request 2005, not pinned yet).
+                    let move_back = match how {
+                        Sync::Move { backward } => Some(backward != self.part_view_descending(st, child)),
+                        _ => None,
+                    };
+                    if move_back == Some(true) {
                         // The pinned parts walk the table backwards. A part with its own OnFindRecord or OnNextRecord reads as after
                         // a forward move, `Find(=><)`, OnAfterGetRecord, `Next(1)`, `Next(-1)` (corpus:"LT PartReads Open"
                         // SH_FindRecordPart_HostFirstAfterGoToKey `first part log`, SH_FindRecordPart_HostNextLastPrevious

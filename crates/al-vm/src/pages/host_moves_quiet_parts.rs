@@ -5,7 +5,7 @@
 //! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
 //! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
 //! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads
-//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
+//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `const_link_part_keeps` (from `parts.rs`, a host's Next, First or Last), `quiet_parts_key_before_filter`
 //! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`).
 
 use super::pinned_shape::TestCall;
@@ -158,6 +158,71 @@ impl Session {
         st.borrow_mut().cursor = Cursor::Row;
         assume(Assumption::HostMoveUnlinkedPartsKeep);
         Ok(Some(true))
+    }
+
+    /// Part `child` at control `i` of top-level `st` is a ListPart linked by `const` terms only (no Provider, no SubPageView), and
+    /// the host is a List or Card page the test opened with OpenView, moving with the test's Next, First or Last: the part reads
+    /// nothing and keeps its rows (FSP_ListWide_LastStays `last log`, FSP_CardWide_NextFirst `next log`, `first log`: no `C.`
+    /// entry, cells 28-29). Any other such move keeps main's refusal.
+    pub(super) fn const_link_part_keeps(&mut self, st: &St, i: usize, child: &St) -> bool {
+        let engine = self.engine();
+        let only_consts = page_of(&engine, st).controls[i].part_link.as_ref().is_some_and(|l| {
+            l.provider.is_none()
+                && l.view.is_none()
+                && !l.entries.is_empty()
+                && (0..l.entries.len()).all(|k| l.consts.contains(&k))
+        });
+        let object = st.borrow().object as usize;
+        let host = {
+            let s = st.borrow();
+            s.test_open_view() && !s.lookup && !s.mode_switched_since_open
+        } && matches!(
+            self.engine.object_facts[object].page_type,
+            Some(PageType::List | PageType::Card)
+        );
+        let call = super::pinned_shape::test_calls_but_reads(&st.borrow()).and_then(|c| c.last().copied());
+        let measured = only_consts
+            && host
+            && engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
+            && matches!(
+                call,
+                Some(TestCall::Page(PageMethod::Next | PageMethod::First | PageMethod::Last))
+            );
+        if measured {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        measured
+    }
+
+    /// The move of top-level `host` reads part `child` as the cells measure it (FSP_ListWide_LastStays, FSP_CardWide_NextFirst):
+    /// a List or Card host the test opened with OpenView, moving with its Next, First or Last, and a ListPart linked by field
+    /// terms only (no Provider, no SubPageView).
+    pub(super) fn measured_move_host(&self, host: &St, child: &St) -> bool {
+        let object = host.borrow().object as usize;
+        let open = {
+            let h = host.borrow();
+            h.host.is_none() && h.test_open_view() && !h.lookup && !h.mode_switched_since_open
+        };
+        let call = super::pinned_shape::test_calls_but_reads(&host.borrow()).and_then(|c| c.last().copied());
+        let engine = self.engine();
+        let linked = child.borrow().host.as_ref().is_some_and(|(_, i)| {
+            page_of(&engine, host).controls[*i].part_link.as_ref().is_some_and(|l| {
+                l.provider.is_none()
+                    && l.view.is_none()
+                    && !l.entries.is_empty()
+                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+            })
+        });
+        open && linked
+            && matches!(
+                self.engine.object_facts[object].page_type,
+                Some(PageType::List | PageType::Card)
+            )
+            && engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
+            && matches!(
+                call,
+                Some(TestCall::Page(PageMethod::Next | PageMethod::First | PageMethod::Last))
+            )
     }
 
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
