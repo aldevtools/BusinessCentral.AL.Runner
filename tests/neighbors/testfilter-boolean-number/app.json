@@ -1,0 +1,10 @@
+{
+  "id": "6d2f3a4b-8c5e-4f70-9b1a-2d3e4f5a6b70",
+  "name": "Neighbors TestFilter Boolean number",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50830, "to": 50839 }]
+}
