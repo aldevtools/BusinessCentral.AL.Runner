@@ -1132,6 +1132,59 @@ codeunit 70407 "NXT Tests"
         ExpectNoted('SUBP.V9');
     end;
 
+    // The assignment under a caller's SetRange of one value on a field outside the key (TV_DeleteAll_CallerOffKey_* :2238,
+    // :2253 run the corpus subscriber under it, doing nothing to Rec): no SB cell measures an act there, so the row keeps
+    // main's answer.
+    [Test]
+    procedure Sub_DeleteAll_PlainOtherFieldAssignKeepsMain()
+    var
+        R: Record "NXT Sub Plain";
+        Act: Codeunit "NXT Sub Act";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Aux := 2;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Aux := 4;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange(Note, 'ROW1');
+        Act.SetAct('ASSIGN');
+        R.DeleteAll(true);
+        Act.SetAct('');
+        ExpectNoted('SUBP.PD');
+        ExpectNoted('SUBP.V9');
+    end;
+
+    // The assignment under a caller's SetRange of one value on the key (1..1): the SB cells' caller filters 1..2, two
+    // different ends, so the row keeps main's answer.
+    [Test]
+    procedure Sub_DeleteAll_PlainKeyOneValueAssignKeepsMain()
+    var
+        R: Record "NXT Sub Plain";
+        Act: Codeunit "NXT Sub Act";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Aux := 2;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Note := 'ROW2';
+        R.Aux := 4;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1);
+        Act.SetAct('ASSIGN');
+        R.DeleteAll(true);
+        Act.SetAct('');
+        ExpectNoted('SUBP.PD');
+        ExpectNoted('SUBP.V9');
+    end;
+
     // The assignment under a caller without a filter: the SB cells' caller filters the key, so the row keeps main's answer.
     [Test]
     procedure Sub_DeleteAll_PlainNoCallerFilterKeepsMain()

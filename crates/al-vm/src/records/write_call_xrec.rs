@@ -150,7 +150,7 @@ const ROW_SUBSCRIBER_ACTS: [RecordOp; 2] = [RecordOp::Validate, RecordOp::GetFil
 
 /// What the `OnBeforeDeleteEvent` subscribers of a row of a `DeleteAll` did to Rec, from the call until they returned
 /// (`records.rs` `Session::delete_row`, [`WriteCall::subscribers_returned`]). Corpus PR 2010 at a4033236
-/// XRecOwnValidateTests.al:64-69, the SB cells: the one field the subscriber assigns, or validates with an OnValidate
+/// XRecOwnValidateTests.al:64-70, the SB cells: the one field the subscriber assigns, or validates with an OnValidate
 /// that only logs, a field outside the key, stays in Rec for the own `OnDelete`, and xRec there, in a procedure called unqualified (`P.D`) and in the OnValidate of the trigger's
 /// Validate, stays the row as read with the caller's filters, also when it only reads Rec
 /// (`T0_DeleteAll_Range_Subscriber{Assigns,Validates,Reads}` :2357, :2374, :2393, `T1_*` :2410-:2446 with one
@@ -166,8 +166,8 @@ enum RowSubscribers {
     /// here, unwritten: its subscribers' acts are those of `insert_delete_xrec.rs`.
     Returned { wrote: bool },
     /// A subscriber outside Microsoft's apps runs on a row of a table or record no cell runs one on
-    /// ([`RowCopy::subscriber_layout`]); or such subscribers ran a record method on Rec, or wrote it, where the SB cells
-    /// do not measure their acts ([`RowCopy::subscriber_acts`]), ran another record method on Rec or a `Validate` after a
+    /// ([`RowSubscriberFacts::layout`]); or such subscribers ran a record method on Rec, or wrote it, where the SB cells
+    /// do not measure their acts ([`RowSubscriberFacts::acts`]), ran another record method on Rec or a `Validate` after a
     /// write, or left more than one field of Rec written, or a key field: no cell measures it, so the row keeps main's
     /// answer ([`WriteCall::subscribers_unmeasured`]).
     Unmeasured,
@@ -294,14 +294,21 @@ pub(crate) struct RowCopy {
     pub(crate) view_write_measured: bool,
     /// For an OnValidate in a trigger of a table extension, or in a procedure such a trigger called.
     pub(crate) ext_triggers: ExtRowCopy,
-    /// A subscriber outside Microsoft's apps gets the row's `OnBeforeDeleteEvent` ([`RowSubscribers`]).
-    pub(crate) outside_subscribers: bool,
-    /// The cells run such a subscriber, at least one that does nothing to Rec, on a row of this table and record
-    /// (`insert_delete_xrec.rs` `Session::call_scope`); where it does not hold, the row keeps main's answer.
-    pub(crate) subscriber_layout: bool,
+    /// What the cells measure of the row's `OnBeforeDeleteEvent` subscribers outside Microsoft's apps.
+    pub(crate) subscribers: RowSubscriberFacts,
+}
+
+/// The facts of a row's `OnBeforeDeleteEvent` subscribers outside Microsoft's apps ([`RowSubscribers`]), as
+/// `insert_delete_xrec.rs` `Session::call_scope` decides them.
+pub(crate) struct RowSubscriberFacts {
+    /// Such a subscriber gets the row's event.
+    pub(crate) outside: bool,
+    /// The cells run such a subscriber, at least one that does nothing to Rec, on a row of this table, record and caller;
+    /// where it does not hold, the row keeps main's answer.
+    pub(crate) layout: bool,
     /// The SB cells measure the acts of such a subscriber on this row (its record methods and its write): their table
     /// and record, their caller's filter and no earlier row's view; where it does not hold, an act keeps main's answer.
-    pub(crate) subscriber_acts: bool,
+    pub(crate) acts: bool,
     /// The positions of the table's primary key fields: a subscriber's write to one of them is not the cells'.
     pub(crate) key: Vec<usize>,
 }
@@ -499,8 +506,13 @@ impl WriteCall {
     /// ([`Session::pull_xrec_view`]; a later trigger's xRec shows a filter an earlier trigger set,
     /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`). The xRec of a row of a `DeleteAll` keeps its own view.
     pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
+        self.hand_out_holding(x, rec, None);
+    }
+
+    /// [`Self::hand_out`], `main` as [`HandedXrec::main`].
+    fn hand_out_holding(&self, x: &Rec, rec: &Rec, main: Option<MainXrec>) {
         let rec = matches!(self.scope, CallScope::Statement).then_some(rec);
-        self.register(x, rec, XrecReaders::Every);
+        self.register_as(x, rec, XrecReaders::Every, false, main);
     }
 
     /// Hands out `x`, the xRec of the table's own `OnInsert` or `OnDelete` on `rec`, to the readers of
@@ -514,8 +526,7 @@ impl WriteCall {
         match self.own_trigger {
             XrecReaders::Every => {
                 let main = self.row_as_read(x, subscribers);
-                let rec = matches!(self.scope, CallScope::Statement).then_some(rec);
-                self.register_as(x, rec, XrecReaders::Every, false, main);
+                self.hand_out_holding(x, rec, main);
             }
             XrecReaders::ValidateOnly(_)
                 if x.borrow().unpinned_buffer.is_none() && subscribers != RowSubscribers::Unmeasured =>
@@ -529,7 +540,18 @@ impl WriteCall {
 
     /// Whether `r`'s fields are the fields at the call, for a row the row as read.
     fn holds_call_fields(&self, r: &RecordState) -> bool {
-        r.fields.len() == self.fields.len() && (r.fields.iter().zip(&self.fields)).all(|(a, b)| a.identical(b))
+        self.written_fields(r).is_some_and(|w| w.is_empty())
+    }
+
+    /// The positions of `r`'s fields that differ from the fields at the call; `None` when they no longer line up.
+    fn written_fields(&self, r: &RecordState) -> Option<Vec<usize>> {
+        let differs = |(i, (a, b)): (usize, (&Value, &Value))| (!a.identical(b)).then_some(i);
+        (r.fields.len() == self.fields.len()).then(|| {
+            (r.fields.iter().zip(&self.fields))
+                .enumerate()
+                .filter_map(differs)
+                .collect()
+        })
     }
 
     /// The `OnBeforeDeleteEvent` subscribers of the delete returned, before its triggers (`records.rs`
@@ -539,16 +561,7 @@ impl WriteCall {
         if self.row_subscribers.get() != RowSubscribers::Running {
             return;
         }
-        let written: Option<Vec<usize>> = {
-            let r = rec.borrow();
-            let differs = |(i, (a, b)): (usize, (&Value, &Value))| (!a.identical(b)).then_some(i);
-            (r.fields.len() == self.fields.len()).then(|| {
-                (r.fields.iter().zip(&self.fields))
-                    .enumerate()
-                    .filter_map(differs)
-                    .collect()
-            })
-        };
+        let written = self.written_fields(&rec.borrow());
         // Rec's fields no longer line up with the row's: no cell measures it.
         let Some(written) = written else {
             self.subscribers_unmeasured();
@@ -556,9 +569,9 @@ impl WriteCall {
         };
         // The cells' subscriber writes one field that is not a key field: Aux, Sub or Your Reference.
         let measured = match &self.scope {
-            CallScope::Row(row) if row.outside_subscribers => match written.as_slice() {
+            CallScope::Row(row) if row.subscribers.outside => match written.as_slice() {
                 [] => true,
-                [f] => row.subscriber_acts && !row.key.contains(f),
+                [f] => row.subscribers.acts && !row.subscribers.key.contains(f),
                 _ => false,
             },
             _ => true,
@@ -579,7 +592,7 @@ impl WriteCall {
         if self.row_subscribers.get() != RowSubscribers::Running {
             return;
         }
-        let acts = matches!(&self.scope, CallScope::Row(row) if row.subscriber_acts);
+        let acts = matches!(&self.scope, CallScope::Row(row) if row.subscribers.acts);
         let measured = acts
             && match method {
                 Some(RecordOp::Validate) => rec.try_borrow().is_ok_and(|r| self.holds_call_fields(&r)),
@@ -939,8 +952,8 @@ impl Session {
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
         // its start, also in that subscriber's own Validate.
         if let CallScope::Row(row) = &call.scope
-            && row.outside_subscribers
-            && !row.subscriber_layout
+            && row.subscribers.outside
+            && !row.subscribers.layout
         {
             call.subscribers_unmeasured();
         }

@@ -42,7 +42,8 @@
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::write_call_xrec::{
-    CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowsAfter, WriteCall, WriteCallGuard, XrecReaders,
+    CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, RowsAfter, WriteCall, WriteCallGuard,
+    XrecReaders,
 };
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -272,7 +273,7 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
 /// an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps: Sales Header, Your Reference assigned, validated or
 /// only read (corpus PR 2010 at a4033236 XRecOwnValidateTests.al `SalesHeader_DeleteAll_SubscriberAssigns` :2557,
 /// `SalesHeader_DeleteAll_SubscriberValidates` :2574, `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51|
-/// x=XOV51|XOVA1|`, the row as read; `write_call_xrec.rs` `RowCopy::subscriber_layout`).
+/// x=XOV51|XOVA1|`, the row as read; `write_call_xrec.rs` `RowSubscriberFacts::layout`).
 const SUBSCRIBER_ROW_TABLES: [u32; 1] = [36];
 
 /// The field id of Sales Header's `No.` (Base Application table 36).
@@ -287,7 +288,8 @@ enum SubscriberCaller {
     /// No filter: `T1_DeleteAll_NoFilter` :887, `TV_DeleteAll_NoCallerFilter_SetRangeInTrigger` :2269,
     /// `TV_DeleteAll_NoCallerFilter_SetFilterInTrigger` :2284.
     NoFilter,
-    /// `SetRange` of the table's one primary key field with both ends: `SetRange("Entry No.", 1, 2)` in
+    /// `SetRange` of the table's one primary key field with two different ends (one value, `v..v`, is not theirs):
+    /// `SetRange("Entry No.", 1, 2)` in
     /// `T0_DeleteAll_Range` :783, `T0_DeleteAll_Range_Temporary` :1012, `T1_DeleteAll_Range` :1674, the TV and TV1 cells
     /// (`TV_DeleteAll_SetRangeInTrigger` :1703 to `TV1_DeleteAll_ValidateSetRangeValidate` :1781) and the SB cells
     /// (`T0_DeleteAll_Range_SubscriberAssigns` :2357 to `S1_DeleteAll_Range_SubscriberReads` :2700).
@@ -320,7 +322,7 @@ fn subscriber_caller(c: &RecordState, t: &TableDef, sales_header: bool) -> Optio
         return None;
     };
     match &f.expr {
-        FilterExpr::Range(Some(_), Some(_)) if f.field == *key => Some(SubscriberCaller::KeyRange),
+        FilterExpr::Range(Some(a), Some(b)) if f.field == *key && !a.identical(b) => Some(SubscriberCaller::KeyRange),
         FilterExpr::Range(Some(a), Some(b)) if f.field != *key && a.identical(b) => {
             Some(SubscriberCaller::OtherFieldValue)
         }
@@ -933,7 +935,7 @@ impl Session {
     ///   the app under test; in the trigger only, extensions of the app under test on a dependency app's table, laid out
     ///   as the DR cell ([`Self::declares_as_dr`]).
     /// - an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps (`outside_subscribers`) leaves the row measured only
-    ///   as the cells run it ([`RowCopy::subscriber_layout`], [`RowCopy::subscriber_acts`]).
+    ///   as the cells run it ([`RowSubscriberFacts`]).
     fn call_scope(&self, t: &TableDef, delete_all: Option<&Rec>, outside_subscribers: bool) -> CallScope {
         let Some(c) = delete_all else {
             return CallScope::Statement;
@@ -956,8 +958,8 @@ impl Session {
             (Some(RowLayout::Dependency | RowLayout::FromAppUnderTest), false, false) => true,
             _ => false,
         };
-        // The layouts of the T0, T1, TV and TV1 cells (also S0 and S1's), on a normal record: one view write of the own
-        // trigger (TV_*, TV1_*).
+        // The layouts of the T0, T1, TV and TV1 cells (also S0 and S1's), normal or temporary (`t_layout`), and on a
+        // normal record (`as_t_cells`): one view write of the own trigger (TV_*, TV1_*).
         let t_layout = matches!(layout, Some(RowLayout::UnderTest)) && own_measured && !declares_any_trigger;
         let as_t_cells = t_layout && !c.temporary;
         // An OnBeforeDeleteEvent subscriber outside Microsoft's apps: the corpus app's ("LT XOV Del Subs",
@@ -996,10 +998,12 @@ impl Session {
             own_trigger: !left && (self.microsoft_table(table) || own_measured),
             view_write_measured: !left && as_t_cells,
             ext_triggers,
-            outside_subscribers,
-            subscriber_layout,
-            subscriber_acts,
-            key: t.keys[0].clone(),
+            subscribers: RowSubscriberFacts {
+                outside: outside_subscribers,
+                layout: subscriber_layout,
+                acts: subscriber_acts,
+                key: t.keys[0].clone(),
+            },
         })
     }
 
