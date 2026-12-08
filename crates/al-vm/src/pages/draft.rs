@@ -1189,9 +1189,10 @@ impl Session {
                 }
             }
             // On the measured OpenNew hosts only the linked parts read again (`open_new_parts.rs`).
-            let r = match self.open_new_measured_host(st) {
-                true => self.sync_parts_after_move(st, false),
-                false => self.sync_parts(st),
+            let r = match self.open_new_store_reads_linked_only(st) {
+                Ok(true) => self.sync_parts_after_move(st, false),
+                Ok(false) => self.sync_parts(st),
+                Err(e) => Err(e),
             };
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = false;

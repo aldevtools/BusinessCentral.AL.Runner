@@ -80,12 +80,12 @@ codeunit 62640 "NB HM Tests"
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
         Seen += '|' + Format(Parent.Count());
-        Expect(Seen, 'H.AGCR0;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;S.AGCR;S.Sub;|0|No||0|No||Yes|H.AGR0;H.AGCR0;|0|4');
+        Expect(Seen, 'H.AGCR0;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;S.AGCR;S.Sub;|0|No||0||No||Yes|H.AGR0;H.AGCR0;|0|4');
     end;
 
     [Test]
@@ -127,7 +127,7 @@ codeunit 62640 "NB HM Tests"
     // Served, the head's answer shown (the message): a descending part and a one-row part on the host's move (cells 28-29).
 
     [Test]
-    procedure ListDesc_ViewNext()
+    procedure ListDesc_ViewLast()
     var
         Host: TestPage "NB HM List Desc Host";
         Seen: Text;
@@ -135,14 +135,28 @@ codeunit 62640 "NB HM Tests"
         Data.Seed(3, 2);
         Host.OpenView();
         Log.Take();
-        Seen := Format(Host.Next()) + '|' + Log.Take() + '|' + Host.Desc.RowNo.Value;
-        Error('next %1', Seen);
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Desc.RowNo.Value;
+        Error('last %1', Seen);
     end;
 
     [Test]
-    procedure List_OneRowPartNextFirst()
+    procedure CardDesc_ViewNextFirst()
     var
-        Host: TestPage "NB HM List Host";
+        Host: TestPage "NB HM Card Desc Host";
+        Seen: Text;
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Next()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Desc.RowNo.Value;
+        Error('next, first %1', Seen);
+    end;
+
+    [Test]
+    procedure Card_OneRowPartNextFirst()
+    var
+        Host: TestPage "NB HM Card Host";
         Seen: Text;
     begin
         Data.Seed(3, 1);
@@ -154,6 +168,110 @@ codeunit 62640 "NB HM Tests"
     end;
 
     // Neighbors outside the measured shapes: main's answer, shown in the message.
+
+    [Test]
+    procedure ListDesc_ViewNext()
+    var
+        Host: TestPage "NB HM List Desc Host";
+    begin
+        // The List host's Next: only its Last as the first call is measured.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Next();
+        Error('next %1', Log.Take());
+    end;
+
+    [Test]
+    procedure List_OneRowPartNextFirst()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // The List host's First after a Next: the move back is measured on the Card host only.
+        Data.Seed(3, 1);
+        Host.OpenView();
+        Host.Next();
+        Log.Take();
+        Host.First();
+        Error('first %1', Log.Take());
+    end;
+
+    [Test]
+    procedure List_GoToKeyOtherRowFirstCall()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // A GoToKey onto another row as the host's first call.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Card_FilterTwoRows()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+    begin
+        // A SetFilter that leaves two rows.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '2..3');
+        Error('filter %1|%2', Log.Take(), Host.ParentNo.Value);
+    end;
+
+    [Test]
+    procedure List_NextThenPartGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // A part's GoToKey after the host's Next.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.Next();
+        Log.Take();
+        Host.Linked.GoToKey(22);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Card_NewLastLastFirstUnread()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 without the read of a part field: the new row is not stored before the First.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
+
+    [Test]
+    procedure List_NewKeyWriteFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // A SetValue on the key field of the new row, then First.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentNo.SetValue(9);
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
 
     [Test]
     procedure List_EditGoToKey()
@@ -303,7 +421,7 @@ codeunit 62640 "NB HM Tests"
 }
 
 // The part linked by a const term only: main refused the host move, which flags every later test of its codeunit
-// (ran-after-refused-step), so these two sit apart, the refused neighbor last.
+// (ran-after-refused-step), so these sit apart, the measured moves first and the refused neighbors last.
 codeunit 62641 "NB HM Const Tests"
 {
     Subtype = Test;
@@ -314,7 +432,7 @@ codeunit 62641 "NB HM Const Tests"
         Data: Codeunit "NB HM Data";
 
     [Test]
-    procedure ListConst_ViewNext()
+    procedure ListConst_ViewLast()
     var
         Host: TestPage "NB HM List Const Host";
         Seen: Text;
@@ -322,8 +440,35 @@ codeunit 62641 "NB HM Const Tests"
         Data.Seed(3, 2);
         Host.OpenView();
         Log.Take();
-        Seen := Format(Host.Next()) + '|' + Log.Take() + '|' + Host.Const.RowNo.Value;
-        Error('next %1', Seen);
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Const.RowNo.Value;
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure CardConst_ViewNextFirst()
+    var
+        Host: TestPage "NB HM Card Const Host";
+        Seen: Text;
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Next()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Const.RowNo.Value;
+        Error('next, first %1', Seen);
+    end;
+
+    [Test]
+    procedure ListConst_ViewNext()
+    var
+        Host: TestPage "NB HM List Const Host";
+    begin
+        // The List host's Next: only its Last as the first call is measured; refused as on main.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Next();
+        Error('next %1', Log.Take());
     end;
 
     [Test]

@@ -57,12 +57,8 @@ impl Session {
         // OnAfterGetCurrRecord, as a forward read does on its first row (corpus:"LT Y80 SV Tests"
         // Y80_SV_F3_OpenView `F3.agr(H1/20000);F3.agr(H1/10000);F3.agr(H1/20000);F3.agr(H1/20000);F3.agcr(H1/20000)`,
         // Y80_SV_F1_HostMoves `previous log`; needs corpus bump).
-        // One row after a move back is read once more before OnAfterGetCurrRecord (FSP_CardWide_NextFirst `first log`
-        // `K.AGR91;K.AGR91;K.AGCR91;`; corpus pull request 2005, not pinned yet).
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let measured_host = host.is_some_and(|h| self.measured_move_host(&h, st));
-        if self.declares(st, "onaftergetcurrrecord") && rows.len() == 1 && after_move && measured_host {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
+        // One row after the measured move back is read once more before OnAfterGetCurrRecord (`host_moves_quiet_parts.rs`).
+        if rows.len() == 1 && after_move && self.one_row_read_twice(st) {
             rec.borrow_mut().fields = rows[0].stored.clone().into();
             self.populate_current(st)?;
             rows[0].shown = rec.borrow().fields.to_vec();

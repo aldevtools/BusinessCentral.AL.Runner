@@ -5,7 +5,9 @@
 //! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
 //! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
 //! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads
-//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `const_link_part_keeps` (from `parts.rs`, a host's Next, First or Last), `quiet_parts_key_before_filter`
+//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `const_link_part_keeps`, `part_reads_reversed` (from `parts.rs`, a host's
+//! measured Next, First or Last), `one_row_read_twice` (from `read_backwards.rs`), `worksheet_view_new_line` (from
+//! `open/landing.rs` and `list_factbox_new_line.rs`), `quiet_parts_key_before_filter`
 //! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`).
 
 use super::pinned_shape::TestCall;
@@ -64,7 +66,8 @@ impl Session {
     }
 
     /// The parts' reads after the host's GoToKey from the row `before` (its key) when the shape is measured, else `None` (main's
-    /// way). The GoToKey is the host's first call, or follows one GoToKey and one First (FSP_*_GoToKeyFirst `gotokey2 log`).
+    /// way). The GoToKey is the host's first call and stays on its row, or follows one GoToKey and one First and moves to a
+    /// later row (FSP_*_GoToKeyFirst `gotokey1 log`, `gotokey2 log`).
     pub(super) fn quiet_parts_after_go_to_key(
         &mut self,
         st: &St,
@@ -84,38 +87,62 @@ impl Session {
             // FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst `gotokey1 log`: the host's first call, from its first row.
             first_call.then_some(QuietParts::None)
         } else {
-            // `gotokey2 log`: from row 1 to row 2, `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the order of a Next.
-            self.old_row_before_new(st, before)?
+            // `gotokey2 log`: after GoToKey and First, from row 1 to row 2, `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the
+            // order of a Next. A first-call GoToKey onto another row is not measured.
+            (after_go_to_key_first && self.old_row_before_new(st, before)?)
                 .then_some(QuietParts::Linked { backward: false })
         };
         if answer.is_some() {
-            assume(Assumption::HostMoveUnlinkedPartsKeep);
+            self.quiet_move_served(st);
         }
         Ok(answer)
     }
 
     /// The parts' reads after the host's `Filter.SetFilter` from the row `before` when the shape is measured, else `None`. The
-    /// SetFilter is the host's first call (FSP_*_FilterFirst `filter log`: to row 2, which leaves row 1 out of the view, the order
-    /// of a Next), or follows one SetFilter and one First (`clear log`: back to row 1 before row 2, the order of a Previous).
+    /// SetFilter is the host's first call and leaves one row, after the old one, which leaves the view (FSP_*_FilterFirst
+    /// `filter log`: to row 2, the order of a Next), or follows one SetFilter and one First and clears every filter, which lands
+    /// on a row before the old one (`clear log`: back to row 1, the order of a Previous).
     pub(super) fn quiet_parts_after_set_filter(
         &mut self,
         st: &St,
         before: &[Value],
     ) -> Result<Option<QuietParts>, Signal> {
         let set_filter = TestCall::Other(PageMethod::SetFilter);
-        let answer = match Self::calls_before(st, PageMethod::SetFilter) {
-            Some(c) if c.is_empty() => !self.view_holds(st, before)?,
-            Some(c) if c[..] == [set_filter, TestCall::Page(PageMethod::First)] => {
-                !self.old_row_before_new(st, before)? && self.view_holds(st, before)?
-            }
+        let backward = match Self::calls_before(st, PageMethod::SetFilter) {
+            Some(c) if c.is_empty() => false,
+            Some(c) if c[..] == [set_filter, TestCall::Page(PageMethod::First)] => true,
             _ => return Ok(None),
         };
-        if !answer || !self.quiet_parts_shape(st)? {
+        if !self.quiet_parts_shape(st)? {
             return Ok(None);
         }
-        let backward = self.view_holds(st, before)?;
-        assume(Assumption::HostMoveUnlinkedPartsKeep);
+        let measured = match backward {
+            false => {
+                !self.view_holds(st, before)? && self.old_row_before_new(st, before)? && self.view_row_count(st)? == 1
+            }
+            true => {
+                let cleared = {
+                    let rec = self.page_rec(st);
+                    let r = rec.borrow();
+                    r.filters.is_empty() && !r.marked_only
+                };
+                let now = self.row_key(&self.page_rec(st))?;
+                cleared && al_builtins::filter::key_cmp(&now, before) == std::cmp::Ordering::Less
+            }
+        };
+        if !measured {
+            return Ok(None);
+        }
+        self.quiet_move_served(st);
         Ok(Some(QuietParts::Linked { backward }))
+    }
+
+    /// The host's GoToKey or SetFilter was served as the cells measure it: `first_last_stays.rs` measures the First after it
+    /// only when each such call before it was (`PageState::quiet_moves_served`).
+    fn quiet_move_served(&mut self, st: &St) {
+        assume(Assumption::HostMoveUnlinkedPartsKeep);
+        let mut s = st.borrow_mut();
+        s.quiet_moves_served = s.quiet_moves_served.saturating_add(1);
     }
 
     /// A GoToKey or GoToRecord (`want`) of part `st` of a measured host (`quiet_parts_shape`) from the first of its two rows onto
@@ -160,85 +187,116 @@ impl Session {
         Ok(Some(true))
     }
 
-    /// Part `child` at control `i` of top-level `st` is a ListPart linked by `const` terms only (no Provider, no SubPageView), and
-    /// the host is a List or Card page the test opened with OpenView, moving with the test's Next, First or Last: the part reads
-    /// nothing and keeps its rows (FSP_ListWide_LastStays `last log`, FSP_CardWide_NextFirst `next log`, `first log`: no `C.`
-    /// entry, cells 28-29). Any other such move keeps main's refusal.
+    /// Part `child` at control `i` of host `st` is a ListPart linked by `const` terms only, with only the plain page properties,
+    /// on a measured move of the host (`measured_wide_move`): the part reads nothing and keeps its rows (FSP_ListWide_LastStays
+    /// `last log`, FSP_CardWide_NextFirst `next log`, `first log`: no `C.` entry, cells 28-29). Any other such move keeps main's
+    /// refusal.
     pub(super) fn const_link_part_keeps(&mut self, st: &St, i: usize, child: &St) -> bool {
         let engine = self.engine();
-        let only_consts = page_of(&engine, st).controls[i].part_link.as_ref().is_some_and(|l| {
-            l.provider.is_none()
-                && l.view.is_none()
-                && !l.entries.is_empty()
-                && (0..l.entries.len()).all(|k| l.consts.contains(&k))
-        });
-        let object = st.borrow().object as usize;
-        let host = {
-            let s = st.borrow();
-            s.test_open_view() && !s.lookup && !s.mode_switched_since_open
-        } && matches!(
-            self.engine.object_facts[object].page_type,
-            Some(PageType::List | PageType::Card)
-        );
-        let call = super::pinned_shape::test_calls_but_reads(&st.borrow()).and_then(|c| c.last().copied());
-        let measured = only_consts
-            && host
-            && engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
-            && matches!(
-                call,
-                Some(TestCall::Page(PageMethod::Next | PageMethod::First | PageMethod::Last))
-            );
+        let part = child.borrow().object as usize;
+        let measured = self.measured_wide_move(st).is_some()
+            && link_kind(page_of(&engine, st).controls[i].part_link.as_ref()) == LinkKind::Consts
+            && engine.object_facts[part].page_type_lower() == "listpart"
+            && plain_part_page(&engine.program.objects[part], &[]);
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
         measured
     }
 
-    /// The move of top-level `host` reads part `child` as the cells measure it (FSP_ListWide_LastStays, FSP_CardWide_NextFirst):
-    /// a List or Card host the test opened with OpenView, moving with its Next, First or Last, and a ListPart linked by field
-    /// terms only (no Provider, no SubPageView).
-    pub(super) fn measured_move_host(&self, host: &St, child: &St) -> bool {
-        let object = host.borrow().object as usize;
-        let open = {
-            let h = host.borrow();
-            h.host.is_none() && h.test_open_view() && !h.lookup && !h.mode_switched_since_open
+    /// The move of top-level `host` the cells measure with their wide hosts, and whether it goes back: the List host's Last as
+    /// its first call (FSP_ListWide_LastStays `last log`), the Card host's Next as its first call (FSP_CardWide_NextFirst
+    /// `next log`) and its First after it (`first log`, back). The host is opened with OpenView and sorted by its primary key.
+    fn measured_wide_move(&self, host: &St) -> Option<bool> {
+        let h = host.borrow();
+        let open = h.host.is_none() && h.test_open_view() && !h.lookup && !h.mode_switched_since_open;
+        let mut calls = super::pinned_shape::test_calls_but_reads(&h)?;
+        calls.retain(|c| *c != TestCall::Page(PageMethod::OpenView));
+        let page_type = self.engine.object_facts[h.object as usize].page_type.clone();
+        let sorted = sorted_by_primary_key(&self.page_rec(host).borrow());
+        use PageMethod::{First, Last, Next};
+        use TestCall::Page;
+        let backward = match (page_type, &calls[..]) {
+            (Some(PageType::List), [Page(Last)]) | (Some(PageType::Card), [Page(Next)]) => false,
+            (Some(PageType::Card), [Page(Next), Page(First)]) => true,
+            _ => return None,
         };
-        let call = super::pinned_shape::test_calls_but_reads(&host.borrow()).and_then(|c| c.last().copied());
+        (open && sorted).then_some(backward)
+    }
+
+    /// The measured move of `host` (`measured_wide_move`) reaches part `child`, a ListPart linked by field terms only with only
+    /// the plain page properties and a SourceTableView: whether the move goes back.
+    fn measured_wide_move_part(&self, host: &St, child: &St) -> Option<bool> {
         let engine = self.engine();
-        let linked = child.borrow().host.as_ref().is_some_and(|(_, i)| {
-            page_of(&engine, host).controls[*i].part_link.as_ref().is_some_and(|l| {
-                l.provider.is_none()
-                    && l.view.is_none()
-                    && !l.entries.is_empty()
-                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-            })
-        });
-        open && linked
-            && matches!(
-                self.engine.object_facts[object].page_type,
-                Some(PageType::List | PageType::Card)
-            )
-            && engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
-            && matches!(
-                call,
-                Some(TestCall::Page(PageMethod::Next | PageMethod::First | PageMethod::Last))
-            )
+        let control = child.borrow().host.as_ref().map(|(_, i)| *i)?;
+        let part = child.borrow().object as usize;
+        let linked = link_kind(page_of(&engine, host).controls[control].part_link.as_ref()) == LinkKind::Fields;
+        let kind = engine.object_facts[part].page_type_lower() == "listpart"
+            && plain_part_page(&engine.program.objects[part], &["sourcetableview"]);
+        if !(linked && kind) {
+            return None;
+        }
+        self.measured_wide_move(host)
+    }
+
+    /// Part `child` of `host`, on a measured move (`measured_wide_move_part`), shows its rows by its own SourceTableView in its
+    /// primary key descending (no OnOpenPage changes it) and so reads in the other order: first to last on a move back, last to
+    /// first on a move forward (FSP_ListWide_LastStays `last log` `O.AGR31;O.AGR32;O.AGR31;O.AGR31;O.AGCR31;`,
+    /// FSP_CardWide_NextFirst `first log` `O.AGR12;O.AGR11;...`).
+    pub(super) fn part_reads_reversed(&mut self, host: &St, child: &St) -> bool {
+        let part = child.borrow().object as usize;
+        let own_view = {
+            let engine = self.engine();
+            let object = &engine.program.objects[part];
+            object
+                .properties
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+                && object
+                    .page
+                    .as_ref()
+                    .is_some_and(|pg| pg.triggers.iter().all(|(n, _)| n != "onopenpage"))
+        };
+        let descending = {
+            let rec = self.page_rec(child);
+            let r = rec.borrow();
+            r.key == 0 && !r.ascending && r.adhoc.is_none() && r.field_descending == 0
+        };
+        let reversed = own_view && descending && self.measured_wide_move_part(host, child).is_some();
+        if reversed {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        reversed
+    }
+
+    /// Part `st`, with one row and OnAfterGetCurrRecord, reads that row once more before OnAfterGetCurrRecord on the measured
+    /// move back of its host (FSP_CardWide_NextFirst `first log` `K.AGR91;K.AGR91;K.AGCR91;`).
+    pub(super) fn one_row_read_twice(&self, st: &St) -> bool {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return false;
+        };
+        let measured =
+            self.declares(st, "onaftergetcurrrecord") && self.measured_wide_move_part(&host, st) == Some(true);
+        if measured {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        measured
     }
 
     /// A Worksheet over a stored table that the test opened with OpenView, top-level, with the measured part controls
     /// (`measured_part_controls`), offers its new line as one opened with OpenEdit does: its Last from the first row passes
     /// through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`) and Next from the last row goes onto it (FSP_Wks_SingleRow
-    /// `next ok` Yes, `next log` `H.AGCR0;...`), cells 32 and 35.
+    /// `next ok` Yes, `next log` `H.AGCR0;...`), cells 32 and 35. The callers raise the assumption where it changes the answer.
     pub(super) fn worksheet_view_new_line(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
-        let measured = {
+        let opened = {
             let s = st.borrow();
             s.host.is_none() && s.opened_by_test && !s.modal && !s.lookup && s.mode == PageMode::View
-        } && self.measured_part_controls(object);
-        if measured {
-            assume(Assumption::HostMoveUnlinkedPartsKeep);
-        }
-        measured
+        };
+        opened
+            && self.engine.object_facts[object].page_type == Some(PageType::Worksheet)
+            && !self.page_rec(st).borrow().temporary
+            && self.measured_part_controls(object)
     }
 
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
@@ -254,9 +312,9 @@ impl Session {
     }
 
     /// The host `st` and its parts are the cells' (FirstStayPartsPages.al "TP FSP List Host" and "TP FSP Card Host"): a List or
-    /// Card host the test opened with OpenView, that it did not make read-only, with only open parts that are a CardPart without a
-    /// SourceTable or link, or a ListPart with a SourceTable, without a link or linked by field terms only, and that find no rows
-    /// of their own and were not called by the test.
+    /// Card host the test opened with OpenView, that it did not make read-only, sorted by its primary key ascending, with no part
+    /// hidden, with the measured part controls (`measured_part_controls`), each open, not changed, not waiting for a refresh,
+    /// holding no part of its own and not called by the test.
     fn quiet_parts_shape(&mut self, st: &St) -> Result<bool, Signal> {
         self.quiet_parts_shape_except(st, None)
     }
@@ -281,11 +339,19 @@ impl Session {
                 return Ok(false);
             }
         }
+        // Where a part is moving, the host made no call since it opened (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst).
+        if moving.is_some() {
+            let host_calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
+            if !matches!(host_calls.as_deref(), Some([] | [TestCall::Page(PageMethod::OpenView)])) {
+                return Ok(false);
+            }
+        }
         let object = st.borrow().object as usize;
         if !matches!(
             self.engine.object_facts[object].page_type,
             Some(PageType::List | PageType::Card)
-        ) || !self.measured_part_controls(object)
+        ) || !sorted_by_primary_key(&self.page_rec(st).borrow())
+            || !self.measured_part_controls(object)
             || !self.parts_waiting_refresh(st).is_empty()
         {
             return Ok(false);
@@ -334,32 +400,21 @@ impl Session {
             .peekable();
         parts.peek().is_some()
             && parts.all(|(c, p)| {
-                let link = c
-                    .part_link
-                    .as_ref()
-                    .filter(|l| !l.entries.is_empty() || l.provider.is_some() || l.view.is_some());
                 let has_source = engine.program.objects[p].rec_slot.is_some();
                 let finds_rows = engine.program.objects[p].page.as_ref().is_none_or(|pg| {
                     pg.triggers
                         .iter()
                         .any(|(n, _)| n == "onfindrecord" || n == "onnextrecord")
                 });
-                let kind = match (engine.object_facts[p].page_type_lower(), link) {
-                    ("cardpart", None) => !has_source,
-                    ("listpart", None) => has_source,
-                    ("listpart", Some(l)) => {
-                        has_source
-                            && l.provider.is_none()
-                            && l.view.is_none()
-                            && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-                    }
+                let kind = match (
+                    engine.object_facts[p].page_type_lower(),
+                    link_kind(c.part_link.as_ref()),
+                ) {
+                    ("cardpart", LinkKind::None) => !has_source,
+                    ("listpart", LinkKind::None | LinkKind::Fields) => has_source,
                     _ => false,
                 };
-                let plain = engine.program.objects[p].properties.iter().all(|(k, _)| {
-                    let k = k.to_ascii_lowercase();
-                    super::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "editable"
-                });
-                kind && plain && !finds_rows && c.prop("visible").is_none()
+                kind && plain_part_page(&engine.program.objects[p], &[]) && !finds_rows && c.prop("visible").is_none()
             })
     }
 
@@ -382,11 +437,50 @@ impl Session {
     /// sort (as the cells' hosts are).
     fn old_row_before_new(&mut self, st: &St, old: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let primary_ascending = {
-            let r = rec.borrow();
-            r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
-        };
+        let primary_ascending = sorted_by_primary_key(&rec.borrow());
         let now = self.row_key(&rec)?;
         Ok(primary_ascending && al_builtins::filter::key_cmp(old, &now) == std::cmp::Ordering::Less)
     }
+}
+
+/// How a part control is tied to its host's row.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum LinkKind {
+    /// No SubPageLink, Provider or SubPageView.
+    None,
+    /// SubPageLink of `field(...)` terms only, no Provider, no SubPageView.
+    Fields,
+    /// SubPageLink of `const(...)` terms only, no Provider, no SubPageView.
+    Consts,
+    /// Anything else.
+    Other,
+}
+
+pub(super) fn link_kind(link: Option<&ir::PartLink>) -> LinkKind {
+    let Some(l) = link.filter(|l| !l.entries.is_empty() || l.provider.is_some() || l.view.is_some()) else {
+        return LinkKind::None;
+    };
+    if l.provider.is_some() || l.view.is_some() {
+        LinkKind::Other
+    } else if l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))) {
+        LinkKind::Fields
+    } else if (0..l.entries.len()).all(|k| l.consts.contains(&k)) {
+        LinkKind::Consts
+    } else {
+        LinkKind::Other
+    }
+}
+
+/// The part page declares no property but the plain ones, Editable and `also` (lower case): no SourceTableTemporary, as the
+/// cells' parts.
+fn plain_part_page(object: &ir::Object, also: &[&str]) -> bool {
+    object.properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        super::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "editable" || also.contains(&k.as_str())
+    })
+}
+
+/// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).
+pub(super) fn sorted_by_primary_key(r: &al_builtins::value::RecordState) -> bool {
+    r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
 }

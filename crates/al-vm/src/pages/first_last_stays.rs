@@ -104,11 +104,13 @@ enum HostBefore {
     /// Next, then First (FSP_CardWide_NextFirst; on the List host the FSP_List_NextFirstFirst*Rows cells of
     /// corpus-pr2005:"TP FSP First Stay Tests").
     NextFirst,
-    /// A GoToKey onto the row the host stood on, its first row (FSP_*_GoToKeyFirst `first log`).
+    /// A GoToKey onto the row the host stood on, its first row, served by `host_moves_quiet_parts.rs`
+    /// (FSP_*_GoToKeyFirst `first log`).
     GoToKey,
-    /// A Filter.SetFilter that left one row (FSP_*_FilterFirst `first log`).
+    /// A Filter.SetFilter that left one row, served by `host_moves_quiet_parts.rs` (FSP_*_FilterFirst `first log`).
     SetFilter,
-    /// A Filter.SetFilter, a First and a SetFilter that cleared the filter (FSP_*_FilterFirst `first2 log`).
+    /// A Filter.SetFilter, a First and a SetFilter that cleared the filter, both SetFilters served by
+    /// `host_moves_quiet_parts.rs` (FSP_*_FilterFirst `first2 log`).
     SetFilterFirstSetFilter,
     /// Two Lasts (FSP_*_SingleRowLast `first log`).
     LastLast,
@@ -346,6 +348,7 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
             )
         })
         .collect();
+    let served = st.borrow().quiet_moves_served;
     use PageMethod::{First, GoToKey, Invoke, Last, Next, Previous, SetFilter};
     use TestCall::{Other, Page, Write};
     match calls[..] {
@@ -357,9 +360,10 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
-        [Page(GoToKey), _] => HostBefore::GoToKey,
-        [Other(SetFilter), _] => HostBefore::SetFilter,
-        [Other(SetFilter), Page(First), Other(SetFilter), _] => HostBefore::SetFilterFirstSetFilter,
+        // Only where `host_moves_quiet_parts.rs` served each GoToKey or SetFilter as the cells measure it.
+        [Page(GoToKey), _] if served == 1 => HostBefore::GoToKey,
+        [Other(SetFilter), _] if served == 1 => HostBefore::SetFilter,
+        [Other(SetFilter), Page(First), Other(SetFilter), _] if served == 2 => HostBefore::SetFilterFirstSetFilter,
         [Write(_), _] => HostBefore::SetValue,
         [Page(First), Write(_), _] if after_stay => HostBefore::FirstStayedSetValue,
         _ => HostBefore::Other,

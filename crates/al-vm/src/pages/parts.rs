@@ -492,21 +492,6 @@ impl Session {
         self.sync_parts_with(st, Sync::Move { backward })
     }
 
-    /// Part `child` of `host` shows its rows in its primary key, descending, with no ad hoc sort (a SourceTableView
-    /// `order(descending)`), on a host as the cells have it (`measured_move_host`).
-    fn part_view_descending(&mut self, host: &St, child: &St) -> bool {
-        let descending = {
-            let rec = self.page_rec(child);
-            let r = rec.borrow();
-            r.key == 0 && !r.ascending && r.adhoc.is_none() && r.field_descending == 0
-        };
-        let descending = descending && self.measured_move_host(host, child);
-        if descending {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
-        }
-        descending
-    }
-
     /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
     /// A host's Next() from a row whose part showed no row: the part's triggers on the row it lands on see as xRec the row the
     /// part held before it landed on its blank line, not the blank line (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain
@@ -647,11 +632,9 @@ impl Session {
                     if opening && self.view_names_link_field(st, *i, child)? {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AtOpen);
                     }
-                    // A part whose own SourceTableView sorts its primary key descending reads in the other order: first to last on a
-                    // move back, last to first on a move forward (FSP_ListWide_LastStays `last log` `O.AGR31;O.AGR32;O.AGR31;O.AGR31;
-                    // O.AGCR31;`, FSP_CardWide_NextFirst `first log` `O.AGR12;O.AGR11;...`; corpus pull request 2005, not pinned yet).
+                    // A part sorted descending by its own SourceTableView reads in the other order (`host_moves_quiet_parts.rs`).
                     let move_back = match how {
-                        Sync::Move { backward } => Some(backward != self.part_view_descending(st, child)),
+                        Sync::Move { backward } => Some(backward != self.part_reads_reversed(st, child)),
                         _ => None,
                     };
                     if move_back == Some(true) {

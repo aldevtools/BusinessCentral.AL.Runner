@@ -3,8 +3,8 @@
 //! FirstStayParts.al (open corpus pull request 2005) FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays
 //! (cells 39-41) and FSP_List_NewDirtyFirst (cell 51), through the assumption `host-move-unlinked-parts-keep`. Every other
 //! shape opens as main did. Entry points: `linked_list_part_of_new_host` (from `open/landing.rs`), `open_new_answer` (from
-//! `first_last_stays.rs` `stay_answer_or_move`, before the call), `open_new_measured_host` (from `draft.rs`, as the new row is
-//! stored).
+//! `first_last_stays.rs` `stay_answer_or_move`, before the call), `open_new_store_reads_linked_only` (from `draft.rs`, as the new
+//! row is stored).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -37,29 +37,14 @@ impl Session {
         else {
             return false;
         };
-        let host_object = host.borrow().object as usize;
-        let new_host = {
+        let new_row = {
             let h = host.borrow();
-            h.host.is_none()
-                && h.opened_by_test
-                && h.mode == PageMode::New
-                && !h.modal
-                && h.draft
-                && !h.draft_stored
-                && h.draft_from_open
+            h.draft && !h.draft_stored && h.draft_from_open
         };
-        let linked = page_of(&self.engine(), &host).controls[control]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| !l.entries.is_empty());
-        let measured = new_host
-            && linked
-            && self.has_repeater(st)
-            && matches!(
-                self.engine.object_facts[host_object].page_type,
-                Some(PageType::List | PageType::Card | PageType::Document | PageType::ListPlus)
-            )
-            && self.measured_part_controls(host_object);
+        let linked = super::host_moves_quiet_parts::link_kind(
+            page_of(&self.engine(), &host).controls[control].part_link.as_ref(),
+        ) == super::host_moves_quiet_parts::LinkKind::Fields;
+        let measured = new_row && linked && self.has_repeater(st) && self.open_new_host(&host);
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
@@ -69,23 +54,16 @@ impl Session {
     /// BC's answer to the test's First or Last `name` on a host the test opened with OpenNew whose new row was not left
     /// (`OpenNewAnswer`), or `None` for any other call or shape (main's way).
     pub(super) fn open_new_answer(&mut self, st: &St, name: PageMethod) -> Result<Option<OpenNewAnswer>, Signal> {
-        if !matches!(name, PageMethod::First | PageMethod::Last) || !self.open_new_measured_host(st) {
+        if !matches!(name, PageMethod::First | PageMethod::Last) || !self.open_new_host(st) {
             return Ok(None);
         }
         use PageMethod::{First, Last};
         use TestCall::{Page, Write};
         let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
-        let (card, list) = {
-            let object = st.borrow().object as usize;
-            let page_type = self.engine.object_facts[object].page_type.clone();
-            (
-                matches!(
-                    page_type,
-                    Some(PageType::Card | PageType::Document | PageType::ListPlus)
-                ),
-                page_type == Some(PageType::List),
-            )
-        };
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let list_plus = page_type == Some(PageType::ListPlus);
+        let card = matches!(page_type, Some(PageType::Card | PageType::Document));
+        let list = page_type == Some(PageType::List);
         let (new_row, stored_by_part, dirty) = {
             let s = st.borrow();
             (
@@ -94,16 +72,17 @@ impl Session {
                 s.dirty,
             )
         };
+        // The row states the cells have: the first Last on the new row nobody stored; on the Card and Document host the later
+        // calls after the read of a part field stored it (`new_host_on_part_access`), on the ListPlus host still on the new row.
+        let later = (card && stored_by_part) || (list_plus && new_row);
         let answer = match calls.as_deref() {
             // FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays `last ok` No, `last log` empty, `last row` 0
-            // and `last2` the same: the host keeps its new row, also after a read of a part field stored it on a Card or
-            // Document host (`new_host_on_part_access`).
-            Some([Page(Last)] | [Page(Last), Page(Last)]) if card && !dirty && (new_row || stored_by_part) => {
-                OpenNewAnswer::No
-            }
+            // and `last2` the same: the host keeps its new row.
+            Some([Page(Last)]) if (card || list_plus) && !dirty && new_row => OpenNewAnswer::No,
+            Some([Page(Last), Page(Last)]) if !dirty && later => OpenNewAnswer::No,
             // `first ok` Yes, `first log` `H.AGR0;H.AGCR0;`, `first linked` empty, `rows` 4: the new row is stored (on the
             // ListPlus host by the First), the host reads it as the first row and no part reads.
-            Some([Page(Last), Page(Last), Page(First)]) if card && !dirty && (new_row || stored_by_part) => {
+            Some([Page(Last), Page(Last), Page(First)]) if !dirty && later && self.new_row_sorts_first(st)? => {
                 if new_row {
                     self.store_new_row(st)?;
                 }
@@ -111,18 +90,61 @@ impl Session {
             }
             // FSP_List_NewDirtyFirst `first ok` Yes, `first log` empty, `first row` 0, `first code` NEW, `rows` 4: the First
             // stores the changed new row, which sorts first, and nothing runs; `first2` the same.
-            Some([Write(_), Page(First)]) if list && dirty && st.borrow().draft_from_open => {
+            Some([Write(c), Page(First)])
+                if list
+                    && dirty
+                    && st.borrow().draft_from_open
+                    && self.plain_write(st, *c)?
+                    && self.new_row_sorts_first(st)? =>
+            {
                 self.store_new_row(st)?;
                 OpenNewAnswer::Yes
             }
-            Some([Write(_), Page(First), Page(First)])
-                if list && !dirty && st.borrow().draft_from_open && self.row_stored(st)? =>
+            Some([Write(c), Page(First), Page(First)])
+                if list
+                    && !dirty
+                    && st.borrow().draft_from_open
+                    && self.plain_write(st, *c)?
+                    && self.row_stored(st)?
+                    && self.new_row_sorts_first(st)? =>
             {
                 OpenNewAnswer::Yes
             }
             _ => return Ok(None),
         };
+        assume(Assumption::HostMoveUnlinkedPartsKeep);
         Ok(Some(answer))
+    }
+
+    /// The control at `control` of `st` is bound to a field outside the primary key and has no trigger (FSP_List_NewDirtyFirst
+    /// sets `ParentCode`).
+    fn plain_write(&mut self, st: &St, control: usize) -> Result<bool, Signal> {
+        let (pos, triggers) = {
+            let engine = self.engine();
+            let c = &page_of(&engine, st).controls[control];
+            let ir::Binding::Field(pos) = c.binding else {
+                return Ok(false);
+            };
+            (pos, !c.triggers.is_empty() || !c.ext_triggers.is_empty())
+        };
+        let rec = self.page_rec(st);
+        Ok(!triggers && !self.table(&rec)?.keys[0].contains(&pos))
+    }
+
+    /// The new row `st` stands on sorts first in its view (sorted by its primary key ascending): no row of the view comes before
+    /// it (FSP_*_NewLastStays, FSP_List_NewDirtyFirst: the blank key 0 before rows 1 to 3).
+    fn new_row_sorts_first(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        if !super::host_moves_quiet_parts::sorted_by_primary_key(&rec.borrow()) {
+            return Ok(false);
+        }
+        let key = self.row_key(&rec)?;
+        let positions = self.table(&rec)?.keys[0].clone();
+        let Some(first) = self.view_rows(&rec, 1)?.into_iter().next() else {
+            return Ok(true);
+        };
+        let first_key: Vec<Value> = positions.iter().map(|&p| first[p].clone()).collect();
+        Ok(al_builtins::filter::key_cmp(&key, &first_key) != std::cmp::Ordering::Greater)
     }
 
     /// The row `st` stands on is in the table.
@@ -139,13 +161,11 @@ impl Session {
     }
 
     /// `st` is a top-level List, Card, Document or ListPlus page with the measured part controls that the test opened with
-    /// OpenNew: when its new row is stored, only its linked parts read again; the parts without a link keep their rows and run
-    /// nothing (FSP_Card_NewLastStays, FSP_Doc_NewLastStays `last2 log` empty after the read of a part field stored the row,
-    /// FSP_List_NewDirtyFirst `setvalue log` empty).
-    pub(super) fn open_new_measured_host(&self, st: &St) -> bool {
+    /// OpenNew.
+    fn open_new_host(&self, st: &St) -> bool {
         let s = st.borrow();
         let object = s.object as usize;
-        let measured = s.host.is_none()
+        s.host.is_none()
             && s.opened_by_test
             && s.mode == PageMode::New
             && !s.modal
@@ -155,10 +175,31 @@ impl Session {
                 self.engine.object_facts[object].page_type,
                 Some(PageType::List | PageType::Card | PageType::Document | PageType::ListPlus)
             )
-            && self.measured_part_controls(object);
+            && self.measured_part_controls(object)
+    }
+
+    /// The new row the measured OpenNew host `st` (`open_new_host`) started is stored at the point the cells store it: only
+    /// its linked parts read again, the parts without a link keep their rows and run nothing. On the Card and Document host by
+    /// a read of a part field after one Last (FSP_Card_NewLastStays, FSP_Doc_NewLastStays `last2 log` empty), on the ListPlus
+    /// host by the First after two Lasts (FSP_ListPlus_NewLastStays `first log` `H.AGR0;H.AGCR0;`), on the List host by a
+    /// SetValue on a field outside the key or the First after it (FSP_List_NewDirtyFirst `setvalue log`, `first log` empty).
+    pub(super) fn open_new_store_reads_linked_only(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.open_new_host(st) || !st.borrow().draft_from_open {
+            return Ok(false);
+        }
+        use PageMethod::{First, Last};
+        use TestCall::{Page, Write};
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
+        let measured = match (page_type, calls.as_deref()) {
+            (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => true,
+            (Some(PageType::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => true,
+            (Some(PageType::List), Some([Write(c)] | [Write(c), Page(First)])) => self.plain_write(st, *c)?,
+            _ => false,
+        };
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
-        measured
+        Ok(measured)
     }
 }

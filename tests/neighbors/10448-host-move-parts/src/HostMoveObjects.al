@@ -758,3 +758,87 @@ page 62629 "NB HM Wks Temp Host"
     var
         Log: Codeunit "NB HM Log";
 }
+
+page 62630 "NB HM Card Const Host"
+{
+    PageType = Card;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Const; "NB HM Const Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = const(1);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62631 "NB HM Card Desc Host"
+{
+    PageType = Card;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Desc; "NB HM Desc Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}

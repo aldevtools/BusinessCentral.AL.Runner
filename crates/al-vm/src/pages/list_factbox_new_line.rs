@@ -570,6 +570,7 @@ impl Session {
         let onto_view_line =
             name == PageMethod::Next && st.borrow().cursor == Cursor::NewLine && self.worksheet_view_new_line(st);
         if onto_view_line {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
             return self.with_blank_landing(st, |s| s.sync_parts(st));
         }
         if !onto_line {
