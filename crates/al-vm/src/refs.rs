@@ -1775,7 +1775,11 @@ impl Session {
         };
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
-        Self::by_value_fieldref_runs(method, matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)), &rec)?;
+        Self::by_value_fieldref_runs(
+            method,
+            matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
+            &rec,
+        )?;
         self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {
