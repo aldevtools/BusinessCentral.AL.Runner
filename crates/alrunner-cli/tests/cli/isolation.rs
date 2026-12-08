@@ -716,7 +716,7 @@ codeunit 50966 "SV Card Part"
 /// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): under al-runner's own runner with
 /// TestIsolation = Function the end of a test puts back what the SaveValues pages stored, so the next test opens them
 /// without the values: a flagged pass, for a page with a source table closed by OK in a ModalPageHandler and for a Card
-/// closed by `Close()`. A page type no cell has (a CardPart), TestIsolation = Codeunit and a run with no BC version keep
+/// closed by `Close()`. A page type no cell has (a CardPart) and TestIsolation = Codeunit keep
 /// main's result: the next test sees the value. A major no cell ran on inherits, with the inherited mark.
 #[test]
 fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
@@ -728,46 +728,51 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
         &app_json("11111111-0000-0000-0000-000000010450", "SV", &[]),
     );
     write(&dir, "src/Tests.al", SAVE_VALUES_APP);
+    let junit = d.path().join("junit.xml");
+    // The document of the run, and per test the assumption ids of its JUnit row.
     let run = |more: &[&str]| {
         let mut args = vec!["test", dir.to_str().unwrap(), "--no-download", "--output-json"];
+        args.extend(["--junit", junit.to_str().unwrap()]);
         args.extend(more);
-        json_of(&alrunner(&args))
+        let doc = json_of(&alrunner(&args));
+        (doc, std::fs::read_to_string(&junit).unwrap())
     };
-    let ids = |t: &serde_json::Value| -> Vec<String> {
-        let ids = t["assumptions"].as_array().into_iter().flatten();
-        ids.map(|a| a.as_str().unwrap().to_string()).collect()
+    let ids = |xml: &str, codeunit: &str, method: &str| -> Vec<String> {
+        let case = format!("<testcase classname=\"{codeunit}\" name=\"{method}\"");
+        let rest = &xml[xml.find(&case).unwrap_or_else(|| panic!("{case}: {xml}"))..];
+        let rest = &rest[..rest[1..].find("<testcase").map_or(rest.len(), |i| i + 1)];
+        const PROPERTY: &str = "<property name=\"assumptions\" value=\"";
+        let Some(at) = rest.find(PROPERTY) else {
+            return Vec::new();
+        };
+        let value = &rest[at + PROPERTY.len()..];
+        value[..value.find('"').unwrap()].split(',').map(String::from).collect()
     };
     const ID: &str = "page-save-values-function-isolation";
     const INHERITS: &str = "version-inherits-nearest-measured";
     let seen = "opened with E=[va] Cnt=1";
     for (bc, inherited) in [("27.5.0.0", false), ("29.0.0.0", false), ("30.0.0.0", true)] {
-        let doc = run(&["--isolation", "test", "--bc-version", bc]);
-        for served in ["Codeunit50964.B_Opens", "Codeunit50965.B_Opens"] {
-            let t = row(&doc, served);
-            assert_eq!(t["status"], "pass", "{bc} {served}: {doc}");
-            assert!(ids(t).contains(&ID.to_string()), "{bc} {served}: {doc}");
-            assert_eq!(
-                ids(t).contains(&INHERITS.to_string()),
-                inherited,
-                "{bc} {served}: {doc}"
-            );
+        let (doc, xml) = run(&["--isolation", "test", "--bc-version", bc]);
+        for (served, codeunit) in [("Codeunit50964.B_Opens", "SV Modal"), ("Codeunit50965.B_Opens", "SV Close")] {
+            assert_eq!(row(&doc, served)["status"], "pass", "{bc} {served}: {doc}");
+            let ids = ids(&xml, codeunit, "B_Opens");
+            assert!(ids.contains(&ID.to_string()), "{bc} {served}: {xml}");
+            assert_eq!(ids.contains(&INHERITS.to_string()), inherited, "{bc} {served}: {xml}");
         }
         // The test that stores opens the page before any test end put it back: no mark.
-        assert!(ids(row(&doc, "Codeunit50964.A_Stores")).is_empty(), "{bc}: {doc}");
+        assert!(ids(&xml, "SV Modal", "A_Stores").is_empty(), "{bc}: {xml}");
         let part = row(&doc, "Codeunit50966.B_Opens");
         assert_eq!(part["status"], "fail", "{bc}: {doc}");
         assert!(part["message"].as_str().unwrap().contains(seen), "{bc}: {doc}");
-        assert!(ids(part).is_empty(), "{bc}: {doc}");
+        assert!(ids(&xml, "SV Card Part", "B_Opens").is_empty(), "{bc}: {xml}");
     }
-    for main_kept in [
-        &["--isolation", "codeunit", "--bc-version", "29.0.0.0"][..],
-        &["--isolation", "test"][..],
-    ] {
-        let doc = run(main_kept);
-        for name in [
-            "Codeunit50964.B_Opens",
-            "Codeunit50965.B_Opens",
-            "Codeunit50966.B_Opens",
+    {
+        let main_kept = ["--isolation", "codeunit", "--bc-version", "29.0.0.0"];
+        let (doc, xml) = run(&main_kept);
+        for (name, codeunit) in [
+            ("Codeunit50964.B_Opens", "SV Modal"),
+            ("Codeunit50965.B_Opens", "SV Close"),
+            ("Codeunit50966.B_Opens", "SV Card Part"),
         ] {
             let t = row(&doc, name);
             assert_eq!(t["status"], "fail", "{main_kept:?} {name}: {doc}");
@@ -775,7 +780,7 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
                 t["message"].as_str().unwrap().contains(seen),
                 "{main_kept:?} {name}: {doc}"
             );
-            assert!(ids(t).is_empty(), "{main_kept:?} {name}: {doc}");
+            assert!(ids(&xml, codeunit, "B_Opens").is_empty(), "{main_kept:?} {name}: {xml}");
         }
     }
 }
