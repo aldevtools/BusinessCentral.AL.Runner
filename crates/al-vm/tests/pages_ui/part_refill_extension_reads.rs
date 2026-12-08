@@ -133,7 +133,10 @@ fn refill_log() -> String {
 fn a_part_with_an_extensions_on_after_get_record_refills_with_it_after_each_read() {
     let mut b = built();
     assumptions::clear_hits();
-    assert_eq!(text(refill(&mut b, 1, 60)), format!("30|{} close=R30;XR;", refill_log()));
+    assert_eq!(
+        text(refill(&mut b, 1, 60)),
+        format!("30|{} close=R30;XR;", refill_log())
+    );
     let hits = assumptions::take_hits();
     assert!(hits.contains(&Assumption::PartRefillWithExtensionReads), "{hits:?}");
     assert!(hits.contains(&Assumption::PartRefillFromHostVariable), "{hits:?}");
