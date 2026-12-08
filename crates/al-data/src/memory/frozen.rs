@@ -32,8 +32,6 @@ pub struct FrozenStore {
     accent_cols: std::collections::HashMap<u32, Vec<usize>>,
     ae_cols: std::collections::HashMap<u32, Vec<usize>>,
     counter: u64,
-    /// Whether a row may rest on install assumptions (`MemStore::has_assumed`).
-    has_assumed: bool,
     /// The tables whose rows hold a value that is not [`shareable`], as bytes (see the module comment).
     held: Vec<Held>,
 }
@@ -45,8 +43,6 @@ struct Held {
     pk_storage: super::PkStorage,
     bytes: Vec<u8>,
     rows: usize,
-    /// The rows that rest on install assumptions, by position in `bytes` (`row_writes.rs`).
-    assumed: Vec<(u32, al_builtins::assumptions::HitSet)>,
 }
 
 // SAFETY (ADR-069 decision 3; a change here needs the owner, ADR-069 risk 2):
@@ -200,7 +196,6 @@ impl FrozenStore {
                 pk_storage: super::table_storage(rows),
                 bytes,
                 rows: rows.len(),
-                assumed: rows.assumed_rows(),
             });
         }
         for h in &held {
@@ -221,7 +216,6 @@ impl FrozenStore {
             accent_cols: store.accent_cols.clone(),
             ae_cols: store.ae_cols.clone(),
             counter: store.counter,
-            has_assumed: store.has_assumed,
         })
     }
 
@@ -232,12 +226,11 @@ impl FrozenStore {
         let mut tables = self.tables.clone();
         for h in &self.held {
             let mut r = al_builtins::value_codec::Reader::new(&h.bytes);
-            let rows = (0..h.rows).map(|_| {
+            let table = super::Table::of_rows((0..h.rows).map(|_| {
                 let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
                 let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
                 (super::Key::in_table(k, &h.pk_storage), row)
-            });
-            let table = super::Table::of_rows_assumed(rows, &h.assumed);
+            }));
             tables.insert(h.slot.clone(), table);
         }
         MemStore {
@@ -263,7 +256,6 @@ impl FrozenStore {
             accent_cols: self.accent_cols.clone(),
             ae_cols: self.ae_cols.clone(),
             counter: self.counter,
-            has_assumed: self.has_assumed,
             ..Default::default()
         }
     }
