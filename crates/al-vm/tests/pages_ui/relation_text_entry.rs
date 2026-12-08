@@ -185,10 +185,15 @@ fn a_prefix_inside_the_filter_wins_over_an_exact_key_outside_it() {
     assert_eq!(al_testkit::text(r), "XYZA");
 }
 
+// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), SetValueTableRelationDialogs.al Card_Filtered
+// InsideLower and Card_Project2 Padded, PadLead: the stored key.
 #[test]
-fn a_lower_case_exact_key_inside_the_filter_is_refused() {
+fn a_lower_case_exact_key_inside_the_filter_gives_the_stored_key() {
     let control = r#"TableRelation = "RT Book" where(Active = const(true));"#;
-    refused(&src(control, "Text[10]", MNO, &set_var("'mno'")));
+    assert_eq!(
+        al_testkit::text(run(&src(control, "Text[10]", MNO, &set_var("'mno'")))),
+        "MNO"
+    );
 }
 
 #[test]
@@ -200,8 +205,11 @@ fn a_padded_text_into_a_text_variable_completes_nothing() {
 }
 
 #[test]
-fn a_padded_exact_key_into_a_text_variable_is_refused() {
-    refused(&src(BOOK, "Text[10]", MNO, &set_var("' MNO'")));
+fn a_padded_exact_key_into_a_text_variable_gives_the_stored_key() {
+    assert_eq!(
+        al_testkit::text(run(&src(BOOK, "Text[10]", MNO, &set_var("' MNO'")))),
+        "MNO"
+    );
 }
 
 #[test]
