@@ -91,6 +91,13 @@ impl Session {
         copy.by_value_ref_source = ByValueRefSource(granted);
     }
 
+    /// The assignment `V := Rec` of a record to a Variant variable: `copy` is the by-value copy it stored ([`RefStep::VariantAssign`]).
+    pub(crate) fn variant_assign_step(&self, source: &RecordState, copy: &Value) {
+        if let Value::Record(c) = copy {
+            self.ref_source_step(source, &mut c.borrow_mut(), RefStep::VariantAssign);
+        }
+    }
+
     /// Whether the by-value copy of argument `index` of `call`, made of a record without a mark, is a source corpus PR
     /// 2040 measures. Each fact by equality: the Record parameter of an event subscriber of a codeunit's event
     /// ([`EventArg::Measured`] and [`EventArg::PublisherByValue`]), of an interface procedure, or of a procedure of a

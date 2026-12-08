@@ -2095,12 +2095,8 @@ impl Session {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = self.record_by_value_unmeasured(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
-                if let (true, Value::Record(c)) = (assign, &copy) {
-                    self.ref_source_step(
-                        &rc.borrow(),
-                        &mut c.borrow_mut(),
-                        crate::records::RefStep::VariantAssign,
-                    );
+                if assign {
+                    self.variant_assign_step(&rc.borrow(), &copy);
                 }
                 // An assignment to a Variant the probes measured moves the copy's Blobs as `Session::blobs_by_value` says.
                 if let (true, Some(taker)) = (assign, crate::blob_transfer::Taker::variant_at(p)) {
