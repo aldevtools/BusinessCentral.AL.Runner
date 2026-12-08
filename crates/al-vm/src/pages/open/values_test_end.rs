@@ -62,7 +62,7 @@ const MEASURED_PAGE_TYPES: [&str; 8] = [
     "ListPlus",
 ];
 
-/// The types of the stored variables of the cells' pages (`SdSaveValuesKinds.Page.al`, "LT SD SaveValues Types").
+/// The types of the stored variables of the cells' pages (`SdSaveValuesKinds.Page.al`, "LT SD SV Types").
 fn measured_page_value(v: &Value) -> bool {
     matches!(
         v,
@@ -129,11 +129,11 @@ impl Session {
     /// - a page of a measured type ([`MEASURED_PAGE_TYPES`], declared), with or without a source table, a ListPart or a
     ///   page extension's variable, whose stored variables have the measured types ([`measured_page_value`]); it held
     ///   nothing at the checkpoint, or it is a Card under the hub that held what the codeunit's OnRun stored
-    ///   ("LT SD SaveValues OnRun": under a runner codeunit BC gives no result for such a codeunit);
+    ///   ("LT SD SV OnRun Req": under a runner codeunit BC gives no result for such a codeunit);
     /// - under al-runner's own runner, the request page of a report without a report extension's variable that stored
     ///   Text variables only, held nothing at the checkpoint and keeps its values outside the Object Options rows
     ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since
-    ///   ("LT SD SaveValues Request Page"; a codeunit with a handler does not run through the hub).
+    ///   ("LT SD SV Request Page"; a codeunit with a handler does not run through the hub).
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Stored>, runner: FunctionRunner) -> bool {
         let o = &self.engine.program.objects[object as usize];
         let all = |measured: &dyn Fn(&(Option<usize>, usize, Value)) -> bool| {
