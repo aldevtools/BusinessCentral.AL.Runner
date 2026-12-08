@@ -231,6 +231,7 @@ mod tests {
             company: "C".into(),
             object: 7,
             pk_storage: Default::default(),
+            assumed: Vec::new(),
             rows: (rows.into_iter().enumerate())
                 .map(|(i, r)| (vec![Value::Integer(i as i32)], r))
                 .collect(),
