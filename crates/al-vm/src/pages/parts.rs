@@ -154,6 +154,7 @@ impl Session {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
             self.open_page_as(&child, mode, None, None, true)?;
+            child.borrow_mut().part_first_fill = true;
             self.note_part_opened_view(&child);
         }
         Ok(())
@@ -1380,6 +1381,7 @@ impl Session {
         let loaded = self.load_first_row(child, mode, from_row);
         {
             let mut c = child.borrow_mut();
+            c.part_first_fill = false;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
         }

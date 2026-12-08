@@ -599,6 +599,9 @@ pub struct PageState {
     /// The page is in the read of the open itself (not a later read that replays it) and no OnAfterGetRecord of that read has
     /// ended yet: the moment the extension columns of `pages/ext_column_visible.rs` take their Visible after.
     pub before_first_open_row: bool,
+    /// A part opened (its own OnOpenPage ran) and its host has not filled it since (`open_parts`, `sync_part`): the fill of
+    /// `first_row_which.rs`.
+    pub part_first_fill: bool,
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.
     pub ext_columns_shown: Vec<usize>,
