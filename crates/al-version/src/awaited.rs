@@ -147,12 +147,12 @@ pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bo
     resolve_for(TABLE, target, 0)
 }
 
-/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL
-/// 18.0); `false` on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with
-/// AL0104 and AL0198 (open corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887
-/// `@until 28`; open corpus PR 1992, cases 4381-4395 and 4408 and their twins 4900-4915). Another major inherits the
-/// nearest measured one; no major is the newest, 29 (al-sema `alcodes/member_order.rs`). A must-not-compile case
-/// holds no `#if` guard, so this one stays here after the bump (see the module header).
+/// Whether the compiler of BC `major` gives AL0926 for a metadata section out of its place: `true` on 29 (AL 18.0);
+/// `false` on 27 and 28 (AL 16.4, AL 17.0), whose compilers end the object at the first such section with AL0104 and
+/// AL0198 (open corpus PR 1982, must-not-compile cases 4200-4310 `@from 29` and their twins 4780-4887 `@until 28`; open
+/// corpus PR 1992, cases 4381-4395 and 4408 and their twins 4900-4915). Another major inherits the nearest measured
+/// one; with no major it is the newest, 29 (al-sema `alcodes/member_order.rs`). A must-not-compile case holds no `#if`
+/// guard, so this one stays here after the bump (see the module header).
 pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
@@ -166,9 +166,9 @@ pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
 }
 
 /// Whether the compiler of BC `major` knows the page `analysisviews` section: `true` from 28 (AL 17.0); `false` on 27
-/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320 and 5010
-/// `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5011 `@from 28 @until 28`). Another
-/// major inherits the nearest measured one; no major is the newest, 29 (al-sema `alcodes/member_order.rs`). It stays
+/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320 and 5014
+/// `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5015 `@from 28 @until 28`). Another major
+/// inherits the nearest measured one; with no major it is the newest, 29 (al-sema `alcodes/member_order.rs`). It stays
 /// here after the bump, as [`section_order_al0926`] does.
 pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[

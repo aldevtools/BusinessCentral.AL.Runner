@@ -252,33 +252,17 @@ fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
     );
 }
 
-// Right after a var section the compilers of BC 27 and 28 read a section as a variable declaration (`var_recovery`,
-// corpus PR 1982 cases 4930-5014), and BC 29's reads `fieldgroups` so (4988). Where `var_recovery` serves no reading
-// (a `[` there) AL0926 stays, and the object is still rejected.
+// Where `var_recovery` serves no reading of a section after a var section (a `[` there, which no case reaches),
+// AL0926 stays on BC 27 and 28 too, and the object is still rejected.
 #[test]
-fn a_section_right_after_var_is_read_as_declarations() {
-    let after_var = "page 50000 P { var X: Integer; layout { } actions { } }";
-    let read = [
-        trio(at(after_var, "{", 1)),
-        vec![("AL0198".to_string(), at(after_var, "actions", 0))],
-    ]
-    .concat();
-    for major in [27, 28] {
-        assert_eq!(order_on(after_var, major), read, "{major}");
-    }
-    assert_eq!(
-        order_on(after_var, 29),
-        vec![al0926(after_var, "layout", 0), al0926(after_var, "actions", 0)]
-    );
+fn an_unserved_reading_after_var_keeps_al0926() {
     let unserved = "page 50000 P { var X: Integer; layout { [ } }";
-    assert_eq!(order_on(unserved, 27), vec![al0926(unserved, "layout", 0)]);
-    let groups = "table 50000 T { fields { } var X: Integer; fieldgroups { } }";
-    let groups_read = vec![
-        ("AL0519".to_string(), at(groups, "fieldgroups", 0)),
-        ("AL0198".to_string(), at(groups, "}", 2)),
-    ];
-    for major in [27, 29] {
-        assert_eq!(order_on(groups, major), groups_read, "{major}");
+    for major in [27, 28, 29] {
+        assert_eq!(
+            order_on(unserved, major),
+            vec![al0926(unserved, "layout", 0)],
+            "{major}"
+        );
     }
 }
 

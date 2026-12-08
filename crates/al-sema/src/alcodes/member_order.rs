@@ -22,10 +22,10 @@
 //!   empty, 4246 properties only, 4307 the next object's keyword). A table extension needs no `fields` (4251-4253).
 //! - AL0926 is BC 29's ([`al_version::section_order_al0926`]). On BC 27 and 28 the first section out of its place ends
 //!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310).
-//!   Right after a var section those compilers read the section as a variable declaration, and BC 29's reads
-//!   `fieldgroups` so ([`var_recovery`], 4930-5014; [`Walk::section_ends_object`]); AL0926 stays where that reading
+//!   Right after a var section those compilers read the section as a variable declaration, and every major's reads
+//!   `fieldgroups` so ([`var_recovery`], 4930-5020; [`Walk::section_ends_object`]); AL0926 stays where that reading
 //!   is not served. BC 27's compiler does not know `analysisviews` ([`al_version::analysisviews_is_a_section`]): first
-//!   among the members it is a property it does not know, AL0124 (4256, 4311-4320, 5010;
+//!   among the members it is a property it does not know, AL0124 (4256, 4311-4320, 5014;
 //!   [`Walk::analysisviews_as_property`]), after a section the pair (4255).
 //!
 //! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
@@ -726,7 +726,7 @@ impl Walk<'_> {
                     };
                     let name = section.name().to_ascii_lowercase();
                     // BC 27's compiler does not know analysisviews and reads it as a property (4255, 4256, 4311-4320,
-                    // 5010); after a var section it is a declaration, which the order below hands to var_recovery.
+                    // 5014); after a var section it is a declaration, which the order below hands to var_recovery.
                     if name == "analysisviews" && !al_version::analysisviews_is_a_section(self.ws.bc_major()).value {
                         match (state, body.grammar) {
                             (State::Properties, Grammar::PropertiesFirst(_))
@@ -812,10 +812,10 @@ impl Walk<'_> {
     /// [`al_version::section_order_al0926`]): the pair at its keyword, as a late property gives, and the object ends
     /// (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page
     /// 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or protected, directly or
-    /// after properties read as variables, the compiler reads it as a declaration instead ([`var_recovery`], cases
-    /// 4930-5014 and 4788, 4791, 4796, 4817, 4823, 4882), and BC 29's does so for `fieldgroups` (4988, 4989, 4998,
-    /// 4999). Whether it gave them: AL0926 stays where var_recovery serves no reading, and where the text alc skips
-    /// holds an object keyword.
+    /// after properties read as variables, those compilers read it as a declaration instead ([`var_recovery`], cases
+    /// 4930-5013 and 4788, 4791, 4796, 4817, 4823, 4882), and so does every major's for `fieldgroups` (4992, 4993,
+    /// 5002, 5003). Whether it gave them: AL0926 stays where var_recovery serves no reading, and where the text alc
+    /// skips holds an object keyword.
     fn section_ends_object(&mut self, name: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let has_al0926 = al_version::section_order_al0926(self.ws.bc_major()).value;
         let var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
@@ -843,81 +843,84 @@ impl Walk<'_> {
             return false;
         };
         let var_end: usize = var.text_range().end().into();
-        let Some(start) = tokens
-            .iter()
-            .position(|t| usize::from(t.text_range().start()) >= var_end)
-        else {
+        let Some(start) = tokens.iter().position(|t| offset(t) >= var_end) else {
             return false;
         };
         let Some(diags) = var_recovery::read(&tokens, start, end, sections_are_names) else {
             return false;
         };
         let from = start_of(section);
-        for (at, code, message) in diags.into_iter().filter(|(at, ..)| *at >= from) {
-            self.push(at, code, message, out);
+        for d in diags.into_iter().filter(|d| d.at >= from) {
+            self.push(d.at, d.code, d.message, out);
         }
         self.unread.from = Some(section.text_range().start().into());
         true
     }
 
     /// BC 27's reading of `analysisviews` before any other member but properties: a property it does not know, AL0124
-    /// at the word and AL0104 `'=' expected` at its `{`; the value runs to the first `;` or `}`. At a `}` AL0104 `';'
-    /// expected` there, and the object ends at it (4256, 4311-4320, empty sections); after a `;` the `}` right after
-    /// ends it (5010). AL0198 is at the token after that `}` unless it is the object's own. Whether it gave them: a
-    /// value with another token than a name, `(`, `)`, `{`, `=` or a text, another token after the `;`, another
-    /// spelling and an object keyword up to the object's end are not measured.
+    /// at the word and AL0104 `'=' expected` at its `{`. An empty section gives AL0104 `';' expected` at its `}`, and
+    /// the object ends there (4256, 4311-4320); a value of names, `(`, `)`, `{`, `=` and texts runs to the first `;`,
+    /// and the `}` right after it ends the object (5014). AL0198 is at the token after that `}` unless it is the
+    /// object's own. Whether it gave them: another value or spelling, and an object keyword up to the object's end,
+    /// are not measured.
     fn analysisviews_as_property(&mut self, member: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let Some((tokens, end)) = object_tokens(member) else {
             return false;
         };
         let first = start_of(member);
-        let Some(k) = tokens.iter().position(|t| usize::from(t.text_range().start()) == first) else {
+        let Some(k) = tokens.iter().position(|t| offset(t) == first) else {
             return false;
         };
-        if tokens[k].text() != "analysisviews" || tokens.get(k + 1).map(SyntaxToken::kind) != Some(SyntaxKind::LBrace) {
+        let kind_at = |i: usize| tokens.get(i).map(SyntaxToken::kind);
+        if tokens[k].text() != "analysisviews" || kind_at(k + 1) != Some(SyntaxKind::LBrace) {
             return false;
         }
-        let mut i = k + 2;
-        let (close, empty) = loop {
-            let Some(t) = tokens.get(i) else {
-                return false;
-            };
-            match t.kind() {
-                SyntaxKind::RBrace => break (i, true),
-                SyntaxKind::Semicolon if tokens.get(i + 1).map(SyntaxToken::kind) == Some(SyntaxKind::RBrace) => {
-                    break (i + 1, false);
+        let (close, empty) = if kind_at(k + 2) == Some(SyntaxKind::RBrace) {
+            (k + 2, true)
+        } else {
+            let mut i = k + 2;
+            loop {
+                let Some(t) = tokens.get(i) else {
+                    return false;
+                };
+                match t.kind() {
+                    SyntaxKind::Semicolon if kind_at(i + 1) == Some(SyntaxKind::RBrace) => break (i + 1, false),
+                    _ if is_object_keyword(t) => return false,
+                    SyntaxKind::Ident
+                    | SyntaxKind::LParen
+                    | SyntaxKind::RParen
+                    | SyntaxKind::LBrace
+                    | SyntaxKind::Eq
+                    | SyntaxKind::StringLit => i += 1,
+                    _ => return false,
                 }
-                SyntaxKind::Ident if OBJECT_KEYWORDS.iter().any(|w| name_is(t, w)) => return false,
-                SyntaxKind::Ident
-                | SyntaxKind::QuotedIdent
-                | SyntaxKind::LParen
-                | SyntaxKind::RParen
-                | SyntaxKind::LBrace
-                | SyntaxKind::Eq
-                | SyntaxKind::StringLit => i += 1,
-                _ => return false,
             }
         };
-        if close > end
-            || tokens[close + 1..end]
-                .iter()
-                .any(|t| OBJECT_KEYWORDS.iter().any(|w| name_is(t, w)))
-        {
+        if close > end || tokens[close + 1..end].iter().any(is_object_keyword) {
             return false;
         }
-        let at = |t: &SyntaxToken| -> usize { t.text_range().start().into() };
         self.push(
             first,
             "AL0124",
             "The property 'analysisviews' cannot be used in this context".into(),
             out,
         );
-        self.push(at(&tokens[k + 1]), "AL0104", "Syntax error, '=' expected".into(), out);
+        self.push(
+            offset(&tokens[k + 1]),
+            "AL0104",
+            "Syntax error, '=' expected".into(),
+            out,
+        );
         if empty {
-            self.push(at(&tokens[close]), "AL0104", "Syntax error, ';' expected".into(), out);
+            self.push(
+                offset(&tokens[close]),
+                "AL0104",
+                "Syntax error, ';' expected".into(),
+                out,
+            );
         }
         if close < end {
-            self.push(at(&tokens[close + 1]), "AL0198", AL0198.into(), out);
+            self.push(offset(&tokens[close + 1]), "AL0198", AL0198.into(), out);
         }
         self.unread.from = Some(member.text_range().start().into());
         true
@@ -1056,17 +1059,35 @@ fn name_is(t: &SyntaxToken, word: &str) -> bool {
     t.text().trim_matches('"').eq_ignore_ascii_case(word)
 }
 
+/// Whether `t` is a name that is an object keyword, quoted or not: there the compiler starts a new object.
+pub(super) fn is_object_keyword(t: &SyntaxToken) -> bool {
+    matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent) && OBJECT_KEYWORDS.iter().any(|w| name_is(t, w))
+}
+
+/// Whether `word` is a section keyword of a kind's list or of a request page ([`ORDER`], [`REQUEST_PAGE`]).
+pub(super) fn is_section_keyword(word: &str) -> bool {
+    ORDER
+        .iter()
+        .flat_map(|(_, list)| list.iter())
+        .chain(REQUEST_PAGE)
+        .any(|s| s.eq_ignore_ascii_case(word))
+}
+
 /// Whether the text from `property` to the end of its object holds a name that is an object keyword: alc's skip to
 /// the next object keyword then stops inside the object, which no case serves (4527-4529 hold none).
 fn skips_an_object_keyword(property: &SyntaxNode) -> bool {
     let Some(object) = property.ancestors().find(|n| n.kind() == SyntaxKind::Object) else {
         return false;
     };
-    let from = property.text_range().start();
+    let from: usize = property.text_range().start().into();
     significant_tokens_deep(&object)
-        .filter(|t| t.text_range().start() >= from)
-        .filter(|t| matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent))
-        .any(|t| OBJECT_KEYWORDS.iter().any(|w| name_is(&t, w)))
+        .filter(|t| offset(t) >= from)
+        .any(|t| is_object_keyword(&t))
+}
+
+/// Where `t` starts.
+fn offset(t: &SyntaxToken) -> usize {
+    t.text_range().start().into()
 }
 
 /// The tokens of the object `n` lies in that are not trivia, and the index of its own closing brace; `None` in an
