@@ -1,5 +1,6 @@
-// The measured shape reads the part twice at OpenEdit, as BC does (corpus PR 2007 OpenEdit_Open_PartReadsTwice). Every shape
-// next to it, one fact changed, keeps main's single read: the values those tests expect are main's.
+// The measured shapes read the part twice at the open, as BC does (corpus PR 2007 OpenEdit_Open_PartReadsTwice; corpus PR 2050
+// for OpenView, a Card host, Update(true), two updates, two host rows, the plain part, and what Close and Next do after it).
+// Every shape next to them that no cell measures, one fact changed, keeps main's single read: those tests expect main's values.
 codeunit 51461 "NB10489 Tests"
 {
     Subtype = Test;
@@ -62,7 +63,7 @@ codeunit 51461 "NB10489 Tests"
     end;
 
     [Test]
-    procedure OpenEdit_Measured_ThenClose_MainsClose()
+    procedure OpenEdit_Measured_ThenClose_ReadsTheRowItStandsOn()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
@@ -71,11 +72,11 @@ codeunit 51461 "NB10489 Tests"
         Host.OpenEdit();
         Walker.Take();
         Host.Close();
-        Check('close', Walker.Take(), '');
+        Check('close', Walker.Take(), 'R30;');
     end;
 
     [Test]
-    procedure OpenEdit_Measured_ThenPartNext_MainsMove()
+    procedure OpenEdit_Measured_ThenPartNext_ReadsNothing()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
@@ -85,6 +86,7 @@ codeunit 51461 "NB10489 Tests"
         Walker.Take();
         Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
         Host.Close();
+        Check('close', Walker.Take(), 'R31;');
     end;
 
     [Test]
@@ -101,14 +103,14 @@ codeunit 51461 "NB10489 Tests"
     end;
 
     [Test]
-    procedure OpenView_KeepsMainsOneRead()
+    procedure OpenView_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
     begin
         Seed(false);
         Host.OpenView();
-        Check('open', Walker.Take(), OneRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
@@ -147,7 +149,7 @@ codeunit 51461 "NB10489 Tests"
     end;
 
     [Test]
-    procedure OpenEdit_UpdateTrue_KeepsMainsOneRead()
+    procedure OpenEdit_UpdateTrue_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
@@ -155,12 +157,12 @@ codeunit 51461 "NB10489 Tests"
         Seed(false);
         Walker.SetAsk(1, true);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
     [Test]
-    procedure OpenEdit_TwoUpdates_KeepsMainsOneRead()
+    procedure OpenEdit_TwoUpdates_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
@@ -168,31 +170,31 @@ codeunit 51461 "NB10489 Tests"
         Seed(false);
         Walker.SetAsk(2, false);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
     [Test]
-    procedure OpenEdit_TwoHostRows_KeepsMainsOneRead()
+    procedure OpenEdit_TwoHostRows_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Host";
     begin
         Seed(true);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
     [Test]
-    procedure OpenEdit_CardHost_KeepsMainsOneRead()
+    procedure OpenEdit_CardHost_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Card Host";
     begin
         Seed(false);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
@@ -245,6 +247,65 @@ codeunit 51461 "NB10489 Tests"
         // Main's read of such a part: no second Find('=>') after the open read.
         if StrPos(Log, 'F(=>)') <> 0 then
             Error('open: %1', CopyStr(Log, 1, 250));
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_ThreeUpdates_KeepsMainsOneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Host";
+    begin
+        Seed(false);
+        Walker.SetAsk(3, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead());
+        Host.Close();
+    end;
+
+    local procedure PlainRead() Result: Text
+    var
+        Day: Integer;
+    begin
+        for Day := 1 to 20 do
+            Result += 'P' + Format(Day) + ';';
+        Result += 'P1;';
+    end;
+
+    [Test]
+    procedure OpenEdit_PlainPart_ReadsTwice()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U;' + PlainRead() + PlainRead());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_PlainPart_UpdateTrue_KeepsMainsOneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Host";
+    begin
+        Seed(false);
+        Walker.SetAsk(1, true);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_PlainPartCardHost_KeepsMainsOneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Card Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U;' + PlainRead());
         Host.Close();
     end;
 }

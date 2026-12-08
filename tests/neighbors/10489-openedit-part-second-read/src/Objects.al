@@ -419,3 +419,103 @@ page 51460 "NB10489 Curr Part Host"
         CurrPage.Lines.Page.Ask();
     end;
 }
+
+// A plain part over the same temporary table: OnOpenPage inserts days 1 to 30, no OnFindRecord or OnNextRecord.
+page 51462 "NB10489 Plain Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10489 Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec.Day := DMY2Date(1, 1, 2030) + No - 1;
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('P' + Format(Rec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB10489 Walker";
+
+    procedure Ask()
+    var
+        i: Integer;
+    begin
+        Walker.Add('U');
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+// The ListPlus host of the plain part.
+page 51463 "NB10489 Plain Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Plain Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask();
+    end;
+}
+
+// The plain part on a Card host.
+page 51464 "NB10489 Plain Card Host"
+{
+    PageType = Card;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Plain Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask();
+    end;
+}

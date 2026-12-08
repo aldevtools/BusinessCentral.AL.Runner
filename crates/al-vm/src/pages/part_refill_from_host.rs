@@ -245,6 +245,8 @@ impl Session {
             p.window.clear();
             p.window_from_start = false;
             p.stale = false;
+            // A refill before it (the second read at the open, `part_refill_at_open.rs`) left nothing for the close to read.
+            p.host_refill = HostRefill::None;
             return Ok(());
         }
         {
