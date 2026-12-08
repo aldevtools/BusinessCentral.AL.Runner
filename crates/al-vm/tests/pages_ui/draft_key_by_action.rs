@@ -1,5 +1,5 @@
 //! A new record of a card whose key an action or a SetValue sets (pages/actions.rs, pages/draft.rs). Each test names the corpus
-//! test of pages/table-globals-page/TableGlobalsPageWithoutValidation.al that pins what BC does.
+//! test of corpus:"LT P165 Page Globals" that pins what BC does.
 
 const SRC: &str = r#"
 table 69980 "DK Row"
@@ -61,8 +61,8 @@ codeunit 69982 C
 }
 "#;
 
-/// TableGlobalsPageWithoutValidation.al:235 QG_NewDraft_KeySetByAction_WhenStored (stored right after the action, Seen `I0`, the
-/// next action sees fresh globals `0`) and :293 QG_NewDraft_KeySetByAction_ThenBumpAction (`1`, then `2`).
+/// corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_WhenStored QG_NewDraft_KeySetByAction_WhenStored (stored right after the action, Seen `I0`, the
+/// next action sees fresh globals `0`) and corpus:"LT P165 Page Globals"/QG_NewDraft_KeySetByAction_ThenBumpAction QG_NewDraft_KeySetByAction_ThenBumpAction (`1`, then `2`).
 #[test]
 fn a_key_an_action_sets_stores_the_new_row_right_after_it_on_fresh_globals() {
     assert_eq!(
@@ -71,7 +71,7 @@ fn a_key_an_action_sets_stores_the_new_row_right_after_it_on_fresh_globals() {
     );
 }
 
-/// TableGlobalsPageWithoutValidation.al:318 QG_NewDraft_KeyTyped_ThenBumpAction: not stored at the SetValue, stored before the next
+/// corpus:"LT P165 Page Globals"/QG_NewDraft_KeyTyped_ThenBumpAction QG_NewDraft_KeyTyped_ThenBumpAction: not stored at the SetValue, stored before the next
 /// action's trigger (`I0`, then ReadCount `2`).
 #[test]
 fn a_key_typed_with_set_value_is_stored_before_the_next_action() {

@@ -2492,6 +2492,9 @@ fn start_isolation(
     onrun_from: u64,
 ) -> (Option<Checkpoint>, Option<crate::isolation::CodeunitSequences>) {
     let checkpoint = (isolation == TestIsolation::Function).then(|| Checkpoint::take(session));
+    // What the SaveValues pages hold, for the end of each test (al-vm `pages/open/values_test_end.rs`); not in a scratch run.
+    let page_values = session.begin_page_values(checkpoint.is_some() && !execute);
+    let checkpoint = checkpoint.map(|c| c.with_page_values(page_values));
     // The transaction ends an earlier codeunit noted for its sequences (CodeunitSequences::begin) end here.
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)

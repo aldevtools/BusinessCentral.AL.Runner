@@ -338,7 +338,7 @@ fn issue_8189_reporter_repro_sees_the_trigger_xrec_in_every_way() {
     for (name, outcome, flagged) in &o {
         assert_eq!(outcome, "Pass", "{name}");
         // The OnValidate runs all five ways in every test; ways 3 and 4 are pinned by
-        // record/validate/XRecTableProcThroughCodeunit.al:365-414.
+        // corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterInsert, corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterGet, corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterInsert, corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterGet.
         assert!(!*flagged, "{name}");
     }
 }
@@ -400,7 +400,7 @@ fn issue_8185_reporter_repro_hands_a_by_value_record_no_filters() {
             .contains("caller: {Status: Posted} | by value: {} | by var: {Status: Posted} | FindFirst by value: Yes"),
         "{name}: {outcome}"
     );
-    // Pinned by record/filters/ByValueRecordView.al: no assumption.
+    // Pinned by corpus:"BVV By Value View Tests": no assumption.
     assert!(!*flagged, "{name}");
 }
 
@@ -653,8 +653,8 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
     let o = run(XREC_NEIGHBORS, "XN Test");
     let want = [
         // The codeunit called straight from the trigger: the trigger's xRec, pinned (al-runner issue 8284,
-        // record/validate/XRecTableProcThroughCodeunit.al CodeunitFromTriggerDirectly_AfterGet, record/validate/
-        // XRecTableProcThroughSubscriber.al:764), whether the procedure reads it or not.
+        // corpus:"XTC XRec Through Cu Tests" CodeunitFromTriggerDirectly_AfterGet, record/validate/
+        // corpus:"XRS Tests"/Codeunit_BaseProc_AfterInsert), whether the procedure reads it or not.
         ("DirectFromTrigger_ReadsXRec_Runs", PASS, false),
         ("DirectFromTrigger_NoXRecRead_Runs", PASS, false),
         // The Validate runs; only a read of the xRec it hands on refuses.
@@ -872,11 +872,11 @@ codeunit 50144 "XG Test"
 fn issue_8189_get_of_a_written_row_and_extension_triggers() {
     let o = run(XREC_GET_AND_EXTENSIONS, "XG Test");
     let want = [
-        // The second pinned buffer (XRecTableProcThroughCodeunit.al:348-352): a Get of the row the open transaction
+        // The second pinned buffer (corpus:"XTC XRec Through Cu Tests"/AfterGet): a Get of the row the open transaction
         // inserted, nothing written to it since.
         ("MeasuredChain_GetOfRowInsertedInOpenTx_Pinned", PASS, false),
-        // A Get of a committed row another variable modified in the field Calls: XRecTableProcThroughCodeunit.al:790 pins a
-        // Modify that changes Note (4) only (:798-799); a Modify of another field is not measured.
+        // A Get of a committed row another variable modified in the field Calls: corpus:"XTC XRec Through Cu Tests"/Way3_GetOfCommittedRowModifiedByOther pins a
+        // Modify that changes Note (4) only (corpus:"XTC XRec Through Cu Tests"/Way3_GetOfCommittedRowModifiedByOther); a Modify of another field is not measured.
         (
             "MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Refused",
             XREC_REFUSED,
@@ -899,8 +899,8 @@ fn issue_8189_get_of_a_written_row_and_extension_triggers() {
         // `AfterGet` only (XRecTableProcThroughCodeunit.al:669 `ExtField_Codeunit_BaseProc`); here the buffer of an own Insert.
         ("ExtTrigger_Codeunit_BaseProc_ReadsXRec_Refused", XREC_REFUSED, false),
         // The called procedure is one of a table extension: the base trigger's xRec, pinned (al-runner issue 8284,
-        // record/validate/XRecTableProcThroughCodeunit.al BaseField_Codeunit_ExtProc, record/validate/
-        // XRecTableProcThroughSubscriber.al:647).
+        // corpus:"XTC XRec Through Cu Tests" BaseField_Codeunit_ExtProc, record/validate/
+        // corpus:"XRS Tests"/Codeunit_ExtProc_BufferDiffersFromRow).
         ("BaseTrigger_Codeunit_ExtProc_ReadsXRec_Runs", PASS, false),
         // A table extension's procedure that the codeunit calls (as above, with the trigger's xRec) calls another table
         // extension's procedure on Rec: not measured, and no longer main's blank xRec (review of PR 8304, 2026-11-20).
@@ -937,8 +937,8 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
 
 /// The table's own OnInsert, OnModify and OnDelete call `Rec.Proc()` (Base Application's Sales Header OnInsert calls
 /// Rec.SetSellToCustomerFromFilter, which validates a field). `Insert(true)` on a record never inserted: the procedure reads the
-/// trigger's xRec, also in the trigger of a Validate it calls (record/validate/XRecTableProcThroughCodeunit.al:577 `OnInsert_RecProc`
-/// `R x=10`, :587 `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which that
+/// trigger's xRec, also in the trigger of a Validate it calls (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc `OnInsert_RecProc`
+/// `R x=10`, corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates` `O x=10/0`). Modify(true) and Delete(true) on the buffer of an own Insert, which that
 /// file does not measure: the copy of Rec at the call, Value 15 (assumption `xrec-copy-at-call`, corpus PR 1912
 /// XRecRecMethodsSTests.al:2614 `S_Mod_TM_Proc` and :1437 `S_Del_TD_Proc`, xRec holds the buffer `buf`), through the same
 /// unqualified procedure as the pinned chain. Only a read of that copy flags the test (`records/write_call_xrec.rs` `note_buffer_read`): a
@@ -1624,9 +1624,9 @@ fn issue_8185_neighbors_refuse_a_read_of_the_view_or_keep_main() {
     let o = run(BY_VALUE_NEIGHBORS, "BN Test");
     let want = [
         ("NoFilter_AdHocKey_PrimaryKey", PASS, false),
-        // The copy does not take the FlowField key's mark (record/keys-sorting/PwFlowFieldKeyRule.al:249).
+        // The copy does not take the FlowField key's mark (corpus:"LT PW FlowField Key Rule"/FlowFieldKey_ThroughCopiesAndParameters).
         ("NoFilter_RowDependentFlowFieldKey_PrimaryKey", PASS, false),
-        // A declared secondary key: the primary key (record/filters/ByValueRecordView.al ByValue_SecondaryKey_NoFilter).
+        // A declared secondary key: the primary key (corpus:"BVV By Value View Tests" ByValue_SecondaryKey_NoFilter).
         ("NoFilter_DeclaredKey_PrimaryKey", PASS, false),
         // Pinned reads of the view, also on a copy handed on: no assumption.
         ("GroupZero_FieldRead_NotFlagged", PASS, false),
@@ -1639,7 +1639,7 @@ fn issue_8185_neighbors_refuse_a_read_of_the_view_or_keep_main() {
         ("FilterGroupThree_CalcFields_FlowFilter_Refused", VIEW_REFUSED, false),
         // A hand-off of the copy to code that reads its view refuses; TransferFields reads its fields only.
         // Copy hands the copy's mark on: a read of the target's view refuses, its Modify runs (pages/link-filter/
-        // LinkCopyRecordMethods.al:105-107 copies a by-value Rec and modifies the copy).
+        // corpus:"PG RC Mgt"/Probe copies a by-value Rec and modifies the copy).
         ("FilterGroupThree_CopyFrom_Refused", VIEW_REFUSED, false),
         ("FilterGroupThree_CopyThenModify_Runs", PASS, false),
         ("FilterGroupThree_CopyFiltersFrom_Refused", VIEW_REFUSED, false),
@@ -1650,7 +1650,7 @@ fn issue_8185_neighbors_refuse_a_read_of_the_view_or_keep_main() {
         // Copy hands the pinned view on: a later test reads the kept copy, with no assumption.
         ("GroupZero_CopyKept_Pinned", PASS, false),
         ("GroupZero_CopyKept_LaterRead_Pinned", PASS, false),
-        // Descending and a temporary record into a stored parameter: no filters (ByValueRecordView.al
+        // Descending and a temporary record into a stored parameter: no filters (corpus:"BVV By Value View Tests"
         // ByValue_Descending_NoFilter, ByValue_TemporaryToPlainParameter).
         ("Descending_GetFilters_Pinned", PASS, false),
         ("ByVar_KeepsFilters", PASS, false),
@@ -1950,7 +1950,7 @@ fn issue_8248_reporter_repro_gives_the_by_value_copy_no_filters() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The shapes record/filters/ByValueRecordView.al pins beyond issue 8185, and their neighbors, one fact flipped
+/// The shapes corpus:"BVV By Value View Tests" pins beyond issue 8185, and their neighbors, one fact flipped
 /// each.
 const BY_VALUE_VIEWS: &str = r##"
 table 50150 "BW Row"
@@ -2267,7 +2267,7 @@ fn by_value_views_of_the_probe_run_and_their_neighbors_refuse_or_keep_main() {
         ("DeclaredKey_NoFilter_Pinned", PASS, false),
         ("SetLoadFields_BeforeAnyRead_Pinned", PASS, false),
         ("TemporaryToPlainParameter_Pinned", PASS, false),
-        // No filter to drop: what main gave (record/temporary/TempRecordByValue.al pins the stored table).
+        // No filter to drop: what main gave (corpus:"LT TRV Tests" pins the stored table).
         ("TemporaryToPlainParameter_NoFilter_NotFlagged", PASS, false),
         ("Group1_Refused", VIEW_REFUSED, false),
         ("Group3_Refused", VIEW_REFUSED, false),

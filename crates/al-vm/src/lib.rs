@@ -48,6 +48,7 @@ pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, Sequ
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
+pub use pages::{FunctionRunner, PageValuesCheckpoint};
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
