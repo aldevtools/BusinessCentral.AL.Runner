@@ -17,7 +17,8 @@
 //   (_IntegerValue), the table and key captions (_Captions, _KeyCaptionML, _IntKeyCaptionML), a variable shorter than the
 //   text or the key (_ShortVar, _ShortVar2), entries of spaces and padded entries (_Spaces, _Spaces2, _IntKeyPadded,
 //   _CaptionMLPadded, _PaddedShapes), a control that is not editable (_ReadOnly, Open*_ReadOnly), OpenView (Open*_View),
-//   OpenNew (OpenConfirm_New, OpenStandard_New, OpenNavigate_New) and Page.Run with a PageHandler (Run*_Page).
+//   OpenNew (Open*_New; OpenCard_New: a Card fails at the open with DB:ClientInsertDenied), OpenNew over a held value (Open*_NewHeld: the
+//   page's OnOpenPage takes the value from the single-instance codeunit "NB SVC Held") and Page.Run with a PageHandler (Run*_Page).
 //   Each cell records: set = "ok" or "E: <GetLastErrorText> | <GetLastErrorCode>"; value = the control's Value() afterwards;
 //   validated = how often the control's OnValidate ran; readback = the page variable's value after the dialog.
 //   Measured on a local BC 27.5, 28.5 and 29.0 (Linux, W1, en-US session) by the observation form of this file; the three
@@ -98,6 +99,33 @@ table 50205 "NB SVC NumML"
     }
 
     keys { key(PK; "Code") { Clustered = true; } }
+}
+
+codeunit 50201 "NB SVC Held"
+{
+    SingleInstance = true;
+
+    var
+        Armed: Boolean;
+        ArmedControl: Integer;
+        ArmedText: Text;
+
+    procedure Arm(C: Integer; V: Text)
+    begin
+        Armed := true;
+        ArmedControl := C;
+        ArmedText := V;
+    end;
+
+    procedure Take(var C: Integer; var V: Text): Boolean
+    begin
+        if not Armed then
+            exit(false);
+        Armed := false;
+        C := ArmedControl;
+        V := ArmedText;
+        exit(true);
+    end;
 }
 
 page 50200 "NB SVC Confirm"
@@ -202,6 +230,16 @@ page 50200 "NB SVC Confirm"
     procedure ReadBack(): Text
     begin
         exit(ProjectFilter);
+    end;
+
+    trigger OnOpenPage()
+    var
+        Box: Codeunit "NB SVC Held";
+        BoxControl: Integer;
+        BoxText: Text;
+    begin
+        if Box.Take(BoxControl, BoxText) then
+            SetHeld(BoxControl, BoxText);
     end;
 
     procedure SetHeld(C: Integer; V: Text)
@@ -337,6 +375,16 @@ page 50201 "NB SVC Standard"
         exit(ProjectFilter);
     end;
 
+    trigger OnOpenPage()
+    var
+        Box: Codeunit "NB SVC Held";
+        BoxControl: Integer;
+        BoxText: Text;
+    begin
+        if Box.Take(BoxControl, BoxText) then
+            SetHeld(BoxControl, BoxText);
+    end;
+
     procedure SetHeld(C: Integer; V: Text)
     begin
         case C of
@@ -470,6 +518,16 @@ page 50202 "NB SVC Navigate"
         exit(ProjectFilter);
     end;
 
+    trigger OnOpenPage()
+    var
+        Box: Codeunit "NB SVC Held";
+        BoxControl: Integer;
+        BoxText: Text;
+    begin
+        if Box.Take(BoxControl, BoxText) then
+            SetHeld(BoxControl, BoxText);
+    end;
+
     procedure SetHeld(C: Integer; V: Text)
     begin
         case C of
@@ -601,6 +659,16 @@ page 50203 "NB SVC Card"
     procedure ReadBack(): Text
     begin
         exit(ProjectFilter);
+    end;
+
+    trigger OnOpenPage()
+    var
+        Box: Codeunit "NB SVC Held";
+        BoxControl: Integer;
+        BoxText: Text;
+    begin
+        if Box.Take(BoxControl, BoxText) then
+            SetHeld(BoxControl, BoxText);
     end;
 
     procedure SetHeld(C: Integer; V: Text)
@@ -853,10 +921,14 @@ codeunit 50200 "NB SVC Tests"
     local procedure OpenModeConfirm(Mode: Integer; Control: Integer; Entry: Text): Text
     var
         TP: TestPage "NB SVC Confirm";
+        Box: Codeunit "NB SVC Held";
     begin
         Seed();
         Ctl := Control;
         Typed := Entry;
+        if HeldOn then
+            Box.Arm(Control, HeldText);
+        HeldOn := false;
         case Mode of
             0:
                 TP.OpenEdit();
@@ -1514,6 +1586,26 @@ codeunit 50200 "NB SVC Tests"
     end;
 
     [Test]
+    procedure OpenConfirm_NewHeld()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Prefix', OpenModeConfirm(2, 0, 'PRJ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('NoRow', OpenModeConfirm(2, 0, 'ZZZ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Empty', OpenModeConfirm(2, 0, ''));
+        Observer.Expect('Prefix', 'set=ok value=[PRJ-001] validated=1');
+        Observer.Expect('NoRow', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code=''ZZZ'''' | TestValidation value=[HELD] validated=0');
+        Observer.Expect('Empty', 'set=ok value=[] validated=1');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure OpenConfirm_ReadOnly()
     var
         Observer: Codeunit "Probe Observer";
@@ -1691,10 +1783,14 @@ codeunit 50200 "NB SVC Tests"
     local procedure OpenModeStandard(Mode: Integer; Control: Integer; Entry: Text): Text
     var
         TP: TestPage "NB SVC Standard";
+        Box: Codeunit "NB SVC Held";
     begin
         Seed();
         Ctl := Control;
         Typed := Entry;
+        if HeldOn then
+            Box.Arm(Control, HeldText);
+        HeldOn := false;
         case Mode of
             0:
                 TP.OpenEdit();
@@ -2352,6 +2448,26 @@ codeunit 50200 "NB SVC Tests"
     end;
 
     [Test]
+    procedure OpenStandard_NewHeld()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Prefix', OpenModeStandard(2, 0, 'PRJ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('NoRow', OpenModeStandard(2, 0, 'ZZZ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Empty', OpenModeStandard(2, 0, ''));
+        Observer.Expect('Prefix', 'set=ok value=[PRJ-001] validated=1');
+        Observer.Expect('NoRow', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code=''ZZZ'''' | TestValidation value=[HELD] validated=0');
+        Observer.Expect('Empty', 'set=ok value=[] validated=1');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure OpenStandard_ReadOnly()
     var
         Observer: Codeunit "Probe Observer";
@@ -2529,10 +2645,14 @@ codeunit 50200 "NB SVC Tests"
     local procedure OpenModeNavigate(Mode: Integer; Control: Integer; Entry: Text): Text
     var
         TP: TestPage "NB SVC Navigate";
+        Box: Codeunit "NB SVC Held";
     begin
         Seed();
         Ctl := Control;
         Typed := Entry;
+        if HeldOn then
+            Box.Arm(Control, HeldText);
+        HeldOn := false;
         case Mode of
             0:
                 TP.OpenEdit();
@@ -3190,6 +3310,26 @@ codeunit 50200 "NB SVC Tests"
     end;
 
     [Test]
+    procedure OpenNavigate_NewHeld()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Prefix', OpenModeNavigate(2, 0, 'PRJ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('NoRow', OpenModeNavigate(2, 0, 'ZZZ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Empty', OpenModeNavigate(2, 0, ''));
+        Observer.Expect('Prefix', 'set=ok value=[PRJ-001] validated=1');
+        Observer.Expect('NoRow', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code=''ZZZ'''' | TestValidation value=[HELD] validated=0');
+        Observer.Expect('Empty', 'set=ok value=[] validated=1');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure OpenNavigate_ReadOnly()
     var
         Observer: Codeunit "Probe Observer";
@@ -3218,6 +3358,12 @@ codeunit 50200 "NB SVC Tests"
         Observer.Expect('NoRow', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code=''ZZZ'''' | TestValidation value=[] validated=0');
         Observer.Expect('Blank', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code='''''' | TestValidation value=[] validated=0');
         Observer.Verify();
+    end;
+
+    [TryFunction]
+    local procedure TryOpenNewCard(var TP: TestPage "NB SVC Card")
+    begin
+        TP.OpenNew();
     end;
 
     [TryFunction]
@@ -3367,17 +3513,25 @@ codeunit 50200 "NB SVC Tests"
     local procedure OpenModeCard(Mode: Integer; Control: Integer; Entry: Text): Text
     var
         TP: TestPage "NB SVC Card";
+        Box: Codeunit "NB SVC Held";
     begin
         Seed();
         Ctl := Control;
         Typed := Entry;
+        if HeldOn then
+            Box.Arm(Control, HeldText);
+        HeldOn := false;
         case Mode of
             0:
                 TP.OpenEdit();
             1:
                 TP.OpenView();
             2:
-                TP.OpenNew();
+                begin
+                    ClearLastError();
+                    if not TryOpenNewCard(TP) then
+                        exit('open=E: ' + GetLastErrorText() + ' | ' + GetLastErrorCode());
+                end;
         end;
         ClearLastError();
         Seen := 'set=' + Outcome(TryCard(TP)) + ' value=[' + ReadCard(TP) + '] validated=' + TP.ValidatedCtl.Value();
@@ -4005,6 +4159,44 @@ codeunit 50200 "NB SVC Tests"
         Observer.Expect('Prefix', 'set=ok value=[PRJ-001] validated=1');
         Observer.Expect('NoRow', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code=''ZZZ'''' | TestValidation value=[] validated=0');
         Observer.Expect('Blank', 'set=E: Validation error for Field: ProjectCtl,  Message = ''The NB SVC Project does not exist. Identification fields and values: Code='''''' | TestValidation value=[] validated=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure OpenCard_New()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('Empty', OpenModeCard(2, 0, ''));
+        Observer.Observe('Exact', OpenModeCard(2, 0, 'PRJ-001'));
+        Observer.Observe('Prefix', OpenModeCard(2, 0, 'PRJ'));
+        Observer.Observe('NoRow', OpenModeCard(2, 0, 'ZZZ'));
+        Observer.Observe('Blank', OpenModeCard(2, 0, '  '));
+        Observer.Expect('Empty', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('Exact', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('Prefix', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('NoRow', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('Blank', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure OpenCard_NewHeld()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Prefix', OpenModeCard(2, 0, 'PRJ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('NoRow', OpenModeCard(2, 0, 'ZZZ'));
+        HeldOn := true;
+        HeldText := 'HELD';
+        Observer.Observe('Empty', OpenModeCard(2, 0, ''));
+        Observer.Expect('Prefix', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('NoRow', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
+        Observer.Expect('Empty', 'open=E: Sorry, the current permissions prevented the action. (Page 50203 NB SVC Card Insert: Neighbors setvalue-relation-dialogs) | DB:ClientInsertDenied');
         Observer.Verify();
     end;
 

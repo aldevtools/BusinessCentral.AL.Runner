@@ -162,12 +162,19 @@ impl Session {
     /// runs (corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenNew_StepLog `qg open;`); so do a List, a ListPlus, a CardPart
     /// and a ListPart, after OnOpenPage and OnOpenPageEvent (corpus:"LT PNS Events"/NoSourceCard_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceList_OpenNew_EventLog List, corpus:"LT PNS Events"/NoSourceListPlus_OpenNew_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceCardPart_OpenNew_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_OpenNew_EventLog ListPart). A StandardDialog and a NavigatePage open as with OpenView (corpus:"LT PNS Events"/NoSourceStdDialog_OpenNew_EventLog,
-    /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A Worksheet fails before (`open_page_as`); another page type is not pinned.
+    /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A ConfirmationDialog opens as with OpenView for the cells of
+    /// the dialogs entry (corpus PR 2041, SetValueTableRelationDialogs.al OpenConfirm_New and OpenConfirm_NewHeld, which read
+    /// as OpenStandard_New and OpenStandard_NewHeld), so it carries that entry's mark. A Worksheet fails before
+    /// (`open_page_as`); another page type is not pinned.
     pub(in crate::pages) fn no_source_open_new(&self, st: &St) -> Result<NoSourceNew, Signal> {
         let object = st.borrow().object as usize;
         match self.engine.object_facts[object].page_type_lower() {
             "" | "card" | "list" | "listplus" | "cardpart" | "listpart" => Ok(NoSourceNew::Denied),
             "standarddialog" | "navigatepage" => Ok(NoSourceNew::AsView),
+            "confirmationdialog" => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageSetValueTableRelationDialogs);
+                Ok(NoSourceNew::AsView)
+            }
             _ => unsupported("OpenNew of a page without a source table of this page type (not pinned)"),
         }
     }

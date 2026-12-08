@@ -24,7 +24,8 @@
 //! Corpus PR 2041 (tests/al-language/testpage/SetValueTableRelationDialogs.al, assumption
 //! `test-page-set-value-table-relation-dialogs`, local BC 27.5, 28.5 and 29.0) measures the same entry on a Text variable of
 //! a ConfirmationDialog, StandardDialog or NavigatePage without a source table (RunModal with a handler, Page.Run with a
-//! PageHandler, OpenEdit, OpenView; OpenNew is refused elsewhere) and, for the cells marked `new_card_cell`, on a Card: a
+//! PageHandler, OpenEdit, OpenView, and OpenNew of a ConfirmationDialog, StandardDialog or NavigatePage, which opens as OpenView
+//! does, with or without a held value; on a Card OpenNew fails at the open before any SetValue, as on main) and, for the cells marked `new_card_cell`, on a Card: a
 //! control that holds a value, a table field in no key, a Text field in the where(), an Integer-stored key, an ENU CaptionML
 //! on the table or the key field, a text of spaces only, a padded exact key, and a text or key longer than the variable.
 //!

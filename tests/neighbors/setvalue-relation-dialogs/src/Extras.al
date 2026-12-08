@@ -73,6 +73,24 @@ page 50123 "NB SVD Worksheet"
         ProjectFilter: Text[1024];
 }
 
+page 50125 "NB SVD Confirm Plain"
+{
+    PageType = ConfirmationDialog;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(PlainCtl; PlainText) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        PlainText: Text[1024];
+}
+
 pageextension 50124 "NB SVD Confirm Ext" extends "NB SVD Confirm"
 {
     layout
@@ -202,5 +220,54 @@ codeunit 50151 "NB SVD Extras"
         Seed();
         Dlg.RunModal();
         Same(Seen, 'PRJ-001');
+    end;
+
+    // OpenNew of a ConfirmationDialog over no table opens as OpenView does (the dialogs entry); the neighbors below keep
+    // what the open does not read: a Code variable, a source table, a PromptDialog and a control with no relation.
+    [Test]
+    procedure Confirm_CodeVariable_OpenNew()
+    var
+        TP: TestPage "NB SVD Confirm Code";
+    begin
+        Seed();
+        TP.OpenNew();
+        TP.CodeCtl.SetValue('prj-001');
+        Same(TP.CodeCtl.Value(), 'PRJ-001');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure Confirm_SourceTable_OpenNew()
+    var
+        TP: TestPage "NB SVD Confirm Src";
+    begin
+        Seed();
+        TP.OpenNew();
+        TP.ProjectCtl.SetValue('prj-001');
+        Same(TP.ProjectCtl.Value(), 'PRJ-001');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure Prompt_OpenNew()
+    var
+        TP: TestPage "NB SVD Prompt";
+    begin
+        Seed();
+        TP.OpenNew();
+        TP.ProjectCtl.SetValue('prj-001');
+        Same(TP.ProjectCtl.Value(), 'PRJ-001');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure Confirm_NoRelation_OpenNew()
+    var
+        TP: TestPage "NB SVD Confirm Plain";
+    begin
+        TP.OpenNew();
+        TP.PlainCtl.SetValue('abc');
+        Same(TP.PlainCtl.Value(), 'abc');
+        TP.Close();
     end;
 }
