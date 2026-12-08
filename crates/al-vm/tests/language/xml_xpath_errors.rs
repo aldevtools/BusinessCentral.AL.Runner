@@ -1,5 +1,5 @@
 //! The errors of SelectNodes and SelectSingleNode with a path that is no XPath, statement form (corpus
-//! xml/XmlXPathNamespaces.al, xml/lt-xml-cdata-comment-pi-text/P90*Read.al).
+//! corpus:"LT XmT XPath Namespaces", xml/lt-xml-cdata-comment-pi-text/P90*Read.al).
 
 use al_testkit::text;
 
@@ -24,13 +24,13 @@ const NS: &str =
 
 #[test]
 fn a_missing_step_or_expression_raises_the_node_set_error() {
-    // xml/XmlXPathNamespaces.al:150 SelectNodes_Invalid_XPath `bracket`, `empty`, `slashes`, `open_paren`.
+    // corpus:"LT XmT XPath Namespaces"/SelectNodes_Invalid_XPath SelectNodes_Invalid_XPath `bracket`, `empty`, `slashes`, `open_paren`.
     assert_eq!(errors(&["/a/[", "", "///", "foo("]), NODE_SET.repeat(4));
 }
 
 #[test]
 fn trailing_tokens_and_a_bad_character_raise_the_invalid_token_error() {
-    // xml/XmlXPathNamespaces.al:150 `two_names`, :640 SelectNodes_Backslash_Path.
+    // corpus:"LT XmT XPath Namespaces"/SelectNodes_Invalid_XPath `two_names`, corpus:"LT XmT XPath Namespaces"/SelectNodes_Backslash_Path SelectNodes_Backslash_Path.
     assert_eq!(
         errors(&["a b", "\\\\contract"]),
         "'a b' has an invalid token./Xml:XPath|'\\\\contract' has an invalid token./Xml:XPath|"
@@ -39,13 +39,13 @@ fn trailing_tokens_and_a_bad_character_raise_the_invalid_token_error() {
 
 #[test]
 fn a_prefix_or_a_variable_without_a_manager_raises_the_namespace_manager_error() {
-    // xml/XmlXPathNamespaces.al:314 `prefix_without_manager`; P90CDataRead.al:1239 `$v`.
+    // corpus:"LT XmT XPath Namespaces"/SelectNodes_Namespaces_NoManager `prefix_without_manager`; corpus:"LT P90 CData Read"/SelectNodes_InvalidXPath_1 `$v`.
     assert_eq!(errors(&["//p:b", "$v"]), NS.repeat(2));
 }
 
 #[test]
 fn a_prefix_star_selects_every_element_of_its_namespace_and_xml_is_a_known_prefix() {
-    // xml/XmlXPathNamespaces.al:344 `x_star`, :408 `lookup_xml`, `lookup_empty`.
+    // corpus:"LT XmT XPath Namespaces"/SelectNodes_WithNamespaceManager `x_star`, corpus:"LT XmT XPath Namespaces"/NamespaceManager_AddLookup `lookup_xml`, `lookup_empty`.
     let src = "codeunit 50100 C { procedure F(): Text var Doc: XmlDocument; M: XmlNamespaceManager; L: XmlNodeList; U: Text; S: Text; begin
         XmlDocument.ReadFrom('<a xmlns=\"urn:d\" xmlns:p=\"urn:p\"><b/><p:b/><p:c/></a>', Doc); M.AddNamespace('x', 'urn:p');
         Doc.SelectNodes('//x:*', M, L); S := Format(L.Count()) + '|' + Format(M.LookupNamespace('xml', U)) + U;
@@ -56,7 +56,7 @@ fn a_prefix_star_selects_every_element_of_its_namespace_and_xml_is_a_known_prefi
 
 #[test]
 fn a_processing_instruction_gets_a_new_target_and_data() {
-    // xml/xml/P90PIRead.al:2215 PI_GetSetTargetAndData.
+    // corpus:"LT P90 PI Read"/PI_GetSetTargetAndData PI_GetSetTargetAndData.
     let src = "codeunit 50100 C { procedure F(): Text var P: XmlProcessingInstruction; S: Text; T: Text; begin
         P := XmlProcessingInstruction.Create('t', 'data1'); P.SetTarget('t2');
         asserterror P.SetTarget(''); S := GetLastErrorCode(); asserterror P.SetTarget('a b'); S += '|' + GetLastErrorCode();

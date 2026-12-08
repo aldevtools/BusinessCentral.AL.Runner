@@ -1,7 +1,7 @@
 //! `TestPage.Close()` on a list with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open
 //! read stepped back from a full first window over the rows above it, when the page read no row since the open: no move, or
 //! Next and Previous over the rows held (al-runner issue 10494; corpus PR 2046, merged as 29a28cb5,
-//! tests/al-language/testpage/CrCloseReadAfterOpen.al, codeunit 89350, measured by its CI on BC 27.5, 28.5 and 29.0; assumption
+//! corpus-pr2046:"LT CR Close Read After Open", measured by its CI on BC 27.5, 28.5 and 29.0; assumption
 //! list-close-reads-cursor-row-after-open). The objects are those of `find_list_first_above_held_rows`, the probe's day list
 //! over days 1 to 60.
 //!
@@ -212,7 +212,7 @@ fn on_day(b: &mut Built, routine: &str, start_day: i32) -> String {
 
 // The probe's cells: Close reads the row the cursor stands on after an open that stepped back over the rows above it (day 30 and
 // day 21 stop at a window of 20 rows above, day 15 reaches day 1 first), with no move and after Next, Previous, and both; a list
-// opened on day 1 holds no rows above and reads nothing (CrCloseReadAfterOpen.al:22-67).
+// opened on day 1 holds no rows above and reads nothing (the cells of corpus-pr2046:"LT CR Close Read After Open").
 #[test]
 fn close_reads_the_cursor_row_after_an_open_that_stepped_back() {
     let mut b = built();
@@ -254,8 +254,9 @@ fn close_reads_the_cursor_row_after_more_moves_over_the_rows_held() {
 }
 
 // On the first row of the view, after a step back that reached it, Close reads nothing, as main
-// (corpus PR 1969 WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne `close` empty). On the top row
-// held after a step back that stopped at a window of rows above, what Close reads is not measured: refused.
+// (corpus-pr1969:"LT PnF Find List Moves"/WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne
+// `close` empty). On the top row held after a step back that stopped at a window of rows above, what Close reads is not
+// measured: refused.
 #[test]
 fn close_on_the_top_row_held() {
     let mut b = built();

@@ -1,3 +1,0 @@
-{"id": "7e2a4b10-9008-4000-8000-000000053180", "name": "C3 Reach Review R3 Neighbor", "publisher": "AL Runner", "version": "1.0.0.0", "platform": "27.0.0.0", "runtime": "15.0", "target": "OnPrem",
-  "idRanges": [{"from": 53180, "to": 53189}],
-  "dependencies": [{"id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f", "name": "System Application", "publisher": "Microsoft", "version": "27.0.0.0"}]}

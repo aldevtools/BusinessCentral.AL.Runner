@@ -1,0 +1,3 @@
+# TestIsolation = Codeunit: unchanged by the fix (issue 10450).
+--isolation
+codeunit

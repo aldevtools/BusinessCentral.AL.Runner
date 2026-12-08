@@ -30,8 +30,6 @@ pub(crate) struct TempTableRows {
     pub(crate) object: u32,
     pub(crate) pk_storage: al_data::memory::PkStorage,
     pub(crate) rows: Vec<(Vec<Frozen>, Vec<Frozen>)>,
-    /// The rows that rest on install assumptions (al-data `ExportedTable::assumed`).
-    pub(crate) assumed: Vec<(u32, al_builtins::assumptions::HitSet)>,
 }
 
 impl TempImage {
@@ -84,7 +82,6 @@ impl Walker<'_> {
                 object: t.object,
                 pk_storage: t.pk_storage,
                 rows,
-                assumed: t.assumed,
             });
         }
         Ok(TempImage {

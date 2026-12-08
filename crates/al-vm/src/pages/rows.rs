@@ -1065,6 +1065,7 @@ impl Session {
             at_end: false,
             top_read_last: true,
             previous_on_top_row: None,
+            update_asked: false,
         });
         s.window = before;
         Ok(())
@@ -2487,7 +2488,7 @@ impl Session {
                          CurrPage.Update(false) (not pinned)"
                             .into()
                     } else {
-                        String::new()
+                        Self::held_above_close_scope_end(&page).unwrap_or_default().into()
                     }
                 });
                 return Some(format!("an open TestPage goes out of scope: {why}"));

@@ -1,6 +1,6 @@
 //! A report that sets UseSystemPrinter runs as one without it: Run, RunModal, RunRequestPage, SaveAs, Execute and Print give
 //! the same triggers in the same order with it true and false
-//! (reports/Y13ReportSystemPrinter.al:289-543, corpus master).
+//! (corpus:"LT Y13 SP Tests", corpus master).
 
 use al_testkit::text;
 

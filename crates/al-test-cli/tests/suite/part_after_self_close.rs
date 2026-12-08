@@ -1,5 +1,5 @@
 //! A page that a TestPage opened closes itself with CurrPage.Close in OnAfterGetCurrRecord and then calls a procedure of its part:
-//! the part answers, its globals as its OnClosePage left them. Mirrors corpus pages/parts/Y37PartAfterClose.al:652
+//! the part answers, its globals as its OnClosePage left them. Mirrors corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseAllowed_PartAccess_Observe
 //! CLP_AGCR_CloseAllowed_PartAccess_Observe and the fixture _fixtures/PagTriggerCloseParts.al (corpus PR 1205).
 
 use al_test_cli::report::Outcome;

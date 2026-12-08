@@ -1,4 +1,4 @@
-//! FieldRef filters with an empty value (recordref-fieldref/fieldref/FieldRefFilterEmptyText.al): SetRange of an empty
+//! FieldRef filters with an empty value (corpus:"LT FRF Filter Empty Text"): SetRange of an empty
 //! DateFormula or RecordId reads back as two quotes, and `<>` plus that text filters the rows with a value (al-runner issue
 //! 7437); two quotes and `<>''` on a Blob field (al-runner issue 7426).
 
@@ -105,7 +105,7 @@ codeunit 69991 T
 }
 "#;
 
-// FieldRefFilterEmptyText.al:120-151.
+// corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyDateFormula_GetFilterText.
 #[test]
 fn setrange_of_an_empty_dateformula_reads_back_as_two_quotes() {
     assert_eq!(
@@ -114,7 +114,7 @@ fn setrange_of_an_empty_dateformula_reads_back_as_two_quotes() {
     );
 }
 
-// FieldRefFilterEmptyText.al:153-190.
+// corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyDateFormula_GetFilterText, corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyRecordId_GetFilterText.
 #[test]
 fn setrange_of_an_empty_recordid_reads_back_as_two_quotes() {
     assert_eq!(
@@ -123,7 +123,7 @@ fn setrange_of_an_empty_recordid_reads_back_as_two_quotes() {
     );
 }
 
-// FieldRefFilterEmptyText.al:192-240 and FieldRefFilterMatrix.al:3063-3250 (Filter_Blob_*).
+// corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob and corpus:"LT FRM Binary Tests"/Filter_Blob_Compare, corpus:"LT FRM Binary Tests"/Filter_Blob_Lists, corpus:"LT FRM Binary Tests"/Filter_Blob_Wild, corpus:"LT FRM Binary Tests"/Filter_Blob_Empty, corpus:"LT FRM Binary Tests"/Filter_Blob_Args, corpus:"LT FRM Binary Tests"/Filter_Blob_Range, corpus:"LT FRM Binary Tests"/Filter_Blob_View, corpus:"LT FRM Binary Tests"/SeedMedia (Filter_Blob_*).
 #[test]
 fn text_filters_on_a_blob_field() {
     let cell = |routine: &str| text(run_in(SRC, "T", routine));

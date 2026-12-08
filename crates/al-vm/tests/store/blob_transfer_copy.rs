@@ -461,7 +461,7 @@ fn refused(routine: &str) {
 #[test]
 fn rows_added_before_a_refill_of_the_source_keep_their_content() {
     // Row 2 holds what the second Fill left: 'beta' written over 'alpha' without truncation
-    // (streams/TestStreamsRuntimeContracts.al:BlobField_CreateOutStream_DoesNotEmptyExistingData).
+    // (corpus:"Probe Streams Contracts"/BlobField_CreateOutStream_DoesNotEmptyExistingData).
     assert_eq!(run("SameHolderTwoAdds"), "alpha|betaa");
 }
 
@@ -512,7 +512,7 @@ fn content_into_or_from_a_field_that_is_not_measured_is_refused() {
 }
 
 /// Refused until corpus PR 1372 measured that a table extension field and a Compressed = false field copy as the others do
-/// (streams/BlobValueCopyShapes.al:1174, :1190, :1206); the values are in `blob_value_copy_shapes.rs`.
+/// (corpus:"LT BCP Field Kinds"/CompressedFalse_Shapes, corpus:"LT BCP Field Kinds"/TableExtensionField_Shapes, corpus:"LT BCP Field Kinds"/TableExtensionField_Stored_GetTable_Modify); the values are in `blob_value_copy_shapes.rs`.
 #[test]
 fn moves_of_an_extension_or_uncompressed_field_run() {
     assert_eq!(run("GetTableExtensionFieldWithContent"), "ran");
@@ -522,8 +522,8 @@ fn moves_of_an_extension_or_uncompressed_field_run() {
     assert_eq!(run("ExtensionFieldFromUnreadSource"), "ran");
 }
 
-/// Shared until corpus PR 1372 measured them: TransferFields(Rec, true) (streams/BlobValueCopyShapes.al:741) and a global
-/// Variant (:672) copy.
+/// Shared until corpus PR 1372 measured them: TransferFields(Rec, true) (corpus:"LT BCP Call Forms"/TransferFields_TwoArguments) and a global
+/// Variant (corpus:"LT BCP Call Forms"/Variant_Global) copy.
 #[test]
 fn transferfields_with_a_flag_and_a_global_variant_copy() {
     assert_eq!(run("TransferFieldsTwoArguments"), "hv:alpha");
@@ -545,6 +545,6 @@ fn empty_blobs_of_fields_that_are_not_measured_keep_mains_result() {
 #[test]
 fn gettable_of_a_row_read_without_calcfields_keeps_mains_result() {
     // The value as before. The SetTable on the way now gives the record a not-loaded Blob of its own (flagged; corpus PR 1372,
-    // streams/BlobValueCopyShapes.al:368 N1, :417 N3).
+    // corpus:"LT BCP Empty Source"/GetTable_Unloaded_CalcFieldsSource_SetTable N1, corpus:"LT BCP Empty Source"/SetTable_UnloadedFindFirst_CalcFieldsTarget N3).
     assert_eq!(run("GetTableUnloadedRow"), "hv:alpha");
 }

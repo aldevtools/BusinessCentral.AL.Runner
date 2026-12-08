@@ -666,6 +666,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
+        Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
@@ -1175,8 +1176,8 @@ impl Session {
                     );
                 }
                 dst.borrow_mut().filters.clear();
-                let new = (src.borrow().fields.clone(), &src);
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, crate::records::WholeWriter::Page);
+                let fields = src.borrow().fields.clone();
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).

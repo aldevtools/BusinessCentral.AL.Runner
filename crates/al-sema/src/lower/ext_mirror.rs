@@ -7,8 +7,8 @@
 //!
 //! | shape | answer | evidence |
 //! |---|---|---|
-//! | a control of the base shows the variable too | a control of a run-changing extension drops (`ir::EXT_MIRROR_DROP`), any other writes | W3RpExtRequestPage.al:359-364, :381-383, :402-404 |
-//! | no base control, one run-changing extension, one control, Integer or Text, no SaveValues | it writes | W3RpExtRequestPage.al:850, :250, :783 |
+//! | a control of the base shows the variable too | a control of a run-changing extension drops (`ir::EXT_MIRROR_DROP`), any other writes | corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun |
+//! | no base control, one run-changing extension, one control, Integer or Text, no SaveValues | it writes | corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun, corpus:"W3 RpExt Probe"/SetAllHandler, corpus:"LT W9 RpExt Controls"/RunRequestPage_NoBaseControl_IntegerSet |
 //! | the only extension with a control on the variable does not change the run | it writes (main's answer) | main |
 //! | two or more extensions with a control on the variable | the lowest object id writes, every higher id is dead (`ir::EXT_MIRROR_DEAD`) | corpus PR 1927 ReportExtRequestPageSharedVariable.al:825-:897, :1230-:1471; corpus PR 1937 ReportExtRequestPageMixedMirror.al A :469-:617, B :673-:821, C :877-:1025; declared first and placed first in either order, 1937 ReportExtRequestPageMixedMirrorMore.al E :1084-:1127, F :1169-:1212 |
 //! | the set orders of shape D (lower id changes the run through a procedure only) | chains of its single sets: the higher-id set changes nothing, the lower-id set writes | 1937 ReportExtRequestPageMixedMirror.al D :1081, :1095 (Run), :1109, :1124 (RunRequestPage) |
