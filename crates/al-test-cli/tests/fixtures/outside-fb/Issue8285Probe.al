@@ -3,7 +3,7 @@
 // local object: the table field's OnValidate that inserts the page's new line, and the page triggers that log, are what is under test
 // Fixtures used: shared Assert (60021); own table 97470, log codeunit 97471, pages 97472 to 97475, opener codeunit 97476, test
 //   codeunit 97477
-// Probe (al-runner issue 8285, the follow-up of 8186 measured in ListNewLineCodeInsertUpdate.al): a List page stands on its new
+// Probe (al-runner issue 8285, the follow-up of 8186 measured in corpus:"LT NI Tests"): a List page stands on its new
 //   line (New()). SetValue on Name runs the table field's OnValidate, which inserts Rec itself (Insert(true), with an
 //   AutoIncrement key field), and then the control's OnValidate, which calls CurrPage.SaveRecord() and then
 //   CurrPage.Update(false), or CurrPage.Update(true). Readings: the page and table triggers each step runs, the row the page
@@ -101,7 +101,7 @@ codeunit 97471 "LT NS Log"
     end;
 }
 
-// The five row triggers and AutoSplitKey, as page 97032 of ListNewLineCodeInsertUpdate.al.
+// The five row triggers and AutoSplitKey, as page 97032 of corpus:"LT NI Tests".
 page 97472 "LT NS Lines"
 {
     PageType = List;
@@ -168,7 +168,7 @@ page 97472 "LT NS Lines"
         Log: Codeunit "LT NS Log";
 }
 
-// No page trigger, as the repro of al-runner issue 8285 and page 97039 of ListNewLineCodeInsertUpdate.al.
+// No page trigger, as the repro of al-runner issue 8285 and page 97039 of corpus:"LT NI Tests".
 page 97473 "LT NS Lines Quiet"
 {
     PageType = List;
