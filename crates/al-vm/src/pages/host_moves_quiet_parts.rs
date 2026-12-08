@@ -320,7 +320,8 @@ impl Session {
     /// The part controls of page `object` are the cells' (FirstStayPartsPages.al: "TP FSP Info Part", "TP FSP Linked Part",
     /// "TP FSP Free Part"): at least one, none with a Visible property, each a CardPart without a SourceTable or link, or a
     /// ListPart with a SourceTable, without a link or linked by field terms only (no Provider, no SubPageView), that finds no
-    /// rows of its own.
+    /// rows of its own and declares no page property but the plain ones and Editable (no SourceTableTemporary, no
+    /// SourceTableView).
     pub(super) fn measured_part_controls(&self, object: usize) -> bool {
         let engine = self.engine();
         let Some(page) = engine.program.objects[object].page.as_ref() else {
@@ -354,7 +355,11 @@ impl Session {
                     }
                     _ => false,
                 };
-                kind && !finds_rows && c.prop("visible").is_none()
+                let plain = engine.program.objects[p].properties.iter().all(|(k, _)| {
+                    let k = k.to_ascii_lowercase();
+                    super::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "editable"
+                });
+                kind && plain && !finds_rows && c.prop("visible").is_none()
             })
     }
 
