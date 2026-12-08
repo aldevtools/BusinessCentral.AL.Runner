@@ -11,5 +11,19 @@
       "from": 54390,
       "to": 54419
     }
+  ],
+  "dependencies": [
+    {
+      "id": "104390a0-0000-4000-8000-0000000000a1",
+      "name": "NB39 Sets App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "104390a0-0000-4000-8000-0000000000b1",
+      "name": "NB39 Extension App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
   ]
 }

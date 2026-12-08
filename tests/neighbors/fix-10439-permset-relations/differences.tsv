@@ -11,3 +11,9 @@ NB39 Relations::UnknownScope_Errors	ASSUMED permission-set-relations (corpus PR 
 NB39 Relations::NullAppForMetadataSet_Ignored27And28	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Relations::NullAppForMetadataSet_None29	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Relations::Status_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Status
+NB39 Other App Extensions::NoExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::ExtendedByOneOtherApp	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::ExtendedByTwoOtherApps	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::ExtendedSetUnderAnotherSet	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::UnrelatedSetWithoutSingleTarget_DoesNotBlock	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::SetNamingTwoSets_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.

@@ -11,6 +11,11 @@
 //!
 //! Not pinned, so the row is refused when read: an entry that names no set or more than one set, an exclude added by an
 //! extension, an extension of a set of another app.
+//!
+//! `NavUserAccountHelper.GetPermissionSetRelations` reads the same rows with [`Extensions::OtherApps`]: it measured that the
+//! includes of every extension of other apps are listed with the set's own, merged by Role ID (assumption
+//! `permission-set-relations`, corpus:"LT PS Other App Extensions"). The table itself is not read for such a set in any
+//! corpus case, so a read of the table keeps refusing it.
 
 use super::mat::Entry;
 use super::objects::{Catalog, prop};
@@ -25,9 +30,22 @@ fn role_id(name: &str) -> Value {
     Value::Code(name.to_uppercase().chars().take(30).collect())
 }
 
+/// Which extensions of a set that sit in another app than the set are served.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Extensions {
+    /// None: the row of such a set is refused when read (a read of the table).
+    SameApp,
+    /// Their includes join the set's own (`GetPermissionSetRelations`, corpus:"LT PS Other App Extensions").
+    OtherApps,
+}
+
 pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
-    let engine = p.engine();
-    let c = Catalog::new(&engine);
+    metadata_rel_entries(&p.engine(), t, Extensions::SameApp)
+}
+
+/// The rows of the table, with the refusals of a row the pins do not cover as poisoned entries.
+pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensions: Extensions) -> Vec<Entry> {
+    let c = Catalog::new(engine);
     let sets: Vec<&ObjectHead> = c
         .objects
         .iter()
@@ -69,7 +87,7 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
                     "Metadata Permission Set Rel.: permission set '{}' has an extension that excludes sets (not pinned)",
                     o.name
                 ));
-            } else if c.owner(e) != c.owner(*o) {
+            } else if extensions == Extensions::SameApp && c.owner(e) != c.owner(*o) {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' has an extension in another app (not pinned)",
                     o.name
