@@ -650,7 +650,9 @@ impl Session {
     /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
     /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
     pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.table_code_measured() && Self::call_measured_now(live, rc) && (!direct || self.user_fields_as_at_call(live, rc))
+        live.table_code_measured()
+            && Self::call_measured_now(live, rc)
+            && (!direct || self.user_fields_as_at_call(live, rc))
     }
 
     /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert

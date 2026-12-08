@@ -1445,7 +1445,7 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         if record_of_variant(e) {
-            return self.store_record_of_variant(p, e, single);
+            return self.store_place(p, e, single);
         }
         match p {
             // `FieldRef.Value` into a local, parameter or named return value of type Date, Time or DateTime (al-builtins
@@ -1577,7 +1577,8 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// `p := e` through `Op::StorePlace`, which writes through `Session::write_as`.
+    /// `p := e` through `Op::StorePlace` (a Variant into a Record slot: `Op::StoreRecordOfVariant`), which write through
+    /// `Session::write_as`.
     fn store_place(&mut self, p: &'a ir::Place, e: &'a ir::Expr, single: Option<(u32, SingleWriteKind)>) -> R<()> {
         let a = if has_index(p) {
             self.expr_copy(e)?
@@ -1603,29 +1604,13 @@ impl<'a> Compiler<'a> {
             },
             _ => None,
         };
-        self.emit(Op::StorePlace { p: pi, a, fr, own });
-        Ok(())
-    }
-
-    /// `p := V`, `V` a Variant, into a Record slot (`record_of_variant`): `Op::StoreRecordOfVariant`, which writes as
-    /// `Op::StorePlace` does and names the Variant as the source.
-    fn store_record_of_variant(
-        &mut self,
-        p: &'a ir::Place,
-        e: &'a ir::Expr,
-        single: Option<(u32, SingleWriteKind)>,
-    ) -> R<()> {
-        let a = if has_index(p) {
-            self.expr_copy(e)?
-        } else {
-            self.expr_any(e)?
-        };
-        let rp = self.rplace(p)?;
-        let pi = self.place(&rp);
-        if let Some((i, kind)) = single {
-            self.emit(Op::SingleWrite { i, kind });
+        // `p := V`, `V` a Variant, into a Record slot: `Op::StoreRecordOfVariant` writes as `Op::StorePlace` does and names
+        // the Variant as the source.
+        if record_of_variant(e) {
+            self.emit(Op::StoreRecordOfVariant { p: pi, a });
+            return Ok(());
         }
-        self.emit(Op::StoreRecordOfVariant { p: pi, a });
+        self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
 

@@ -109,7 +109,10 @@ pub(crate) fn write_measured(write: WholeWrite, target: WholeWriteTarget) -> boo
             from_variant,
         } => matches!(
             (from_variant, source_temporary, target.validate),
-            (false, true, RecordValidate) | (false, false, RecordValidate) | (false, false, None) | (true, false, RecordValidate)
+            (false, true, RecordValidate)
+                | (false, false, RecordValidate)
+                | (false, false, None)
+                | (true, false, RecordValidate)
         ),
         WholeWrite::TransferFields {
             same_table: true,
