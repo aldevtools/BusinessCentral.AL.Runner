@@ -1188,7 +1188,11 @@ impl Session {
                     c.borrow_mut().chain_refill = ChainRefill::Skipped;
                 }
             }
-            let r = self.sync_parts(st);
+            // On the measured OpenNew hosts only the linked parts read again (`open_new_parts.rs`).
+            let r = match self.open_new_measured_host(st) {
+                true => self.sync_parts_after_move(st, false),
+                false => self.sync_parts(st),
+            };
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = false;
                 if c.borrow().chain_refill == ChainRefill::Skipped {

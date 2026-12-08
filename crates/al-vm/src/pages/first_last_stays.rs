@@ -11,6 +11,7 @@
 //! Entry points: `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
 //! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
 
+use super::open_new_parts::OpenNewAnswer;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -513,15 +514,17 @@ impl Session {
         let Some(before) = &before.stay else {
             return Ok(false);
         };
-        let answered = std::mem::take(&mut st.borrow_mut().stay_answered);
+        // `stay_answer` or `open_new_answer` gave the host BC's answer and its parts read nothing (`StayShape::Answer`).
+        if std::mem::take(&mut st.borrow_mut().stay_answered) {
+            return Ok(true);
+        }
         match self.stay_shape(st, name, before, waiting)? {
             StayShape::Measured if self.parts_show_a_stay(st)? => {
                 assume(Assumption::FirstLastStayParts);
                 Ok(true)
             }
-            // `stay_answer` gave the host BC's answer before the call; without it the host's move gave main's.
-            StayShape::Answer(_) => Ok(answered),
-            StayShape::Measured | StayShape::Unmeasured => Ok(false),
+            // Without `stay_answer`'s answer the host's move gave main's.
+            StayShape::Answer(_) | StayShape::Measured | StayShape::Unmeasured => Ok(false),
         }
     }
 
@@ -540,6 +543,18 @@ impl Session {
             return self.test_page_op_inner(method, st, args);
         }
         st.borrow_mut().stay_answered = false;
+        match self.open_new_answer(st, method.method())? {
+            Some(OpenNewAnswer::No) => return Ok(Value::Boolean(false)),
+            Some(OpenNewAnswer::Yes) => {
+                st.borrow_mut().stay_answered = true;
+                return Ok(Value::Boolean(true));
+            }
+            Some(OpenNewAnswer::HostMoves) => {
+                st.borrow_mut().stay_answered = true;
+                return self.test_page_op_inner(method, st, args);
+            }
+            None => {}
+        }
         if let Some(answer) = self.stay_answer(st, method.method(), before, waiting)? {
             st.borrow_mut().stay_answered = true;
             return Ok(answer);
