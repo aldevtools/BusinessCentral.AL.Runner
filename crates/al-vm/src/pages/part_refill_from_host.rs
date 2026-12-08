@@ -115,7 +115,7 @@ impl Session {
     /// `Update(false)`, and two `Update(false)`, which refill once (`RunModal_UpdateTrue_RefillsAsUpdateFalse`,
     /// `RunModal_TwoUpdates_RefillsOnce` and their OpenEdit cells: `U(S/10):10;R30;F(=>)=Y:31;...`). Three or more, or saves
     /// mixed with refreshes, are not measured.
-    fn asks_measured(asks: &[bool]) -> bool {
+    pub(super) fn asks_measured(asks: &[bool]) -> bool {
         matches!(asks, [_] | [false, false])
     }
 
@@ -123,6 +123,16 @@ impl Session {
     /// and OnAfterGetRecord and without OnAfterGetCurrRecord, no extension or subscriber, open on a stored row it holds no edit
     /// of (`PAG RH Period Part`, page 69431; Base Application's "Work Center Load Lines").
     pub(super) fn refill_part_shape(&self, host: &St, part_idx: usize, part: &St) -> bool {
+        ["onfindrecord", "onnextrecord", "onaftergetrecord"]
+            .iter()
+            .all(|t| self.declares(part, t))
+            && !self.declares(part, "onaftergetcurrrecord")
+            && self.unlinked_temp_list_part(host, part_idx, part)
+    }
+
+    /// `refill_part_shape` but its triggers: an unlinked ListPart over a temporary table that shows no new line (Editable,
+    /// InsertAllowed and DeleteAllowed false), no extension or subscriber, open on a stored row it holds no edit of.
+    pub(super) fn unlinked_temp_list_part(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[part_idx]
             .part_link
@@ -136,10 +146,6 @@ impl Session {
             .is_some_and(|t| t.lower() == "listpart");
         let code =
             page.extensions.is_empty() && page.ext_triggers.is_empty() && !engine.events.any_subscriber_of(object);
-        let triggers = ["onfindrecord", "onnextrecord", "onaftergetrecord"]
-            .iter()
-            .all(|t| self.declares(part, t))
-            && !self.declares(part, "onaftergetcurrrecord");
         let declared = |name: &str, value: &str| {
             let mut found = engine.program.objects[object]
                 .properties
@@ -152,15 +158,7 @@ impl Session {
                 .iter()
                 .all(|p| declared(p, "false"));
         let p = part.borrow();
-        !linked
-            && list_part
-            && code
-            && triggers
-            && properties
-            && p.open
-            && p.cursor == Cursor::Row
-            && !p.draft
-            && !p.dirty
+        !linked && list_part && code && properties && p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
     }
 
     /// The host side of the measured shape: a top-level ListPlus or Card page on a stored row it holds no edit of, opened on a

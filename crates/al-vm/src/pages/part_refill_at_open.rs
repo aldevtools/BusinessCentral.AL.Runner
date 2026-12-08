@@ -1,7 +1,7 @@
-//! A ListPart's `CurrPage.Update(false)` that its host's OnAfterGetRecord asked for while the host read its row at the open
-//! of `TestPage.OpenEdit`: after the part's open read, the part reads its rows a second time, as after a host control's
-//! OnValidate asked the same (`part_refill_from_host.rs` `refill_part`). Al-runner issue 10489: the runner read the part
-//! once.
+//! A ListPart's `CurrPage.Update` that its host's OnAfterGetRecord asked for while the host read its row at the open of
+//! `TestPage.OpenEdit` or `OpenView`: after the part's open read, the part reads its rows a second time. A part with
+//! OnFindRecord reads as after a host control's OnValidate asked the same (`part_refill_from_host.rs` `refill_part`); a part
+//! without reads again as it opened. Al-runner issue 10489: the runner read the part once.
 //!
 //! Measured by corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, codeunit 69434 "PAG RH Refill Tests", the same
 //! on BC 27.5, 28.5 and 29.0): `OpenEdit_Open_PartReadsTwice` logs the host's call (`U(G/0):0`), the part's open read
@@ -9,22 +9,31 @@
 //! same window again (`R30;F(=>)=Y:30;R30;...;R49;R30;...;R10;`). The controls read once, as main does:
 //! `Page.RunModal(Id, Rec)` of the same host (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `open`), OpenEdit of a host
 //! that also declares OnAfterGetCurrRecord (`OpenEdit_CurrHost_Open_PartReadsOnce` `U(G/0):0;HC;F(=><)=Y:30;...;R10;`) and a
-//! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`); the file header notes that `TestPage.Trap`
-//! with `Page.Run` reads once too.
+//! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`).
 //!
-//! Served for the measured shape only, under assumption `openedit-part-second-read` until the probe is pinned: the test's own
-//! OpenEdit of a top-level ListPlus page with no extension or subscriber, whose only page trigger is OnAfterGetRecord and
-//! whose only part is that ListPart, open on the only row of its view; one `CurrPage.Update(false)` of the part, asked from the host's
+//! The shapes next to it, measured by probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, codeunit 69909 "PAG OR Open
+//! Read Tests"): the same second read on OpenView, on a Card host, with `Update(true)` or two `Update(false)`, with the rows
+//! kept and with two host rows (`OpenEdit_Open_ThenClose`, `OpenView_Open_ThenClose`, `OpenEdit_CardHost_ThenClose`,
+//! `OpenView_CardHost_ThenClose`, `OpenEdit_UpdateTrue_ThenClose`, `OpenEdit_TwoUpdates_ThenClose`,
+//! `OpenEdit_RowsKept_ThenClose`, `OpenEdit_TwoHostRows_ThenHostNext`); none when the procedure asks no Update
+//! (`OpenEdit_NoUpdate_ThenClose`) or when the host's OnOpenPage asks it (`OpenEdit_AskFromOnOpenPage_ThenClose`). After the
+//! second read the part stands as after a host control's refill: Next and Previous read nothing, Close reads the row it
+//! stands on (`R30;`, `R31;` after Next, `R29;` after Previous), and the host's Next refills it (`hostnext`
+//! `U(G);R30;F(=>)=Y:30;...`). A plain ListPart (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as
+//! it opened, from its first row (`OpenEdit_PlainPart_ThenClose`, `OpenView_PlainPart_ThenClose` `U(G);P1;...;P20;P1;P1;...`).
+//!
+//! Served for those shapes only, under assumption `openedit-part-second-read` until the probes are pinned: the test's own
+//! OpenEdit or OpenView of a top-level ListPlus or Card page with no extension or subscriber, whose only page trigger is
+//! OnAfterGetRecord and whose only part is that ListPart, open on a stored row; the part's `Update` asked from the host's
 //! first OnAfterGetRecord of the open read, nothing else asking a part's Update before the open ends and none waiting before
-//! the read; the part of `refill_part_shape` (an unlinked ListPart over a temporary table with OnFindRecord, OnNextRecord
-//! and OnAfterGetRecord, no OnAfterGetCurrRecord). Every other shape keeps main's path (one read). The second read leaves
-//! the part as main's open read does: the host's close and its Next read as they do after an open read.
+//! the read. A part of `refill_part_shape` (OnFindRecord, OnNextRecord and OnAfterGetRecord over a temporary table) with
+//! one `Update(false)`, one `Update(true)` or two `Update(false)` (`asks_measured`); a plain part on a ListPlus host with one
+//! `Update(false)`. Every other shape keeps main's path (one read).
 //!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
 
 use super::code_close_veto::TriggerKind;
-use super::part_refill_from_host::HostRefill;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -59,58 +68,73 @@ impl Session {
 
     /// At the end of the open of `st`, before main's refresh of the parts its code asked (`refresh_parts_asked_by_host`):
     /// the part whose `Update` the host's OnAfterGetRecord asked at the open read reads its rows a second time when the host,
-    /// the ask and the part are the measured shape (see the module); `waiting`: the parts whose refresh was asked before the
+    /// the asks and the part are a measured shape (see the module); `waiting`: the parts whose refresh was asked before the
     /// open read. Any other shape keeps main's path.
     pub(super) fn refill_part_asked_at_open(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
         let Some(asks) = st.borrow_mut().open_read_asks.take_from_host_read() else {
             return Ok(());
         };
-        // One Update(false) (`OpenEdit_Open_PartReadsTwice`); Update(true) and more than one are not measured at the open.
-        let [(part_idx, false)] = asks[..] else {
-            return Ok(());
-        };
+        let part_idx = asks[0].0;
+        let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
+        // One part, the host's only one (a second part is not measured at the open).
         let part = {
             let h = st.borrow();
             match (&h.parts[..], h.hidden_parts.is_empty()) {
-                ([(i, p)], true) if *i == part_idx => p.clone(),
+                ([(i, p)], true) if *i == part_idx && asks.iter().all(|(a, _)| *a == part_idx) => p.clone(),
                 _ => return Ok(()),
             }
         };
-        if !waiting.is_empty()
-            || !part.borrow().refresh.asked()
-            || !self.open_host_measured(st)?
-            || !self.refill_part_shape(st, part_idx, &part)
-        {
+        if !waiting.is_empty() || !part.borrow().refresh.asked() || !self.open_host_measured(st) {
             return Ok(());
         }
-        assume(Assumption::OpenEditPartSecondRead);
-        self.refill_part(&part)?;
-        // The cell measures the open only: the host's close and its Next read as after main's open read, not as after a
-        // refill a host control asked (`read_refilled_parts_on_close`, `refill_part_after_host_next`).
-        part.borrow_mut().host_refill = HostRefill::None;
+        if Self::asks_measured(&saves) && self.refill_part_shape(st, part_idx, &part) {
+            assume(Assumption::OpenEditPartSecondRead);
+            // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
+            // its Next refills it (`OpenEdit_Open_ThenClose` `R30;`, `OpenEdit_Open_ThenPartNext` `R31;`,
+            // `OpenEdit_TwoHostRows_ThenHostNext` `U(G);R30;F(=>)=Y:30;...`).
+            return self.refill_part(&part);
+        }
+        if saves == [false] && self.plain_part_measured(st, part_idx, &part) {
+            assume(Assumption::OpenEditPartSecondRead);
+            // A part without OnFindRecord reads again as it opened, from its first row (`OpenEdit_PlainPart_ThenClose`
+            // `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
+            part.borrow_mut().refresh.cancel();
+            return self.sync_part(st, part_idx, &part);
+        }
         Ok(())
     }
 
-    /// The host of `OpenEdit_Open_PartReadsTwice` (page 69432 "PAG RH Period Host"): opened by the test's own OpenEdit and
-    /// still as opened, a ListPlus page with no extension or subscriber whose only page trigger is OnAfterGetRecord, on a
-    /// stored row it holds no edit of, the only row of its view (one host row, `A`).
-    fn open_host_measured(&mut self, st: &St) -> Result<bool, Signal> {
-        let shape = {
-            let engine = self.engine();
-            let object = st.borrow().object as usize;
-            let page = page_of(&engine, st);
-            let h = st.borrow();
-            engine.object_facts[object].page_type == Some(ir::PageType::ListPlus)
-                && page.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
-                && self.declares(st, "onaftergetrecord")
-                && self.unextended_unsubscribed(st)
-                && page.ext_triggers.is_empty()
-                && h.test_open_edit()
-                && h.still_as_opened()
-                && h.cursor == Cursor::Row
-                && !h.draft
-                && !h.dirty
-        };
-        Ok(shape && self.view_row_count(st)? == 1)
+    /// The plain part of probe PR 2050 (`PAG OR Plain Part`) on a ListPlus host: an unlinked ListPart over a temporary table
+    /// (`unlinked_temp_list_part`) with OnAfterGetRecord and without OnFindRecord, OnNextRecord or OnAfterGetCurrRecord.
+    fn plain_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
+        let object = host.borrow().object as usize;
+        self.engine().object_facts[object].page_type == Some(ir::PageType::ListPlus)
+            && self.declares(part, "onaftergetrecord")
+            && ["onfindrecord", "onnextrecord", "onaftergetcurrrecord"]
+                .iter()
+                .all(|t| !self.declares(part, t))
+            && self.unlinked_temp_list_part(host, part_idx, part)
+    }
+
+    /// The hosts of the cells: opened by the test's own OpenEdit or OpenView and still as opened, a ListPlus or Card page with
+    /// no extension or subscriber whose only page trigger is OnAfterGetRecord, on a stored row it holds no edit of; one host
+    /// row or two (`OpenEdit_TwoHostRows_ThenHostNext`).
+    fn open_host_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let h = st.borrow();
+        matches!(
+            engine.object_facts[object].page_type,
+            Some(ir::PageType::ListPlus | ir::PageType::Card)
+        ) && page.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
+            && self.declares(st, "onaftergetrecord")
+            && self.unextended_unsubscribed(st)
+            && page.ext_triggers.is_empty()
+            && (h.test_open_edit() || h.test_open_view())
+            && h.still_as_opened()
+            && h.cursor == Cursor::Row
+            && !h.draft
+            && !h.dirty
     }
 }
