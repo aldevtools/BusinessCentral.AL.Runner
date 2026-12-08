@@ -117,7 +117,9 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
             (Some(p), link) => {
                 let mut s = format!(" page {}", program.objects.get(p)?.name);
                 if let Some(l) = link {
-                    let part_table =
+                    // The part's table, read at the first entry: a part over no table has a link without entries (al-runner
+                    // issue 10340).
+                    let part_table = || {
                         program
                             .objects
                             .get(p)?
@@ -125,11 +127,13 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                             .and_then(|s| match program.objects[p].globals.get(s)?.ty {
                                 RtType::Record(t, _) => program.objects.get(t as usize)?.table.as_ref(),
                                 _ => None,
-                            })?;
+                            })
+                    };
                     if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
                         return None;
                     }
                     for (at, e) in l.entries.iter().enumerate() {
+                        let part_table = part_table()?;
                         match e {
                             ir::LinkEntry::Field(pf, hf) => {
                                 s += &format!(
