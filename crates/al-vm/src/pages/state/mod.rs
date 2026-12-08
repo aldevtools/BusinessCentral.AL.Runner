@@ -788,6 +788,14 @@ pub struct PageState {
     pub test_calls: Vec<crate::pages::pinned_shape::TestCall>,
     /// The test made more calls than `test_calls` keeps.
     pub test_calls_overflow: bool,
+    /// Whether the last First or Last that `first_last_stays.rs` checked on this top-level host with parts landed on the row
+    /// the host stood on. Other calls leave it as it is: `host_before` reads it only when that First or Last was the test's
+    /// first call on the host before the running one.
+    pub first_last_stay: bool,
+    /// The running First or Last got BC's host answer from `first_last_stays.rs` `stay_answer`; `first_last_stayed` takes it.
+    pub stay_answered: bool,
+    /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
+    pub next_answered_no: bool,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -950,8 +958,8 @@ pub struct PageState {
     /// (corpus:page:"LT TC Curr List", corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage). A later action reads
     /// the page's own value again (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger).
     pub editable_set_later: Option<bool>,
-    /// An action's OnAction (`TestAction.Invoke`) is running.
-    pub in_action: bool,
+    /// The action control whose OnAction (`TestAction.Invoke`) is running, as invoked (an actionref is not resolved).
+    pub running_action: Option<usize>,
     /// Controls given a value by `SetValue` since the page opened (a Decimal FlowFilter control at zero shows '' only
     /// while it is unset).
     pub set_controls: Vec<usize>,
@@ -1281,10 +1289,18 @@ impl PageState {
     /// statement, answered by a ModalPageHandler (:821). Every route is still as it opened: no Edit or View action since, and the
     /// page is not, and never was, in lookup mode.
     pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
-        let test_new = self.opened_by_test && self.mode == PageMode::New;
-        let modal_without_record =
-            self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static;
-        self.opened_by_a_cell_route() || (self.still_as_opened() && (test_new || modal_without_record))
+        self.opened_by_a_cell_route()
+            || (self.still_as_opened() && (self.opened_new_by_test() || self.static_modal_without_record()))
+    }
+
+    /// Whether the test's own OpenNew opened this page (its mode is still New).
+    pub(crate) fn opened_new_by_test(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New
+    }
+
+    /// Whether the static `Page.RunModal(Id)` without a record runs this page, not caught by a trap.
+    pub(crate) fn static_modal_without_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static
     }
 
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
@@ -1396,6 +1412,9 @@ impl PageState {
     pub(crate) fn forget_pinned_scenario(&mut self) {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.first_last_stay = false;
+        self.stay_answered = false;
+        self.next_answered_no = false;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
