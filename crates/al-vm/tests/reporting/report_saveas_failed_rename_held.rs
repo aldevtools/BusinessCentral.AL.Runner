@@ -1,7 +1,7 @@
 //! A SaveAs of a report with an RDLC layout whose answer is used answers false when a trigger raises an error, and the error
-//! stays the last error (streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered).
+//! stays the last error (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered).
 //! When the error is the SQL range error of a Rename and the renamed record still lives (here a global of a SingleInstance
-//! codeunit), what that record holds is not measured (record/filters/SqlDateFloor1753.al:2468-2600 reads only the stored
+//! codeunit), what that record holds is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored
 //! row): the SaveAs refuses, as `asserterror` does (crates/al-vm/tests/store/sql_date_floor.rs
 //! `a_record_alive_where_its_failed_rename_is_caught_refuses`).
 

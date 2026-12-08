@@ -16,8 +16,6 @@ pub struct ExportedTable {
     /// How the table's primary key fields are stored: the order of its keys (`memory/key.rs`).
     pub pk_storage: PkStorage,
     pub rows: Vec<(Vec<Value>, Row)>,
-    /// The rows that rest on install assumptions (`row_writes.rs`): the position in `rows` and the set, by position.
-    pub assumed: Vec<(u32, al_builtins::assumptions::HitSet)>,
 }
 
 /// The slot of table `object` in `company`.
@@ -62,7 +60,6 @@ impl MemStore {
                 object: *object,
                 pk_storage: table_storage(table),
                 rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
-                assumed: table.assumed_rows(),
             })
             .collect()
     }
@@ -76,7 +73,7 @@ impl MemStore {
 
     /// The committed companies deleted with their rows ([`MemStore::drop_company`]), sorted. The test data's rows of such a
     /// company are gone with it: a company inserted again under its name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456), so every copy of the store carries
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty), so every copy of the store carries
     /// the list (issue 9233): the export ([`MemStore::from_exported`]) and the frozen store (`frozen.rs`).
     pub fn committed_deleted_companies(&self) -> Vec<String> {
         let mut deleted: Vec<String> = (self.committed_dropped_backed_companies.keys())
@@ -131,9 +128,7 @@ impl MemStore {
         let mut s = MemStore::default();
         for t in tables {
             let slot = slot_of(&t.company, t.object);
-            let rows = t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r));
-            let table = Table::of_rows_assumed(rows, &t.assumed);
-            s.has_assumed |= !t.assumed.is_empty();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             s.counter = next_stamp();
             s.versions.insert(slot.clone(), s.counter);
             s.shapes.insert(slot.clone(), s.counter);
@@ -164,7 +159,6 @@ impl MemStore {
                 object,
                 pk_storage: table_storage(table),
                 rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
-                assumed: table.assumed_rows(),
             },
             self.committed_emptied.contains_key(&slot),
         ))
@@ -184,9 +178,7 @@ impl MemStore {
         }
         for (t, emptied) in tables {
             let slot = slot_of(&t.company, t.object);
-            let rows = t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r));
-            let table = Table::of_rows_assumed(rows, &t.assumed);
-            self.has_assumed |= !t.assumed.is_empty();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             self.counter = next_stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot.clone(), self.counter);

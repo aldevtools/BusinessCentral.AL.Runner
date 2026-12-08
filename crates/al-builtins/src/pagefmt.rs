@@ -47,8 +47,6 @@ pub struct ControlFormat {
     /// The session's work date, which a Date control reads from the shorthand `w`
     /// (corpus:"Test TestPage Temporal Value"/TemporalSetValue_PageVariableDateControlTakesTheWorkingDateShorthand). `None` where the caller has none.
     pub work_date: Option<i32>,
-    /// The marks the login gave the work date (ADR-086 stage 1): they reach the test only where a text takes the work date.
-    pub work_date_marks: crate::assumptions::HitBits,
     /// Today's date as a day number, for the shorthand `t` (corpus:"W5 WorkDate Tests").
     pub today: Option<i32>,
     /// `ClosingDates = true` on the control or the source field: a closing date shows as `C12/31/2025`
@@ -385,7 +383,6 @@ fn parse_typed(
             } else if matches!(t.to_ascii_lowercase().as_str(), "w" | "workdate") {
                 // The shorthands, in any case: w and workdate are the work date, t and today the system date
                 // (corpus:"W5 WorkDate Tests", BC 27.5 and 29.0).
-                crate::assumptions::marks_reach(f.work_date_marks);
                 Value::Date(f.work_date?, false)
             } else if matches!(t.to_ascii_lowercase().as_str(), "t" | "today") {
                 Value::Date(f.today?, false)

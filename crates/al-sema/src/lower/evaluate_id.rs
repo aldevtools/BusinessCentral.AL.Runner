@@ -21,7 +21,7 @@ impl Lowerer<'_> {
         }
         // An IsolationLevel variable of the routine's `var` section: the target carries its declared type, which the reader of the
         // numbers 5 to 10 measured on such a variable is gated on (al-builtins `option_text::field`,
-        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:19-44, two arguments). A global,
+        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, corpus:"W4 Platform Option Tests"/TryEvalIsolation, corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, two arguments). A global,
         // a parameter, an array element and a call with a format number keep the plain id.
         if arity == 2 && self.declared_isolation_level(a) && self.declared_local(a) {
             return "System.EvaluateIsolationLevelVariable#1";
@@ -30,7 +30,7 @@ impl Lowerer<'_> {
         // member name is a plain rejection (P86Eval.al:Eval Option, `Bet`, `-1`, `1,0`). A field may name a member by its
         // caption, which the value does not carry, so a field keeps the id that refuses it.
         // An element of an Option array variable reads as the variable does: an unknown name answers false and keeps the
-        // element (types/arrays/PnC14OptionArray.al:51-78, OptionArray_Evaluate_And_Out_Of_Range).
+        // element (corpus:"LT PnC Option Array"/OptionArray_Evaluate_And_Out_Of_Range, OptionArray_Evaluate_And_Out_Of_Range).
         let var = if a.kind() == SyntaxKind::IndexExpr {
             a.children().next()
         } else {

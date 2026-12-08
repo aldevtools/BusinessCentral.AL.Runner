@@ -159,14 +159,13 @@ fn a_live_field_of_another_type_still_raises_the_type_mismatch() {
     assert!(!take_hits().contains(&Assumption::TransferFieldsRemovedField));
 }
 
-/// A removed Boolean source field into a live Boolean field: a pair corpus PR 1486 did not measure, where main copied the
-/// removed field's value. Refused.
+/// A removed Boolean source field into a live Boolean field of the same app, default arguments: the target keeps its
+/// value (corpus PR 1796, record/transferfields-cross-app/TransferFieldsRemovedCrossApp.al:604-616, the one-app control),
+/// flagged transferfields-removed-source-other-app. Refused until that probe measured the pair.
 #[test]
-fn a_removed_source_field_into_a_live_field_is_refused() {
+fn a_removed_boolean_source_field_leaves_a_live_boolean_field_as_it_was() {
     let mut b = built();
-    let (oi, ri) = b.routine_in("T", "RemovedSource");
-    match b.call(oi, ri, vec![]) {
-        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("Removed"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    take_hits();
+    assert_eq!(call(&mut b, "RemovedSource", vec![]), "ok: A Yes");
+    assert_eq!(take_hits(), vec![Assumption::TransferFieldsRemovedSourceOtherApp]);
 }
