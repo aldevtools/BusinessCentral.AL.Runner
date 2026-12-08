@@ -290,9 +290,14 @@ impl Session {
     /// [`Session::sole_validate_from_al_at`] shape; two is a Validate statement in the OnValidate of another field of the
     /// same record.
     pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
-        let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
-        (runs.iter().all(|v| v.site == Some(ValidateSite::AlRecordValidate)) && runs.last()?.depth == depth)
-            .then_some(runs.len())
+        let (mut count, mut last) = (0, None);
+        for v in self.validate_sites.iter().filter(|v| v.handle == handle) {
+            if v.site != Some(ValidateSite::AlRecordValidate) {
+                return None;
+            }
+            (count, last) = (count + 1, Some(v.depth));
+        }
+        (last? == depth).then_some(count)
     }
 
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list

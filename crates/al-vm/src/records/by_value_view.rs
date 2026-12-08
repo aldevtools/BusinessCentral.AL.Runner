@@ -1012,8 +1012,9 @@ impl Session {
         }
     }
 
-    /// Where the row of `source` comes from when it is handed by value to a Record parameter of a procedure of its own table, called by name on the caller's instance from a routine of that table (group A of corpus PRs 1604
-    /// and 1729, and corpus PR 2060: `Proc(Rec)`, `Rec.Proc(Rec)`, `Proc(xRec)`; [`Session::own_rec_hand_on`]).
+    /// Where the row of `source` comes from when it is handed by value to a Record parameter of a procedure of its own
+    /// table, called by name on the caller's instance from a routine of that table (group A of corpus PRs 1604 and 1729,
+    /// and corpus PR 2060: `Proc(Rec)`, `Rec.Proc(Rec)`, `Proc(xRec)`; [`Session::own_rec_hand_on`]).
     fn own_rec_origin(&self, call: &ByValueCall, source: &Rec) -> Option<RowOrigin> {
         let callee = &self.engine.program.objects[call.callee];
         (call.dispatch == Dispatch::Direct
