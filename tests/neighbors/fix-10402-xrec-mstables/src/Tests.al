@@ -33,7 +33,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTAPPLY');
     end;
 
-    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR 2010,
+    // A row of a DeleteAll(true): xRec is the row as DeleteAll read it, with the caller's filters (corpus PR 2010 at a4033236,
     // XRecOwnValidateTests.al SalesHeader_DeleteAll).
     [Test]
     procedure SH_DeleteAll_OneFieldExt()
@@ -109,7 +109,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.INC', 'NXTSUB');
     end;
 
-    // A temporary Sales Header: the same copy at the call (corpus PR 2010, XRecOwnValidateTests.al
+    // A temporary Sales Header: the same copy at the call (corpus PR 2010 at a4033236, XRecOwnValidateTests.al
     // SalesHeader_Insert_Temporary).
     [Test]
     procedure SH_Insert_Temporary()
@@ -123,7 +123,7 @@ codeunit 70407 "NXT Tests"
         Expect('SH.LOC', '');
     end;
 
-    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR 2010,
+    // DeleteAll(true) without filters, on the only Sales Header: xRec is the row as read (corpus PR 2010 at a4033236,
     // XRecOwnValidateTests.al T1_DeleteAll_NoFilter, an app table with one field-only extension).
     [Test]
     procedure SH_DeleteAll_NoFilter()
@@ -203,7 +203,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // FieldNo on Rec in the subscriber of OnInsertOnAfterUpdateDimSets: the cell measures FieldNo by Microsoft's code only
-    // (GLBudgetEntry_Insert :368), so the Validate keeps main's xRec.
+    // (GLBudgetEntry_Insert :433), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberFieldNo()
     begin
@@ -212,7 +212,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // LockTable on Rec in a procedure the subscriber calls: the cell measures it in the subscriber's own body only
-    // (GLBudgetEntry_Insert_SubscriberLocksRec :923), so the Validate keeps main's xRec.
+    // (GLBudgetEntry_Insert_SubscriberLocksRec :988), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberProcLocksRec()
     begin
@@ -221,7 +221,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // LockTable on Rec in a subscriber whose body differs from the cell's in its text only (it writes Rec first, and calls
-    // no procedure): the cell measures its own body only (XRecOwnValidateObjects.al:620-623), so the Validate keeps main's
+    // no procedure): the cell measures its own body only (XRecOwnValidateObjects.al:624-627), so the Validate keeps main's
     // xRec.
     [Test]
     procedure GLBE_Insert_SubscriberOtherBody()
@@ -231,7 +231,7 @@ codeunit 70407 "NXT Tests"
     end;
 
     // The cell's body in a subscriber that also subscribes to a second event: the cell's subscriber subscribes to
-    // OnInsertOnAfterUpdateDimSets only (XRecOwnValidateObjects.al:618), so the Validate keeps main's xRec.
+    // OnInsertOnAfterUpdateDimSets only (XRecOwnValidateObjects.al:622), so the Validate keeps main's xRec.
     [Test]
     procedure GLBE_Insert_SubscriberTwoEvents()
     begin
@@ -258,7 +258,7 @@ codeunit 70407 "NXT Tests"
 
     // A Validate in the OnBeforeDelete of a table extension of this app on Standard Text, a Microsoft table, in a row of a
     // DeleteAll(true): the cells measure extensions in the table's own app on a table outside Microsoft's apps
-    // (ER_DeleteAll_Range :1053), so the copy follows Rec's view, as on main.
+    // (ER_DeleteAll_Range :1116), so the copy follows Rec's view, as on main.
     [Test]
     procedure ST_DeleteAll_ExtValidates()
     var
@@ -273,6 +273,67 @@ codeunit 70407 "NXT Tests"
         Log.Reset();
         ST.DeleteAll(true);
         ExpectFields('ST.DESC', 'ROW1');
+    end;
+
+    // SB cell on Sales Header: an OnBeforeDeleteEvent subscriber of this app assigns Your Reference before the own OnDelete
+    // of a DeleteAll(true) row; the Validate there still gets the row as read with the caller's filters (corpus PR 2010 at
+    // a4033236 XRecOwnValidateTests.al:2557 SalesHeader_DeleteAll_SubscriberAssigns, `SH.INC r=XOV51| x=XOV51|XOVA1|`).
+    [Test]
+    procedure SH_DeleteAll_SubscriberAssigns()
+    var
+        Filters: Text;
+    begin
+        Filters := SHDeleteAllWithSubscriber('ASSIGN');
+        Expect('SH.INC', 'NXTAPPLY');
+        Expect('SH.INCF', Filters);
+    end;
+
+    // The subscriber validates Your Reference: the same (SalesHeader_DeleteAll_SubscriberValidates :2574).
+    [Test]
+    procedure SH_DeleteAll_SubscriberValidates()
+    var
+        Filters: Text;
+    begin
+        Filters := SHDeleteAllWithSubscriber('VALIDATE');
+        Expect('SH.INC', 'NXTAPPLY');
+        Expect('SH.INCF', Filters);
+    end;
+
+    // The subscriber only reads Rec: the same (SalesHeader_DeleteAll_SubscriberReads :2594).
+    [Test]
+    procedure SH_DeleteAll_SubscriberReads()
+    var
+        Filters: Text;
+    begin
+        Filters := SHDeleteAllWithSubscriber('READ');
+        ExpectNoted('SH.S');
+        Expect('SH.INC', 'NXTAPPLY');
+        Expect('SH.INCF', Filters);
+    end;
+
+    // The assignment on Purchase Header: no SB cell runs that table (its DeleteAll cell, PurchaseHeader_DeleteAll :395, has
+    // no subscriber), so its own Validate keeps main's xRec; the test reports that it ran.
+    [Test]
+    procedure PH_DeleteAll_SubscriberAssignsKeepsMain()
+    var
+        PH: Record "Purchase Header";
+        Act: Codeunit "NXT Sub Act";
+        Subs: Codeunit "NXT Delete Subs";
+    begin
+        PH.Init();
+        PH."Document Type" := PH."Document Type"::Order;
+        PH."No." := 'NXTSUB1';
+        PH."Applies-to ID" := 'NXTAPPLY';
+        PH.Insert(false);
+        Log.Reset();
+        PH.SetRange("Document Type", PH."Document Type");
+        PH.SetRange("No.", PH."No.");
+        Act.SetAct('ASSIGN');
+        BindSubscription(Subs);
+        PH.DeleteAll(true);
+        UnbindSubscription(Subs);
+        Act.SetAct('');
+        ExpectNoted('PH.INC');
     end;
 
     // The extension's OnBeforeInsert runs SetFilter on Rec, which ends the measured shape: the run refuses on main and on the
@@ -311,6 +372,37 @@ codeunit 70407 "NXT Tests"
         GLBE.Insert(true);
     end;
 
+    // One Sales Header with its Applies-to ID, inserted without its triggers and deleted by DeleteAll(true) under the SB
+    // cells' caller, one wildcard filter on No. (SalesHeader_DeleteAll_Subscriber* :2557-:2594, `XOV5*`), while the
+    // subscriber acts by SubAct; returns the caller's filters.
+    local procedure SHDeleteAllWithSubscriber(SubAct: Code[20]) Filters: Text
+    var
+        SH: Record "Sales Header";
+        Act: Codeunit "NXT Sub Act";
+        Subs: Codeunit "NXT Delete Subs";
+    begin
+        SH.Init();
+        SH."Document Type" := SH."Document Type"::Order;
+        SH."No." := 'NXTSUB1';
+        SH."Applies-to ID" := 'NXTAPPLY';
+        SH.Insert(false);
+        Log.Reset();
+        SH.SetFilter("No.", 'NXTSUB*');
+        Filters := SH.GetFilters();
+        Act.SetAct(SubAct);
+        BindSubscription(Subs);
+        SH.DeleteAll(true);
+        UnbindSubscription(Subs);
+        Act.SetAct('');
+    end;
+
+    // For a shape no cell measures, where main's xRec may differ from BC's: reports only that the site ran.
+    local procedure ExpectNoted(Site: Text)
+    begin
+        if Log.Get(Site) = '<not noted>' then
+            Error('%1: not noted', Site);
+    end;
+
     local procedure Expect(Site: Text; Expected: Text)
     begin
         if Log.Get(Site) <> Expected then
@@ -318,8 +410,8 @@ codeunit 70407 "NXT Tests"
     end;
 
     // For a layout no cell measures, where the Validate keeps main's xRec: reads xRec's fields only. Every measured layout
-    // gives the row's fields with the caller's filters (T0_DeleteAll_Range :718 to T6_DeleteAll_Range :1709,
-    // ER_DeleteAll_Range :1053), so main's empty filters there come from the bug and are not asserted.
+    // gives the row's fields with the caller's filters (T0_DeleteAll_Range :783 to T6_DeleteAll_Range :1855,
+    // ER_DeleteAll_Range :1116), so main's empty filters there come from the bug and are not asserted.
     local procedure ExpectFields(Site: Text; Expected: Text)
     begin
         if FieldsOf(Log.Get(Site)) <> Expected then

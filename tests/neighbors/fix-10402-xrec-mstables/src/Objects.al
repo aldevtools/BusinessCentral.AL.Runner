@@ -134,7 +134,7 @@ codeunit 70406 "NXT Subscribers"
         Log.Note('JOB.WPM', xRec."No.");
     end;
 
-    // The body of the cell's subscriber (XRecOwnValidateObjects.al:620-623), under this app's names.
+    // The body of the cell's subscriber (XRecOwnValidateObjects.al:624-627), under this app's names.
     [EventSubscriber(ObjectType::Table, Database::"G/L Budget Entry", 'OnInsertOnAfterUpdateDimSets', '', false, false)]
     local procedure GLBELockTable(var TempDimensionSetEntry: Record "Dimension Set Entry" temporary; var GLBudgetEntry: Record "G/L Budget Entry")
     begin
@@ -201,5 +201,60 @@ codeunit 70406 "NXT Subscribers"
             exit;
         Rec."Applies-to ID" := 'NXTSUB';
         Rec.Validate("Incoming Document Entry No.", 0);
+    end;
+}
+
+// The act of the OnBeforeDeleteEvent subscribers of "NXT Subscribers" until a test sets it back to ''.
+codeunit 70408 "NXT Sub Act"
+{
+    SingleInstance = true;
+
+    var
+        Act: Code[20];
+
+    procedure SetAct(NewAct: Code[20])
+    begin
+        Act := NewAct;
+    end;
+
+    procedure Get(): Code[20]
+    begin
+        exit(Act);
+    end;
+}
+
+// The OnBeforeDeleteEvent subscribers of the subscriber tests, bound by those tests only: a subscriber outside Microsoft's
+// apps on Sales Header or Purchase Header changes what the other tests of these tables run.
+codeunit 70409 "NXT Delete Subs"
+{
+    EventSubscriberInstance = Manual;
+
+    // The SB cells on Sales Header (corpus PR 2010 at a4033236 XRecOwnValidateTests.al:2557-:2594): a subscriber of this
+    // app acts on Rec before the own OnDelete of each DeleteAll(true) row, by the act a test sets ("NXT Sub Act"): ASSIGN
+    // assigns Your Reference, VALIDATE validates it, READ reads Rec's No. only.
+    [EventSubscriber(ObjectType::Table, Database::"Sales Header", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SHBeforeDelete(var Rec: Record "Sales Header"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+        Log: Codeunit "NXT Log";
+    begin
+        case Act.Get() of
+            'ASSIGN':
+                Rec."Your Reference" := 'SUBS';
+            'VALIDATE':
+                Rec.Validate("Your Reference", 'SUBS');
+            'READ':
+                Log.Note('SH.S', Rec."No.");
+        end;
+    end;
+
+    // The same assignment on Purchase Header, which no SB cell runs.
+    [EventSubscriber(ObjectType::Table, Database::"Purchase Header", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure PHBeforeDelete(var Rec: Record "Purchase Header"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if Act.Get() = 'ASSIGN' then
+            Rec."Your Reference" := 'SUBS';
     end;
 }

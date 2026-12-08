@@ -344,7 +344,7 @@ tableextension 70427 "NXT Dep Row Ext" extends "NXT Dep Row"
     end;
 }
 
-// Its own OnDelete validates, and six extensions of this app add a field only (T6_DeleteAll_Range :1709 measures six).
+// Its own OnDelete validates, and six extensions of this app add a field only (T6_DeleteAll_Range :1855 measures six).
 table 70428 "NXT Own Six"
 {
     fields
@@ -480,7 +480,7 @@ tableextension 70478 "NXT Dep Row Own Trig Ext" extends "NXT Dep Row Own Trig"
     end;
 }
 
-// A copy of DR's extension (XRecOwnValidateObjects.al:1475-1488, "LT XOV DR E1") on the copy of DR's table: the served
+// A copy of DR's extension (XRecOwnValidateObjects.al:1557-1570, "LT XOV DR E1") on the copy of DR's table: the served
 // control of the DR pin.
 tableextension 70400 "NXT Dep DR Ext" extends "NXT Dep DR"
 {
@@ -555,7 +555,7 @@ tableextension 70407 "NXT Dep DR Callee Ext" extends "NXT Dep DR Callee"
 }
 
 // No extension; its own OnDelete writes Rec's view by Mode before it validates (the TV cells: TV_DeleteAll_SetRangeInTrigger
-// :1561, TV_DeleteAll_SetFilterInTrigger :1575); modes 3 to 16, 18 to 22 and 24 flip one fact of a cell each, mode 17
+// :1703, TV_DeleteAll_SetFilterInTrigger :1718); modes 3 to 16, 18 to 22 and 24 flip one fact of a cell each, mode 17
 // runs a DeleteAll on the caller and modes 23 and 25 write the caller's view.
 table 70479 "NXT Own View"
 {
@@ -750,7 +750,7 @@ table 70403 "NXT View Other"
     end;
 }
 
-// One extension of this app (ER's layout, ER_DeleteAll_Range :1053) whose OnBeforeDelete runs SetRange on Rec before it
+// One extension of this app (ER's layout, ER_DeleteAll_Range :1116) whose OnBeforeDelete runs SetRange on Rec before it
 // validates: the TV cells write the view in the table's own trigger only.
 table 70402 "NXT Ext View"
 {
@@ -1029,7 +1029,7 @@ tableextension 70460 "NXT Own Ext OnDelete E1" extends "NXT Own Ext OnDelete"
     end;
 }
 
-// The log of the T1D cells (XRecOwnValidateObjects.al:448-474), its Add as the cell's.
+// The log of the T1D cells (XRecOwnValidateObjects.al:452-478), its Add as the cell's.
 codeunit 70465 "NXT Line Log"
 {
     SingleInstance = true;
@@ -1058,7 +1058,7 @@ codeunit 70466 "NXT Line Log Two"
     end;
 }
 
-// T1D_DeleteAll_Range :792's extension (XRecOwnValidateObjects.al:390-410), its triggers and bodies as the cell's.
+// T1D_DeleteAll_Range :857's extension (XRecOwnValidateObjects.al:394-414), its triggers and bodies as the cell's.
 table 70475 "NXT Own T1D"
 {
     fields
@@ -1427,8 +1427,8 @@ tableextension 70405 "NXT Own Ext" extends "NXT Own"
 
 // No extension, a primary key of two fields; its own OnDelete writes Rec's view on the second field by Mode before it
 // validates: 1 SetRange to this row's Line No. (this row only), 2 SetFilter 1..9 (every row). The caller filters the first
-// field, which the act does not write: BC's Rec carries that filter beside the act's (TK_DeleteAll_OtherKeyField_* :2084,
-// :2099), the row's Rec here does not (issue 10441).
+// field, which the act does not write: BC's Rec carries that filter beside the act's (TK_DeleteAll_OtherKeyField_* :2207,
+// :2222), the row's Rec here does not (issue 10441).
 table 70404 "NXT Own Two Key"
 {
     fields
@@ -1564,5 +1564,426 @@ tableextension 70412 "NXT Own T1D Plus E2" extends "NXT Own T1D Plus"
     fields
     {
         field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+// The SB cells of corpus PR 2010 at a4033236 (XRecOwnValidateTests.al:2357-:2700): an OnBeforeDeleteEvent subscriber of the row's table
+// ("NXT Sub Subs") acts on Rec before the own OnDelete of each DeleteAll(true) row, by the act a test sets ("NXT Sub Act").
+// No extension; the own OnDelete calls ReadX unqualified (P.D), then validates Aux. V5 is the subscriber's Validate, V9 the
+// trigger's; each logs xRec's fields, VF its filters. Extra's and Probe's OnValidate act on Rec for the keep-main cells (RF Rec's, in "NXT Sub One").
+table 70405 "NXT Sub Plain"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('SUBP.V' + Format(Aux), xRec.Note + '/' + Format(xRec.Aux));
+                Log.Note('SUBP.VF' + Format(Aux), xRec.GetFilters());
+            end;
+        }
+        field(4; Extra; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                Note := 'VAL';
+            end;
+        }
+        field(5; Probe; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                TestField(Note);
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        ReadX();
+        Validate(Aux, 9);
+    end;
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SUBP.PD', xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// T0's code with a field Sub that the own trigger leaves, as "LT XOV S0" (S0_DeleteAll_Range_SubscriberAssigns :2611):
+// ReadX logs Rec's Sub beside xRec's Note and Sub.
+table 70411 "NXT Sub Keep"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer) { }
+        field(4; Sub; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        ReadX();
+        Validate(Aux, 9);
+    end;
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SUBK.PD', Sub + '|' + xRec.Note + '/' + xRec.Sub);
+    end;
+}
+
+// "NXT Sub Plain" whose own OnDelete runs LockTable on Rec before ReadX: a record method outside the measured ones.
+table 70406 "NXT Sub Touch"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('SUBT.V' + Format(Aux), xRec.Note + '/' + Format(xRec.Aux));
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        LockTable();
+        ReadX();
+        Validate(Aux, 9);
+    end;
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SUBT.PD', xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// "NXT Sub Plain" with one extension of its app that adds a field only (T1_DeleteAll_Range_Subscriber*).
+table 70407 "NXT Sub One"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('SUB1.V' + Format(Aux), xRec.Note + '/' + Format(xRec.Aux));
+                Log.Note('SUB1.VF' + Format(Aux), xRec.GetFilters());
+                Log.Note('SUB1.RF' + Format(Aux), GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        ReadX();
+        Validate(Aux, 9);
+    end;
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NXT Log";
+    begin
+        Log.Note('SUB1.PD', xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+tableextension 70413 "NXT Sub One E1" extends "NXT Sub One"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+}
+
+// The act of the subscribers of "NXT Sub Subs" until a test sets it back to ''.
+codeunit 70402 "NXT Sub Act"
+{
+    SingleInstance = true;
+
+    var
+        Act: Code[20];
+
+    procedure SetAct(NewAct: Code[20])
+    begin
+        Act := NewAct;
+    end;
+
+    procedure Get(): Code[20]
+    begin
+        exit(Act);
+    end;
+}
+
+// OnBeforeDeleteEvent subscribers: ASSIGN assigns Aux := 5, VALIDATE validates it, READ reads Rec's fields only, GETFILTERS
+// runs GetFilters on Rec only, TESTFIELD runs TestField on Rec and then assigns, ASSIGNVALIDATE assigns Note and then
+// validates Aux, TWOFIELDS assigns Aux and Note, KEYWRITE moves row 1's key to 3, VALASSIGNS validates Extra (whose
+// OnValidate assigns Note), VALMETHOD validates Probe (whose OnValidate runs TestField on Rec); ROW2 assigns Aux := 5 on row 2 only; KEEP assigns Sub of "NXT Sub Keep";
+// READ on "NXT Sub Ext Three" reads Rec's Note.
+codeunit 70403 "NXT Sub Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub Plain", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SubPlainOnBeforeDelete(var Rec: Record "NXT Sub Plain"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+        Log: Codeunit "NXT Log";
+    begin
+        case Act.Get() of
+            'ASSIGN':
+                Rec.Aux := 5;
+            'VALIDATE':
+                Rec.Validate(Aux, 5);
+            'READ':
+                Log.Note('SUBP.S', Rec.Note + '/' + Format(Rec.Aux));
+            'GETFILTERS':
+                Log.Note('SUBP.SF', Rec.GetFilters());
+            'TWOFIELDS':
+                begin
+                    Rec.Aux := 5;
+                    Rec.Note := 'SUBN';
+                end;
+            'KEYWRITE':
+                if Rec."Entry No." = 1 then
+                    Rec."Entry No." := 3;
+            'VALASSIGNS':
+                Rec.Validate(Extra, 'E');
+            'VALMETHOD':
+                Rec.Validate(Probe, 'P');
+            'TESTFIELD':
+                begin
+                    Rec.TestField(Note);
+                    Rec.Aux := 5;
+                end;
+            'ASSIGNVALIDATE':
+                begin
+                    Rec.Note := 'SUBN';
+                    Rec.Validate(Aux, 5);
+                end;
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub Keep", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SubKeepOnBeforeDelete(var Rec: Record "NXT Sub Keep"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if Act.Get() = 'KEEP' then
+            Rec.Sub := 'SUBS';
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub Ext Three", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SubExtThreeOnBeforeDelete(var Rec: Record "NXT Sub Ext Three"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+        Log: Codeunit "NXT Log";
+    begin
+        if Act.Get() = 'READ' then
+            Log.Note('SUBE3.S', Rec.Note);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub Touch", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SubTouchOnBeforeDelete(var Rec: Record "NXT Sub Touch"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if Act.Get() = 'ASSIGN' then
+            Rec.Aux := 5;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub One", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure SubOneOnBeforeDelete(var Rec: Record "NXT Sub One"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        case Act.Get() of
+            'ASSIGN':
+                Rec.Aux := 5;
+            'TESTFIELD':
+                begin
+                    Rec.TestField(Note);
+                    Rec.Aux := 5;
+                end;
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Dep Zero Sub", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure DepZeroOnBeforeDelete(var Rec: Record "NXT Dep Zero Sub"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if Act.Get() = 'ASSIGN' then
+            Rec.Aux := 5;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Sub T1D", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure OwnT1DOnBeforeDelete(var Rec: Record "NXT Sub T1D"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if Act.Get() = 'ASSIGN' then
+            Rec.Aux := 5;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXT Own View", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure OwnViewOnBeforeDelete(var Rec: Record "NXT Own View"; RunTrigger: Boolean)
+    var
+        Act: Codeunit "NXT Sub Act";
+    begin
+        if (Act.Get() = 'ROW2') and (Rec."Entry No." = 2) then
+            Rec.Aux := 5;
+    end;
+}
+
+// "NXT Own T1D" with its extension, for the subscriber test: the T1D layout (T1D_DeleteAll_Range :857).
+table 70412 "NXT Sub T1D"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('SUBT1D.AUX', xRec.Note + '/' + xRec.GetFilters());
+                Log.Note('SUBT1D.RF', GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70415 "NXT Sub T1D E1" extends "NXT Sub T1D"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+
+    trigger OnBeforeDelete()
+    var
+        Log: Codeunit "NXT Line Log";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// The E3 layout (E3_DeleteAll_Range_FirstExt :1320): three extensions of this app, the first validates in OnBeforeDelete.
+table 70414 "NXT Sub Ext Three"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Log";
+            begin
+                Log.Note('SUBE3.AUX', xRec.Note + '/' + xRec.GetFilters());
+                Log.Note('SUBE3.RF', GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 70416 "NXT Sub Ext Three E1" extends "NXT Sub Ext Three"
+{
+    fields
+    {
+        field(70400; "NXT Note"; Text[30]) { }
+    }
+
+    trigger OnBeforeDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
+    end;
+}
+
+tableextension 70420 "NXT Sub Ext Three E2" extends "NXT Sub Ext Three"
+{
+    fields
+    {
+        field(70401; "NXT Note 2"; Text[30]) { }
+    }
+}
+
+tableextension 70428 "NXT Sub Ext Three E3" extends "NXT Sub Ext Three"
+{
+    fields
+    {
+        field(70402; "NXT Note 3"; Text[30]) { }
     }
 }
