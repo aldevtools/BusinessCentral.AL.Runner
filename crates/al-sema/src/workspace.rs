@@ -291,8 +291,11 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`]), else the highest
-    /// `BC<major>PLUS` symbol of the load, else none.
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`], which every compile with a
+    /// target calls), else the highest `BC<major>PLUS` of the `symbols` the load was given, else none. Only a compile
+    /// without a target reads the symbols: al-test-cli's must-not-compile check and the unit tests pass
+    /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
+    /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
     bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
