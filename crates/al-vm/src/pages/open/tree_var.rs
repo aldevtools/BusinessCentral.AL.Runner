@@ -35,10 +35,7 @@ impl Session {
         };
         let key = self.row_key(&self.page_rec(st))?;
         let mut s = st.borrow_mut();
-        match s.tree_levels.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some(entry) => entry.1 = level,
-            None => s.tree_levels.push((key, level)),
-        }
+        s.tree_levels.insert(key, level);
         Ok(())
     }
 
@@ -59,12 +56,7 @@ impl Session {
         let table = self.table(&all)?;
         for fields in self.view_rows(&all, usize::MAX)? {
             let key = table.primary_key(&fields);
-            let known = st
-                .borrow()
-                .tree_levels
-                .iter()
-                .find(|(k, _)| Self::same_key(k, &key))
-                .map(|(_, l)| *l);
+            let known = st.borrow().tree_levels.get(&key).copied();
             let Some(lvl) = known else {
                 return unsupported(
                     "a tree over a page variable with a row its open did not read (which level the row has is not pinned)",
