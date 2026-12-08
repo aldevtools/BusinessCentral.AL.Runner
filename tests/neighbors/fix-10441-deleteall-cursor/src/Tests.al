@@ -1,6 +1,9 @@
 // The DeleteAll statements whose rows keep main's snapshot, read before the first row runs, so a view change in a row
-// does not end the loop: RecordRef.DeleteAll and a caller with its own load list, which no cell measures (the tests
-// report only that a row ran), and the rows left after row code set the load fields.
+// does not end the loop: RecordRef.DeleteAll, a caller with its own load list, a caller ChangeCompany moved to another
+// company or called to its own outside the round-3 cells' shape and a TableType = Temporary table with a delete subscriber,
+// which no cell measures (the tests report only that a row ran), and the rows left after a row read under load fields
+// that read no field outside them. The cursor's rows in another company, on a TableType = Temporary table and after
+// load fields a row set (corpus PR 2032 DeleteAllRowViewTests.al at 6acb0cd2).
 codeunit 70804 "NDC Tests"
 {
     Subtype = Test;
@@ -37,9 +40,10 @@ codeunit 70804 "NDC Tests"
             Error('no row ran');
     end;
 
-    // DeleteAll(true), row 1 setting Rec's load fields: the rows left run as main's snapshot runs them (BC's next-row load
-    // after SetLoadFields in row code is not modelled), and every row runs, as BC runs them (corpus PR 2032
-    // DeleteAllRowViewTests.al DeleteAllTrue_SetLoadFieldsNoteInFirst_NextRowsGrpLoaded).
+    // DeleteAll(true) of rows 1 to 3, row 1 setting Rec's load fields to Mode: row 2 is read under them, and its code reads
+    // no field outside them, after which no cell measures how BC reads a row; row 3 runs as main's snapshot runs it, and
+    // every row runs, as BC runs them (corpus PR 2032 DeleteAllRowViewTests.al:1335
+    // DeleteAllTrue_SetLoadFieldsNoteInFirst_NextRowsGrpLoaded).
     [Test]
     procedure RowLoadFields_DeleteAllTrue_RowsLeftRunAsMain()
     var
@@ -47,14 +51,150 @@ codeunit 70804 "NDC Tests"
         Log: Codeunit "NDC Log";
     begin
         Seed(2);
-        R.SetRange("Entry No.", 1, 2);
+        R."Entry No." := 3;
+        R.Mode := 0;
+        R.Insert(false);
+        R.SetRange("Entry No.", 1, 3);
         R.DeleteAll(true);
-        if Log.Get() <> '1;2;' then
+        if Log.Get() <> '1;2;3;' then
             Error('rows run: %1', Log.Get());
     end;
 
+    // DeleteAll(true) of rows 1 to 3 under 1..3, row 1 setting Rec's load fields to Note: row 2 is read under them with the
+    // caller's filter (Grp not loaded), reads Mode outside them, and row 3 is read whole (corpus PR 2032
+    // DeleteAllRowViewTests.al:1360 DeleteAllTrue_SetLoadFieldsNoteModeInFirst_NextRowGrpNotLoaded, row 2 `ld=n`, row 3
+    // `ld=y`; :1335). Main ran each row without the caller's filter.
+    [Test]
+    procedure LoadFieldsThenReadOutside_DeleteAllTrue_RowsAfterWhole()
+    var
+        R: Record "NDC Load Row";
+        Log: Codeunit "NDC Log";
+        i: Integer;
+    begin
+        R.DeleteAll(false);
+        for i := 1 to 3 do begin
+            R."Entry No." := i;
+            R.Mode := 0;
+            if i = 1 then
+                R.Mode := 1;
+            R.Grp := 10 * i;
+            R.Insert(false);
+        end;
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 3);
+        R.DeleteAll(true);
+        if Log.Get() <> '1 Entry No.: 1..3;2 Entry No.: 1..3 No;3 Entry No.: 1..3 Yes;' then
+            Error('rows: %1', Log.Get());
+    end;
+
+    // DeleteAll(true) of a caller ChangeCompany moved to another company, rows 1 and 2 there and here, row 1 setting Rec's
+    // view to its own row: the loop ends, row 2 of that company stays, and so do this company's rows (corpus PR 2032
+    // DeleteAllRowViewTests.al:1830 DeleteAllTrue_ChangeCompany_SetRangeOwnRowInFirst). Main ran both rows.
+    [Test]
+    procedure OtherCompany_DeleteAllTrue_SetRangeOwnRowEndsLoop()
+    var
+        R: Record "NDC Row";
+        O: Record "NDC Row";
+        Here: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+    begin
+        Seed(1);
+        O.ChangeCompany(OtherCompany());
+        O.DeleteAll(false);
+        InsertRow(O, 1, 1);
+        InsertRow(O, 2, 0);
+        Log.Reset();
+        R.ChangeCompany(OtherCompany());
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        O.Reset();
+        if Log.Get() + Format(O.Count()) + Format(Here.Count()) <> '1;12' then
+            Error('rows run: %1, left there: %2, here: %3', Log.Get(), O.Count(), Here.Count());
+    end;
+
+    // The same on a table with a delete event subscriber, which no cell measures in another company: main's snapshot.
+    [Test]
+    procedure OtherCompanySubscriber_DeleteAllTrue_RowsReadFirstRun()
+    var
+        R: Record "NDC Evt Row";
+        Log: Codeunit "NDC Log";
+    begin
+        R.ChangeCompany(OtherCompany());
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Mode := 1;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Mode := 0;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if Log.Get() = '' then
+            Error('no row ran');
+    end;
+
+    // ChangeCompany to the session's own company, which no cell measures: main's snapshot.
+    [Test]
+    procedure OwnCompanyByName_DeleteAllTrue_RowsReadFirstRun()
+    var
+        R: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+    begin
+        Seed(1);
+        R.ChangeCompany(CompanyName());
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if Log.Get() = '' then
+            Error('no row ran');
+    end;
+
+    // DeleteAll(true) on a TableType = Temporary table, row 1 setting Rec's view to its own row: the loop ends and row 2
+    // stays (corpus PR 2032 DeleteAllRowViewTests.al:1918 DeleteAllTrue_TableTypeTemporary_SetRangeOwnRowInFirst). Main
+    // ran both rows.
+    [Test]
+    procedure TableTypeTemporary_DeleteAllTrue_SetRangeOwnRowEndsLoop()
+    var
+        R: Record "NDC TT Row";
+        Log: Codeunit "NDC Log";
+    begin
+        R."Entry No." := 1;
+        R.Mode := 1;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Mode := 0;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        R.Reset();
+        if Log.Get() + Format(R.Count()) <> '1;1' then
+            Error('rows run: %1, left: %2', Log.Get(), R.Count());
+    end;
+
+    // The same with a delete event subscriber, which no cell measures on a TableType = Temporary table: main's snapshot.
+    [Test]
+    procedure TableTypeTemporarySubscriber_DeleteAllTrue_RowsReadFirstRun()
+    var
+        R: Record "NDC TT Evt Row";
+        Log: Codeunit "NDC Log";
+    begin
+        R."Entry No." := 1;
+        R.Mode := 1;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Mode := 0;
+        R.Insert(false);
+        Log.Reset();
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if Log.Get() = '' then
+            Error('no row ran');
+    end;
+
     // DeleteAll(true) of rows 1 to 5, row 1 narrowing Rec's view to rows 1, 4 and 5, row 4 setting Rec's load fields: the
-    // rows left are the cursor's, row 5 only, after row 4 (rows 2 and 3 stay), not main's rows 2, 3 and 5 after row 4.
+    // load fields change no row the cursor reads, row 5 runs after row 4 (rows 2 and 3 stay), not main's rows 2, 3 and 5
+    // (corpus PR 2032 DeleteAllRowViewTests.al:2050 DeleteAllTrue_NarrowKeyInFirst_SetLoadFieldsInFourth).
     [Test]
     procedure NarrowedThenLoadFields_DeleteAllTrue_RowsLeftAreTheCursors()
     var
@@ -100,6 +240,23 @@ codeunit 70804 "NDC Tests"
         R.DeleteAll(true);
         if Log.Get() <> 'ROW1/Entry No.: 1..2;ROW2/Entry No.: 1..2;' then
             Error('xRec: %1', Log.Get());
+    end;
+
+    // The first company other than this one (the run names two, flags.txt).
+    local procedure OtherCompany(): Text
+    var
+        Company: Record Company;
+    begin
+        Company.SetFilter(Name, '<>%1', CompanyName());
+        Company.FindFirst();
+        exit(Company.Name);
+    end;
+
+    local procedure InsertRow(var R: Record "NDC Row"; EntryNo: Integer; Mode: Integer)
+    begin
+        R."Entry No." := EntryNo;
+        R.Mode := Mode;
+        R.Insert(false);
     end;
 
     // Rows 1 and 2 of "NDC Row", row 1 in mode Mode1; the log empty.

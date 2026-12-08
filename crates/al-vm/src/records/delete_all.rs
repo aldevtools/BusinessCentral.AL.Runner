@@ -206,7 +206,7 @@ impl Session {
         let marked_only = rec.borrow().marked_only;
         if events || global || user_rows || (run && trigger) || marked_only {
             let row_code = events || global || (run && trigger);
-            if rows_of_al && self.cursor_measured(rec, run, events, global || user_rows) {
+            if rows_of_al && self.cursor_measured(t, rec, run, events, global || user_rows) {
                 return self
                     .delete_rows_through_cursor(t, rec, run, row_code)
                     .map(|()| Value::Null);

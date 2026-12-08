@@ -92,3 +92,126 @@ codeunit 70803 "NDC Global"
             OnDatabaseDelete := true;
     end;
 }
+
+// The table of the round-3 cells' shape with a delete event subscriber ("NDC Evt Subs"): its own OnDelete logs the row
+// and (Mode 1) sets Rec's view to its own row. In another company no cell measures a subscriber.
+table 70805 "NDC Evt Row"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NDC Log";
+    begin
+        Log.Add(Format("Entry No."));
+        if Mode = 1 then
+            SetRange("Entry No.", "Entry No.");
+    end;
+}
+
+// OnBeforeDeleteEvent subscribers that do nothing to Rec, on "NDC Evt Row" and "NDC TT Evt Row".
+codeunit 70806 "NDC Evt Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NDC Evt Row", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure EvtRowBeforeDelete(var Rec: Record "NDC Evt Row"; RunTrigger: Boolean)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NDC TT Evt Row", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure TTEvtRowBeforeDelete(var Rec: Record "NDC TT Evt Row"; RunTrigger: Boolean)
+    begin
+    end;
+}
+
+// TableType = Temporary, its own OnDelete as "NDC Row"'s: the shape of corpus PR 2032 DeleteAllRowViewTests.al
+// DeleteAllTrue_TableTypeTemporary_* (:1899-1976 at 6acb0cd2).
+table 70807 "NDC TT Row"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NDC Log";
+    begin
+        Log.Add(Format("Entry No."));
+        if Mode = 1 then
+            SetRange("Entry No.", "Entry No.");
+    end;
+}
+
+// Its own OnDelete logs the row and Rec's filters, and from the second row on whether Grp is loaded, then reads Mode, which
+// row 1 (Mode 1) leaves out of the load fields it sets (SetLoadFields(Note)).
+table 70808 "NDC Load Row"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Mode; Integer) { }
+        field(3; Note; Text[30]) { }
+        field(4; Grp; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NDC Log";
+        Line: Text;
+    begin
+        Line := Format("Entry No.") + ' ' + GetFilters();
+        if "Entry No." > 1 then
+            Line += ' ' + Format(AreFieldsLoaded(Grp));
+        Log.Add(Line);
+        if Mode = 1 then
+            SetLoadFields(Note);
+    end;
+}
+
+// "NDC TT Row" with a delete event subscriber ("NDC Evt Subs"), which no cell measures on a TableType = Temporary table.
+table 70809 "NDC TT Evt Row"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NDC Log";
+    begin
+        Log.Add(Format("Entry No."));
+        if Mode = 1 then
+            SetRange("Entry No.", "Entry No.");
+    end;
+}
