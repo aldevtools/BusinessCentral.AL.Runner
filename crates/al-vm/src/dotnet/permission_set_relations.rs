@@ -38,7 +38,7 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 pub(super) const PIN: &str = "assumption permission-set-relations: corpus probe PR (open), \
-    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, LtPsTenantRelations (27.5, 28.5, 29.0)";
+    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, LtPsTenantRelations (three majors)";
 
 const METADATA_REL: u32 = 2_000_000_252;
 const TENANT_REL: u32 = 2_000_000_253;
