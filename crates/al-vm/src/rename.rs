@@ -1,8 +1,8 @@
 //! Rename propagation: renaming a primary key rewrites the fields of other tables whose
 //! `TableRelation` points at the renamed row.
 //!
-//! Pinned by corpus record/TestRenamePropagation.al, TestRenamePropagationConditional.al and
-//! TestRenameKeyRelation.al: a field follows the rename unless it has no relation or says
+//! Pinned by corpus:"Test Rename Propagation", corpus:"Test Rename Propagation Cond" and
+//! corpus:"Test Rename Key Relation": a field follows the rename unless it has no relation or says
 //! `ValidateTableRelation = false`; an `if` arm applies only to rows whose conditions hold, while
 //! an `else` arm carries no condition at all; a `where()` on the related table limits which
 //! renamed rows count; a referencing field inside the child's primary key re-keys the child, and
@@ -79,7 +79,7 @@ impl Session {
                 for arm in arms {
                     match arm.table {
                         Some(a) if a == t.object as usize => {
-                            // A `Field = filter(<> X)` arm is pinned (record/table-relation/TableRelationArms.al:192
+                            // A `Field = filter(<> X)` arm is pinned (corpus:"LT TR Arms"/Seed
                             // Rename_FollowsOnlyTheArmsThatApply: the rows the filter takes follow the rename, the others
                             // stay); any other filter form is the assumption.
                             if arm.conditions.iter().any(|c| c.filter && !single_not_equal(&c.value)) {
@@ -136,7 +136,7 @@ impl Session {
             };
             let cx = self.cx_for(rec, &child)?;
             // The rename of a row of a table that is not per company reaches the referencing rows of
-            // every company (record/TestRenamePropagationCompany.al:5-8); only the record's own
+            // every company (the file header of corpus:"Test Company Rename Cascade"); only the record's own
             // company is walked here, so rows of another company are refused.
             if !t.per_company
                 && child.per_company

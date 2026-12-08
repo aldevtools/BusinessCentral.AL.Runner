@@ -86,7 +86,7 @@ impl Session {
         self.inserted_outside_view(st, idx)
     }
 
-    /// Control `c` of page `object` is control Scan of pages 67997 and 67994 (TestPageBlankKeyInsert.al): bound to a page
+    /// Control `c` of page `object` is control Scan of pages 67997 and 67994 (corpus:"TPBK Tests"): bound to a page
     /// variable, its one trigger is OnValidate, and that OnValidate is, statement by statement, `Rec.<field> := <the
     /// variable>; Rec.Modify();` on a field outside the primary key `key` (`Rec.Description := InputText; Rec.Modify();`).
     fn pinned_scan_validate(program: &ir::Program, object: usize, c: &ir::Control, key: &[usize]) -> bool {
@@ -116,17 +116,17 @@ impl Session {
             }
     }
 
-    /// The pinned page, every fact required (TestPageBlankKeyInsert.al:256 and :272, pages 67997 and 67994, table 60572
-    /// "TPBK Row" at testpage/TpbkRow.Table.al:3):
+    /// The pinned page, every fact required (corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument, corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocumentWithPart, pages 67997 and 67994, table 60572
+    /// "TPBK Row" at corpus:table:"TPBK Row"):
     /// - the draft is the one OpenNew started, and Rec has no filter;
-    /// - the test's only call on the page since OpenNew is this SetValue on control `idx` (TestPageBlankKeyInsert.al:263
+    /// - the test's only call on the page since OpenNew is this SetValue on control `idx` (corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument
     ///   `Document.OpenNew(); Document.Scan.Value('SCANNED');`);
     /// - the page declares no trigger and no property but the plain ones, has no page extension and no event subscriber
     ///   (so no OnNewRecord, OnInsertRecord or their events run);
     /// - its controls are, in this order, one group, one field of Rec on the primary key field without a trigger, the
     ///   control `idx`, and at most the one part `measured_new_document_part` allows (group General, No, Scan, Lines);
     /// - the source table has no table extension and no event subscriber, its only code is OnInsert, its primary key is one
-    ///   field (TpbkRow.Table.al:16 `key(PK; "No.")`), and it holds no row (TestPageBlankKeyInsert.al:40 `Row.DeleteAll()`).
+    ///   field (corpus:table:"TPBK Row" `key(PK; "No.")`), and it holds no row (corpus:"TPBK Tests"/Initialize `Row.DeleteAll()`).
     fn measured_new_document(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         if !st.borrow().draft_from_open
             || !self.page_rec(st).borrow().filters.is_empty()

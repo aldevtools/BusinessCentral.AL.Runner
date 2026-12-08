@@ -1,19 +1,19 @@
 //! A lower-case (indirect) letter of an `[InherentPermissions]` attribute (al-runner issue 8066).
 //!
-//! Upper-case letters are pinned (CpPermLeads.al:155-189, in `permissions.rs`). tests/al-language/permissions/testpermissions/
-//! Y19InherentAttrIndirect.al:153-185 (IA_LowerCaseAttribute) pins that `'i'` and `'r'` give the indirect level for the call and the calls it makes, which the code's `Permissions` property turns
+//! Upper-case letters are pinned (corpus:"LT CP Permission Leads"/Inherent_PlainMethod, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_AttributeMethod, corpus:"LT CP Permission Leads"/Inherent_AttributeThenPlain, corpus:"LT CP Permission Leads"/Inherent_NestedSameCodeunit, corpus:"LT CP Permission Leads"/Inherent_NestedOtherCodeunit, in `permissions.rs`). tests/al-language/permissions/testpermissions/
+//! corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute (IA_LowerCaseAttribute) pins that `'i'` and `'r'` give the indirect level for the call and the calls it makes, which the code's `Permissions` property turns
 //! into an allowed access (ops 1, 4, 5) and which without it is denied as `Insert` (ops 11, 13). The measured shape is an allowlist of its facts here; every other indirect letter
 //! stays refused.
 //!
 //! A lower-case letter of an `[InherentPermissions]` attribute and the `IndirectRead` text of a read
-//! under one, in the shapes permissions/testpermissions/Y19InherentAttrIndirect.al pins. Entry
+//! under one, in the shapes corpus:"LT IA Inherent Lower Case" pins. Entry
 //! points: `Session::inherent_letter_measured`, `Session::indirect_read_measured`.
 use crate::Session;
 use crate::permissions::{Access, Levels, Op, SetModel};
 
 impl Session {
     /// Whether the indirect letter of attribute levels `l`, on the routine of frame `frame` (an index into `frames`), is in
-    /// the shape Y19InherentAttrIndirect.al measures for `access` of table object `table`, made by the code of object `caller`
+    /// the shape corpus:"LT IA Inherent Lower Case" measures for `access` of table object `table`, made by the code of object `caller`
     /// while the session level is `u` and the caller's `Permissions` property gives `grant`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn inherent_letter_measured(
@@ -26,9 +26,9 @@ impl Session {
         u: u8,
         grant: bool,
     ) -> bool {
-        // The letter and the access it covers: `'i'` on an Insert (Y19InherentAttrIndirect.al:44-56, ops 1 and 5, allowed with
-        // the Permissions property; :112-120, ops 11 and 13, denied without it) and `'r'` on a Read with the Permissions
-        // property (:80-85, op 4). `'r'` without it is not measured.
+        // The letter and the access it covers: `'i'` on an Insert (corpus:"LT IA With Perms"/InsertOnCaller, corpus:"LT IA With Perms"/ModifyOnCaller, corpus:"LT IA With Perms"/InsertI, ops 1 and 5, allowed with
+        // the Permissions property; corpus:"LT IA No Perms"/InsertOnCaller, corpus:"LT IA No Perms"/InsertI, ops 11 and 13, denied without it) and `'r'` on a Read with the Permissions
+        // property (corpus:"LT IA With Perms"/ReadR, op 4). `'r'` without it is not measured.
         let letter = match access.op {
             Op::Insert => l == [0, 2, 0, 0, 0],
             Op::Read => l == [2, 0, 0, 0, 0] && grant,
@@ -50,7 +50,7 @@ impl Session {
     }
 
     /// Whether a denied Read of table object `table` by codeunit `by`, whose Permissions property grants it, is in the shape
-    /// Y19InherentAttrIndirect.al measures with an attribute on the stack whose letter does not cover the read: `'m'` on the writer
+    /// corpus:"LT IA Inherent Lower Case" measures with an attribute on the stack whose letter does not cover the read: `'m'` on the writer
     /// (`ModifyM`, Y19InherentAttrIndirect.al:59-66, op 2) or on its caller (`ModifyOnCaller`, :47-48, op 6) and `'d'` on the
     /// writer (`DeleteD`, :68-76, op 3), each denied as `IndirectRead` (:168-177); the frames as
     /// [`Session::inherent_letter_frames`]; the sets give nothing on the table, which runs no trigger.
