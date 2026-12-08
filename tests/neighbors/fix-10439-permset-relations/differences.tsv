@@ -17,3 +17,12 @@ NB39 Other App Extensions::ExtendedByTwoOtherApps	ASSUMED permission-set-relatio
 NB39 Other App Extensions::ExtendedSetUnderAnotherSet	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Other App Extensions::UnrelatedSetWithoutSingleTarget_DoesNotBlock	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Other App Extensions::SetNamingTwoSets_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.
+NB39 Duplicate Includes::IncludeOfBaseAndExtension_OneItem	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Duplicate Includes::IncludeOfTwoExtensions_OneItem	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Duplicate Includes::ExtensionIncludesExcludedSet_ExcludeStays	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Duplicate Includes::IncludeOfSameAppExtension_OneItem	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Refusals::Order_UnmeasuredCharacter_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ
+NB39 Refusals::Order_TwoNonNullAppIds_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets of one Role ID under two non-null App IDs
+NB39 Refusals::TenantRow_NonNullApp_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: relation rows of the Role ID sit under another App ID
+NB39 Refusals::RowsUnderTwoAppIds_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: relation rows of the Role ID sit under two App IDs
+NB39 Refusals::GetValue_OutOfRange_Refused	REFUSED DotNet <NavPermissionSetRelation[] of GetPermissionSetRelations>.GetValue out of range

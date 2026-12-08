@@ -100,8 +100,15 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
             continue;
         }
         let excludes = name_list(*o, "ExcludedPermissionSets");
-        for (ty, names) in [(0, includes), (1, excludes)] {
+        // For `GetPermissionSetRelations` one row per key (corpus-pr2029:"LT PS Other App Extensions"/X_Dup_*, 27.5, 28.5 and 29.0): an include that the set's extension
+        // names again, that two extensions both name, or that an extension of another app adds to an excluded set is one row, and
+        // the set's own exclude stays (the exclude is listed first).
+        let mut seen = std::collections::HashSet::new();
+        for (ty, names) in [(1, excludes), (0, includes)] {
             for n in names {
+                if extensions == Extensions::OtherApps && !seen.insert(n.clone()) {
+                    continue;
+                }
                 match by_name.get(&n).map(Vec::as_slice) {
                     Some([target]) => {
                         let mut r = key(app_of(target), role_id(&target.name));

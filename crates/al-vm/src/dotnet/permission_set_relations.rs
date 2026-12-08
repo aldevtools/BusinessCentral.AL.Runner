@@ -21,8 +21,13 @@
 //! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
 //! `al_version::permission_set_relations_ignore_app_id`, a major the probe did not measure inherits the nearest).
 //!
+//! - a set of the null App ID (SECURITY, SUPER) answers and echoes the App ID argument when it is null, System Application's or Base
+//!   Application's, on all three majors; a set's include that is named twice (base and extension, two extensions, an extension of
+//!   another app or of its own app) is one item, and an include of a set the base set excludes leaves the exclude
+//!   (`platform/permission_set_rel.rs`; corpus-pr2029:"LT PS Other App Extensions"/X_Dup_*, X_Security_*, X_Super_*).
+//!
 //! Refused, with their reasons below: an extension that excludes sets, Status, ExcludedByParent and PartiallyIncluded (permission math, no probe), the order of
-//! siblings whose names differ in a character the probe did not measure or whose app ids or scopes the probe did not
+//! siblings whose names differ in a character the probe did not measure or whose app ids the probe did not
 //! compare, and a relation to a role whose rows sit under another App ID.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
@@ -66,6 +71,8 @@ struct Node {
 }
 
 fn refuse<T>(why: &str) -> Result<T, Signal> {
+    // A reason of a poisoned table row already ends in " (not pinned)".
+    let why = why.strip_suffix(" (not pinned)").unwrap_or(why);
     unsupported(format!(
         "DotNet {USER_ACCOUNT_HELPER}.GetPermissionSetRelations: {why} (not pinned, assumption permission-set-relations)"
     ))
@@ -175,7 +182,7 @@ fn rank(c: char) -> Option<u32> {
 }
 
 /// The order of two sibling nodes: Role ID, then App ID (a null App ID first), then scope. Two different non-null App IDs, two
-/// sets of one role and app with different scopes, and an unmeasured character at the first difference are refused.
+/// sets and an unmeasured character at the first difference are refused.
 fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     let (mut x, mut y) = (a.role.chars(), b.role.chars());
     loop {
@@ -202,11 +209,7 @@ fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
             _ => refuse("two related sets of one Role ID under two non-null App IDs: their order was not measured"),
         };
     }
-    if a.scope != b.scope {
-        return refuse(
-            "two related sets of one Role ID and App ID in the System and the Tenant scope: their order was not measured",
-        );
-    }
+    // Equal Role ID and App ID: the rows of one set cannot repeat that (the key of both relation tables holds both), so no scope pair.
     Ok(Ordering::Equal)
 }
 
@@ -249,12 +252,26 @@ impl Tables {
             if scope != SYSTEM {
                 return refuse("relation rows of the Role ID sit under another App ID than the one asked for");
             }
-            let target = s.engine.target.as_ref();
-            if !al_builtins::assumptions::inherited_in(
-                target,
-                al_version::permission_set_relations_ignore_app_id(target),
-            ) {
-                return Ok(None);
+            if first.app == [0; 16] {
+                // SUPER and SECURITY (null App ID): asked with the null App ID, System Application's or Base Application's, they answer
+                // and echo the argument on 27.5, 28.5 and 29.0 alike (corpus-pr2029:"LT PS Other App Extensions"/X_Security_SystemAppArgument,
+                // X_Security_BaseAppArgument, X_Super_SystemAppArgument). Another App ID is not measured.
+                if !["63ca2fa4-4f03-4f2b-a480-172fef340d3f", al_ir::BASE_APPLICATION_APP_ID]
+                    .iter()
+                    .any(|id| al_builtins::ops::parse_guid(id) == Some(app))
+                {
+                    return refuse(
+                        "a set with the null App ID asked with an App ID other than null, System Application's or Base Application's",
+                    );
+                }
+            } else {
+                let target = s.engine.target.as_ref();
+                if !al_builtins::assumptions::inherited_in(
+                    target,
+                    al_version::permission_set_relations_ignore_app_id(target),
+                ) {
+                    return Ok(None);
+                }
             }
         }
         Ok(Some(Node {
