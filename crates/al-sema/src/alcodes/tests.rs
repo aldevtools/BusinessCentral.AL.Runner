@@ -970,6 +970,26 @@ fn al0169_query_read_state_value() {
     }
 }
 
+// alc reports AL0169 at the value, not at the property's name: `app\Repro.al(3,16)` for this page, compiled against the
+// System app of each supported major (al-runner issue 10409); the must-not-compile corpus compares the code and the text
+// only (0313-pagetype-bad-value.al:1). The same with CRLF line endings.
+#[test]
+fn al0169_is_reported_at_the_value() {
+    let page = "page 50100 \"Repro Page\"\n{\n    PageType = Sideways;\n}\n";
+    for src in [page.to_string(), page.replace('\n', "\r\n")] {
+        let at: Vec<(usize, usize)> = check_workspace(&load(&[&src]))
+            .iter()
+            .filter(|d| d.code == "AL0169")
+            .map(|d| {
+                let before = &src[..d.offset];
+                let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+                (before.matches('\n').count() + 1, d.offset - line_start + 1)
+            })
+            .collect();
+        assert_eq!(at, vec![(3, 16)], "{src:?}");
+    }
+}
+
 // must-not-compile 0036 (two codeunits) and 0296 (two tables): AL0264 for every declaration of an id one app
 // declares twice for one object type (al-runner issue 5854).
 #[test]
@@ -2727,6 +2747,7 @@ mod member_order;
 mod scope;
 mod scope_verbatim;
 mod subscriber_var_param;
+mod views_and_layout_properties;
 
 // al-runner issue 7803, alc 18.0.39.10160: `::In` (the keyword `in`, unquoted) after an option field, an option variable
 // or an enum type is AL0107 at `In`, the first of alc's syntax errors there; `::"In"` compiles.

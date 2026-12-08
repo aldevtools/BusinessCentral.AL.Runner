@@ -240,9 +240,11 @@ impl Session {
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
+        let part_updates = Self::part_updates_in_validate(st);
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
+            self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
