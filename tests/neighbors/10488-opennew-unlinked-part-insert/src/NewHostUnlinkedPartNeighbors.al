@@ -1,9 +1,10 @@
-// Neighbors of al-runner issue 10488: the first Visible() or Editable() of a part without a link on a TestPage's new host
-// (OpenNew). Corpus PR 2042 (pages/parts/NewHostUnlinkedPartRead.al) measures that BC inserts the host there on a ListPlus,
-// a Card and a Document host whose pages have no code and whose part is a plain ListPart that shows no row. Each test below
-// changes one fact the rule reads, or calls a neighbor the rule keeps as on main. Every test asserts what BC does in the
-// measured shape (the host table's OnInsert ran, 1 host row right after the read); a test whose shape the evidence does not
-// measure fails on main and is refused on the head, or gives main's result on both.
+// Neighbors of al-runner issue 10488: the first call on a part without a link on a TestPage's new host (OpenNew). Corpus PR
+// 2042 (pages/parts/NewHostUnlinkedPartRead.al) and corpus PR 2048 (NewHostUnlinkedPartShapes.al) measure that BC inserts the
+// host at Visible(), Editable() and First() of the part and at Visible() and Value() of a column, on a ListPlus, a Card and a
+// Document host whose pages have no code and whose part is a plain ListPart in the content area. Each test below changes one
+// fact the rule reads, or makes a call it does not serve. Every test asserts the measured result (the host table's OnInsert
+// ran, 1 host row right after the call); a shape the evidence does not measure fails on main and is refused on the head, or
+// gives main's result on both.
 
 table 79600 "NB NU Host"
 {
@@ -778,7 +779,7 @@ codeunit 79645 "NB NUT LineExists"
     end;
 }
 
-// A column of the part: kept as on main.
+// Visible() of a column (corpus PR 2048 _ListPlus_ColumnVisible).
 codeunit 79646 "NB NUT ColumnVisible"
 {
     Subtype = Test;
@@ -801,7 +802,7 @@ codeunit 79646 "NB NUT ColumnVisible"
     end;
 }
 
-// First() of the part: kept as on main.
+// First() of the part (corpus PR 2048 _ListPlus_PartFirst).
 codeunit 79647 "NB NUT PartFirst"
 {
     Subtype = Test;
@@ -824,7 +825,7 @@ codeunit 79647 "NB NUT PartFirst"
     end;
 }
 
-// Visible() after another call on the part: kept as on main.
+// Visible() after First() of the part: First() inserted the host (corpus PR 2048 _ListPlus_PartFirst), Visible() inserts nothing more.
 codeunit 79648 "NB NUT FirstThenVisible"
 {
     Subtype = Test;
@@ -842,7 +843,6 @@ codeunit 79648 "NB NUT FirstThenVisible"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.First();
-        Log.Take();
         P.Lines.Visible();
         Lib.CheckInserted();
         P.Close();
@@ -915,6 +915,95 @@ codeunit 79651 "NB NUT FieldLinkedCard"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Last() of the part: a first call the probes do not measure, kept as on main (no insert).
+codeunit 79652 "NB NUT PartLast"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure PartLast()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Last();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Editable() of a column: a first call the probes do not measure, kept as on main (no insert).
+codeunit 79653 "NB NUT ColumnEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure ColumnEditable()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Note.Editable();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A Card host whose part shows a row.
+codeunit 79654 "NB NUT CardLineExists"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure CardLineExists()
+    var
+        P: TestPage "NB NU Card";
+    begin
+        Lib.Initialize();
+        Lib.AddLine();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Value() of a column (corpus PR 2048 _Document_ColumnValue).
+codeunit 79655 "NB NUT ColumnValue"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure ColumnValue()
+    var
+        P: TestPage "NB NU Document";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Note.Value();
         Lib.CheckInserted();
         P.Close();
     end;
