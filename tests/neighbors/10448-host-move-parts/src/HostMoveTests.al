@@ -1,0 +1,340 @@
+codeunit 62640 "NB HM Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // Served: the cells of corpus pull request 2005 (FirstStayParts.al), copied with the values BC gave there.
+
+    [Test]
+    procedure List_GoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // FSP_List_GoToKeyFirst (cell 10)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Expect(Seen, 'Yes||Yes||Yes|H.AGR2;H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|21' +
+            '|Yes|H.AGR1;H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|12');
+    end;
+
+    [Test]
+    procedure Card_FilterThenFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // FSP_Card_FilterFirst (cell 13)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '2');
+        Seen := Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Host.Filter.SetFilter("Entry No.", '');
+        Seen += '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Expect(Seen, 'H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|2|21|Yes|H.AGR2;H.AGCR2;|21' +
+            '|H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|Yes|H.AGR1;H.AGCR1;|1|12');
+    end;
+
+    [Test]
+    procedure List_PartGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // FSP_List_PartGoToKeyFirst (cell 84)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Linked.GoToKey(12)) + '|' + Format(Host.Free.GoToKey(2)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value + '|' + Host.Free.RowNo.Value;
+        Expect(Seen, 'Yes|Yes|L.AGR12;L.AGR12;L.AGCR12;U.AGR2;U.AGR2;U.AGCR2;|Yes||12|2');
+    end;
+
+    [Test]
+    procedure Card_NewLastStays()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // FSP_Card_NewLastStays (cell 39)
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Expect(Seen, 'H.AGCR0;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;S.AGCR;S.Sub;|0|No||0|No||Yes|H.AGR0;H.AGCR0;|0|4');
+    end;
+
+    [Test]
+    procedure List_NewDirtyFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // FSP_List_NewDirtyFirst (cell 51)
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Seen := Log.Take();
+        Host.ParentCode.SetValue('NEW');
+        Seen += '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.ParentCode.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Expect(Seen, 'H.AGCR0;S.AGCR;S.Sub;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;||Yes||0|NEW|Yes||4');
+    end;
+
+    [Test]
+    procedure Wks_SingleRowNext()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // FSP_Wks_SingleRow (cell 35)
+        Data.Seed(1, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Next()) + '|' + Log.Take();
+        Expect(Seen, 'Yes||Yes|H.AGCR0;H.AGR1;H.AGR1;H.AGCR1;|Yes|H.AGCR0;S.AGCR;S.Sub;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;');
+    end;
+
+    // Served, the head's answer shown (the message): a descending part and a one-row part on the host's move (cells 28-29).
+
+    [Test]
+    procedure ListDesc_ViewNext()
+    var
+        Host: TestPage "NB HM List Desc Host";
+        Seen: Text;
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Next()) + '|' + Log.Take() + '|' + Host.Desc.RowNo.Value;
+        Error('next %1', Seen);
+    end;
+
+    [Test]
+    procedure List_OneRowPartNextFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        Data.Seed(3, 1);
+        Host.OpenView();
+        Host.Next();
+        Log.Take();
+        Seen := Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Error('first %1', Seen);
+    end;
+
+    // Neighbors outside the measured shapes: main's answer, shown in the message.
+
+    [Test]
+    procedure List_EditGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Doc_ViewGoToKey()
+    var
+        Host: TestPage "NB HM Doc Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure List_ViewGoToRecord()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Parent.Get(2);
+        Host.GoToRecord(Parent);
+        Error('gotorecord %1', Log.Take());
+    end;
+
+    [Test]
+    procedure List_NextThenGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.Next();
+        Log.Take();
+        Host.GoToKey(3);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure ListHidden_ViewGoToKey()
+    var
+        Host: TestPage "NB HM List Hidden Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure ListFind_ViewGoToKey()
+    var
+        Host: TestPage "NB HM List Find Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Card_FilterKeepsOldRow()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '1|2');
+        Error('filter %1|%2', Log.Take(), Host.ParentNo.Value);
+    end;
+
+    [Test]
+    procedure List_PartGoToKeyThreeRows()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        Data.Seed(3, 3);
+        Host.OpenView();
+        Log.Take();
+        Host.Linked.GoToKey(12);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Wks_NewLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Error('last %1|%2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure WksFind_ViewLast()
+    var
+        Host: TestPage "NB HM Wks Find Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Error('last %1|%2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure WksTemp_ViewLast()
+    var
+        Host: TestPage "NB HM Wks Temp Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Error('last %1|%2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
+    procedure ListDesc_ViewPrevious()
+    var
+        Host: TestPage "NB HM List Desc Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Host.Previous();
+        Error('previous %1', Log.Take());
+    end;
+}
+
+// The part linked by a const term only: main refused the host move, which flags every later test of its codeunit
+// (ran-after-refused-step), so these two sit apart, the refused neighbor last.
+codeunit 62641 "NB HM Const Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure ListConst_ViewNext()
+    var
+        Host: TestPage "NB HM List Const Host";
+        Seen: Text;
+    begin
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Next()) + '|' + Log.Take() + '|' + Host.Const.RowNo.Value;
+        Error('next %1', Seen);
+    end;
+
+    [Test]
+    procedure ListConst_EditNext()
+    var
+        Host: TestPage "NB HM List Const Host";
+    begin
+        Data.Seed(3, 2);
+        Host.OpenEdit();
+        Log.Take();
+        Host.Next();
+        Error('next %1', Log.Take());
+    end;
+}
