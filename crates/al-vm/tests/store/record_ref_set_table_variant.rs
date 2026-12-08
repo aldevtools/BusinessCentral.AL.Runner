@@ -1,4 +1,4 @@
-//! `RecordRef.SetTable(V)` with a RecordRef in the Variant V (types/WcSetTableVariant.al, al-runner issue 6308): the
+//! `RecordRef.SetTable(V)` with a RecordRef in the Variant V (corpus:"LT WC Set Table Variant", al-runner issue 6308): the
 //! receiver itself is a no-op, another RecordRef of the same table takes a copy of the filters and the current row, another
 //! table, a RecordRef that is not open and an empty Variant raise.
 
@@ -81,13 +81,13 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-/// WcSetTableVariant.al:72-100 WC_SetTable_VariantHoldsSameRecordRef.
+/// corpus:"LT WC Set Table Variant"/WC_SetTable_VariantHoldsSameRecordRef WC_SetTable_VariantHoldsSameRecordRef.
 #[test]
 fn the_receiver_in_the_variant_is_a_no_op_and_stays_shared() {
     assert_eq!(run("Same"), "No.: C|1|C/No.: C|1|C/|3|C");
 }
 
-/// WcSetTableVariant.al:103-140 WC_SetTable_VariantHoldsOtherRecordRefOfSameTable.
+/// corpus:"LT WC Set Table Variant"/WC_SetTable_VariantHoldsOtherRecordRefOfSameTable WC_SetTable_VariantHoldsOtherRecordRefOfSameTable.
 #[test]
 fn another_ref_of_the_same_table_takes_a_copy_of_filters_and_row() {
     assert_eq!(
@@ -96,7 +96,7 @@ fn another_ref_of_the_same_table_takes_a_copy_of_filters_and_row() {
     );
 }
 
-/// WcSetTableVariant.al:142-203: another table, a RecordRef that is not open, an empty Variant.
+/// corpus:"LT WC Set Table Variant"/WC_SetTable_VariantHoldsRecordRefOfOtherTable, corpus:"LT WC Set Table Variant"/WC_SetTable_VariantHoldsClosedRecordRef, corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant: another table, a RecordRef that is not open, an empty Variant.
 #[test]
 fn other_table_closed_ref_and_empty_variant_raise() {
     assert_eq!(

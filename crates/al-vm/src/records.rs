@@ -49,6 +49,7 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
+pub(crate) mod transfer_removed;
 mod validate_event_xrec;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;

@@ -910,7 +910,7 @@ impl Workspace {
 
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
-    /// codeunits/TestInterfaceRuntimeContracts.al: `Probe IBar extends Probe IFoo` (:19) for one base; two or more bases
+    /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
     /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
@@ -1340,7 +1340,7 @@ impl Workspace {
     /// alias `C` declared in namespace `A.B`, never a .NET full type name (Microsoft's System
     /// Application declares `type("System.DateTime"; "DateTime")` in `namespace System;` and its AFS
     /// Format Helper `DotNet System.DateTime`; al-runner issue 6488, corpus writer Y20,
-    /// al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al, must-not-compile 2357, 2358).
+    /// corpus:"LT Y20 DotNet Full Type Name", must-not-compile 2357, 2358).
     pub fn resolve_dotnet(&self, file: usize, alias: &str) -> Option<usize> {
         let app = self.files[file].app;
         let (namespace, name) = match alias.rsplit_once(crate::types::QUAL_SEP) {
@@ -1549,7 +1549,7 @@ impl Workspace {
     /// when no tier above it could hold a Base Application object of that name. That is the
     /// file's own namespace; the `using`s when the file has no namespace of its own; the global
     /// namespace when it has neither. Anything else is `Missing`, never a guess (corpus fieldref/
-    /// TestRelationTargetNamespaceScope.al and TestRelationOwnNamespaceDependency.al: an
+    /// corpus:"Test Relation Target NS Scope" and corpus:"Test Relation Own NS Dep": an
     /// imported or global workspace table must not stand in for a Base Application one).
     pub fn resolve_ref_certain(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         self.resolve_in_scope(file, kind, parts, Tiers::Certain, true)
@@ -1568,12 +1568,12 @@ impl Workspace {
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
     /// saw (`visible`), as BC fixed it when the app compiled: a same-named table of a dependent app
-    /// is not a candidate (corpus recordref-fieldref/fieldref/TestRelationTargetNameCollision.al). The file of a
+    /// is not a candidate (corpus:"Test Relation Name Collision"). The file of a
     /// workspace app resolves it the same way when no app it could see is absent: when it sees Base Application, or
     /// when every app it could see is loaded ([`no_app_absent`](Self::no_app_absent)). The name then means what it
-    /// means to the compiler: its own namespace, its usings (TestRelationTargetNamespaceScope.al:235, a table of the app
+    /// means to the compiler: its own namespace, its usings (corpus:"Test Relation Target NS Scope"/RelationScope_Third_RelationAnswersTheLocalTableThroughUsing, a table of the app
     /// reached through a using), the global namespace, and a unique match in any namespace only from a file without a
-    /// namespace (types/PZMisc.al:27, :31 `Field."No."` and metadata/CmInstallObjects.al:217 `AllObj."Object ID"`, a
+    /// namespace (corpus:table:"PZ Rel Row" `Field."No."` and corpus:table:"LT Y64 Install Setup" `AllObj."Object ID"`, a
     /// platform table named from a file without namespace or using). A file with a namespace does not reach a table of
     /// another namespace without a using (must-not-compile 2081-namespace-record-integer-without-using.al, AL0185).
     /// Otherwise it resolves as `resolve_ref_certain` does.

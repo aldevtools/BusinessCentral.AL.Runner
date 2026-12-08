@@ -790,7 +790,7 @@ fn label_trailing_commas(ws: &Workspace, file: usize, types: &[SyntaxNode], out:
 
 /// AL0185 `Table 'Integer' is missing`. The platform table Integer lives in namespace System.Utilities: a file in a namespace
 /// names it bare only through `using System.Utilities;` (must-not-compile 2081: a Record variable, 2082: a report data item;
-/// record/RiNsPlatformTable.al:19 compiles with the using, al-runner issue 5694). Only those two shapes and
+/// corpus:"LT RI Ns Platform Table"/UsingSystemUtilities_RecordInteger_BareAndQualified compiles with the using, al-runner issue 5694). Only those two shapes and
 /// only Integer are pinned: other platform tables, other places that name a table, a qualified name and a file whose namespace
 /// is System.Utilities or below it keep compiling. A table Integer the file finds in its own namespace, a using or among the
 /// objects without a namespace is no error.
@@ -942,7 +942,7 @@ fn client_events_outside_pages(ws: &Workspace, oi: usize, decls: &[ast::VarDecl]
 /// AL0275: a variable of type `DotNet N`, N bare, where the app declares the alias N outside a namespace and an app it
 /// depends on declares N in namespace System (must-not-compile 2359, corpus writer Y20, al-runner issue 6488: System
 /// Application declares String, DateTime and StringBuilder there). The dependency's alias alone, and `DotNet System.N`,
-/// compile (al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al:27-58). Only that shape is pinned: a
+/// compile (corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemString, corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemDateTime_AndBareAlias). Only that shape is pinned: a
 /// file or a declaration in a namespace, another namespace of the dependency, a parameter or a return type keep compiling.
 /// A dependency that is not loaded declares nothing here, so nothing is reported.
 fn ambiguous_dotnet_aliases(ws: &Workspace, oi: usize, decls: &[ast::VarDecl], out: &mut Vec<Diagnostic>) {
@@ -1365,13 +1365,13 @@ const AL0305_LIMIT: usize = 30;
 /// The longest name of a permission set with `Assignable = true` (2131-permissionset-name-21-characters.al:3-5:
 /// 21 is refused, 20 compiles). Other permission sets have the limit of 30 (2333-permissionset-not-assignable-name-31-characters.al,
 /// 2334-permissionset-no-assignable-name-31-characters.al: 31 is refused; al-language/permissions/permission-sets/
-/// Y12PermSetNames.al: 21 to 30 compile; al-runner issue 6445).
+/// corpus:"LT Y12 PermSet Name Length": 21 to 30 compile; al-runner issue 6445).
 const AL0305_PERMISSION_SET_LIMIT: usize = 20;
 
 /// The name limit AL0305 applies to an object type, where a case pins it: codeunits (0055, 2115, 2120, 2121), tables
 /// (2122), pages (2123), reports (2124), queries (2125), xmlports (2126), table, page and report extensions
 /// (2127-2129), profiles (2130) and permission sets (2131). Enums have no such limit (2132's comment, and
-/// al-language/types/enum-option/CvEnumLongNames.al compiles a name of 38). Enum extensions, permission set
+/// corpus:"LT CV Enum Long Name Tests" compiles a name of 38). Enum extensions, permission set
 /// extensions and interfaces are not pinned and are not judged (docs/probes-needed.md).
 fn name_limit(kind: ObjKind) -> Option<usize> {
     match kind {
@@ -1544,7 +1544,7 @@ fn object_properties(
 
 /// Triggers an object type does not have (corpus must-not-compile 0316 to 0321): the triggers of the other
 /// object types. A codeunit has more triggers than OnRun (install, upgrade and test runner codeunits, corpus
-/// install-upgrade/TestInstallSeeder.al and events/platform-triggers/PTestRunnerTriggers.al:107, :116), so only the
+/// corpus:"Install Seeder" and corpus:"LT P Runner With Triggers"/OnBeforeTestRun, corpus:"LT P Runner With Triggers"/OnAfterTestRun), so only the
 /// triggers of tables, pages, reports and xmlports are judged there.
 // behavior-coverage: validation-only begin
 fn foreign_triggers(kind: ObjKind) -> &'static [&'static str] {
@@ -1989,7 +1989,7 @@ pub(crate) enum Twin {
     /// `ext` is `local`: it compiles; code outside the extension cannot reach it.
     Local,
     /// Error AL0440: both public or protected, in the same app (page and report) or a report extension of another app
-    /// (corpus must-not-compile 0003 and 0042, pages/extensions/TestPageExtensionBaseAccessContracts.al:20).
+    /// (corpus must-not-compile 0003 and 0042, the file header of corpus:"Probe Page Ext Base Access").
     Al0440,
     /// alc compiles both: a page extension of another app with both public or protected (warning AL0523 only), or
     /// `internal` on either side (same app or another app; in the same app a bare call of the name in the extension
@@ -2232,7 +2232,7 @@ fn report_variable_columns(ws: &Workspace, file: usize, obj: &ast::Object) -> Ve
 
 /// AL0385. `IncludeCaption = true` on a report column whose source is an expression, not a named
 /// field (corpus 0015), or a bare name of a global variable of the report that no data item's table has a field of (corpus 2010).
-/// A source written with a data item name (`Item.Field`) is a named field (streams/P138ColCaptionQualified.al).
+/// A source written with a data item name (`Item.Field`) is a named field (corpus:"LT P138 Col Caption Tests").
 fn report_columns(
     ws: &Workspace,
     file: usize,

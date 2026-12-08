@@ -124,7 +124,7 @@ codeunit 69965 C
 "#;
 
 /// Issue 7481 as the reporter gives it, the host numbered by its table's OnInsert: the shape of pages/parts/
-/// PartNewRowPageVariable.al:1944 DelayedSplitPop_NewDocument_RecordFieldsThenVariableWithUpdate with the reporter's host and part.
+/// corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewDocument_RecordFieldsThenVariableWithUpdate DelayedSplitPop_NewDocument_RecordFieldsThenVariableWithUpdate with the reporter's host and part.
 const SRC_7481: &str = r#"
 enum 69970 "RK Type" { value(0; Basic) { } value(1; Extended) { } }
 enum 69971 "RK Line Type" { value(0; None) { } value(1; A) { } }

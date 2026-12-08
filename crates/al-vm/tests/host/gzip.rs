@@ -1,6 +1,6 @@
 //! `GZipStream` and `CompressionMode`, the DotNet types behind System Application's "Data Compression"
 //! (`GZipCompress`, `GZipDecompress`), served by the runtime. Every literal is what the real service tier
-//! answered in the pinned corpus: tests/al-language/types/PZGzip.al (BC 29.0).
+//! answered in the pinned corpus: corpus:"PZ Gzip Probe" (BC 29.0).
 //! The AL below is my own minimal version of the System Application's two procedures.
 
 use al_builtins::native::Signal;
@@ -92,7 +92,7 @@ fn run(body: &str) -> Result<Value, Signal> {
     al_testkit::run_in(&src, "C", "F")
 }
 
-/// PZGzip.al: GZip_TextRoundTrip, GZip_CompressedStartsWithTheGzipMagicNumber.
+/// corpus:"PZ Gzip Probe": GZip_TextRoundTrip, GZip_CompressedStartsWithTheGzipMagicNumber.
 #[test]
 fn text_round_trips_and_the_packed_bytes_start_with_31_and_139() {
     let r = text(run(
@@ -126,7 +126,7 @@ fn text_of(s: &str) -> &str {
     s
 }
 
-/// PZGzip.al: GZip_BinaryRoundTrip_AllByteValues.
+/// corpus:"PZ Gzip Probe": GZip_BinaryRoundTrip_AllByteValues.
 #[test]
 fn all_256_byte_values_round_trip() {
     let r = text(run(
@@ -142,7 +142,7 @@ fn all_256_byte_values_round_trip() {
     assert_eq!(r, "256/256/Yes");
 }
 
-/// PZGzip.al: GZip_EmptyInput. Empty input compresses to no bytes; decompressing an empty stream gives an
+/// corpus:"PZ Gzip Probe": GZip_EmptyInput. Empty input compresses to no bytes; decompressing an empty stream gives an
 /// empty result and no error.
 #[test]
 fn empty_input_packs_to_nothing_and_unpacks_to_nothing() {
@@ -155,7 +155,7 @@ fn empty_input_packs_to_nothing_and_unpacks_to_nothing() {
     assert_eq!(r, "0/0/0");
 }
 
-/// PZGzip.al: GZip_Decompress_InvalidInput. Text that is not gzip raises an InvalidData failure of CopyTo.
+/// corpus:"PZ Gzip Probe": GZip_Decompress_InvalidInput. Text that is not gzip raises an InvalidData failure of CopyTo.
 #[test]
 fn text_that_is_not_gzip_raises_the_invalid_data_failure() {
     let r = text(run(
@@ -171,7 +171,7 @@ fn text_that_is_not_gzip_raises_the_invalid_data_failure() {
     );
 }
 
-/// PZGzip.al: GZip_Decompress_EmptyAndTruncated. A truncated stream decompresses without an error to a
+/// corpus:"PZ Gzip Probe": GZip_Decompress_EmptyAndTruncated. A truncated stream decompresses without an error to a
 /// shorter result.
 #[test]
 fn a_truncated_stream_unpacks_to_a_shorter_result_without_an_error() {
