@@ -25,7 +25,6 @@ page 50101 "NB SVD Confirm"
     PageType = ConfirmationDialog;
     ApplicationArea = All;
     UsageCategory = None;
-    SaveValues = true;
 
     layout
     {
@@ -91,7 +90,6 @@ page 50102 "NB SVD Standard"
     PageType = StandardDialog;
     ApplicationArea = All;
     UsageCategory = None;
-    SaveValues = true;
 
     layout
     {
@@ -157,7 +155,6 @@ page 50103 "NB SVD Navigate"
     PageType = NavigatePage;
     ApplicationArea = All;
     UsageCategory = None;
-    SaveValues = true;
 
     layout
     {
@@ -223,7 +220,6 @@ page 50104 "NB SVD Card"
     PageType = Card;
     ApplicationArea = All;
     UsageCategory = None;
-    SaveValues = true;
 
     layout
     {
