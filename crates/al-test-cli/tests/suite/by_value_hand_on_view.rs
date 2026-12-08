@@ -1,7 +1,9 @@
 //! A record handed by value inside its own table (al-runner issue 8973), assumption `by-value-hand-on-view` (corpus PR 1604
 //! record/filters/ByValueHandOnView.al and corpus PR 1729, open). Group A: Rec to a procedure of its own table. Group E: a
 //! plain local of another table to a procedure of the same object. Only the views and callers the cells measure are served;
-//! every other one keeps main's refusal.
+//! every other one keeps main's refusal. Rec or xRec handed on from an OnValidate a `Record.Validate` statement started runs
+//! on assumption `by-value-validate-hand-on` (corpus PRs 1604 and 2060; al-runner issue 10500), whatever code runs that
+//! statement and whatever row the record holds.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -636,7 +638,7 @@ codeunit 50184 "HV Test"
     [Test]
     [HandlerFunctions('Confirm')]
     [TransactionModel(TransactionModel::AutoCommit)]
-    procedure A_OtherTestAttribute_Refused()
+    procedure A_OtherTestAttribute_Flagged()
     var
         R: Record "HV Row";
     begin
@@ -647,6 +649,8 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
+    // TestField on the record before the Validate: the copy is fresh whatever row the record holds (corpus PR 2060,
+    // `A_Validate_Proc_HelperCodeunit_*` :1630-2798).
     [Test]
     procedure A_TestFieldFromTestCodeunit_Flagged()
     var
@@ -753,8 +757,9 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
-    // Init after the read: served by assumption by-value-validate-from-codeunit (local probe, a read and Init before
-    // Validate); no cell of PR 9775 has one.
+    // Init after a read by Get before the Validate: `A_Validate_Proc_HelperCodeunit_ReadThenInit` :1702 and `_GetRow`
+    // :2636 of corpus PR 2060. Before Insert(true) no cell has Init between the read and the hand-on (review of PR 9775,
+    // round 2).
     [Test]
     procedure A_InitAfterRead_Validate_Flagged()
     var
@@ -782,8 +787,10 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
-    // An event subscriber reads the row, or runs the Validate or the procedure that hands Rec on: in every cell the test
-    // codeunit's own method does both.
+    // An event subscriber reads the row, or runs the Validate or the procedure that hands Rec on: in every cell of group A
+    // the test codeunit's own method does both. The read and the Validate statement of a subscriber on the test method's
+    // local are steps of corpus PR 2060 (FindFirst, a Validate statement in a codeunit's routine): served on
+    // `by-value-validate-hand-on`; CallOwn from a subscriber keeps main's answer.
     [Test]
     procedure A_ReadInSubscriber_Validate_Flagged()
     var
@@ -798,7 +805,7 @@ codeunit 50184 "HV Test"
     end;
 
     [Test]
-    procedure A_ValidateInSubscriber_Refused()
+    procedure A_ValidateInSubscriber_Flagged()
     var
         R: Record "HV Row";
         Pub: Codeunit "HV Publisher";
@@ -807,7 +814,7 @@ codeunit 50184 "HV Test"
         R.SetRange(Status, 0);
         R.FindFirst();
         Pub.OnValidateCode(R);
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -823,8 +830,9 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
-    // Code that is not the test codeunit's own procedures (review of PR 9775, round 3): in every cell the test method, with
-    // the one attribute [Test], and its local procedures read and validate.
+    // Code that is not the test codeunit's own procedures (review of PR 9775, round 3): in every cell of group A the test
+    // method, with the one attribute [Test], and its local procedures read and validate. A Validate statement of any code
+    // is the step of corpus PR 2060: served on `by-value-validate-hand-on`.
     [Test]
     procedure A_ValidateInTableEventSubscriber_Flagged()
     var
@@ -838,13 +846,13 @@ codeunit 50184 "HV Test"
     end;
 
     [Test]
-    procedure A_ValidateInOnAfterValidateEventSubscriber_Refused()
+    procedure A_ValidateInOnAfterValidateEventSubscriber_Flagged()
     var
         Ev: Record "HV Ev";
     begin
         Seed();
         Ev.Validate(Note, 'N');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -859,11 +867,11 @@ codeunit 50184 "HV Test"
 
     [Test]
     [HandlerFunctions('ReadAndValidateHandler')]
-    procedure A_ValidateInModalPageHandler_Refused()
+    procedure A_ValidateInModalPageHandler_Flagged()
     begin
         Seed();
         Page.RunModal(Page::"HV Rows");
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [ModalPageHandler]
@@ -891,7 +899,8 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
-    // A whole record written into the variable after its read: no cell has one.
+    // A whole record written into the variable after its read: corpus PR 2060 `A_Validate_Proc_HelperCodeunit_AssignFromFiltered`
+    // :2170.
     [Test]
     procedure A_AssignAfterRead_Validate_Flagged()
     var
@@ -1038,7 +1047,8 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
-    // TestField of another field than the one validated: the cell tests the validated field.
+    // TestField of another field than the one validated, in the OnValidate before the hand-on: corpus PR 2060
+    // `A_Validate_Proc_OwnTable_TestFieldGroup0FindFirst` :2834.
     [Test]
     procedure A_TestFieldOtherFieldInTrigger_Flagged()
     var
@@ -1273,7 +1283,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_XRecHandOn_Flagged", PASS, true),
         ("A_HandlerAndScope_Flagged", PASS, true),
         ("A_TwoHandlers_Refused", NOT_RUN_HANDLERS, false),
-        ("A_OtherTestAttribute_Refused", VIEW_REFUSED, false),
+        ("A_OtherTestAttribute_Flagged", PASS, true),
         ("A_TestFieldFromTestCodeunit_Flagged", PASS, true),
         ("A_TryFunctionCaller_Refused", VIEW_REFUSED, false),
         ("A_TryFunctionCallee_Refused", VIEW_REFUSED, false),
@@ -1302,16 +1312,12 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_PageNewLine_DeleteBetween_Refused", VIEW_REFUSED, true),
         ("A_PageNewLine_InsertThenModifyBetween_Refused", VIEW_REFUSED, true),
         ("A_ReadInSubscriber_Validate_Flagged", PASS, true),
-        ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInSubscriber_Flagged", PASS, true),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_ValidateInTableEventSubscriber_Flagged", PASS, true),
-        (
-            "A_ValidateInOnAfterValidateEventSubscriber_Refused",
-            VIEW_REFUSED,
-            false,
-        ),
+        ("A_ValidateInOnAfterValidateEventSubscriber_Flagged", PASS, true),
         ("A_ValidateInOtherCodeunit_Flagged", PASS, true),
-        ("A_ValidateInModalPageHandler_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInModalPageHandler_Flagged", PASS, true),
         ("A_AssignAfterRead_Validate_Flagged", PASS, true),
         ("A_TestFieldInTrigger_Flagged", PASS, true),
         ("A_MarkedOnly_Refused", VIEW_REFUSED, false),

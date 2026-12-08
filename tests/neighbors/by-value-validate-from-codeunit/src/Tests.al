@@ -1,5 +1,5 @@
-// Validate statements in plain codeunit code below the [Test] method (measured on BC: a fresh view each), next to
-// the shapes the measurement does not cover, which keep main's answer.
+// Validate statements in a codeunit's routine on a local record of a codeunit: the cells of corpus PR 2060, and the
+// code that runs such a statement (a subscriber, a handler), which is not gated.
 codeunit 50870 "BVC Tests"
 {
     Subtype = Test;

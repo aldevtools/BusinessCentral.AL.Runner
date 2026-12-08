@@ -1,8 +1,12 @@
-//! The hand-on shapes of assumption `by-value-hand-on-view` that group A and group E of corpus PR 1604 and PR 1729 measure
-//! (al-runner issue 8973): the routine that hands the record on, the code below it (the test method and its helpers, or a
-//! TestPage control's write), the row the record holds and its view. `Session::measured_callee` (by_value_view.rs) asks
-//! [`Session::hand_on_routines_plain`], [`Session::own_rec_hand_on`] and [`Session::hand_on_view`]; the copy gets
-//! `primary_view` and holds the assumption. The mark `RecordState::codeunit_read` is `codeunit_read.rs`'s.
+//! The hand-on shapes inside one table that two assumptions name (al-runner issues 8973 and 10500): the routine that hands
+//! the record on, the code below it, the row the record holds and its view. `Session::measured_callee` (by_value_view.rs)
+//! asks [`Session::hand_on_routines_plain`] and [`Session::own_rec_hand_on`] (which asks [`Session::hand_on_view`]); the
+//! copy gets `primary_view` and holds the assumption of the [`RowOrigin`].
+//! - `by-value-validate-hand-on` (corpus PR 1604 and corpus PR 2060, record/filters/ByValueHandOnView.al): Rec or xRec handed
+//!   on from a field's OnValidate that a `Record.Validate` statement of AL code started, whatever code runs that statement.
+//! - `by-value-hand-on-view`, groups A and E of corpus PR 1604 and PR 1729: Rec handed on from the table's OnInsert, OnModify
+//!   or a global procedure run from the test codeunit's own code on a row that code read (the mark `RecordState::codeunit_read`
+//!   is `codeunit_read.rs`'s), the line of a TestPage list a control's write validates, and a plain local of another table.
 //!
 //! The test method that runs the code carries `[Test]` and, as the cells of the local probe measure (standalone probe,
 //! observed on BC 27.5, 28.5 and 29.0 with the same readings), `[HandlerFunctions('<one ConfirmHandler>')]` and
@@ -64,119 +68,75 @@ impl Session {
         callee.attributes.is_empty() && self.frame_back(0).is_some_and(|(_, r, _)| r.attributes.is_empty())
     }
 
-    /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
-    /// (`Proc(Rec)` or `Rec.Proc(Rec)`), from a routine group A of corpus PR 1604 (record/filters/ByValueHandOnView.al,
-    /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) calls from, each by equality: a field's
-    /// OnValidate started by a `Record.Validate` statement, the table's OnInsert or OnModify (`A_Validate_*`, `A_Insert_*`,
-    /// `A_Modify_*`), or a global procedure of the table (`CallOwn`, called as `Row.CallOwn()` in `A_OwnProcedure_*`); in
-    /// each, the code below the routine is the test codeunit's own procedures ([`Session::test_codeunit_code_at`]).
-    /// Assumption `by-value-hand-on-view`.
+    /// The hand-on `source` makes when it is Rec or xRec of the caller, handed to a procedure of the caller's own table on the
+    /// caller's own instance (`Proc(Rec)`, `Rec.Proc(Rec)`, `Proc(xRec)`), and its view is one [`Session::hand_on_view`]
+    /// names for it; `None` for every other hand-on.
+    /// - [`RowOrigin::ValidateStatement`], assumption `by-value-validate-hand-on`: the caller is a field's OnValidate that a
+    ///   `Record.Validate` statement of AL code started on Rec ([`Session::al_validates_at`]), whatever code runs that
+    ///   statement and whatever row Rec holds. Corpus PR 1604 (record/filters/ByValueHandOnView.al, merged, not pinned)
+    ///   measures the statement in the test method (`A_Validate_*`, :699-1239); corpus PR 2060 (the same file, open) in a
+    ///   codeunit that is not a test codeunit, a second codeunit level, a TryFunction, subscribers to OnAfterInsertEvent and
+    ///   OnAfterModifyEvent, a ModalPageHandler (:1630-1832, :2225-2266), a page action on the page's Rec (:2421-2466), and
+    ///   the table's own OnInsert, OnModify, procedure and the OnValidate of another field (:2489-2564), over the rows of
+    ///   :1630-1832, :1882-2206 and :2600-2834 (Get, SetFilter, Reset, Clear, a Validate before, FindSet loops). xRec is
+    ///   measured from an OnValidate no other Validate of the record runs around (`A_Validate_Proc_OwnTable_Xrec*`,
+    ///   :2361-2401; local probe cells R01-R06 of `by-value-hand-on-view`).
+    /// - Assumption `by-value-hand-on-view`, the code below the routine the test codeunit's own procedures
+    ///   ([`Session::test_codeunit_code_at`]): the line of a TestPage list a control's write validates
+    ///   ([`RowOrigin::ListLine`], corpus PR 1790), or, from the table's OnInsert or OnModify (`A_Insert_*`, `A_Modify_*`) or
+    ///   a global procedure of the table (`CallOwn`, called as `Row.CallOwn()` in `A_OwnProcedure_*`), a row a read of that
+    ///   code left ([`RowOrigin::CodeunitRead`]; Rec only from these, xRec from an OnValidate alone: review of PR 9888,
+    ///   round 1).
     pub(super) fn own_rec_hand_on(&self, call: &ByValueCall, source: &Rec) -> Option<RowOrigin> {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let (Some(&o), Some(f)) = (self.frames.last(), self.call_stack.last()) else {
             return None;
         };
-        // The frame below the caller's and every frame below it: the code that called the caller's routine, or ran the
-        // statement that started its trigger (every cell: the test codeunit's own procedures).
-        let from_test_code = self.test_codeunit_code_at(1);
         let r = &objects[o].routines[f.routine];
-        // An OnValidate a `Record.Validate` statement of AL code started (`ValidateRow1`, ByValueHandOnView.al:683), the
-        // trigger running in the caller's frame: a TestPage control's write is another site (review of PR 9775, round 2).
-        // The Validate runs on the instance's Rec; `source` is Rec or xRec of it (`DeleteTranslationsConditionally(xRec, ..)`
-        // of table 7501 in the local probe, R01-R06: xRec's copy is fresh too).
-        let handle = match callee
+        // The Validate runs on the instance's Rec; `source` is Rec or xRec of it.
+        let rec = match callee
             .rec_slot
             .and_then(|s| call.instance.borrow().globals.get(s).cloned())
         {
-            Some(Value::Record(r)) => Rc::as_ptr(&r) as usize,
+            Some(Value::Record(r)) => r,
             _ => return None,
         };
-        let al_validate = || self.sole_validate_from_al_at(handle, self.call_stack.len() - 1);
-        let list_line = || self.sole_validate_list_line_at(handle, self.call_stack.len() - 1);
-        let on_validate = r.is_trigger && r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate");
-        let measured_routine = match (r.is_trigger, r.field) {
-            (false, _) => !r.local,
-            (true, Some(_)) => on_validate && (al_validate() || list_line()),
-            (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
-        };
-        // xRec is handed on from a field's OnValidate only (C04, R01-R06 of the local probe; corpus PR 1790
-        // `Page_*_Full`): from OnInsert, OnModify or a global procedure it keeps main's answer (review of PR 9888, round 1).
-        let xrec_slot = callee.xrec_slot.filter(|_| on_validate);
-        let holds_rec = o == call.callee
-            && !f.event
-            && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
-            && measured_routine
-            && [callee.rec_slot, xrec_slot].into_iter().flatten().any(
+        let handed = |slot: Option<usize>| {
+            slot.is_some_and(
                 |s| matches!(call.instance.borrow().globals.get(s), Some(Value::Record(r)) if Rc::ptr_eq(r, source)),
-            );
-        if !holds_rec {
+            )
+        };
+        let own_frame = o == call.callee && !f.event && std::ptr::eq(f.instance, Rc::as_ptr(call.instance));
+        if !own_frame || !(handed(callee.rec_slot) || handed(callee.xrec_slot)) {
             return None;
         }
-        if from_test_code && r.is_trigger && r.field.is_some() && list_line() {
-            return Some(RowOrigin::ListLine);
-        }
-        // The row is the one the instance's Rec holds (`source` may be its xRec).
-        let rec = match call.instance.borrow().globals.get(callee.rec_slot?) {
-            Some(Value::Record(rec)) => rec.clone(),
-            _ => return None,
+        let view = |origin| {
+            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))
+                .then_some(origin)
         };
-        if from_test_code && rec.borrow().codeunit_read.0 {
-            return Some(RowOrigin::CodeunitRead);
+        let depth = self.call_stack.len() - 1;
+        let handle = Rc::as_ptr(&rec) as usize;
+        let on_validate = r.is_trigger && r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate");
+        if on_validate {
+            // xRec of a Validate nested in another Validate of the record: no cell has it.
+            return match self.al_validates_at(handle, depth) {
+                Some(1) => view(RowOrigin::ValidateStatement),
+                Some(_) if handed(callee.rec_slot) => view(RowOrigin::ValidateStatement),
+                _ if self.test_codeunit_code_at(1) && self.sole_validate_list_line_at(handle, depth) => {
+                    view(RowOrigin::ListLine)
+                }
+                _ => None,
+            };
         }
-        // Rec itself (not xRec), its OnValidate started by a Validate statement of plain codeunit code: the local probe of
-        // assumption `by-value-validate-from-codeunit`.
-        (on_validate && al_validate() && self.plain_codeunit_code_below_trigger() && Rc::ptr_eq(&rec, source))
-            .then_some(RowOrigin::ValidateFromCodeunit)
-    }
-
-    /// Whether the frames below the running trigger are a `[Test]` method of a test codeunit, with no attribute but
-    /// `[HandlerFunctions]`, and above it only procedures of codeunits without attributes and no trigger, or a
-    /// subscriber to a table's OnAfterInsertEvent: the stacks of the local probe of assumption
-    /// `by-value-validate-from-codeunit` (the test method, a helper codeunit's procedure, an Insert(true) whose
-    /// subscriber calls the helper, then `Validate`).
-    fn plain_codeunit_code_below_trigger(&self) -> bool {
-        let base = self.test_frame_base();
-        let end = self.frames.len().saturating_sub(1);
-        if end <= base || self.call_stack.len() != self.frames.len() {
-            return false;
-        }
-        let objects = &self.engine.program.objects;
-        let test_method = |r: &ir::Routine| {
-            r.attributes
-                .iter()
-                .filter(|a| a.name.eq_ignore_ascii_case("Test"))
-                .count()
-                == 1
-                && r.attributes.iter().all(|a| {
-                    (a.name.eq_ignore_ascii_case("Test") && a.args.is_empty())
-                        || a.name.eq_ignore_ascii_case("HandlerFunctions")
-                })
+        let measured_routine = match (r.is_trigger, r.field) {
+            (false, _) => !r.local,
+            (true, Some(_)) => false,
+            (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
-        // `[EventSubscriber(ObjectType::Table, ..., OnAfterInsertEvent, ...)]` alone (BS1-BS3 of the probe); a
-        // platform event's subscriber runs on no event frame.
-        let after_insert_subscriber = |r: &ir::Routine| {
-            matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber") && {
-                let args = crate::events::split_args(&a.text);
-                matches!(args.as_slice(), [kind, _, event, ..]
-                    if kind.eq_ignore_ascii_case("ObjectType::Table")
-                        && crate::events::unquote(event).eq_ignore_ascii_case("OnAfterInsertEvent"))
-            })
-        };
-        Self::is_test_codeunit(&objects[self.frames[base]])
-            && (base..end).all(|i| {
-                let (o, f) = (&objects[self.frames[i]], &self.call_stack[i]);
-                o.kind == ObjKind::Codeunit
-                    && !f.event
-                    && o.routines.get(f.routine).is_some_and(|r| {
-                        !r.is_trigger
-                            && if i == base {
-                                test_method(r)
-                            } else {
-                                r.attributes.is_empty() || after_insert_subscriber(r)
-                            }
-                    })
-            })
+        (measured_routine && handed(callee.rec_slot) && self.test_codeunit_code_at(1) && rec.borrow().codeunit_read.0)
+            .then(|| view(RowOrigin::CodeunitRead))
+            .flatten()
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
@@ -197,6 +157,11 @@ impl Session {
     ///   caller in group 0, the primary key ascending, no marks, MarkedOnly off.
     /// - Groups A and E: the primary key ascending, or a declared secondary key descending (`_SecondaryKeyDescending` of
     ///   both groups); no SetLoadFields, SetAutoCalcFields, ReadIsolation, ad hoc key or field sorted by SetAscending.
+    /// - [`RowOrigin::ValidateStatement`] (assumption `by-value-validate-hand-on`, ByValueHandOnView.al): the views of
+    ///   group A, filters in groups -1, 0, 2 and 4 (`A_Validate_Proc_HelperCodeunit_GroupMinus1Filter` :1990, `_Group4Filter`
+    ///   :2008, `_Group2Filter` :1756) and the caller in group 0 or 2 (`_StandingInGroup2` :2026, `_StandingInGroup2Group0Filter`
+    ///   :2044), on any declared key in either order (`_SecondaryKeyRead` :1720, `_SecondaryKeyDescending` :2062,
+    ///   `_PrimaryKeyDescending` :2080); the rest as for groups A and E.
     pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
         let unmarked = s.marks.is_empty() && !s.marked_only;
@@ -204,19 +169,15 @@ impl Session {
             HandOn::OtherRec(ObjKind::TableExtension) | HandOn::OwnRec(RowOrigin::ListLine) => {
                 (s.key, s.ascending) == (0, true)
             }
-            // The primary key or a declared secondary key, ascending (SetCurrentKey(Name) in the probe).
-            HandOn::OwnRec(RowOrigin::ValidateFromCodeunit) => s.ascending,
+            HandOn::OwnRec(RowOrigin::ValidateStatement) => true,
             _ => matches!((s.key, s.ascending), (0, true) | (1.., false)),
         };
         let groups = match shape {
-            HandOn::OwnRec(RowOrigin::CodeunitRead) => {
+            HandOn::OwnRec(RowOrigin::CodeunitRead | RowOrigin::ValidateStatement) => {
                 s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4)) && matches!(s.filter_group, 0 | 2)
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
-            }
-            HandOn::OwnRec(RowOrigin::ValidateFromCodeunit) => {
-                s.filters.iter().all(|f| f.group == 0) && s.filter_group == 0
             }
             HandOn::OtherRec(ObjKind::Table) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0

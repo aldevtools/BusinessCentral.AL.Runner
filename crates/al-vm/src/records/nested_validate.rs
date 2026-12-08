@@ -285,6 +285,16 @@ impl Session {
         self.sole_validate_from_al_depth(handle) == Some(depth)
     }
 
+    /// How many Validates of the record at `handle` run now, when each is a `Record.Validate` AL code called and the
+    /// innermost one's trigger runs in frame `depth` (from the outside in); `None` otherwise. One is the
+    /// [`Session::sole_validate_from_al_at`] shape; two is a Validate statement in the OnValidate of another field of the
+    /// same record.
+    pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
+        let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
+        (runs.iter().all(|v| v.site == Some(ValidateSite::AlRecordValidate)) && runs.last()?.depth == depth)
+            .then_some(runs.len())
+    }
+
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
     /// (`ValidateSite::TestPageControl::trapped_static_list_line`, and no other page flag).
     pub(super) fn sole_validate_list_line_at(&self, handle: usize, depth: usize) -> bool {

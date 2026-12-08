@@ -144,15 +144,25 @@ enum HandOn {
 }
 
 /// Where the row of the Rec a group A hand-on hands on comes from (`own_rec_hand_on`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum RowOrigin {
     /// A `Get` or `FindFirst` statement of the test codeunit's own procedures (`RecordState::codeunit_read`).
     CodeunitRead,
     /// The line of a TestPage list a control's write validates (`ValidateSite::TestPageControl::trapped_static_list_line`).
     ListLine,
-    /// A `Record.Validate` statement of a codeunit's procedure started the field's OnValidate, Rec holding no row a read of
-    /// the test codeunit left (assumption `by-value-validate-from-codeunit`).
-    ValidateFromCodeunit,
+    /// A `Record.Validate` statement of AL code started the field's OnValidate, whatever code runs it and whatever row Rec
+    /// holds (assumption `by-value-validate-hand-on`).
+    ValidateStatement,
+}
+
+impl RowOrigin {
+    /// The assumption the copy of a hand-on of this origin holds.
+    fn assumption(self) -> Assumption {
+        match self {
+            RowOrigin::CodeunitRead | RowOrigin::ListLine => Assumption::ByValueHandOnView,
+            RowOrigin::ValidateStatement => Assumption::ByValueValidateHandOn,
+        }
+    }
 }
 
 /// How the procedure a record is handed to by value is reached.
@@ -302,6 +312,13 @@ fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool 
 /// (corpus:"LT SF Flow", `RecordState::security_filtering_unpinned`).
 fn measured_state(s: &RecordState) -> bool {
     !load_after_read(s) && plain_state(s)
+}
+
+/// Whether `s` reads a table of the session company with a view of its own: no ChangeCompany, no CRM table, no link filter of
+/// a page action (`Session::by_value_view`'s entry, and the temporary record of `Session::temporary_into_stored_param`'s
+/// OnValidate hand-on).
+fn session_table_view(s: &RecordState) -> bool {
+    s.company.is_none() && !s.crm && s.run_page_link.is_none()
 }
 
 /// Whether `s` holds no SetAutoCalcFields and ReadIsolation at its default.
@@ -946,6 +963,7 @@ impl Session {
                 .is_some_and(|t| t.kind == ObjKind::Table && t.id.is_some() && callee.extends_id == t.id),
             _ => false,
         };
+        let own_rec = self.own_rec_origin(call, source);
         match (call.dispatch, callee.kind) {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
                 if own_table
@@ -954,18 +972,8 @@ impl Session {
             {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
             }
-            // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
-            (Dispatch::Direct, ObjKind::Table)
-                if own_table
-                    && self.hand_on_routines_plain(call)
-                    && self
-                        .own_rec_hand_on(call, source)
-                        .is_some_and(|origin| self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))) =>
-            {
-                Some(Evidence::Assumed(match self.own_rec_hand_on(call, source) {
-                    Some(RowOrigin::ValidateFromCodeunit) => Assumption::ByValueValidateFromCodeunit,
-                    _ => Assumption::ByValueHandOnView,
-                }))
+            (Dispatch::Direct, ObjKind::Table) if own_rec.is_some() => {
+                own_rec.map(|o| Evidence::Assumed(o.assumption()))
             }
             // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
             (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))
@@ -1002,6 +1010,18 @@ impl Session {
                 .then_some(Evidence::Assumed(Assumption::ByValuePageProcedure)),
             _ => None,
         }
+    }
+
+    /// Where the row of `source` comes from when it is handed by value to a Record parameter of a procedure of its own table, called by name on the caller's instance from a routine of that table (group A of corpus PRs 1604
+    /// and 1729, and corpus PR 2060: `Proc(Rec)`, `Rec.Proc(Rec)`, `Proc(xRec)`; [`Session::own_rec_hand_on`]).
+    fn own_rec_origin(&self, call: &ByValueCall, source: &Rec) -> Option<RowOrigin> {
+        let callee = &self.engine.program.objects[call.callee];
+        (call.dispatch == Dispatch::Direct
+            && callee.kind == ObjKind::Table
+            && source.borrow().table as usize == call.callee
+            && self.hand_on_routines_plain(call))
+        .then(|| self.own_rec_hand_on(call, source))
+        .flatten()
     }
 
     /// The object, routine and event flag of the frame `back` frames below the running one (0: the running routine, the
@@ -1290,9 +1310,7 @@ impl Session {
         let entry = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())
             && !s.temporary
-            && s.company.is_none()
-            && !s.crm
-            && s.run_page_link.is_none();
+            && session_table_view(&s);
         if !entry {
             return;
         }
@@ -1495,7 +1513,9 @@ impl Session {
     /// subscriber's copy is not measured: parameter `index`, whose publisher parameter is a by-value Record
     /// ([`EventArg::Measured`] or [`EventArg::PublisherByValue`]), without the view of a fresh record ([`fresh_view`]), is
     /// marked [`BY_VALUE_VIEW`]. A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
-    /// record, marked `by-value-temporary-adhoc-key`. Every other copy keeps the caller's view (main; not pinned).
+    /// record, marked `by-value-temporary-adhoc-key`, and so does Rec handed on from an OnValidate a `Record.Validate`
+    /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on`. Every other copy keeps the
+    /// caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
         st.temporary = false;
@@ -1510,6 +1530,15 @@ impl Session {
         if call.dispatch == Dispatch::Direct && unmarked && self.temporary_adhoc_key_cell(&st, call) {
             primary_view(&mut st);
             st.view_assumption = Some(Assumption::ByValueTemporaryAdhocKey);
+            return Value::Record(Rc::new(RefCell::new(st)));
+        }
+        // Rec handed on from an OnValidate a Validate statement started: BC hands the view of a fresh record over the table
+        // (corpus PR 2060, record/filters/ByValueHandOnView.al `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst` :1954 and
+        // `_TempFailedFindInit` :1972, open: `copy ... temp=No ... gs={} grp=0 n=4 key=Id asc=Yes ... id=9 name=NEW-NAME`,
+        // the table's rows and the record's fields).
+        if unmarked && session_table_view(&st) && self.own_rec_origin(call, rc) == Some(RowOrigin::ValidateStatement) {
+            primary_view(&mut st);
+            st.view_assumption = Some(Assumption::ByValueValidateHandOn);
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         match (shape, call.dispatch) {
