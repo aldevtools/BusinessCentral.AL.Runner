@@ -55,7 +55,8 @@ impl Session {
     ///   but ApplicationArea;
     ///   the part shows no row (the lines table is empty, :156);
     /// - the host opened by the test's own OpenNew, still as opened (:200, :220);
-    /// - the host table (:14): no table extension, no subscriber, no field OnValidate;
+    /// - the host table (:14): no table extension, no subscriber, no field OnValidate; the host's Rec a stored table with no
+    ///   filter and no marks;
     /// - the calls (`part_steps`): one SetValue of a host control bound to a Text field outside the primary key, then the
     ///   running `Visible()` of the part (:202-:205), with no write to the store by the test between them;
     /// - the host as that SetValue left it: its primary key blank, stored with the typed field blank (`typed_rows = 1|/`), the
@@ -98,6 +99,9 @@ impl Session {
             return Ok(false);
         };
         let hrec = self.page_rec(host);
+        if !hrec.borrow().filters.is_empty() || hrec.borrow().marked_only || hrec.borrow().temporary {
+            return Ok(false);
+        }
         let table = self.table(&hrec)?;
         let table_object = table.object as usize;
         let engine = self.engine();
@@ -146,8 +150,12 @@ impl Session {
     }
 
     /// The field position the test typed into on `host` when the calls on it and its part `child` since it opened are exactly
-    /// one SetValue of a host control bound to a field of Rec, then the running `Visible()` of the part.
+    /// one SetValue of a host control bound to a field of Rec, which raised no error, then the running `Visible()` of the part.
     fn typed_field_of_steps(&self, host: &St, child: &St) -> Option<usize> {
+        // The SetValue raised no error (a failed call carries no step of its own in `part_steps`).
+        if host.borrow().tree_calls.iter().any(|c| c.failed) {
+            return None;
+        }
         let steps = Self::part_steps(child)?;
         let [
             PartStep::Host(TestCall::Write(i)),
