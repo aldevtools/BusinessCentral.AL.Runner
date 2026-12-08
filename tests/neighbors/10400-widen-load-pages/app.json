@@ -9,6 +9,7 @@
     { "from": 51100, "to": 51119 }
   ],
   "dependencies": [
-    { "id": "10470d00-0000-4000-8000-0000000000d0", "name": "N10470 Load Pages", "publisher": "al-runner neighbors", "version": "1.0.0.0" }
+    { "id": "10470d00-0000-4000-8000-0000000000d0", "name": "N10470 Load Pages", "publisher": "al-runner neighbors", "version": "1.0.0.0" },
+    { "id": "10470d00-0000-4000-8000-0000000000d1", "name": "N10470 Third App", "publisher": "al-runner neighbors", "version": "1.0.0.0" }
   ]
 }

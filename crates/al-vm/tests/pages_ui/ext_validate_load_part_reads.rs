@@ -279,8 +279,8 @@ pageextension 50882 "LPR ListPlus Ext" extends "LPR ListPlus"
             part(CodedChart; "LPR Coded Chart") { ApplicationArea = All; Caption = 'Coded chart'; Visible = Flag; }
         }
     }
-    trigger OnOpenPage() begin if not Flag then exit; end;
-    var Log: Codeunit "LPR Log"; Flag: Boolean;
+    trigger OnOpenPage() begin Flag := Way.ExtensionsWay(); if not Flag then exit; end;
+    var Log: Codeunit "LPR Log"; Way: Codeunit "LPR Way"; Flag: Boolean;
 }
 
 pageextension 50883 "LPR Lines Ext" extends "LPR Lines"
@@ -294,9 +294,18 @@ pageextension 50883 "LPR Lines Ext" extends "LPR Lines"
             field(ExtLoad; Rec.Load) { ApplicationArea = All; Caption = 'Ext Load'; ToolTip = 'Load.'; Visible = Flag; }
         }
     }
-    trigger OnOpenPage() begin Log.AddPart('linesext.OnOpenPage'); end;
+    trigger OnOpenPage() begin Log.AddPart('linesext.OnOpenPage'); Flag := Way.ExtensionsWay(); end;
     trigger OnAfterGetRecord() begin Log.AddPart('linesext.OnAfterGetRecord'); if not Flag then exit; ExtQty := Rec.Capacity; end;
-    var Log: Codeunit "LPR Log"; Flag: Boolean; ExtQty: Decimal;
+    var Log: Codeunit "LPR Log"; Way: Codeunit "LPR Way"; Flag: Boolean; ExtQty: Decimal;
+}
+
+// Whether the pages are opened the extensions' way (their Flag), as the probe's codeunit 78836 "PAG ModVarLP Way".
+codeunit 50886 "LPR Way"
+{
+    SingleInstance = true;
+    var Way: Boolean;
+    procedure SetExtensionsWay(NewWay: Boolean) begin Way := NewWay; end;
+    procedure ExtensionsWay(): Boolean begin exit(Way); end;
 }
 
 pageextension 50884 "LPR Bare ListPlus Ext" extends "LPR Bare ListPlus"
@@ -310,7 +319,7 @@ pageextension 50884 "LPR Bare ListPlus Ext" extends "LPR Bare ListPlus"
 
 codeunit 50885 C
 {
-    var Log: Codeunit "LPR Log";
+    var Log: Codeunit "LPR Log"; Way: Codeunit "LPR Way";
 
     local procedure Answer(Value: Boolean): Text
     begin
@@ -325,21 +334,28 @@ codeunit 50885 C
         if R.Insert() then;
     end;
 
-    // The read's answer, the part triggers the read ran, the validate triggers of the SetValue and the value after it.
+    // The read's answer, the part triggers the read ran, the validate triggers of the SetValue and the value after it, then the
+    // part triggers the SetValue ran and the triggers the close ran.
     local procedure Finish(var P: TestPage "LPR ListPlus"; Read: Text): Text
-    var AtRead: Text;
+    var AtRead: Text; AtSet: Text; Set: Text;
     begin
         AtRead := Log.TakePart();
         P.ViewBy.SetValue(Enum::"LPR Period"::Month);
-        exit(Read + '[' + AtRead + ']' + Log.Take() + P.ViewBy.Value());
+        Set := Log.Take() + P.ViewBy.Value();
+        AtSet := Log.TakePart();
+        P.Close();
+        exit(Read + '[' + AtRead + ']' + Set + '[' + AtSet + '][' + Log.Take() + Log.TakePart() + ']');
     end;
 
     local procedure FinishBare(var P: TestPage "LPR Bare ListPlus"; Read: Text): Text
-    var AtRead: Text;
+    var AtRead: Text; AtSet: Text; Set: Text;
     begin
         AtRead := Log.TakePart();
         P.ViewBy.SetValue(Enum::"LPR Period"::Month);
-        exit(Read + '[' + AtRead + ']' + Log.Take() + P.ViewBy.Value());
+        Set := Log.Take() + P.ViewBy.Value();
+        AtSet := Log.TakePart();
+        P.Close();
+        exit(Read + '[' + AtRead + ']' + Set + '[' + AtSet + '][' + Log.Take() + Log.TakePart() + ']');
     end;
 
     procedure LinesColumnVisible(): Text
@@ -375,6 +391,20 @@ codeunit 50885 C
     begin
         Row(); P.OpenEdit(); Log.TakePart();
         exit(Finish(P, Answer(P.Chart.Visible()) + Answer(P.CodedChart.Visible())));
+    end;
+
+    // The extensions' Flag true: ViewAs not editable, the modified column hidden, the added columns and the extension's
+    // ListParts shown.
+    procedure FlagTrueReads(): Text
+    var P: TestPage "LPR ListPlus"; Reads: Text;
+    begin
+        Way.SetExtensionsWay(true);
+        Row(); P.OpenEdit(); Log.TakePart();
+        Reads := Answer(P.ViewAs.Editable()) + Answer(P.Lines.Capacity.Visible()) + Answer(P.Lines.Available.Visible()) +
+          Answer(P.Lines.ExtQty.Visible()) + Answer(P.Lines.ExtLoad.Visible()) + Answer(P.Lines.Visible()) +
+          Answer(P.Chart.Visible()) + Answer(P.CodedChart.Visible());
+        Way.SetExtensionsWay(false);
+        exit(Finish(P, Reads));
     end;
 
     procedure BareColumnVisible(): Text
@@ -476,19 +506,23 @@ fn refused(routine: &str) {
 
 /// ModifyVariableControlLoadPartReads.al, ModifyVariableControl_AfterLoadPartReads_OpenEdit_VisibleOfLinesColumn,
 /// _VisibleOfModifiedColumn, _VisibleOfAddedVariableColumn, _VisibleOfAddedFieldColumn, _VisibleOfLines, _EditableOfLines,
-/// _VisibleOfHiddenPlainListPart, _VisibleOfHiddenCodedListPart and _Bare_VisibleOfLinesColumn: the read answers what the
-/// control or the part declares (`Editable()` of the lines, which say Editable = false: `read = false`), runs no trigger of the
-/// parts (`parts at read` is empty), and the SetValue then runs the page's OnValidate and the
-/// extension's OnAfterValidate. The pass carries the load-part-read mark, not the mark of corpus PR 2006's parts.
+/// _VisibleOfHiddenPlainListPart, _VisibleOfHiddenCodedListPart and _Bare_VisibleOfLinesColumn, and with the extensions' Flag
+/// true _FlagTrue_OpenEdit_AllReads (`viewas editable = false`, then of its reads 1, 3, 5, 7, 9, 11 and 13 `true`, `false`,
+/// `true`, `true`, `true`, `true`, `true`): the read answers what the control or the part declares (`Editable()` of the lines,
+/// which say Editable = false: `read = false`), runs no trigger of the parts (`parts at read` is empty), the SetValue then runs
+/// the page's OnValidate and the extension's OnAfterValidate and no trigger of the parts (`parts at set month` is empty), and
+/// the close runs no trigger (`close` and `parts at close` are empty). The pass carries the load-part-read mark, not the mark
+/// of corpus PR 2006's parts.
 #[test]
 fn a_read_of_a_load_part_or_of_its_column_before_the_set_value_changes_nothing() {
-    let set = "page.ViewBy(Month);ext.after.ViewBy(Month);Month";
+    let set = "page.ViewBy(Month);ext.after.ViewBy(Month);Month[][]";
     for (routine, read) in [
         ("LinesColumnVisible", "true;"),
         ("ModifiedColumnVisible", "true;"),
         ("AddedColumnsVisible", "false;false;"),
         ("LinesVisibleAndEditable", "true;false;"),
         ("ExtensionListPartsVisible", "false;false;"),
+        ("FlagTrueReads", "false;true;false;true;true;true;true;true;"),
         ("BareColumnVisible", "true;"),
     ] {
         match run(routine) {

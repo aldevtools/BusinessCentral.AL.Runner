@@ -25,7 +25,10 @@
 //! read (..._ListPlus_OpenNew_VisibleOfPart `rows after read = 2`), the test client here does not.
 //!
 //! The load lines' triggers are compared by name only, not by body: the probe logs every trigger of the parts and of the lines'
-//! extension, and none runs at a read (`parts at read` is empty in every cell); the read here runs none either.
+//! extension, and none runs at a read, at the SetValue after it or at the close (`parts at read`, `parts at set month` and
+//! `parts at close` are empty in every cell); here none runs at those steps either. The `Visible` the extensions give from their
+//! code is measured both ways: the probe's FlagTrue cells show the columns and parts its other cells hide, and hide the one they
+//! show (..._FlagTrue_OpenEdit_AllReads, ..._FlagTrue_ReportedSequence_SetViewAs).
 
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;

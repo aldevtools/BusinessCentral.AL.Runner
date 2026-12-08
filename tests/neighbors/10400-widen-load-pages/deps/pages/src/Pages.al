@@ -2,8 +2,7 @@
 // with two enum page-variable controls and load lines (Editable = false, SourceTableTemporary, DeleteAllowed, InsertAllowed,
 // LinksAllowed, SaveValues, OnOpenPage, OnFindRecord, OnNextRecord and OnAfterGetRecord, a repeater with ShowCaption = false,
 // fields with Caption, ToolTip, DecimalPlaces, AutoFormatType and OnDrillDown), which the neighbor app extends; a second host
-// with lines nobody extends and lines that differ from the load lines in one fact each; a third host with the plain ListPart of
-// corpus PR 2006.
+// with lines nobody extends and lines that differ from the load lines in one fact each.
 table 51080 "N10470 Row"
 {
     fields { field(1; "No."; Code[20]) { } }
@@ -370,6 +369,261 @@ page 51090 "N10470 Other Ext Lines"
     end;
 }
 
+// The load lines that the neighbor app extends twice, each extension as the measured one.
+page 51093 "N10470 Two Ext Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { ShowCaption = false; field(Capacity; Rec.Capacity) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// The load lines that the neighbor app extends with an added column that has a trigger (OnDrillDown).
+page 51094 "N10470 Trigger Col Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { ShowCaption = false; field(Capacity; Rec.Capacity) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// The load lines that the neighbor app extends with an added column whose Visible is a literal.
+page 51095 "N10470 Literal Col Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { ShowCaption = false; field(Capacity; Rec.Capacity) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// One column property more than the load lines: Style.
+page 51096 "N10470 Style Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { ShowCaption = false; field(Capacity; Rec.Capacity) { ApplicationArea = All; Style = Strong; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// The load lines with a repeater that does not declare ShowCaption = false.
+page 51097 "N10470 Caption Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Capacity; Rec.Capacity) { ApplicationArea = All; } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// The load lines with an action.
+page 51098 "N10470 Action Lines"
+{
+    DeleteAllowed = false;
+    Editable = false;
+    InsertAllowed = false;
+    LinksAllowed = false;
+    PageType = ListPart;
+    SaveValues = true;
+    SourceTable = "N10470 Line";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { ShowCaption = false; field(Capacity; Rec.Capacity) { ApplicationArea = All; } }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillLines();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
 page 51091 "N10470 ListPlus"
 {
     PageType = ListPlus;
@@ -433,6 +687,12 @@ page 51092 "N10470 Other ListPlus"
             part(SameAppLines; "N10470 Same App Lines") { ApplicationArea = All; }
             part(OtherExtLines; "N10470 Other Ext Lines") { ApplicationArea = All; }
             part(LinkedLines; "N10470 Bare Lines") { ApplicationArea = All; SubPageLink = "Line No." = const(1); }
+            part(TwoExtLines; "N10470 Two Ext Lines") { ApplicationArea = All; }
+            part(TriggerColLines; "N10470 Trigger Col Lines") { ApplicationArea = All; }
+            part(LiteralColLines; "N10470 Literal Col Lines") { ApplicationArea = All; }
+            part(StyleLines; "N10470 Style Lines") { ApplicationArea = All; }
+            part(CaptionLines; "N10470 Caption Lines") { ApplicationArea = All; }
+            part(ActionLines; "N10470 Action Lines") { ApplicationArea = All; }
         }
     }
 
