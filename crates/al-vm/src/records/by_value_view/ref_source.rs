@@ -4,8 +4,10 @@
 //! [`served_member`] (by `by_value_ref_gate`).
 //!
 //! The rule is the same at every copy of a record state: the copy does NOT have the grant. `Clone` of the field gives
-//! `false` (al-builtins `ByValueRefSource`), so a parameter binding, `:=` to a Record or a Variant, an array element, a
-//! RecordRef's copy and every copy path added later lose it without any code here. A step gets it only by a row of
+//! `false` (al-builtins `ByValueRefSource`), so a parameter binding, `:=` to a Record or a Variant, an array element and
+//! every copy path added later lose it without any code here. A copy of a RecordRef (`:=`, through a Variant, a by-value
+//! RecordRef parameter) is no copy of the record: it shares the record state (`recordref_variant::own_copy`) and so the
+//! grant; cells `EventStep_RefAssign`, `EventStep_RefThroughVariant` and `EventStep_RefTableParameter` measure it. A step gets it only by a row of
 //! [`RefStep`], and each row names the cell of corpus PR 2040 that measures that source or step. The mark of the copy
 //! stays main's (`BY_VALUE_VIEW`, `BY_VALUE_EVENT_READS`): every other reader of the mark answers as on main.
 
@@ -36,7 +38,9 @@ pub(crate) enum RefStep<'a> {
         index: usize,
     },
     /// The copy of a temporary record bound to a stored Record parameter `index` of `call`
-    /// (`Session::temporary_into_stored_param`). Measured for an event subscriber's parameter (`EventRef_TemporaryRecord`).
+    /// (`Session::temporary_into_stored_param`). Measured for an event subscriber's parameter (`EventRef_TemporaryRecord`,
+    /// `EventRef_TemporaryRecord_RowStored`, `_RowNotStored`) and an interface procedure's
+    /// (`InterfaceRef_TemporaryRecord_RowStored`, `_RowNotStored`).
     TemporaryParam { call: &'a ByValueCall<'a>, index: usize },
     /// The target of record method `0` with the granted copy as its argument (`Session::by_value_view_marks`). Measured
     /// for `Copy` (`EventRef_CopyOfParameter`); CopyFilters has no cell.
@@ -44,6 +48,9 @@ pub(crate) enum RefStep<'a> {
     /// The record a RecordRef takes by GetTable, from a Variant that holds the copy (every cell: `"BVK Reader".Describe`)
     /// or from the Record parameter (`EventRef_DirectGetTable`), `refs.rs` `gettable_record_copy`.
     GetTable,
+    /// The copy `V := Rec` puts into a Variant variable (`Interp::write_as`, an assignment), `Rec` a granted copy: cells
+    /// `EventStep_VariantAssign` and `ProcedureStep_VariantAssign`. The write-back of a `var` Variant parameter has no cell.
+    VariantAssign,
 }
 
 /// Whether member `method` of `kind` (a FieldRef's field is a Blob: `blob_field`) is one of the two the assumption adds
@@ -75,11 +82,11 @@ impl Session {
                 },
                 RefStep::TemporaryParam { call, index } => {
                     source.unpinned_buffer.is_none()
-                        && call.dispatch == Dispatch::Subscriber
+                        && matches!(call.dispatch, Dispatch::Subscriber | Dispatch::Interface)
                         && self.source_measured(call, index)
                 }
                 RefStep::RecordMethod(method) => method == RecordOp::Copy && source.by_value_ref_source.0,
-                RefStep::GetTable => source.by_value_ref_source.0,
+                RefStep::GetTable | RefStep::VariantAssign => source.by_value_ref_source.0,
             };
         copy.by_value_ref_source = ByValueRefSource(granted);
     }

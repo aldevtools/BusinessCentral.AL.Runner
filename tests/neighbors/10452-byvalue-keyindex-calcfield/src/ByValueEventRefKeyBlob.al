@@ -37,6 +37,14 @@ table 78773 "BVK Line"
     begin
         exit(Reader.Describe(Line));
     end;
+
+    // A RecordRef reaches a procedure of a table by value.
+    procedure ShowRef(Ref: RecordRef): Text
+    var
+        Reader: Codeunit "BVK Reader";
+    begin
+        exit(Reader.DescribeRef(Ref));
+    end;
 }
 
 interface "BVK Describer"
@@ -101,7 +109,7 @@ codeunit 78775 "BVK Reader"
         exit(DescribeRef(Ref));
     end;
 
-    local procedure DescribeRef(var Ref: RecordRef): Text
+    procedure DescribeRef(var Ref: RecordRef): Text
     var
         Res: Text;
         Payload: Text;
@@ -675,5 +683,621 @@ codeunit 78778 "BVK Ref Tests"
         Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
         Observer.Expect('caller after', 'id=1');
         Observer.Verify();
+    end;
+}
+
+// Round-3 steps: the by-value parameter (of a subscriber, of a codeunit's procedure) is copied once more before the read:
+// to a Variant variable, a Record variable, an array element; or the RecordRef that took it is copied (:=, through a
+// Variant, Duplicate, a by-value RecordRef parameter of a table's procedure).
+codeunit 78784 "BVK Steps"
+{
+    procedure Raise(var Line: Record "BVK Line"; var Note: Text)
+    begin
+        OnStep(Note, Line);
+    end;
+
+    procedure RaiseBusiness(var Line: Record "BVK Line"; var Note: Text)
+    begin
+        OnBusiness(Note, Line);
+    end;
+
+    procedure Run(Line: Record "BVK Line"; Step: Text): Text
+    var
+        Reader: Codeunit "BVK Reader";
+        Other: Record "BVK Line";
+        Shower: Record "BVK Line";
+        Lines: array[2] of Record "BVK Line";
+        V: Variant;
+        Ref: RecordRef;
+        Ref2: RecordRef;
+    begin
+        case Step of
+            'direct':
+                begin
+                    Ref.GetTable(Line);
+                    exit(Reader.DescribeRef(Ref));
+                end;
+            'variant':
+                begin
+                    V := Line;
+                    Ref.GetTable(V);
+                    exit(Reader.DescribeRef(Ref));
+                end;
+            'record':
+                begin
+                    Other := Line;
+                    Ref.GetTable(Other);
+                    exit(Reader.DescribeRef(Ref));
+                end;
+            'array':
+                begin
+                    Lines[1] := Line;
+                    Ref.GetTable(Lines[1]);
+                    exit(Reader.DescribeRef(Ref));
+                end;
+            'ref assign':
+                begin
+                    Ref.GetTable(Line);
+                    Ref2 := Ref;
+                    exit(Reader.DescribeRef(Ref2));
+                end;
+            'ref variant':
+                begin
+                    Ref.GetTable(Line);
+                    V := Ref;
+                    Ref2 := V;
+                    exit(Reader.DescribeRef(Ref2));
+                end;
+            'ref duplicate':
+                begin
+                    Ref.GetTable(Line);
+                    Ref2 := Ref.Duplicate();
+                    exit(Reader.DescribeRef(Ref2));
+                end;
+            'ref parameter':
+                begin
+                    Ref.GetTable(Line);
+                    exit(Shower.ShowRef(Ref));
+                end;
+        end;
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnStep(var Note: Text; Line: Record "BVK Line")
+    begin
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnBusiness(var Note: Text; Line: Record "BVK Line")
+    begin
+    end;
+}
+
+codeunit 78785 "BVK Step Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"BVK Steps", 'OnStep', '', false, false)]
+    local procedure HandleStep(var Note: Text; Line: Record "BVK Line")
+    var
+        Log: Codeunit "BVK Log";
+        Step: Text;
+        Reader: Codeunit "BVK Reader";
+        Other: Record "BVK Line";
+        Shower: Record "BVK Line";
+        Lines: array[2] of Record "BVK Line";
+        V: Variant;
+        Ref: RecordRef;
+        Ref2: RecordRef;
+    begin
+        Note += '+step';
+        Step := Log.Take('step');
+        case Step of
+            'direct':
+                begin
+                    Ref.GetTable(Line);
+                    Log.Put('sub', Reader.DescribeRef(Ref));
+                end;
+            'variant':
+                begin
+                    V := Line;
+                    Ref.GetTable(V);
+                    Log.Put('sub', Reader.DescribeRef(Ref));
+                end;
+            'record':
+                begin
+                    Other := Line;
+                    Ref.GetTable(Other);
+                    Log.Put('sub', Reader.DescribeRef(Ref));
+                end;
+            'array':
+                begin
+                    Lines[1] := Line;
+                    Ref.GetTable(Lines[1]);
+                    Log.Put('sub', Reader.DescribeRef(Ref));
+                end;
+            'ref assign':
+                begin
+                    Ref.GetTable(Line);
+                    Ref2 := Ref;
+                    Log.Put('sub', Reader.DescribeRef(Ref2));
+                end;
+            'ref variant':
+                begin
+                    Ref.GetTable(Line);
+                    V := Ref;
+                    Ref2 := V;
+                    Log.Put('sub', Reader.DescribeRef(Ref2));
+                end;
+            'ref duplicate':
+                begin
+                    Ref.GetTable(Line);
+                    Ref2 := Ref.Duplicate();
+                    Log.Put('sub', Reader.DescribeRef(Ref2));
+                end;
+            'ref parameter':
+                begin
+                    Ref.GetTable(Line);
+                    Log.Put('sub', Shower.ShowRef(Ref));
+                end;
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"BVK Steps", 'OnBusiness', '', false, false)]
+    local procedure HandleBusiness(var Note: Text; Line: Record "BVK Line")
+    var
+        Reader: Codeunit "BVK Reader";
+        Log: Codeunit "BVK Log";
+    begin
+        Note += '+business';
+        Log.Put('sub', Reader.Describe(Line));
+    end;
+}
+
+codeunit 78786 "BVK Ref Step Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Publisher: Codeunit "BVK Publisher";
+        Steps: Codeunit "BVK Steps";
+        Log: Codeunit "BVK Log";
+
+    // Rows 1 (Name 'B-ONE', Blob 'P1'), 2 (Name 'A-TWO', Blob 'P2').
+    local procedure Seed()
+    var
+        Line: Record "BVK Line";
+    begin
+        Line.DeleteAll();
+        AddLine(1, 'B-ONE', 'P1');
+        AddLine(2, 'A-TWO', 'P2');
+        Log.Reset();
+    end;
+
+    local procedure AddLine(Id: Integer; Name: Text[20]; PayloadText: Text)
+    var
+        Line: Record "BVK Line";
+    begin
+        Line.Id := Id;
+        Line.Name := Name;
+        WritePayload(Line, PayloadText);
+        Line.Insert();
+    end;
+
+    local procedure WritePayload(var Line: Record "BVK Line"; PayloadText: Text)
+    var
+        OutStr: OutStream;
+    begin
+        Line.Payload.CreateOutStream(OutStr);
+        OutStr.WriteText(PayloadText);
+    end;
+
+    local procedure Cell(Step: Text; WantStored: Text; WantWritten: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('blob stored', Observed(Step, false));
+        Observer.Observe('blob written', Observed(Step, true));
+        Observer.Expect('blob stored', WantStored);
+        Observer.Expect('blob written', WantWritten);
+        Observer.Verify();
+    end;
+
+    // Row 1 found through a group-0 filter (Blob not loaded), or with its Blob written and not modified, handed by value
+    // to the subscriber of BVK Steps.OnStep, which copies it by `Step` before the read.
+    local procedure Observed(Step: Text; Unsaved: Boolean): Text
+    var
+        Line: Record "BVK Line";
+        Note: Text;
+    begin
+        Seed();
+        Line.SetRange(Id, 1);
+        Line.FindSet();
+        if Unsaved then
+            WritePayload(Line, 'UNSAVED');
+        Log.Put('step', Step);
+        Steps.Raise(Line, Note);
+        exit(Log.Take('sub'));
+    end;
+
+    // A temporary record: row `Id` with Blob 'TEMP', found through a group-0 filter. Stored rows: 1 and 2.
+    local procedure FillTemporary(var Line: Record "BVK Line" temporary; Id: Integer)
+    begin
+        Seed();
+        Line.Id := Id;
+        Line.Name := 'T-ROW';
+        WritePayload(Line, 'TEMP');
+        Line.Insert();
+        Line.SetRange(Id, Id);
+        Line.FindSet();
+    end;
+
+    local procedure TemporaryToInterface(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+        Describer: Interface "BVK Describer";
+        Impl: Codeunit "BVK Describer Impl";
+    begin
+        FillTemporary(Line, Id);
+        Describer := Impl;
+        exit(Describer.DescribeLine(Line));
+    end;
+
+    local procedure TemporaryToProcedure(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+    begin
+        FillTemporary(Line, Id);
+        exit(Publisher.HandOff(Line));
+    end;
+
+    local procedure TemporaryToSubscriber(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+        Note: Text;
+    begin
+        FillTemporary(Line, Id);
+        Publisher.RaiseVariant(Line, Note);
+        exit(Log.Take('sub'));
+    end;
+
+    local procedure One(Got: Text; Want: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('reader', Got);
+        Observer.Expect('reader', Want);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure EventStep_Direct()
+    begin
+        Cell('direct', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure EventStep_VariantAssign()
+    begin
+        Cell('variant', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure EventStep_RefAssign()
+    begin
+        Cell('ref assign', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure EventStep_RefThroughVariant()
+    begin
+        Cell('ref variant', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure EventStep_RefTableParameter()
+    begin
+        Cell('ref parameter', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure InterfaceRef_TemporaryRecord_RowStored()
+    begin
+        One(TemporaryToInterface(1), 'id=1 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=P1');
+    end;
+
+    [Test]
+    procedure InterfaceRef_TemporaryRecord_RowNotStored()
+    begin
+        One(TemporaryToInterface(9), 'id=9 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=');
+    end;
+
+    [Test]
+    procedure EventRef_TemporaryRecord_RowStored()
+    begin
+        One(TemporaryToSubscriber(1), 'id=1 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=P1');
+    end;
+
+    [Test]
+    procedure EventRef_TemporaryRecord_RowNotStored()
+    begin
+        One(TemporaryToSubscriber(9), 'id=9 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=');
+    end;
+
+    [Test]
+    procedure BusinessEventRef_Group0_FindSet()
+    var
+        Line: Record "BVK Line";
+        Note: Text;
+    begin
+        Seed();
+        Line.SetRange(Id, 1);
+        Line.FindSet();
+        Steps.RaiseBusiness(Line, Note);
+        One(Log.Take('sub') + Note, 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1+business');
+    end;
+
+    [Test]
+    procedure EventStep_RefDuplicate()
+    begin
+        Cell('ref duplicate', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+}
+
+// Copies that hold no by-value mark: a Record variable or an array element assigned from a subscriber's parameter, and a
+// temporary record handed to a codeunit's procedure with a group-0 view.
+codeunit 78788 "BVK Ref Unmarked Step Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Publisher: Codeunit "BVK Publisher";
+        Steps: Codeunit "BVK Steps";
+        Log: Codeunit "BVK Log";
+
+    // Rows 1 (Name 'B-ONE', Blob 'P1'), 2 (Name 'A-TWO', Blob 'P2').
+    local procedure Seed()
+    var
+        Line: Record "BVK Line";
+    begin
+        Line.DeleteAll();
+        AddLine(1, 'B-ONE', 'P1');
+        AddLine(2, 'A-TWO', 'P2');
+        Log.Reset();
+    end;
+
+    local procedure AddLine(Id: Integer; Name: Text[20]; PayloadText: Text)
+    var
+        Line: Record "BVK Line";
+    begin
+        Line.Id := Id;
+        Line.Name := Name;
+        WritePayload(Line, PayloadText);
+        Line.Insert();
+    end;
+
+    local procedure WritePayload(var Line: Record "BVK Line"; PayloadText: Text)
+    var
+        OutStr: OutStream;
+    begin
+        Line.Payload.CreateOutStream(OutStr);
+        OutStr.WriteText(PayloadText);
+    end;
+
+    local procedure Cell(Step: Text; WantStored: Text; WantWritten: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('blob stored', Observed(Step, false));
+        Observer.Observe('blob written', Observed(Step, true));
+        Observer.Expect('blob stored', WantStored);
+        Observer.Expect('blob written', WantWritten);
+        Observer.Verify();
+    end;
+
+    // Row 1 found through a group-0 filter (Blob not loaded), or with its Blob written and not modified, handed by value
+    // to the subscriber of BVK Steps.OnStep, which copies it by `Step` before the read.
+    local procedure Observed(Step: Text; Unsaved: Boolean): Text
+    var
+        Line: Record "BVK Line";
+        Note: Text;
+    begin
+        Seed();
+        Line.SetRange(Id, 1);
+        Line.FindSet();
+        if Unsaved then
+            WritePayload(Line, 'UNSAVED');
+        Log.Put('step', Step);
+        Steps.Raise(Line, Note);
+        exit(Log.Take('sub'));
+    end;
+
+    // A temporary record: row `Id` with Blob 'TEMP', found through a group-0 filter. Stored rows: 1 and 2.
+    local procedure FillTemporary(var Line: Record "BVK Line" temporary; Id: Integer)
+    begin
+        Seed();
+        Line.Id := Id;
+        Line.Name := 'T-ROW';
+        WritePayload(Line, 'TEMP');
+        Line.Insert();
+        Line.SetRange(Id, Id);
+        Line.FindSet();
+    end;
+
+    local procedure TemporaryToInterface(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+        Describer: Interface "BVK Describer";
+        Impl: Codeunit "BVK Describer Impl";
+    begin
+        FillTemporary(Line, Id);
+        Describer := Impl;
+        exit(Describer.DescribeLine(Line));
+    end;
+
+    local procedure TemporaryToProcedure(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+    begin
+        FillTemporary(Line, Id);
+        exit(Publisher.HandOff(Line));
+    end;
+
+    local procedure TemporaryToSubscriber(Id: Integer): Text
+    var
+        Line: Record "BVK Line" temporary;
+        Note: Text;
+    begin
+        FillTemporary(Line, Id);
+        Publisher.RaiseVariant(Line, Note);
+        exit(Log.Take('sub'));
+    end;
+
+    local procedure One(Got: Text; Want: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('reader', Got);
+        Observer.Expect('reader', Want);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure EventStep_RecordAssign()
+    begin
+        Cell('record', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure EventStep_ArrayElement()
+    begin
+        Cell('array', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureRef_TemporaryRecord_RowStored()
+    begin
+        One(TemporaryToProcedure(1), 'id=1 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=P1');
+    end;
+
+    [Test]
+    procedure ProcedureRef_TemporaryRecord_RowNotStored()
+    begin
+        One(TemporaryToProcedure(9), 'id=9 name=T-ROW keys=3/1:Id/1:Name/rec=78773 payload=');
+    end;
+}
+
+// The same steps on the by-value parameter of a codeunit's procedure, the caller's view in group 1 (ProcedureRef_Group1View).
+codeunit 78787 "BVK Ref Proc Step Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Steps: Codeunit "BVK Steps";
+
+    // A filter in group 1 is seen by every record of the table in the session: take it off again.
+    local procedure ClearGroup1(var Line: Record "BVK Line")
+    begin
+        Line.FilterGroup(1);
+        Line.SetRange(Id);
+        Line.FilterGroup(0);
+    end;
+
+    local procedure AddLine(Id: Integer; Name: Text[20]; PayloadText: Text)
+    var
+        Line: Record "BVK Line";
+    begin
+        Line.Id := Id;
+        Line.Name := Name;
+        WritePayload(Line, PayloadText);
+        Line.Insert();
+    end;
+
+    local procedure WritePayload(var Line: Record "BVK Line"; PayloadText: Text)
+    var
+        OutStr: OutStream;
+    begin
+        Line.Payload.CreateOutStream(OutStr);
+        OutStr.WriteText(PayloadText);
+    end;
+
+    local procedure Cell(Step: Text; WantStored: Text; WantWritten: Text)
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('blob stored', Observed(Step, false));
+        Observer.Observe('blob written', Observed(Step, true));
+        Observer.Expect('blob stored', WantStored);
+        Observer.Expect('blob written', WantWritten);
+        Observer.Verify();
+    end;
+
+    // Rows 1 (Blob 'P1') and 2 (Blob 'P2'); row 1 found through a filter in group 1 (Blob not loaded), or with its Blob
+    // written and not modified, handed by value to BVK Steps.Run, which copies it by `Step` before the read.
+    local procedure Observed(Step: Text; Unsaved: Boolean) Result: Text
+    var
+        Line: Record "BVK Line";
+    begin
+        ClearGroup1(Line);
+        Line.DeleteAll();
+        AddLine(1, 'B-ONE', 'P1');
+        AddLine(2, 'A-TWO', 'P2');
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        if Unsaved then
+            WritePayload(Line, 'UNSAVED');
+        Result := Steps.Run(Line, Step);
+        ClearGroup1(Line);
+    end;
+
+    [Test]
+    procedure ProcedureStep_Direct()
+    begin
+        Cell('direct', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_VariantAssign()
+    begin
+        Cell('variant', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_RefAssign()
+    begin
+        Cell('ref assign', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_RefThroughVariant()
+    begin
+        Cell('ref variant', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_RefTableParameter()
+    begin
+        Cell('ref parameter', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_RefDuplicate()
+    begin
+        Cell('ref duplicate', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_RecordAssign()
+    begin
+        Cell('record', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
+    end;
+
+    [Test]
+    procedure ProcedureStep_ArrayElement()
+    begin
+        Cell('array', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=UNSAVED');
     end;
 }
