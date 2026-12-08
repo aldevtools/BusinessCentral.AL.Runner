@@ -200,32 +200,43 @@ impl Session {
         };
         let (control_length, key_length) = (length(ty), length(&related.table.fields[key].ty));
         let fits = |t: &str, n: Option<u32>| n.is_none_or(|n| Value::text_len(t) <= n as usize);
-        let empty = matches!(self.control_value(st, idx)?, Value::Text(t) | Value::Code(t) if t.is_empty());
+        let held = match self.control_value(st, idx)? {
+            Value::Text(t) | Value::Code(t) => t.to_string(),
+            _ => String::new(),
+        };
+        let empty = held.is_empty();
         if let Shape::NonKey(field) = related.shape {
             // NameVar_* (:519-:567), NameVar_Blank (:1082), RequestName_Exact (More :434) and a Code variable's
             // Edges :399, :784, :795: from an empty control; the blank entry on a Card.
             let blank_measured = !blank || !request;
-            if !(empty && fits(typed, control_length) && blank_measured) {
+            // A Text variable that holds a value (dialogs probe, _Held NameExact) on a page that is no request page.
+            let held_measured = empty || (text_variable && !request);
+            if !(held_measured && fits(typed, control_length) && blank_measured) {
                 return outside();
             }
-            assume(self.entry(st, false));
+            assume(self.entry(st, !empty));
             let msg = format!(
                 "The following field must be included into the table's primary key: Field: {} Table: {}",
                 related.table.fields[field].name, related.table.name
             );
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
-        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), and a text longer than the variable gives the
-        // length error (Edges :570), as on main. A text of spaces only, into a Text variable related to the bare table, is no
-        // blank entry but one that finds no row: the does-not-exist error with Code='' (dialogs probe).
-        let spaces = blank
-            && text_variable
-            && !request
-            && !typed.is_empty()
-            && matches!(related.shape, Shape::Bare)
-            && !related.integer_key
-            && !related.caption_ml;
-        if (blank && !spaces) || !fits(typed, control_length) {
+        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), as on main. A text of spaces only, into a Text
+        // variable of a page that is no request page, is no blank entry but one that finds no row: the does-not-exist error
+        // with Code='' (dialogs probe, _Spaces and _Project2 Blank, SpaceOne).
+        let spaces = blank && text_variable && !request && !typed.is_empty();
+        if blank && !spaces {
+            return Ok(());
+        }
+        // A text longer than the variable gives the control's length error (Edges :570), as on main. On a dialog page the
+        // dialogs probe measures it on the bare relation only (_ShortVar TypedLonger).
+        if !fits(typed, control_length) {
+            if self.dialog_page(st) {
+                if !(text_variable && matches!(related.shape, Shape::Bare)) {
+                    return outside();
+                }
+                assume(Assumption::TestPageSetValueTableRelationDialogs);
+            }
             return Ok(());
         }
         let Ok(Value::Code(upper)) = ops::convert(Value::Text(typed.into()), &RtType::Code(None)) else {
@@ -242,13 +253,13 @@ impl Session {
         let int_miss = related.integer_key
             && text_variable
             && card
-            && typed == typed.trim()
-            && (upper.bytes().all(|b| b.is_ascii_alphabetic())
+            && !upper.is_empty()
+            && ((typed == typed.trim() && upper.bytes().all(|b| b.is_ascii_alphabetic()))
                 || (upper.len() > 1
                     && upper.starts_with('0')
                     && upper.bytes().all(|b| b.is_ascii_digit())
                     && upper.parse::<i32>().is_ok()));
-        if (related.integer_key && !(card && (digits || int_miss))) || (related.caption_ml && !(card && related.enu)) {
+        if (related.integer_key && !(card && (digits || int_miss || spaces))) || (related.caption_ml && !(card && related.enu)) {
             return outside();
         }
         // Cells the dialogs probe measures on a Card too (modal handler), which the earlier probes did not: a Text variable
@@ -281,21 +292,25 @@ impl Session {
             "the TableRelation completion of a TestPage entry",
         )?;
         let first = if padded {
-            // A text with a leading or trailing space completes nothing (Edges :682, :693), also spaces only; beside an exact
-            // key it takes the stored key when the trimmed text is that key in upper case (dialogs probe, ' PRJ-001').
-            let bare_card = matches!(related.shape, Shape::Bare) && !request;
-            if !text_variable || !bare_card {
+            // A text with a leading or trailing space completes nothing (Edges :682, :693); beside an exact key (inside the
+            // filter) it takes the stored key when the trimmed text is that key in upper case (dialogs probe, _Project2
+            // PadLead, _PaddedShapes, _IntKeyPadded, _CaptionMLPadded); with no such key it fails with the does-not-exist
+            // error of the trimmed text, measured on the bare relation (_Project2, _IntKeyPadded, _CaptionMLPadded) and, for
+            // spaces only, on every shape (_Spaces).
+            if !text_variable || request {
                 return outside();
             }
             if exact {
-                let found = self.first_key_starting(&related, None, &upper)?;
+                let found = self.first_key_starting(&related, filter.as_ref(), &upper)?;
                 if typed.trim() != upper || upper.is_empty() || found.as_deref() != Some(upper.as_str()) {
                     return outside();
                 }
                 new_card_cell = true;
                 found
-            } else {
+            } else if spaces || matches!(related.shape, Shape::Bare) {
                 None
+            } else {
+                return outside();
             }
         } else {
             self.first_key_starting(&related, filter.as_ref(), &upper)?
@@ -313,11 +328,19 @@ impl Session {
                     }
                     new_card_cell = true;
                 }
-                // A key longer than the control: the length error (Edges :641), measured on a Code variable.
+                // A control that holds a value, with the typed text in another case than the held key it completes to: OnValidate
+                // runs twice on BC (dialogs probe, _HeldKey Lower), which is not modelled.
+                if self.dialog_page(st) && !empty && typed != found && held == found {
+                    return outside();
+                }
+                // A key longer than the control: the length error (Edges :641), measured on a Code variable and, on the
+                // bare relation of an empty Text variable that is no request page's, on a Text variable (_ShortVar KeyLonger).
                 if !fits(&found, control_length) {
-                    if text_variable || !empty {
+                    let text_measured = text_variable && !request && matches!(related.shape, Shape::Bare);
+                    if !empty || (text_variable && !text_measured) {
                         return outside();
                     }
+                    new_card_cell |= text_variable;
                     assume(self.entry(st, new_card_cell));
                     return Err(self.relation_entry_error(st, idx, too_long(&found, control_length))?);
                 }
