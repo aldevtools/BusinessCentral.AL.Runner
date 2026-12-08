@@ -288,14 +288,14 @@ tableextension 79869 "NRV Source Ext" extends "BVK Line"
 
     procedure ViaOwnLocalFromTable(): Text
     var
-        Local: Record "BVK Line";
+        Own: Record "BVK Line";
         Rep: Report "BVK Describer Report";
     begin
-        Local.FilterGroup(1);
-        Local.SetRange(Id, 1);
-        Local.FilterGroup(0);
-        Local.FindFirst();
-        exit(Rep.DescribeReport(Local));
+        Own.FilterGroup(1);
+        Own.SetRange(Id, 1);
+        Own.FilterGroup(0);
+        Own.FindFirst();
+        exit(Rep.DescribeReport(Own));
     end;
 }
 
