@@ -228,6 +228,7 @@ mod filter_option_ne;
 mod first_last_stays;
 mod host_moves_quiet_parts;
 mod modal_handler_error;
+mod open_new_parts;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;

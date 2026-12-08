@@ -5,7 +5,7 @@
 //! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
 //! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
 //! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads
-//! every part as main did. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
+//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
 //! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`).
 
 use super::pinned_shape::TestCall;
@@ -196,66 +196,85 @@ impl Session {
                 || s.editable_off
                 || s.editable_set_later.is_some()
                 || !s.hidden_parts.is_empty()
-                || s.parts.is_empty()
             {
                 return Ok(false);
             }
-        }
-        if !self.parts_waiting_refresh(st).is_empty() {
-            return Ok(false);
         }
         let object = st.borrow().object as usize;
         if !matches!(
             self.engine.object_facts[object].page_type,
             Some(PageType::List | PageType::Card)
-        ) {
+        ) || !self.measured_part_controls(object)
+            || !self.parts_waiting_refresh(st).is_empty()
+        {
             return Ok(false);
         }
-        let engine = self.engine();
-        let page = page_of(&engine, st);
         let parts = st.borrow().parts.clone();
-        for (i, child) in parts {
-            let link = page.controls[i]
-                .part_link
-                .as_ref()
-                .filter(|l| !l.entries.is_empty() || l.provider.is_some() || l.view.is_some());
-            let part_type = engine.object_facts[child.borrow().object as usize].page_type_lower();
-            let has_source = self.has_source(&child);
-            let measured_kind = match (part_type, link) {
-                ("cardpart", None) => !has_source,
-                ("listpart", None) => has_source,
-                ("listpart", Some(l)) => {
-                    has_source
-                        && l.provider.is_none()
-                        && l.view.is_none()
-                        && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-                }
-                _ => false,
-            };
-            let untouched = {
-                let c = child.borrow();
-                c.open
-                    && !c.dirty
-                    && c.parts.is_empty()
-                    && match moving {
-                        // The cells move both parts, each with one GoToKey or GoToRecord.
-                        Some(_) => matches!(
-                            super::pinned_shape::test_calls_but_reads(&c).as_deref(),
-                            Some([] | [TestCall::Page(PageMethod::GoToKey | PageMethod::GoToRecord)])
-                        ),
-                        None => c.test_calls.iter().all(|t| *t == TestCall::Read),
-                    }
-                    && c.part_kept_view.kept().is_none()
-            };
-            if !measured_kind
-                || !untouched
-                || self.declares(&child, "onfindrecord")
-                || self.declares(&child, "onnextrecord")
-            {
-                return Ok(false);
-            }
+        if parts.len()
+            != page_of(&self.engine(), st)
+                .controls
+                .iter()
+                .filter(|c| c.part_page.is_some())
+                .count()
+        {
+            return Ok(false);
         }
-        Ok(true)
+        Ok(parts.iter().all(|(_, child)| {
+            let c = child.borrow();
+            c.open
+                && !c.dirty
+                && c.parts.is_empty()
+                && c.part_kept_view.kept().is_none()
+                && match moving {
+                    // The cells move both parts, each with one GoToKey or GoToRecord.
+                    Some(_) => matches!(
+                        super::pinned_shape::test_calls_but_reads(&c).as_deref(),
+                        Some([] | [TestCall::Page(PageMethod::GoToKey | PageMethod::GoToRecord)])
+                    ),
+                    None => c.test_calls.iter().all(|t| *t == TestCall::Read),
+                }
+        }))
+    }
+
+    /// The part controls of page `object` are the cells' (FirstStayPartsPages.al: "TP FSP Info Part", "TP FSP Linked Part",
+    /// "TP FSP Free Part"): at least one, none with a Visible property, each a CardPart without a SourceTable or link, or a
+    /// ListPart with a SourceTable, without a link or linked by field terms only (no Provider, no SubPageView), that finds no
+    /// rows of its own.
+    pub(super) fn measured_part_controls(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let Some(page) = engine.program.objects[object].page.as_ref() else {
+            return false;
+        };
+        let mut parts = page
+            .controls
+            .iter()
+            .filter_map(|c| c.part_page.map(|p| (c, p)))
+            .peekable();
+        parts.peek().is_some()
+            && parts.all(|(c, p)| {
+                let link = c
+                    .part_link
+                    .as_ref()
+                    .filter(|l| !l.entries.is_empty() || l.provider.is_some() || l.view.is_some());
+                let has_source = engine.program.objects[p].rec_slot.is_some();
+                let finds_rows = engine.program.objects[p].page.as_ref().is_none_or(|pg| {
+                    pg.triggers
+                        .iter()
+                        .any(|(n, _)| n == "onfindrecord" || n == "onnextrecord")
+                });
+                let kind = match (engine.object_facts[p].page_type_lower(), link) {
+                    ("cardpart", None) => !has_source,
+                    ("listpart", None) => has_source,
+                    ("listpart", Some(l)) => {
+                        has_source
+                            && l.provider.is_none()
+                            && l.view.is_none()
+                            && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                    }
+                    _ => false,
+                };
+                kind && !finds_rows && c.prop("visible").is_none()
+            })
     }
 
     /// The stored row `key` passes the filters of the view `st` shows now.
