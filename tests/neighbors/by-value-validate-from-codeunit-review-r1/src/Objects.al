@@ -527,6 +527,32 @@ codeunit 50884 "BVR Helper"
         ValidateCode(R, 1);
     end;
 
+    // Reset, then Init of the record before the Validate (cell :2894).
+    procedure ResetInitBefore()
+    var
+        R: Record "BVR Row";
+    begin
+        R.SetRange(Kind, 1);
+        R.FindFirst();
+        R.Reset();
+        R.Init();
+        R.Id := 9;
+        ValidateCode(R, 1);
+    end;
+
+    // Two Validates in a row whose OnValidate both hand Rec on (cells :2922, :2946); First gets the log of the first.
+    procedure TwoHandOnValidates(var First: Text)
+    var
+        R: Record "BVR Row";
+        Log: Codeunit "BVR Log";
+    begin
+        R.SetRange(Kind, 1);
+        R.FindFirst();
+        ValidateCode(R, 2);
+        First := Log.Take();
+        ValidateCode(R, 1);
+    end;
+
     procedure SecondValidate()
     var
         R: Record "BVR Row";

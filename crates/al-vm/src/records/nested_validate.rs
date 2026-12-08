@@ -287,8 +287,8 @@ impl Session {
 
     /// How many Validates of the record at `handle` run now, when each is a `Record.Validate` AL code called and the
     /// innermost one's trigger runs in frame `depth` (from the outside in); `None` otherwise. One is the
-    /// [`Session::sole_validate_from_al_at`] shape; two is a Validate statement in the OnValidate of another field of the
-    /// same record.
+    /// [`Session::sole_validate_from_al_at`] shape; two or more is a `Record.Validate` inside another `Record.Validate` of
+    /// the same record, whatever code runs the inner statement (corpus PR 2060, ByValueHandOnView.al :2540).
     pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
         let (mut count, mut last) = (0, None);
         for v in self.validate_sites.iter().filter(|v| v.handle == handle) {

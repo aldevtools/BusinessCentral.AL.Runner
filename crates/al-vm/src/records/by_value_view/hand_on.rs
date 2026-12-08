@@ -78,7 +78,8 @@ impl Session {
     ///   codeunit that is not a test codeunit, a second codeunit level, a TryFunction, subscribers to OnAfterInsertEvent and
     ///   OnAfterModifyEvent, a ModalPageHandler (:1630-1832, :2225-2266), a page action on the page's Rec (:2421-2466), and
     ///   the table's own OnInsert, OnModify, procedure and the OnValidate of another field (:2489-2564), over the rows of
-    ///   :1630-1832, :1882-2206 and :2600-2834 (Get, SetFilter, Reset, Clear, a Validate before, FindSet loops). xRec is
+    ///   :1630-1832, :1882-2206 and :2600-2946 (Get, SetFilter, Reset, Clear, Reset and Init, a TestField or a Validate
+    ///   before, two hand-on Validates in a row, FindSet loops). xRec is
     ///   measured from an OnValidate no other Validate of the record runs around (`A_Validate_Proc_OwnTable_Xrec*`,
     ///   :2361-2401; local probe cells R01-R06 of `by-value-hand-on-view`).
     /// - Assumption `by-value-hand-on-view`, the code below the routine the test codeunit's own procedures

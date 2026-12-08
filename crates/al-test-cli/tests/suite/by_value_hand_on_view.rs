@@ -649,8 +649,8 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
-    // TestField on the record before the Validate: the copy is fresh whatever row the record holds (corpus PR 2060,
-    // `A_Validate_Proc_HelperCodeunit_*` :1630-2798).
+    // TestField on the record before the Validate: corpus PR 2060 at cfc0171b,
+    // `A_Validate_Proc_HelperCodeunit_TestFieldBeforeFailedFindInit` :2858 and `_TestFieldBeforeGroup0FindFirst` :2876.
     [Test]
     procedure A_TestFieldFromTestCodeunit_Flagged()
     var

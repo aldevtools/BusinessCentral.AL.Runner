@@ -568,6 +568,19 @@ codeunit 50897 "BVR Row State Tests"
     end;
 
     [Test]
+    procedure State_TwoHandOnValidates()
+    var
+        All: Record "BVR Row";
+        First: Text;
+    begin
+        Seed();
+        Helper.TwoHandOnValidates(First);
+        if First <> StrSubstNo('f={} n=%1 key=Id asc=Yes grp=0 temp=No', All.Count()) then
+            Error('first %1', First);
+        Check();
+    end;
+
+    [Test]
     procedure State_TestFieldBefore()
     begin
         Seed();
@@ -858,6 +871,14 @@ codeunit 50898 "BVR Plain View Tests"
     begin
         Seed();
         Helper.ClearBefore();
+        Check();
+    end;
+
+    [Test]
+    procedure State_ResetInitBefore()
+    begin
+        Seed();
+        Helper.ResetInitBefore();
         Check();
     end;
 
