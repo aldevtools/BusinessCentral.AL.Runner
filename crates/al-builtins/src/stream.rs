@@ -1000,7 +1000,7 @@ impl InState {
     /// `ResetPosition` or `Position := n` moved the stream. A stream a `ReadText(Text)` took to its end and that goes back to its
     /// start is no longer at the end (ImageHandlerResourceStreamsEos.al H1_Text_Ctor_ReadTextReset: the copy that follows leaves
     /// it at Position 1 with EOS No, like a fresh stream).
-    fn moved_by_call(&mut self) {
+    pub fn moved_by_call(&mut self) {
         self.moved_by_call = true;
         if std::mem::take(&mut self.ended_by_read_text) {
             self.hit_end = false;
@@ -1034,8 +1034,15 @@ impl InState {
     /// a CR, a NUL or a CR LF :1990-2148, and through a `:=` copy :2188-2268) makes the next `Read` there raise, as one after an earlier
     /// read at the end does: it sets `hit_end` (no matter whether a copy came before, or what the last byte is). A read that
     /// started after the start, one with a length, another encoding or a stream moved by a call are not measured: main's result.
-    fn note_whole_read_text(&mut self, from: usize) {
-        if from == 0
+    /// Only two sources are measured: a `NavApp.GetResource` stream (`Made::Resource`) and the stream of a Temp Blob
+    /// (`temp_blob`: `Ctx::held_by_temp_blob_impl`). A stored Blob field, a file, a report or XmlPort stream keep main's result.
+    fn note_whole_read_text(&mut self, from: usize, temp_blob: bool) {
+        let measured_source = match &self.source {
+            Source::Snapshot(_) => self.made == Made::Resource,
+            Source::Live(_) => temp_blob,
+        };
+        if measured_source
+            && from == 0
             && self.pos >= self.len()
             && !self.hit_end
             && !self.moved_by_call
@@ -2107,7 +2114,8 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         }
         s.pos = pos + consumed;
         if max_chars == usize::MAX {
-            s.note_whole_read_text(pos);
+            let temp_blob = s.live_blob().is_some_and(|b| ctx.held_by_temp_blob_impl(b));
+            s.note_whole_read_text(pos, temp_blob);
         }
         if max_chars != usize::MAX {
             s.text_len_reads += 1;

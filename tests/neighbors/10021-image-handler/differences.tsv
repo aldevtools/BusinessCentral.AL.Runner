@@ -71,7 +71,6 @@ NB10021 Stream Kinds::LegacyRdlcLayout_Copy_Eos_Position	ASSUMED image-handler-m
 NB10021 Stream Kinds::GetResource_NoLineFeed_ReadText_ThenReadByte_Error	ASSUMED read-text-to-end-then-read-raises (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_LineFeedEnd_ReadText_ThenReadByte_Error	ASSUMED read-text-to-end-then-read-raises (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_NoLineFeed_Assigned_ReadText_ThenReadByte_Error	ASSUMED read-text-to-end-then-read-raises (corpus PR 1978)
-NB10021 Stream Kinds::BlobText_ReadText_ThenReadByte_Error	ASSUMED read-text-to-end-then-read-raises (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_Text_ReadTwo_Reset_Copy_Eos	ASSUMED image-handler-measured-images (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_Text_ReadTwo_PositionOne_Copy_Eos	ASSUMED image-handler-measured-images (corpus PR 1978)
 NB10021 Stream Kinds::GetResource_Text_ReadText_Reset_Copy_Eos	ASSUMED image-handler-measured-images (corpus PR 1978)

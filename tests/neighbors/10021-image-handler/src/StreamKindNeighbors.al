@@ -334,9 +334,10 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('1', Format(InStr.Position()));
     end;
 
-    // Served (H2_BlobText_NoCopy :1910): the same end rule on a stream of a Blob field (the Temp Blob of the cells).
+    // Not served (review r7 H1): the cells measure a Temp Blob (codeunit) and a NavApp.GetResource stream. The Blob field of a
+    // temporary record that is no Temp Blob is another source: main's result stays (the first Read at the end answers 0).
     [Test]
-    procedure BlobText_ReadText_ThenReadByte_Error()
+    procedure TemporaryRecordBlob_ReadText_ThenReadByte_NotServed()
     var
         Holder: Record "NB10021 Holder" temporary;
         InStr: InStream;
@@ -348,9 +349,8 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('Yes', Format(InStr.EOS()));
         Expect('29', Format(InStr.Position()));
         B := 77;
-        asserterror InStr.Read(B);
-        Expect('Invalid data encountered in stream, unable to read text.', GetLastErrorText());
-        ExpectByte(77, B);
+        InStr.Read(B);
+        ExpectByte(0, B);
         Expect('Yes', Format(InStr.EOS()));
     end;
 
