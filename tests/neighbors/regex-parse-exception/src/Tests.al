@@ -1,5 +1,5 @@
-// System Application's Regex codeunit with a pattern that does not parse, caught three ways, next to the calls
-// main already runs: a valid pattern, and an invalid one through Replace.
+// System Application's Regex codeunit with a pattern that does not parse: caught by asserterror and by a TryFunction,
+// uncaught, and through Replace. Main refuses each of them.
 codeunit 50820 "RPX Tests"
 {
     Subtype = Test;

@@ -58,10 +58,11 @@ pub(super) fn signal(
         {
             Some((format!("{clr_type}.Read"), "DotNetInvoke:Xml"))
         }
-        // `new Regex(pattern)` of a pattern that does not parse, as System Application's Regex.IsMatch meets it: the
-        // constructor names the type only, code `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror
-        // catches it; the one-argument constructor and the three-argument one of the codeunit only (corpus pull request 2057,
-        // ErTRuntimeErrors.al Regex_*, RegexCtorParseError.al Ctor_*, assumption dotnet-regex-parse-exception).
+        // `new Regex(pattern)` and `new Regex(pattern, options, timeout)` of a pattern that does not parse, from any caller (the
+        // three-argument one is what System Application's Regex codeunit calls): the constructor names the type only, code
+        // `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror catches it. The two-argument
+        // `Regex(String, RegexOptions)` is not measured (corpus pull request 2057, ErTRuntimeErrors.al Regex_*,
+        // RegexCtorParseError.al Ctor_*, assumption dotnet-regex-parse-exception).
         (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
             if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") && matches!(values.len(), 1 | 3) =>
         {
