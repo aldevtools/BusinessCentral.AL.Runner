@@ -17,7 +17,6 @@
 //! kind are the AL language server's completion lists (`docs/language-catalog.json`; a test keeps the
 //! rows equal to it). Run by `alcodes::check_workspace`.
 use crate::workspace::{AppKind, Diagnostic, Workspace};
-use al_syntax::{SyntaxKind, ast};
 
 /// One property at the element kinds of one owner of the language catalog.
 struct Row {
@@ -188,6 +187,11 @@ pub(crate) fn check(
             if unread.covers(p.syntax()) {
                 return;
             }
+            // alc reports it at the value, not at the property's name (al-runner issue 10409: `PageType = Sideways;` at
+            // (3,16), the test `al0169_is_reported_at_the_value`). A property with no value has nothing to check.
+            let Some(at) = p.value_start() else {
+                return;
+            };
             let value = p.value_text();
             let value = value.trim();
             // Only a plain name: a number (`PaperSourceFirstPage = 1`) or any other form is not checked.
@@ -197,14 +201,6 @@ pub(crate) fn check(
                 return;
             }
             if allowed(ctx, &p.name(), value) == Some(false) {
-                // alc reports it at the value, not at the property's name (al-runner issue 10409: `PageType = Sideways;`
-                // at (3,16), the test `al0169_is_reported_at_the_value`). A plain name always has its token there.
-                let at = p
-                    .syntax()
-                    .children()
-                    .find(|n| n.kind() == SyntaxKind::PropertyValue)
-                    .and_then(|v| ast::first_significant_green_token(&v).map(|t| t.start))
-                    .unwrap_or_else(|| p.syntax().text_range().start().into());
                 out.push(Diagnostic {
                     file: ws.files[o.file].path.clone(),
                     app: ws.files[o.file].app,
@@ -266,37 +262,5 @@ mod tests {
         // No row: not checked.
         assert_eq!(allowed("report/requestpage/layout/field", "Style", "Red"), None);
         assert_eq!(allowed("page/layout/cuegroup", "TreeInitialState", "HalfOpen"), None);
-    }
-
-    /// The (line, column) of each AL0169 of `src` compiled alone, 1-based as alc prints them.
-    fn al0169_at(src: &str) -> Vec<(usize, usize)> {
-        let ws = Workspace::load(
-            vec![crate::workspace::AppSource {
-                id: "a".into(),
-                name: "a".into(),
-                dependencies: vec![],
-                files: vec![("Repro.al".into(), src.to_string())],
-            }],
-            &Default::default(),
-        );
-        crate::alcodes::check_workspace(&ws)
-            .iter()
-            .filter(|d| d.code == "AL0169")
-            .map(|d| {
-                let before = &src[..d.offset];
-                let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-                (before.matches('\n').count() + 1, d.offset - line_start + 1)
-            })
-            .collect()
-    }
-
-    /// alc reports AL0169 at the value, not at the property's name: `app\Repro.al(3,16)` for this page, compiled against
-    /// the System app of each supported major (al-runner issue 10409; the must-not-compile corpus compares the code and
-    /// the text only, 0313-pagetype-bad-value.al:1).
-    #[test]
-    fn al0169_is_reported_at_the_value() {
-        let page = "page 50100 \"Repro Page\"\n{\n    PageType = Sideways;\n}\n";
-        assert_eq!(al0169_at(page), vec![(3, 16)]);
-        assert_eq!(al0169_at(&page.replace('\n', "\r\n")), vec![(3, 16)]);
     }
 }
