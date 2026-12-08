@@ -786,8 +786,9 @@ codeunit 70407 "NXT Tests"
     end;
 
     // Row 1 runs a SetRange that keeps both rows (a view no cell reads), row 2 no write: row 2 enters with row 1's view,
-    // which Rec carries (corpus PR 2032 DeleteAllRowViewTests.al DeleteAllTrue_SetFilterWiderInFirst_DeletesRowOutsideCaller)
-    // and no cell reads an xRec in, so it keeps main's xRec. Only its filters, Rec's, are asserted.
+    // which Rec carries (corpus PR 2032 at 6acb0cd2 DeleteAllRowViewTests.al:422
+    // DeleteAllTrue_SetFilterWiderInFirst_DeletesRowOutsideCaller) and no cell reads an xRec in, so it keeps main's
+    // xRec. Only its filters, Rec's, are asserted.
     [Test]
     procedure View_DeleteAll_RowAfterViewWritten()
     begin

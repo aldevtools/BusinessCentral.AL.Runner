@@ -23,8 +23,9 @@ codeunit 70800 "NDC Log"
 }
 
 // Its own OnDelete logs the row, then (Mode 1) sets Rec's view to its own row, which ends a DeleteAll(true) of AL code on
-// a Record variable (corpus PR 2032 DeleteAllTrue_SetRangeOwnRowInFirst_EndsLoop), (Mode 2) sets Rec's load
-// fields, or (Mode 3) narrows Rec's view to rows 1, 4 and 5.
+// a Record variable (corpus PR 2032 at 6acb0cd2 DeleteAllRowViewTests.al:383 DeleteAllTrue_SetRangeOwnRowInFirst_EndsLoop),
+// (Mode 2) sets Rec's load fields to Mode (an Integer field), (Mode 3) narrows Rec's view to rows 1, 4 and 5, or (Mode 4)
+// sets it to row 3.
 table 70801 "NDC Row"
 {
     fields
@@ -49,6 +50,8 @@ table 70801 "NDC Row"
             SetLoadFields(Mode);
         if Mode = 3 then
             SetFilter("Entry No.", '1|4..5');
+        if Mode = 4 then
+            SetRange("Entry No.", 3);
     end;
 }
 

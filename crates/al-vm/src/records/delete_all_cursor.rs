@@ -19,7 +19,7 @@
 //! Entry point: `Session::delete_rows_through_cursor`, called by `delete_all_selected` (delete_all.rs).
 
 use super::delete_all::sorted_descending;
-use super::delete_all_shape::{CursorShape, RowByRow, RowLoad, next_row_load};
+use super::delete_all_shape::{CursorShape, OtherCompanyRow, RowByRow, RowLoad, next_row_load};
 use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identical};
 use super::same_dep_cell::BulkRow;
 use super::*;
@@ -98,6 +98,7 @@ impl Session {
             self.cursor_reads(&cr.cursor, row, &load)?;
             let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
+            let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
             if in_scan_order {
                 self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)))?;
             } else {
@@ -105,7 +106,13 @@ impl Session {
             }
             let after = {
                 let c = cr.cursor.borrow();
-                let stays = !shape.other_company || self.other_company_row_measured(t, &c, &cr.at_start, &pk, mark);
+                let row = OtherCompanyRow {
+                    entered: entered.as_ref(),
+                    own_key: cr.ran.last().map_or(&[][..], Vec::as_slice),
+                    pk: &pk,
+                    mark,
+                };
+                let stays = !shape.other_company || self.other_company_row_measured(t, &c, &cr.at_start, &row);
                 stays
                     .then(|| next_row_load(t, &c, &cr.at_start, shape, &load))
                     .flatten()

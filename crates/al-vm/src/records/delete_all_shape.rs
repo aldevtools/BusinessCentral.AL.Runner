@@ -78,26 +78,36 @@ impl Session {
                 .all(|n| self.ext_triggers(t, n).is_empty())
     }
 
-    /// Whether the row of a caller in another company whose key the cursor read as `pk` (`Session::sql_key`) ran as the
-    /// `DeleteAllTrue_ChangeCompany_*` cells run their rows, since `mark`: its code wrote nothing but the row's own
-    /// Delete (no Modify, Rename or Delete of Rec, no write of another row, no Commit or rollback; a Get of another row
-    /// deletes that one) and left the cursor's view as one of the cells' four acts leave it
-    /// ([`view_as_other_company_cells`]). An error in a row ends the statement there, as on main.
+    /// Whether `row`, a row of a caller in another company, ran as the `DeleteAllTrue_ChangeCompany_*` cells run their
+    /// rows: its code wrote nothing but the row's own Delete (no Modify, Rename or Delete of Rec, no write of another
+    /// row, no Commit or rollback; a Get of another row deletes that one) and left the cursor's view (`cursor`) as the
+    /// cells leave it ([`view_as_other_company_cells`]). An error in a row ends the statement there, as on main.
     pub(super) fn other_company_row_measured(
         &self,
         t: &TableDef,
         cursor: &RecordState,
         at_start: &RecordState,
-        pk: &[Value],
-        mark: crate::state::WriteLogMark,
+        row: &OtherCompanyRow,
     ) -> bool {
         use crate::state::TxWriteKind;
-        let own_delete_only = self.tx.writes_since(mark).is_some_and(|writes| {
+        let own_delete_only = self.tx.writes_since(row.mark).is_some_and(|writes| {
             matches!(writes, [w] if w.table == t.object && w.kind == TxWriteKind::Delete
-                && crate::query_cache::same_rows(&w.pk, pk))
+                && crate::query_cache::same_rows(&w.pk, row.pk))
         });
-        own_delete_only && view_as_other_company_cells(t, cursor, at_start)
+        own_delete_only && view_as_other_company_cells(t, cursor, at_start, row)
     }
+}
+
+/// One row of a caller in another company, as the cursor ran it ([`Session::other_company_row_measured`]).
+pub(super) struct OtherCompanyRow<'a> {
+    /// The cursor when the row was read; none for the first row the cursor ran.
+    pub(super) entered: Option<&'a RecordState>,
+    /// The row's primary key as the cursor read it.
+    pub(super) own_key: &'a [Value],
+    /// That key as the write log holds it (`Session::sql_key`).
+    pub(super) pk: &'a [Value],
+    /// The write log before the row's code ran.
+    pub(super) mark: crate::state::WriteLogMark,
 }
 
 /// The caller of the cells of the other company and of the load fields: one filter, a `SetRange` of two ends on the one
@@ -116,23 +126,40 @@ fn pk_range_caller(r: &RecordState, t: &TableDef) -> bool {
         && matches!(r.filters.as_slice(), [f] if range_on_pk(f))
 }
 
-/// Whether `cursor` holds a view one of the four acts of the `DeleteAllTrue_ChangeCompany_*` cells leaves: none (the
-/// caller's, :1808), a `SetRange` of the own row (:1830), `SetFilter("Entry No.", '1..9')` (:1851), each one filter in
-/// group 0 on the primary key field, or `SetRange("Entry No.")`, no filter (:1875); the key, order, filter group,
-/// marks, load list and company the caller's ([`entered_view`]).
-fn view_as_other_company_cells(t: &TableDef, cursor: &RecordState, at_start: &RecordState) -> bool {
+/// Whether `cursor` holds the view the `DeleteAllTrue_ChangeCompany_*` cells leave after `row`. They act in the first
+/// row only: there one of four acts, none (the caller's view, :1808), a `SetRange` to the own row (:1830), a
+/// `SetFilter` on the primary key whose range holds the caller's (`'1..9'` under `1..2`, :1851) or `SetRange("Entry
+/// No.")`, no filter (:1875), each in group 0, the key, order, filter group, marks, load list and company the caller's
+/// ([`entered_view`]); in every later row none (the view the row entered with). A value other than the own row's, a
+/// narrower range and an act in a later row are other views.
+fn view_as_other_company_cells(
+    t: &TableDef,
+    cursor: &RecordState,
+    at_start: &RecordState,
+    row: &OtherCompanyRow,
+) -> bool {
+    use al_builtins::filter::key_cmp;
+    use std::cmp::Ordering;
+    if let Some(entered) = row.entered {
+        return matches!(entered_view(cursor, entered), EnteredView::Callers);
+    }
+    let own = |v: &Value| key_cmp(std::slice::from_ref(v), row.own_key) == Ordering::Equal;
+    let holds_callers = |c: &Value, d: &Value| match at_start.filters.first().map(|f| &f.expr) {
+        Some(FilterExpr::Range(Some(a), Some(b))) => {
+            key_cmp(std::slice::from_ref(c), std::slice::from_ref(a)) != Ordering::Greater
+                && key_cmp(std::slice::from_ref(d), std::slice::from_ref(b)) != Ordering::Less
+        }
+        _ => false,
+    };
     match entered_view(cursor, at_start) {
         EnteredView::Callers => true,
         EnteredView::OtherFilters(filters) => match filters.as_slice() {
             [] => true,
-            [f] => {
-                f.group == 0
-                    && t.keys[0] == [f.field]
-                    && matches!(
-                        f.expr,
-                        FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_) | FilterExpr::RangeSame(_)
-                    )
-            }
+            [f] if f.group == 0 && t.keys[0] == [f.field] => match &f.expr {
+                FilterExpr::Eq(v) | FilterExpr::RangeSame(v) => own(v),
+                FilterExpr::Range(Some(c), Some(d)) => (own(c) && own(d)) || holds_callers(c, d),
+                _ => false,
+            },
             _ => false,
         },
         EnteredView::Other => false,
@@ -186,19 +213,23 @@ pub(super) fn next_row_load(
     }
 }
 
-/// Whether the load fields `list` the table's own OnDelete set on `cursor` are the cells': Note, or Note and Mode,
-/// normal fields outside the primary key (no FlowField, Blob, Media or system field), on a cursor whose key, order,
-/// filter group, marks and company are the caller's, its filters in group 0 (the caller's, or narrowed as at :2002 and
-/// :2050).
+/// Whether the load fields `list` the table's own OnDelete set on `cursor` are the cells': Note (Text), or Note and
+/// Mode (Code), stored Text or Code fields outside the primary key (no FlowField, no field of another type, no system
+/// field), on a cursor whose key, order, filter group, marks and company are the caller's, its filters in group 0 (the
+/// caller's, or narrowed as at :2002 and :2050).
 fn load_list_measured(t: &TableDef, cursor: &RecordState, at_start: &RecordState, list: &[usize]) -> bool {
-    let normal_field = |p: usize| {
+    let text_or_code_field = |p: usize| {
         let f = &t.fields[p];
-        f.stored && f.id < 2_000_000_000 && !t.keys[0].contains(&p) && !crate::partial::blob_or_media(t, p)
+        let text_or_code = matches!(
+            f.ty,
+            al_builtins::value::RtType::Text(_) | al_builtins::value::RtType::Code(_)
+        );
+        f.stored && text_or_code && f.id < 2_000_000_000 && !t.keys[0].contains(&p)
     };
     let mut view = cursor.clone();
     view.load.list = at_start.load.list.clone();
     !list.is_empty()
-        && list.iter().all(|&p| normal_field(p))
+        && list.iter().all(|&p| text_or_code_field(p))
         && cursor.filters.iter().all(|f| f.group == 0)
         && !matches!(entered_view(&view, at_start), EnteredView::Other)
 }

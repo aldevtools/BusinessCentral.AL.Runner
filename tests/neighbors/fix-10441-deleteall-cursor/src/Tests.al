@@ -271,6 +271,32 @@ codeunit 70804 "NDC Tests"
             Error('rows run: %1', Log.Get());
     end;
 
+    // In another company, row 1 setting Rec's view to row 3, another row than its own, which no cell of the other company
+    // measures (corpus PR 2032 DeleteAllRowViewTests.al:1830 sets the own row): row 3, the row the cursor would still read,
+    // runs as main runs a row. Main ran rows 1-4.
+    [Test]
+    procedure OtherCompanyOtherRow_DeleteAllTrue_RowsLeftAsMain()
+    var
+        R: Record "NDC Row";
+        O: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+        i: Integer;
+    begin
+        O.ChangeCompany(OtherCompany());
+        O.DeleteAll(false);
+        for i := 1 to 4 do
+            if i = 1 then
+                InsertRow(O, i, 4)
+            else
+                InsertRow(O, i, 0);
+        Log.Reset();
+        R.ChangeCompany(OtherCompany());
+        R.SetRange("Entry No.", 1, 4);
+        R.DeleteAll(true);
+        if Log.Get() <> '1;3;' then
+            Error('rows run: %1', Log.Get());
+    end;
+
     // In another company under a caller that also filters Mode, which no cell measures there: main's snapshot.
     [Test]
     procedure OtherCompanyTwoFilters_DeleteAllTrue_RowsReadFirstRun()
