@@ -2747,6 +2747,7 @@ mod member_order;
 mod scope;
 mod scope_verbatim;
 mod subscriber_var_param;
+mod views_and_layout_properties;
 
 // al-runner issue 7803, alc 18.0.39.10160: `::In` (the keyword `in`, unquoted) after an option field, an option variable
 // or an enum type is AL0107 at `In`, the first of alc's syntax errors there; `::"In"` compiles.

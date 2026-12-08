@@ -962,6 +962,16 @@ impl Workspace {
         self.ext_target[i]
     }
 
+    /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
+    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    pub fn base_page(&self, i: usize) -> Option<usize> {
+        if self.objects[i].kind == ObjKind::PageExtension {
+            return self.extension_target(i);
+        }
+        let parts = self.object_ast(i).customizes_parts()?;
+        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+    }
+
     /// The extensions of object `i`, in object order.
     pub fn extensions_of(&self, i: usize) -> &[usize] {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
