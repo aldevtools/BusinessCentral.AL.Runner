@@ -753,7 +753,10 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
     let seen = "opened with E=[va] Cnt=1";
     for (bc, inherited) in [("27.5.0.0", false), ("29.0.0.0", false), ("30.0.0.0", true)] {
         let (doc, xml) = run(&["--isolation", "test", "--bc-version", bc]);
-        for (served, codeunit) in [("Codeunit50964.B_Opens", "SV Modal"), ("Codeunit50965.B_Opens", "SV Close")] {
+        for (served, codeunit) in [
+            ("Codeunit50964.B_Opens", "SV Modal"),
+            ("Codeunit50965.B_Opens", "SV Close"),
+        ] {
             assert_eq!(row(&doc, served)["status"], "pass", "{bc} {served}: {doc}");
             let ids = ids(&xml, codeunit, "B_Opens");
             assert!(ids.contains(&ID.to_string()), "{bc} {served}: {xml}");
