@@ -152,7 +152,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    // No warm open first: the runner does not tell the first open of a page in the session from a later one.
+    // No warm open first: the first open of a page in the session asks `=>` too (corpus PR 2044 List_OpenView_FirstRow_NoWarmOpen).
     [Test]
     procedure List_OpenView_FirstRow_NoWarmOpen()
     var

@@ -8,7 +8,7 @@ NB OFR Tests::CardHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-r
 NB OFR Tests::List_OpenView_GetFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_GetFirstRow)
 NB OFR Tests::List_OpenView_FilteredFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FilteredFirstRow)
 NB OFR Tests::RealList_OpenView_FirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 RealList_OpenView_FirstRow)
-# The runner does not tell the first open of a page in the session from a later one, for any open (the probe warms every cell).
-NB OFR Tests::List_OpenView_FirstRow_NoWarmOpen	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044; the first open in a session is not modelled)
+# The first open of a page in the session asks the same as a later one (corpus PR 2044 List_OpenView_FirstRow_NoWarmOpen).
+NB OFR Tests::List_OpenView_FirstRow_NoWarmOpen	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FirstRow_NoWarmOpen)
 # The checked landing (a filter after the open) keeps main's `=><`; the flag comes from the open before it, the measured shape.
 NB OFR Tests::List_FilterAfterOpen_FirstRow	ASSUMED onopenpage-first-row-find-forward (the open before the checked landing is corpus PR 2044 List_OpenView_FirstRow)
