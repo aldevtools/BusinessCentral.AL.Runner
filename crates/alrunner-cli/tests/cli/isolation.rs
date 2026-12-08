@@ -652,3 +652,130 @@ fn an_excluded_test_does_not_run_while_the_rest_of_its_codeunit_runs() {
         assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{option}: {}", text(&o));
     }
 }
+
+/// The app of [`a_test_end_under_function_isolation_puts_the_saved_page_values_back`]: a List with a source table that a
+/// ModalPageHandler closes by OK, a Card that the test closes by `Close()`, and a CardPart (a page type no cell has).
+const SAVE_VALUES_APP: &str = r#"table 50960 "SV Row" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+page 50961 "SV List"
+{
+    PageType = List; SourceTable = "SV Row"; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50962 "SV Card"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50963 "SV Part"
+{
+    PageType = CardPart; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+codeunit 50964 "SV Modal"
+{
+    Subtype = Test;
+    var Seen: Text;
+    [ModalPageHandler] procedure Handler(var TP: TestPage "SV List")
+    begin
+        Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.OK().Invoke();
+    end;
+    [Test] [HandlerFunctions('Handler')] procedure A_Stores() begin Page.RunModal(Page::"SV List"); end;
+    [Test] [HandlerFunctions('Handler')] procedure B_Opens()
+    begin
+        Page.RunModal(Page::"SV List");
+        if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen);
+    end;
+}
+codeunit 50965 "SV Close"
+{
+    Subtype = Test;
+    local procedure Visit(): Text
+    var TP: TestPage "SV Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.Close(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit(); end;
+    [Test] procedure B_Opens() var Seen: Text; begin Seen := Visit(); if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen); end;
+}
+codeunit 50966 "SV Card Part"
+{
+    Subtype = Test;
+    local procedure Visit(): Text
+    var TP: TestPage "SV Part"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.OK().Invoke(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit(); end;
+    [Test] procedure B_Opens() var Seen: Text; begin Seen := Visit(); if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen); end;
+}
+"#;
+
+/// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): under al-runner's own runner with
+/// TestIsolation = Function the end of a test puts back what the SaveValues pages stored, so the next test opens them
+/// without the values: a flagged pass, for a page with a source table closed by OK in a ModalPageHandler and for a Card
+/// closed by `Close()`. A page type no cell has (a CardPart), TestIsolation = Codeunit and a run with no BC version keep
+/// main's result: the next test sees the value. A major no cell ran on inherits, with the inherited mark.
+#[test]
+fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("sv");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010450", "SV", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_APP);
+    let run = |more: &[&str]| {
+        let mut args = vec!["test", dir.to_str().unwrap(), "--no-download", "--output-json"];
+        args.extend(more);
+        json_of(&alrunner(&args))
+    };
+    let ids = |t: &serde_json::Value| -> Vec<String> {
+        let ids = t["assumptions"].as_array().into_iter().flatten();
+        ids.map(|a| a.as_str().unwrap().to_string()).collect()
+    };
+    const ID: &str = "page-save-values-function-isolation";
+    const INHERITS: &str = "version-inherits-nearest-measured";
+    let seen = "opened with E=[va] Cnt=1";
+    for (bc, inherited) in [("27.5.0.0", false), ("29.0.0.0", false), ("30.0.0.0", true)] {
+        let doc = run(&["--isolation", "test", "--bc-version", bc]);
+        for served in ["Codeunit50964.B_Opens", "Codeunit50965.B_Opens"] {
+            let t = row(&doc, served);
+            assert_eq!(t["status"], "pass", "{bc} {served}: {doc}");
+            assert!(ids(t).contains(&ID.to_string()), "{bc} {served}: {doc}");
+            assert_eq!(
+                ids(t).contains(&INHERITS.to_string()),
+                inherited,
+                "{bc} {served}: {doc}"
+            );
+        }
+        // The test that stores opens the page before any test end put it back: no mark.
+        assert!(ids(row(&doc, "Codeunit50964.A_Stores")).is_empty(), "{bc}: {doc}");
+        let part = row(&doc, "Codeunit50966.B_Opens");
+        assert_eq!(part["status"], "fail", "{bc}: {doc}");
+        assert!(part["message"].as_str().unwrap().contains(seen), "{bc}: {doc}");
+        assert!(ids(part).is_empty(), "{bc}: {doc}");
+    }
+    for main_kept in [
+        &["--isolation", "codeunit", "--bc-version", "29.0.0.0"][..],
+        &["--isolation", "test"][..],
+    ] {
+        let doc = run(main_kept);
+        for name in [
+            "Codeunit50964.B_Opens",
+            "Codeunit50965.B_Opens",
+            "Codeunit50966.B_Opens",
+        ] {
+            let t = row(&doc, name);
+            assert_eq!(t["status"], "fail", "{main_kept:?} {name}: {doc}");
+            assert!(
+                t["message"].as_str().unwrap().contains(seen),
+                "{main_kept:?} {name}: {doc}"
+            );
+            assert!(ids(t).is_empty(), "{main_kept:?} {name}: {doc}");
+        }
+    }
+}

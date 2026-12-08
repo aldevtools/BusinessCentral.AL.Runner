@@ -566,12 +566,8 @@ pub(crate) struct PageClients {
     pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
     pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
-    /// A page stored its values by a close other than the OK action since the last Function-isolation checkpoint: what a
-    /// test end puts back of them is not measured (`Session::forget_page_values`).
-    pub(crate) saved_values_not_by_ok: bool,
-    /// The pages whose stored values a test end took back (`Session::forget_page_values`): a later open of one without values
-    /// is the served shape and passes through its assumption.
-    pub(crate) saved_values_forgotten: std::collections::HashSet<u32>,
+    /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
+    pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those
     /// values stand in a row this runtime wrote (`pages/open/saved_row.rs`). A rollback keeps it: a row is written only just
     /// before its run commits.

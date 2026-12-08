@@ -27,8 +27,8 @@
 //! shares nothing mutable with another unit; the parallel scheduler (not built yet) runs units on
 //! threads and needs nothing else from this module.
 //!
-//! TestIsolation of the runner codeunit; Checkpoint for Function isolation (it also takes back what SaveValues pages
-//! stored, `Checkpoint::forget_page_values`); `after_test` hands keys
+//! TestIsolation of the runner codeunit; Checkpoint for Function isolation (it also puts back what SaveValues pages
+//! stored, `Checkpoint::put_back_page_values`); `after_test` hands keys
 //! and sequences whose rollback is not measured to the session (al-vm `storage_checkpoint.rs`). Entry
 //! points: `TestIsolation`, `runner_isolation`, `Checkpoint`, `after_test`.
 
@@ -114,8 +114,9 @@ pub fn runner_isolation(lowered: &al_sema::lower::Lowered, runner: u32) -> Resul
 pub struct Checkpoint {
     data: al_data::memory::MemStore,
     storage: al_vm::StorageCheckpoint,
-    /// No SaveValues page had stored values at the checkpoint ([`Checkpoint::forget_page_values`]).
-    no_page_values: bool,
+    /// What the SaveValues pages had stored at the checkpoint ([`Checkpoint::put_back_page_values`]); `None` in a scratch
+    /// run and outside the tests of a codeunit (`baseline_roots.rs`).
+    page_values: Option<al_vm::PageValuesCheckpoint>,
 }
 
 impl Checkpoint {
@@ -127,18 +128,21 @@ impl Checkpoint {
         Checkpoint {
             data: al_data::SnapshotStore::snapshot(session.store_mut()),
             storage,
-            no_page_values: session.begin_page_values_checkpoint(),
+            page_values: None,
         }
     }
 
-    /// What the pages with SaveValues stored during a test is taken back when the test ends, as a runner with
-    /// TestIsolation = Function does it (corpus PR 2030, `SdSaveValuesTestPage.Codeunit.al` and `SdSaveValuesModal.Codeunit.al`
-    /// under runner 61300, `SdSaveValuesRequiredFunction.Codeunit.al` on the TestRunnerHub; assumption
-    /// `page-save-values-function-isolation`). Only for a checkpoint that held no stored values: what BC does with values
-    /// stored before the first test is not measured, and main's result (the next test sees what this one stored) stands.
-    fn forget_page_values(&self, session: &mut Session) {
-        if self.no_page_values {
-            session.forget_page_values();
+    /// The checkpoint of a codeunit's tests, with what its SaveValues pages hold (al-vm `Session::begin_page_values`).
+    pub fn with_page_values(self, page_values: Option<al_vm::PageValuesCheckpoint>) -> Checkpoint {
+        Checkpoint { page_values, ..self }
+    }
+
+    /// What the pages with SaveValues stored during a test goes back to the checkpoint when the test ends, under `runner`
+    /// (assumption `page-save-values-function-isolation`, corpus PR 2030; al-vm `pages/open/values_test_end.rs` holds the
+    /// measured shapes).
+    fn put_back_page_values(&self, session: &mut Session, runner: al_vm::FunctionRunner) {
+        if let Some(page_values) = &self.page_values {
+            session.put_back_page_values(page_values, runner);
         }
     }
 
@@ -221,7 +225,7 @@ pub fn after_test(
             // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; the tests of the
             // codeunit up to its thirtieth read them through assumption hub-function-storage.
             cp.restore_for_hub(session, end);
-            cp.forget_page_values(session);
+            cp.put_back_page_values(session, al_vm::FunctionRunner::Hub);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
                 format!(
@@ -237,7 +241,7 @@ pub fn after_test(
         // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300); a key or sequence there before, by the cells of
         // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
         if probe_ran {
-            cp.forget_page_values(session);
+            cp.put_back_page_values(session, al_vm::FunctionRunner::Own);
         }
         let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;

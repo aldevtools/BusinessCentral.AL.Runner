@@ -75,6 +75,17 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
+/// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
+/// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
+/// TestRunnerHub with RequiredTestIsolation = Function, which BC 27 does not honor. Another major inherits the nearest
+/// one ([`measured_on`]); no target is `None` (assumption `page-save-values-function-isolation`, al-vm
+/// `pages/open/values_test_end.rs`).
+pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) -> Option<Resolved<()>> {
+    const RUNNER: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
+    measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
+}
+
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
 /// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
@@ -309,6 +320,21 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_save_values_test_end_cells_are_measured_per_runner_and_others_inherit() {
+        let at = |v: &str, hub: bool| is(page_save_values_function_measured(Some(&target(v)), hub));
+        for v in ["27.5", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v, false), Some(false), "{v}");
+        }
+        for v in ["28.5", "29.0"] {
+            assert_eq!(at(v, true), Some(false), "{v}");
+        }
+        assert_eq!((at("26.0", false), at("30.0", false)), (Some(true), Some(true)));
+        assert_eq!((at("27.5", true), at("30.0", true)), (Some(true), Some(true)));
+        assert_eq!(is(page_save_values_function_measured(None, false)), None);
+        assert_eq!(is(page_save_values_function_measured(None, true)), None);
     }
 
     #[test]
