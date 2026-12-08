@@ -4549,6 +4549,9 @@ fn regex_parse_exception_of_the_regex_constructor_is_an_al_error_with_bc_text() 
     );
     let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(');", "");
     assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
+    // Only the one- and three-argument constructors are measured; a two-argument one keeps main's refusal.
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(', 1);", "");
+    assert!(matches!(r.result, Err(Signal::Unsupported(_))), "{:?}", r.result);
 }
 
 // Outside the measured calls nothing is shown as an AL error: ArgumentException of another constructor or of a method, a measured

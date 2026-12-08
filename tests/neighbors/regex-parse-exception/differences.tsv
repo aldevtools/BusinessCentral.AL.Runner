@@ -3,3 +3,4 @@ RPX Tests::IsMatch_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-excepti
 RPX Tests::IsMatch_InvalidPattern_TryFunction	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
 RPX Tests::IsMatch_InvalidPattern_Uncaught	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
 RPX Tests::Replace_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
+RPX Direct Tests::Ctor_OneArgument_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, Ctor_Regex_InvalidPattern)

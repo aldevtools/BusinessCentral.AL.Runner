@@ -60,9 +60,10 @@ pub(super) fn signal(
         }
         // `new Regex(pattern)` of a pattern that does not parse, as System Application's Regex.IsMatch meets it: the
         // constructor names the type only, code `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror
-        // catches it (corpus pull request 2057, ErTRuntimeErrors.al Regex_*, assumption dotnet-regex-parse-exception).
+        // catches it; the one-argument constructor and the three-argument one of the codeunit only (corpus pull request 2057,
+        // ErTRuntimeErrors.al Regex_*, RegexCtorParseError.al Ctor_*, assumption dotnet-regex-parse-exception).
         (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
-            if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") =>
+            if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") && matches!(values.len(), 1 | 3) =>
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetRegexParseException);
             Some((clr_type.to_string(), "DotNetInvoke:RegexParse"))
