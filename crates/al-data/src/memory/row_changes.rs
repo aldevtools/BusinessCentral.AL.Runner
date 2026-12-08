@@ -4,8 +4,10 @@
 //! comparing pointers, and only the rows that differ are compared by value. The lane starts of ADR-066 amendment 5 that replayed the
 //! changes are gone, and the replay with them (ADR-070 step 3).
 
-use super::{MemStore, PkStorage, Row, Slot, Table, table_storage};
+use super::row_writes::Stored;
+use super::{Key, MemStore, PkStorage, Row, Slot, Table, table_storage};
 use crate::Value;
+use al_builtins::assumptions::HitSet;
 
 /// One table's rows in a [`RowChanges`].
 #[derive(Debug, Clone)]
@@ -17,6 +19,8 @@ pub struct TableRows {
     /// The rows that are new or hold other values, with their primary keys, in key order. All of its rows when its keys
     /// order otherwise, or when the other store holds no entry for it.
     pub put: Vec<(Vec<Value>, Row)>,
+    /// The rows of `put` that rest on install assumptions (`row_writes.rs`): the position in `put` and the set.
+    pub put_assumed: Vec<(u32, HitSet)>,
     /// The primary keys of the rows that are gone.
     pub gone: Vec<Vec<Value>>,
 }
@@ -63,14 +67,14 @@ impl MemStore {
                     continue;
                 }
             };
-            let mut put = Vec::new();
+            let mut put = Put::default();
             let mut gone = Vec::new();
-            let (mut a, mut b) = (table.keyed_rows().peekable(), old.keyed_rows().peekable());
+            let (mut a, mut b) = (table.iter().peekable(), old.iter().peekable());
             loop {
                 match (a.peek(), b.peek()) {
                     (None, None) => break,
                     (Some((k, r)), None) => {
-                        put.push((k.0.clone(), (*r).clone()));
+                        put.push(k, r);
                         a.next();
                     }
                     (None, Some((k, _))) => {
@@ -79,7 +83,7 @@ impl MemStore {
                     }
                     (Some((ka, ra)), Some((kb, rb))) => match (*ka).cmp(*kb) {
                         std::cmp::Ordering::Less => {
-                            put.push((ka.0.clone(), (*ra).clone()));
+                            put.push(ka, ra);
                             a.next();
                         }
                         std::cmp::Ordering::Greater => {
@@ -89,8 +93,8 @@ impl MemStore {
                         std::cmp::Ordering::Equal => {
                             // One shared entry: the same key and row (the maps share entries a write did not touch).
                             let shared = std::ptr::eq(*ka, *kb) && std::ptr::eq(*ra, *rb);
-                            if !shared && !(same(&ka.0, &kb.0)? && same(ra, rb)?) {
-                                put.push((ka.0.clone(), (*ra).clone()));
+                            if !shared && !(same(&ka.0, &kb.0)? && same(ra, rb)? && ra.assumed == rb.assumed) {
+                                put.push(ka, ra);
                             }
                             a.next();
                             b.next();
@@ -98,13 +102,14 @@ impl MemStore {
                     },
                 }
             }
-            if !put.is_empty() || !gone.is_empty() {
+            if !put.rows.is_empty() || !gone.is_empty() {
                 let (company, object) = name(slot);
                 out.tables.push(TableRows {
                     company,
                     object,
                     pk_storage: table_storage(table),
-                    put,
+                    put: put.rows,
+                    put_assumed: put.assumed,
                     gone,
                 });
             }
@@ -148,6 +153,8 @@ impl MemStore {
             committed_written_stamps: _,
             // The hidden mark of the next write (`row_writes.rs`): `None` at rest.
             next_row_write: _,
+            // Whether a row may rest on install assumptions: the rows' own sets are compared with the rows.
+            has_assumed: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,
             // `committed_table`).
             committed_emptied: _,
@@ -191,14 +198,31 @@ fn whole(slot: &Slot, table: &Table) -> TableRows {
         object,
         pk_storage: table_storage(table),
         put: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+        put_assumed: table.assumed_rows(),
         gone: Vec::new(),
+    }
+}
+
+/// The rows a [`TableRows`] puts, with the install assumptions of each that rests on some.
+#[derive(Default)]
+struct Put {
+    rows: Vec<(Vec<Value>, Row)>,
+    assumed: Vec<(u32, HitSet)>,
+}
+
+impl Put {
+    fn push(&mut self, k: &Key, s: &Stored) {
+        if !s.assumed.is_none() {
+            let at = u32::try_from(self.rows.len()).expect("fewer than 2^32 rows");
+            self.assumed.push((at, s.assumed));
+        }
+        self.rows.push((k.0.clone(), s.row.clone()));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::row_writes::Stored;
-    use super::super::{ExportedTable, Key};
+    use super::super::ExportedTable;
     use super::*;
 
     fn table(n: i32) -> ExportedTable {
@@ -209,6 +233,7 @@ mod tests {
             rows: (1..=n)
                 .map(|k| (vec![Value::Integer(k)], vec![Value::Integer(k), Value::Integer(0)]))
                 .collect(),
+            assumed: Vec::new(),
         }
     }
 

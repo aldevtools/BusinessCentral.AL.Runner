@@ -1619,7 +1619,7 @@ impl Session {
                 args: args.len(),
                 source_temporary: s.temporary,
             };
-            let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            let before = self.replace_record_fields(dst, &mut d, (s.fields.clone(), rec), write);
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;

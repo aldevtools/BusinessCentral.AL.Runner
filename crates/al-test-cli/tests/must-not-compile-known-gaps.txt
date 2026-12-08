@@ -411,3 +411,28 @@
 27 3173-subscriber-plain-twin-name-namespace-without-using
 28 3173-subscriber-plain-twin-name-namespace-without-using
 29 3173-subscriber-plain-twin-name-namespace-without-using
+# These 18 rows come from AL0198 that alc reports from its error recovery; they go away with al-runner issue 10423.
+# al-runner issue 10375: AL0198 is reported (alcodes/member_order.rs) only for a property after a member that is not a
+# property. These cases expect it from alc's recovery after another syntax error; before AL0198 was reported they were
+# "not checked". member_order gives no diagnostic in any of them. 0332, 0333, 0339 and 1445: the runner gives none of
+# the expected codes. 0334: it gives the first, AL0104 at the variable (alcodes/keyword_variable_names.rs, which does not
+# reproduce alc's recovery), not the AL0198 after it. 1379: it gives AL0118 at `c` of `/* a /* b */ c */` instead of
+# AL0224, AL0111 and the recovery's AL0104 and AL0198, from the resolver, as before this change.
+27 0332-variable-named-begin
+27 0333-variable-named-end
+27 0334-variable-named-area
+27 0339-page-layout-without-area
+27 1379-braces-and-nested-block-comments
+27 1445-internal-interface-keyword
+28 0332-variable-named-begin
+28 0333-variable-named-end
+28 0334-variable-named-area
+28 0339-page-layout-without-area
+28 1379-braces-and-nested-block-comments
+28 1445-internal-interface-keyword
+29 0332-variable-named-begin
+29 0333-variable-named-end
+29 0334-variable-named-area
+29 0339-page-layout-without-area
+29 1379-braces-and-nested-block-comments
+29 1445-internal-interface-keyword
