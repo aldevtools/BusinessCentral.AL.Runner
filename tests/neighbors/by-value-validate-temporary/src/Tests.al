@@ -188,7 +188,7 @@ codeunit 51710 "BVT Tests"
         Helper: Codeunit "BVT Helper";
     begin
         Seed();
-        Helper.FromSource(true);
+        Helper.FromSource(1);
         Check(7);
     end;
 
@@ -198,7 +198,17 @@ codeunit 51710 "BVT Tests"
         Helper: Codeunit "BVT Helper";
     begin
         Seed();
-        Helper.FromSource(false);
+        Helper.FromSource(2);
+        Check(7);
+    end;
+
+    [Test]
+    procedure T10c_CopyShareTableFiltered()
+    var
+        Helper: Codeunit "BVT Helper";
+    begin
+        Seed();
+        Helper.FromSource(3);
         Check(7);
     end;
 

@@ -15,6 +15,7 @@ BVT Tests::T09a_InsertedRow	ASSUMED by-value-validate-hand-on (corpus PR 2060, o
 BVT Tests::T09b_ModifiedRow	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_ModifiedRowFiltered :3260)
 BVT Tests::T10a_CopyFromFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_CopyFromFiltered :3278)
 BVT Tests::T10b_AssignFromFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_AssignFromFiltered :3332)
+BVT Tests::T10c_CopyShareTableFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_CopyShareTableFiltered :3314)
 BVT Tests::T11a_ResetBefore	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_ResetBefore :3368)
 BVT Tests::T11b_ClearBefore	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_ClearBefore :3386)
 BVT Tests::T11c_InitAfterRead	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempRec_ReadThenInit :3404)

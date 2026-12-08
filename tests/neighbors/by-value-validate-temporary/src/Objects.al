@@ -210,8 +210,8 @@ codeunit 51702 "BVT Helper"
         T.Validate(Name, 'X');
     end;
 
-    // T10: filled from a filtered temporary record by Copy, or by `:=`.
-    procedure FromSource(UseCopy: Boolean)
+    // T10: filled from a filtered temporary record by Copy (How 1), by `:=` (How 2) or by Copy sharing the table (How 3).
+    procedure FromSource(How: Integer)
     var
         T: Record "BVT Row" temporary;
         Src: Record "BVT Row" temporary;
@@ -219,10 +219,14 @@ codeunit 51702 "BVT Helper"
         FillTemp(Src);
         Src.SetRange(Kind, 1);
         Src.FindFirst();
-        if UseCopy then
-            T.Copy(Src)
-        else
-            T := Src;
+        case How of
+            1:
+                T.Copy(Src);
+            2:
+                T := Src;
+            3:
+                T.Copy(Src, true);
+        end;
         T.Validate(Name, 'X');
     end;
 
