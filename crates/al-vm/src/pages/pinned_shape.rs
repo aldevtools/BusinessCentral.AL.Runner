@@ -156,6 +156,12 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
     s.tree_calls.len() < KEPT_TREE_CALLS
 }
 
+/// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
+/// there were too many to keep.
+pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
+    (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
+}
+
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
 /// the pages asked may declare nothing outside it.
 pub(super) struct PinnedPart<'a> {

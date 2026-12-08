@@ -653,19 +653,6 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
-    pub(crate) fn install_assumed(&self, object: u32) {
-        if self.install_scope {
-            return;
-        }
-        let Some(facts) = self.engine.install_facts.get() else {
-            return;
-        };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
-            al_builtins::assumptions::assume(a);
-        }
-    }
-
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
     /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and the order of
     /// the install routines that write the table is not known (ADR-046 amendment 1, A2 item d; the row version orders
@@ -2133,23 +2120,24 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, inserted, marks) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, false)
+                    (Vec::new(), None, false, al_builtins::assumptions::HitSet::NONE)
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
-                    (src.bytes.clone(), src.render_pending.clone(), src.inserted)
+                    (src.bytes.clone(), src.render_pending.clone(), src.inserted, src.marks)
                 }
-                _ => (Vec::new(), None, false),
+                _ => (Vec::new(), None, false, al_builtins::assumptions::HitSet::NONE),
             };
             let mut b = buf.borrow_mut();
             b.inserted = inserted;
+            b.marks = marks;
             b.bytes = bytes;
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;

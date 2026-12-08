@@ -351,3 +351,88 @@ pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
         && n.triggers.iter().all(|(name, _)| TRIGGERS.contains(&name.as_str()))
         && only_attr
 }
+
+/// A root table element of an Xml export port with `MaxOccurs = Once` and `MinOccurs = Zero`, whose nodes are leaf field elements and
+/// leaf text elements without triggers or MaxOccurs, and whose only trigger, if any, is OnAfterGetRecord. Its export writes the root
+/// with its elements for the first row only, and the XML declaration alone for no row (xmlports/shapes-properties/
+/// XpRootTableOnceZeroExport.al:204 ROZ_Fields_SetRecFilterOneRow, :221 ROZ_Fields_NoRow, :233 ROZ_Fields_TwoRows with field elements
+/// only; :245 ROZ_Warning_SetRecFilterOneRow, :262 ROZ_Warning_NoRow, :274 ROZ_Warning_TwoRows with a text element set in
+/// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export, a
+/// table element that is not UseTemporary, no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or
+/// attributes; any other port keeps the refusal. The rows, flow requests and record state the pass in `pass.rs` serves beyond those six
+/// cases are the assumption `xmlport-root-once-zero-rows`.
+pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
+    let (xp, n) = (schema.xp(), schema.node(top));
+    let kids = schema.children(top);
+    xp.format == ir::XmlFormat::Xml
+        && xp.direction == ir::XmlDirection::Export
+        && xp.xml_utf8
+        && xp.format_evaluate_declared
+        && !xp.format_evaluate_xml
+        && xp.namespaces.is_empty()
+        && xp.default_ns.is_none()
+        && !xp.inline_schema
+        && !xp.preserve_whitespace
+        && n.kind == ir::XmlNodeKind::Table
+        && n.parent.is_none()
+        && n.min_zero
+        && n.max_unbounded == Some(false)
+        && !n.use_temporary
+        && n.link_node.is_none()
+        && n.source_view.is_none()
+        && n.calc_fields.is_empty()
+        && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
+        && super::root_body::measured(schema, top)
+        && !kids.is_empty()
+        && kids.iter().all(|&k| {
+            let m = schema.node(k);
+            matches!(m.kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
+                && m.triggers.is_empty()
+                && m.max_unbounded.is_none()
+                && !m.min_zero
+                && schema.children(k).is_empty()
+        })
+}
+
+/// Marks `xmlport-root-once-zero-rows` unless the export is one of the six pinned cases of `zero_once_table_root`: at most two rows,
+/// no OnPostXmlPort, no Skip, Break or Quit, and an OnAfterGetRecord that is empty or one assignment of a constant to a variable or
+/// text element (ROZ_Fields_*: empty body; ROZ_Warning_*: `Warning := 'Record Deleted'`). Everything else goes through the read
+/// ahead (`Next()` on the record as the body left it) that only the assumption covers; `root_body::measured` lets only the
+/// measured operations of the body reach it, every other body keeps the refusal.
+pub(super) fn assume_once_zero_rows(schema: &Schema, node: usize, rows_read: usize, flowed: bool) {
+    let post = schema.engine.program.objects[schema.object]
+        .routines
+        .iter()
+        .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnPostXmlPort"));
+    if rows_read > 2 || flowed || post || !pinned_body(schema, node) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroRows);
+    }
+}
+
+/// The OnAfterGetRecord of the pinned ROZ ports: none, empty, or one assignment of a constant to a global (a text element or
+/// variable), the `Warning := 'Record Deleted'` of XpRootTableOnceZeroExport.al:98.
+fn pinned_body(schema: &Schema, node: usize) -> bool {
+    let Some(r) = schema.node(node).trigger("onaftergetrecord") else {
+        return false;
+    };
+    let routine = &schema.engine.program.objects[schema.object].routines[r];
+    let stmts: Vec<&ir::Stmt> = routine
+        .body
+        .stmts()
+        .iter()
+        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+        .collect();
+    match stmts.as_slice() {
+        [] => true,
+        [ir::Stmt::Assign(ir::Place::Global(_), e)] => is_constant(e),
+        _ => false,
+    }
+}
+
+fn is_constant(e: &ir::Expr) -> bool {
+    match e {
+        ir::Expr::Const(_) => true,
+        ir::Expr::Convert(_, inner) => is_constant(inner),
+        _ => false,
+    }
+}
