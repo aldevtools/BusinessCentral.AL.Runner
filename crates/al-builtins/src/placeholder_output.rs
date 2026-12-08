@@ -247,6 +247,20 @@ pub fn is_size_text(v: &Value) -> bool {
     }
 }
 
+/// Whether either side is a size text ([`size_text`]): no evidence measures a comparison or a join of it.
+#[inline]
+pub fn size_text_either(l: &Value, r: &Value) -> bool {
+    is_size_text(l) || is_size_text(r)
+}
+
+/// Refuses `what` (an operator) when either side is a size text.
+pub fn size_text_pair(what: &str, l: &Value, r: &Value) -> Result<(), Signal> {
+    if size_text_either(l, r) {
+        return Err(size_text_refusal(what));
+    }
+    Ok(())
+}
+
 /// The refusal of a use of a size text ([`size_text`]) other than the ones it is made for.
 pub fn size_text_refusal(what: &str) -> Signal {
     Signal::unsupported(format!(
