@@ -21,12 +21,21 @@
 //!   way (:606, :1196; More :662, :676, :704, :746); its exact key, no-row error, blank entry, filtered relation and captions
 //!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :690, :758).
 //!
+//! Corpus PR 2041 (tests/al-language/testpage/SetValueTableRelationDialogs.al, assumption
+//! `test-page-set-value-table-relation-dialogs`, local BC 27.5, 28.5 and 29.0) measures the same entry on a Text variable of
+//! a ConfirmationDialog, StandardDialog or NavigatePage without a source table (RunModal with a handler, Page.Run with a
+//! PageHandler, OpenEdit, OpenView; OpenNew is refused elsewhere) and, for the cells marked `new_card_cell`, on a Card: a
+//! control that holds a value, a table field in no key, a Text field in the where(), an Integer-stored key, an ENU CaptionML
+//! on the table or the key field, a text of spaces only, a padded exact key, and a text or key longer than the variable.
+//!
 //! Outside these shapes a Text variable refuses (main refused it too, al-runner issue 8339), and a Code variable and a table
-//! field keep main's path: a Code variable with a where(), a lower-case exact key inside a filter, another key, filter,
-//! page or control kind, an Integer-stored key typed with other than digits, with a leading zero, with a number past the
-//! Integer range or on a request page, a CaptionML without an ENU entry or on a request page, a non-English session, a
-//! padded text, and a key longer than the control. A relation, without a condition, to one table with
-//! `TableType = Temporary` keeps its path: such a table stores no row a value could be taken from.
+//! field keep main's path: a Code variable with a where(), another key, filter, page or control kind, an Integer-stored key
+//! typed with other than digits, with a leading zero, with a number past the Integer range or on a request page, a CaptionML
+//! without an ENU entry or on a request page, a non-English session, a padded text beside no exact key (outside the bare
+//! relation and spaces only), and a key longer than the control. A relation, without a condition, to one table with
+//! `TableType = Temporary` keeps its path: such a table stores no row a value could be taken from. Still refused on a Text
+//! variable: a page with a source table, a List, Worksheet, Document or PromptDialog page, an extension control, and a related
+//! table with a multi-field or non-Code key.
 //!
 //! Entry point: `relation_text_entry` (by `control_set_value`).
 
@@ -55,7 +64,8 @@ enum Shape {
 /// The related table of a variable control and the facts of its relation that the cells read.
 struct Related {
     table: Arc<TableDef>,
-    /// The position of the one primary key field (Code, stored as text or, for a Code variable, as an Integer).
+    /// The position of the one primary key field (Code, stored as text or, as an Integer, on a Code variable and on a Text
+    /// variable of a Card or dialog page).
     key: usize,
     shape: Shape,
     /// The key is stored as an Integer.
@@ -334,10 +344,11 @@ impl Session {
                     return outside();
                 }
                 // A key longer than the control: the length error (Edges :641), measured on a Code variable and, on the
-                // bare relation of an empty Text variable that is no request page's, on a Text variable (_ShortVar KeyLonger).
+                // bare relation of a Text variable that is no request page's, empty or holding a value (_ShortVar KeyLonger,
+                // _HeldMore2 ShortKeyLonger: the control keeps its value).
                 if !fits(&found, control_length) {
                     let text_measured = text_variable && !request && matches!(related.shape, Shape::Bare);
-                    if !empty || (text_variable && !text_measured) {
+                    if !text_measured && (!empty || text_variable) {
                         return outside();
                     }
                     new_card_cell |= text_variable;
@@ -413,8 +424,9 @@ impl Session {
     /// `Table.Field` of its key field; on a Text variable (`text_variable`) also `Table.Field` of a field in no key, its
     /// captions its names, and the bare table with one `where(Field = const(x))` on a stored Boolean or Text field outside
     /// the key, `x` a plain value. The table is one of the workspace whose primary key is one Code field stored as text, with
-    /// no CaptionML on the table or that field; for a Code variable the bare table may store that key as an Integer (Edges
-    /// :439), and for a Text variable the table or its key field may declare a CaptionML (Edges :417).
+    /// no CaptionML on the table or that field; for a Code variable, and for a Text variable of a Card or dialog page, the bare
+    /// table may store that key as an Integer (Edges :439; dialogs probe _IntegerKey), and for a Text variable the table or its
+    /// key field may declare a CaptionML (Edges :417; dialogs probe _CaptionML, _KeyCaptionML).
     fn measured_relation(&self, text: &str, text_variable: bool, request: bool) -> Result<Option<Related>, Signal> {
         let head = before_where(text);
         let Some((table_name, field_name)) = simple_relation(head) else {
@@ -432,7 +444,8 @@ impl Session {
             Some([k]) if matches!(table.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(None),
         };
-        // A key stored as an Integer is measured on a Code variable (Edges :439), CaptionML on a Text variable (Edges :417).
+        // A key stored as an Integer is measured on a Code variable (Edges :439) and on a Text variable of a Card or dialog page
+        // (dialogs probe), CaptionML on a Text variable (Edges :417).
         let storage = match table.fields[key].code_storage {
             CodeStorage::Text => true,
             CodeStorage::Integer => !text_variable || !request,

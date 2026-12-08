@@ -168,9 +168,20 @@ fn a_blank_entry_into_a_text_variable_related_to_a_compound_key_is_taken() {
 
 // Text variables refuse the shapes no cell measures.
 
+// Corpus PR 2041 (assumption test-page-set-value-table-relation-dialogs), SetValueTableRelationDialogs.al _ShortVar KeyLonger:
+// a key longer than the Text variable of the bare relation gives the length error.
 #[test]
-fn a_text_variable_shorter_than_the_key_is_refused() {
-    refused(&src(BOOK, "Text[3]", &[("ABCDE", true)], &set_var("'AB'")));
+fn a_key_longer_than_the_text_variable_gives_the_length_error() {
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Text[3]", &[("ABCDE", true)], &set_var("'AB'")))),
+        "Validation error for Field: Ctl,  Message = 'The length of the string is 5, but it must be less than or equal to 3 characters. Value: ABCDE'"
+    );
+}
+
+#[test]
+fn a_key_longer_than_the_text_variable_of_a_filtered_relation_is_refused() {
+    let control = r#"TableRelation = "RT Book" where(Active = const(true));"#;
+    refused(&src(control, "Text[3]", &[("ABCDE", true)], &set_var("'AB'")));
 }
 
 #[test]
