@@ -2046,7 +2046,7 @@ impl Session {
                         let write = match how {
                             Store::Assign | Store::AssignRecordOfVariant => crate::records::WholeWrite::Assign {
                                 same_table: dst.borrow().table == src.borrow().table,
-                                source_temporary: src.borrow().temporary,
+                                source: crate::records::AssignSource::of(&src.borrow()),
                                 from_variant: how == Store::AssignRecordOfVariant,
                             },
                             _ => crate::records::WholeWrite::WriteBack,
