@@ -3,9 +3,10 @@
 //! "LT XIF Tests", 42 cells, with XifXaObjects.al and XifXbExts.al; al-runner issue 6924). In the table extension's
 //! `OnInsert` and `OnDelete`, xRec read there and handed by value to a codeunit holds Rec at the call: the earlier write
 //! leaves no trace, after an `Init`, a `Clear` or no reset, with or without a `Modify(true)` between.
-//! Corpus PR 2047 (open; XRecWholeWriteReadersTests.al, codeunit "LT XWR Tests", 112 cells) measures the same for the
+//! Corpus PR 2047 (open; XRecWholeWriteReadersTests.al, codeunit "LT XWR Tests", 140 cells) measures the same for the
 //! other readers of such a call (all six extension triggers, a table procedure and a Validate in the extension's trigger,
-//! xRec's filters) and for a copy of the written record (by value, and `R2 := R`, the one write it adds here).
+//! xRec's filters, a Modify(true) of the extension's OnDelete after the write) and for a copy of the written record (by value,
+//! and `R2 := R`, the one write it adds here, with or without `R2.Init()` before it).
 //!
 //! One allowlist predicate ([`Session::whole_write_measured`]), every fact of a cell by equality. A write outside it sets
 //! `RecordState::whole_write_unmeasured` (`nested_validate.rs` `Session::note_fields_from_other_record`, until a `Clear`),
@@ -134,7 +135,7 @@ pub(crate) fn write_measured(write: WholeWrite, target: WholeWriteTarget) -> boo
             validate: None | RecordValidate,
         }
     );
-    // `R2 := R` in the test method (XRecWholeWriteReadersTests.al `XWR_CopyAssigned_*`): R2 a normal variable nothing ran on,
+    // `R2 := R` in the test method (XRecWholeWriteReadersTests.al `XWR_CopyAssigned_*`): R2 a normal variable nothing ran on (an `R2.Init()` before the copy leaves it as declared, `XWR_CopyAssignedInitFirst_*`),
     // R a normal record whose variable inserted its row and that got no whole write or measured ones only.
     let copy_measured = (write, target)
         == (
