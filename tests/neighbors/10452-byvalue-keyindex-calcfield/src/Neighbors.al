@@ -274,3 +274,72 @@ codeunit 79868 "NRV XRec Tests"
         XRow.Insert(true);
     end;
 }
+
+// Sources of the by-value copy that corpus PR 2040 does not measure (assumption `by-value-ref-keyindex-blob-calcfield`): the
+// copy is handed on from table code, not from a codeunit. The RecordRef members refuse, on main and on head.
+tableextension 79869 "NRV Source Ext" extends "BVK Line"
+{
+    procedure ViaReportFromTable(Line: Record "BVK Line"): Text
+    var
+        Rep: Report "BVK Describer Report";
+    begin
+        exit(Rep.DescribeReport(Line));
+    end;
+
+    procedure ViaOwnLocalFromTable(): Text
+    var
+        Local: Record "BVK Line";
+        Rep: Report "BVK Describer Report";
+    begin
+        Local.FilterGroup(1);
+        Local.SetRange(Id, 1);
+        Local.FilterGroup(0);
+        Local.FindFirst();
+        exit(Rep.DescribeReport(Local));
+    end;
+}
+
+codeunit 79870 "NRV Source Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(var Line: Record "BVK Line")
+    begin
+        Line.DeleteAll();
+        Line.Id := 1;
+        Line.Name := 'B-ONE';
+        Line.Insert();
+        Line.FindFirst();
+    end;
+
+    [Test]
+    procedure KeyIndex_ReportProcedureCalledFromTableCode_Refuses()
+    var
+        Line: Record "BVK Line";
+    begin
+        Seed(Line);
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        asserterror Line.ViaReportFromTable(Line);
+        if GetLastErrorText() = '' then
+            Error('KeyIndex of a copy handed on from table code ran');
+        Line.FilterGroup(1);
+        Line.SetRange(Id);
+        Line.FilterGroup(0);
+    end;
+
+    [Test]
+    procedure KeyIndex_OwnLocalOfTableCode_Refuses()
+    var
+        Line: Record "BVK Line";
+    begin
+        Seed(Line);
+        asserterror Line.ViaOwnLocalFromTable();
+        if GetLastErrorText() = '' then
+            Error('KeyIndex of a table-code local ran');
+        Line.FilterGroup(1);
+        Line.SetRange(Id);
+        Line.FilterGroup(0);
+    end;
+}

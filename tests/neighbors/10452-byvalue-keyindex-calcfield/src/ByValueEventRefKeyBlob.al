@@ -175,6 +175,66 @@ codeunit 78776 "BVK Publisher"
     local procedure OnDirect(var Note: Text; Line: Record "BVK Line")
     begin
     end;
+
+    procedure RaiseCopy(var Line: Record "BVK Line"; var Note: Text)
+    begin
+        OnCopy(Note, Line);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCopy(var Note: Text; Line: Record "BVK Line")
+    begin
+    end;
+}
+
+tableextension 78780 "BVK Line Ext" extends "BVK Line"
+{
+    procedure ShowExt(Line: Record "BVK Line"): Text
+    var
+        Reader: Codeunit "BVK Reader";
+    begin
+        exit(Reader.Describe(Line));
+    end;
+}
+
+page 78781 "BVK Describer Page"
+{
+    PageType = List;
+    SourceTable = "BVK Line";
+
+    procedure DescribePage(Line: Record "BVK Line"): Text
+    var
+        Reader: Codeunit "BVK Reader";
+    begin
+        exit(Reader.Describe(Line));
+    end;
+}
+
+report 78782 "BVK Describer Report"
+{
+    ProcessingOnly = true;
+
+    procedure DescribeReport(Line: Record "BVK Line"): Text
+    var
+        Reader: Codeunit "BVK Reader";
+    begin
+        exit(Reader.Describe(Line));
+    end;
+}
+
+xmlport 78783 "BVK Describer XmlPort"
+{
+    schema
+    {
+        textelement(Root) { }
+    }
+
+    procedure DescribeXmlPort(Line: Record "BVK Line"): Text
+    var
+        Reader: Codeunit "BVK Reader";
+    begin
+        exit(Reader.Describe(Line));
+    end;
 }
 
 codeunit 78777 "BVK Subscriber"
@@ -198,6 +258,19 @@ codeunit 78777 "BVK Subscriber"
         Note += '+direct';
         Log.Put('sub', Reader.DescribeDirect(Line));
     end;
+
+    // A Record that Copy filled from the by-value parameter.
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"BVK Publisher", 'OnCopy', '', false, false)]
+    local procedure HandleCopy(var Note: Text; Line: Record "BVK Line")
+    var
+        Copied: Record "BVK Line";
+        Reader: Codeunit "BVK Reader";
+        Log: Codeunit "BVK Log";
+    begin
+        Note += '+copy';
+        Copied.Copy(Line);
+        Log.Put('sub', Reader.Describe(Copied));
+    end;
 }
 
 codeunit 78778 "BVK Ref Tests"
@@ -218,6 +291,14 @@ codeunit 78778 "BVK Ref Tests"
         AddLine(1, 'B-ONE', 'P1');
         AddLine(2, 'A-TWO', 'P2');
         Log.Reset();
+    end;
+
+    // A filter in group 1 is seen by every record of the table in the session: take it off again.
+    local procedure ClearGroup1(var Line: Record "BVK Line")
+    begin
+        Line.FilterGroup(1);
+        Line.SetRange(Id);
+        Line.FilterGroup(0);
     end;
 
     local procedure AddLine(Id: Integer; Name: Text[20]; PayloadText: Text)
@@ -413,6 +494,7 @@ codeunit 78778 "BVK Ref Tests"
         Describer := Impl;
         Observer.Observe('subscriber', Describer.DescribeLine(Line));
         Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
         Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
         Observer.Expect('caller after', 'id=1');
         Observer.Verify();
@@ -459,6 +541,122 @@ codeunit 78778 "BVK Ref Tests"
         Observer.Verify();
     end;
 
+    [Test]
+    procedure TableProc_RowProcRow_Group1()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+    begin
+        Seed();
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        Observer.Observe('subscriber', Line.Show(Line));
+        Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('caller after', 'id=1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableExtensionProc_Group1()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+    begin
+        Seed();
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        Observer.Observe('subscriber', Line.ShowExt(Line));
+        Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('caller after', 'id=1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PageProc_Group1()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+        Pg: Page "BVK Describer Page";
+    begin
+        Seed();
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        Observer.Observe('subscriber', Pg.DescribePage(Line));
+        Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('caller after', 'id=1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ReportProc_Group1()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+        Rep: Report "BVK Describer Report";
+    begin
+        Seed();
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        Observer.Observe('subscriber', Rep.DescribeReport(Line));
+        Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('caller after', 'id=1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure XmlPortProc_Group1()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+        Xp: XmlPort "BVK Describer XmlPort";
+    begin
+        Seed();
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        Line.FindSet();
+        Observer.Observe('subscriber', Xp.DescribeXmlPort(Line));
+        Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('caller after', 'id=1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure EventRef_CopyOfParameter()
+    var
+        Observer: Codeunit "Probe Observer";
+        Line: Record "BVK Line";
+        Note: Text;
+    begin
+        Seed();
+        Line.SetRange(Id, 1);
+        Line.FindSet();
+        Publisher.RaiseCopy(Line, Note);
+        Observer.Observe('subscriber', Log.Take('sub'));
+        Observer.Observe('note', Note);
+        Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
+        Observer.Expect('note', '+copy');
+        Observer.Verify();
+    end;
+
     // Last: the group 1 filter on the global group stays set for the tests after it in the session.
     [Test]
     procedure ProcedureRef_Group1View()
@@ -473,6 +671,7 @@ codeunit 78778 "BVK Ref Tests"
         Line.FindSet();
         Observer.Observe('subscriber', Publisher.HandOff(Line));
         Observer.Observe('caller after', 'id=' + Format(Line.Id));
+        ClearGroup1(Line);
         Observer.Expect('subscriber', 'id=1 name=B-ONE keys=3/1:Id/1:Name/rec=78773 payload=P1');
         Observer.Expect('caller after', 'id=1');
         Observer.Verify();
