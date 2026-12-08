@@ -1,0 +1,5 @@
+# key	entry
+BVC Tests::HelperCodeunit_FailedFindInit	ASSUMED by-value-validate-from-codeunit (local BC 29 probe; corpus probe to follow)
+BVC Tests::SecondHelperProcedure	ASSUMED by-value-validate-from-codeunit (local BC 29 probe; corpus probe to follow)
+BVC Tests::TestMethod_FailedFindInit	ASSUMED by-value-validate-from-codeunit (local BC 29 probe; corpus probe to follow)
+BVC Tests::OnAfterInsertEventSubscriber	ASSUMED by-value-validate-from-codeunit (local BC 29 probe; corpus probe to follow)
