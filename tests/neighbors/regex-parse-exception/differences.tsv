@@ -1,0 +1,5 @@
+# key	entry
+RPX Tests::IsMatch_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (local BC 29 probe; corpus probe to follow)
+RPX Tests::IsMatch_InvalidPattern_TryFunction	ASSUMED dotnet-regex-parse-exception (local BC 29 probe; corpus probe to follow)
+RPX Tests::IsMatch_InvalidPattern_Uncaught	ASSUMED dotnet-regex-parse-exception (local BC 29 probe; corpus probe to follow)
+RPX Tests::Replace_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (local BC 29 probe; corpus probe to follow)
