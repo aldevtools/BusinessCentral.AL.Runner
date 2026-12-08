@@ -1,7 +1,7 @@
 //! A part's view set back as its host, which declares OnAfterGetCurrRecord, opens or moves, and its link applied again after a
 //! refill from a host field: the view the part opened with, or the one it kept from its own `CurrPage.Update` that a
-//! control's OnValidate or an action of its top-level host asked for (al-runner issues 10255 and 10260; corpus PR 1924 and
-//! corpus PR 1953, pages/parts/PartRefillCurrRec.al, codeunit 91152 "PG PRC Tests", measured on BC 27.5, 28.5 and 29.0).
+//! control's OnValidate or an action of its top-level host asked for (al-runner issues 10255, 10260 and 10328; corpus PR 1924
+//! and corpus PR 1953, pages/parts/PartRefillCurrRec.al, codeunit 91152 "PG PRC Tests", measured on BC 27.5, 28.5 and 29.0).
 //!
 //! On BC the part takes the filters its Rec holds when such an Update runs as its view. When the host moves, the host's
 //! OnAfterGetRecord and OnAfterGetCurrRecord run (they may set the part's filters again), and then the part's filters
@@ -23,6 +23,12 @@
 //! `set2:VAL(I1);RF(I1)[g4=I1,g0=I1]`); a refill without the part's `CurrPage.Update` reads it too
 //! (`SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill`).
 //!
+//! A part whose refill runs no `CurrPage.Update` keeps no view, so the host's open and its refresh after the field's OnValidate
+//! set its filters outside the link back to the view it opened with, on either logging card: both quiet cells log
+//! `set:VAL(I1);RF(I1)[g4=I1,g0=]` and `set2:VAL(I1);RF(I1)[g4=I1,g0=]` (`SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill`,
+//! `SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill`, pages 91162-91164), where the card without OnAfterGetCurrRecord over
+//! the part with the Update keeps the refill's `g0=I1` at both.
+//!
 //! The runner kept the filters the open's or the move's own refill set, and left the link cleared until the next host move.
 //! Now:
 //! - the part notes the view it opened with (`note_part_opened_view`, by `parts.rs` `open_parts`);
@@ -39,8 +45,10 @@
 //!   (`SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`, `GoToRecord_LogCard_PartLinkValueFirst_RefillOnI1_LogsKeptView`;
 //!   another key renames the part row, whose save refuses as on main), so the link again and the logging card's kept view ask
 //!   "untouched since the open but for such writes";
-//! - at the open of a host that declares OnAfterGetCurrRecord, the part gets the view it opened with back
-//!   (`opened_view_at_host_open`), and at a move it gets the kept view back, or the opened one where nothing was kept
+//! - at the open of a host that declares OnAfterGetCurrRecord, or of either logging card over the part without the Update, the
+//!   part gets the view it opened with back (`opened_view_at_host_open`; the latter, and the same view at the refresh after
+//!   the field's OnValidate, under assumption `part-opened-view-without-update`, on the trapped route only, the part untouched
+//!   since the open at the refresh), and at a move it gets the kept view back, or the opened one where nothing was kept
 //!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view runs under
 //!   assumption `part-view-kept-at-host-move`: only an untouched part, on the probe's pages and tables line for line
 //!   (`part_kept_view_pins.rs`), on a measured route and move. A GoToRecord onto the row the host stands on, in such a cell,
@@ -49,8 +57,10 @@
 //!   GoToRecord on the trapped route with the part untouched since the open. On the logging card the kept view comes back
 //!   only at a GoToRecord on the trapped route. Every other such part keeps main's path. What runs after the move runs as on main.
 //!
-//! A part whose view still equals the one to set back, and every part on a host without OnAfterGetCurrRecord, keeps main's
-//! path.
+//! A part whose view still equals the one to set back, and every part on a host without OnAfterGetCurrRecord but for the
+//! quiet logging card's, keeps main's path. A part without a source table has no view and keeps nothing; whether BC's
+//! answer for its Update is measured is `no_source_part_own_update`'s rule, which serves the measured shapes and refuses
+//! the others (al-runner issue 10340).
 
 use super::part_kept_view_pins::PartCells;
 use super::parts::LINK_GROUP;
@@ -64,6 +74,7 @@ use al_builtins::page_op::PageMethod;
 const ENTRY: Assumption = Assumption::PartViewKeptAtHostMove;
 const OPENED_ENTRY: Assumption = Assumption::PartOpenedViewAtHostOpen;
 const LINK_ENTRY: Assumption = Assumption::PartLinkAgainAfterHostRefill;
+const QUIET_ENTRY: Assumption = Assumption::PartOpenedViewWithoutUpdate;
 
 /// The refusal of a GoToRecord onto the row the host stands on, in a measured cell: BC shows no row
 /// (`GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). On the logging card that move reruns the host's
@@ -84,24 +95,31 @@ enum CellMove {
 }
 
 impl Session {
-    /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
-    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
-    pub(super) fn keep_part_view(&mut self, st: &St) {
+    /// Part `st` asked for `CurrPage.Update`: inside a control's OnValidate or an action of its top-level host, and
+    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module). A part without a source
+    /// table has no Rec and keeps nothing; whether BC's answer for it is known is `no_source_part_own_update`'s rule
+    /// (al-runner issue 10340).
+    pub(super) fn keep_part_view(&mut self, st: &St) -> Result<(), Signal> {
         if self.host_move_running.is_some() || self.part_open_running {
-            return;
+            return Ok(());
         }
         let (host, _) = Self::tree_root(st);
         if Rc::ptr_eq(&host, st) || host.borrow().host.is_some() {
-            return;
+            return Ok(());
         }
         let asked_by_host = {
             let h = host.borrow();
-            h.open && (h.control_onvalidate.is_some() || h.in_action)
+            h.open && (h.control_onvalidate.is_some() || h.running_action.is_some())
         };
-        if asked_by_host {
-            let view = Self::view_outside_link(&self.page_rec(st).borrow());
-            st.borrow_mut().part_kept_view.keep(view);
+        if !asked_by_host {
+            return Ok(());
         }
+        if !self.has_source(st) {
+            return self.no_source_part_own_update(st, &host);
+        }
+        let view = Self::view_outside_link(&self.page_rec(st).borrow());
+        st.borrow_mut().part_kept_view.keep(view);
+        Ok(())
     }
 
     /// The refresh of top-level `host` after a SetValue whose control's own OnValidate ran: each part applies the link of the
@@ -110,11 +128,11 @@ impl Session {
     /// `SetTwice_LogPlainCard_RefillOnI1_LogsSecondRefill` `set2:VAL(I1);RF(I1)[g4=I1,g0=I1]`). It is the host's refresh,
     /// not the part's Update: a refill without `CurrPage.Update(false)` reads the link again too
     /// (`SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill` `set2:VAL(I1);RF(I1)[g4=I1,g0=]`), and there the refresh
-    /// also drops the refill's own filters, which is not served (issue 10328): those pages keep main's path. Served only on
-    /// the logging cards' pages and route, the host standing on the row it opened on, the part untouched since it opened but
+    /// also sets the part's filters outside the link back to the view it opened with (`link_again`). Served only on the
+    /// logging cards' pages and route, the host standing on the row it opened on, the part untouched since it opened but
     /// for values typed into it before its first keep (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`,
-    /// `SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`); elsewhere
-    /// main's path, where the link stays cleared until the host moves.
+    /// `SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`; over the part without the Update no such write is
+    /// measured); elsewhere main's path, where the link stays cleared until the host moves.
     pub(super) fn link_again_after_host_validate(&mut self, host: &St) -> Result<(), Signal> {
         if host.borrow().host.is_some() || self.host_move_running.is_some() {
             return Ok(());
@@ -134,13 +152,17 @@ impl Session {
     }
 
     /// Part `child` (control `idx` of `host`) applies the link of the host's row again, on the logging cards' pages and route.
+    /// Over the part whose refill runs no `CurrPage.Update`, which kept no view, the part's filters outside the link go back
+    /// to the view it opened with first (`SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill`
+    /// `set2:VAL(I1);RF(I1)[g4=I1,g0=]`, against `SetTwice_LogPlainCard_RefillOnI1_LogsSecondRefill` `[g4=I1,g0=I1]` with it).
     fn link_again(&mut self, host: &St, idx: usize, child: &St) -> Result<(), Signal> {
-        let cells = if self.declares(host, "onaftergetcurrrecord") {
-            PartCells::LogCard
-        } else {
-            PartCells::LogPlainCard
-        };
-        if !(Self::trapped_route(host) && self.part_cell_pages(host, idx, child, cells)) {
+        let (cells, quiet_cells) = self.log_cells(host);
+        if !Self::trapped_route(host) {
+            return Ok(());
+        }
+        let quiet =
+            child.borrow().part_kept_view.untouched_since_open() && self.part_cell_pages(host, idx, child, quiet_cells);
+        if !(quiet || self.part_cell_pages(host, idx, child, cells)) {
             return Ok(());
         }
         let engine = self.engine();
@@ -149,6 +171,10 @@ impl Session {
         };
         let (fresh, fields) = self.link_filters(host, idx, child, link)?;
         assume(LINK_ENTRY);
+        if let Some(opened) = quiet.then(|| self.opened_view_if_changed(child)).flatten() {
+            assume(QUIET_ENTRY);
+            self.set_part_view(child, opened);
+        }
         let rec = self.page_rec(child);
         let mut r = rec.borrow_mut();
         r.filters
@@ -202,41 +228,66 @@ impl Session {
             CellMove::Unmeasured => return Ok(false),
         }
         assume(if opened { OPENED_ENTRY } else { ENTRY });
-        {
-            let mut r = rec.borrow_mut();
-            r.filters.retain(|f| f.group == LINK_GROUP);
-            r.filters.extend(view);
-        }
+        Self::set_view_outside_link(&mut rec.borrow_mut(), view);
         Ok(true)
     }
 
     /// The open of `host` makes part `child` (control `idx`) follow the link, after the host's OnAfterGetRecord and
-    /// OnAfterGetCurrRecord. When `host` declares OnAfterGetCurrRecord and the part's view outside the link differs from the
-    /// one it opened with, that view comes back (the refill the host's OnAfterGetRecord ran keeps none of its filters), in
-    /// the measured cells only; elsewhere main's path. Whether it came back: the caller then puts the link first.
+    /// OnAfterGetCurrRecord. When the part's view outside the link differs from the one it opened with, that view comes back
+    /// (the refill the host's OnAfterGetRecord ran keeps none of its filters) where `host` declares OnAfterGetCurrRecord
+    /// (`GoToRecord_LogCard_RefillOnI1_LogsKeptView` `set:VAL(I1);RF(I1)[g4=I1,g0=]`), or where the part's refill runs no
+    /// `CurrPage.Update`, with or without it (`SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill` and
+    /// `SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill` `set:VAL(I1);RF(I1)[g4=I1,g0=]`; the card without
+    /// OnAfterGetCurrRecord over the part with the Update keeps `g0=I1`), in the measured cells only; elsewhere main's path.
+    /// Whether it came back: the caller then puts the link first.
     pub(super) fn opened_view_at_host_open(&mut self, host: &St, idx: usize, child: &St) -> Result<bool, Signal> {
-        if child.borrow().part_kept_view.opened().is_none() || !self.declares(host, "onaftergetcurrrecord") {
+        // The view is compared before the page gates, which render the pages line for line.
+        let Some(opened) = self.opened_view_if_changed(child) else {
             return Ok(false);
-        }
-        let rec = self.page_rec(child);
-        let opened = {
-            let c = child.borrow();
-            let Some(opened) = c.part_kept_view.opened() else {
-                return Ok(false);
-            };
-            if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), opened) {
-                return Ok(false);
-            }
-            opened.filters.clone()
         };
-        if !(Self::measured_route(host) && self.part_cell_pages(host, idx, child, PartCells::LogCard)) {
+        let (_, quiet_cells) = self.log_cells(host);
+        let entry = if self.declares(host, "onaftergetcurrrecord")
+            && Self::measured_route(host)
+            && self.part_cell_pages(host, idx, child, PartCells::LogCard)
+        {
+            OPENED_ENTRY
+        } else if Self::trapped_route(host) && self.part_cell_pages(host, idx, child, quiet_cells) {
+            QUIET_ENTRY
+        } else {
             return Ok(false);
-        }
-        assume(OPENED_ENTRY);
-        let mut r = rec.borrow_mut();
-        r.filters.retain(|f| f.group == LINK_GROUP);
-        r.filters.extend(opened);
+        };
+        assume(entry);
+        self.set_part_view(child, opened);
         Ok(true)
+    }
+
+    /// The logging cells of `host`'s kind: the card with OnAfterGetCurrRecord or the one without, each over the part whose
+    /// refill ends with `CurrPage.Update(false)` and over the one whose refill runs no Update.
+    fn log_cells(&self, host: &St) -> (PartCells, PartCells) {
+        if self.declares(host, "onaftergetcurrrecord") {
+            (PartCells::LogCard, PartCells::QuietLogCard)
+        } else {
+            (PartCells::LogPlainCard, PartCells::QuietLogPlainCard)
+        }
+    }
+
+    /// The filters of the view part `child` opened with, when its view outside the link now differs from it.
+    fn opened_view_if_changed(&self, child: &St) -> Option<Vec<FieldFilter>> {
+        let c = child.borrow();
+        let opened = c.part_kept_view.opened()?;
+        let now = Self::view_outside_link(&self.page_rec(child).borrow());
+        (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
+    }
+
+    /// Part `child`'s filters outside the link become `filters`.
+    fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) {
+        Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), filters);
+    }
+
+    /// `rec` keeps its link filters and takes `filters` for every other filter group.
+    fn set_view_outside_link(rec: &mut al_builtins::value::RecordState, filters: Vec<FieldFilter>) {
+        rec.filters.retain(|f| f.group == LINK_GROUP);
+        rec.filters.extend(filters);
     }
 
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the

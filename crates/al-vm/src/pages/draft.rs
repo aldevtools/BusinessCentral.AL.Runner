@@ -38,7 +38,7 @@ impl Session {
 
     /// New() on the request page of a report with a source table, standing on an unchanged stored row: the page shows a blank
     /// row, runs OnAfterGetCurrRecord (base, then extensions) for it and no OnNewRecord, and stores nothing; closing with OK or
-    /// Cancel then runs only the close triggers (reports/request-page/Y80ReportExtRequestPage.al Y80_RX_New_OK
+    /// Cancel then runs only the close triggers (corpus:"LT Y80 RX Tests" Y80_RX_New_OK
     /// `new log` = `base agcr 0 | ext agcr 0`, Y80_RX_New_Cancel `after run log`). Any call after it is refused.
     fn request_new_blank_row(&mut self, st: &St) -> Result<bool, Signal> {
         let shape = {
@@ -61,19 +61,19 @@ impl Session {
         Ok(true)
     }
 
-    /// `TestPage.New()` (corpus testpage/TestPageInsertAllowed_Tests.al:70 New_OnInsertAllowedFalsePage_IsDenied,
-    /// testpage/TestPageOpenNewAfterGetCurrRecord.al New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
+    /// `TestPage.New()` (corpus:"Test Page Insert Allowed Tests"/New_OnInsertAllowedFalsePage_IsDenied,
+    /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
     pub(super) fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // A request page without a SourceTable denies New() as InsertAllowed = false does
-        // (reports/request-page/P105RpNav.al:174 P105_New).
+        // (corpus:"LT P105 RpNav Tests"/P105_New).
         let insert_denied = flag_denied(&engine, object, "InsertAllowed")?
             || (self.is_request_page(st) && !self.has_source(st))
             || self.no_source_new_denied(st);
         // A request page is pinned only where InsertAllowed is false: the error names the report and `Id = 0`
-        // (reports/request-page/YRequestPageTests.al:161). Which row a new line gets and whether the request page writes the
+        // (corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse). Which row a new line gets and whether the request page writes the
         // row it leaves are not pinned (the AutoSplitKey cases of the same file go by rules the corpus does not settle).
         if self.is_request_page(st) && !insert_denied {
             let changed = {
@@ -116,7 +116,7 @@ impl Session {
     }
 
     /// The error of a `New()` the page denies: the text names the page and its id, the code is DB:ClientInsertDenied (corpus
-    /// pages/extensions/ZPageExtProps.al:ZInsertAllowed_1, _4).
+    /// corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
     pub(super) fn new_denied_error(&self, st: &St) -> Result<Signal, Signal> {
         let engine = self.engine();
         let o = &engine.program.objects[st.borrow().object as usize];
@@ -134,8 +134,8 @@ impl Session {
     }
 
     /// The error of `TestPage.OpenNew` on an API page: `Sorry, the current permissions prevented the action. (Page <id> <name>
-    /// Insert: <app>)`, code DB:ClientInsertDenied, and no trigger runs (corpus testpage/CfPageLeads.al:144-180
-    /// ApiPage_OnInsertRecordInsertsAndReturnsFalse and :182-218 _ReturnsTrue, both on an API page with DelayedInsert = true that
+    /// Insert: <app>)`, code DB:ClientInsertDenied, and no trigger runs (corpus:"LT CF Page Leads"/TryApiTrueClose, corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse
+    /// ApiPage_OnInsertRecordInsertsAndReturnsFalse and corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse, corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsTrue _ReturnsTrue, both on an API page with DelayedInsert = true that
     /// declares OnInsertRecord and nothing else, CfPageObjects.al:122-189). Any other API page shape is refused: not pinned.
     pub(super) fn api_open_new_denied(&self, st: &St) -> Result<Signal, Signal> {
         let engine = self.engine();
@@ -172,7 +172,7 @@ impl Session {
     }
 
     /// The error of `TestPage.OpenNew` on a card without a source table, after OnOpenPage: the text and code of the API page
-    /// denial (testpage/P146PageExprSetValue.al:460 QG_NoSource_OpenNew_StepLog `Sorry, the current
+    /// denial (corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenNew_StepLog `Sorry, the current
     /// permissions prevented the action. (Page 86704 LT QG NoSource Card Insert: AL Language Coverage Tests)`,
     /// `DB:ClientInsertDenied`). An extended page is not pinned.
     pub(super) fn no_source_open_new_denied(&self, st: &St) -> Result<Signal, Signal> {
@@ -201,13 +201,13 @@ impl Session {
 
     /// After the page inserted its new row: a row outside the page's filters. SetValue on a field outside the key of a list
     /// raises `Validation error for Field: ,  Message = 'The view is filtered, and the entry is outside the filter. Some actions
-    /// may not work.'` (TestValidation) and the row stays stored (corpus testpage/AoTests.al:467-487
-    /// FilterGroup0_NewRowField and :489-509 FilterGroup2_NewRowField, a filter on a field outside the key; events/
-    /// lt-cm-trigger-leads/CmTriggerLeads.al:405-440 Item40_PageInsert_FilteredView, a TestPage filter on the key). Whether
+    /// may not work.'` (TestValidation) and the row stays stored (corpus:"LT AO TestPage Probes"/FilterGroup0_NewRowField
+    /// FilterGroup0_NewRowField and corpus:"LT AO TestPage Probes"/FilterGroup2_NewRowField, a filter on a field outside the key; events/
+    /// corpus:"LT CM Trigger Leads"/Item40_PageInsert_FilteredView, a TestPage filter on the key). Whether
     /// the field was validated before the error, what the page shows and saves afterwards (also when its variable goes out of
     /// scope) are not pinned: such a field with validation code is refused, and so is every later call on the page and the
     /// end of the variable's scope. The insert outside the filters at Close raises nothing (testpage/
-    /// ApTestPageTests.al:126-154 Ap02_OpenNew_NonKeyFilter_SetValue, `closed-row |typed|` outside `G7`), and so does the save
+    /// corpus:"LT AP TestPage Tests"/Ap02_OpenNew_NonKeyFilter_SetValue, `closed-row |typed|` outside `G7`), and so does the save
     /// of a filter change (misc FilterChangeSavesThePendingRow); this is only called for the insert of a SetValue.
     pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
@@ -267,7 +267,7 @@ impl Session {
     /// SetValue on a field outside the key of a card whose OnNewRecord inserted the new row: the page inserts the row again
     /// (OnInsertRecord, then the table's OnInsert), the insert fails on the stored row and SetValue raises `Validation error for
     /// Field: <control>,  Message = 'This field cannot be validated since the key fields are not valid.'` (TestValidation) without
-    /// validating the field; Close then saves nothing (corpus testpage/CfPageLeads.al:241-289
+    /// validating the field; Close then saves nothing (corpus:"LT CF Page Leads"/TryCloseNewCard, corpus:"LT CF Page Leads"/Card_OnNewRecordInserts_OpenNewSetClose, corpus:"LT CF Page Leads"/List_FlowFilterColumn_PageAndExtension
     /// Card_OnNewRecordInserts_OpenNewSetClose). Any other outcome of the insert, and every later call but Close, is refused.
     pub(super) fn insert_of_trigger_inserted_row(
         &mut self,
@@ -365,7 +365,7 @@ impl Session {
     /// Saves the row the cursor is leaving. A started line whose insert fails does not raise:
     /// New(), Next() and Last() stay on it with one validation error on its key control; Previous()
     /// and First() move on and the insert fails again at Close()
-    /// (corpus testpage/TestPageFailedInsert_Tests.al:1-30).
+    /// (corpus:"IPF Tests").
     pub(super) fn leave_row(&mut self, st: &St, how: PageMethod) -> Result<Left, Signal> {
         let r = self.save_row(st);
         match r {
@@ -481,8 +481,8 @@ impl Session {
 
     /// A new record on the page: xRec stays on the row the cursor was on, Rec starts from the table's
     /// defaults, OnNewRecord runs with BelowxRec true (corpus
-    /// testpage/TestPageCreateModeNewRecordArgs.al:212-239), then the row is populated
-    /// (testpage/TestPageOpenNewAfterGetCurrRecord.al:1-12: OnAfterGetCurrRecord runs after OnNewRecord).
+    /// corpus:"ARPX Tests"/OpenNew_TableWithRows, corpus:"ARPX Tests"/OpenNew_EmptyTable), then the row is populated
+    /// (the file header of corpus:"ONG Tests": OnAfterGetCurrRecord runs after OnNewRecord).
     pub(super) fn start_draft(&mut self, st: &St, keep_focus: bool) -> Result<(), Signal> {
         if !self.has_source(st) {
             return unsupported("a new record on a page without a source table");
@@ -496,7 +496,7 @@ impl Session {
         let part_xrec = if keep_focus { self.part_new_xrec(st)? } else { None };
         self.set_xrec(st);
         // A new line of a list starts below the last row the client holds: OnNewRecord sees that row as xRec, while the
-        // insert sees the row the cursor was on (testpage/W2BelowXRec.al:NewInTheMiddle_CursorOnFirstRow_KeyBetween,
+        // insert sees the row the cursor was on (corpus:"W2 Below Tests"/NewInTheMiddle_CursorOnFirstRow_KeyBetween,
         // NewInTheMiddle_CursorOnMiddleRow_KeyBefore, NewTwice_InTheMiddle: xRec=30 at OnNewRecord, 10 at OnInsertRecord).
         // A list longer than its window first reads on to the end of the view (the new line goes after the last row).
         let reads_on = {
@@ -529,7 +529,7 @@ impl Session {
                 .flatten()
         };
         // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
-        // burns one interval on the placeholder (testpage/CdTestPageLeads.al:587 Item59_EnumSubPageLink_NewLine:
+        // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
         // Next() onto the blank line below 10000, New(), the typed line is 30000), as an empty grid does (see `auto_split_key`).
         let from_placeholder = {
             let s = st.borrow();
@@ -565,6 +565,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);
+        Self::failed_step_starts_draft(st);
         {
             let mut s = st.borrow_mut();
             s.cursor = if page.controls.iter().any(|c| c.kind == ir::ControlKind::Repeater) {
@@ -581,7 +582,7 @@ impl Session {
                 s.focus_in_row = true;
             } else {
                 // Focus stays on the control of the row the cursor left
-                // (corpus testpage/TestPageBlankKeyInsert.al, List_NewRow_FocusStays...).
+                // (corpus:"TPBK Tests", List_NewRow_FocusStays...).
                 s.focus_in_row = false;
             }
         }
@@ -598,7 +599,7 @@ impl Session {
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
         // A card opened with OpenNew whose OnNewRecord inserts the new row itself still holds it as a new row: the next write to
-        // a field outside the key inserts it again (corpus testpage/CfPageLeads.al:241-289
+        // a field outside the key inserts it again (corpus:"LT CF Page Leads"/TryCloseNewCard, corpus:"LT CF Page Leads"/Card_OnNewRecordInserts_OpenNewSetClose, corpus:"LT CF Page Leads"/List_FlowFilterColumn_PageAndExtension
         // Card_OnNewRecordInserts_OpenNewSetClose: `OnInsertRecord:DOC1,Doc.OnInsert:DOC1` at SetValue). Only that shape is
         // pinned: a list, a part, a host of parts or New() on an open card is refused.
         if !existed && self.stored_row(&rec)?.is_some() {
@@ -615,9 +616,9 @@ impl Session {
             st.borrow_mut().new_row_inserted_by_trigger = true;
         }
         if st.borrow().host.is_none() {
-            // xRec is the new record itself when the line becomes current (testpage/PnGNewRecord.al:
+            // xRec is the new record itself when the line becomes current (corpus:"LT PnG New Record":
             // HandedRecordNoFilters `AGCR(,)`). On a card too: OnNewRecord saw the last row, the key control's OnValidate sees
-            // the new record (testpage/TestPageControlOnValidateError_Tests.al:113-124 ControlOnValidate_AcceptsAValueItDoesNotRefuse:
+            // the new record (corpus:"TP Control OnValidate Error"/ControlOnValidate_AcceptsAValueItDoesNotRefuse:
             // page 9170 "Profile Card" confirms when `xRec."Profile ID" <> ''`, and real BC passes with no ConfirmHandler).
             self.set_xrec(st);
         } else if self.is_list(st)
@@ -634,7 +635,7 @@ impl Session {
             self.set_xrec(st);
         }
         // A new row nobody has saved raises OnAfterGetCurrRecord but no OnAfterGetRecord (corpus
-        // pages/currpage/TestPageUpdateNewRow.al:OpenNew_TraceIsOneOnAfterGetCurrRecord).
+        // corpus:"ALT Page Update New Row Test"/OpenNew_TraceIsOneOnAfterGetCurrRecord).
         self.populate_expressions(st)?;
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
@@ -650,9 +651,9 @@ impl Session {
     }
 
     /// Writes what the client holds for the current row: inserts a typed new record, modifies an
-    /// edited one when a value really differs (corpus testpage/TestPageSameValueSetValue_Tests.al:1-30).
+    /// edited one when a value really differs (corpus:"SVM Tests").
     /// Closing a page whose row was changed while ModifyAllowed is false raises `Page cannot be saved.` with the
-    /// code TestWrapped and leaves the stored row alone (corpus pages/extensions/ZPageExtProps.al:
+    /// code TestWrapped and leaves the stored row alone (corpus:"LT Z Page Ext Props Tests":
     /// ZModifyAllowed_1 and _4, a list page opened for edit with one changed field).
     pub(super) fn close_denied_modify(&mut self, st: &St) -> Result<(), Signal> {
         let (cursor, draft, dirty) = {
@@ -692,8 +693,9 @@ impl Session {
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
-        // TestPageSameValueSetValue_Tests.al SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().in_action;
+        // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
+        let set_value_held =
+            std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().running_action.is_some();
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);
@@ -701,7 +703,7 @@ impl Session {
         // A page with Editable = false and ModifyAllowed left true saves nothing for a Blob no stream wrote either: Tests-ERM
         // Sales Batch Document Posting (codeunit 134891) ReleaseSelectedQuotes and its siblings invoke Release on Sales Quotes,
         // Sales Order List, ... (Editable = false, a Work Description Blob), and the release must stay. The corpus pins this only
-        // with ModifyAllowed = false as well (RmReadOnlyBlob.al:316-:470), so the rest is an assumption.
+        // with ModifyAllowed = false as well (corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack, corpus:"LT RM Read Only Blob Tests"/KeepMessageHandler), so the rest is an assumption.
         let modify_denied = flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?;
         if !modify_denied
             && flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
@@ -716,8 +718,8 @@ impl Session {
         // Only a close with a changed row on a page that does not allow modify is pinned (see `close_denied_modify`).
         if modify_denied {
             // A Blob no stream wrote is not a change, also after a CalcFields loaded what it holds: an action that changes nothing
-            // runs no modify trigger and leaves the row alone (testpage/RmReadOnlyBlob.al:316, :370, :394,
-            // :420, :447 on a List; a table without a Blob :340). Another page type is assumed (page-unwritten-blob-no-change-other-page).
+            // runs no modify trigger and leaves the row alone (corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage,
+            // corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack on a List; a table without a Blob corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open). Another page type is assumed (page-unwritten-blob-no-change-other-page).
             if Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st)) {
                 if !self.is_list_page(st) {
                     al_builtins::assumptions::assume(
@@ -746,9 +748,9 @@ impl Session {
             }
             // The save a move or an action asks for is refused with `Page cannot be saved.`, code SaveAbort; `page_op` records it as the
             // last error and the step ends without moving. The change stays shown, nothing is stored, and Close raises nothing
-            // later (pages/modify-denied/Y80ModifyDenied.al Y80_MD_{List,Card,Worksheet}_Set_{previous,first,last,new,
+            // later (corpus:"LT Y80 Modify Denied Tests" Y80_MD_{List,Card,Worksheet}_Set_{previous,first,last,new,
             // updatetrue,updatefalse,Set2_Next}, Y80_MD_Doc_HeaderSet_Next, Y80_MD_Doc_PartSet_PartNext and _PartLast; needs corpus
-            // bump). Y61ModifyDeniedSave.al pins the same for SetValue then Next, SaveRecord and Update(true) on a Card.
+            // bump). corpus:"LT Y61 Modify Denied Save" pins the same for SetValue then Next, SaveRecord and Update(true) on a Card.
             {
                 let mut s = st.borrow_mut();
                 s.dirty = false;
@@ -756,14 +758,14 @@ impl Session {
             }
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
-        // corpus testpage/TestPageTriggerEvents.al (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
+        // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
             return Ok(None);
         }
         // An OnModifyRecordEvent subscriber that vetoes the save: the same edit is not saved again, neither after the action that
-        // called SaveRecord nor at the TestPage.Close (testpage/TestPageTriggerEvents.al:181-206: the subscriber ran once, the
+        // called SaveRecord nor at the TestPage.Close (corpus:"Test Page Trigger Events"/ModifyRecordEvent_AllowModifyFalse_LeavesTheRowUnwritten: the subscriber ran once, the
         // row is unchanged). Another edit saved after it is not pinned and refused.
         let vetoed = st.borrow().modify_vetoed.clone();
         if let Some(fields) = vetoed {
@@ -794,7 +796,7 @@ impl Session {
                 );
             }
             // A changed row that is no longer stored (an asserterror rolled its insert back, code deleted it): real BC closes a
-            // list in that state without an error (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:4054
+            // list in that state without an error (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
             // QZ_NotBlankEnum_SetValueBlank_List), but whether it writes the row is not pinned.
             let vetoed = match st.borrow().insert_vetoed_by_ext.clone() {
                 Some(k) => Self::same_key(&k, &self.row_key(&rec)?),
@@ -822,7 +824,7 @@ impl Session {
     }
 
     /// Whether `st` is a top-level Card or Document page: the host type of every new-row part pin (testpage/parts/
-    /// HiddenPartOutsideChain.al, a Card; HiddenPartExtensionVariable.al and PartLineBeforeHostKey.al, a Document).
+    /// corpus:"LT HO Outside Chain", a Card; corpus:"TP HX Hidden Ext Part" and corpus:"LT DL Tests", a Document).
     pub(super) fn top_card_or_document(&self, st: &St) -> bool {
         st.borrow().host.is_none()
             && matches!(
@@ -832,7 +834,7 @@ impl Session {
     }
 
     /// Whether `part` is the single part of the Worksheet `host` and is the measured FactBox (pages/lifecycle/
-    /// TestWorksheetDraftClose.al:11-29, fixtures TestWorksheetDraftClose1Fixture*.al): a ListPart in the FactBoxes area without
+    /// corpus:"PAG WorksheetDraftClo Tests"/CloseStoresWorksheetRowWithoutReadingEmptyPart, fixtures TestWorksheetDraftClose1Fixture*.al): a ListPart in the FactBoxes area without
     /// extension or subscriber, linked by one `field(...)` entry.
     fn worksheet_draft_factbox(&self, host: &St, part: &St) -> bool {
         let engine = self.engine();
@@ -895,10 +897,10 @@ impl Session {
 
     /// Close inserts a new host whose key was typed, over a part that shows no row, declares OnNewRecord or OnAfterGetCurrRecord
     /// and that the test never called: the part does not read again after the insert, so neither trigger runs (pages/parts/
-    /// PartLineBeforeHostKey.al:1702 QH_EmptyPart_OpenNew_KeyTyped, a Document host with a list part, `close` =
-    /// `[H.OnInsert:Q1]`; testpage/parts/HiddenPartOutsideChain.al:335 Chain_FbShown_OpenNewTypeKey, a Card host with a CardPart
-    /// whose link finds the inserted row, `closed` `docs=3 log=[]`, hidden or shown, with or without a Provider link: :321, :349,
-    /// :363). Every pin is the row TestPage.OpenNew started (`PageState::draft_from_open`) on a top-level Card or Document page,
+    /// corpus:"LT DL Tests"/QH_EmptyPart_OpenNew_KeyTyped#'close' QH_EmptyPart_OpenNew_KeyTyped, a Document host with a list part, `close` =
+    /// `[H.OnInsert:Q1]`; corpus:"LT HO Outside Chain"/Chain_FbShown_OpenNewTypeKey, a Card host with a CardPart
+    /// whose link finds the inserted row, `closed` `docs=3 log=[]`, hidden or shown, with or without a Provider link: corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey#'closed', corpus:"LT HO Outside Chain"/Plain_FbHidden_OpenNewTypeKey#'closed',
+    /// corpus:"LT HO Outside Chain"/Plain_FbShown_OpenNewTypeKey). Every pin is the row TestPage.OpenNew started (`PageState::draft_from_open`) on a top-level Card or Document page,
     /// with a key a SetValue typed: those parts, shown and hidden, are returned marked `quiet_at_close`, and the caller clears
     /// the mark. Any other such part is refused (a New() on an open host, another page type, a key the row started with). A part
     /// the test called or a typed line relinks as before.
@@ -927,7 +929,7 @@ impl Session {
         }
         let pinned =
             st.borrow().draft_from_open && self.top_card_or_document(st) && self.key_typed_since_draft_start(st)?;
-        // The measured Worksheet (pages/lifecycle/TestWorksheetDraftClose.al:11-29, fixtures TestWorksheetDraftClose1Fixture*.al):
+        // The measured Worksheet (corpus:"PAG WorksheetDraftClo Tests"/CloseStoresWorksheetRowWithoutReadingEmptyPart, fixtures TestWorksheetDraftClose1Fixture*.al):
         // opened by the test's own OpenEdit, the test's only
         // calls on it SetValues that succeeded and then Close (`worksheet_draft_close_calls`), so its line started on the empty
         // page (no OpenNew draft, no saved starting buffer), AutoSplitKey, DelayedInsert and MultipleNewLines, OnNewRecord,
@@ -980,8 +982,8 @@ impl Session {
 
     /// A line of an AutoSplitKey ListPart on a Card host, saved when it is left (Close, another New()), is inserted with the row
     /// it was started below as xRec, the last row too, or on a part that showed no row with the row the part held before
-    /// (pages/parts/PartSplitKeyOtherSortKey.al:379 PkAsc_NewAfterLast `INS 50000 x=40000`, :509 PkAsc_NewOnEmptyPart
-    /// `INS 20000 x=10000`, :599 SeqAsc_NewAfterLast, :701 SeqAsc_NewOnEmptyPart `x=30000`, and the other hosts of that file,
+    /// (corpus:"PG SK Split Key Other Order"/PkAsc_NewAfterLast `INS 50000 x=40000`, corpus:"PG SK Split Key Other Order"/PkAsc_NewOnEmptyPart
+    /// `INS 20000 x=10000`, corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart `x=30000`, and the other hosts of that file,
     /// with and without DelayedInsert). A line inserted by a field edit keeps the rule of `insert_draft`.
     fn xrec_of_part_line_saved_on_leave(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -1010,7 +1012,7 @@ impl Session {
     }
 
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
-    /// testpage/TestPageRecordTriggers.al:76 OnInsertRecord_ReturningFalse_SuppressesTheInsert).
+    /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
@@ -1042,7 +1044,7 @@ impl Session {
             }
         }
         // BelowxRec is Yes for a row added with New() at the end, as it is for OnNewRecord (corpus
-        // testpage/TestPageRuntimeContracts.al:197-211 TestPage_New_AtTheEnd_PassesBelowxRecTrueToOnInsertRecord).
+        // corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate, corpus:"Probe TestPage Contracts"/TestPage_New_AtTheEnd_PassesBelowxRecTrueToOnInsertRecord).
         // A row added in the middle is not pinned; it is given the same Yes as OnNewRecord gets.
         let anchor = st.borrow().after_new.clone();
         // In a part whose whole view the client holds, a line started below a row other than the last one (pages/
@@ -1065,7 +1067,7 @@ impl Session {
         // A line of a part is inserted while a stored host row may hold an edit of its own. The line goes in first, so the header's
         // OnModify sees it (testpart/ OkInvoke_HeaderOnModifySeesThePartRowSavedFirst); the host then reads its row again, because the
         // line's table code may have changed it, puts its own edit on top and saves (pages/record-changed-by-other-user/
-        // ChangedByOtherPlain.al:P182b_Plain_SaveRecordAction: `stored-after-line` is `descr=typed info=by line insert counter=1`, the
+        // corpus:"LT Chg Plain"/P182b_Plain_SaveRecordAction: `stored-after-line` is `descr=typed info=by line insert counter=1`, the
         // card shows `by line insert` and `1`). Only a stored host row is pinned; a new host row or one without a source stays as before.
         let host = st
             .borrow()
@@ -1075,11 +1077,11 @@ impl Session {
             .filter(|h| self.has_source(h) && !h.borrow().draft && h.borrow().cursor == Cursor::Row);
         // The AutoSplitKey number is assigned before OnInsertRecord, which sees it (pages/parts/
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
-        // lt-bg-part-line-all-versions/BgPartLineAllVersions.al:349).
+        // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
         let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
-        // OnModifyRecord and its save fails with DB:RecordNotFound (testpage/UeTriggerTests.al
+        // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
         // NewRow_FirstExtensionAnswersFalse: `log` ends `base.OnModifyRecord id=5 amount=7;...`, `try|code` DB:RecordNotFound).
         // Pinned for a list; another page type is refused.
         if go == Some(false) && self.pages.ext_vetoed {
@@ -1101,7 +1103,7 @@ impl Session {
         }
         if go == Some(false) && std::mem::take(&mut self.pages.named_false_insert) {
             // The page's own OnInsertRecord vetoed by its named return value, the insert of a SetValue: the SetValue raises
-            // the filtered-view error and nothing is stored (pages/triggers/RecordTriggerReturnValue.al:350
+            // the filtered-view error and nothing is stored (corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose
             // False_Insert_OpenNewSetValueClose `end|text`, `log` `I N1 ; `).
             // What the page holds afterwards is not measured: every later call on it, Close too, is refused.
             {
@@ -1116,7 +1118,7 @@ impl Session {
         if go == Some(false) {
             // A trigger that inserted the row itself and answered false leaves the page on a stored row: its next edit is
             // a modify (as for a template step in `start_draft`). Pinned for a database table, in a card (OpenNew) and a list
-            // (pages/triggers/OnInsertRecordFalse.al Card_OpenNew_KeyThenField_OK, _Close, _KeyOnly_Close,
+            // (corpus:"LT OnInsertRecord False" Card_OpenNew_KeyThenField_OK, _Close, _KeyOnly_Close,
             // List_New_KeyThenField). Not pinned for a temporary source, as Base Application's Item Tracking Lines has
             // (assumption page-oninsertrecord-false-after-code-insert).
             if !st.borrow().draft_stored && self.stored_row(&rec)?.is_some() {
@@ -1150,7 +1152,7 @@ impl Session {
             s.cursor = Cursor::Row;
         }
         self.set_xrec(st);
-        // The inserted row is the current row: the next OnAfterGetCurrRecord sees it as xRec (testpage/parts/QiHostSaveParts.al:580
+        // The inserted row is the current row: the next OnAfterGetCurrRecord sees it as xRec (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord
         // `L.AGCR(D1/30000|typed x=D1/30000)` after the typed line was saved before the host SetValue).
         st.borrow_mut().agcr_xrec = Some(rec.borrow().fields.to_vec());
         if let Some(host) = &host {
@@ -1176,8 +1178,8 @@ impl Session {
             }
         }
         // The parts of a new host row link to it once it is stored, with the number its OnInsert
-        // gave it (corpus testpage/TestPageOpenNewPartLink.al).
-        // That refill is a link change: a part that then has no row runs no CaptionClass expression (QdCaptionClassAreas.al:
+        // gave it (corpus:"ONPL Tests").
+        // That refill is a link change: a part that then has no row runs no CaptionClass expression (corpus:"LT QD CaptionClass Areas":
         // 1068-1100 QO_Doc_OpenNew `close = empty>0=No ... rest=`).
         if !st.borrow().parts.is_empty() || st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open) {
             let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
@@ -1212,7 +1214,7 @@ impl Session {
 
     /// Focus moves to control `idx`. On a new record of a page that inserts as you go, moving from
     /// a control of that row to a non-key control inserts it (corpus
-    /// testpage/TestPageBlankKeyInsert.al:1-25 and its List_NewRow_Focus... arm: after New() the
+    /// the file header of corpus:"TPBK Tests" and its List_NewRow_Focus... arm: after New() the
     /// focus still sits on the old row's control).
     pub(super) fn activate(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         let (prev, in_row) = {
@@ -1256,7 +1258,7 @@ impl Session {
 }
 
 /// The error of an insert whose row the page cannot find in its view (corpus testpage/AoTests.al:467-487,
-/// pages/triggers/RecordTriggerReturnValue.al:365), and of a tree's refresh whose filter left the row out
+/// corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose), and of a tree's refresh whose filter left the row out
 /// (`validate_view_refresh.rs`).
 pub(super) fn view_filtered_error() -> Signal {
     error_code(
