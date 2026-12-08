@@ -22,9 +22,11 @@ impl Session {
         // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
         // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
-        let temp_worksheet_view = st.borrow().mode == PageMode::View
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
+        let worksheet_view = st.borrow().mode == PageMode::View
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+        let temp_worksheet_view = worksheet_view && self.page_rec(st).borrow().temporary;
+        // So does the measured Worksheet with parts over a stored table (`host_moves_quiet_parts.rs` `worksheet_view_new_line`).
+        let temp_worksheet_view = temp_worksheet_view || (worksheet_view && self.worksheet_view_new_line(st));
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)

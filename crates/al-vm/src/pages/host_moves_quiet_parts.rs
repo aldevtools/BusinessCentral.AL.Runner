@@ -225,6 +225,22 @@ impl Session {
             )
     }
 
+    /// A Worksheet over a stored table that the test opened with OpenView, top-level, with the measured part controls
+    /// (`measured_part_controls`), offers its new line as one opened with OpenEdit does: its Last from the first row passes
+    /// through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`) and Next from the last row goes onto it (FSP_Wks_SingleRow
+    /// `next ok` Yes, `next log` `H.AGCR0;...`), cells 32 and 35.
+    pub(super) fn worksheet_view_new_line(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let measured = {
+            let s = st.borrow();
+            s.host.is_none() && s.opened_by_test && !s.modal && !s.lookup && s.mode == PageMode::View
+        } && self.measured_part_controls(object);
+        if measured {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        measured
+    }
+
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
     /// as another method of the filter, `TestCall::Other`); `None` when they were too many to keep.
     fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
