@@ -774,8 +774,18 @@ fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_
     write(&dir, "src/Tests.al", SAVE_VALUES_FAILED_APP);
     let junit = d.path().join("junit.xml");
     let run = |bc: &str, isolation: &str| {
-        let args = ["test", dir.to_str().unwrap(), "--no-download", "--output-json", "--junit"];
-        let args = [&args[..], &[junit.to_str().unwrap(), "--isolation", isolation, "--bc-version", bc]].concat();
+        let args = [
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--junit",
+        ];
+        let args = [
+            &args[..],
+            &[junit.to_str().unwrap(), "--isolation", isolation, "--bc-version", bc],
+        ]
+        .concat();
         (json_of(&alrunner(&args)), std::fs::read_to_string(&junit).unwrap())
     };
     for bc in ["27.5.0.0", "29.0.0.0", "30.0.0.0"] {
@@ -788,7 +798,11 @@ fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_
             ("E_StoresAfterTheFailures", "pass"),
             ("F_Opens", "pass"),
         ] {
-            assert_eq!(row(&doc, &format!("Codeunit50972.{name}"))["status"], status, "{bc} {name}: {doc}");
+            assert_eq!(
+                row(&doc, &format!("Codeunit50972.{name}"))["status"],
+                status,
+                "{bc} {name}: {doc}"
+            );
         }
         // The hub's codeunit runs under its own RequiredTestIsolation only with `--isolation required`.
         assert!(!xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
