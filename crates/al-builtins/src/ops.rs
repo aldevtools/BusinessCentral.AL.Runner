@@ -608,6 +608,7 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return decimal_overflow::sum_difference_product(op, (l, a), (r, b));
         }
     }
+    crate::placeholder_output::size_text_pair("a concatenation or another operator", l, r)?;
     // An arithmetic cell of the conversion matrix (`conv`).
     if let Some(res) = crate::conv::arith_cell(op, l, r) {
         return res;
@@ -942,7 +943,6 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     }
     // Text concatenation.
     if op == Arith::Add {
-        crate::placeholder_output::size_text_pair("a concatenation", l, r)?;
         if let (Some(a), Some(b)) = (text_like(l), text_like(r)) {
             // A side with half of a surrogate pair joins by its units, and halves that meet merge (ADR-068;
             // corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair).
