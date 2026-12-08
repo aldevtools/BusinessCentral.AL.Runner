@@ -913,7 +913,7 @@ impl Session {
             st.borrow_mut().cursor = Cursor::Row;
             self.populate_expressions(st)?;
             // A ConfirmationDialog the test opened with OpenView or OpenNew runs none either (corpus PR 2041,
-            // corpus:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and _OpenNew_EventLog: the log has no OnAfterGetRecord).
+            // corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and _OpenNew_EventLog: the log has no OnAfterGetRecord).
             let confirm = self.no_source_confirm_shape(st);
             if confirm && self.declares(st, "onaftergetrecord") {
                 super::super::no_source_events::mark_no_source_confirm();

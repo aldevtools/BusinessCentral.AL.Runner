@@ -91,8 +91,8 @@ impl Session {
 
     /// A ConfirmationDialog over no table that the test's own OpenView or OpenNew opened (not modal, no host): its page
     /// triggers and their events, the read of a field, an action in `area(Processing)` that is not on the page, and the close
-    /// are pinned by corpus PR 2041, corpus:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and
-    /// corpus:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog (BC 27.5, 28.5 and 29.0 read the same as for a
+    /// are pinned by corpus PR 2041, corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and
+    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog (BC 27.5, 28.5 and 29.0 read the same as for a
     /// StandardDialog). Every other way to open one (OpenEdit, RunModal, Page.Run, a part) is not measured and keeps main's
     /// answer. The caller that changes an answer for it marks the assumption (`mark_no_source_confirm`).
     pub(in crate::pages) fn no_source_confirm_shape(&self, st: &St) -> bool {
@@ -182,7 +182,7 @@ impl Session {
     /// and a ListPart, after OnOpenPage and OnOpenPageEvent (corpus:"LT PNS Events"/NoSourceCard_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceList_OpenNew_EventLog List, corpus:"LT PNS Events"/NoSourceListPlus_OpenNew_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceCardPart_OpenNew_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_OpenNew_EventLog ListPart). A StandardDialog and a NavigatePage open as with OpenView (corpus:"LT PNS Events"/NoSourceStdDialog_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A ConfirmationDialog opens as with OpenView (corpus PR 2041,
-    /// corpus:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog, and SetValueTableRelationDialogs.al OpenConfirm_New and
+    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog, and SetValueTableRelationDialogs.al OpenConfirm_New and
     /// OpenConfirm_NewHeld), so it carries the mark of `mark_no_source_confirm`. A Worksheet fails before
     /// (`open_page_as`); another page type is not pinned.
     pub(in crate::pages) fn no_source_open_new(&self, st: &St) -> Result<NoSourceNew, Signal> {

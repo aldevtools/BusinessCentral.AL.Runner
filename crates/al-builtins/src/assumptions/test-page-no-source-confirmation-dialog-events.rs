@@ -6,7 +6,8 @@ TestPageNoSourceConfirmationDialogEvents => {
     awaiting: Awaiting {
         issues: &[10445],
         cases: &[
-            r#"corpus-pr2041:"LT PNS Events""#,
+            r#"corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog"#,
+            r#"corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog"#,
         ],
         since: "2026-12-08",
     },
