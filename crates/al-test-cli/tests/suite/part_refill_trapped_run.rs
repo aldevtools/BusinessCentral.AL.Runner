@@ -1,7 +1,7 @@
 //! al-runner issue 10407: the part refill gate of al-runner issue 10256 (`part_update_left_view.rs`, `part_refill_pins.rs`) on
 //! more routes, a header card and the host step that asks the part's Update. The corpus probes pages/parts/
 //! PartRefillTrappedRun.al (corpus pull request 2008, merged, not pinned yet) and PartRefillHostStep.al (corpus pull request
-//! 2031, open), green on a local Business Central of each major the corpus CI requires; one copy each in the neighbor app of
+//! 2031, merged), green on a local Business Central of each major the corpus CI requires; one copy each in the neighbor app of
 //! this change with the objects of PartRefillCardAction.al they use, and the shapes next to them. When the probes are pinned,
 //! delete the probes' tests here and read the objects from the corpus files.
 

@@ -1,12 +1,12 @@
 //! The objects of the cells that measured a part's calls after the test's own filter read its refilled rows (al-runner issue
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
-//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, open) and
+//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, merged) and
 //! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
-//! corpus PR 1918, open, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
+//! corpus PR 1918, merged, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
 //! opened itself; and the routes and header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR
 //! 2008, merged, not pinned yet): the Card and the Select Card opened by a trapped Page variable Run() or static Page.Run
 //! (`Route`), and a Card whose header fields' OnValidate and actions fill the part; each route with the host steps measured
-//! asking the part's Update (`AskedBy`; pages/parts/PartRefillHostStep.al, corpus PR 2031, open). Name slots: `«T»` the
+//! asking the part's Update (`AskedBy`; pages/parts/PartRefillHostStep.al, corpus PR 2031, merged). Name slots: `«T»` the
 //! host's table, `«P»` the part page, `«L»` the part's table, `«C»` the codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the
 //! background task's codeunit.
 //!
