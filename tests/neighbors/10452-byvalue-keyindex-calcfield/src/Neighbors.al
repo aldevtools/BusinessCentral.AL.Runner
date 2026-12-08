@@ -297,6 +297,35 @@ tableextension 79869 "NRV Source Ext" extends "BVK Line"
         Own.FindFirst();
         exit(Rep.DescribeReport(Own));
     end;
+
+    // The parameter of a measured source, handed on to a Variant parameter of a procedure that is not a codeunit's.
+    procedure ViaVariantOfTable(Line: Record "BVK Line"): Text
+    begin
+        exit(KeysOfVariant(Line));
+    end;
+
+    // The parameter of a measured source hands its filters, not itself, to a local record (the cells measure Copy only).
+    procedure ViaCopyFilters(Line: Record "BVK Line"): Text
+    var
+        Other: Record "BVK Line";
+        Ref: RecordRef;
+        PrimaryKey: KeyRef;
+    begin
+        Other.CopyFilters(Line);
+        Ref.GetTable(Other);
+        PrimaryKey := Ref.KeyIndex(1);
+        exit(Format(PrimaryKey.FieldCount()));
+    end;
+
+    procedure KeysOfVariant(V: Variant): Text
+    var
+        Ref: RecordRef;
+        PrimaryKey: KeyRef;
+    begin
+        Ref.GetTable(V);
+        PrimaryKey := Ref.KeyIndex(1);
+        exit(Format(PrimaryKey.FieldCount()));
+    end;
 }
 
 codeunit 79870 "NRV Source Tests"
@@ -329,6 +358,55 @@ codeunit 79870 "NRV Source Tests"
         Line.FilterGroup(0);
     end;
 
+}
+
+// A refused group-1 cell leaves its filter for the rest of its codeunit, so each refusal has its own.
+codeunit 79871 "NRV Source Variant Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(var Line: Record "BVK Line")
+    begin
+        Line.DeleteAll();
+        Line.Id := 1;
+        Line.Name := 'B-ONE';
+        Line.Insert();
+        Line.FindFirst();
+    end;
+
+    [Test]
+    procedure KeyIndex_VariantOfTableProcedure_Refuses()
+    var
+        Line: Record "BVK Line";
+    begin
+        Seed(Line);
+        Line.FilterGroup(1);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        asserterror Line.ViaVariantOfTable(Line);
+        if GetLastErrorText() = '' then
+            Error('KeyIndex of a copy handed on to a table procedure Variant ran');
+        Line.FilterGroup(1);
+        Line.SetRange(Id);
+        Line.FilterGroup(0);
+    end;
+
+}
+
+// A refused group-1 cell leaves its filter for the rest of its codeunit, so each refusal has its own.
+codeunit 79872 "NRV Source Local Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(var Line: Record "BVK Line")
+    begin
+        Line.DeleteAll();
+        Line.Id := 1;
+        Line.Name := 'B-ONE';
+        Line.Insert();
+        Line.FindFirst();
+    end;
+
     [Test]
     procedure KeyIndex_OwnLocalOfTableCode_Refuses()
     var
@@ -341,5 +419,33 @@ codeunit 79870 "NRV Source Tests"
         Line.FilterGroup(1);
         Line.SetRange(Id);
         Line.FilterGroup(0);
+    end;
+}
+
+codeunit 79873 "NRV Source CopyFilters Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(var Line: Record "BVK Line")
+    begin
+        Line.DeleteAll();
+        Line.Id := 1;
+        Line.Name := 'B-ONE';
+        Line.Insert();
+        Line.FindFirst();
+    end;
+
+    [Test]
+    procedure KeyIndex_CopyFiltersOfParameter_Refuses()
+    var
+        Line: Record "BVK Line";
+    begin
+        Seed(Line);
+        Line.FilterGroup(2);
+        Line.SetRange(Id, 1);
+        Line.FilterGroup(0);
+        asserterror Line.ViaCopyFilters(Line);
+        if GetLastErrorText() = '' then
+            Error('KeyIndex of a record that took the filters of a copy ran');
     end;
 }

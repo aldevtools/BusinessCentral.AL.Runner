@@ -80,7 +80,7 @@ mod hand_on;
 pub(crate) const BY_VALUE_VIEW: &str = "a record handed by value whose view the probe did not measure (a filter in filter group 1 or in a group other than -1, 0, 2 and 4, the caller standing in a group other than 0 and 2, a field sorted descending by SetAscending, a SetLoadFields and a read before the hand-off other than from a codeunit to a codeunit's procedure with every filter in group 0, ascending and without marks or an ad hoc key, or with the row cleared, initialized or changed since the read, a SetAutoCalcFields outside the measured shape or ReadIsolation on the record, a call through an interface, a parameter of an object other than a codeunit (a page's own Rec to the page's procedure outside the page cells of corpus PR 1691), of a report procedure called from other than the report, a codeunit or a page, a key on a FlowField with a filter, another order, marks, or a SetLoadFields before a read other than handed from a codeunit to a codeunit's or a report's procedure, or of a table procedure other than Row.Proc(Row) or Buffer.Proc(Entry) of another table from a codeunit or a third table or Rec.Proc(Rec) in the page cells of corpus PR 1691, or Proc(Local) of a local record from a procedure of the same table or table extension with view facts other than corpus PRs 1578 and 1638 measure, or an event subscriber's parameter whose publisher parameter is a by-value Record, other than in the one cell record/filters/ByValueRecordView.al:286-308 and :964-978 measures): what the copy's view holds is not pinned";
 
 /// [`BY_VALUE_VIEW`] for a copy whose hand-off is a source corpus PR 2040 measures for RecordRef.KeyIndex and the Blob
-/// FieldRef.CalcField of a RecordRef that took the copy ([`Session::ref_served_source`]); every read of its view refuses as for
+/// FieldRef.CalcField of a RecordRef that took the copy ([`Session::view_mark_for`]); every read of its view refuses as for
 /// [`BY_VALUE_VIEW`]. The only difference: [`Session::by_value_ref_gate`] serves those two members under assumption
 /// `by-value-ref-keyindex-blob-calcfield`.
 pub(crate) const BY_VALUE_VIEW_REF: &str = "a record handed by value whose view the probe did not measure, by a hand-off whose RecordRef members KeyIndex and the Blob CalcField corpus PR 2040 measures: what the copy's view holds is not pinned";
@@ -1291,10 +1291,7 @@ impl Session {
     /// neither a page's `Rec` or local or global record nor a table's own local ([`ArgOrigin::Other`]).
     fn view_mark_for(&self, call: &ByValueCall, index: usize) -> &'static str {
         let objects = &self.engine.program.objects;
-        let from_codeunit = self
-            .frames
-            .last()
-            .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit);
+        let from_codeunit = self.caller_kind() == Some(ObjKind::Codeunit);
         let served = match call.dispatch {
             Dispatch::Subscriber => matches!(call.event_arg(index), EventArg::Measured | EventArg::PublisherByValue),
             Dispatch::Interface => from_codeunit && call.origin(index) == ArgOrigin::Other,
@@ -1307,7 +1304,29 @@ impl Session {
         if served { BY_VALUE_VIEW_REF } else { BY_VALUE_VIEW }
     }
 
-    /// Gives `copy`, the by-value copy of `source` for a parameter of type `param` of the procedure of `call`, the view BC
+    /// The kind of the object whose code makes the call a parameter is bound for (the top frame at the binding).
+    fn caller_kind(&self) -> Option<ObjKind> {
+        self.frames.last().map(|&o| self.engine.program.objects[o].kind)
+    }
+
+    /// Whether the copy of a source marked [`BY_VALUE_VIEW_REF`] keeps that mark through the hand-off to parameter `index`
+    /// (of type `param`) of `call`; else it gets [`BY_VALUE_VIEW`]. The two hand-offs the cells of corpus PR 2040 make with
+    /// a marked copy, each fact by equality: to a Variant parameter of a codeunit's procedure called by name from the code
+    /// of a [`SERVED_CALLEES`] object (every cell's callee, and the subscriber, hands its parameter to
+    /// `"BVK Reader".Describe(V: Variant)`); and to a Record parameter of another served source ([`Session::view_mark_for`]:
+    /// `EventRef_DirectGetTable` hands the subscriber's parameter to `DescribeDirect(Line: Record)`).
+    fn ref_mark_kept(&self, param: &RtType, call: &ByValueCall, index: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        match param {
+            RtType::Variant => {
+                call.dispatch == Dispatch::Direct
+                    && objects[call.callee].kind == ObjKind::Codeunit
+                    && self.caller_kind().is_some_and(|k| SERVED_CALLEES.contains(&k))
+            }
+            _ => self.view_mark_for(call, index) == BY_VALUE_VIEW_REF,
+        }
+    }
+
     /// hands it. The entry is one allowlist: `source` is not temporary and of no other company, the parameter is a
     /// Record of the same table, not temporary and of a table that is not TableType = Temporary, and `source` carries no
     /// link filter. Every other copy keeps main's view (`record_by_value`).
@@ -1339,9 +1358,7 @@ impl Session {
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
         let s = source.borrow();
-        // A copy of a copy marked for a source the cells measure keeps that mark only through another such hand-off: the
-        // cells hand one hop (and `EventRef_DirectGetTable` an event's parameter to a codeunit's procedure).
-        if s.unpinned_buffer == Some(BY_VALUE_VIEW_REF) && self.view_mark_for(call, index) != BY_VALUE_VIEW_REF {
+        if s.unpinned_buffer == Some(BY_VALUE_VIEW_REF) && !self.ref_mark_kept(param, call, index) {
             copy.borrow_mut().unpinned_buffer = Some(BY_VALUE_VIEW);
         }
         let entry = matches!(param, RtType::Record(t, false) if *t == s.table
@@ -1678,7 +1695,11 @@ impl Session {
                     let s = src.borrow();
                     (
                         s.view_assumption,
-                        s.unpinned_buffer.filter(|w| view_mark(w)),
+                        // Copy hands on `BY_VALUE_VIEW_REF` (`EventRef_CopyOfParameter` of corpus PR 2040); CopyFilters, which
+                        // no cell measures, hands the target main's mark.
+                        s.unpinned_buffer
+                            .filter(|w| view_mark(w))
+                            .map(|w| if method == RecordOp::Copy { w } else { BY_VALUE_VIEW }),
                         s.unpinned_buffer == Some(BY_VALUE_EVENT_READS),
                     )
                 };
@@ -1693,7 +1714,6 @@ impl Session {
                 }
                 let mut r = rec.borrow_mut();
                 r.view_assumption = assumed;
-                // A Copy keeps the mark, `BY_VALUE_VIEW_REF` too (`EventRef_CopyOfParameter` of corpus PR 2040).
                 if unpinned.is_some() {
                     r.unpinned_buffer = unpinned;
                 }
@@ -1773,7 +1793,7 @@ impl Session {
             return Ok(());
         };
         // Assumption `by-value-ref-keyindex-blob-calcfield` (corpus PR 2040): the two members it adds, for a copy of a source
-        // the cells measure ([`ref_served_source`]: the mark says so).
+        // the cells measure ([`Session::view_mark_for`]: the mark says so).
         let assumed = (why == BY_VALUE_VIEW_REF || why == BY_VALUE_EVENT_READS)
             && match kind {
                 "RecordRef" => method == "KeyIndex",
