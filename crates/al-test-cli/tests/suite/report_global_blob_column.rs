@@ -1,5 +1,5 @@
 //! A report dataset column on a Blob or Media field of a global record variable (al-runner issue 7399): only the shapes
-//! reports/dataset/DatasetBlobColumnOfGlobalRecord.al pins run (`al-vm reports/blob_column.rs`, `Session::media_field`); the
+//! corpus:"RPT BlobCol Tests" pins run (`al-vm reports/blob_column.rs`, `Session::media_field`); the
 //! others keep the base behavior.
 
 use al_testrun::Outcome;
@@ -199,7 +199,7 @@ fn refused(name: &str, needle: &str) {
     }
 }
 
-/// The pinned write: Init, one stream, one write into a Blob that was never stored (DatasetBlobColumnOfGlobalRecord.al:84-86).
+/// The pinned write: Init, one stream, one write into a Blob that was never stored (corpus:report:"RPT BlobCol Global"/OnPreReport).
 #[test]
 fn a_blob_written_in_memory_after_init_shows_the_content() {
     assert_eq!(outcome("InitWrite"), Outcome::Pass);

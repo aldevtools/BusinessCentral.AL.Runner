@@ -1,5 +1,5 @@
 //! What a List page reads when an action's RunPageLink opens it on one row and a page handler walks it with First/Next
-//! (testpage/PnGRunObjectOptions.al:111 LinkAndViewOnAList, codeunit 70188).
+//! (corpus:"LT PnG RunObject Options"/LinkAndViewOnAList LinkAndViewOnAList, codeunit 70188).
 
 use al_test_cli::report::Outcome;
 
@@ -90,7 +90,7 @@ fn run(action: &str, expect: &str) {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-/// PnGRunObjectOptions.al:129, observation `plain-list`.
+/// corpus:"LT PnG RunObject Options"/LinkAndViewOnAList#'plain-list', observation `plain-list`.
 #[test]
 fn a_plain_list_reads_each_row_twice_when_the_handler_walks_it() {
     run(
@@ -99,7 +99,7 @@ fn a_plain_list_reads_each_row_twice_when_the_handler_walks_it() {
     );
 }
 
-/// PnGRunObjectOptions.al:130, observation `link`: the list opened on the one linked row reads it once at open, and First
+/// corpus:"LT PnG RunObject Options"/LinkAndViewOnAList#'link', observation `link`: the list opened on the one linked row reads it once at open, and First
 /// reads it once more before OnAfterGetCurrRecord.
 #[test]
 fn a_linked_list_reads_its_one_row_twice_before_the_current_record() {
@@ -109,7 +109,7 @@ fn a_linked_list_reads_its_one_row_twice_before_the_current_record() {
     );
 }
 
-/// PnGRunObjectOptions.al:131, observation `view`.
+/// corpus:"LT PnG RunObject Options"/LinkAndViewOnAList#'view', observation `view`.
 #[test]
 fn a_viewed_list_reads_each_row_twice_when_the_handler_walks_it() {
     run(

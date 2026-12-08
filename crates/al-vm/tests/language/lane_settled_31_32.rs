@@ -43,7 +43,7 @@ const CASE_HELPERS: &str = "
         end;
     end;";
 
-// types/TestCaseContracts.al:509-545 (PYC_Case_CodeSelector_VariableAndRangeLabels): with a Code selector, a Text variable label
+// corpus:"Test Case Contracts"/PYC_Case_CodeSelector_VariableAndRangeLabels (PYC_Case_CodeSelector_VariableAndRangeLabels): with a Code selector, a Text variable label
 // and the bounds of a range label (literals or Text variables) are converted to the selector's Code; a label longer than the Code
 // raises StringLengthExceeded.
 #[test]
@@ -73,7 +73,7 @@ const LANG_HELPERS: &str = "
         exit(C);
     end;";
 
-// text/text-methods/CaseConv.Codeunit.al:280-310 (PYC_CodeAssign_Turkish): under Turkish a text assigned or passed to a Code
+// corpus:"LT TxB CaseConv"/PYC_CodeAssign_Turkish (PYC_CodeAssign_Turkish): under Turkish a text assigned or passed to a Code
 // upper-cases `i` to the dotted `İ`; a compare with a literal stays plain.
 #[test]
 fn a_code_assignment_under_turkish_maps_i_to_the_dotted_capital() {
@@ -95,7 +95,7 @@ fn a_code_assignment_under_turkish_maps_i_to_the_dotted_capital() {
     assert!(r("GlobalLanguage(1055); Evaluate(C, 'iz'); exit(C);").starts_with("refused:"));
 }
 
-// CaseConv.Codeunit.al:218-276 (PYC_CaseConv_OtherLanguages): Azerbaijani maps I and i as Turkish does; German and Lithuanian as the default.
+// corpus:"LT TxB CaseConv"/PYC_CaseConv_OtherLanguages (PYC_CaseConv_OtherLanguages): Azerbaijani maps I and i as Turkish does; German and Lithuanian as the default.
 #[test]
 fn uppercase_and_lowercase_under_azerbaijani_follow_the_turkish_rule() {
     let r = |body: &str| run("", body, "");
@@ -104,7 +104,7 @@ fn uppercase_and_lowercase_under_azerbaijani_follow_the_turkish_rule() {
     assert_eq!(r("GlobalLanguage(1063); exit(LowerCase('I') + UpperCase('i'));"), "iI");
 }
 
-// recordref-fieldref/fieldref/SystemClearArraySecret.al:69-90, errors/errorinfo/EnTSecret.al:15-26: Clear of a
+// corpus:"LT SCL Clear"/Clear_SecretText, corpus:"LT EnT SecretText"/Default_IsEmpty: Clear of a
 // SecretText empties it; a copy taken before keeps its content.
 #[test]
 fn clear_of_a_secret_text_empties_it_and_leaves_a_copy() {

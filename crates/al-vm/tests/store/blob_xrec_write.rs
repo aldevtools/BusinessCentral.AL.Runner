@@ -1,7 +1,7 @@
 //! A stream write to the Blob of `xRec` in OnModify while `Rec` holds the same buffer. On BC the write does not show in
-//! `Rec` (streams/BlobCopyStates.al:2419-2453, OnModify_Mode2_*: `Rec` reads `alpha` after `xx` went into `xRec`); the
+//! `Rec` (corpus:"LT BC3 Calls"/OnModify_Mode2_Ins, corpus:"LT BC3 Calls"/OnModify_Mode2_Calc, corpus:"LT BC3 Calls"/OnModify_Mode2_Get, OnModify_Mode2_*: `Rec` reads `alpha` after `xx` went into `xRec`); the
 //! runtime shares the buffer, so the write is refused. A write to `Rec` after a read of `xRec` keeps main's answer
-//! (OnModify_Mode1_*, :2380-2417).
+//! (OnModify_Mode1_*, corpus:"LT BC3 Calls"/TryFunction_ByVar_Mem, corpus:"LT BC3 Calls"/OnModify_Mode1_Ins, corpus:"LT BC3 Calls"/OnModify_Mode1_Calc, corpus:"LT BC3 Calls"/OnModify_Mode1_Get).
 
 const SRC: &str = r#"
 table 50985 "Bx Row"

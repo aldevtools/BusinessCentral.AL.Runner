@@ -1,6 +1,6 @@
 //! A Page-typed PageHandler for a page run from a Page variable that its own procedure set up (Rec.Copy(Temp, true): the Error
 //! Messages shape), and for Page.Run(Id, TempRec) with a temporary record (corpus
-//! ui-handlers/Y72PageHandlerSetUpVariable.al).
+//! corpus:"LT Y72 Page Handler Setup").
 
 use al_testkit::outcomes_in;
 
@@ -62,7 +62,7 @@ codeunit 50742 T
 
 #[test]
 fn a_page_typed_handler_sees_the_set_up_variable_and_a_shared_temporary_record() {
-    // Y72PageHandlerSetUpVariable.al TypedHandler_SetByProcedure_TempShared, TypedHandler_TagOnly,
+    // corpus:"LT Y72 Page Handler Setup" TypedHandler_SetByProcedure_TempShared, TypedHandler_TagOnly,
     // TypedHandler_TempRecord_PageRun_Filtered.
     let o = outcomes_in(SRC, "T");
     let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));

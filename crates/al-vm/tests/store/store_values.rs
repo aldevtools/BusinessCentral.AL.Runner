@@ -233,7 +233,7 @@ fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
     al_testkit::run_in(SRC, "C", routine)
 }
 
-// CvReadIsolationState.al:58-64: Reset, LockTable and Clear set it back to Default; Init keeps it; Copy passes it;
+// corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations: Reset, LockTable and Clear set it back to Default; Init keeps it; Copy passes it;
 // assignment and TransferFields do not.
 #[test]
 fn read_isolation_after_record_operations() {
@@ -243,8 +243,8 @@ fn read_isolation_after_record_operations() {
     );
 }
 
-// recordref-fieldref/recordref/RfTViews.al:316-322 and :332-360 (RecordRef: every Wait = false form and (true, true));
-// record/crud/RcBMeta.al:415-419 (Record.LockTable(false)); session-system/TestBCLockingContracts.al:124 (false, false).
+// corpus:"LT RfT Views"/LockTable_WaitArgument_Overloads, corpus:"LT RfT Views"/LockTable_WaitFalse_OneArgument, corpus:"LT RfT Views"/LockTable_WaitFalse_VersionCheckTrue, corpus:"LT RfT Views"/LockTable_WaitFalse_VersionCheckFalse (RecordRef: every Wait = false form and (true, true));
+// corpus:"LT RcB Meta Test"/LockTable_Variants (Record.LockTable(false)); corpus:"Test BC Locking Contracts"/LockTable_WithWaitFalse_CloudSandbox_Throws (false, false).
 #[test]
 fn locktable_with_wait_false_fails() {
     let e = "The request to lock the SV Row table with a Wait parameter of FALSE is not supported.|AL:LockTableBadParm";
@@ -464,7 +464,7 @@ codeunit 69985 M
 }
 "#;
 
-// TestMediaPngImport.al:322-332: a replaced media another row still holds stays in Tenant Media; the Delete of its last row
+// corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia: a replaced media another row still holds stays in Tenant Media; the Delete of its last row
 // removes it.
 #[test]
 fn a_shared_media_stays_until_its_last_row_goes() {
@@ -508,7 +508,7 @@ fn a_rollback_restores_the_media_a_delete_removed() {
     assert_eq!(text(al_testkit::run_in(MEDIA, "M", "DeleteThenRollback")), "YesYes");
 }
 
-// TestMediaPngImport.al:441-470: a Delete of one holder removes the media from Tenant Media although a row of another
+// corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted: a Delete of one holder removes the media from Tenant Media although a row of another
 // table holds it; that row keeps the MediaId, HasValue is false and ExportStream returns false.
 #[test]
 fn a_media_shared_with_another_table_leaves_with_its_first_holder() {
@@ -655,7 +655,7 @@ fn datetime(y: i32, m: u32, d: u32, ms: i64) -> al_builtins::value::Value {
     )
 }
 
-// P130DateFilters.al:162-183: a non-temporary DateTime and Time are stored in 1/300 s; the variable keeps what it was given.
+// corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds: a non-temporary DateTime and Time are stored in 1/300 s; the variable keeps what it was given.
 #[test]
 fn stored_datetime_and_time_round_to_three_hundredths() {
     let want = [
@@ -676,7 +676,7 @@ fn stored_datetime_and_time_round_to_three_hundredths() {
     assert_eq!(text(dates("Milliseconds", vec![])), want);
 }
 
-// P130DateFilters.al:220-227: the filter values of a non-temporary record are rounded the same way; GetFilters keeps them.
+// corpus:"LT P130 Date Filters"/StoreDates: the filter values of a non-temporary record are rounded the same way; GetFilters keeps them.
 #[test]
 fn datetime_and_time_filter_values_round_too() {
     assert_eq!(
@@ -685,7 +685,7 @@ fn datetime_and_time_filter_values_round_too() {
     );
 }
 
-// P130DateFilters.al:255-275, :285-293.
+// corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert.
 #[test]
 fn dates_out_of_the_sql_range_fail_at_the_next_access() {
     let msg = |v: &str, f: &str| {
@@ -745,7 +745,7 @@ fn dates_out_of_the_sql_range_fail_at_the_next_access() {
 fn unpinned_sql_range_cases_are_refused() {
     let r = dates("ModifyTo", vec![date(1600, 6, 1, false)]);
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
-    // Modify_Date_ClosingAndOutside_1 and _2 (SqlDateFloor1753.al): the Modify() of a closing
+    // Modify_Date_ClosingAndOutside_1 and _2 (corpus:"LT SD Floor 1753"): the Modify() of a closing
     // date in 1753 raises; it was refused here before corpus PR 1398 measured it.
     let r = dates("ModifyTo", vec![date(1753, 1, 1, true)]);
     assert!(
@@ -758,8 +758,8 @@ fn unpinned_sql_range_cases_are_refused() {
     );
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
     // An Insert of 1753-06-15 into a table with a Blob field raises at the Insert since corpus PR 1398 measured it
-    // (SqlDateFloor1753.al Blob_Date_1); main refused it. 1753-01-01 is pinned only into a
-    // table without a Blob field (P130DateFilters.al:255-293): into this table it stays refused, as on main.
+    // (corpus:"LT SD Floor 1753" Blob_Date_1); main refused it. 1753-01-01 is pinned only into a
+    // table without a Blob field (corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert): into this table it stays refused, as on main.
     let r = dates("StoreBlobTable", vec![date(1753, 6, 15, false)]);
     assert!(
         matches!(&r, Err(Signal::Error(e)) if e.code == "NDBCS:BadCSideData"),
@@ -769,13 +769,13 @@ fn unpinned_sql_range_cases_are_refused() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-// streams/P132ReportTimeMs.al:190, :197: a Time that rounds to midnight reads 00:00:00.
+// corpus:"LT P132 Report Tests"/P132_Dataset_Time_Milliseconds: a Time that rounds to midnight reads 00:00:00.
 #[test]
 fn a_time_that_rounds_to_midnight_reads_midnight() {
     assert_eq!(text(dates("TimeRollsOver", vec![])), "00:00:00");
 }
 
-// record/filters/P130DateFilters.al:324 (QA_TempRecord_Milliseconds_InsertGetModify): a temporary table keeps
+// corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_InsertGetModify (QA_TempRecord_Milliseconds_InsertGetModify): a temporary table keeps
 // the milliseconds whole through Insert and Get; only a write to a database table rounds them.
 #[test]
 fn a_temporary_row_keeps_unrounded_milliseconds() {
@@ -790,7 +790,7 @@ fn getfilters_of_a_datetime_with_seconds_is_refused() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-// Pinned since: streams/media/TestMediaPngImport.al:340-378 MediaSet_Remove_KeepsTheTenantMediaRow (the Delete removes the Tenant
+// Pinned since: corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow MediaSet_Remove_KeepsTheTenantMediaRow (the Delete removes the Tenant
 // Media rows of the set's items; host/media.rs delete_of_a_row_removes_the_tenant_media_rows_of_the_items_still_in_its_media_set).
 #[test]
 fn a_delete_of_a_row_with_a_media_set_runs() {
@@ -798,7 +798,7 @@ fn a_delete_of_a_row_with_a_media_set_runs() {
     assert!(r.is_ok(), "{r:?}");
 }
 
-// CnTransferFieldsModify.al:250-268 QE_TF_Other_StaleBuffer_SourceOlder: the buffer keeps its own row version, so a stale
+// corpus:"LT CN TF Modify"/QE_TF_Other_StaleBuffer_SourceOlder QE_TF_Other_StaleBuffer_SourceOlder: the buffer keeps its own row version, so a stale
 // buffer stays stale after a TransferFields from another table.
 #[test]
 fn a_stale_buffer_stays_stale_after_another_tables_transferfields() {
@@ -811,7 +811,7 @@ fn a_stale_buffer_stays_stale_after_another_tables_transferfields() {
     assert_eq!(text(run("TransferFromOtherTableCurrent")), "3");
 }
 
-// CnTransferFieldsModify.al:543 QH_TF_Other_SourceInMemory_AuditFields: the buffer takes the in-memory source's blank At and null By
+// corpus:"LT CN TF Modify"/QH_TF_Other_SourceInMemory_AuditFields QH_TF_Other_SourceInMemory_AuditFields: the buffer takes the in-memory source's blank At and null By
 // fields; Modify stamps the modified pair on the buffer and in the database; the database keeps its own created pair.
 #[test]
 fn transfer_fields_from_another_table_copies_the_four_audit_fields() {
@@ -821,7 +821,7 @@ fn transfer_fields_from_another_table_copies_the_four_audit_fields() {
     );
 }
 
-/// `Media.ExportStream` of an empty Media field answers false (al-runner issue 5993: streams/StTMedia.al
+/// `Media.ExportStream` of an empty Media field answers false (al-runner issue 5993: corpus:"LT StT Media"
 /// SO_MediaExportStream_InitNotInserted). The Layout of a Report Layout List row refuses in the lowering (host/media.rs, al-runner
 /// issue 5712).
 #[test]

@@ -37,7 +37,7 @@ fn var_chain_event_get_table_with_an_alias_of_the_source_is_refused() {
 }
 
 /// A RecordRef passed to a `var Variant` parameter comes back as main's write-back copy, not as the Variant-held handle: an
-/// assigned alias then makes a typed pair and the pinned alias rule applies (TestRecordRefGetTableAlias.al:37-52).
+/// assigned alias then makes a typed pair and the pinned alias rule applies (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable).
 #[test]
 fn var_variant_write_back_keeps_the_pinned_alias_rule() {
     let (outcome, results) = outcome_of(
@@ -61,7 +61,7 @@ fn by_value_event_argument_pair_handed_back_is_refused() {
 
 /// The `var` procedure gives its RecordRef a new buffer after the inner `var` call, then raises a by-value event whose
 /// subscriber runs GetTable: main's left handle holds the old buffer, so main saw the two handles of the pinned pair and
-/// passed (TestRecordRefGetTableAlias.al:13-29). Head keeps that answer, flagged.
+/// passed (corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow). Head keeps that answer, flagged.
 #[test]
 fn var_hop_then_reopen_then_by_value_subscriber_get_table_keeps_main_answer() {
     let (outcome, results) = outcome_of(FIXTURE, "VarHopThenReopenThenSubscriberGetTable");

@@ -1,6 +1,0 @@
-# Review round 3 (HIGH-1): a test that decided on the refused source, in a codeunit with RequiredTestIsolation = Disabled
-# (--isolation required keeps its rows for the later codeunits), and the codeunits that read what it wrote.
---isolation
-required
---companies
-CRONUS International Ltd.,My Company,UL Third Co
