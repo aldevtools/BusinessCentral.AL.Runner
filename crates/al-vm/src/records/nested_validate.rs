@@ -464,14 +464,13 @@ impl Session {
     /// that is no record method (those note `Session::note_record_op_under_validate`): an assignment and a write-back
     /// (`interp.rs` `write_as_general`), `RecordRef.SetTable` (`refs.rs`), `Page.GetRecord` (`page_get_record.rs`) and
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
-    /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. The
-    /// buffer joins the reach marks of `src`, the record whose fields or state decide the new ones, and the running
-    /// instruction's (`exec::reach::fields_written`). Returns the fields it replaced.
+    /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
+    /// the fields it replaced.
     pub(crate) fn replace_record_fields(
         &mut self,
         rec: &Rec,
         d: &mut RecordState,
-        (fields, src): (Fields, &Rec),
+        fields: Fields,
         writer: WholeWriter,
     ) -> Fields {
         self.note_fields_from_other_record(rec, d, writer);
@@ -481,7 +480,6 @@ impl Session {
         if writer != WholeWriter::TransferFields {
             self.note_write_call_touch(None, rec);
         }
-        crate::exec::reach::fields_written(rec, src);
         std::mem::replace(&mut d.fields, fields)
     }
 
