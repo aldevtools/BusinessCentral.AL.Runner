@@ -811,9 +811,9 @@ impl Walk<'_> {
     /// (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page
     /// 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or protected, directly or
     /// after properties read as variables, those compilers read it as a declaration instead ([`var_recovery`], cases
-    /// 4930-5013, 5021-5046 and 4788, 4791, 4796, 4817, 4823, 4882), and so does every major's for `fieldgroups` (4992, 4993,
-    /// 5002, 5003). Whether it gave them: AL0926 stays where var_recovery serves no reading, and where the text alc
-    /// skips holds an object keyword.
+    /// 4930-5013, 5021-5046 and 4788, 4791, 4796, 4817, 4823, 4882), and so does every major's for `fieldgroups`
+    /// (4992, 4993, 5002, 5003). Whether it gave them: AL0926 stays where var_recovery serves no reading, and where the
+    /// text alc skips holds an object keyword.
     fn section_ends_object(&mut self, name: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let has_al0926 = al_version::section_order_al0926(self.ws.bc_major()).value;
         let var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
@@ -880,8 +880,9 @@ impl Walk<'_> {
     /// at the word and AL0104 `'=' expected` at its `{`. Its value, names, `(`, `)`, `{`, `=` and texts, runs to the
     /// first `}`, which gets AL0104 `';' expected` and ends the object (an empty section 4256, 4311-4320; an empty
     /// analysisview 5047-5049), or to the first `;`, and the `}` right after it ends the object (5014). AL0198 is at the
-    /// token after that `}`. Whether it gave them: another value or spelling, and an object keyword up to the object's
-    /// end, are not measured.
+    /// token after that `}`. A value of 5014's tokens that ends at a `}` is the chain of those two measured steps.
+    /// Whether it gave them: another value or spelling, and an object keyword up to the object's end, are not
+    /// measured.
     fn analysisviews_as_property(&mut self, member: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let Some((tokens, end)) = self.object_tokens(member) else {
             return false;
@@ -894,7 +895,6 @@ impl Walk<'_> {
         if tokens[k].text() != "analysisviews" || kind_at(k + 1) != Some(SyntaxKind::LBrace) {
             return false;
         }
-        // The value runs to the first `}`, which gets AL0104 `';' expected`, or to the first `;`, with a `}` right after it.
         let mut i = k + 2;
         let (close, semicolon_expected) = loop {
             let Some(t) = tokens.get(i) else {
@@ -913,9 +913,9 @@ impl Walk<'_> {
                 _ => return false,
             }
         };
-        if close >= end || tokens[close + 1..end].iter().any(is_object_keyword) {
+        let Some(after) = var_recovery::after_object_end(&tokens, close, end) else {
             return false;
-        }
+        };
         self.push(
             first,
             "AL0124",
@@ -936,7 +936,7 @@ impl Walk<'_> {
                 out,
             );
         }
-        self.push(offset(&tokens[close + 1]), "AL0198", AL0198.into(), out);
+        self.push(offset(&tokens[after]), "AL0198", AL0198.into(), out);
         self.unread.from = Some(member.text_range().start().into());
         true
     }

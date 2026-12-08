@@ -223,12 +223,28 @@ fn table_extension_keys_before_fields() {
 
 /// The AL0926, AL0198, AL0107, AL0104 and AL0519 of `src` compiled for BC `major`.
 fn order_on(src: &str, major: u16) -> Vec<(String, usize)> {
+    in_source(src, major)
+        .into_iter()
+        .filter(|(code, _)| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&code.as_str()))
+        .collect()
+}
+
+/// The codes and offsets of a compile of `src` on `major`, each offset in the author's text: the workspace's parse
+/// holds the routines it adds, which the diagnostics' offsets count.
+fn in_source(src: &str, major: u16) -> Vec<(String, usize)> {
     let mut ws = load(&[src]);
     ws.set_bc_major(Some(major));
+    let added = ws.synthetic(0).to_vec();
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&d.code))
-        .map(|d| (d.code.to_string(), d.offset))
+        .map(|d| {
+            let shift: usize = added
+                .iter()
+                .filter(|&&(_, end)| end <= d.offset)
+                .map(|&(a, b)| b - a)
+                .sum();
+            (d.code.to_string(), d.offset - shift)
+        })
         .collect()
 }
 
@@ -268,7 +284,7 @@ fn an_unserved_reading_after_var_keeps_al0926() {
 
 // The positions the corpus check does not compare, as AL 16.4 (BC 27) and AL 17.0 (BC 28) give them for these sources
 // (columns of one line, measured 2026-12-08). In a request page's own var section the first `}` ends the request page
-// and the next one the object (5023-5046); a report column's routine the workspace adds is no token alc reads (4956);
+// and the next one the object (5023-5046); a report column's routine the workspace adds is no token alc reads (4957);
 // BC 27 reads `analysisviews` with content as a property up to the first `}` (5047-5049).
 #[test]
 fn the_readings_after_var_and_of_analysisviews_give_alcs_positions() {
@@ -276,53 +292,43 @@ fn the_readings_after_var_and_of_analysisviews_give_alcs_positions() {
     let dataset = "table 50001 T { fields { field(1; Id; Integer) { } } }\nreport 50000 R { var X: Integer; dataset { dataitem(D; T) { column(C; Id) { } } } }";
     let views = "page 50000 P { analysisviews { analysisview(X) { } } analysisviews { } }";
     let line2 = dataset.find('\n').unwrap() + 1;
-    let cols = |base: usize, cols: &[(&str, usize)]| -> Vec<(String, usize)> {
-        cols.iter().map(|&(c, col)| (c.to_string(), base + col - 1)).collect()
-    };
-    let three = ["AL0104", "AL0107", "AL0104"];
-    let request_want = cols(0, &[three.map(|c| (c, 55)), three.map(|c| (c, 69))].concat())
-        .into_iter()
-        .chain(cols(0, &[("AL0198", 77)]))
-        .collect::<Vec<_>>();
-    let mut dataset_want = Vec::new();
-    for (codes, col) in [
-        (&three[..], 42),
-        (&three[..], 52),
-        (&three[..2], 54),
-        (&three[..], 57),
-        (&three[..], 67),
-    ] {
-        dataset_want.extend(cols(line2, &codes.iter().map(|&c| (c, col)).collect::<Vec<_>>()));
-    }
-    dataset_want.extend(cols(line2, &[("AL0104", 69), ("AL0107", 69)]));
-    dataset_want.extend(cols(line2, &three.map(|c| (c, 73))));
-    dataset_want.extend(cols(line2, &[("AL0198", 79)]));
-    // The codes and offsets of a compile on `major`, each offset in the author's text: the workspace's parse holds the
-    // routines it added, which the diagnostics' offsets count.
-    let in_source = |src: &str, major: u16| -> Vec<(String, usize)> {
-        let mut ws = load(&[src]);
-        ws.set_bc_major(Some(major));
-        let added = ws.synthetic(0).to_vec();
-        check_workspace(&ws)
-            .into_iter()
-            .map(|d| {
-                let shift: usize = added
-                    .iter()
-                    .filter(|&&(_, end)| end <= d.offset)
-                    .map(|&(a, b)| b - a)
-                    .sum();
-                (d.code.to_string(), d.offset - shift)
-            })
+    // Each site: its codes in order at one column of the line that starts at `base`.
+    let sites = |base: usize, sites: &[(&[&str], usize)]| -> Vec<(String, usize)> {
+        sites
+            .iter()
+            .flat_map(|&(codes, col)| codes.iter().map(move |c| (c.to_string(), base + col - 1)))
             .collect()
     };
+    let three: &[&str] = &["AL0104", "AL0107", "AL0104"];
+    let two = &three[..2];
+    let request_want = sites(0, &[(three, 55), (three, 69), (&["AL0198"], 77)]);
+    let dataset_want = sites(
+        line2,
+        &[
+            (three, 42),
+            (three, 52),
+            (two, 54),
+            (three, 57),
+            (three, 67),
+            (two, 69),
+            (three, 73),
+            (&["AL0198"], 79),
+        ],
+    );
     for major in [27, 28] {
         assert_eq!(in_source(request, major), request_want, "{major}");
         assert_eq!(in_source(dataset, major), dataset_want, "{major}");
     }
-    assert_eq!(
-        in_source(views, 27),
-        cols(0, &[("AL0124", 16), ("AL0104", 30), ("AL0104", 50), ("AL0198", 52)])
+    let views_want = sites(
+        0,
+        &[
+            (&["AL0124"], 16),
+            (&["AL0104"], 30),
+            (&["AL0104"], 50),
+            (&["AL0198"], 52),
+        ],
     );
+    assert_eq!(in_source(views, 27), views_want);
 }
 
 /// AL0104 `'}' expected` and AL0198 at `offset`.

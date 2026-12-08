@@ -6,9 +6,12 @@
 //!
 //! - The section keyword, a name, starts a declaration. A name is an identifier or a quoted identifier but the words
 //!   below; the other words of the compiler's keyword table read as names there too (corpus PR 1992 cases 4620-4623,
-//!   each word as a property value right after a var section, which the compilers read in this same way). Followed by `;` it gives AL0104 `':' expected` and AL0107 at the `;` (`Id;` in 4987's `field(1; Id;
-//!   Integer)`); followed by another token but a name, `,`, `:` and `}`, the three, AL0104 `':' expected`, AL0107 and
-//!   AL0104 `';' expected`, at that token (the `{` after the keyword in 4931, each kind of token in 5019).
+//!   each word as a property value right after a var section, which the compilers read in this same way; that step
+//!   rests on assumption `property-after-section`, which [`super::member_order`]'s check names beside
+//!   `section-order`). Followed by `;` it gives AL0104 `':' expected` and AL0107 at the `;` (`Id;` in 4987's
+//!   `field(1; Id; Integer)`); followed by another token but a name, `,`, `:` and `}`, the three, AL0104 `':'
+//!   expected`, AL0107 and AL0104 `';' expected`, at that token (the `{` after the keyword in 4931, the tokens of
+//!   5019).
 //! - After either the compiler skips tokens up to the next name, which starts the next declaration: every other kind of
 //!   token (5020), and `area`, `end`, `extends`, `false`, `fieldgroups`, `key`, `of` and `true`, which are no names
 //!   (5017; 4931: `area(Content)`). Right after the var section's own declarations `fieldgroups`, so spelled, gives
@@ -25,8 +28,8 @@
 //! section but `actions` and any other token, a second `var`, a `[`, a trigger, a procedure or an access modifier, a
 //! character the compilers' lexer rejects (`|`, `&`, `?`, ...), a preprocessor directive, an object keyword up to the
 //! object's own end, where the compiler would start a new object, a first `}` that leaves no token after the object's
-//! end, another token than `}` after the `}` that ends a request page, and on BC 29 any section keyword but `actions` and
-//! `fieldgroups`. Entry point: [`read`].
+//! end, another token than `}` after the `}` that ends a request page, and on BC 29 any section keyword but `actions`
+//! and `fieldgroups`. Entry point: [`read`].
 
 use super::IDENTIFIER_EXPECTED;
 use super::member_order::{AL0198, is_object_keyword, is_section_keyword};
@@ -198,16 +201,20 @@ fn ends_var(tokens: &[SyntaxToken], i: usize, end: usize, mut out: Vec<Diag>) ->
     Some(out)
 }
 
-/// The `}` `tokens[i]` ends the body of the var section, and the `}` of each of the `depth` sections it lies in must
-/// follow it: AL0198 at the token after the last of them.
+/// The `}` `tokens[i]` ends the body the var section lies in, and the `}` of each of the `depth` sections around that
+/// body must follow it: AL0198 at the token after the last of them.
 fn ends_at(tokens: &[SyntaxToken], i: usize, end: usize, depth: usize, mut out: Vec<Diag>) -> Option<Vec<Diag>> {
     let last = i + depth;
-    if last >= end
-        || tokens[i + 1..=last].iter().any(|t| t.kind() != SyntaxKind::RBrace)
-        || tokens[last + 1..end].iter().any(is_object_keyword)
-    {
+    if last >= end || tokens[i + 1..=last].iter().any(|t| t.kind() != SyntaxKind::RBrace) {
         return None;
     }
-    out.push(diag(&tokens[last + 1], "AL0198", AL0198));
+    out.push(diag(&tokens[after_object_end(tokens, last, end)?], "AL0198", AL0198));
     Some(out)
+}
+
+/// Where AL0198 goes when the `}` `tokens[close]` ends the object for the compiler: the token after it, or `None` when
+/// that `}` is the object's own (`tokens[end]`) or an object keyword follows before the object's end, where the
+/// compiler would start a new object. No case measures either.
+pub(super) fn after_object_end(tokens: &[SyntaxToken], close: usize, end: usize) -> Option<usize> {
+    (close < end && !tokens[close + 1..end].iter().any(is_object_keyword)).then_some(close + 1)
 }
