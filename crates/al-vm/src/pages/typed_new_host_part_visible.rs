@@ -51,7 +51,8 @@ impl Session {
     ///   plain ones, whose controls are groups, fields of Rec without a trigger and this one part; a ListPart (:82) with no
     ///   trigger, a repeater of fields of Rec without a trigger, over a stored table with no table extension and no subscriber,
     ///   no filter and no marks on its Rec; no page extension or subscriber;
-    /// - the part control (:116, :136): no SubPageLink, Provider or SubPageView, no trigger, no property but ApplicationArea;
+    /// - the part control (:116, :136): in the content area, no SubPageLink, Provider or SubPageView, no trigger, no property
+    ///   but ApplicationArea;
     ///   the part shows no row (the lines table is empty, :156);
     /// - the host opened by the test's own OpenNew, still as opened (:200, :220);
     /// - the host table (:14): no table extension, no subscriber, no field OnValidate;
@@ -129,15 +130,16 @@ impl Session {
             }))
     }
 
-    /// The part control of `child` on `host` declares no SubPageLink, Provider or SubPageView, no trigger, and no property but
-    /// ApplicationArea.
+    /// The part control of `child` on `host` stands in the content area (not the FactBoxes) and declares no SubPageLink,
+    /// Provider or SubPageView, no trigger, and no property but ApplicationArea.
     fn part_control_is_bare(&self, host: &St, child: &St) -> bool {
         let Some(idx) = child.borrow().host.as_ref().map(|(_, i)| *i) else {
             return false;
         };
         let engine = self.engine();
         let c = &page_of(&engine, host).controls[idx];
-        c.part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
+        !c.factbox
+            && c.part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
             && c.triggers.is_empty()
             && c.ext_triggers.is_empty()
             && c.props.iter().all(|(name, _)| name == "applicationarea")

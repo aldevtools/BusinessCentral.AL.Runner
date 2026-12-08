@@ -353,6 +353,29 @@ page 51118 "NB THV Traced Document"
 }
 
 
+page 51119 "NB THV FactBox Document"
+{
+    PageType = Document;
+    SourceTable = "NB THV Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB THV Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 51120 "NB THV Tests"
 {
     Subtype = Test;
@@ -736,6 +759,23 @@ codeunit 51120 "NB THV Tests"
         if P.Lines.Visible() then
             R += ' visible';
         R += ' read ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure FactBoxPart_Document_PartVisible()
+    var
+        P: TestPage "NB THV FactBox Document";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        P.Lines.Visible();
+        R += ' read ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
         Error('trace: %1', R);
     end;
 }
