@@ -30,6 +30,9 @@ NB10469 Tests::WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkIn
 # A move on the rows a part holds after its own CurrPage.Update, asked from its host control's OnValidate: main left the
 # refresh waiting and moved over the rows held before it; BC reads the part again first (al-runner issue 10401). Refused.
 NB10469 Neighbor Tests::PlainHost_RunModal_Refill_ThenTwentyOnePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
+# The same Update with no row changed (no DeleteAll): main moved over the rows held with the refresh waiting; what BC reads
+# first then is not measured. Refused alike.
+NB10469 Neighbor Tests::TouchHost_RunModal_UpdateNoRowChange_ThenTwentyOnePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
 NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
 NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenNextAndPrevious_Ok	REFUSED Next() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
 NB10469 Tests::WD_DayReadHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits

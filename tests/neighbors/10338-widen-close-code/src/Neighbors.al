@@ -50,6 +50,17 @@ codeunit 98068 "NB10469 Neighbor Tests"
         Error('observed: %1 close=%2', Seen, Log.Take());
     end;
 
+    // Previous after the part's own CurrPage.Update(false) from the host control's OnValidate that changes no rows (no
+    // DeleteAll): main leaves the refresh waiting and moves over the rows held; head refuses the move while it waits.
+    [Test]
+    [HandlerFunctions('TouchHostHandler')]
+    procedure TouchHost_RunModal_UpdateNoRowChange_ThenTwentyOnePrevious_Ok()
+    begin
+        SeedHostRows(30);
+        Page.RunModal(Page::"NB10469 Touch Host", HostRowA());
+        Error('observed: %1 close=%2', Seen, Log.Take());
+    end;
+
     // OnQueryClosePage refuses the close after Previous on the top row held: the page stays open. Head refuses the close.
     [Test]
     procedure VetoList_TwentyOnePrevious_Close()
@@ -213,6 +224,20 @@ codeunit 98068 "NB10469 Neighbor Tests"
     begin
         Log.Take();
         Host.RefillCode.SetValue('R');
+        Seen := Host.Lines."Day No.".Value() + '|' + Log.Take() + ' ';
+        for I := 1 to 21 do
+            Seen += Format(Host.Lines.Previous()) + ',';
+        Seen += Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Host.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure TouchHostHandler(var Host: TestPage "NB10469 Touch Host")
+    var
+        I: Integer;
+    begin
+        Log.Take();
+        Host.Touch.SetValue(1);
         Seen := Host.Lines."Day No.".Value() + '|' + Log.Take() + ' ';
         for I := 1 to 21 do
             Seen += Format(Host.Lines.Previous()) + ',';
@@ -537,4 +562,86 @@ page 98076 "NB10469 Update List"
         Walker: Codeunit "NB10469 Day Walker";
         Pos: Date;
         Note: Text[30];
+}
+
+// A copy of the probe's day part whose Touch asks its own CurrPage.Update(false) and changes no rows.
+page 98077 "NB10469 Touch Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10469 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB10469 Day Walker";
+        Pos: Date;
+
+    procedure Touch()
+    begin
+        CurrPage.Update(false);
+    end;
+}
+
+// A host whose control's OnValidate asks the part's own CurrPage.Update(false), with no refill.
+page 98078 "NB10469 Touch Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10469 Day Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(Touch; Touch)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Touch();
+                    end;
+                }
+            }
+            part(Lines; "NB10469 Touch Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    var
+        Touch: Integer;
 }
