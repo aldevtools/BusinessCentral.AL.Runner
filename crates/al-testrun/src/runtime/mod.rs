@@ -933,11 +933,6 @@ pub(crate) struct Scratch {
     /// ADR-083: each test that passed or failed after a refused step, with the steps it ran after (`after_refused.rs`),
     /// moved onto `TestResult::ran_after_refused` as its reporter line.
     pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
-    /// The first test of the codeunit that handed a value of an assumed read to an effect the marks do not follow, or
-    /// that such a value decided (al-vm `exec/reach.rs` `take_leak`), as the step the tests after it ran after. It may
-    /// be the last test and have passed: then no test and no outcome of the codeunit names it, and the later
-    /// codeunits read it here (`run.rs` `carry_disabled`, `strict_walk.rs` `stop_reason`).
-    pub(crate) unfollowed: Option<after_refused::Step>,
     /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
 }
@@ -1004,7 +999,6 @@ impl Scratch {
             carry_at: None,
             test_numbers: Default::default(),
             after_refused: Default::default(),
-            unfollowed: None,
             refusal_sites: Default::default(),
         }
     }

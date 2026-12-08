@@ -1,7 +1,7 @@
 //! `protected var` of another app's extension of the same table, used by bare name from a table extension in an app that
 //! depends on the declaring one (al-runner issue 6983). Probe: corpus PR 1126 (branch al-runtime-rs-staging-r6983),
-//! tests/al-language/table-objects/extensions/ProtectedVarCrossApp.al with fixtures xapp-a/R6983XaProtectedVars.al and
-//! xapp-b/R6983XbProtectedVars.al; must-not-compile 2952 and 2953.
+//! corpus:"TBL ProtVar Cross App" with fixtures xapp-a/R6983XaProtectedVars.al and
+//! corpus:tableextension:"TBL ProtVar XB Ext"; must-not-compile 2952 and 2953.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -128,13 +128,13 @@ fn run(routine: &str) -> String {
     out(b.run_in("T", routine))
 }
 
-/// ProtectedVarCrossApp.al ProtVar_OtherAppExtensionVar_ReadAndWrite (issue 6983).
+/// corpus:"TBL ProtVar Cross App" ProtVar_OtherAppExtensionVar_ReadAndWrite (issue 6983).
 #[test]
 fn an_extension_in_a_dependent_app_reads_and_writes_another_apps_extension_var() {
     assert_eq!(run("CrossApp"), "Yes|No|No");
 }
 
-/// ProtectedVarCrossApp.al ProtVar_OtherAppExtensionVar_ReadInFieldTrigger (the reporter's shape of issue 6983).
+/// corpus:"TBL ProtVar Cross App" ProtVar_OtherAppExtensionVar_ReadInFieldTrigger (the reporter's shape of issue 6983).
 #[test]
 fn a_field_trigger_reads_another_apps_extension_var() {
     assert_eq!(run("FieldTrigger"), "No|Yes");

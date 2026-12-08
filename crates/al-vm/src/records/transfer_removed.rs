@@ -1,0 +1,297 @@
+//! The cells of TransferFields with a field declared ObsoleteState = Removed that a probe measured: the field keeps its
+//! value and nothing raises. `recmeta.rs` `transfer_field` asks [`removed_pair_measured`] for the assumption entry of one
+//! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743),
+//! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
+//! (corpus PR 2026). A cell is the removed side, the type pair, the two arguments and the [`Layout`] of the apps of the tables
+//! and of the fields.
+//! Entry points: [`removed_pair_measured`], [`enum_facts`].
+
+use al_builtins::assumptions::Assumption;
+use al_builtins::value::RtType;
+
+/// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AppRel {
+    Same,
+    TargetDependsOnSource,
+    SourceDependsOnTarget,
+    Unrelated,
+}
+
+/// The apps of one field move of TransferFields, as one measured layout: how the two tables' apps stand to each other, how the
+/// apps that declare the two fields stand to each other, and whether each field is declared by the app of its own table (a field
+/// of a table extension of another app is not). A cell is served for the layouts a probe measured, each as a whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Layout {
+    pub(crate) tables: AppRel,
+    pub(crate) fields: AppRel,
+    /// The target field is declared by the app of the target table.
+    pub(crate) target_own: bool,
+    /// The source field is declared by the app of the source table.
+    pub(crate) source_own: bool,
+}
+
+const fn layout(tables: AppRel, fields: AppRel, target_own: bool, source_own: bool) -> Layout {
+    Layout {
+        tables,
+        fields,
+        target_own,
+        source_own,
+    }
+}
+
+/// The layouts the probes measured, by the name of the cell that measured each (corpus PR 1796
+/// TransferFieldsRemovedCrossApp.al, corpus PR 2026 TransferFieldsRemovedCrossApp2.al and ...3.al).
+mod layouts {
+    use super::{AppRel::*, Layout, layout};
+    /// Tables and fields of one app (1796 C1-C3, 2026 OneApp_Removed_Boolean).
+    pub(super) const ONE_APP: Layout = layout(Same, Same, true, true);
+    /// The two tables and the two fields of one app, both fields of table extensions of another app (2026 RunTwo; 3 H1).
+    pub(super) const ONE_APP_EXT_FIELDS: Layout = layout(Same, Same, false, false);
+    /// The target's app depends on the source's, each field in the table of its own app (1796 P1, P9; 2026 RunT*).
+    pub(super) const TARGET_DEPENDS: Layout = layout(TargetDependsOnSource, TargetDependsOnSource, true, true);
+    /// As [`TARGET_DEPENDS`] with the removed source field of a table extension of a third app (1796 P7; 3 TB_*).
+    pub(super) const SOURCE_FIELD_IN_OTHER_APP: Layout =
+        layout(TargetDependsOnSource, TargetDependsOnSource, true, false);
+    /// The target's app depends on the source's, the removed field of a table extension of the target's own app (2026 RunMainExt;
+    /// 3 TM_*).
+    pub(super) const SOURCE_FIELD_IN_TARGET_APP: Layout = layout(TargetDependsOnSource, Same, true, false);
+    /// The target's app depends on the source's, both fields of table extensions of a third app (3 TT_*).
+    pub(super) const BOTH_FIELDS_IN_THIRD_APP: Layout = layout(TargetDependsOnSource, Same, false, false);
+    /// The source's app depends on the target's, each field in the table of its own app (2026 RunBtoA).
+    pub(super) const SOURCE_DEPENDS: Layout = layout(SourceDependsOnTarget, SourceDependsOnTarget, true, true);
+    /// The source's app depends on the target's, both fields of table extensions of a third app (3 SdtBool).
+    pub(super) const SOURCE_DEPENDS_EXT_FIELDS: Layout = layout(SourceDependsOnTarget, Same, false, false);
+    /// Neither app depends on the other, each field in the table of its own app (2026 RunDtoB, RunBtoD).
+    pub(super) const UNRELATED: Layout = layout(Unrelated, Unrelated, true, true);
+    /// Neither app depends on the other, both fields of table extensions of a third app (3 UnDtoB, UnBtoD).
+    pub(super) const UNRELATED_EXT_FIELDS: Layout = layout(Unrelated, Same, false, false);
+}
+
+/// The apps of the two tables and of the two fields of one field move of TransferFields.
+#[derive(Clone, Copy)]
+pub(crate) struct TransferApps<'a> {
+    /// The two tables are of one app and the two fields are of one app, which may be another (the cells of PR 1486 and PR 1743).
+    pub(crate) one: bool,
+    /// The app of the target table and of the source table.
+    pub(crate) table_apps: (u32, u32),
+    /// The layout of the move. Asked only by a cell that reads it: an answer that rests on an implied dependency flags the test.
+    pub(crate) layout: &'a dyn Fn() -> Layout,
+}
+
+/// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
+/// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with
+/// its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType and InitPrimaryKeyFields, as measured,
+/// identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
+pub(crate) fn removed_pair_measured(
+    removed: (bool, bool),
+    (from, to): (&RtType, &RtType),
+    args: (bool, bool),
+    apps: TransferApps<'_>,
+    enums: impl Fn(u32, u32) -> EnumFacts,
+) -> Option<Assumption> {
+    if apps.one && removed_pair_pr1486(removed, from, to, args) {
+        Some(Assumption::TransferFieldsRemovedField)
+    } else if apps.one
+        && removed == (true, false)
+        && removed_source_pr1743(from, to, args, |e| enums(e, apps.table_apps.0).closed_own)
+    {
+        Some(Assumption::TransferFieldsRemovedSource)
+    } else if removed == (true, false) && removed_source_pr1796(from, to, args, apps) {
+        Some(Assumption::TransferFieldsRemovedSourceOtherApp)
+    } else if removed == (true, false) && removed_source_types(from, to, apps, |e| enums(e, apps.table_apps.1)) {
+        Some(Assumption::TransferFieldsRemovedSourceTypes)
+    } else {
+        None
+    }
+}
+
+/// The cells corpus PR 1796 measured with a removed Boolean source field and a live target field
+/// (record/transferfields-cross-app/TransferFieldsRemovedCrossApp.al on corpus master, assumption
+/// transferfields-removed-source-other-app). `(Skip, InitPk)` as measured: default (false, true), InitPk false (false, false),
+/// both true (true, true). The cells main skips without the removed field deciding (another kind of field across apps,
+/// SkipFieldsNotMatchingType true) and the cells of PR 1486 and PR 1743 (Boolean into Integer in one app) are not listed.
+fn removed_source_pr1796(from: &RtType, to: &RtType, args: (bool, bool), apps: TransferApps<'_>) -> bool {
+    use RtType as T;
+    use layouts::{ONE_APP, SOURCE_FIELD_IN_OTHER_APP, TARGET_DEPENDS};
+    match (from, to) {
+        // Into a Boolean. One app: :604-616. The target's app depends on the source's: a table :562-574, a temporary
+        // record :716-728, a removed field of a table extension of another app :688-700.
+        (T::Boolean, T::Boolean) => {
+            matches!(args, (false, true) | (false, false) | (true, true))
+                && [ONE_APP, TARGET_DEPENDS, SOURCE_FIELD_IN_OTHER_APP].contains(&(apps.layout)())
+        }
+        // One app, into a Code[5] (:632-644); with SkipFieldsNotMatchingType true main skips the field.
+        (T::Boolean, T::Code(Some(5))) => matches!(args, (false, true) | (false, false)) && (apps.layout)() == ONE_APP,
+        _ => false,
+    }
+}
+
+/// The cells of corpus PR 2026 (record/transferfields-cross-app/TransferFieldsRemovedCrossApp2.al and ...3.al, assumption
+/// transferfields-removed-source-types, the shapes PR 1796 lists as not measured) with a removed source field and a live target
+/// field of the same type. Every cell ran all four argument forms (default, `(Src, false)`, `(Src, true, true)`,
+/// `(Src, false, true)`) with the same result, so the arguments are not read. Each cell is one [`Layout`].
+fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enums: impl Fn(u32) -> EnumFacts) -> bool {
+    use RtType as T;
+    use layouts::*;
+    let layout = (apps.layout)();
+    match (from, to) {
+        (T::Boolean, T::Boolean) => [
+            ONE_APP,
+            ONE_APP_EXT_FIELDS,
+            TARGET_DEPENDS,
+            SOURCE_FIELD_IN_OTHER_APP,
+            SOURCE_FIELD_IN_TARGET_APP,
+            BOTH_FIELDS_IN_THIRD_APP,
+            SOURCE_DEPENDS,
+            SOURCE_DEPENDS_EXT_FIELDS,
+            UNRELATED,
+            UNRELATED_EXT_FIELDS,
+        ]
+        .contains(&layout),
+        // 3 H1: the tables and the fields of one app, the two fields of table extensions of another app.
+        (T::Boolean, T::Code(Some(5))) => layout == ONE_APP_EXT_FIELDS,
+        (T::Integer, T::Integer)
+        | (T::Decimal, T::Decimal)
+        | (T::Date, T::Date)
+        | (T::DateTime, T::DateTime)
+        | (T::Code(Some(10)), T::Code(Some(10)))
+        | (T::Text(Some(30)), T::Text(Some(30))) => typed_layout(layout),
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => typed_layout(layout),
+        (T::Enum(a), T::Enum(b)) if a == b => {
+            let facts = enums(*a);
+            (facts.closed_own && typed_layout(layout)) || (layout == ONE_APP && facts.own_unextended)
+        }
+        // TransferFieldsRemovedOptionEnum.al, OE and EO: the tables, the fields and the enum of one app, the Option's members the
+        // enum's values.
+        (T::Option(m), T::Enum(e)) | (T::Enum(e), T::Option(m)) => {
+            layout == ONE_APP && {
+                let facts = enums(*e);
+                facts.own_unextended
+                    && facts
+                        .names
+                        .is_some_and(|n| n.iter().map(String::as_str).eq(m.iter().map(String::as_str)))
+            }
+        }
+        _ => false,
+    }
+}
+
+/// The layouts measured for a removed field of each type other than Boolean.
+fn typed_layout(layout: Layout) -> bool {
+    use layouts::*;
+    [
+        TARGET_DEPENDS,
+        SOURCE_FIELD_IN_OTHER_APP,
+        SOURCE_FIELD_IN_TARGET_APP,
+        BOTH_FIELDS_IN_THIRD_APP,
+    ]
+    .contains(&layout)
+}
+
+/// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
+fn removed_pair_pr1486(
+    (source_removed, target_removed): (bool, bool),
+    from: &RtType,
+    to: &RtType,
+    (skip, init_pk): (bool, bool),
+) -> bool {
+    use RtType as T;
+    match (source_removed, target_removed) {
+        // A removed target field: Boolean into Code[5], any Skip, InitPk true (:428, :468) and false (:448, :488), two table
+        // extension fields :870-891; Integer into Integer, Skip false, InitPk true (:508) and false (:528); Text into Integer,
+        // InitPk true, Skip false and true (:548, :568); Code[20] into Code[5], InitPk true, a value that fits and one too
+        // long (:588, :608, :629).
+        (false, true) => matches!(
+            (from, to, skip, init_pk),
+            (T::Boolean, T::Code(Some(5)), _, _)
+                | (T::Integer, T::Integer, false, _)
+                | (T::Text(_), T::Integer, _, true)
+                | (T::Code(Some(20)), T::Code(Some(5)), _, true)
+        ),
+        // Both removed: Boolean into Code[5], InitPk true (:650, :670, :690).
+        (true, true) => matches!((from, to, init_pk), (T::Boolean, T::Code(Some(5)), true)),
+        // A removed source field: Boolean into a live Integer, InitPk true, or false with Skip true (:710, :733, :756);
+        // Integer into a live Integer, InitPk true (:779, :802).
+        (true, false) => matches!(
+            (from, to, skip, init_pk),
+            (T::Boolean, T::Integer, _, true)
+                | (T::Boolean, T::Integer, true, false)
+                | (T::Integer, T::Integer, _, true)
+        ),
+        (false, false) => false,
+    }
+}
+
+/// The cells corpus PR 1743 measured with a removed source field and a live target field
+/// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
+/// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
+fn removed_source_pr1743(
+    from: &RtType,
+    to: &RtType,
+    (skip, init_pk): (bool, bool),
+    measured_enum: impl Fn(u32) -> bool,
+) -> bool {
+    use RtType as T;
+    let args = (skip, init_pk);
+    match (from, to) {
+        // The same members: every form (:347, :374, :401, :428, :455, :482).
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => true,
+        // The source's members and one more: default, InitPk false, both (:509, :533, :557).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
+            matches!(args, (false, true) | (false, false) | (true, false))
+        }
+        // As many members, the first the same and every other of a name the source lacks (`None,Alpha,Beta` into
+        // `None,Red,Blue`): default, InitPk false (:820, :844).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() && a.first() == b.first() && new_names(a, &b[1..]) => {
+            matches!(args, (false, true) | (false, false))
+        }
+        // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
+        (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
+        // The same Enum, as the probe's (`closed_own_enum`): every form (next to the Option, :347, :374, :401, :428;
+        // alone, :766, :793).
+        (T::Enum(a), T::Enum(b)) => a == b && measured_enum(*a),
+        // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
+        (T::Integer | T::Boolean, T::Integer) => args == (false, false),
+        _ => false,
+    }
+}
+
+/// Whether each of `names` matches no member of `members` (names compare without case).
+fn new_names(members: &[String], names: &[String]) -> bool {
+    names
+        .iter()
+        .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
+}
+
+/// The facts of an enum that the cells read: PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18) is declared
+/// `Extensible = false`, of the tables' app and extended by no enumextension of the run (`closed_own`); the enum of the
+/// Option/Enum cells (TransferFieldsRemovedOptionEnum.al, default Extensible) is of the tables' app and extended by none
+/// (`own_unextended`).
+pub(crate) struct EnumFacts {
+    pub(crate) closed_own: bool,
+    pub(crate) own_unextended: bool,
+    /// The value names in declaration order, when the ordinals are 0, 1, 2, ... (an Option's members are ordinals by position).
+    pub(crate) names: Option<Vec<String>>,
+}
+
+/// The [`EnumFacts`] of enum `e` for tables of app `app`.
+pub(crate) fn enum_facts(objects: &al_ir::Objects, e: u32, app: u32) -> EnumFacts {
+    let head = &objects.heads()[e as usize];
+    let own_unextended = head.app == app && !objects.enum_extended(e as usize);
+    let closed = head
+        .properties
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"))
+        .is_some_and(|(_, v)| v.trim().eq_ignore_ascii_case("false"));
+    EnumFacts {
+        closed_own: closed && own_unextended,
+        own_unextended,
+        names: head
+            .enum_values
+            .iter()
+            .enumerate()
+            .all(|(i, (o, _))| usize::try_from(*o) == Ok(i))
+            .then(|| head.enum_values.iter().map(|(_, n)| n.clone()).collect()),
+    }
+}

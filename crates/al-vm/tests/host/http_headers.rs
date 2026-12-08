@@ -1,10 +1,10 @@
 //! `HttpHeaders.Add` used as an expression and `GetValues` of a name that is not there, on request, content and response headers.
-//! Every literal is what real BC answered in the corpus: http/AyHeaderAddResult.al (codeunit 80507) and
-//! http/content/HttpContent.al:OldHeadersHandle_AfterWriteFrom (codeunit 72019).
+//! Every literal is what real BC answered in the corpus: corpus:"LT AY Header Add Result" (codeunit 80507) and
+//! corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (codeunit 72019).
 
 use al_testkit::text;
 
-/// The helpers of AyHeaderAddResult.al:17-81: `ret=<Add result> <read back>` or `E[<error>|<code>] <read back>`, where the read back is
+/// The helpers of corpus:"LT AY Header Add Result"/TryAdd, corpus:"LT AY Header Add Result"/ReadBack, corpus:"LT AY Header Add Result"/TryGetValues, corpus:"LT AY Header Add Result"/AddTo, corpus:"LT AY Header Add Result"/Req, corpus:"LT AY Header Add Result"/Cnt, corpus:"LT AY Header Add Result"/Resp: `ret=<Add result> <read back>` or `E[<error>|<code>] <read back>`, where the read back is
 /// a GetValues statement inside a TryFunction (`get=E` when it raises).
 const SRC: &str = r#"
 codeunit 50190 C
@@ -130,7 +130,7 @@ const NAV_INVALID_HEADER: &str =
 
 #[test]
 fn get_values_of_a_missing_content_header_raises_as_a_statement_and_sets_the_last_error_when_used() {
-    // HttpContent.al:270 and :290-291 (statement), :226 and :281-283 (result used: false, nothing filled, the last error set).
+    // corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (statement), corpus:"LT HtT Content Text"/TryOldGetValues, corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (result used: false, nothing filled, the last error set).
     assert_eq!(
         text(al_testkit::run(SRC, "ContentStatement")),
         format!("{NAV_INVALID_HEADER}|InvalidHeader")
@@ -143,7 +143,7 @@ fn get_values_of_a_missing_content_header_raises_as_a_statement_and_sets_the_las
 
 #[test]
 fn get_values_statement_of_a_missing_name_raises_on_request_and_response_headers() {
-    // AyHeaderAddResult.al:88 (accept_noslash), :200 (range_bad), :283 (enc_bad), :87 (accept_ok): the Add refused the value, GetValues raises.
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 (accept_noslash), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_1 (range_bad), corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_2 (enc_bad), corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 (accept_ok): the Add refused the value, GetValues raises.
     assert_eq!(call("Req", "Accept", "json"), "ret=No get=E");
     assert_eq!(call("Req", "Range", "abc"), "ret=No get=E");
     assert_eq!(call("Cnt", "Content-Encoding", "g z"), "ret=No get=E");
@@ -155,8 +155,8 @@ fn get_values_statement_of_a_missing_name_raises_on_request_and_response_headers
 
 #[test]
 fn add_as_an_expression_answers_false_for_every_refused_name() {
-    // AyHeaderAddResult.al:159 (blank name, Argument), :186-187 (a content header on request headers and the reverse, InvalidOperation),
-    // :383 (Content-Type on response headers), :157, :172 and :185 (names that are no token, Format).
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 (blank name, Argument), corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3 (a content header on request headers and the reverse, InvalidOperation),
+    // corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4 (Content-Type on response headers), corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_2, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3 (names that are no token, Format).
     assert_eq!(call("Req", "", "v"), "ret=No get=E");
     assert_eq!(call("Req", "Bad Name", "v"), "ret=No get=E");
     assert_eq!(call("Req", "X-Ä", "v"), "ret=No get=E");
@@ -168,7 +168,7 @@ fn add_as_an_expression_answers_false_for_every_refused_name() {
 
 #[test]
 fn typed_request_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:101 (Accept with an open quote), :241-243 (If-Range, Max-Forwards), :255-257 (Referer, Expect).
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_2 (Accept with an open quote), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_4 (If-Range, Max-Forwards), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_5 (Referer, Expect).
     assert_eq!(call("Req", "Accept", "a/b; q=\""), "ret=No get=E");
     assert_eq!(call("Req", "If-Range", "abc"), "ret=No get=E");
     assert_eq!(call("Req", "Max-Forwards", "5"), "ret=Yes n=1[5]");
@@ -183,7 +183,7 @@ fn typed_request_header_values_follow_the_probe() {
 
 #[test]
 fn typed_content_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:270, :284-285, :297-299, :311, :325-327.
+    // corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_1, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_2, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_3, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_4, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_5.
     assert_eq!(call("Cnt", "Content-Disposition", ";;;"), "ret=No get=E");
     assert_eq!(call("Cnt", "Content-Language", "e n"), "ret=No get=E");
     assert_eq!(
@@ -204,7 +204,7 @@ fn typed_content_header_values_follow_the_probe() {
 
 #[test]
 fn typed_response_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:339-341, :353-355, :367-369, :381-382.
+    // corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_1, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_2, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_3, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4.
     assert_eq!(call("Resp", "Age", "12"), "ret=Yes n=1[12]");
     assert_eq!(call("Resp", "Age", "old"), "ret=No get=E");
     assert_eq!(call("Resp", "ETag", "\"abc\""), "ret=Yes n=1[\"abc\"]");
@@ -223,8 +223,8 @@ fn typed_response_header_values_follow_the_probe() {
 }
 
 /// GetValues of a missing name as a statement on response headers raises an error whose text and code no corpus test pins
-/// (AyHeaderAddResult.al `get=E`; the text is pinned on content headers, HttpContent.al:290-291, and on request and client headers,
-/// UserAgentProductForms.al:116-118). Every read of them is
+/// (corpus:"LT AY Header Add Result" `get=E`; the text is pinned on content headers, corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom, and on request and client headers,
+/// corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders). Every read of them is
 /// refused, naming the probe.
 const UNPINNED_SRC: &str = r#"
 table 50191 "HH Row"
@@ -323,11 +323,11 @@ fn a_page_validation_error_built_from_the_unpinned_error_is_refused() {
     refused_naming_the_probe(al_testkit::run_in(UNPINNED_SRC, "C", "PageValidate"));
 }
 
-// Writer SE's probes, http/headers/SeHeaderValues.al (codeunit 89030, corpus bump PR 737; same on BC 27.5, 28.5, 29.0).
+// Writer SE's probes, corpus:"LT SE Header Values" (codeunit 89030, corpus bump PR 737; same on BC 27.5, 28.5, 29.0).
 
 #[test]
 fn se_headers_dotnet_types_check_on_request_headers() {
-    // SeHeaderValues.al:93-150 (SE_Untyped_Request_1 to _3).
+    // corpus:"LT SE Header Values"/SE_Untyped_Request_1, corpus:"LT SE Header Values"/SE_Untyped_Request_2, corpus:"LT SE Header Values"/SE_Untyped_Request_3 (SE_Untyped_Request_1 to _3).
     let cases = [
         ("Accept-Charset", "utf-8", "ret=Yes n=1[utf-8]"),
         ("Accept-Charset", "utf-8 ; q=0.5", "ret=Yes n=1[utf-8; q=0.5]"),
@@ -361,7 +361,7 @@ fn se_headers_dotnet_types_check_on_request_headers() {
 
 #[test]
 fn se_response_only_headers_check_on_response_headers() {
-    // SeHeaderValues.al:153-175 (SE_Untyped_Response).
+    // corpus:"LT SE Header Values"/SE_Untyped_Request_3, corpus:"LT SE Header Values"/SE_Untyped_Response (SE_Untyped_Response).
     let cases = [
         ("Server", "a/1.0 (x)", "ret=Yes n=2[a/1.0][(x)]"),
         ("Server", "a b", "ret=Yes n=2[a][b]"),
@@ -384,7 +384,7 @@ fn se_response_only_headers_check_on_response_headers() {
 
 #[test]
 fn se_headers_of_the_other_message_kind_are_stored_as_written() {
-    // SeHeaderValues.al:178-232 (SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest).
+    // corpus:"LT SE Header Values"/SE_Untyped_Response, corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse, corpus:"LT SE Header Values"/SE_ResponseHeaders_OnRequest (SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest).
     for (n, v) in [
         ("Range", "abc"),
         ("If-Match", "abc"),
@@ -415,7 +415,7 @@ fn se_headers_of_the_other_message_kind_are_stored_as_written() {
 
 #[test]
 fn se_client_headers_check_like_request_headers() {
-    // SeHeaderValues.al:235-256 (SE_ClientHeaders).
+    // corpus:"LT SE Header Values"/SE_ResponseHeaders_OnRequest, corpus:"LT SE Header Values"/SE_ClientHeaders (SE_ClientHeaders).
     let cases = [
         ("Range", "abc", "ret=No get=E"),
         ("Accept", "json", "ret=No get=E"),
@@ -797,7 +797,7 @@ fn a_read_adds_the_content_length_only_when_it_is_missing() {
         text(al_testkit::run(LENGTH_SRC, "InStreamThenText")),
         "No Yes[5] read=hello"
     );
-    // AyContentLength.al:PY_ContentLength_LongerBodyAfterRead (`rewritten` and `second_read` Yes[5]).
+    // corpus:"LT AY Content Length"/PY_ContentLength_LongerBodyAfterRead (`rewritten` and `second_read` Yes[5]).
     assert_eq!(
         text(al_testkit::run(LENGTH_SRC, "LongerAfterRead")),
         "Yes[5] Yes[5] read=a longer text"
@@ -858,7 +858,7 @@ fn y2_date_and_quality_shapes() {
     }
 }
 
-/// http/headers/UserAgentProductForms.al (codeunit 91350): the read back with the GetValues error and Contains.
+/// corpus:"LT Y7 User Agent Forms" (codeunit 91350): the read back with the GetValues error and Contains.
 const UA_SRC: &str = r#"
 codeunit 50195 U
 {
@@ -917,7 +917,7 @@ codeunit 50195 U
 
 #[test]
 fn user_agent_product_forms_follow_the_probe() {
-    // UserAgentProductForms.al:110-121 (request headers) and :132-143 (client headers).
+    // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders (request headers) and corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (client headers).
     let bad = "ret=No get=E[Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderEx|InvalidHeader] contains=No";
     for f in ["Req", "Cli"] {
         let call = |v: &str| {
@@ -1384,7 +1384,7 @@ fn http_probe_changes_are_refused_with_no_target_and_inherited_on_unmeasured_ver
 
 #[test]
 fn stream_after_secret_content_keeps_the_pinned_plain_body() {
-    // xml/xml/P97ContentSecret.al:169-184.
+    // corpus:"LT P97 Content Secret"/Secret_WriteFromInStream.
     for (major, minor) in [(27, 5), (28, 5), (29, 0)] {
         let mut built = built_on(STREAM_CONTENT_TYPE_SRC, major, minor);
         assert_eq!(

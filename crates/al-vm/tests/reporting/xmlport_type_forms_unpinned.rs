@@ -1,6 +1,6 @@
-//! The cells of the XmlPort type forms that corpus xmlports/PWXmlPortFormatEvaluateMoreTypes.al does not pin are refused:
-//! an import into a port with a Blob field whose element is not in the document (Import_Xml_Blob_MediaAndMediaSet :683-700
-//! pins only documents that hold the element, `XmlOne` :526-529), and an export of a DateFormula under a language other than
+//! The cells of the XmlPort type forms that corpus:"LT AI XmlPort Types" does not pin are refused:
+//! an import into a port with a Blob field whose element is not in the document (Import_Xml_Blob_MediaAndMediaSet corpus:"LT AI XmlPort Types"/Import_Xml_Blob_MediaAndMediaSet
+//! pins only documents that hold the element, `XmlOne` corpus:"LT AI XmlPort Types"/XmlOne), and an export of a DateFormula under a language other than
 //! 1033 (Export_Xml_PopulatedRow runs under 1033).
 
 use al_builtins::native::Signal;

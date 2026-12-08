@@ -14,7 +14,7 @@
 
 use crate::stream::{AssignedWrite, BlobBuf, Encoding};
 use crate::stream_line_breaks::LineBreakHistory;
-use crate::value_codec::{Reader, put_bytes, put_marks, put_str, put_u8, put_u32, put_u64};
+use crate::value_codec::{Reader, put_bytes, put_str, put_u8, put_u32, put_u64};
 
 /// The bits of the Boolean fields, in this order.
 const LOADED: u32 = 1;
@@ -66,7 +66,6 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         unicode_read,
         content_edits,
         line_breaks,
-        marks,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -110,7 +109,6 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
     put_u8(out, unicode_read.map_or(0, |e| 1 + encoding_byte(e)));
     put_u32(out, *content_edits);
     line_breaks.put(out);
-    put_marks(out, *marks);
 }
 
 /// The buffer [`put`] wrote; `None` for bytes it did not write.
@@ -163,7 +161,6 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         unicode_read,
         content_edits: r.u32()?,
         line_breaks: LineBreakHistory::read(r)?,
-        marks: r.marks()?,
     })
 }
 
@@ -234,8 +231,6 @@ impl BlobBuf {
             unicode_read,
             content_edits,
             line_breaks,
-            // The assumption marks of the content never decide a result: two buffers that differ only in them are equal.
-            marks: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -321,10 +316,6 @@ mod tests {
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
             line_breaks,
-            // Compared through `Debug` below: the comparison leaves marks out.
-            marks: crate::assumptions::HitSet::of(
-                crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::ALL[0]),
-            ),
         }
     }
 
