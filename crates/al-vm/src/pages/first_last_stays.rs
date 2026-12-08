@@ -103,6 +103,12 @@ enum HostBefore {
     /// Next, then First (FSP_CardWide_NextFirst; on the List host the FSP_List_NextFirstFirst*Rows cells of
     /// corpus-pr2005:"TP FSP First Stay Tests").
     NextFirst,
+    /// A GoToKey onto the row the host stood on, its first row (FSP_*_GoToKeyFirst `first log`).
+    GoToKey,
+    /// A Filter.SetFilter that left one row (FSP_*_FilterFirst `first log`).
+    SetFilter,
+    /// A Filter.SetFilter, a First and a SetFilter that cleared the filter (FSP_*_FilterFirst `first2 log`).
+    SetFilterFirstSetFilter,
     /// Two Lasts (FSP_*_SingleRowLast `first log`).
     LastLast,
     /// One SetValue (FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst, FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst).
@@ -187,12 +193,22 @@ fn measured_stay(
         // (Next, First), FSP_List_SingleRowLast (Last, Last); on two and ten rows FSP_*_ActionFirstTwoRows,
         // FSP_*_NextPrevFirstTwoRows and their TenRows cells of corpus-pr2005:"TP FSP First Stay Tests", and Next, First on the List and
         // Card host on two, three and ten rows (corpus-pr2005:"TP FSP First Stay Tests"/FSP_List_NextFirstFirstThreeRows#'first2 log' and
-        // the FSP_*_NextFirstFirst*Rows cells beside it).
+        // the FSP_*_NextFirstFirst*Rows cells beside it). After a GoToKey onto the current row, FSP_List_GoToKeyFirst
+        // `first log` empty, FSP_Card_GoToKeyFirst `H.AGR1;H.AGCR1;`; after a SetFilter to one row and after the filter
+        // cleared, FSP_List_FilterFirst `first log`, `first2 log` empty, FSP_Card_FilterFirst `H.AGR2;H.AGCR2;`,
+        // `H.AGR1;H.AGCR1;`, the linked part on the row the clear left it on (`first2 linked` 12).
         (PageMethod::First, List | Card, View, Nothing)
             if matches!(
                 (host, before),
-                (_, HostBefore::Action | HostBefore::NextPrevious | HostBefore::NextFirst)
-                    | (List, HostBefore::LastLast)
+                (
+                    _,
+                    HostBefore::Action
+                        | HostBefore::NextPrevious
+                        | HostBefore::NextFirst
+                        | HostBefore::GoToKey
+                        | HostBefore::SetFilter
+                        | HostBefore::SetFilterFirstSetFilter
+                ) | (List, HostBefore::LastLast)
             ) =>
         {
             StayShape::Measured
@@ -321,9 +337,15 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
     };
     let calls: Vec<TestCall> = calls
         .into_iter()
-        .filter(|c| !matches!(c, TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit)))
+        // `Host.Filter` is noted as a call of its own before the SetFilter on it.
+        .filter(|c| {
+            !matches!(
+                c,
+                TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Filter)
+            )
+        })
         .collect();
-    use PageMethod::{First, Invoke, Last, Next, Previous};
+    use PageMethod::{First, GoToKey, Invoke, Last, Next, Previous, SetFilter};
     use TestCall::{Other, Page, Write};
     match calls[..] {
         [_] => HostBefore::NoCall,
@@ -334,6 +356,9 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
+        [Page(GoToKey), _] => HostBefore::GoToKey,
+        [Other(SetFilter), _] => HostBefore::SetFilter,
+        [Other(SetFilter), Page(First), Other(SetFilter), _] => HostBefore::SetFilterFirstSetFilter,
         [Write(_), _] => HostBefore::SetValue,
         [Page(First), Write(_), _] if after_stay => HostBefore::FirstStayedSetValue,
         _ => HostBefore::Other,
