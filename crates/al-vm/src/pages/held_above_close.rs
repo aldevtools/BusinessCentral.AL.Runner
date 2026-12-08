@@ -3,7 +3,7 @@
 //! Entry points: `close_code_around_previous_on_top_row` (by `previous_on_top_row_held`, `previous_on_the_first_row` and
 //! `rows_held_above_read_at_close`), `refuse_veto_after_previous_on_top_row` (by `close_with` where OnQueryClosePage vetoes).
 //!
-//! Measured (corpus PR 2041, testpage/PnF06FindListMoves.al writer WD, codeunit 73874; assumption
+//! Measured (corpus PR 2038, testpage/PnF06FindListMoves.al writer WD, codeunit 73874; assumption
 //! list-previous-on-top-held-row-close-code-reads-first): the read of the cursor row comes first, before every close trigger
 //! (`R10;Q;C;`, `R10;HQ;HC;`, `R10;XC;`, `R10;PQ;PC;`), for exactly one page of the tree with close code:
 //! - the list Previous moved on, opened by the test's OpenView, with its own OnQueryClosePage and OnClosePage;
