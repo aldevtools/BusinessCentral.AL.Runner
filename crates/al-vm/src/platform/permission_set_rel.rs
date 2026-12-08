@@ -10,7 +10,7 @@
 //! - every write ends in "The Metadata Permission Set Rel. table is read-only." (corpus:"LT X Object Props Tests"/ControlAddIn_MaximumHeightAndWidth_PageOpens, corpus:"LT X Object Props Tests"/Enum_AssignmentCompatibilityReason_AssignmentWorks): the computed tables' write rule.
 //!
 //! Not pinned, so the row is refused when read: an entry that names no set or more than one set, a name twice in one list or a
-//! set both included and excluded by one set (BC does not compile it, corpus-pr2029 must-not-compile 4020-4027; `GetPermissionSetRelations` only), an exclude added by an
+//! set both included and excluded by one set (BC does not compile it, corpus PR 2029, must-not-compile 4020-4027; `GetPermissionSetRelations` only), an exclude added by an
 //! extension, an extension of a set of another app.
 //!
 //! `NavUserAccountHelper.GetPermissionSetRelations` reads the same rows with [`Extensions::OtherApps`]: it measured that the
@@ -89,7 +89,7 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
         let mut includes = name_list(*o, "IncludedPermissionSets");
         let excludes = name_list(*o, "ExcludedPermissionSets");
         // BC does not compile a name twice in one list, or a set both included and excluded in one object (AL0261, AL0740:
-        // corpus-pr2029 must-not-compile 4020-4027), so no measured answer exists for it: refuse (the sema check
+        // corpus PR 2029, must-not-compile 4020-4027), so no measured answer exists for it: refuse (the sema check
         // `alcodes/permission_set_lists.rs` rejects the measured shapes of a workspace app before the run).
         let mut unpinned = (extensions == Extensions::OtherApps
             && (repeats(&includes) || repeats(&excludes) || includes.iter().any(|n| excludes.contains(n))))
