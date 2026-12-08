@@ -95,16 +95,31 @@ fn only_a_resource_stream_and_a_temp_blob_stream_are_measured_sources() {
         s.hit_end
     };
     let bytes = || b"hello".to_vec();
-    assert!(whole(InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::Resource), false));
-    assert!(!whole(InState::snapshot(bytes(), Encoding::MsDos), false), "another maker of a snapshot");
-    assert!(!whole(InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::HttpContent), false));
-    assert!(!whole(InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::RdlcLayout), false));
+    assert!(whole(
+        InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::Resource),
+        false
+    ));
+    assert!(
+        !whole(InState::snapshot(bytes(), Encoding::MsDos), false),
+        "another maker of a snapshot"
+    );
+    assert!(!whole(
+        InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::HttpContent),
+        false
+    ));
+    assert!(!whole(
+        InState::snapshot(bytes(), Encoding::MsDos).made_by(Made::RdlcLayout),
+        false
+    ));
     let blob = || {
         let b = new_blob();
         b.borrow_mut().bytes = bytes();
         b
     };
-    assert!(whole(InState::of_blob_field(blob(), Encoding::MsDos), true), "a Temp Blob stream");
+    assert!(
+        whole(InState::of_blob_field(blob(), Encoding::MsDos), true),
+        "a Temp Blob stream"
+    );
     assert!(
         !whole(InState::of_blob_field(blob(), Encoding::MsDos), false),
         "a stored Blob field, a file or any other Blob stream"
