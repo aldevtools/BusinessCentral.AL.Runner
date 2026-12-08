@@ -1,5 +1,5 @@
 //! The platform table Tenant Report Layout Cfg (2000000249, BC 29 on), a stored table with these pinned limits
-//! (metadata/platform-tables/PtCloudTables.al Y17_TenantReportLayoutCfg_InsertModifyDelete and
+//! (corpus:"LT PT Cloud Tables" Y17_TenantReportLayoutCfg_InsertModifyDelete and
 //! Y17_TenantReportLayoutCfg_Shapes, corpus master 97c29f86):
 //!
 //! - A fresh tenant holds no row. Insert, a duplicate Insert (false), Modify, Delete, an Insert without triggers, DeleteAll,
@@ -128,7 +128,7 @@ impl Session {
                 return unsupported(format!("{why} (not pinned)"));
             }
             (Part::Valid, Part::Valid, Part::Valid) => return Ok(()),
-            // PtCloudTables.al Y17_TenantReportLayoutCfg_Shapes 'invalid header part' (the theme part is wrong too),
+            // corpus:"LT PT Cloud Tables" Y17_TenantReportLayoutCfg_Shapes 'invalid header part' (the theme part is wrong too),
             // 'header part of the theme subtype', 'global default, parts of an ordinary report'.
             (Part::Wrong, Part::Valid, _) => format!(
                 "The Header/Footer part '{header}' must reference a Header/Footer-subtype layout in the tenants Report Layout List."
@@ -200,7 +200,7 @@ impl Session {
                 "'{value}' names a layout of a report extension of the row's report, or differs from one only in case"
             ));
         }
-        // PtCloudTables.al Y17_TenantReportLayoutCfg_Shapes 'unknown report': a report the program does not hold takes the
+        // corpus:"LT PT Cloud Tables" Y17_TenantReportLayoutCfg_Shapes 'unknown report': a report the program does not hold takes the
         // default parts, a body there is not pinned.
         if body
             && report != 0
@@ -232,7 +232,7 @@ impl Session {
         !self.store.stored_rows(&self.cx, def).is_empty()
     }
 
-    /// A Modify keeps each part as stored or sets it blank (PtCloudTables.al Y17_TenantReportLayoutCfg_InsertModifyDelete:
+    /// A Modify keeps each part as stored or sets it blank (corpus:"LT PT Cloud Tables" Y17_TenantReportLayoutCfg_InsertModifyDelete:
     /// `4=` after a valid Insert); anything else is not pinned.
     fn cfg_modify(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let pk: Vec<Value> = {

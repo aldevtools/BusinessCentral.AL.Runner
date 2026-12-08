@@ -8,7 +8,7 @@
 //! (`ext_column_shown`).
 //!
 //! the Visible of a List's repeater column that a page extension's modify() binds to a Boolean
-//! variable its OnAfterGetRecord sets to true (PageExtModifyVisibleVariable.al:519-547). Static
+//! variable its OnAfterGetRecord sets to true (corpus:"PAG ExtVis Tests"/List_OpenEdit_Columns, corpus:"PAG ExtVis Tests"/List_OpenView_Columns). Static
 //! allowlist of the measured page, extension and trigger bodies (`measured_columns`); the columns the
 //! first OnAfterGetRecord of the open's own read turned on are kept in `PageState::ext_columns_shown`
 //! and read Yes only after the measured test calls (`ext_column_shown`, called from

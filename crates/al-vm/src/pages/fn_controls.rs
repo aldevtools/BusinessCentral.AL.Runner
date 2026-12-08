@@ -1,10 +1,10 @@
 //! The function controls of a page in a tree with parts (al-runner issue 6639). BC runs a control whose source is a function
 //! right after each OnAfterGetRecord and OnAfterGetCurrRecord of its page, and the client shows the value that run gave until
-//! a later run: a read of the control runs no code (testpage/Y15LookupThreeFieldLink.al:373 Y26_ThreeLinkCurr_LookupRefresh
+//! a later run: a read of the control runs no code (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh
 //! `open log` `h-agr R1;h-fn R1;...;p-agcr R1;p-fn R1`, every `.. log` of a read empty). `PageState::fn_rows` holds the values
 //! per row key.
 //!
-//! The open of such a host reads like this (the same test, `open log`; Y26_ThreeLinkPlain_LookupRefresh at :527 for a host
+//! The open of such a host reads like this (the same test, `open log`; Y26_ThreeLinkPlain_LookupRefresh at corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkPlain_LookupRefresh for a host
 //! without OnAfterGetCurrRecord; Y63_TwoPart_LookupReadEachControl, Y63_PartThenOther_LookupReadEachControl and
 //! Y63_CardPart_LookupReadEachControl for two ListParts and a CardPart):
 //! - a list that reads more than one row reads its first row once more right after the window, and that read runs no
@@ -68,7 +68,7 @@ impl Session {
             if std::mem::take(&mut s.fn_skip_agr) {
                 return Ok(());
             }
-            if !s.fn_open_skipped && s.window.len() > 1 && s.fn_rows.iter().any(|(k, _)| Self::same_key(k, &key)) {
+            if !s.fn_open_skipped && s.window.len() > 1 && s.fn_rows.contains(&key) {
                 s.fn_open_skipped = true;
                 return Ok(());
             }
@@ -81,10 +81,7 @@ impl Session {
             values.push((idx, self.control_routine(st, idx, r).ok()));
         }
         let mut s = st.borrow_mut();
-        match s.fn_rows.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.fn_rows.push((key, values)),
-        }
+        s.fn_rows.insert(key, values);
         Ok(())
     }
 
@@ -101,7 +98,7 @@ impl Session {
     }
 
     /// `populate_current` for the first of the two reads a list makes of a row it moves onto (`read_client_row_in`): that read
-    /// runs no function control (Y15LookupThreeFieldLink.al:736 Y54_ThreeLinkCurr_PartNextAfterLookup `next log`
+    /// runs no function control (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup `next log`
     /// `h-agr R2;h-agr R2;h-fn R2;h-agcr R2;h-fn R2`).
     pub(super) fn populate_current_pair_first(&mut self, st: &St) -> Result<(), Signal> {
         // A host that already read the row for its unlinked ListPart (`host_follows_part`) reads it once (Y63_TwoPart_LinkedPartNextFirst
@@ -130,9 +127,8 @@ impl Session {
         let held = st
             .borrow()
             .fn_rows
-            .iter()
-            .find(|(k, _)| Self::same_key(k, &key))
-            .and_then(|(_, v)| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
+            .get(&key)
+            .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
         match held {
             None => Ok(None),
             Some(Some(v)) => Ok(Some(v)),
@@ -177,7 +173,7 @@ impl Session {
             return Ok(());
         }
         // The host's current row n times, then each ListPart but the last of the layout once less than the one before
-        // (Y63 with one and two ListParts; R6806LookupParts.al R6806_*_LookupReadEachControl `open log` with three and four, in
+        // (Y63 with one and two ListParts; corpus:"LT R6806 Lookup Part Tests" R6806_*_LookupReadEachControl `open log` with three and four, in
         // every position of the linked part measured there).
         for _ in 0..n {
             self.fn_current_stage(st)?;
@@ -191,8 +187,8 @@ impl Session {
     }
 
     /// After the host's Next with function controls and one ListPart (and a CardPart): the host reads its current row once more
-    /// after the parts followed (Y15LookupThreeFieldLink.al:736 Y54_ThreeLinkCurr_PartNextAfterLookup `next log`, :1329
-    /// Y63_CardPart_LinkedPartNextFirst). The moves with two ListParts read differently (:1083) and are left as they were.
+    /// after the parts followed (corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup `next log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_LinkedPartNextFirst
+    /// Y63_CardPart_LinkedPartNextFirst). The moves with two ListParts read differently (corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_LinkedPartNextFirst) and are left as they were.
     pub(super) fn fn_next_tail(&mut self, st: &St) -> Result<(), Signal> {
         if self.fn_log_controls(st).is_empty() {
             return Ok(());
@@ -296,8 +292,8 @@ impl Session {
 impl Session {
     /// The refresh a TestField.Lookup left for later (`defer_lookup_refresh`), run by the first read of a control of the part
     /// laid out first: the host and its parts read their rows as they do when the page opens, the log of the read is the
-    /// open's (Y15LookupThreeFieldLink.al:1509 Y63_CardPart_CardReadAfterLookup `card no log` = `open log`, :1224
-    /// Y63_PartThenOther_LookupReadEachControl `part no log`, :1422 Y63_TwoPart_FirstPartReadAfterLookup `other no log`), and
+    /// open's (corpus:"LT Y15 Lookup Three Link Tests"/Y63_CardPart_CardReadAfterLookup `card no log` = `open log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_PartThenOther_LookupReadEachControl
+    /// Y63_PartThenOther_LookupReadEachControl `part no log`, corpus:"LT Y15 Lookup Three Link Tests"/Y63_TwoPart_FirstPartReadAfterLookup `other no log`), and
     /// every control then shows the values as they are now (`after` `R2|R1/R2|R1|R1/R2|R1/R2|...`).
     pub(super) fn replay_open_reads(&mut self, root: &St) -> Result<(), Signal> {
         for p in shown_tree(root) {

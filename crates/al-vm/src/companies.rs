@@ -23,8 +23,11 @@ use al_ir::BASE_APPLICATION_APP_ID;
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 
-/// The company of the corpus CI database other than the session company (record/BfInstallTests.al:47-64).
+/// The company of the corpus CI database other than the session company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
 const CORPUS_OTHER_COMPANY: &str = "My Company";
+
+/// System Application's "User Login" table.
+const USER_LOGIN: u32 = 9008;
 
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
@@ -47,7 +50,7 @@ impl Session {
         self.engine.tables[oi].clone()
     }
 
-    /// CompanyProperty.DisplayName: non-empty (session-system/TestBCPlatformContracts.al:CompanyProperty_DisplayName_NonEmpty).
+    /// CompanyProperty.DisplayName: non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty).
     /// That it is the company's name when no display name is set is an assumption (docs/probes-needed.md); a company whose row
     /// states a display name is not pinned: refused.
     pub(crate) fn company_display_name(&self) -> Result<Value, Signal> {
@@ -116,7 +119,7 @@ impl Session {
     /// company always exists; another one exists while its row does. A program that never compiled
     /// the Company table has no way to make a company, so the session company is the only one.
     pub(crate) fn find_company(&self, name: &str) -> Result<Option<String>, Signal> {
-        // The name is case sensitive (record/TestChangeCompanyFiltersCopyDeleteContracts.al:243-245).
+        // The name is case sensitive (corpus:"Probe Chg Company Missing"/ChangeCompany_EmptyNameIsTheSessionCompany_AndTheNameIsCaseSensitive).
         if !self.cx.company.is_empty() && name == &*self.cx.company {
             return Ok(Some(self.cx.company.to_string()));
         }
@@ -189,6 +192,15 @@ impl Session {
                         user: self.cx.user.clone(),
                     });
                 }
+                if self.user_login_starts_empty_in(t) {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::InstallUserLoginOtherCompany,
+                    );
+                    return Ok(AccessContext {
+                        company: company.into(),
+                        user: self.cx.user.clone(),
+                    });
+                }
                 return unsupported(format!(
                     "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
                     t.name
@@ -210,7 +222,7 @@ impl Session {
             return Ok(self.cx.clone());
         };
         // A company `Database.CopyCompany` made from the session company holds its rows as they were
-        // (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), install rows included,
+        // (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), install rows included,
         // and the rows of the restored database (test data) too: the store serves the source's there (al-runner issue 6507).
         let full_copy = self.full_copies.contains(company.as_str());
         if t.per_company
@@ -242,7 +254,7 @@ impl Session {
     ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at :317-318,
     ///   corpus issue 811), General Ledger Setup, Sales & Receivables Setup and Company Information (the same file,
     ///   `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany`), Source Code Setup
-    ///   (`BfInstallTests.al:74-95`). Every other table there holds rows no test pins (Report Selections, No. Series, Job
+    ///   (`corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest`). Every other table there holds rows no test pins (Report Selections, No. Series, Job
     ///   Queue Entry) or is not pinned, and stays refused (decision 5).
     fn starts_empty_in(&self, company: &str, t: &TableDef) -> bool {
         let program = &self.engine.program;
@@ -264,6 +276,18 @@ impl Session {
                     && obj.id.is_some_and(|id| EMPTY_IN_CORPUS_OTHER_COMPANY.contains(&id))
             }
         }
+    }
+
+    /// Whether `t` is System Application's "User Login", in a run without backup data (the corpus CI database as the
+    /// artifact ships it). The caller has checked that `company` is a declared company other than the session company:
+    /// BC holds no row of it there, in the install session (company open and per-company install code in each company,
+    /// per-database install code through ChangeCompany) and in the test session (corpus PR 1639,
+    /// install-upgrade/UlInstallUserLoginTests.al:67, :83, :105, :121, :143, :189; assumption
+    /// `install-user-login-other-company` until a bump pins it). The fact is "another company than the session company",
+    /// not the company's name. The rows the session itself writes there are the store's.
+    fn user_login_starts_empty_in(&self, t: &TableDef) -> bool {
+        let obj = &self.engine.program.objects[t.object as usize];
+        self.engine.test_data.is_none() && self.of_system_application(obj.app) && obj.id == Some(USER_LOGIN)
     }
 
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:
@@ -303,7 +327,7 @@ impl Session {
 
     /// `Record.ChangeCompany` and `RecordRef.ChangeCompany`: true once `rec` works in the company;
     /// false when no such company exists. An empty name is the session company
-    /// (record/TestRecordGet.al:145-153).
+    /// (corpus:"Test Record Get"/Record_ChangeCompany_ValidCompany_ChangesContext).
     pub(crate) fn change_company(&mut self, rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let name = match args.first() {
             None => String::new(),
@@ -315,7 +339,7 @@ impl Session {
         };
         let Some(target) = self.resolve_company(&name)? else {
             // `Boolean?`: false when the answer is used (also on a temporary record), the error when
-            // it is dropped (record/TestChangeCompanyFiltersCopyDeleteContracts.al:221-231).
+            // it is dropped (corpus:"Probe Chg Company Missing"/ChangeCompany_ToAMissingCompany_FalseOrAnError).
             if !self.ret_used && !rec.borrow().temporary {
                 return Err(Self::company_missing(&name));
             }
@@ -334,7 +358,7 @@ impl Session {
 
     /// `Database.CopyCompany(SourceName, DestinationName)`. The errors: a source that is not a company is RecordNotFound
     /// on the Company table and makes no destination, also when the result is used; the source as its own destination is
-    /// RecordExists (types/variant/OSmallBuiltins.al:92-112). The destination names that fail, and the result `true`
+    /// RecordExists (corpus:"LT O Small Builtins"/O_Database_CopyCompany). The destination names that fail, and the result `true`
     /// of a copy: session-system/company/Y22CopyCompany.al (corpus pin 92031e20, BC 27-29). Every other shape is
     /// refused.
     pub(crate) fn copy_company(&mut self, args: &[Value]) -> Result<Value, Signal> {
@@ -356,7 +380,7 @@ impl Session {
             }
         };
         match source_is {
-            // OSmallBuiltins.al:98, :106-108; with the result used: Y22CopyCompany.al Y22_CopyCompany_ReturnValueMissingSource.
+            // corpus:"LT O Small Builtins"/O_Database_CopyCompany; with the result used: Y22CopyCompany.al Y22_CopyCompany_ReturnValueMissingSource.
             Some(false) if destination_is == Some(false) => {
                 let e = crate::transactions::al_error_code(
                     &format!("The Company does not exist. Identification fields and values: Name='{source}'"),
@@ -365,7 +389,7 @@ impl Session {
                 Err(e)
             }
             Some(true) if destination == source => {
-                // OSmallBuiltins.al:102, :109-110.
+                // corpus:"LT O Small Builtins"/O_Database_CopyCompany.
                 let e = crate::transactions::al_error_code(
                     &format!(
                         "The record in table Company already exists. Identification fields and values: Name='{destination}'"
@@ -418,7 +442,7 @@ impl Session {
         }
     }
 
-    /// The copy of `Database.CopyCompany` (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows,
+    /// The copy of `Database.CopyCompany` (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows,
     /// corpus pin 92031e20): a new Company row with the destination's name, `Evaluation Company` as the source's,
     /// `Display Name` and `Business Profile Id` empty, a new `Id` and `SystemId`; every per-company row of the source as it
     /// is (system fields included); tables that are not per company unchanged. No trigger or table event of a copied row

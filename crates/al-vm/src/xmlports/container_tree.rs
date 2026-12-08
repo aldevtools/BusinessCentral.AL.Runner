@@ -1,5 +1,5 @@
 //! Container text elements (text elements with child elements) whose triggers run, and `currXMLport.Skip()` in them
-//! (xmlports/shapes-properties/Y60XpContainerSkip.al; the same shape as al-sema xmlports `container_tree_shape`).
+//! (corpus:"LT Y60 CS Tests"; the same shape as al-sema xmlports `container_tree_shape`).
 
 use super::*;
 
@@ -19,7 +19,7 @@ pub(super) fn container_tree(schema: &Schema, c: usize) -> bool {
 }
 
 /// A text element of only text attributes whose ancestors are all text elements (xmlports/shapes-properties/
-/// Y67XpTextAttrSkip.al:298-374; the same shape as al-sema xmlports `attributed_outside_table`). The export writes it as a text
+/// corpus:"LT Y67 TA Tests"; the same shape as al-sema xmlports `attributed_outside_table`). The export writes it as a text
 /// element right below a table element (`text_in_table`): its OnBeforePassVariable, then its attributes'.
 pub(super) fn attributed_outside_table(schema: &Schema, c: usize) -> bool {
     let mut up = schema.node(c).parent;
@@ -47,7 +47,7 @@ pub(super) fn triggered_container(schema: &Schema, c: usize) -> bool {
 /// A `container_tree` right below a table element whose triggers are only on its leaf text elements: no trigger on itself, on a
 /// container below it, on a text element of only text attributes or on a text attribute. The TaxCategory of a TaxSubtotal and of an
 /// AllowanceCharge in Microsoft's PEPPOL 3.0 ports (`ID`, `Percent`, `TaxExemptionReason` that skips when empty, `TaxScheme > ID`).
-/// Pinned by xmlports/shapes-properties/R6924eTreeInTable.al:287-288, :296-297, :305-306 (PEPPOL Tests, codeunits 139235, 139236).
+/// Pinned by corpus:"LT R6924e Tree In Table"/TreeInTable_AllFilled, corpus:"LT R6924e Tree In Table"/TreeInTable_LeavesSkipped, corpus:"LT R6924e Tree In Table"/TreeInTable_InnerLeafEmpty (PEPPOL Tests, codeunits 139235, 139236).
 pub(super) fn leaf_triggered_tree(schema: &Schema, c: usize, table: usize) -> bool {
     fn quiet(schema: &Schema, c: usize) -> bool {
         schema.node(c).triggers.is_empty()
@@ -69,7 +69,7 @@ pub(super) fn leaf_triggered_tree(schema: &Schema, c: usize, table: usize) -> bo
 
 impl Session {
     /// The export of a `triggered_container`: its OnBeforePassVariable first; `currXMLport.Skip()` there leaves out the element
-    /// with all below it and their triggers do not run (Y60XpContainerSkip.al Container_Skip_BelowRoot_Export `period;after;post;`,
+    /// with all below it and their triggers do not run (corpus:"LT Y60 CS Tests" Container_Skip_BelowRoot_Export `period;after;post;`,
     /// Container_Nested_BothTriggers_Export 'inv only' `billing;tail;post;`). Else its attributes and elements in schema order; when
     /// all of them are left out it is written empty (`<cac:Billing />` in 'bill only', `<cac:Attachment />` in
     /// Container_TwoLevelsBelowTable_RowSkip_Export 'blob empty'). Its own text, and Break in its trigger, are not pinned.
@@ -95,8 +95,8 @@ impl Session {
     }
 
     /// On import a container's OnAfterAssignVariable runs after its children, with its own text (empty without one:
-    /// Y60XpContainerSkip.al Container_NestedTriggers_Import `refid=x;invdoc=[];billing=[];`, `<Billing/>` once `billing=[];`;
-    /// xmlports/W7XmlPortTests.al:55 `Cont.AfterAssign=direct`). Below a table element it is not pinned.
+    /// corpus:"LT Y60 CS Tests" Container_NestedTriggers_Import `refid=x;invdoc=[];billing=[];`, `<Billing/>` once `billing=[];`;
+    /// corpus:"W7 XmlPort Probes"/ContainerTextElement_Import_TriggerOrder `Cont.AfterAssign=direct`). Below a table element it is not pinned.
     pub(super) fn xp_container_assigned(
         &mut self,
         inst: &Inst,
@@ -117,7 +117,7 @@ impl Session {
             up = schema.node(p).parent;
         }
         // An empty element (`<Endpoint SchemeId="X" />`) leaves the variable as it was and the trigger runs once
-        // (Y83XpMiscTests.al:1088 ContainerTriggers_AttributeOnly 'import empty endpoint': `ep-aav(0088);` after OnPreXmlPort set it).
+        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_AttributeOnly 'import empty endpoint': `ep-aav(0088);` after OnPreXmlPort set it).
         if elem.self_closed {
             return self.xp_run_trigger(inst, schema, node, "onafterassignvariable");
         }
@@ -127,7 +127,7 @@ impl Session {
     }
 }
 
-/// The root text element with triggers beside table elements (xmlports/shapes-properties/Y83XpMiscTests.al ContainerTriggers_Nested;
+/// The root text element with triggers beside table elements (corpus:"LT Y83 Misc Tests" ContainerTriggers_Nested;
 /// the same test as al-sema xmlports `root_table_shape`): table elements without LinkTable (at least one) and text elements that are
 /// leaves, hold only text attributes or are container trees.
 pub(super) fn root_with_table(schema: &Schema, top: usize) -> bool {

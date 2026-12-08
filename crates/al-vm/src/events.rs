@@ -103,24 +103,30 @@ pub struct Registry {
     pub unraised: HashMap<(String, String), Vec<Unraised>>,
     /// Subscribers whose publisher is no object of the program, not even a shell, and is none the runtime raises events
     /// of without it: the publisher's app is not loaded (a `--no-deps` run of an app that depends on Microsoft's apps).
-    /// Real BC raises its events (record/table-relation/RenameBlankKeyRelation.al:722-736 subscribes to Base
-    /// Application's GlobalTriggerManagement, whose `OnAfterOnDatabaseRename` the log shows, :2104-2112); the runtime
+    /// Real BC raises its events (corpus:"RBK Db Rename Subscriber"/AfterSetup, corpus:"RBK Db Rename Subscriber"/AfterDbRename subscribes to Base
+    /// Application's GlobalTriggerManagement, whose `OnAfterOnDatabaseRename` the log shows, corpus:"RBK Rename Blank Relations"/DatabaseRenameTrigger_NonBlank); the runtime
     /// cannot. Each with the publisher's event as written, for the refusal (`Registry::absent_publisher_subscriber`).
     pub absent: Vec<(String, Unraised)>,
     /// Subscribers (object, routine, lower-case event) to `OnInstallAppPerCompany` and `OnInstallAppPerDatabase` of the
     /// platform codeunit `Extension Triggers` (2000000010), in program order. BC raises them when the subscriber's own app
     /// is installed (events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284;
-    /// record/BfInstallTests.al:148-170), so the install run calls them with the app's install
+    /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder), so the install run calls them with the app's install
     /// codeunits (`al-testrun` `install.rs`, ADR-046 decision 1).
     pub install_subscribers: Vec<(usize, usize, String)>,
     /// Publisher object -> (object, routine) of every subscriber of any of its events: `subscribers` grouped by
     /// object, built at the first [`Registry::subscribers_of`]. The registry does not change once the engine holds it
     /// (ADR-001).
     by_publisher: std::sync::OnceLock<HashMap<usize, Vec<(usize, usize)>>>,
+    /// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to, sorted:
+    /// `subscribers` turned around, built at the first [`Registry::subscriptions_of`].
+    by_subscriber: std::sync::OnceLock<SubscriptionIndex>,
     /// Which app of the program depends on which (`app_graph.rs`). The subscriber order across apps reads it
     /// (`dispatch.rs`).
     pub apps: crate::app_graph::AppGraph,
 }
+
+/// (object, routine) of a compiled subscriber -> the events (publisher, lower-case event name) it subscribes to.
+type SubscriptionIndex = HashMap<(usize, usize), Vec<(usize, String)>>;
 
 /// A subscriber of a platform event the runtime does not raise.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,8 +136,8 @@ pub struct Unraised {
     /// Where it is declared, for the refusal text.
     pub subscriber: String,
     /// The objects through which a test can see that it ran: its own codeunit and the SingleInstance codeunits its codeunit
-    /// or routine holds a variable of (the corpus fixtures log there, events/platform-triggers/PeVFixtures.al:133,
-    /// events/platform-triggers/P114GlobalTriggerEvents.al:31).
+    /// or routine holds a variable of (the corpus fixtures log there, corpus:"LT V Log",
+    /// corpus:"LT P114 Glob Log").
     pub witnesses: Vec<usize>,
     /// The subscriber routine, in `object`.
     pub routine: usize,
@@ -262,6 +268,7 @@ impl Default for Registry {
             absent: Vec::new(),
             install_subscribers: Vec::new(),
             by_publisher: Default::default(),
+            by_subscriber: Default::default(),
             apps: Default::default(),
         }
     }
@@ -499,12 +506,12 @@ pub const GLOBAL_TRIGGERS: usize = usize::MAX - 1;
 pub const REPORTING_TRIGGERS: usize = usize::MAX - 2;
 
 /// The object key under which subscribers to the platform codeunit `Filter Helper Triggers` are registered: the runtime
-/// raises its `MakeDateFilter` when a Date filter text has a piece it cannot read (events/platform-triggers/PtObserve.al:157).
+/// raises its `MakeDateFilter` when a Date filter text has a piece it cannot read (corpus:"LT W Pt Observe"/Filter_Date).
 pub const FILTER_HELPER_TRIGGERS: usize = usize::MAX - 3;
 
 /// The object key under which subscribers to `OnCompanyOpen` and `OnCompanyOpenCompleted` of the platform codeunit
 /// `Company Triggers` (2000000003) are registered: the install session of an app runs the app's own ones in each company
-/// before the install routines run there (record/BfInstallTests.al:125-140, `company open calls`;
+/// before the install routines run there (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, `company open calls`;
 /// ADR-046 amendment 1, A4 item 4; `al-testrun` `install.rs`).
 pub const COMPANY_TRIGGERS: usize = usize::MAX - 4;
 
@@ -834,7 +841,7 @@ impl Registry {
         }
         // The order subscribers receive an event in: the static ones first, then the manual ones;
         // by codeunit; within a codeunit by the name of the procedure, not by where it is declared
-        // (corpus events/ProbeEventSubscriberOrder.al:StaticSubscribers_OneCodeunit_OrderAndSharedInstance,
+        // (corpus:"Probe Event Order Tests"/StaticSubscribers_OneCodeunit_OrderAndSharedInstance,
         // Zeta, Alpha and Mid run as Alpha, Mid, Zeta; ManualSubscribers_BoundHighThenLow_OrderOfCalls,
         // the manual codeunits run in the order of their ids whatever the order of the binds). Across apps the codeunit
         // object index puts a dependency's subscribers first (corpus PR 1812 XRecSameDepSubTests.al header: "Subscribers
@@ -979,15 +986,24 @@ impl Registry {
     }
 
     /// The events (publisher, lower-case event name) routine `routine` of object `object` is a compiled subscriber to.
+    /// Write-call shape checks ask this for every frame of every write statement, so it reads an index, not all subscribers.
     pub fn subscriptions_of(&self, object: usize, routine: usize) -> Vec<(usize, &str)> {
-        let mut found: Vec<(usize, &str)> = self
-            .subscribers
-            .iter()
-            .filter(|(_, v)| v.iter().any(|s| s.object == object && s.routine == routine))
-            .map(|((p, e), _)| (*p, e.as_str()))
-            .collect();
-        found.sort_unstable();
-        found
+        let index = self.by_subscriber.get_or_init(|| {
+            let mut index = SubscriptionIndex::new();
+            for ((p, e), list) in &self.subscribers {
+                for s in list {
+                    let events = index.entry((s.object, s.routine)).or_default();
+                    if !events.iter().any(|(q, f)| q == p && f == e) {
+                        events.push((*p, e.clone()));
+                    }
+                }
+            }
+            index.values_mut().for_each(|events| events.sort_unstable());
+            index
+        });
+        index.get(&(object, routine)).map_or_else(Vec::new, |events| {
+            events.iter().map(|(p, e)| (*p, e.as_str())).collect()
+        })
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
@@ -1249,7 +1265,7 @@ pub fn unquote(arg: &str) -> String {
 }
 
 /// The base object of each extension object: events declared in a table or page extension are subscribed to on the base
-/// object (corpus events/extension-events/TestExtensionDeclaredEvents.al:92 PageExtEvent_SubscriberBoundToBasePage_...).
+/// object (corpus:"Test Extension Declared Events"/PageExtEvent_SubscriberBoundToBasePage_FiresOnceWithArgument PageExtEvent_SubscriberBoundToBasePage_...).
 fn base_objects(heads: &[ir::ObjectHead]) -> HashMap<usize, usize> {
     let mut base_of: HashMap<usize, usize> = HashMap::new();
     for (oi, o) in heads.iter().enumerate() {
@@ -1284,6 +1300,29 @@ fn object_keys(heads: &[ir::ObjectHead]) -> std::collections::HashSet<(ObjKind, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subscriptions_of_lists_each_event_of_a_routine_once_sorted() {
+        let sub = |object, routine, element: &str| Subscriber {
+            object,
+            routine,
+            manual: false,
+            element: element.into(),
+        };
+        let mut reg = Registry::default();
+        reg.subscribers
+            .insert((9, "onafterinsertevent".into()), vec![sub(5, 1, ""), sub(6, 0, "")]);
+        reg.subscribers
+            .insert((3, "onvalidate".into()), vec![sub(5, 1, "A"), sub(5, 1, "B")]);
+        reg.subscribers
+            .insert((3, "onbeforeinsertevent".into()), vec![sub(5, 2, "")]);
+        assert_eq!(
+            reg.subscriptions_of(5, 1),
+            vec![(3, "onvalidate"), (9, "onafterinsertevent")]
+        );
+        assert_eq!(reg.subscriptions_of(6, 0), vec![(9, "onafterinsertevent")]);
+        assert_eq!(reg.subscriptions_of(5, 3), Vec::<(usize, &str)>::new());
+    }
 
     #[test]
     fn splits_at_top_level_commas_only() {
@@ -1493,7 +1532,7 @@ mod tests {
     #[test]
     fn a_qualified_name_two_objects_share_attaches_to_the_one_of_that_namespace() {
         // Two codeunits `Pub` in two namespaces of two apps (one app may not declare both, AL0197): the qualified name names
-        // the one of namespace A, from a file with a namespace (al-runner issue 8171; corpus PR 1423, SnUsingTests.al).
+        // the one of namespace A, from a file with a namespace (al-runner issue 8171; corpus PR 1423, corpus:"LT SN Using Tests").
         let app = |id: &str, deps: &[&str], src: &str| al_sema::workspace::AppSource {
             id: id.into(),
             name: id.into(),

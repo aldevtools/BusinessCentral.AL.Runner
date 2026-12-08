@@ -4,7 +4,7 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// Whether the page carries the blank line past its data: an editable,
     /// insert-allowed repeater opened with OpenEdit (corpus
-    /// testpage/TestPageNewRowLine_Tests.al:1-30, gating arms).
+    /// corpus:"Test Page New Row Line Tests", gating arms).
     pub(in crate::pages) fn offers_new_line(&mut self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -16,11 +16,11 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case(n) && v.trim().eq_ignore_ascii_case("false"))
         };
-        // A tree shows no blank line, opened by Page.Run, Page.RunModal or a Page variable (testpage/AhPageTests.al:986,
-        // :1006, :1026, :1044 `rows_initial = T1 T5`).
+        // A tree shows no blank line, opened by Page.Run, Page.RunModal or a Page variable (corpus:"LT AH Tree Tests"/Tree_ThroughPageRun,
+        // corpus:"LT AH Tree Tests"/Tree_ThroughPageVariableRun, corpus:"LT AH Tree Tests"/Tree_ThroughPageVariableRunModal, corpus:"LT AH Tree Tests"/Tree_ThroughPageRunModal `rows_initial = T1 T5`).
         let tree = self.tree_indentation(st).is_some();
         // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
-        // blank line (pages/onopenpage-moves-rec/QrMovedTests.al QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
+        // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
         let temp_worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
@@ -37,10 +37,10 @@ impl Session {
     }
 
     /// Whether `st` is a List page in lookup mode. Such a list has no new-row line, pinned for each kind of lookup:
-    /// `LookupMode(true)` on a page variable (ui-handlers/TestPageModalNewRowLine_Tests.al:209
+    /// `LookupMode(true)` on a page variable (corpus:"Test Modal New Row Line"/Plain_LookupModeTrue_HasNoNewRowLine
     /// Plain_LookupModeTrue_HasNoNewRowLine), the static `Page.RunModal(Id, Rec)` whose return value is used (called as a
-    /// statement it is no lookup and keeps the line: :180; pages/triggers/BeRunModalOnLookup.al:616, :916) and the page a
-    /// TableRelation lookup opens (testpage/P133RelationLookups.al:271-284: Next from its last row answers false). A page
+    /// statement it is no lookup and keeps the line: corpus:"Test Modal New Row Line"/Plain_RunModalById_HasTheNewRowLine; corpus:"LT BE RunModal OnLookup Tests"/Direct_NoLookupPageId_KeyFilter_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly) and the page a
+    /// TableRelation lookup opens (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches: Next from its last row answers false). A page
     /// in lookup mode always has one of the three kinds (`PageState::open_as_lookup`, `set_lookup_mode`): the list of
     /// kinds says what is pinned, it filters nothing today.
     pub(in crate::pages) fn lookup_list(&self, st: &St) -> bool {
@@ -109,9 +109,9 @@ impl Session {
 
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares
     /// OnFindRecord serves its rows from the trigger, which receives `Which` and answers whether it
-    /// found a row (corpus pages/triggers/TestPageFindRecord.al:112, :160). The strings the client
+    /// found a row (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, corpus:"ALT Page Find Record Tests"/OnFindRecord_LastAndPreviousWalkTheTriggerRowset). The strings the client
     /// really passes are `=`, `=>` and `=><` forms the corpus pins only for a deleted row
-    /// (pages/currpage/TestPageUpdateGoneRow.al:390); `-` and `+` are assumed (docs/probes-needed.md).
+    /// (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow); `-` and `+` are assumed (docs/probes-needed.md).
     pub(in crate::pages) fn nav_find(&mut self, st: &St, which: &str) -> Result<bool, Signal> {
         if self.declares(st, "onfindrecord") {
             let v = self.page_trigger(st, "onfindrecord", vec![Value::Text(which.into())])?;
@@ -130,7 +130,7 @@ impl Session {
     }
 
     /// Next(steps) of the page's rowset: OnNextRecord when the page declares it, which answers how
-    /// many rows it moved (corpus pages/triggers/TestPageFindRecord.al:129).
+    /// many rows it moved (corpus:"ALT Page Find Record Tests"/OnNextRecord_NextWalksTheTriggerRowsetAndStopsAtItsEnd).
     pub(in crate::pages) fn nav_next(&mut self, st: &St, steps: i32) -> Result<bool, Signal> {
         if self.declares(st, "onnextrecord") {
             let v = self.page_trigger(st, "onnextrecord", vec![Value::Integer(steps)])?;
@@ -144,7 +144,7 @@ impl Session {
 
     /// Lands on the first row of the view when the page opens: a stored row, else
     /// the new-row line, else nothing. The expressions of the controls are evaluated for
-    /// an empty view too (corpus format-evaluate/autoformat/TestAutoFormatExpressionTiming.al:5-12).
+    /// an empty view too (corpus the file header of corpus:"AFT Expression Timing Tests").
     /// Whether `rec` stands on the first row of its view (found on a copy, so `rec` does not move).
     pub(in crate::pages) fn on_first_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -187,17 +187,17 @@ impl Session {
 
     pub(in crate::pages) fn page_first_row(&mut self, st: &St) -> Result<(), Signal> {
         // A page that serves its rows from OnFindRecord is asked `=><` when it opens (corpus
-        // pages/extensions/PCCurrRecordReads.al:FindList_OnFindRecordAndOnNextRecord, `open`).
-        // A SourceTableView that sorts descending asks the same (pages/run-modal/CePageRun.al
+        // corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord, `open`).
+        // A SourceTableView that sorts descending asks the same (corpus:"LT CE Page Run Tests"
         // OpenView_DescendingWithOnFindRecord_CurrentRow `find(=><)=1`).
         let which = if self.declares(st, "onfindrecord") {
             // A view that filters asks the same `=><` once, list, card and list part alike
-            // (pages/triggers/QcFindViewTests.al:78 ViewList_OpenView_FindStringAndRow, :361 ViewCard_OpenView_FindStringAndRow,
-            // :505 DocPart_OpenEdit_LinesOfH1).
+            // (corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow,
+            // corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1).
             // A list page variable run in lookup mode (LookupMode(true)) with no record is asked `=>` (pages/list-order/
-            // QgGoToKeyNextCall.al:629 Nav_LookupHandler_GoToKey_ThenOK `log` `F:=>=Yes;R:R1001;N:1=1;...`). So is a list the
+            // corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK `log` `F:=>=Yes;R:R1001;N:1=1;...`). So is a list the
             // static Page.RunModal(0 or Id, Rec) runs in lookup mode, positioned or not (corpus branch al-runtime-rs-staging-r6962,
-            // pages/run-modal/StaticRunModalFindRecordLookup.al StaticRunModalZero_FilteredNotPositioned_FirstThenOK `F:=>=Yes;R:V2;...`,
+            // corpus:"LT SRF Tests" StaticRunModalZero_FilteredNotPositioned_FirstThenOK `F:=>=Yes;R:V2;...`,
             // _FilteredOnRow_, _NoFilterNotPositioned_, StaticRunModalPageId_; issue 6992). What the list of a TableRelation
             // lookup is asked nothing pins: that lookup is refused before the page opens
             // (`refuse_relation_lookup_onto_find_list`), so the `=><` below is never the answer for that kind.
@@ -282,8 +282,8 @@ impl Session {
                         && hb.cursor == Cursor::None
                         && match self.engine.object_facts[hb.object as usize].page_type {
                             Some(al_ir::PageType::Document | al_ir::PageType::Card) => true,
-                            // Opened for view, a ListPlus host behaves the same (pages/parts/PartListPlusHostNoRow.al:288-295
-                            // _PartTriggers, _PartInGroup, :314 _PartFirst `No`, :336 _HiddenPart; issue 6953).
+                            // Opened for view, a ListPlus host behaves the same (corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartTriggers
+                            // _PartTriggers, _PartInGroup, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartFirst _PartFirst `No`, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_HiddenPart _HiddenPart; issue 6953).
                             Some(al_ir::PageType::ListPlus) => view,
                             _ => false,
                         }
@@ -331,7 +331,7 @@ impl Session {
             let r = self.arrive(st);
             st.borrow_mut().landing_first = false;
             // An error of the rows a modal page reads when it opens comes out with the code of the client's abort (misc/
-            // lt-probes-needed-7/PnGPageClose.al:TeardownInHandlerReportsForNonLookupRunModal `af236`, `af260`, `af285`).
+            // corpus:"LT PnG Page Close"/TeardownInHandlerReportsForNonLookupRunModal `af236`, `af260`, `af285`).
             let r = match r {
                 Err(Signal::Error(mut e)) if st.borrow().modal && e.code == "Dialog" => {
                     e.code = "ClientPageAbort:FormAbort".into();
@@ -351,17 +351,23 @@ impl Session {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)
         } else if st.borrow().new_line {
+            // After the failed step of `failed_step_blank.rs` the page shows the new-row line one time fewer.
+            let once = self.failed_step_lands_on_new_line(st);
             if st.borrow().host.is_some() {
-                self.land_on_part_open_line(st)?;
+                if once {
+                    self.land_on_part_open_line_runs(st, 2)?;
+                } else {
+                    self.land_on_part_open_line(st)?;
+                }
             } else {
                 self.land_on_new_line_over_empty_view(st)?;
             }
             // A list with no row but the blank line reads it twice, as a list of one row reads its row (misc/lt-probes-needed-3/
             // PnC07TestPage.al:New_OnEmptyPage `OnNewRecord` three times with the New() call, misc/lt-probes-needed-7/
-            // PnGNewRecord.al:HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
-            // xRec is blank again at the second OnNewRecord (testpage/PnGRefresh.al:792 QL_Jnl_SheetFG2_OpenOnNoRow
+            // corpus:"LT PnG New Record"/HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
+            // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
-            if self.is_list(st) && st.borrow().host.is_none() {
+            if self.is_list(st) && st.borrow().host.is_none() && !once {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
@@ -373,7 +379,7 @@ impl Session {
         } else if self.runs_on_blank_record(st) || self.list_without_line_on_empty_view(st)? {
             // A Card, a Document or a ListPlus page without a repeater, opened for edit over an empty view, runs OnNewRecord and
             // OnAfterGetCurrRecord on a blank record after OnOpenPage (no OnAfterGetRecord), and shows no row afterwards: the controls
-            // read blank and are not editable (pages/properties/PageTypesEmptyTable.al:Card_OpenEdit_EmptyTable,
+            // read blank and are not editable (corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable,
             // Document_OpenEdit_EmptyTable, ListPlus_OpenEdit_EmptyTable; the same pages opened with OpenView run OnOpenPage only,
             // *_OpenView_EmptyTable).
             // An error those triggers raise there: `land_on_new_line_over_empty_view`.
@@ -392,7 +398,7 @@ impl Session {
             self.populate_expressions(st)
         } else {
             // A list part that shows no row of a host opened for view runs its OnNewRecord once, the link value set without
-            // validation, and then shows no row (pages/parts/PartLineBeforeHostKey.al:1102
+            // validation, and then shows no row (corpus:"LT DL Tests"/Stored
             // PYB_OpenView_ExistingHost `[LP.OnNewRecord:D6]`). What the part's fields read afterwards is kept as before (blank).
             // Only a host that shows a stored row is pinned.
             let host_on_row = st
@@ -454,7 +460,7 @@ impl Session {
                 self.card_part_blank_on_new_host(st)?;
             } else if self.has_source(st) && st.borrow().host.is_some() && st.borrow().mode == PageMode::Edit {
                 // A part of a host that moved to a row without lines holds no row of the old link: Rec is blank, so the part's
-                // action sees no Line No. (pages/parts/R6889RealShape.al:1213 RunStep4, :1406 PG6889RS_Step4_ `ACT;CU;T.INS(10);...`,
+                // action sees no Line No. (corpus:"PG R6889 RS Probe"/RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `ACT;CU;T.INS(10);...`,
                 // a host filtered to D2|D3 and moved there by GoToRecord from D1, whose part held D1's lines). A ListPart of a
                 // Card or Document host keeps the values its link pins (`empty_part_rec`).
                 self.empty_part_rec(st)?;
@@ -477,7 +483,7 @@ impl Session {
     }
 
     /// A Worksheet with `InsertAllowed = false`, opened for edit over an empty view, runs OnNewRecord and OnAfterGetCurrRecord
-    /// once on a blank record, as a Card does, and shows no row (pages/triggers/Y50UpdateFromNewLine.al:628
+    /// once on a blank record, as a Card does, and shows no row (corpus:"LT Y50 NL Tests"/G520_NoNewLine_EmptyView_ToBatchWithRows
     /// G520_NoNewLine_EmptyView_ToBatchWithRows `open` = `/:N:B3/0 below=Yes;C:B3/0`). A List, a tree and a repeater that says
     /// Editable are not pinned: they open as before (Tests-SCM-Warehouse SCM Warehouse VII
     /// PickWithUnreservedQuantityWithAlwaysCreatePickLine opens such a page).
@@ -527,7 +533,7 @@ impl Session {
         empty_view_cell: bool,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
-        // false lands on a blank row and raises nothing, pages/readonly-repeater/Y65ReadOnlyRepeater.al:255 `new=ok:`).
+        // false lands on a blank row and raises nothing, corpus:"LT Y65 RO Tests"/Y65_RO_List `new=ok:`).
         // Another expression is not pinned: Tests-ERM 139846 ShouldOpenJobQueueEntriesForCreatedJobQueuesIfOptionSelected walks
         // a list that must show no blank line, so landing on it is refused rather than run.
         if self.repeater_line(st)? == RepeaterLine::Unknown {
@@ -552,6 +558,7 @@ impl Session {
             s.draft = true;
             s.typed_before_key = false;
         }
+        self.failed_step_arrives_on_new_line(st)?;
         let held = self.page_xrec_fields(st);
         let blank_held = if st.borrow().host.is_some() {
             self.blank_held_xrec(st, &held)
@@ -560,8 +567,8 @@ impl Session {
         };
         // The blank line of a part is a started record: the client runs NewRecord when it becomes
         // current (corpus testpage/TestPagePartDraftLineLink.al:LinkedPart_DraftLine_*,
-        // testpage/TestPagePartOnNewRecordCount.al). A top-level list does the same, and both then
-        // run OnAfterGetCurrRecord on the blank row (corpus testpage/parts/TestPartTriggerOrderAndRefresh.al:
+        // corpus:"ONRC Tests"). A top-level list does the same, and both then
+        // run OnAfterGetCurrRecord on the blank row (corpus:"Probe Part Triggers":
         // 258-273 TopLevelList_BlankLine_RunsOnNewRecord, Part_BlankLine_RunsOnNewRecord).
         // A part whose host record is not saved yet links to a blank value, which is validated like any other
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
@@ -579,7 +586,7 @@ impl Session {
         }
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
-        // xRec is the new record itself there (testpage/PnGNewRecord.al:HandedRecordNoFilters `AGCR(,)`,
+        // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
         self.set_xrec(st);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;

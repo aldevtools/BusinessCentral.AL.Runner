@@ -1,0 +1,16 @@
+# key	entry
+NXC Tests::Insert_AssignThenValidateW	ASSUMED xrec-copy-at-call,xrec-insert-delete-call OnValidate of a Validate in a trigger gets the call's copy (corpus PR 1912 open)
+NXC Tests::Insert_ModifyInOnInsert_StoredSystemId	ASSUMED xrec-insert-delete-call Modify in OnInsert of a variable that inserted a row and ran Init raises the SystemId error 19@1438 (corpus PR 1912 open)
+NXC Tests::Insert_SetRangeBefore_Normal	ASSUMED xrec-copy-at-call,xrec-insert-delete-call xRec filters follow Rec on a normal record (corpus PR 1912 open)
+NXC Tests::Insert_SetRangeBefore_Temporary	ASSUMED xrec-insert-delete-call a temporary record keeps xRec's own filters after Rec.SetRange in the trigger (corpus PR 1912 set M, open); the trigger's own xRec, no copy handed out, so no xrec-copy-at-call
+NXC Tests::Insert_SubscriberValidate	ASSUMED ran-after-refused-step,xrec-insert-delete-call Validate in an OnBeforeInsertEvent subscriber shows in Rec of later triggers, never in xRec (corpus PR 1914 open); no code reads a handed-out copy, so no xrec-copy-at-call
+NXC Tests::Insert_TransferFieldsThenProc	ASSUMED ran-after-refused-step,xrec-insert-delete-call TransferFields(Src, false) on Rec keeps the call measured (corpus PR 1912 open); the unqualified ShowX reads the trigger's own xRec, no copy handed out, so no xrec-copy-at-call
+NXC Tests::Modify_AssignThenValidateW	ASSUMED xrec-copy-at-call OnValidate in a Modify(true) trigger gets the call's copy (corpus PR 1912 open)
+NXC Tests::Rename_SetRangeThenAfterRename	ASSUMED xrec-copy-at-call wrong value on main and head: BC drops Rec's and xRec's filters in OnAfterRename after a SetRange in an earlier rename trigger; probe wanted (1912 S_Ren_*_SetRange fail on both)
+NXC Tests::Insert_TriggerRecProc	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call table procedure on Rec straight from the trigger gets the copy at the call (corpus PR 1912 open); main gave the blank xRec
+NXC Tests::Insert_TriggerValidateW	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call OnValidate of a Validate straight from the trigger gets the call's copy (corpus PR 1912 open); main gave Rec before the Validate
+NXC Tests::Insert_RecProcFromTriggerProcedure	ASSUMED ran-after-refused-step,xrec-copy-at-call,xrec-insert-delete-call table procedure on Rec from a procedure the trigger called unqualified gets the copy at the call (corpus PR 1912 open; chain as record/validate/XRecTableProcThroughCodeunit.al:577); main gave the blank xRec
+NXC Read Tests::Modify_ProcReadsXrecField	ASSUMED xrec-copy-at-call a table procedure on Rec from OnModify that reads an xRec field gets the copy of Rec at the call and flags the test on that read (corpus PR 1912 open); main gave the blank xRec
+NXC Read Tests::Modify_ProcRunsMethodOnXrec	ASSUMED xrec-copy-at-call a record method (Count) on the procedure's xRec is a read of the copy and flags the test; same value as main (corpus PR 1912 open)
+NXC Read Tests::Modify_ProcCopiesXrec	ASSUMED xrec-copy-at-call an assignment from the procedure's xRec is a read of the copy and flags the test (corpus PR 1912 open); main gave the blank xRec
+NXC Read Tests::Modify_ValidateReadsXrec	ASSUMED xrec-copy-at-call the OnValidate of a Validate in OnModify reads the call's copy and flags the test; same value as main (corpus PR 1912 open)

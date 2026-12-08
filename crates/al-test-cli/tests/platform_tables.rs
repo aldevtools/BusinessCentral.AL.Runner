@@ -764,10 +764,10 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
 const FALLBACK_BC: &str = "30.0.0.0";
 
 // Windows Language: the file header of corpus:"Test Windows Language Table" pins the columns of the culture (Language ID, Primary Language
-// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). metadata/platform-tables/AgWindowsLanguage.al pins more: the row
+// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). corpus:"LT AG Win Lang" pins more: the row
 // of each of the DemoTool's 54 codes, found by Abbreviated Name with a count of 1 (QX_WindowsLanguage_ByAbbreviatedName_Part1-3),
-// "Globally Enabled" true on every row (its count is the table's, :116-118) and "STX File Exist" true for 1030, 1031, 1033,
-// 1036 and 2057 (:110-114), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
+// "Globally Enabled" true on every row (its count is the table's, corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist) and "STX File Exist" true for 1030, 1031, 1033,
+// 1036 and 2057 (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
 // (corpus:"LT P128 Win Lang"/P128_WindowsLanguage_FlagsPerRow). Any other column, and "STX File Exist" of any other row, is refused, not answered with a blank
 // (the DemoTool's Demo Data Setup."Data Language ID" TableRelation filters on both).
 #[test]
