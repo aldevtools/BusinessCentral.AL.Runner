@@ -1,6 +1,6 @@
 // Neighbors of al-runner issue 10422 that corpus PR 2017 does not measure, on its table and worker (BgCacheFixtures.al).
-// A first read of a missing row, then a commit of another row, then a worker's read: the probe measures a Card page only.
-// Not served and refused: a List page (BgCache List), and a commit of a Truncate of the table in between. A Truncate keeps its
+// A first read of a missing row, then a commit of another row, then a worker's read.
+// Not served and refused: a commit of a Rename of the other row and a commit of a Truncate of the table in between. A Truncate keeps its
 // table locked to a worker's reads for the rest of the test codeunit on BC, so it has a codeunit of its own. Both refused
 // neighbors have the lowest codeunit ids on purpose: the tests run in id order, and a refused step flags every later test
 // (ran-after-refused-step, ADR-083) on main and on head alike, so the table shows only what the change does.
@@ -16,11 +16,12 @@ page 50240 "BgCache List"
 
 codeunit 50203 "BgCache Refused"
 {
-    // The List page's worker after a first read of a missing row and a commit of another row: refused on main and head.
+    // The Card page's worker after a first read of a missing row, a commit of an insert of another row and a commit of its Rename:
+    // refused on main and head (a committed Rename ends the Absent answer).
     procedure Attempt()
     var
         Row: Record "BgCache Row";
-        Page: TestPage "BgCache List";
+        Page: TestPage "BgCache Card";
         Params: Dictionary of [Text, Text];
         Results: Dictionary of [Text, Text];
     begin
@@ -29,6 +30,8 @@ codeunit 50203 "BgCache Refused"
         if Row.Get('KR01') then;
         Row.Code := 'KR01L';
         Row.Insert();
+        Commit();
+        Row.Rename('KR01M');
         Commit();
         Params.Add('Key', 'KR01');
         Params.Add('Mode', 'Get');
