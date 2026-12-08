@@ -4,7 +4,7 @@
 //!
 //! The read Close makes of the cursor row comes before every close trigger (`R10;Q;C;`). A close that OnQueryClosePage vetoes
 //! after that read, and close code in a shape no cell measures, are refused. A move on the rows a part holds while its own
-//! `CurrPage.Update(false)`, asked from a host control's OnValidate, still waits is refused: BC reads the part again first. The
+//! `CurrPage.Update`, asked from a host control's OnValidate, still waits is refused: BC reads the part again first. The
 //! list's own Update from its action or control lands when the trigger returns, and is refused there as on main.
 
 use super::find_list_first_above_held_rows::{SRC, step_up_from_top};
@@ -138,6 +138,67 @@ pageextension 50143 "Wide Day List Plain Close" extends "Wide Day List Plain"
         Log: Codeunit "Wide Day Log";
 }
 
+// The day part with a page extension's OnAfterGetRecord, whose Refill asks Update(true): a refill no probe measures with the
+// extension (al-runner issue 10515 serves one Update(false)), so the part's asked refresh still waits after the host control's
+// OnValidate.
+page 50148 "Wide Day Ask Part"
+{
+    PageType = ListPart;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Pos: Date;
+
+    procedure Refill(HostCode: Code[10])
+    begin
+        Walker.LogRefill(HostCode, Pos);
+        Rec.DeleteAll();
+        CurrPage.Update(true);
+    end;
+}
+
+pageextension 50149 "Wide Day Ask Part Reads" extends "Wide Day Ask Part"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "Wide Day Log";
+}
+
 page 50144 "Wide Day Refill Host"
 {
     PageType = ListPlus;
@@ -162,7 +223,7 @@ page 50144 "Wide Day Refill Host"
                     end;
                 }
             }
-            part(Lines; "Wide Day Part")
+            part(Lines; "Wide Day Ask Part")
             {
                 ApplicationArea = All;
             }
@@ -403,9 +464,10 @@ fn a_page_extensions_close_trigger_on_a_list_is_refused() {
     assert_eq!(text(r), format!("{} close=XC;", "Yes,".repeat(20)));
 }
 
-// The part's own Update(false) from the host control's OnValidate did not run: BC reads the part again from its cursor row after
-// the validation (corpus PR 2007 PartRefillFromHostVariable.al, al-runner PR 10406), so the rows the part held before are not the
-// ones it holds. Every move on them is refused, the Previous over a row held as well as the one on the top row held.
+// The part's own Update from the host control's OnValidate did not run: BC reads the part again from its cursor row after the
+// validation (corpus PR 2007 PartRefillFromHostVariable.al, al-runner PR 10406), so the rows the part held before are not the
+// ones it holds. Every move on them is refused, the Previous over a row held as well as the one on the top row held. The part has a
+// page extension's OnAfterGetRecord and asks Update(true), a refill that keeps main's path (al-runner issue 10515).
 #[test]
 fn moves_on_the_rows_a_part_held_before_its_asked_refresh_are_refused() {
     let mut b = built();

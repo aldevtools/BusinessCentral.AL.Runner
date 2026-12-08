@@ -1,0 +1,918 @@
+// The day part of corpus PR 2038 (testpage/PnF06FindListMoves.al writer WD): rows on every day 1 to 60 served by OnFindRecord
+// and OnNextRecord, the first read on day 30; a host control over a page variable whose OnValidate refills the part. Each part
+// below has page extensions of another shape.
+
+table 51500 "NBX Row"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; Day; Date) { }
+        field(2; "Day No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Day) { Clustered = true; }
+    }
+}
+
+table 51501 "NBX Host Row"
+{
+    fields
+    {
+        field(1; Code; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; Code) { Clustered = true; }
+    }
+}
+
+codeunit 51502 "NBX Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Entries;
+        Entries := '';
+    end;
+}
+
+codeunit 51503 "NBX Walker"
+{
+    SingleInstance = true;
+
+    var
+        Log: Codeunit "NBX Log";
+        LastDayNo: Integer;
+
+    procedure SetLastDay(NewLastDayNo: Integer)
+    begin
+        LastDayNo := NewLastDayNo;
+    end;
+
+    procedure DayNo(Day: Date): Integer
+    begin
+        if Day = 0D then
+            exit(0);
+        exit(Day - 20291231D);
+    end;
+
+    local procedure LastDay(): Date
+    begin
+        if LastDayNo = 0 then
+            exit(20300301D);
+        exit(20291231D + LastDayNo);
+    end;
+
+    procedure Find(var Row: Record "NBX Row" temporary; var Pos: Date; Which: Text): Boolean
+    var
+        i: Integer;
+        Found: Boolean;
+    begin
+        if Pos = 0D then
+            Pos := 20300130D;
+        for i := 1 to StrLen(Which) do
+            if not Found then
+                case Which[i] of
+                    '=':
+                        Found := (Pos >= 20300101D) and (Pos <= LastDay());
+                    '>':
+                        if Pos < LastDay() then begin
+                            Pos := Pos + 1;
+                            Found := true;
+                        end;
+                    '<':
+                        if Pos > 20300101D then begin
+                            Pos := Pos - 1;
+                            Found := true;
+                        end;
+                    '-':
+                        begin
+                            Pos := 20300101D;
+                            Found := true;
+                        end;
+                    '+':
+                        begin
+                            Pos := LastDay();
+                            Found := true;
+                        end;
+                end;
+        if Found then
+            Fill(Row, Pos);
+        Log.Add('F(' + Which + ')=' + Format(Found) + ':' + Format(DayNo(Pos)));
+        exit(Found);
+    end;
+
+    procedure Next(var Row: Record "NBX Row" temporary; var Pos: Date; Steps: Integer): Integer
+    var
+        Target: Date;
+        Result: Integer;
+    begin
+        if Row.Day <> Pos then
+            Pos := Row.Day;
+        Target := Pos + Steps;
+        if Target < 20300101D then
+            Target := 20300101D;
+        if Target > LastDay() then
+            Target := LastDay();
+        Result := Target - Pos;
+        if Result <> 0 then begin
+            Pos := Target;
+            Fill(Row, Pos);
+        end;
+        Log.Add('N(' + Format(Steps) + ')=' + Format(Result) + ':' + Format(DayNo(Pos)));
+        exit(Result);
+    end;
+
+    procedure Read(var Row: Record "NBX Row" temporary; var Pos: Date)
+    begin
+        Pos := Row.Day;
+        Log.Add('R' + Format(DayNo(Row.Day)));
+    end;
+
+    local procedure Fill(var Row: Record "NBX Row" temporary; Day: Date)
+    begin
+        if not Row.Get(Day) then begin
+            Row.Init();
+            Row.Day := Day;
+            Row."Day No." := DayNo(Day);
+            Row.Insert();
+        end;
+    end;
+}
+
+// The part of every host below. Refill: 0 one Update(false), 1 one Update(true), 2 two Update(false).
+page 51504 "NBX Part"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+// The measured extension: OnAfterGetRecord, and a field over its own variable that it fills (corpus PR 2038 page extension
+// 89335, probe PR 2064 page extension 89348).
+pageextension 51505 "NBX Part Reads" extends "NBX Part"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(ExtDay; ExtDay) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        ExtDay := Walker.DayNo(Rec.Day);
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+        Walker: Codeunit "NBX Walker";
+        ExtDay: Decimal;
+}
+
+// The hosts of the measured part: ListPlus (measured) and Card (not measured with the extension).
+page 51506 "NBX Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+page 51507 "NBX Card Host"
+{
+    PageType = Card;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+// Two page extensions with OnAfterGetRecord: not measured.
+page 51508 "NBX Part Two"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+pageextension 51509 "NBX Part Two A" extends "NBX Part Two"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XA');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+pageextension 51510 "NBX Part Two B" extends "NBX Part Two"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XB');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+page 51511 "NBX Two Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part Two")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+// An extension with OnAfterGetRecord and OnOpenPage: not measured.
+page 51512 "NBX Part Open"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+pageextension 51513 "NBX Part Open Ext" extends "NBX Part Open"
+{
+    trigger OnOpenPage()
+    begin
+        Log.Add('XO');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+page 51514 "NBX Open Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part Open")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+// An extension with OnAfterGetRecord and an action: not measured.
+page 51515 "NBX Part Action"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+pageextension 51516 "NBX Part Action Ext" extends "NBX Part Action"
+{
+    actions
+    {
+        addlast(Processing)
+        {
+            action(ExtAction)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('XA');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+page 51517 "NBX Action Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part Action")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+// An extension with OnAfterGetRecord and a field with OnDrillDown: not measured.
+page 51518 "NBX Part Drill"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+pageextension 51519 "NBX Part Drill Ext" extends "NBX Part Drill"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(ExtDay; ExtDay)
+            {
+                ApplicationArea = All;
+                trigger OnDrillDown()
+                begin
+                    Log.Add('XD');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        ExtDay := Rec."Day No.";
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+        ExtDay: Integer;
+}
+
+page 51520 "NBX Drill Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part Drill")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
+// An extension with OnAfterGetRecord on a part with a subscriber of its OnAfterGetRecordEvent: not measured.
+page 51521 "NBX Part Sub"
+{
+    PageType = ListPart;
+    SourceTable = "NBX Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NBX Walker";
+        Pos: Date;
+
+    procedure Refill(Kind: Integer)
+    begin
+        Rec.DeleteAll();
+        case Kind of
+            1:
+                CurrPage.Update(true);
+            2:
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Update(false);
+                end;
+            else
+                CurrPage.Update(false);
+        end;
+    end;
+}
+
+pageextension 51522 "NBX Part Sub Ext" extends "NBX Part Sub"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+codeunit 51523 "NBX Part Sub Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NBX Part Sub", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure OnAfterGetRecord(var Rec: Record "NBX Row")
+    begin
+        Log.Add('S');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+page 51524 "NBX Sub Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NBX Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillKind; RefillKind)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillKind);
+                    end;
+                }
+            }
+            part(Lines; "NBX Part Sub")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(0);
+    end;
+
+    var
+        RefillKind: Integer;
+}
+
