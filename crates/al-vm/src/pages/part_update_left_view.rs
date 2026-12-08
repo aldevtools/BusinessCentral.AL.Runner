@@ -167,7 +167,7 @@ impl Session {
     pub(super) fn note_part_update_left_view(&mut self, st: &St) -> Result<(), Signal> {
         let in_host_action = {
             let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-            host.is_some_and(|h| h.borrow().in_action)
+            host.is_some_and(|h| h.borrow().running_action.is_some())
         };
         let asked_by = match Self::running_host_call(st) {
             _ if in_host_action => HostStep::Action,
