@@ -19,14 +19,17 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// A call reaches part `child` of a Document host that is a new, unsaved record: a read of a part field, the part's First,
-    /// Visible() or Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read their rows
-    /// again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
-    /// QH_BlankRows_ReadPart_Stored, :2032 QH_NoRows_ReadPartControl, :2057 QH_OtherKeyRows_ReadPartControl, :2083
-    /// QH_BlankRows_PartFirst, :2142 QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a field-linked part of a host
-    /// nothing was typed into, reached the first time; any other call on such a part while it shows rows of the blank key is
-    /// refused. A part without a link: `unlinked_insert_call`, `unlinked_part_first_call`. `target` is the control of the part the call was made
-    /// on (`None` for a call on the part itself). `Ok(true)`: the call was handled here.
+    /// A call reaches part `child` of a host that is a new, unsaved record.
+    /// - A part linked by a field, on a Document or a Card host: a read of a part field, the part's First, Visible() or
+    ///   Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read
+    ///   their rows again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
+    ///   QH_BlankRows_ReadPart_Stored, :2032 QH_NoRows_ReadPartControl, :2057 QH_OtherKeyRows_ReadPartControl, :2083
+    ///   QH_BlankRows_PartFirst, :2142 QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a host nothing was typed into,
+    ///   reached the first time; any other call on such a part while it shows rows of the blank key is refused.
+    /// - A part without a link, on a ListPlus, a Card or a Document host: `unlinked_insert_call`, `unlinked_part_first_call`.
+    ///
+    /// `target` is the control of the part the call was made on (`None` for a call on the part itself). `Ok(true)`: the call
+    /// was handled here.
     pub(super) fn new_host_on_part_access(
         &mut self,
         host: &St,
@@ -150,10 +153,16 @@ impl Session {
         m: PageMethod,
         on_part: bool,
     ) -> Result<bool, Signal> {
+        // The probes open the host with OpenNew only; a new row that New() or OpenEdit on an empty table started is not measured.
+        if !host.borrow().draft_from_open {
+            return unsupported(format!(
+                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row OpenNew did not start (not pinned)"
+            ));
+        }
         let measured = self.unlinked_first_call_measured(host, child, on_part && m == PageMethod::Visible)?;
         if measured == UnlinkedFirstCall::Unmeasured {
             return unsupported(format!(
-                "{m}() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)"
+                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)"
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewHostUnlinkedPartRead);

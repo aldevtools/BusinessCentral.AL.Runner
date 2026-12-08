@@ -588,6 +588,15 @@ codeunit 79629 "NB NU Library"
             Error('host rows after the read: %1', Host.Count());
     end;
 
+    procedure AddHost()
+    var
+        Host: Record "NB NU Host";
+    begin
+        Host."No." := 'H1';
+        Host.Insert();
+        Log.Take();
+    end;
+
     procedure CheckNotInserted()
     var
         Host: Record "NB NU Host";
@@ -1312,6 +1321,82 @@ codeunit 79661 "NB NUT CardPartFirst"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.First();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// OpenEdit on a stored host, then New(): a new row OpenNew did not start.
+codeunit 79662 "NB NUT OpenEditNew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenEditNew_PartVisible()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// OpenNew, then New(): a new row OpenNew did not start.
+codeunit 79663 "NB NUT OpenNewNew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_PartVisible()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// OpenEdit on an empty host table, then New().
+codeunit 79664 "NB NUT OpenEditEmptyNew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenEditEmptyNew_PartVisible()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
         Lib.CheckInserted();
         P.Close();
     end;

@@ -445,7 +445,7 @@ fn part_reads_the_probe_does_not_measure_are_still_refused() {
 fn a_part_read_on_a_page_opened_with_open_new_is_still_refused() {
     match run("OpenNewPartVisibleThenSet") {
         (Err(Signal::Unsupported(why)), false, _) => assert!(
-            why.contains("of a part without a link, the first call on it, while its host is a new, unsaved record"),
+            why.contains("of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record"),
             "{why}"
         ),
         other => panic!("expected a refusal, got {other:?}"),
