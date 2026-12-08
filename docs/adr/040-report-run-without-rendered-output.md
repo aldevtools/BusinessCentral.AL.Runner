@@ -345,7 +345,7 @@ none of them yet (a later change raises them in the pinned order).
   One more use runs (al-runner issue 10446): `StrSubstNo` given the size as a value (never as the template, never with a `#n` field)
   gives the marked text of `native::SIZE_TEXT_MARK` (`placeholder_output::size_text`), a mark of its own. It goes only into an
   unbounded `Text` (`ops::convert`) and to `Session.LogMessage` (`placeholder_output::size_guard`); every other use is refused,
-  with SQL counters active or not: a `Message`, `Error` or `Confirm` value, any other builtin or .NET member, a `Text[n]`, a
+  with SQL counters active or not: a comparison (also with `''`), a concatenation, a `Message`, `Error` or `Confirm` value, any other builtin or .NET member, a `Text[n]`, a
   `Code`, a Variant and a record field (`write_as_general`). Microsoft's Email code does this to log an attachment's size
   (`EmailDispatcher.LogAttachments`). `Format` of the size stays refused.
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays

@@ -268,7 +268,7 @@ pub fn size_text_convert(v: &Value, t: &crate::value::RtType) -> Result<(), Sign
 
 /// The text `StrSubstNo` fills in for a size: a marked text ([`crate::native::SIZE_TEXT_MARK`], the digits are no one's
 /// to read). It goes into an unbounded Text and to `Session.LogMessage` ([`size_guard`], `ops::convert`, al-vm
-/// `write_as_general` refuse every other use, a `Message`, `Error` or `Confirm` value, a record field and a `Text[n]` too).
+/// `write_as_general`, `ops::compare` and the text `+` of `ops::arith` refuse every other use, a comparison, a join, a `Message`, `Error` or `Confirm` value, a record field and a `Text[n]` too).
 /// BC's `Format` of an Integer raises no error (corpus:"LT ScT Fmt Integer"/Integer_Extremes) and the size is greater than 0
 /// (see [`size`]), so the text is not empty. A `#n` field of the template would count the digits against a width and is refused.
 pub fn size_text(mark: &str, template: &str) -> Result<Value, Signal> {

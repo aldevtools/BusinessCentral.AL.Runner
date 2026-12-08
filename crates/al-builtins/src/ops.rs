@@ -942,6 +942,9 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     }
     // Text concatenation.
     if op == Arith::Add {
+        if crate::placeholder_output::is_size_text(l) || crate::placeholder_output::is_size_text(r) {
+            return Err(crate::placeholder_output::size_text_refusal("a concatenation"));
+        }
         if let (Some(a), Some(b)) = (text_like(l), text_like(r)) {
             // A side with half of a surrogate pair joins by its units, and halves that meet merge (ADR-068;
             // corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair).
@@ -1655,6 +1658,12 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         }
         (V::Text(a) | V::Code(a), V::Text(b) | V::Code(b)) if !a.has_marker() && !b.has_marker() => {
             return Ok(a.cmp(b));
+        }
+        // A size text (`placeholder_output::size_text`) is only known not to be empty; no evidence measures a comparison of it.
+        (V::Text(_) | V::Code(_), V::Text(_) | V::Code(_))
+            if crate::placeholder_output::is_size_text(l) || crate::placeholder_output::is_size_text(r) =>
+        {
+            return Err(crate::placeholder_output::size_text_refusal("a comparison"));
         }
         // A call stack with an untracked frame holds the marker `CALL_STACK_MARK`, so it is not empty: against the empty text the
         // answer is exact (Assert.ExpectedError: `GetLastErrorCallstack = ''`; Tests-ERM, 92 tests). Against any other
