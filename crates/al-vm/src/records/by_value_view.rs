@@ -188,6 +188,8 @@ pub(crate) struct ByValueCall<'a> {
     event_args: Vec<EventArg>,
     /// Per argument: where [`Session::by_value_arg_origins`] says it comes from.
     origins: Vec<ArgOrigin>,
+    /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)` (`Session::next_call_receiver`).
+    receiver: bool,
 }
 
 /// Where an argument of a call comes from, as far as the by-value view asks ([`Session::by_value_arg_origins`]).
@@ -210,7 +212,7 @@ pub(crate) enum ArgOrigin {
 impl<'a> ByValueCall<'a> {
     /// `subscriber` and `interface`: the call is an event raise or an interface call; `event_args`: per parameter of a
     /// subscriber, what [`Session::event_args`] says of it; `origins`: per argument, what
-    /// [`Session::by_value_arg_origins`] says of it (each taken once, at the call).
+    /// [`Session::by_value_arg_origins`] says of it; `receiver`: the call names a receiver (each taken once, at the call).
     pub(crate) fn new(
         (callee, routine): (usize, usize),
         instance: &'a Rc<RefCell<Instance>>,
@@ -218,6 +220,7 @@ impl<'a> ByValueCall<'a> {
         interface: bool,
         event_args: Vec<EventArg>,
         origins: Vec<ArgOrigin>,
+        receiver: bool,
     ) -> Self {
         let dispatch = match (subscriber, interface) {
             (true, _) => Dispatch::Subscriber,
@@ -231,6 +234,7 @@ impl<'a> ByValueCall<'a> {
             dispatch,
             event_args,
             origins,
+            receiver,
         }
     }
 
@@ -1533,11 +1537,15 @@ impl Session {
             st.view_assumption = Some(Assumption::ByValueTemporaryAdhocKey);
             return Value::Record(Rc::new(RefCell::new(st)));
         }
-        // Rec handed on from an OnValidate a Validate statement started: BC hands the view of a fresh record over the table
-        // (corpus PR 2060, record/filters/ByValueHandOnView.al `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst` :1954 and
-        // `_TempFailedFindInit` :1972, open: `copy ... temp=No ... gs={} grp=0 n=4 key=Id asc=Yes ... id=9 name=NEW-NAME`,
-        // the table's rows and the record's fields).
-        if unmarked && session_table_view(&st) && self.own_rec_origin(call, rc) == Some(RowOrigin::ValidateStatement) {
+        // Rec handed on from an OnValidate a Validate statement started: BC hands the view of a fresh record over the stored
+        // table, with the record's fields (corpus PR 2060 at 82dadaa3, record/filters/ByValueHandOnView.al, open:
+        // `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst` :1954, `_TempFailedFindInit` :1972 and the 47 cells
+        // `A_Validate_Proc_Temp*` :2990-3868, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count).
+        if unmarked
+            && session_table_view(&st)
+            && self.own_rec_origin(call, rc) == Some(RowOrigin::ValidateStatement)
+            && self.temporary_hand_on_measured(call, rc)
+        {
             primary_view(&mut st);
             st.view_assumption = Some(Assumption::ByValueValidateHandOn);
             return Value::Record(Rc::new(RefCell::new(st)));
@@ -1557,6 +1565,16 @@ impl Session {
             (_, Dispatch::Subscriber) | (false, _) => {}
         }
         Value::Record(Rc::new(RefCell::new(st)))
+    }
+
+    /// Whether the cells of corpus PR 2060 at 82dadaa3 (record/filters/ByValueHandOnView.al, open) measure the hand-on of the
+    /// temporary Rec `rc` the [`RowOrigin::ValidateStatement`] arm of [`Session::temporary_into_stored_param`] serves, each
+    /// fact by equality: the call names no receiver (`Proc(Rec)` and `Proc(xRec)`, Mode 1 and 3 of every
+    /// `A_Validate_Proc_Temp*` cell; `Rec.Proc(Rec)` has no cell), and `rc` is not the Rec of a page that opened with a
+    /// record handed to it (`RecordState::page_opened_with_record`): the page cells `A_Validate_Proc_TempPageAction_*`
+    /// (:3805-3868) open their page with OpenView or a trapped `Page.Run(Id)` and fill its rows in OnOpenPage.
+    fn temporary_hand_on_measured(&self, call: &ByValueCall, rc: &Rec) -> bool {
+        !call.receiver && !rc.borrow().page_opened_with_record.0
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has

@@ -1020,6 +1020,7 @@ impl Session {
         if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
             self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
         }
+        self.next_call_receiver = site.instance.is_some();
         let r = self.call_site(
             site.object,
             site.routine,
@@ -1030,6 +1031,7 @@ impl Session {
             f,
         );
         self.next_arg_origins.clear();
+        self.next_call_receiver = false;
         r
     }
 

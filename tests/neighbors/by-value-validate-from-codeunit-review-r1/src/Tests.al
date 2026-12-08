@@ -493,7 +493,7 @@ codeunit 50890 "BVR Tests"
     end;
 }
 
-// The record states of corpus PR 2060 at 2f498f51 (ByValueHandOnView.al:2600-2834): SetFilter, Get, Reset, Clear, a second
+// The record states of corpus PR 2060 at 82dadaa3 (ByValueHandOnView.al:2600-2946): SetFilter, Get, Reset, Clear, a second
 // Validate, TestField in the OnValidate, FindSet loops. A codeunit of its own, as the other two.
 codeunit 50897 "BVR Row State Tests"
 {

@@ -83,6 +83,7 @@ impl Session {
             runner_steps: _,
             next_interface_call: _,
             next_arg_origins: _,
+            next_call_receiver: _,
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,

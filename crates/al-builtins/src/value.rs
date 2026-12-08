@@ -786,6 +786,24 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// This is the Rec of a page whose last open had a record handed to it (see [`PageOpenedWithRecord`]).
+    pub page_opened_with_record: PageOpenedWithRecord,
+}
+
+/// This record is the Rec of a page whose last open had a record handed to it (`Page.Run(Id, Rec)`, `Page.RunModal(Id,
+/// Rec)`, a Page variable's SetRecord or SetTableView, a Page-typed PageHandler's temporary record): set at each open of the
+/// page (al-vm `pages/open/page_open.rs`, `pages/typed_handler_temp.rs`), read only by the temporary-Rec hand-on of al-vm
+/// `records/by_value_view.rs` (`temporary_hand_on_measured`), whose page cells open the page without one.
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the page's Rec.
+#[derive(Debug, Default)]
+pub struct PageOpenedWithRecord(pub bool);
+
+impl Clone for PageOpenedWithRecord {
+    fn clone(&self) -> Self {
+        PageOpenedWithRecord(false)
+    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,

@@ -901,6 +901,9 @@ pub struct Session {
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
     /// taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
+    /// Whether the next call, set by `exec/run.rs` `run_call`, names a receiver (`Rec.Proc(Rec)`, not `Proc(Rec)`); taken by
+    /// the callee's frame (`records::ByValueCall`).
+    pub(crate) next_call_receiver: bool,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1581,6 +1584,7 @@ impl Session {
             xrec_operation: Default::default(),
             next_interface_call: false,
             next_arg_origins: Vec::new(),
+            next_call_receiver: false,
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -2431,6 +2435,7 @@ impl Session {
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
             std::mem::take(&mut self.next_arg_origins),
+            std::mem::take(&mut self.next_call_receiver),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);
