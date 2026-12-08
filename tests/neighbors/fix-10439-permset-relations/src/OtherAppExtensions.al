@@ -14,6 +14,15 @@ permissionset 54412 "NB39X TENANTLIKE"
     IncludedPermissionSets = "NB39X X2";
 }
 
+// BC does not compile a name twice in one list or a set both included and excluded (corpus-pr2029 must-not-compile 4020-4027); this
+// mix of a repeat and an exclude is the shape the sema check does not judge, so the run reaches the rows and refuses.
+permissionset 54415 "NB39X MIXED"
+{
+    Assignable = true;
+    IncludedPermissionSets = "NB39X LEAF", "NB39X LEAF";
+    ExcludedPermissionSets = "NB39X LEAF";
+}
+
 codeunit 54413 "NB39 Other App Extensions"
 {
     Subtype = Test;
@@ -97,6 +106,12 @@ codeunit 54413 "NB39 Other App Extensions"
     procedure SetNamingTwoSets_Refused()
     begin
         Walk('NB39X USESTWIN', ExtensionApp(), 0, 1);
+    end;
+
+    [Test]
+    procedure RepeatedAndExcludedName_Refused()
+    begin
+        Walk('NB39X MIXED', ExtensionApp(), 0, 1);
     end;
 
     local procedure ExtensionApp(): Guid

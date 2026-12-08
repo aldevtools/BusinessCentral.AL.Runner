@@ -9,7 +9,8 @@
 //! - "Related App ID" is the id of the app that declares the related set (System Application for "Company - Read", corpus:query:"LT X Api Plain");
 //! - every write ends in "The Metadata Permission Set Rel. table is read-only." (corpus:"LT X Object Props Tests"/ControlAddIn_MaximumHeightAndWidth_PageOpens, corpus:"LT X Object Props Tests"/Enum_AssignmentCompatibilityReason_AssignmentWorks): the computed tables' write rule.
 //!
-//! Not pinned, so the row is refused when read: an entry that names no set or more than one set, an exclude added by an
+//! Not pinned, so the row is refused when read: an entry that names no set or more than one set, a name twice in one list or a
+//! set both included and excluded by one set (BC does not compile it, corpus-pr2029 must-not-compile 4020-4027; `GetPermissionSetRelations` only), an exclude added by an
 //! extension, an extension of a set of another app.
 //!
 //! `NavUserAccountHelper.GetPermissionSetRelations` reads the same rows with [`Extensions::OtherApps`]: it measured that the
@@ -41,6 +42,16 @@ pub(crate) enum Extensions {
 
 pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     metadata_rel_entries(&p.engine(), t, Extensions::SameApp)
+}
+
+fn repeats(names: &[String]) -> bool {
+    names.iter().enumerate().any(|(i, n)| names[..i].contains(n))
+}
+
+fn not_compilable(set: &str) -> String {
+    format!(
+        "Metadata Permission Set Rel.: permission set '{set}' (or an extension) names a set twice in one list, or includes and excludes one set (BC does not compile it; not pinned)"
+    )
 }
 
 /// The rows of the table, with the refusals of a row the pins do not cover as poisoned entries.
@@ -76,7 +87,13 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
             r
         };
         let mut includes = name_list(*o, "IncludedPermissionSets");
-        let mut unpinned = None;
+        let excludes = name_list(*o, "ExcludedPermissionSets");
+        // BC does not compile a name twice in one list, or a set both included and excluded in one object (AL0261, AL0740:
+        // corpus-pr2029 must-not-compile 4020-4027), so no measured answer exists for it: refuse (the sema check
+        // `alcodes/permission_set_lists.rs` rejects the measured shapes of a workspace app before the run).
+        let mut unpinned = (extensions == Extensions::OtherApps
+            && (repeats(&includes) || repeats(&excludes) || includes.iter().any(|n| excludes.contains(n))))
+        .then(|| not_compilable(&o.name));
         for e in c
             .objects
             .iter()
@@ -93,13 +110,16 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
                     o.name
                 ));
             }
-            includes.extend(name_list(e, "IncludedPermissionSets"));
+            let added = name_list(e, "IncludedPermissionSets");
+            if extensions == Extensions::OtherApps && repeats(&added) {
+                unpinned = Some(not_compilable(&o.name));
+            }
+            includes.extend(added);
         }
         if let Some(why) = unpinned {
             out.push(Entry::poisoned(key([0; 16], Value::Code(Default::default())), why));
             continue;
         }
-        let excludes = name_list(*o, "ExcludedPermissionSets");
         // For `GetPermissionSetRelations` one row per key (corpus-pr2029:"LT PS Other App Extensions"/X_Dup_*, 27.5, 28.5 and 29.0): an include that the set's extension
         // names again, that two extensions both name, or that an extension of another app adds to an excluded set is one row, and
         // the set's own exclude stays (the exclude is listed first).

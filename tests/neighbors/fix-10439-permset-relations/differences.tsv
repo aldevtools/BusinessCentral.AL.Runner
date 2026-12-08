@@ -26,3 +26,4 @@ NB39 Refusals::Order_TwoNonNullAppIds_Refused	REFUSED DotNet Microsoft.Dynamics.
 NB39 Refusals::TenantRow_NonNullApp_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: relation rows of the Role ID sit under another App ID
 NB39 Refusals::RowsUnderTwoAppIds_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: relation rows of the Role ID sit under two App IDs
 NB39 Refusals::GetValue_OutOfRange_Refused	REFUSED DotNet <NavPermissionSetRelation[] of GetPermissionSetRelations>.GetValue out of range
+NB39 Other App Extensions::RepeatedAndExcludedName_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.
