@@ -244,9 +244,10 @@ impl Session {
 
     /// The page's own `CurrPage.Update` asked for a refresh (`ask_update_refresh`): marks the rows it holds after its open read
     /// stepped back. BC reads the page again from its cursor row before the next move, as a part's Update from its host control's
-    /// OnValidate does (corpus PR 2007 pages/parts/PartRefillFromHostVariable.al, al-runner issue 10401). Main leaves that
-    /// refresh waiting there, so a move on the rows held while it still waits is refused (`move_from_rows_held_above`). A refresh
-    /// that landed (the end of the list's own action or control trigger) read the page again, or refused, before the move.
+    /// OnValidate does (corpus PR 2007 pages/parts/PartRefillFromHostVariable.al, al-runner issue 10401). The refill
+    /// (`part_refill_from_host.rs`) serves that read in the shapes it measures and cancels the refresh; elsewhere the refresh
+    /// still waits, so a move on the rows held then is refused (`move_from_rows_held_above`). A refresh that landed (the end of
+    /// the list's own action or control trigger) read the page again, or refused, before the move.
     pub(super) fn note_update_asked_on_rows_held(st: &St) {
         if let Some(held) = st.borrow_mut().window_held_above.as_mut() {
             held.update_asked = true;

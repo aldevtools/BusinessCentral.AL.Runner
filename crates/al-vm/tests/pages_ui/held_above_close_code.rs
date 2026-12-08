@@ -184,6 +184,19 @@ page 50144 "Wide Day Refill Host"
         RefillCode: Code[10];
 }
 
+// A page extension's OnAfterGetRecord on the part: the shape the part refill of al-runner PR 10406 does not serve (no extension
+// on the part), so its asked Update still waits when the test moves.
+pageextension 50148 "Wide Day Part Read" extends "Wide Day Part"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('XR');
+    end;
+
+    var
+        Log: Codeunit "Wide Day Log";
+}
+
 page 50146 "Wide Day List Update"
 {
     PageType = List;
@@ -404,8 +417,9 @@ fn a_page_extensions_close_trigger_on_a_list_is_refused() {
 }
 
 // The part's own Update(false) from the host control's OnValidate did not run: BC reads the part again from its cursor row after
-// the validation (corpus PR 2007 PartRefillFromHostVariable.al, al-runner PR 10406), so the rows the part held before are not the
-// ones it holds. Every move on them is refused, the Previous over a row held as well as the one on the top row held.
+// the validation (corpus PR 2007 PartRefillFromHostVariable.al), and al-runner PR 10406 serves that refill only on a part without
+// an extension; this part has a page extension's OnAfterGetRecord. So the rows the part held before are not the ones it holds,
+// and every move on them is refused, the Previous over a row held as well as the one on the top row held.
 #[test]
 fn moves_on_the_rows_a_part_held_before_its_asked_refresh_are_refused() {
     let mut b = built();
