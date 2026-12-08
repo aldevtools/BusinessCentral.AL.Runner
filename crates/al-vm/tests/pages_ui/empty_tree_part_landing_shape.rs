@@ -1,5 +1,5 @@
 //! The action of an empty tree part in another key than the primary key that leaves rows: the reads are pinned for one
-//! shape only (pages/parts/R6889RealShape.al:1213 RunStep4, :1400 PG6889RS_Step4_; Part4 at :370, Host4 at :605): a ListPlus
+//! shape only (corpus:"PG R6889 RS Probe"/RunStep4 RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_; Part4 at corpus:page:"PG R6889 RS Part4", Host4 at corpus:page:"PG R6889 RS Host4"): a ListPlus
 //! host opened with OpenEdit, the part with UpdatePropagation = Both, an action that does not call CurrPage.Update. The same
 //! action with CurrPage.Update, on a Card or Document host, without UpdatePropagation = Both or on a host opened for view
 //! is not pinned and refused.
@@ -170,7 +170,7 @@ fn refused(routine: &str) {
     }
 }
 
-// R6889RealShape.al:1400 PG6889RS_Step4_ `line after action` and the reads of `log action`.
+// corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `line after action` and the reads of `log action`.
 #[test]
 fn the_pinned_host_reads_the_rows_the_action_left() {
     assert_eq!(

@@ -1,5 +1,5 @@
 //! Format of a JsonValue that holds a value is its WriteTo text at standard formats 0, 1 and 2; standard format 9 raises
-//! InvalidStandardFormat (json/json/Y44FormatJsonValue.al, corpus PR 962).
+//! InvalidStandardFormat (corpus:"LT Y44 Format JsonValue", corpus PR 962).
 
 fn run(body: &str) -> String {
     let src = format!(
@@ -9,7 +9,7 @@ fn run(body: &str) -> String {
     al_testkit::text(al_testkit::run_in(&src, "C", "F"))
 }
 
-/// Y44FormatJsonValue.al FormatJsonValue_Numbers, _TextLike, _DateTime.
+/// corpus:"LT Y44 Format JsonValue" FormatJsonValue_Numbers, _TextLike, _DateTime.
 #[test]
 fn format_of_a_json_value_is_its_write_to_text() {
     let got = run("I := 42; V.SetValue(I); R := Format(V);
@@ -24,7 +24,7 @@ fn format_of_a_json_value_is_its_write_to_text() {
     assert_eq!(got, r#"42|12.5|65|3|"x"|"2024-03-15"|"14:30:15.123"|false"#);
 }
 
-/// Y44FormatJsonValue.al FormatJsonValue_StandardFormats_Scalars, _DatesAndNull.
+/// corpus:"LT Y44 Format JsonValue" FormatJsonValue_StandardFormats_Scalars, _DatesAndNull.
 #[test]
 fn standard_formats_1_and_2_give_the_same_text_and_9_raises() {
     let got = run("T := 'x'; V.SetValue(T); R := Format(V, 0, 1) + '|' + Format(V, 0, 2);

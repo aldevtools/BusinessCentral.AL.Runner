@@ -1,6 +1,6 @@
 //! `Evaluate` into a `var` Option parameter declared without members, or into an element of a `var` array of such Options
 //! (al-runner issue 7994): the text is read against the caller's members (tests/al-language/types/enum-option/
-//! OptionVarMemberlessEvaluate.al). A caller without members has none to read; a blank text from
+//! corpus:"OVM Memberless Eval Tests"). A caller without members has none to read; a blank text from
 //! a caller with an empty member or without members refuses (not pinned). The neighbors keep their results. More shapes: `var_option_member_lists.rs`.
 
 use al_builtins::native::Signal;
@@ -178,7 +178,7 @@ fn a_member_name_of_a_caller_with_members_reads_its_members() {
 
 #[test]
 fn a_member_name_in_an_event_subscriber_of_a_caller_without_members_raises_the_empty_member_list() {
-    // OptionVarMemberlessEvaluate.al: a caller declared without members has no member names to read.
+    // corpus:"OVM Memberless Eval Tests": a caller declared without members has no member names to read.
     match al_testkit::run_in(SRC, "C", "SubscriberByMemberName") {
         Err(Signal::Error(e)) => {
             assert_eq!(e.message, "'Second' is not an option. The existing options are: ");
@@ -206,8 +206,8 @@ fn a_blank_text_as_a_statement_is_refused() {
     }
 }
 
-/// The probe measures a blank text from callers whose members all have a name (OptionVarMemberlessEvaluate.al:170-185,
-/// :286-325). A caller with an empty member is not measured.
+/// The probe measures a blank text from callers whose members all have a name (corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Empty,
+/// corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_BlankFirstMember, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_BlankFirstMember). A caller with an empty member is not measured.
 #[test]
 fn a_blank_text_from_a_caller_with_an_empty_member_is_refused() {
     for routine in ["EmptyMemberCallerBlankText", "MemberlessBlankTextResultUsed"] {

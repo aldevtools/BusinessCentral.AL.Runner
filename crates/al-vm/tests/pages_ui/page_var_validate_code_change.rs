@@ -1,5 +1,5 @@
 //! al-runner issue 6669: a page variable control's OnValidate writes Rec in code; the next page variable SetValue, an action,
-//! Next and Close save it (pages/extensions/Y65CodeChangeNextField.al, writer Y65; assumption
+//! Next and Close save it (corpus:"LT Y65 Code Change Next Field", writer Y65; assumption
 //! page-var-validate-code-change-saved). The fixture is the reporter's repro plus an action that reads the stored row, and a
 //! Card without row triggers whose action used to drop the edit.
 
@@ -171,7 +171,7 @@ fn a_rec_change_in_a_page_variable_onvalidate_is_saved_before_an_action() {
     assert_eq!(text(run_in(SRC, "C", "SecretThenAction")), "Yes");
 }
 
-// Y65CodeChangeNextField.al:594 Y65_Card_TableTriggerChangeThenAction: the action saves what the table trigger wrote.
+// corpus:"LT Y65 Code Change Next Field"/Y65_Card_TableTriggerChangeThenAction Y65_Card_TableTriggerChangeThenAction: the action saves what the table trigger wrote.
 #[test]
 fn a_table_trigger_change_is_saved_before_a_card_action() {
     assert_eq!(text(run_in(SRC, "C", "CardTableTriggerThenAction")), "7n1");
