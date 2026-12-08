@@ -3,8 +3,8 @@
 //! (scope System, 2000000252, `platform/permission_set_rel.rs`) and the Tenant Permission Set Rel. rows (scope Tenant,
 //! 2000000253) of the session.
 //!
-//! Measured on 27.5, 28.5 and 29.0 alike (corpus probe PR, assumption `permission-set-relations`; corpus-pr2029:"LT PS Perm Set
-//! Relations", corpus-pr2029:"LT PS Tenant Relations"):
+//! Measured on 27.5, 28.5 and 29.0 alike (assumption `permission-set-relations`; corpus-pr2029:"LT PS Perm Set Relations",
+//! corpus-pr2029:"LT PS Tenant Relations"):
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
 //!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel; a negative maxLevel, an
 //!   unknown role and a set without relations answer an empty array; the role is found without case and the items carry the
