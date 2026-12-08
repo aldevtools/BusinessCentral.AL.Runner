@@ -269,7 +269,9 @@ impl Session {
                     && upper.starts_with('0')
                     && upper.bytes().all(|b| b.is_ascii_digit())
                     && upper.parse::<i32>().is_ok()));
-        if (related.integer_key && !(card && (digits || int_miss || spaces))) || (related.caption_ml && !(card && related.enu)) {
+        if (related.integer_key && !(card && (digits || int_miss || spaces)))
+            || (related.caption_ml && !(card && related.enu))
+        {
             return outside();
         }
         // Cells the dialogs probe measures on a Card too (modal handler), which the earlier probes did not: a Text variable
