@@ -1,0 +1,325 @@
+//! Previous on the top row a list holds after its open read stepped back, on a page whose close runs code (al-runner issue 10469;
+//! open corpus PR, testpage/PnF06FindListMoves.al writer WD, measured on a local BC of every supported major; assumption
+//! list-previous-on-top-held-row-close-code-reads-first). The objects are those of `find_list_first_above_held_rows`.
+//!
+//! The read Close makes of the cursor row comes before every close trigger (`R10;Q;C;`). A close that OnQueryClosePage vetoes
+//! after that read, and close code in a shape no cell measures, are refused. A move on the rows a part holds after its own
+//! `CurrPage.Update(false)`, asked from a host control's OnValidate, did not run is refused: BC reads the part again first.
+
+use super::find_list_first_above_held_rows::{SRC, step_up_from_top};
+use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::Signal;
+use al_builtins::value::Value;
+use al_testkit::{Built, text};
+
+const MORE: &str = r##"
+codeunit 50140 "Close Code Switch"
+{
+    SingleInstance = true;
+
+    var
+        Veto: Boolean;
+
+    procedure SetVeto(NewVeto: Boolean)
+    begin
+        Veto := NewVeto;
+    end;
+
+    procedure GetVeto(): Boolean
+    begin
+        exit(Veto);
+    end;
+}
+
+page 50141 "Wide Day List QC"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('Q');
+        exit(not Switch.GetVeto());
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('C');
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Log: Codeunit "Wide Day Log";
+        Switch: Codeunit "Close Code Switch";
+        Pos: Date;
+}
+
+page 50142 "Wide Day List Plain"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Pos: Date;
+}
+
+pageextension 50143 "Wide Day List Plain Close" extends "Wide Day List Plain"
+{
+    trigger OnClosePage()
+    begin
+        Log.Add('XC');
+    end;
+
+    var
+        Log: Codeunit "Wide Day Log";
+}
+
+page 50144 "Wide Day Refill Host"
+{
+    PageType = ListPlus;
+    SourceTable = "Wide Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(RefillCode; RefillCode)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(RefillCode);
+                    end;
+                }
+            }
+            part(Lines; "Wide Day Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(Rec.Code);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('HC');
+    end;
+
+    var
+        Log: Codeunit "Wide Day Log";
+        RefillCode: Code[10];
+}
+
+codeunit 50145 T3
+{
+    var
+        Log: Codeunit "Wide Day Log";
+        Walker: Codeunit "Wide Day Walker";
+        Switch: Codeunit "Close Code Switch";
+
+    procedure ListQC(Previous: Integer; Veto: Boolean): Text
+    var
+        List: TestPage "Wide Day List QC";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        Switch.SetVeto(Veto);
+        List.OpenView();
+        Log.Take();
+        for i := 1 to Previous do
+            Observed += Format(List.Previous()) + ',';
+        Observed += List."Day No.".Value() + '|' + Log.Take();
+        List.Close();
+        Switch.SetVeto(false);
+        exit(Observed + ' close=' + Log.Take());
+    end;
+
+    procedure ListWithExtensionClose(Previous: Integer): Text
+    var
+        List: TestPage "Wide Day List Plain";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        for i := 1 to Previous do
+            Observed += Format(List.Previous()) + ',';
+        List.Close();
+        exit(Observed + ' close=' + Log.Take());
+    end;
+
+    procedure RefillHost(Previous: Integer): Text
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Refill Host";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"Wide Day Refill Host", HostRow);
+        Log.Take();
+        Host.RefillCode.SetValue('R');
+        Observed := Host.Lines."Day No.".Value() + '|' + Log.Take() + ' ';
+        for i := 1 to Previous do
+            Observed += Format(Host.Lines.Previous()) + ',';
+        Observed += Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Host.Close();
+        exit(Observed + ' close=' + Log.Take());
+    end;
+}
+"##;
+
+fn built() -> Built {
+    Built::from_source(&format!("{SRC}{MORE}"))
+}
+
+fn call(b: &mut Built, routine: &str, args: Vec<Value>) -> Result<Value, Signal> {
+    let (oi, ri) = b.routine_in("T3", routine);
+    b.call(oi, ri, args).map(|(v, _)| v)
+}
+
+fn list_qc(b: &mut Built, previous: i32, veto: bool) -> Result<Value, Signal> {
+    call(b, "ListQC", vec![Value::Integer(previous), Value::Boolean(veto)])
+}
+
+fn refill_host(b: &mut Built, previous: i32) -> Result<Value, Signal> {
+    call(b, "RefillHost", vec![Value::Integer(previous)])
+}
+
+// 20 answers Yes, then the 21st No after the step-up from day 10.
+fn twenty_one_previous() -> String {
+    format!("{}No,", "Yes,".repeat(20))
+}
+
+// The list's own OnQueryClosePage and OnClosePage run after the read of the cursor row (WD_DayCloseList_TwentyPrevious_
+// ThenPreviousFromTheTopRowHeld_Close `R10;Q;C;`).
+#[test]
+fn close_reads_the_cursor_row_before_the_close_triggers_of_the_list() {
+    let mut b = built();
+    assumptions::clear_hits();
+    let want = format!("{}10|{} close=R10;Q;C;", twenty_one_previous(), step_up_from_top(10));
+    assert_eq!(text(list_qc(&mut b, 21, false)), want);
+    assert!(assumptions::take_hits().contains(&Assumption::ListPreviousOnTopHeldRowCloseCodeReadsFirst));
+}
+
+// A veto of OnQueryClosePage after the read leaves the page open; what a later close reads is not measured. Refused.
+#[test]
+fn a_close_vetoed_after_the_read_is_refused() {
+    let mut b = built();
+    let r = list_qc(&mut b, 21, true);
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("OnQueryClosePage refused after Previous on the top row")),
+        "{r:?}"
+    );
+}
+
+// A page extension's close trigger on a list is not measured: the Previous that steps up is refused; 20 Previous over the rows
+// held keep main's answer.
+#[test]
+fn a_page_extensions_close_trigger_on_a_list_is_refused() {
+    let mut b = built();
+    let r = call(&mut b, "ListWithExtensionClose", vec![Value::Integer(21)]);
+    assert!(
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("close runs code in a shape not measured")),
+        "{r:?}"
+    );
+    let r = call(&mut b, "ListWithExtensionClose", vec![Value::Integer(20)]);
+    assert_eq!(text(r), format!("{} close=XC;", "Yes,".repeat(20)));
+}
+
+// The part's own Update(false) from the host control's OnValidate did not run: BC reads the part again from its cursor row after
+// the validation (corpus PR 2007 PartRefillFromHostVariable.al, al-runner PR 10406), so the rows the part held before are not the
+// ones it holds. Every move on them is refused, the Previous over a row held as well as the one on the top row held.
+#[test]
+fn moves_on_the_rows_a_part_held_before_its_asked_refresh_are_refused() {
+    let mut b = built();
+    for previous in [1, 21] {
+        let r = refill_host(&mut b, previous);
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("whose CurrPage.Update asked for a refresh since")),
+            "{previous}: {r:?}"
+        );
+    }
+}

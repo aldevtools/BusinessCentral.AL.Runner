@@ -232,6 +232,7 @@ pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
 mod held_above;
+mod held_above_close;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;

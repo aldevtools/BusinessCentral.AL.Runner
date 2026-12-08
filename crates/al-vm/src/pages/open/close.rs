@@ -382,6 +382,7 @@ impl Session {
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
             // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
             if answer == Some(false) && st.borrow().modal {
+                self.refuse_veto_after_previous_on_top_row(st)?;
                 st.borrow_mut().close.vetoed_by_part();
                 return Ok(Value::Null);
             }
@@ -436,6 +437,7 @@ impl Session {
         // :509 RP_CardWithListPart_HostVetoes; al-runner issue 5762).
         st.borrow_mut().close.query_answered(veto == Some(false));
         if veto == Some(false) {
+            self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
             return Ok(Value::Null);
         }
