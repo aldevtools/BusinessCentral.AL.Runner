@@ -31,4 +31,28 @@ codeunit 72995 "NB10021 Temp Row"
         InStr.ReadText(Text);
         Expect('6:abcdef', Format(Holder.Data.Length()) + ':' + Text);
     end;
+
+    // Not served (review r7 H1): the cells of the ReadText-to-end rule measure a Temp Blob codeunit and a NavApp.GetResource stream.
+    // The Blob field of a temporary record that is no Temp Blob is another source: main's result stays, the first Read at the end
+    // answers 0.
+    [Test]
+    procedure TemporaryRecordBlob_ReadText_ThenReadByte_NotServed()
+    var
+        Holder: Record "NB10021 Holder" temporary;
+        OutStr: OutStream;
+        InStr: InStream;
+        Line: Text;
+        B: Byte;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        OutStr.WriteText('Hello from packaged resource');
+        Holder.Data.CreateInStream(InStr);
+        InStr.ReadText(Line);
+        Expect('Yes', Format(InStr.EOS()));
+        Expect('29', Format(InStr.Position()));
+        B := 77;
+        InStr.Read(B);
+        Expect('0', Format(B));
+        Expect('Yes', Format(InStr.EOS()));
+    end;
 }

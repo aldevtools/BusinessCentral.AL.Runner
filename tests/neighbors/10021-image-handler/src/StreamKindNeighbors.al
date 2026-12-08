@@ -334,26 +334,6 @@ codeunit 73002 "NB10021 Stream Kinds"
         Expect('1', Format(InStr.Position()));
     end;
 
-    // Not served (review r7 H1): the cells measure a Temp Blob (codeunit) and a NavApp.GetResource stream. The Blob field of a
-    // temporary record that is no Temp Blob is another source: main's result stays (the first Read at the end answers 0).
-    [Test]
-    procedure TemporaryRecordBlob_ReadText_ThenReadByte_NotServed()
-    var
-        Holder: Record "NB10021 Holder" temporary;
-        InStr: InStream;
-        Line: Text;
-        B: Byte;
-    begin
-        Images.TextStream('Hello from packaged resource', Holder, InStr);
-        InStr.ReadText(Line);
-        Expect('Yes', Format(InStr.EOS()));
-        Expect('29', Format(InStr.Position()));
-        B := 77;
-        InStr.Read(B);
-        ExpectByte(0, B);
-        Expect('Yes', Format(InStr.EOS()));
-    end;
-
     // Served (H2_Text_Shared1_NoCopy :2188 and H2_Text_Shared2_NoCopy :2207): the stream a ':=' shares.
     [Test]
     procedure GetResource_NoLineFeed_Assigned_ReadText_ThenReadByte_Error()
