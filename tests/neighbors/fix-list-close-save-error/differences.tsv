@@ -1,0 +1,12 @@
+# key	entry
+NLC Tests::List_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::Worksheet_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::ListPlus_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::Document_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::ListPart_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::CardPart_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::Navigate_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::StdDialog_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Tests::List_PageModifyError	ASSUMED close-save-error-page-types (corpus PR 2066; main gave the code Dialog)
+NLC Refused Tests::Confirm_TableModifyError	REFUSED an AL error of the save of the row at TestPage.Close() of a page of type confirmationdialog
+NLC Refused Tests::NoType_TableModifyError	REFUSED an AL error of the save of the row at TestPage.Close() of a page without a PageType
