@@ -172,7 +172,9 @@ impl Session {
             "" | "card" | "list" | "listplus" | "cardpart" | "listpart" => Ok(NoSourceNew::Denied),
             "standarddialog" | "navigatepage" => Ok(NoSourceNew::AsView),
             "confirmationdialog" => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageSetValueTableRelationDialogs);
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::TestPageSetValueTableRelationDialogs,
+                );
                 Ok(NoSourceNew::AsView)
             }
             _ => unsupported("OpenNew of a page without a source table of this page type (not pinned)"),
