@@ -1,4 +1,4 @@
-//! SetFilter on a Text field with a malformed expression (record/filters/WcInvalidFilterExpr.al, al-runner issue 6319): an
+//! SetFilter on a Text field with a malformed expression (corpus:"LT WC Invalid Filter Expr", al-runner issue 6319): an
 //! unclosed `(` raises "A ')' is missing.", a `)` or `<>` where no operator may stand raises "Did not expect ...", `@` alone keeps
 //! every row, `<>@` alone keeps none, `<>@` before a value keeps the rows that do not equal it without regard to case, and
 //! `@@` reads the second `@` as a character.
@@ -41,7 +41,7 @@ fn invalid(filter: &str, tail: &str) -> String {
     format!("The filter \"{filter}\" is not valid for the Value field on the FIE Value table. {tail}")
 }
 
-/// WcInvalidFilterExpr.al:66-90 `((*`, `(`, `((x`, `(c-a`, `(c-a)`.
+/// corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `((*`, `(`, `((x`, `(c-a`, `(c-a)`.
 #[test]
 fn an_unclosed_parenthesis_raises_a_missing_parenthesis() {
     let m = "A ')' is missing.";
@@ -58,7 +58,7 @@ fn an_unclosed_parenthesis_raises_a_missing_parenthesis() {
     );
 }
 
-/// WcInvalidFilterExpr.al:71-87 `c-a)`, `@<>C-A`, `@<>`.
+/// corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`.
 #[test]
 fn a_stray_parenthesis_or_not_equal_raises_did_not_expect() {
     let d = |w: &str| {
@@ -77,7 +77,7 @@ fn a_stray_parenthesis_or_not_equal_raises_did_not_expect() {
     );
 }
 
-/// WcInvalidFilterExpr.al:84-90 `@`, `@@C-A`; :93-111 `<>@C-A`, `<>@c-b`, `<>@`.
+/// corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `@`, `@@C-A`; corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_NotEqualCaseInsensitive `<>@C-A`, `<>@c-b`, `<>@`.
 #[test]
 fn at_sign_alone_and_doubled_and_after_not_equal() {
     assert_eq!(run("AtSign"), "@=1,2,3,4,5,/@@C-A=/<>@C-A=2,4,5,/<>@c-b=1,3,4,5,/<>@=");

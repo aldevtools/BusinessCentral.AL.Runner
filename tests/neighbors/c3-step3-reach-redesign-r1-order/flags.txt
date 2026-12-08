@@ -1,7 +1,0 @@
-# The carried-mark pairs of review round 1 (H1) across codeunits: RequiredTestIsolation = Disabled on the first codeunit
-# keeps its rows and globals (--isolation required), --strict-order is the run mode the review named.
---isolation
-required
---strict-order
---companies
-CRONUS International Ltd.,My Company,UL Third Co

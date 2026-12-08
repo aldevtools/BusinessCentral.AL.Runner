@@ -1,5 +1,5 @@
 //! `Previous` on the top row a list or part holds after its open read stepped back from a full first window over 20 rows above it
-//! (al-runner issue 10338; open corpus PR, testpage/PnF06FindListMoves.al writer WD, measured on a local BC of every supported
+//! (al-runner issue 10338; open corpus PR, corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of every supported
 //! major; assumption list-previous-on-top-held-row-steps-up). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! Previous on the top row held answers false and leaves the cursor there, but steps up as First does from that row: it reads the

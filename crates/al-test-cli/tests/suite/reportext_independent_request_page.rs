@@ -1,6 +1,6 @@
 //! The request page of a report that two run-changing reportextensions of two apps with no dependency path between them extend,
 //! each with OnOpenPage and OnClosePage and one field after the same base field (al-runner issue 7358; corpus
-//! reports/extensions/IndependentAppsReportExtensions.al:105-111, :135-141): the triggers run base first, then in the run
+//! corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder): the triggers run base first, then in the run
 //! order, and the parameters text lists the report's fields, then the extensions' in that order. A flagged pass (assumption
 //! `report-ext-independent-app-order`). Every neighbor shape keeps main's refusal.
 
@@ -47,7 +47,7 @@ struct Shape {
 
 const LOGGED: &str = "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;";
 
-/// The pinned base request page: one field, ApplicationArea and Caption (R7358XaIndependentReports.al:88-111).
+/// The pinned base request page: one field, ApplicationArea and Caption (corpus:report:"RPT XA Indep One").
 const BASE_LAYOUT: &str = "area(Content) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; Caption = 'Base'; } }";
 
 fn base(s: Shape) -> String {
@@ -107,8 +107,8 @@ reportextension {id} "XR Ext {tag}" extends "XR Report"
     )
 }
 
-/// The pinned call: `Report.RunRequestPage(id)`, the handler calls OK only (IndependentAppsReportExtensions.al:73-81,
-/// :143-153).
+/// The pinned call: `Report.RunRequestPage(id)`, the handler calls OK only (corpus:"RPT Indep Ext Tests"/ObserveRequestPage,
+/// corpus:"RPT Indep Ext Tests"/OneHandler, corpus:"RPT Indep Ext Tests"/TwoHandler).
 const PINNED_TEST: &str = r#"
         Log.Take();
         P := Report.RunRequestPage(Report::"XR Report");

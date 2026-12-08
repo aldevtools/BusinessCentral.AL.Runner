@@ -1,6 +1,0 @@
-Codeunit 69772::Copy_ShareTable_OfARealRecord_Error
-Codeunit 80709::PageEventNumbers_WhatTheyDependOn
-Codeunit 86504::Expression_ChangesRec
-Codeunit 86504::Expression_PerRead_CallCount
-Codeunit 86504::Expression_VatSwitch_SameRecord
-Codeunit 86504::Expressions_FieldRefCaption

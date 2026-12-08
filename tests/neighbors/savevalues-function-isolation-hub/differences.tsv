@@ -1,0 +1,122 @@
+# key	entry
+# BC's TestRunnerHub, RequiredTestIsolation = Function (issue 10450). On BC 27 the hub does not honor RequiredTestIsolation: main equals head, no row.
+LT SD SV Close Req::CL2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Close Req::CL2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Close Req::CL3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Close Req::CL3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Close Req::CL4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Close Req::CL4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Close Req::CL5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Close Req::CL5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Document Req::DT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	28
+LT SD SV Document Req::DT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	29
+LT SD SV Document Req::DT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	28
+LT SD SV Document Req::DT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	29
+LT SD SV Document Req::DT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	28
+LT SD SV Document Req::DT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	29
+LT SD SV Document Req::DT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	28
+LT SD SV Document Req::DT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Document Req": the page opens as the checkpoint left it)	29
+LT SD SV List Req::LT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	28
+LT SD SV List Req::LT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	29
+LT SD SV List Req::LT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	28
+LT SD SV List Req::LT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	29
+LT SD SV List Req::LT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	28
+LT SD SV List Req::LT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	29
+LT SD SV List Req::LT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	28
+LT SD SV List Req::LT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV List Req": the page opens as the checkpoint left it)	29
+LT SD SV ListPlus Req::PT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	28
+LT SD SV ListPlus Req::PT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	29
+LT SD SV ListPlus Req::PT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	28
+LT SD SV ListPlus Req::PT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	29
+LT SD SV ListPlus Req::PT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	28
+LT SD SV ListPlus Req::PT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	29
+LT SD SV ListPlus Req::PT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	28
+LT SD SV ListPlus Req::PT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV ListPlus Req": the page opens as the checkpoint left it)	29
+LT SD SV Navigate Req::NT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	28
+LT SD SV Navigate Req::NT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	29
+LT SD SV Navigate Req::NT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	28
+LT SD SV Navigate Req::NT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	29
+LT SD SV Navigate Req::NT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	28
+LT SD SV Navigate Req::NT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	29
+LT SD SV Navigate Req::NT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	28
+LT SD SV Navigate Req::NT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Navigate Req": the page opens as the checkpoint left it)	29
+LT SD SV OnRun Req::ON2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV OnRun Req::ON2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV OnRun Req::ON3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV OnRun Req::ON3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV OnRun Req::ON4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV OnRun Req::ON4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV OnRun Req::ON5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV OnRun Req::ON5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV Page Ext Req::XT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	28
+LT SD SV Page Ext Req::XT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	29
+LT SD SV Page Ext Req::XT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	28
+LT SD SV Page Ext Req::XT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	29
+LT SD SV Page Ext Req::XT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	28
+LT SD SV Page Ext Req::XT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	29
+LT SD SV Page Ext Req::XT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	28
+LT SD SV Page Ext Req::XT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Page Ext Req": the page opens as the checkpoint left it)	29
+LT SD SV Part Req::HT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	28
+LT SD SV Part Req::HT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	29
+LT SD SV Part Req::HT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	28
+LT SD SV Part Req::HT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	29
+LT SD SV Part Req::HT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	28
+LT SD SV Part Req::HT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	29
+LT SD SV Part Req::HT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	28
+LT SD SV Part Req::HT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Part Req": the page opens as the checkpoint left it)	29
+LT SD SV Required Function::S2_AfterPassingTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	28
+LT SD SV Required Function::S2_AfterPassingTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	29
+LT SD SV Required Function::S3_SetsAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	28
+LT SD SV Required Function::S3_SetsAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	29
+LT SD SV Required Function::S4_AfterCommittedTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	28
+LT SD SV Required Function::S4_AfterCommittedTestStartsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	29
+LT SD SV Required Function::S5_AsserterrorInSameTestKeepsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	28
+LT SD SV Required Function::S5_AsserterrorInSameTestKeepsFresh	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Required Function": the page opens as the checkpoint left it)	29
+LT SD SV Table Card Req::TC2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Card Req::TC2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Card Req::TC3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Card Req::TC3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Card Req::TC4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Card Req::TC4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Card Req::TC5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Card Req::TC5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Card Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Close Req::TX2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Close Req::TX2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Close Req::TX3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Close Req::TX3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Close Req::TX4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Close Req::TX4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Table Close Req::TX5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	28
+LT SD SV Table Close Req::TX5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table Close Req": the page opens as the checkpoint left it)	29
+LT SD SV Table List Req::TL2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	28
+LT SD SV Table List Req::TL2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	29
+LT SD SV Table List Req::TL3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	28
+LT SD SV Table List Req::TL3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	29
+LT SD SV Table List Req::TL4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	28
+LT SD SV Table List Req::TL4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	29
+LT SD SV Table List Req::TL5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	28
+LT SD SV Table List Req::TL5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table List Req": the page opens as the checkpoint left it)	29
+LT SD SV Table OnRun Req::OT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV Table OnRun Req::OT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV Table OnRun Req::OT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV Table OnRun Req::OT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV Table OnRun Req::OT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV Table OnRun Req::OT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV Table OnRun Req::OT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	28
+LT SD SV Table OnRun Req::OT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Table OnRun Req": the page opens as the checkpoint left it)	29
+LT SD SV Types Req::VT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	28
+LT SD SV Types Req::VT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	29
+LT SD SV Types Req::VT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	28
+LT SD SV Types Req::VT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	29
+LT SD SV Types Req::VT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	28
+LT SD SV Types Req::VT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	29
+LT SD SV Types Req::VT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	28
+LT SD SV Types Req::VT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Types Req": the page opens as the checkpoint left it)	29
+LT SD SV Worksheet Req::WT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	28
+LT SD SV Worksheet Req::WT2_AfterPassedTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	29
+LT SD SV Worksheet Req::WT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	28
+LT SD SV Worksheet Req::WT3_StoresAndCommits	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	29
+LT SD SV Worksheet Req::WT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	28
+LT SD SV Worksheet Req::WT4_AfterCommittedTestAndAsserterror	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	29
+LT SD SV Worksheet Req::WT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	28
+LT SD SV Worksheet Req::WT5_AfterAsserterrorTest	ASSUMED page-save-values-function-isolation (corpus PR 2030, codeunit "LT SD SV Worksheet Req": the page opens as the checkpoint left it)	29
