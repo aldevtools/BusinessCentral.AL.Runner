@@ -2886,6 +2886,9 @@ fn removed_pair_measured(
         Some(Assumption::TransferFieldsRemovedField)
     } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
         Some(Assumption::TransferFieldsRemovedSource)
+    } else if removed == (true, false) && !args.0 && matches!((from, to), (RtType::Boolean, RtType::Boolean)) {
+        // The native probe keeps the live Boolean with either InitPrimaryKeyFields setting.
+        Some(Assumption::LocalTransferFieldsRemovedBoolean)
     } else {
         None
     }

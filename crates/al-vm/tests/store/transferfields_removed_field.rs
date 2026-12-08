@@ -102,12 +102,16 @@ codeunit 95869 T
         exit('error: ' + GetLastErrorText() + ' | ' + GetLastErrorCode());
     end;
 
-    procedure RemovedSource(): Text
+    procedure RemovedSource(Mode: Integer): Text
     var Src: Record "RF Removed Source"; Tgt: Record "RF Kept Target";
     begin
         Src."No." := 'A';
         Tgt."No." := 'T'; Tgt."Kept Flag" := true;
-        Tgt.TransferFields(Src);
+        case Mode of
+            0: Tgt.TransferFields(Src);
+            1: Tgt.TransferFields(Src, false);
+            2: Tgt.TransferFields(Src, false, true);
+        end;
         exit('ok: ' + Tgt."No." + ' ' + Format(Tgt."Kept Flag"));
     end;
 }
@@ -159,13 +163,25 @@ fn a_live_field_of_another_type_still_raises_the_type_mismatch() {
     assert!(!take_hits().contains(&Assumption::TransferFieldsRemovedField));
 }
 
-/// A removed Boolean source field into a live Boolean field: a pair corpus PR 1486 did not measure, where main copied the
-/// removed field's value. Refused.
+/// The native removed-Boolean probe preserves the live target with either primary-key setting.
 #[test]
-fn a_removed_source_field_into_a_live_field_is_refused() {
+fn a_removed_boolean_source_keeps_a_live_boolean_with_normal_type_checking() {
+    let mut b = built();
+    for (mode, key) in [(0, "A"), (1, "T")] {
+        take_hits();
+        assert_eq!(
+            call(&mut b, "RemovedSource", vec![Value::Integer(mode)]),
+            format!("ok: {key} Yes")
+        );
+        assert!(take_hits().contains(&Assumption::LocalTransferFieldsRemovedBoolean));
+    }
+}
+
+#[test]
+fn a_removed_boolean_source_with_skip_fields_not_matching_type_stays_refused() {
     let mut b = built();
     let (oi, ri) = b.routine_in("T", "RemovedSource");
-    match b.call(oi, ri, vec![]) {
+    match b.call(oi, ri, vec![Value::Integer(2)]) {
         Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("Removed"), "{why}"),
         other => panic!("expected a refusal, got {other:?}"),
     }

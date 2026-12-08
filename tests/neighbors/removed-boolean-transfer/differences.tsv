@@ -1,0 +1,2 @@
+REC Removed Boolean Tests::TransferFields_RemovedBooleanSource_PreservesLiveTarget	ASSUMED local-transferfields-removed-boolean
+REC Removed Boolean Tests::TransferFields_RemovedBooleanSource_WithoutPrimaryKey	ASSUMED local-transferfields-removed-boolean
