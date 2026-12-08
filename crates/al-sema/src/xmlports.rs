@@ -866,9 +866,9 @@ fn table_object(cx: &Context, name: &str) -> Option<usize> {
 /// - a leaf text element: MinOccurs Zero or Once, MaxOccurs Once or Unbounded (corpus:"W7 XmlPort Probes"/Occurrence_TextElements_MissingAndOptional, corpus:"W7 XmlPort Probes"/Occurrence_TextElements_RepeatedAndMisplaced,
 ///   corpus:"LT PnC XmlPort Triggers"/Occurrence_Import_Counts);
 /// - a container text element below the root: MinOccurs Zero or Once, MaxOccurs Once; the root: MaxOccurs Once
-///   (xmlports/shapes-properties/QrXpContainerOccurs.al:67-122, QR_Export_*, QR_Import_*);
+///   (corpus:xmlport:"LT QR XP Containers", QR_Export_*, QR_Import_*);
 /// - a table element below a text element: MinOccurs Zero, MaxOccurs Unbounded; a field element: MaxOccurs Once (the same file,
-///   :78-88, :97-99).
+///   corpus:xmlport:"LT QR XP Containers").
 fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
     use ir::XmlNodeKind as K;
     let raw = &layout.nodes[i];
