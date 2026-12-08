@@ -14,7 +14,7 @@
 //!
 //! `NavUserAccountHelper.GetPermissionSetRelations` reads the same rows with [`Extensions::OtherApps`]: it measured that the
 //! includes of every extension of other apps are listed with the set's own, merged by Role ID (assumption
-//! `permission-set-relations`, corpus:"LT PS Other App Extensions"). The table itself is not read for such a set in any
+//! `permission-set-relations`, corpus-pr2029:"LT PS Other App Extensions"). The table itself is not read for such a set in any
 //! corpus case, so a read of the table keeps refusing it.
 
 use super::mat::Entry;
@@ -35,7 +35,7 @@ fn role_id(name: &str) -> Value {
 pub(crate) enum Extensions {
     /// None: the row of such a set is refused when read (a read of the table).
     SameApp,
-    /// Their includes join the set's own (`GetPermissionSetRelations`, corpus:"LT PS Other App Extensions").
+    /// Their includes join the set's own (`GetPermissionSetRelations`, corpus-pr2029:"LT PS Other App Extensions").
     OtherApps,
 }
 

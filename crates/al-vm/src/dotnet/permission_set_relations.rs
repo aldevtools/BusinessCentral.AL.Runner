@@ -3,8 +3,8 @@
 //! (scope System, 2000000252, `platform/permission_set_rel.rs`) and the Tenant Permission Set Rel. rows (scope Tenant,
 //! 2000000253) of the session.
 //!
-//! Measured on 27.5, 28.5 and 29.0 alike (corpus probe PR, assumption `permission-set-relations`; corpus:"LT PS Perm Set
-//! Relations", corpus:"LT PS Tenant Relations"):
+//! Measured on 27.5, 28.5 and 29.0 alike (corpus probe PR, assumption `permission-set-relations`; corpus-pr2029:"LT PS Perm Set
+//! Relations", corpus-pr2029:"LT PS Tenant Relations"):
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
 //!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel; a negative maxLevel, an
 //!   unknown role and a set without relations answer an empty array; the role is found without case and the items carry the
@@ -14,11 +14,11 @@
 //! - Scope System answers the Metadata rows, Scope Tenant the Tenant rows (a row needs no Tenant Permission Set row, a missing
 //!   target is listed); a scope other than 0 and 1 fails with `DotNetInvoke:NotImplemented`, message `Scope`;
 //! - a Metadata set that extensions of other apps extend lists their includes with its own, merged and ordered by Role ID (a
-//!   tenant set that includes it lists them at its children's indent; corpus:"LT PS Other App Extensions"/X_*);
+//!   tenant set that includes it lists them at its children's indent; corpus-pr2029:"LT PS Other App Extensions"/X_*);
 //! - a Tenant row answers none when the App ID argument is not its null App ID.
 //!
 //! Version difference: a Metadata set asked with an App ID that is not the set's app. 27.5 and 28.5 ignore the argument (the
-//! root items echo it), 29.0 answers none (corpus:"LT PS Perm Set Relations"/M_AppMismatch;
+//! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
 //! `al_version::permission_set_relations_ignore_app_id`, a major the probe did not measure inherits the nearest).
 //!
 //! Refused, with their reasons below: an extension that excludes sets, Status, ExcludedByParent and PartiallyIncluded (permission math, no probe), the order of
@@ -99,7 +99,7 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
     };
     let rscope = col(&t, "Related Scope");
     let source: Vec<(Vec<Value>, Option<String>)> = if table == METADATA_REL {
-        // The Metadata rows with the includes of extensions of other apps (corpus:"LT PS Other App Extensions"). An entry no pin
+        // The Metadata rows with the includes of extensions of other apps (corpus-pr2029:"LT PS Other App Extensions"). An entry no pin
         // covers is kept with its reason: the walk refuses when it reaches that set (`Rel::unserved`).
         metadata_rel_entries(&s.engine, &t, Extensions::OtherApps)
             .into_iter()
@@ -160,7 +160,7 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
 }
 
 /// A rank per character of the sibling order the probe measured: space < `_` < `-` < `.` < `(` < digits < letters
-/// (corpus:"LT PS Tenant Relations"/T_OrderPunctuation); any other character is not measured.
+/// (corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation); any other character is not measured.
 fn rank(c: char) -> Option<u32> {
     match c.to_ascii_uppercase() {
         ' ' => Some(0),
@@ -231,7 +231,7 @@ impl Tables {
 
     /// The root of the walk: the set `role` (without case) of `scope`, if it has rows. A Metadata set asked with an App ID that
     /// is not its app is served by version: 27.5 and 28.5 ignore the argument, 29.0 answers none
-    /// (corpus:"LT PS Perm Set Relations"/M_AppMismatch; `al_version::permission_set_relations_ignore_app_id`). Rows of one
+    /// (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch; `al_version::permission_set_relations_ignore_app_id`). Rows of one
     /// role under two apps are refused.
     fn root(&mut self, s: &mut Session, role: &str, app: [u8; 16], scope: i32) -> Result<Option<Node>, Signal> {
         let rows = self.of(s, scope)?;
@@ -389,7 +389,7 @@ pub(super) fn get_permission_set_relations(
         root_app: *app,
         items: Vec::new(),
     };
-    // A Tenant row answers only for the null App ID (own and base app measured: corpus:"LT PS Tenant Relations"/T_Chain_ArgumentMismatch).
+    // A Tenant row answers only for the null App ID (own and base app measured: corpus-pr2029:"LT PS Tenant Relations"/T_Chain_ArgumentMismatch).
     let asked = scope == SYSTEM || *app == [0; 16];
     if asked && *depth >= 0 {
         if let Some(node) = tables.root(s, &role, *app, scope)? {
