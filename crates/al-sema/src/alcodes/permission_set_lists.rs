@@ -93,7 +93,12 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, unread: &Unrea
     }
     if repeated {
         for list in [&included, &excluded] {
-            for e in list.iter().filter(|e| list.iter().filter(|o| o.written.eq_ignore_ascii_case(&e.written)).count() > 1) {
+            for e in list.iter().filter(|e| {
+                list.iter()
+                    .filter(|o| o.written.eq_ignore_ascii_case(&e.written))
+                    .count()
+                    > 1
+            }) {
                 let message = format!("The identifier '{}' can only be specified in the list once.", e.written);
                 push(out, ws, file, e.at, "AL0261", message);
             }
@@ -149,13 +154,17 @@ mod tests {
 
     #[test]
     fn an_extension_list_with_a_name_twice_is_al0261() {
-        let src = format!("{BASE}permissionsetextension 50003 \"E\" extends \"Target\" {{ IncludedPermissionSets = \"Target\", \"Target\"; }}");
+        let src = format!(
+            "{BASE}permissionsetextension 50003 \"E\" extends \"Target\" {{ IncludedPermissionSets = \"Target\", \"Target\"; }}"
+        );
         assert_eq!(texts(&src).len(), 2);
     }
 
     #[test]
     fn a_name_in_both_lists_is_al0740_with_the_declared_spelling() {
-        let t = texts(&set("IncludedPermissionSets = \"target\"; ExcludedPermissionSets = \"TARGET\";"));
+        let t = texts(&set(
+            "IncludedPermissionSets = \"target\"; ExcludedPermissionSets = \"TARGET\";",
+        ));
         let want = "AL0740 The permission set 'Target' cannot be excluded and included in the same permission set.";
         assert_eq!(t, vec![want, want]);
     }
