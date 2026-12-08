@@ -15,7 +15,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
-use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
+use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
 use std::cell::RefCell;
 use std::rc::Rc;

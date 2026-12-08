@@ -535,7 +535,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
+                let insert_kept = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -737,7 +737,7 @@ impl Session {
                             self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
-                        self.note_failed_insert(&t, rec, &r);
+                        self.note_failed_insert(&t, rec, &r, insert_kept);
                         // A guarded Insert of the key whose statement-form Insert is pending drops that pending error: a Commit
                         // or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
                         // DK_AfterEvent_Statement_ThenGuardedInsert,
@@ -1168,11 +1168,8 @@ impl Session {
                     Some(row) => {
                         // Every form of Find gives the origin FindFirst gives (corpus:"LT Y89 Stale Find",
                         // Y89_Part1_find_*, against corpus:"LT Y76 Stale Buffers" Y76_Part1_*).
-                        self.find_load = Some(if method == RecordOp::FindSet && args.is_empty() && asc {
-                            VersionHow::FindSet
-                        } else {
-                            VersionHow::Find
-                        });
+                        self.find_load =
+                            Some(self.find_version_how(rec, method == RecordOp::FindSet && args.is_empty() && asc));
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
                         self.find_load = None;
                         loaded?;

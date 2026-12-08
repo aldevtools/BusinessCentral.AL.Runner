@@ -10,6 +10,7 @@ use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::version_entry::FailedInsertModify;
 use al_builtins::native::Signal;
+use al_builtins::record_fields::Fields;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -82,7 +83,13 @@ impl Session {
     /// Notes that a guarded Insert of `rec` answered false (the key existed): the buffer keeps the version it had, and a Modify
     /// through it is refused when the row is newer (corpus:"LT Y71 Failed Insert Modify"). The version's entry counts
     /// it.
-    pub(crate) fn note_failed_insert(&self, t: &TableDef, rec: &Rec, outcome: &Result<Value, Signal>) {
+    pub(crate) fn note_failed_insert(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        outcome: &Result<Value, Signal>,
+        callback_kept_buffer: bool,
+    ) {
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
             return;
         }
@@ -92,8 +99,42 @@ impl Session {
             b.failed_insert = Some(v);
             if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == v) {
                 e.failed_inserts += 1;
+                e.failed_insert_kept_buffer = callback_kept_buffer;
             }
         }
+    }
+
+    /// Run the Insert database hook and remember whether it preserved a candidate duplicate buffer.
+    pub(crate) fn insert_db_hook(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        of_al: bool,
+        [statement, run, keep_id]: [bool; 3],
+    ) -> Result<bool, Signal> {
+        let before = (!statement && !run && !keep_id && self.tx.try_depth == 0 && !self.through_recordref)
+            .then(|| Self::failed_insert_hook_buffer(rec, 0))
+            .flatten();
+        self.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
+        Ok(before.is_some_and(|fields| Self::same_values(&fields, &rec.borrow().fields)))
+    }
+
+    /// Only assigned FindSet/Next candidates need a snapshot around a database hook.
+    fn failed_insert_hook_buffer(rec: &Rec, failed_inserts: u32) -> Option<Fields> {
+        let buffer = rec.borrow();
+        buffer
+            .version_entry
+            .0
+            .as_ref()
+            .filter(|held| {
+                held.failed_inserts == failed_inserts
+                    && matches!(
+                        held.source.how,
+                        VersionHow::FindSet | VersionHow::FindSetNext | VersionHow::FindSetNextAfterModify
+                    )
+                    && held.via == VersionVia::Assigned
+            })
+            .map(|_| buffer.fields.clone())
     }
 
     /// A buffer whose Insert failed on the existing key and whose row another writer changed since it was read cannot be saved,
@@ -109,24 +150,9 @@ impl Session {
         run: bool,
         ret_used: bool,
     ) -> Result<Option<i64>, Signal> {
-        let before_callback = if !run && !ret_used {
-            let buffer = rec.borrow();
-            buffer
-                .version_entry
-                .0
-                .as_ref()
-                .filter(|held| {
-                    held.failed_inserts == 1
-                        && matches!(
-                            held.source.how,
-                            VersionHow::FindSet | VersionHow::FindSetNext | VersionHow::FindSetNextAfterModify
-                        )
-                        && held.via == VersionVia::Assigned
-                })
-                .map(|_| buffer.fields.clone())
-        } else {
-            None
-        };
+        let before_callback = (!run && !ret_used)
+            .then(|| Self::failed_insert_hook_buffer(rec, 1))
+            .flatten();
         self.global_trigger(t, GlobalOp::Modify, rec, xrec)?;
         let callback_kept_buffer =
             before_callback.is_some_and(|before| Self::same_values(&before, &rec.borrow().fields));

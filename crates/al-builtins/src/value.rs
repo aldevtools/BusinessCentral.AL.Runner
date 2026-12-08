@@ -948,6 +948,7 @@ impl VersionEntry {
             source: Rc::new(source),
             via: VersionVia::Own,
             failed_inserts: 0,
+            failed_insert_kept_buffer: false,
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
@@ -962,6 +963,7 @@ impl VersionEntry {
             source: Rc::clone(&h.source),
             via,
             failed_inserts: 0,
+            failed_insert_kept_buffer: false,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
@@ -986,6 +988,8 @@ pub struct HeldVersion {
     pub via: VersionVia,
     /// The guarded Inserts of this copy at this version that answered false.
     pub failed_inserts: u32,
+    /// Whether the measured duplicate Insert kept its fields across the database callback.
+    pub failed_insert_kept_buffer: bool,
     /// A copy this copy was made from, directly or through other copies, had a guarded Insert at this version that
     /// answered false before the copy ([`HeldVersion::failed_inserts`] counts only this copy's own).
     pub failed_insert_before_copy: bool,

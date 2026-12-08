@@ -432,6 +432,7 @@ impl<'a> Render<'a> {
             source,
             via,
             failed_inserts,
+            failed_insert_kept_buffer,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -479,9 +480,14 @@ impl<'a> Render<'a> {
             carried_from,
         );
         format!(
-            "{} {}",
+            "{} {}{}",
             self.version_of(temp, *version),
-            content(&((key, how, table_written, company), stamped, held))
+            content(&((key, how, table_written, company), stamped, held)),
+            if *failed_insert_kept_buffer {
+                " insert callback preserved fields"
+            } else {
+                ""
+            }
         )
     }
 
