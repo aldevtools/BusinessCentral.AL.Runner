@@ -1,4 +1,4 @@
-//! JsonValue.AsDecimal of a JSON string (al-runner issue 5690; format-evaluate/AjScalars.al:150-209).
+//! JsonValue.AsDecimal of a JSON string (al-runner issue 5690; corpus:"LT AJ Scalars"/JsonValue_String_100_00_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_4_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_Letters_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_Empty_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_Padded_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_Exponent_AsDecimalAndInteger, corpus:"LT AJ Scalars"/JsonValue_String_Negative_AsDecimalAndInteger).
 
 use al_testkit::{run, text};
 

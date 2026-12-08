@@ -1,7 +1,7 @@
 //! A ListPart that declares OnFindRecord (answering Rec.Find(Which), as Base Application's Sales Order Subform does), with
 //! UpdatePropagation = Both, on a row other than its first, after CurrPage.Update(false) in a control's OnValidate: it stays on
 //! its row; OnFindRecord runs with '=>' before the part's first read and with '=' before its last (al-runner issue 7099; corpus
-//! pages/parts/R7099PartFindRecordBoth.al:13-14, :472-639).
+//! the file header of corpus:"PG R7099 Probe", corpus:"PG R7099 Probe").
 
 use al_testkit::{run_in, text};
 
@@ -84,7 +84,7 @@ codeunit 69955 C
 
 #[test]
 fn a_part_with_onfindrecord_stays_on_line_2_after_update_in_onvalidate() {
-    // R7099PartFindRecordBoth.al PG7099_Doc_Line2_Note
+    // corpus:"PG R7099 Probe" PG7099_Doc_Line2_Note
     assert_eq!(
         text(run_in(SRC, "C", "Line2Note")),
         "20000 N.V;N.V.end;HR;HC;F(=>);R2;R3;R2;R1;R2;F(=);R2;C2 bin 20000 [] stored 20000"
@@ -93,7 +93,7 @@ fn a_part_with_onfindrecord_stays_on_line_2_after_update_in_onvalidate() {
 
 #[test]
 fn a_part_with_onfindrecord_stays_on_line_3_after_a_change_of_the_host_row() {
-    // R7099PartFindRecordBoth.al PG7099_Doc_Line3_QtyChangesHost
+    // corpus:"PG R7099 Probe" PG7099_Doc_Line3_QtyChangesHost
     assert_eq!(
         text(run_in(SRC, "C", "Line3Qty")),
         "30000 Q.V;Q.V.end;HR;HC;F(=>);R3;R2;R1;R3;F(=);R3;C3 bin 30000 [] stored 30000"

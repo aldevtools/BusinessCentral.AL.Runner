@@ -2,7 +2,7 @@
 //! table that returns a currency code (gap G5: Reminder Line GetCurrencyCodeFromHeader, G/L Entry
 //! GetAdditionalReportingCurrencyCode, Bank Acc. Reconciliation GetCurrencyCode). BC calls the procedure once per Format on the
 //! formatted record, also a local one; the table globals of that record variable keep their values between calls; an error
-//! in it is the error of the Format. Pinned by corpus tests/al-language/format-evaluate/Y17AfProcedure.al
+//! in it is the error of the Format. Pinned by corpus:"LT Y17 AF Procedure"
 //! (each test cites its line). The AL below is my own smaller version of that file.
 
 use al_builtins::native::Signal;
@@ -153,7 +153,7 @@ fn call(routine: &str) -> Result<al_builtins::value::Value, Signal> {
 
 #[test]
 fn the_procedure_runs_once_per_format_on_the_formatted_record() {
-    // Y17AfProcedure.al:275 AF_Proc_T1_Header, :300 AF_Proc_T2_Header, :325 AF_Proc_T2_LocalProcedure.
+    // corpus:"LT Y17 AF Procedure"/AF_Proc_T1_Header AF_Proc_T1_Header, corpus:"LT Y17 AF Procedure"/AF_Proc_T2_Header AF_Proc_T2_Header, corpus:"LT Y17 AF Procedure"/AF_Proc_T2_LocalProcedure AF_Proc_T2_LocalProcedure.
     assert_eq!(
         text(call("Amounts")),
         "1,234.568/1,234.5679/hdr(H1);hdr(H1);1,234.57/1,234.56789/hdr(H2);hdr(H2);1,234.57/1,234.56789/hdr(HX);hdr(HX);"
@@ -162,7 +162,7 @@ fn the_procedure_runs_once_per_format_on_the_formatted_record() {
 
 #[test]
 fn the_table_globals_of_the_record_variable_keep_their_values() {
-    // Y17AfProcedure.al:350 AF_Proc_T1_SetupCached.
+    // corpus:"LT Y17 AF Procedure"/AF_Proc_T1_SetupCached AF_Proc_T1_SetupCached.
     assert_eq!(
         text(call("Cache")),
         "1,234.568cached;read;1,234.568cached;1,234.568cached;read;"
@@ -171,7 +171,7 @@ fn the_table_globals_of_the_record_variable_keep_their_values() {
 
 #[test]
 fn strsubstno_and_the_standard_formats_call_it_too() {
-    // Y17AfProcedure.al:377 AF_Proc_StrSubstNo.
+    // corpus:"LT Y17 AF Procedure"/AF_Proc_StrSubstNo AF_Proc_StrSubstNo.
     assert_eq!(
         text(call("Forms")),
         "1,234.568|1234.568|1234.568|hdr(H1);hdr(H1);hdr(H1);"
@@ -186,6 +186,6 @@ fn the_auto_format_wins_over_decimal_places() {
 
 #[test]
 fn an_error_in_the_procedure_is_the_error_of_the_format() {
-    // Y17AfProcedure.al:511 AF_Proc_Error.
+    // corpus:"LT Y17 AF Procedure"/AF_Proc_Error AF_Proc_Error.
     assert_eq!(text(call("Fails")), "unset|AF failed|Dialog");
 }

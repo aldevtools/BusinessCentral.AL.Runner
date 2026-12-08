@@ -40,12 +40,7 @@ impl Session {
                 .filter(|_| !st.borrow().ran && st.borrow().host.is_some());
             if let Some(given) = given.filter(|g| g.borrow().table == dst.borrow().table) {
                 let fields = given.borrow().fields.clone();
-                self.replace_record_fields(
-                    dst,
-                    &mut dst.borrow_mut(),
-                    (fields, &given),
-                    crate::records::WholeWriter::Page,
-                );
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
                 return Ok(Value::Null);
             }
             let initial = self.initial_fields(dst.borrow().table as usize);
@@ -59,19 +54,14 @@ impl Session {
             // So does an empty temporary Card or NavigatePage handed a record by SetRecord (`empty_temp_card_by_set_record`).
             if st.borrow().handler_set_record || self.empty_temp_card_by_set_record(st, &src)? {
                 let fields = src.borrow().fields.clone();
-                self.replace_record_fields(
-                    dst,
-                    &mut dst.borrow_mut(),
-                    (fields, &src),
-                    crate::records::WholeWriter::Page,
-                );
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.empty_open_get_record(st, &src)? {
                 self.replace_record_fields(
                     dst,
                     &mut dst.borrow_mut(),
-                    (fields.into(), &src),
+                    fields.into(),
                     crate::records::WholeWriter::Page,
                 );
                 return Ok(Value::Null);
@@ -80,7 +70,7 @@ impl Session {
                 self.replace_record_fields(
                     dst,
                     &mut dst.borrow_mut(),
-                    (fields.into(), &src),
+                    fields.into(),
                     crate::records::WholeWriter::Page,
                 );
                 return Ok(Value::Null);
@@ -91,21 +81,11 @@ impl Session {
                     "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
                 );
             }
-            self.replace_record_fields(
-                dst,
-                &mut dst.borrow_mut(),
-                (initial, &src),
-                crate::records::WholeWriter::Page,
-            );
+            self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, crate::records::WholeWriter::Page);
             return Ok(Value::Null);
         }
         let fields = src.borrow().fields.clone();
-        self.replace_record_fields(
-            dst,
-            &mut dst.borrow_mut(),
-            (fields, &src),
-            crate::records::WholeWriter::Page,
-        );
+        self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
         Ok(Value::Null)
     }
 

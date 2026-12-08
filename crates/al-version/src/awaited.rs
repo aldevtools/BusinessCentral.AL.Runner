@@ -18,8 +18,8 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
-/// emptied it and left it hidden (testpage/parts/HiddenPartJournalShape.al, the `#if BC29PLUS` guards of :540, :574, :608,
-/// :642 and :677): `false` on 27 and 28, `true` on 29.
+/// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
+/// corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose): `false` on 27 and 28, `true` on 29.
 pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
@@ -75,6 +75,17 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
+/// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
+/// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
+/// TestRunnerHub with RequiredTestIsolation = Function, which BC 27 does not honor. Another major inherits the nearest
+/// one ([`measured_on`]); no target is `None` (assumption `page-save-values-function-isolation`, al-vm
+/// `pages/open/values_test_end.rs`).
+pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) -> Option<Resolved<()>> {
+    const RUNNER: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
+    measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
+}
+
 /// The measured versions of the client type of the test session under `al-runner test --no-client`: the probe of al-runner issue
 /// 9707 (corpus PR 1718, tests/al-language-webservice-geturl/src/WsGetUrlCurrentTests.al) read CurrentClientType and
 /// GetUrl(ClientType::Current, ...) in a web-service action on local 27.5, 28.5 and 29.0, the same cells on each. Measured on 27,
@@ -87,7 +98,7 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
-/// stream of tests/al-language/streams/Base64LineBreaks.al:120-134 gives). Measured on 28; another major inherits it
+/// stream of corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines gives). Measured on 28; another major inherits it
 /// ([`measured_on`]); no target is `None`. The probe that measures 27, 28 and 29 is still to come (assumption
 /// `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
@@ -309,6 +320,21 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_save_values_test_end_cells_are_measured_per_runner_and_others_inherit() {
+        let at = |v: &str, hub: bool| is(page_save_values_function_measured(Some(&target(v)), hub));
+        for v in ["27.5", "28.5", "29.0", "29.1"] {
+            assert_eq!(at(v, false), Some(false), "{v}");
+        }
+        for v in ["28.5", "29.0"] {
+            assert_eq!(at(v, true), Some(false), "{v}");
+        }
+        assert_eq!((at("26.0", false), at("30.0", false)), (Some(true), Some(true)));
+        assert_eq!((at("27.5", true), at("30.0", true)), (Some(true), Some(true)));
+        assert_eq!(is(page_save_values_function_measured(None, false)), None);
+        assert_eq!(is(page_save_values_function_measured(None, true)), None);
     }
 
     #[test]

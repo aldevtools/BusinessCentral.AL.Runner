@@ -1,5 +1,5 @@
 //! A List with Editable = false over a temporary source that loses its only row to an action (al-runner issue 6664). Real BC
-//! values from corpus writer Y66 (pages/temp-list-deleted-row/Y66TempListGoneRow.al:235, :400, not on corpus master yet).
+//! values from corpus writer Y66 (corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_RunModal_Filter0, corpus:"LT Y66 Temp List Gone Row"/Y66_Desc_OpenEdit_Filter0, not on corpus master yet).
 
 use al_testrun::Outcome;
 
@@ -114,6 +114,6 @@ fn the_reporters_shape_and_open_edit_run_and_a_refill_runs() {
     assert!(matches!(of("RunModalActionEmptiesTheList"), Outcome::Pass), "{out:?}");
     assert!(matches!(of("OpenEditActionEmptiesTheList"), Outcome::Pass), "{out:?}");
     assert!(matches!(of("OpenViewActionEmptiesTheList"), Outcome::Pass), "{out:?}");
-    // A second action on the list is built (Y66TempListGoneRow.al:235-460), so the refill after the blank Rec runs.
+    // A second action on the list is built (corpus:"LT Y66 Temp List Gone Row"), so the refill after the blank Rec runs.
     assert!(matches!(of("RefillAfterTheBlankRec"), Outcome::Pass), "{out:?}");
 }

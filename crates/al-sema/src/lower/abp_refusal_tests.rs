@@ -25,7 +25,7 @@ table 50100 "Row" { fields { field(1; Id; Integer) { } } }
 table 50101 "Guard" { fields { field(1; Id; Integer) { } } }
 "#;
 
-/// Y94AbpActionRef.al Y94_Ref_GrantsA, Y90PermActionRef.al Y90_ActionRef_*: an action listed again with actionref in area(Promoted)
+/// corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsA, corpus:"LT Y90 Perm ActionRef" Y90_ActionRef_*: an action listed again with actionref in area(Promoted)
 /// is decided by its own guard, the actionref changes nothing the TestPage sees (the page opens; the action is off without the guard).
 #[test]
 fn an_actionref_to_a_guarded_action_opens() {
@@ -48,7 +48,7 @@ page 50102 "Card" {{
     assert_eq!(refusals(&src, "Card"), Vec::<String>::new());
 }
 
-/// Y94AbpPageLevel.al Y94_PageLevel_GrantsA: the property on the page itself next to a promoted guarded action.
+/// corpus:"LT Y94 Abp Page Level" Y94_PageLevel_GrantsA: the property on the page itself next to a promoted guarded action.
 #[test]
 fn a_page_level_guard_with_a_promoted_guarded_action_opens() {
     let src = format!(
