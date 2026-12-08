@@ -5,7 +5,8 @@
 NBX Tests::RunModal_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
 NBX Tests::Trap_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
 NBX Tests::OpenEdit_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
-NBX Tests::RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# Then 21 Previous and Next: main refuses the Previous on the rows held, whose asked refresh still waits (PR 10471).
+NBX Tests::RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext	ASSUMED list-previous-on-top-held-row-steps-up,part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
 # Not measured with the extension; main read the part wrongly (no refill, then its open read at the host's Next). Refused.
 NBX Find Nothing::FindNothing_ExtPart_Refused	REFUSED the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') finds nothing
 NBX Host Next::HostNext_AfterRefill_ExtPart_Refused	REFUSED the host's Next after a host control refilled its ListPart with a page extension's OnAfterGetRecord

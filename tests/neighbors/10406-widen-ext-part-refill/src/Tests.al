@@ -297,17 +297,6 @@ codeunit 51530 "NBX Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HostHandler')]
-    procedure RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext()
-    var
-        Host: TestPage "NBX Host";
-    begin
-        Seed(0, 'PPPPPPPPPPPPPPPPPPPPPN', 0);
-        Page.RunModal(Page::"NBX Host", HostRowA());
-        Expect(RefillLog() + PreviousWalkThenNext() + ' close=R11;XR;');
-    end;
-
-    [Test]
     procedure Trap_ExtPart_Refill_ReadsWithItsExtension()
     var
         Host: TestPage "NBX Host";
@@ -444,5 +433,18 @@ codeunit 51530 "NBX Tests"
         Seed(0, '', 0);
         Page.RunModal(Page::"NBX Sub Host", HostRowA());
         Report();
+    end;
+
+    // Last of the codeunit: main refuses its Previous on the rows held (the refresh still waits), and a refusal flags every
+    // test that runs after it.
+    [Test]
+    [HandlerFunctions('HostHandler')]
+    procedure RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext()
+    var
+        Host: TestPage "NBX Host";
+    begin
+        Seed(0, 'PPPPPPPPPPPPPPPPPPPPPN', 0);
+        Page.RunModal(Page::"NBX Host", HostRowA());
+        Expect(RefillLog() + PreviousWalkThenNext() + ' close=R11;XR;');
     end;
 }
