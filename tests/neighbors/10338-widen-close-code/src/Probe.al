@@ -863,6 +863,15 @@ codeunit 98079 "NB10469 Tests"
     end;
 
     [Test]
+    [HandlerFunctions('WD_DayReadHostHandler')]
+    procedure WD_DayReadHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok()
+    begin
+        WD_SeedHostRows(WD_Repeat('P', 21), '');
+        Page.RunModal(Page::"NB10469 Read Host", WD_HostRowA());
+        WD_VerifyClose('', WD_Steps('PYes', 29, 10) + 'PNo:10[' + WD_WithExtReads(WD_StepUpFromTopLog(10)) + '],', 'R10;XR;XC;');
+    end;
+
+    [Test]
     [HandlerFunctions('WD_DayExtHostHandler')]
     procedure WD_DayExtHost_RunModal_Refill_ThenTwentyOnePrevious_Ok()
     begin
@@ -909,15 +918,6 @@ codeunit 98079 "NB10469 Tests"
         WD_ExtHostWalk(Host);
         Host.Close();
         WD_VerifyClose(WD_RefillLog('R', 'XV;'), WD_Steps('PYes', 29, 10) + 'PNo:10[' + WD_StepUpFromTopLog(10) + '],', 'R10;XC;');
-    end;
-
-    [Test]
-    [HandlerFunctions('WD_DayReadHostHandler')]
-    procedure WD_DayReadHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok()
-    begin
-        WD_SeedHostRows(WD_Repeat('P', 21), '');
-        Page.RunModal(Page::"NB10469 Read Host", WD_HostRowA());
-        WD_VerifyClose('', WD_Steps('PYes', 29, 10) + 'PNo:10[' + WD_WithExtReads(WD_StepUpFromTopLog(10)) + '],', 'R10;XR;XC;');
     end;
 
     [Test]
@@ -1049,11 +1049,11 @@ codeunit 98079 "NB10469 Tests"
         HostRow: Record "NB10469 Day Host Row";
         Observer: Codeunit "NB10469 Observer";
     begin
-        Observer.Observe('walk', WdPartSeen);
-        Observer.Observe('close', Log.Take());
         Observer.Observe('refill', CopyStr(WdRefillSeen, 1, 400));
         Observer.Observe('refill2', CopyStr(WdRefillSeen, 401, 400));
         Observer.Observe('refill3', CopyStr(WdRefillSeen, 801));
+        Observer.Observe('walk', WdPartSeen);
+        Observer.Observe('close', Log.Take());
         HostRow.Reset();
         HostRow.DeleteAll();
         WD_ResetDays();
