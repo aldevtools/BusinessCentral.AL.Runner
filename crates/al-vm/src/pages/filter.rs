@@ -45,6 +45,10 @@ impl Session {
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
                 }
+                // A filter on a Boolean, Option or Enum field of the measured pages reads as its number (`filter_reading.rs`).
+                if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
+                    return Ok(Value::Text(t.into()));
+                }
                 use al_builtins::filter::FilterExpr;
                 use al_builtins::value::RtType;
                 // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
@@ -132,27 +136,6 @@ impl Session {
                             ),
                         };
                     }
-                    // A Boolean the record handed to Page.Run filters to one value, typed or as text, reads `1` or `0`
-                    // (assumption testfilter-boolean-record-filter-number). A filter the TestPage set reads `Yes` or `No`
-                    // (corpus:"LT AP TestPage Tests"/Ap04_BooleanFilter_NonModalList).
-                    (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
-                        if first.as_ref().map(|f| f.group) == Some(0)
-                            && st.borrow().handed_bool_filters.contains(&pos) =>
-                    {
-                        let ends = match e {
-                            FilterExpr::Range(Some(a), Some(b)) => (a, b),
-                            FilterExpr::Eq(a) => (a, a),
-                            _ => unreachable!("matched above"),
-                        };
-                        if let (Value::Boolean(a), Value::Boolean(b)) = ends {
-                            if a == b {
-                                al_builtins::assumptions::assume(
-                                    al_builtins::assumptions::Assumption::TestFilterBooleanRecordFilterNumber,
-                                );
-                                return Ok(Value::Text(if *a { "1" } else { "0" }.to_string().into()));
-                            }
-                        }
-                    }
                     (RtType::Option(_), Some(FilterExpr::Range(Some(_), Some(_)))) => {
                         return unsupported("TestFilter.GetFilter of an Option field filtered by a value (not pinned)");
                     }
@@ -165,12 +148,17 @@ impl Session {
             }
             PageMethod::SetFilter => {
                 let pos = field_arg(args, 0)?;
-                st.borrow_mut().handed_bool_filters.retain(|f| *f != pos);
                 let text = match args.get(1) {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
                 let ty = table.fields[pos].ty.clone();
+                // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
+                if matches!(ty, al_builtins::value::RtType::Boolean)
+                    && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
+                {
+                    return Ok(Value::Null);
+                }
                 // `Filter.SetFilter(Active, 'true')` and `'false'` on a Boolean field change nothing the handler of a modal list sees: the rows
                 // stay as the record handed to RunModal left them (corpus:"LT MLK Tests":
                 // P157_HandlerSetFilter_NoRecFilters, _WithTwoKeyFilters, _MatchesNothing, _NonKeyRecFilter). Whether it is the Boolean
@@ -186,6 +174,7 @@ impl Session {
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -210,7 +199,13 @@ impl Session {
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
                         .note_test_filter(pos, Some((text.to_string(), expr.clone())));
-                    match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
+                    let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
+                    let step = super::filter_reading::TestSetStep::Set {
+                        replaced: at.is_some(),
+                        expr: &expr,
+                    };
+                    self.filter_reading_test_set(st, &table, pos, step);
+                    match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
                             typed_equal_ends: false,

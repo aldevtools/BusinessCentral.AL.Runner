@@ -27,6 +27,7 @@ impl Session {
         shown_outer: Option<Vec<Value>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
+        st.borrow_mut().filter_reading.action_ran();
         let hidden_before = self.before_action_body(st, no_edit)?;
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)

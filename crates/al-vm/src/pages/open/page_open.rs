@@ -610,6 +610,7 @@ impl Session {
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
             crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+            self.filter_reading_opened(st, record.as_ref());
             if unattended {
                 return Ok(());
             }

@@ -564,6 +564,9 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
+    /// the close.
+    pub filter_reading: crate::pages::filter_reading::FilterReading,
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
@@ -1054,9 +1057,6 @@ pub struct PageState {
     pub or_group_handed: Vec<al_builtins::filter::FieldFilter>,
     /// Fields whose page filter reads back as a text nothing pins (a SourceTableView `const(0D)`): a TestPage Filter read refuses.
     pub unpinned_filter_fields: Vec<usize>,
-    /// Boolean fields the record handed to a static Page.Run or RunModal filtered in group 0, until a TestPage SetFilter
-    /// on the field (assumption testfilter-boolean-record-filter-number).
-    pub handed_bool_filters: Vec<usize>,
     /// Fields whose SourceTableView filter (one Enum member in `filter()`, an Option `const`) reads back as the member's number
     /// in a TestPage Filter read (`views::page_source_view`).
     pub view_number_fields: Vec<usize>,
@@ -1456,6 +1456,7 @@ impl PageState {
         self.data_caption_open_kept = None;
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
+        self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.provider_no_row_landed = false;
         self.empty_selection_given = false;

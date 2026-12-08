@@ -225,6 +225,7 @@ mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
+mod filter_reading;
 mod first_last_stays;
 mod modal_handler_error;
 mod page_run_close;

@@ -1,5 +1,2 @@
 # key	entry
-TFB Tests::Boolean_SetRangeTrue	ASSUMED testfilter-boolean-record-filter-number (local BC 29 probe; corpus probe to follow)
-TFB Tests::Boolean_SetRangeFalse	ASSUMED testfilter-boolean-record-filter-number (local BC 29 probe; corpus probe to follow)
-TFB Tests::Boolean_SetFilterYesText	ASSUMED testfilter-boolean-record-filter-number (local BC 29 probe; corpus probe to follow)
-TFB Tests::Boolean_SetFilterTypedTrue	ASSUMED testfilter-boolean-record-filter-number (local BC 29 probe; corpus probe to follow)
+# The page is an editable List: no probe measures it, every test keeps main's answer (testfilter-boolean-number-review-r1 holds the measured shapes).
