@@ -3,7 +3,7 @@
 use super::*;
 
 /// Issues 5609 and 5607: a test that calls Commit() runs under `--isolation disabled` and `--isolation test`, as under a
-/// test runner codeunit with that TestIsolation (corpus PR 735, IsolProbeCommit.Codeunit.al and SdIsolCommitError.Codeunit.al
+/// test runner codeunit with that TestIsolation (corpus PR 735, corpus:"LT DJ Isol Commit" and corpus:"LT SD Isol Commit Error"
 /// under runners 61300 and 61304).
 #[test]
 fn a_commit_runs_under_every_isolation() {
@@ -27,8 +27,8 @@ fn a_commit_runs_under_every_isolation() {
 }
 
 /// Issue 5609: under `--isolation disabled` StartSession starts the session, it ends, and the test sees its committed row
-/// (tests/al-language-isolation-probe/src/SdIsolStartSession.Codeunit.al:22-30, runner 61304). Under `--isolation test` it
-/// fails with BC's text (:20-21, runner 61300).
+/// (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow, runner 61304). Under `--isolation test` it
+/// fails with BC's text (the file header of corpus:"LT SD Isol StartSession", runner 61300).
 #[test]
 fn start_session_runs_under_isolation_disabled() {
     let d = tempfile::tempdir().unwrap();
@@ -155,7 +155,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         args.extend_from_slice(extra);
         alrunner(&args)
     };
-    // BC 28 and later: Function returns the next test to its start, the Commit() included (QuCommitIsolation.al:466-488);
+    // BC 28 and later: Function returns the next test to its start, the Commit() included (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit);
     // Disabled keeps the row for the next codeunit (QuCommitIsolation.al:695-718).
     let o = run(&["--isolation", "required"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
@@ -168,7 +168,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         "kept"
     );
     assert_eq!(row(&json_of(&o), "Codeunit50672.SeesTheRow")["message"], "gone");
-    // BC 27: every codeunit runs under Codeunit isolation (QuCommitIsolation.al:36-40, the BC28PLUS guards), and the
+    // BC 27: every codeunit runs under Codeunit isolation (the file header of corpus:"LT QU Codeunit A", the BC28PLUS guards), and the
     // report says so.
     let o = run(&["--isolation", "required", "--bc-version", "27.5.46862.48827"]);
     assert_eq!(code(&o), 1, "{}", text(&o));
@@ -182,7 +182,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         text(&o)
     );
     // A Commit() under --isolation test is rolled back with the test, as under a runner with TestIsolation = Function
-    // (corpus PR 735, IsolProbeCommit.Codeunit.al C1-C3 under runner 61300; al-runner issue 5607).
+    // (corpus PR 735, corpus:"LT DJ Isol Commit" C1-C3 under runner 61300; al-runner issue 5607).
     let o = run(&["--isolation", "test"]);
     assert_eq!(
         row(&json_of(&o), "Codeunit50670.A_CommitCall")["status"],
@@ -219,7 +219,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
     assert_eq!(code(&o), 0, "{}", text(&o));
 }
 /// Issue 5608: an outbound request no handler answers fails with BC's pinned error where BC fails it without a
-/// connection (an internal address: PyHttpPolicy.al:82-90) and under BlockOutboundRequests (AyHttpHandler.al:121); a
+/// connection (an internal address: corpus:"LT PY Http Default Policy"/NoHandler_ConnectionRefused) and under BlockOutboundRequests (corpus:"LT AY Http Handler"/BaseAddress_RelativePaths_1); a
 /// request BC sends for real is refused with a reason that says why and what to do instead.
 #[test]
 fn an_unhandled_outbound_request_fails_as_bc_does_or_says_why_it_is_refused() {

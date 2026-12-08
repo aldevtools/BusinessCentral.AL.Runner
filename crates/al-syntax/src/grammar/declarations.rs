@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_textconst_has_a_text_per_language() {
-        // Corpus types/variant/VaTTextConst.al.
+        // corpus:"LT VaT TextConst".
         assert_eq!(t("TextConst ENU = 'Hello'"), "(TypeRef TextConst ENU = 'Hello')");
         assert_eq!(
             t("TextConst DEU = 'Hallo', ENU = 'It''s %1', FRA = ''"),
