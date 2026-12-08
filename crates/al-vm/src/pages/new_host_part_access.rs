@@ -116,7 +116,7 @@ impl Session {
     }
 
     /// The shape corpus PR 2042 measures (pages/parts/NewHostUnlinkedPartRead.al, codeunit "LT NU Tests": `[H.OnInsert:;]` and
-    /// 1 host row right after the read, nothing more at Close, on BC 27.5, 28.5 and 29.0): a ListPlus (:204
+    /// 1 host row right after the read, nothing more at Close, on every supported major): a ListPlus (:204
     /// NewHostUnlinkedPart_ListPlus_PartVisible, :221 _ListPlus_PartEditable), a Card (:274 _Card_PartVisible) or a Document
     /// (:310 _Document_PartVisible) host, every fact required:
     /// - the pages (`part_pages_are`): the host declares no trigger and no property but the plain ones, and its controls are
