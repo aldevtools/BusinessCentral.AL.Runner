@@ -1,0 +1,4 @@
+# key	entry
+RIP Tests::Report_InherentPermissions_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
+RIP Tests::Report_InherentEntitlements_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
+RIP Tests::Report_Both_RunModal	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
