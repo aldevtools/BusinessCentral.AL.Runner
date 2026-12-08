@@ -1039,8 +1039,7 @@ impl InState {
     /// a CR, a NUL or a CR LF :1990-2148, and through a `:=` copy :2188-2268) makes the next `Read` there raise, as one after an earlier
     /// read at the end does: it sets `hit_end` (no matter whether a copy came before, or what the last byte is). A read that
     /// started after the start, one with a length, another encoding or a stream moved by a call are not measured: main's result.
-    /// Only two sources are measured: a `NavApp.GetResource` stream (`Made::Resource`) and the stream of a Temp Blob
-    /// (`temp_blob`: `Ctx::held_by_temp_blob_impl`). A stored Blob field, a file, a report or XmlPort stream keep main's result.
+    /// Only a resource stream (`Made::Resource`) and a Temp Blob stream (`temp_blob`) are measured sources; any other keeps main's.
     fn note_whole_read_text(&mut self, from: usize, temp_blob: bool) {
         let measured_source = match &self.source {
             Source::Snapshot(_) => self.made == Made::Resource,
