@@ -1,0 +1,10 @@
+{
+  "id": "7e3a4b5c-9d6f-4a81-8c2b-3e4f5a6b7c81",
+  "name": "Neighbors relation lookup close from a List",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50840, "to": 50859 }]
+}
