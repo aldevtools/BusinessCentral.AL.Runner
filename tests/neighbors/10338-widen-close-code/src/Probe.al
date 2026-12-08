@@ -950,6 +950,49 @@ page 98087 "NB10469 OnClose Part Host"
     end;
 }
 
+page 98088 "NB10469 Both Close Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10469 Day Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+            }
+            part(Lines; "NB10469 Close Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(Rec.Code);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('HQ');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('HC');
+    end;
+
+    var
+        Log: Codeunit "NB10469 Log";
+}
+
 // A stand-in for the corpus Probe Observer: Verify fails with every observed value that differs from its expected one.
 codeunit 98061 "NB10469 Observer"
 {
@@ -1585,11 +1628,11 @@ codeunit 98099 "NB10469 Tests"
     [Test]
     procedure WD_DayBothCloseHost_Trap_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Close()
     var
-        Host: TestPage "TP FL Wide Day Both Close Host";
+        Host: TestPage "NB10469 Both Close Host";
     begin
         WD_SeedHostRows(WD_Repeat('P', 21), '');
         Host.Trap();
-        Page.Run(Page::"TP FL Wide Day Both Close Host", WD_HostRowA());
+        Page.Run(Page::"NB10469 Both Close Host", WD_HostRowA());
         WD_BothCloseHostWalk(Host);
         Host.Close();
         WD_VerifyClose('', WD_Steps('PYes', 29, 10) + 'PNo:10[' + WD_StepUpFromTopLog(10) + '],', 'R10;PQ;HQ;PC;HC;');
@@ -1600,11 +1643,11 @@ codeunit 98099 "NB10469 Tests"
     procedure WD_DayBothCloseHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok()
     begin
         WD_SeedHostRows(WD_Repeat('P', 21), '');
-        Page.RunModal(Page::"TP FL Wide Day Both Close Host", WD_HostRowA());
+        Page.RunModal(Page::"NB10469 Both Close Host", WD_HostRowA());
         WD_VerifyClose('', WD_Steps('PYes', 29, 10) + 'PNo:10[' + WD_StepUpFromTopLog(10) + '],', 'R10;PQ;HQ;PC;HC;');
     end;
 
-    local procedure WD_BothCloseHostWalk(var Host: TestPage "TP FL Wide Day Both Close Host")
+    local procedure WD_BothCloseHostWalk(var Host: TestPage "NB10469 Both Close Host")
     var
         Log: Codeunit "NB10469 Log";
         I: Integer;
@@ -1615,7 +1658,7 @@ codeunit 98099 "NB10469 Tests"
     end;
 
     [ModalPageHandler]
-    procedure WD_DayBothCloseHostHandler(var Host: TestPage "TP FL Wide Day Both Close Host")
+    procedure WD_DayBothCloseHostHandler(var Host: TestPage "NB10469 Both Close Host")
     begin
         WD_BothCloseHostWalk(Host);
         Host.OK().Invoke();
