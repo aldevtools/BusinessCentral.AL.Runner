@@ -108,7 +108,9 @@ impl Session {
                     _ => typed,
                 };
                 match ty {
-                    Some(ty @ (RtType::Text(_) | RtType::Code(_))) if self.measured_variable_page(st, idx, text_variable) => {
+                    Some(ty @ (RtType::Text(_) | RtType::Code(_)))
+                        if self.measured_variable_page(st, idx, text_variable) =>
+                    {
                         self.variable_entry(st, idx, typed.as_deref(), &ty, text.as_deref(), args)
                     }
                     _ if text_variable && !blank => unsupported(
@@ -235,7 +237,18 @@ impl Session {
         let card = !request;
         let digits =
             upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0') && upper.parse::<i32>().is_ok();
-        if (related.integer_key && !(card && digits)) || (related.caption_ml && !(card && related.enu)) {
+        // A Text variable of a Card or dialog page related to an Integer-stored key, typed with letters only or with digits and
+        // a leading zero, finds no row (dialogs probe, LeadZero '05' and Letters 'a' of the _IntegerKey cells).
+        let int_miss = related.integer_key
+            && text_variable
+            && card
+            && typed == typed.trim()
+            && (upper.bytes().all(|b| b.is_ascii_alphabetic())
+                || (upper.len() > 1
+                    && upper.starts_with('0')
+                    && upper.bytes().all(|b| b.is_ascii_digit())
+                    && upper.parse::<i32>().is_ok()));
+        if (related.integer_key && !(card && (digits || int_miss))) || (related.caption_ml && !(card && related.enu)) {
             return outside();
         }
         // Cells the dialogs probe measures on a Card too (modal handler), which the earlier probes did not: a Text variable
@@ -256,7 +269,7 @@ impl Session {
             _ => None,
         };
         let exact = field_filter(key, FilterExpr::Eq(Value::Code(upper.clone().into())));
-        let exact = self.related_exists(None, &related.table, &[exact])?;
+        let exact = !int_miss && self.related_exists(None, &related.table, &[exact])?;
         let padded = typed != typed.trim();
         // A Code variable held the upper-cased text of an exact key before this rule: the same value, read as main read it.
         if exact && !text_variable {

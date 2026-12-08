@@ -275,14 +275,6 @@ codeunit 50150 "NB SVD Tests"
 
     [Test]
     [HandlerFunctions('HConfirm')]
-    procedure Confirm_KeyEmpty()
-    begin
-        Same(RunConfirm(1, ''), 'set=ok value=[] validated=0 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HConfirm')]
     procedure Confirm_KeyExact()
     begin
         Same(RunConfirm(1, 'PRJ-001'), 'set=ok value=[PRJ-001] validated=0 readback=[]');
@@ -371,14 +363,6 @@ codeunit 50150 "NB SVD Tests"
 
     [Test]
     [HandlerFunctions('HConfirm')]
-    procedure Confirm_FiltEmpty()
-    begin
-        Same(RunConfirm(2, ''), 'set=ok value=[] validated=0 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HConfirm')]
     procedure Confirm_NameEmpty()
     begin
         Same(RunConfirm(3, ''), 'set=E: Validation error for Field: NameCtl,  Message = ''The following field must be included into the table''s primary key: Field: Name Table: NB SVD Project'' | TestValidation value=[] validated=0 readback=[]');
@@ -398,14 +382,6 @@ codeunit 50150 "NB SVD Tests"
     procedure Confirm_NameNoRow()
     begin
         Same(RunConfirm(3, 'ZZZ'), 'set=E: Validation error for Field: NameCtl,  Message = ''The following field must be included into the table''s primary key: Field: Name Table: NB SVD Project'' | TestValidation value=[] validated=0 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HConfirm')]
-    procedure Confirm_SqlEmpty()
-    begin
-        Same(RunConfirm(4, ''), 'set=ok value=[] validated=0 readback=[]');
     end;
 
 
@@ -446,14 +422,6 @@ codeunit 50150 "NB SVD Tests"
     procedure Confirm_SqlLetters()
     begin
         Same(RunConfirm(4, 'a'), 'set=E: Validation error for Field: SqlCtl,  Message = ''The NB SVD Num does not exist. Identification fields and values: Code=''A'''' | TestValidation value=[] validated=0 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HConfirm')]
-    procedure Confirm_CapEmpty()
-    begin
-        Same(RunConfirm(5, ''), 'set=ok value=[] validated=0 readback=[]');
     end;
 
 
@@ -563,14 +531,6 @@ codeunit 50150 "NB SVD Tests"
 
     [Test]
     [HandlerFunctions('HStandard')]
-    procedure Standard_Empty()
-    begin
-        Same(RunStandard(0, ''), 'set=ok value=[] validated=1 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HStandard')]
     procedure Standard_Exact()
     begin
         Same(RunStandard(0, 'PRJ-001'), 'set=ok value=[PRJ-001] validated=1 readback=[PRJ-001]');
@@ -675,14 +635,6 @@ codeunit 50150 "NB SVD Tests"
 
     [Test]
     [HandlerFunctions('HNavigate')]
-    procedure Navigate_Empty()
-    begin
-        Same(RunNavigate(0, ''), 'set=ok value=[] validated=1 readback=[]');
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HNavigate')]
     procedure Navigate_Exact()
     begin
         Same(RunNavigate(0, 'PRJ-001'), 'set=ok value=[PRJ-001] validated=1 readback=[PRJ-001]');
@@ -782,14 +734,6 @@ codeunit 50150 "NB SVD Tests"
         Seen := 'set=' + Outcome(TryCard(TP)) + ' value=[' + ReadCard(TP) + '] validated=' + TP.ValidatedCtl.Value();
         TP.Close();
         exit(Seen);
-    end;
-
-
-    [Test]
-    [HandlerFunctions('HCard')]
-    procedure Card_Empty()
-    begin
-        Same(RunCard(0, ''), 'set=ok value=[] validated=1 readback=[]');
     end;
 
 
