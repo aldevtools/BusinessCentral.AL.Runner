@@ -4,8 +4,8 @@
 //! stored row it is asked `=>` instead, in two shapes:
 //! - pinned: a List (no host) whose Rec is past the first row of its view (pages/list-order/AiListOrderTests.al:851, :871):
 //!   `onopenpage_left_rec_past_the_first_row`;
-//! - assumed until corpus PR 2044 is pinned (`onopenpage-first-row-find-forward`): Rec on the first row of its view, in the
-//!   cells that probe measured (`onopenpage_left_rec_on_the_first_row`).
+//! - assumed until corpus PR 2044 (merged as 01525ff) is in the corpus pin (`onopenpage-first-row-find-forward`): Rec on the
+//!   first row of its view, in the cells that probe measured (`onopenpage_left_rec_on_the_first_row`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. Entry point:
 //! `Session::onopenpage_row_asks_forward`.
@@ -56,19 +56,20 @@ impl Session {
         ))
     }
 
-    /// Rec left on the first row of its view by the page's own OnOpenPage, in the shapes corpus PR 2044 measured (branch
-    /// fb-10481-open-first-row-which at dcb62142, pages/onopenpage-moves-rec/OpenFirstRowWhich.al, the same on 27.5, 28.5 and
-    /// 29.0): `F:=>=Yes;R:R1;...` for :472 List_OpenView_FirstRow, :502 List_OpenEdit_FirstRow, :519 List_Run_FirstRow
-    /// (`Page.Run` behind `TestPage.Trap`), :538 List_RunModal_FirstRow (static `Page.RunModal` under a ModalPageHandler) and
-    /// :557 Host_OpenView_PartFirstRow (the page as a ListPart of a plain Card opened with OpenView), all over a temporary source
-    /// left on R1 by `FindFirst`; :576 List_OpenView_GetFirstRow (left on R1 by `Get`, which leaves the runner's Rec as
-    /// `FindFirst` does); :586 List_OpenView_FilteredFirstRow (`SetRange("No.", 'R2', 'R3')` on the primary key field, then
-    /// `FindFirst`: `F:=>=Yes;R:R2;...`); :596 RealList_OpenView_FirstRow (a database source with no filter). Each page is
-    /// unextended and has no subscriber, declares OnOpenPage, OnFindRecord, OnNextRecord and OnAfterGetRecord, runs in its
-    /// primary key, ascending, with no mark, and was opened without a record; its OnOpenPage moved Rec. The first open of the
-    /// page in the session asks the same as a later one (:440 List_OpenView_FirstRow_NoWarmOpen; the control on R2, :456
-    /// List_OpenView_SecondRow_NoWarmOpen, is the past-the-first-row rule's), so the runner, which does not tell them apart,
-    /// needs no fact for it.
+    /// Rec left on the first row of its view by the page's own OnOpenPage, in the shapes corpus PR 2044 measured
+    /// (merged as 01525ff, not yet in the corpus pin; pages/onopenpage-moves-rec/OpenFirstRowWhich.al at 01525ff, the
+    /// same on 27.5, 28.5 and 29.0): `F:=>=Yes;R:R1;...` for :472 List_OpenView_FirstRow, :502 List_OpenEdit_FirstRow,
+    /// :519 List_Run_FirstRow (`Page.Run` behind `TestPage.Trap`), :538 List_RunModal_FirstRow (static `Page.RunModal`
+    /// under a ModalPageHandler) and :557 Host_OpenView_PartFirstRow (the page as a ListPart of a plain Card opened
+    /// with OpenView), all over a temporary source left on R1 by `FindFirst`; :576 List_OpenView_GetFirstRow (left on
+    /// R1 by `Get`, which leaves the runner's Rec as `FindFirst` does); :586 List_OpenView_FilteredFirstRow
+    /// (`SetRange("No.", 'R2', 'R3')` on the primary key field, then `FindFirst`: `F:=>=Yes;R:R2;...`); :596
+    /// RealList_OpenView_FirstRow (a database source with no filter). Each page is unextended and has no subscriber,
+    /// declares OnOpenPage, OnFindRecord, OnNextRecord and OnAfterGetRecord, runs in its primary key, ascending, with
+    /// no mark, and was opened without a record; its OnOpenPage moved Rec. The first open of the page in the session
+    /// asks the same as a later one (:440 List_OpenView_FirstRow_NoWarmOpen; the control on R2, :456
+    /// List_OpenView_SecondRow_NoWarmOpen, is the past-the-first-row rule's), so the runner, which does not tell them
+    /// apart, needs no fact for it.
     fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
         let page_measured = self.unextended_unsubscribed(st)
             && ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"]
