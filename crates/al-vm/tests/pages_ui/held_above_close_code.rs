@@ -3,8 +3,9 @@
 //! list-previous-on-top-held-row-close-code-reads-first). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! The read Close makes of the cursor row comes before every close trigger (`R10;Q;C;`). A close that OnQueryClosePage vetoes
-//! after that read, and close code in a shape no cell measures, are refused. A move on the rows a part holds after its own
-//! `CurrPage.Update(false)`, asked from a host control's OnValidate, did not run is refused: BC reads the part again first.
+//! after that read, and close code in a shape no cell measures, are refused. A move on the rows a part holds while its own
+//! `CurrPage.Update(false)`, asked from a host control's OnValidate, still waits is refused: BC reads the part again first. The
+//! list's own Update from its action or control lands when the trigger returns, and is refused there as on main.
 
 use super::find_list_first_above_held_rows::{SRC, step_up_from_top};
 use al_builtins::assumptions::{self, Assumption};
@@ -183,6 +184,70 @@ page 50144 "Wide Day Refill Host"
         RefillCode: Code[10];
 }
 
+page 50146 "Wide Day List Update"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; Editable = false; }
+                field(Note; Note)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Pos: Date;
+        Note: Text[30];
+}
+
 codeunit 50145 T3
 {
     var
@@ -246,6 +311,33 @@ codeunit 50145 T3
             Observed += Format(Host.Lines.Previous()) + ',';
         Observed += Host.Lines."Day No.".Value() + '|' + Log.Take();
         Host.Close();
+        exit(Observed + ' close=' + Log.Take());
+    end;
+    // The list's own CurrPage.Update(false), from its action (OpenView) or from its control's OnValidate (OpenEdit, which SetValue
+    // needs), after Moves Previous; then Previous more times.
+    procedure ListOwnUpdate(Moves: Integer; FromControl: Boolean; Previous: Integer): Text
+    var
+        List: TestPage "Wide Day List Update";
+        Observed: Text;
+        i: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        if FromControl then
+            List.OpenEdit()
+        else
+            List.OpenView();
+        Log.Take();
+        for i := 1 to Moves do
+            Observed += Format(List.Previous()) + ',';
+        if FromControl then
+            List.Note.SetValue('x')
+        else
+            List.Refresh.Invoke();
+        Observed += List."Day No.".Value() + '|' + Log.Take() + ' ';
+        for i := 1 to Previous do
+            Observed += Format(List.Previous()) + ',';
+        Observed += List."Day No.".Value() + '|' + Log.Take();
+        List.Close();
         exit(Observed + ' close=' + Log.Take());
     end;
 }
@@ -318,8 +410,37 @@ fn moves_on_the_rows_a_part_held_before_its_asked_refresh_are_refused() {
     for previous in [1, 21] {
         let r = refill_host(&mut b, previous);
         assert!(
-            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("whose CurrPage.Update asked for a refresh since")),
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("whose CurrPage.Update asked for a refresh that still waits")),
             "{previous}: {r:?}"
         );
+    }
+}
+
+fn list_own_update(b: &mut Built, moves: i32, from_control: bool, previous: i32) -> Result<Value, Signal> {
+    call(
+        b,
+        "ListOwnUpdate",
+        vec![
+            Value::Integer(moves),
+            Value::Boolean(from_control),
+            Value::Integer(previous),
+        ],
+    )
+}
+
+// The list's own CurrPage.Update, from its action or from its control's OnValidate, lands when the trigger returns, and that
+// refresh of a list whose view fills a window is refused as on main, before any move: the guard for a refresh that still waits
+// never fires on the list's own Update.
+#[test]
+fn the_lists_own_update_is_refused_by_its_refresh_as_on_main() {
+    for from_control in [false, true] {
+        for moves in [0, 5, 20] {
+            let mut b = built();
+            let r = list_own_update(&mut b, moves, from_control, 1);
+            assert!(
+                matches!(&r, Err(Signal::Unsupported(m)) if m == "CurrPage.Update on a list whose view fills a window (not pinned)"),
+                "{from_control} {moves}: {r:?}"
+            );
+        }
     }
 }

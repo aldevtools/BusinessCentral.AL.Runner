@@ -14,9 +14,9 @@ NB10469 Tests::WD_DayExtHost_Trap_PartTwentyPrevious_ThenPreviousFromTheTopRowHe
 NB10469 Tests::WD_DayReadHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok	ASSUMED list-previous-on-top-held-row-close-code-reads-first,list-previous-on-top-held-row-steps-up (corpus PR 2038, open: WD_DayReadHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok)
 # A move on the rows a part holds after its own CurrPage.Update, asked from its host control's OnValidate: main left the
 # refresh waiting and moved over the rows held before it; BC reads the part again first (al-runner issue 10401). Refused.
-NB10469 Neighbor Tests::PlainHost_RunModal_Refill_ThenTwentyOnePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh since
-NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh since
-NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenNextAndPrevious_Ok	REFUSED Next() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh since
-NB10469 Tests::WD_DayReadHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh since
+NB10469 Neighbor Tests::PlainHost_RunModal_Refill_ThenTwentyOnePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
+NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
+NB10469 Tests::WD_DayExtHost_RunModal_Refill_ThenNextAndPrevious_Ok	REFUSED Next() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
+NB10469 Tests::WD_DayReadHost_RunModal_Refill_ThenFivePrevious_Ok	REFUSED Previous() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits
 # Refused on both sides: main at the Previous (close code), the head at the close that OnQueryClosePage vetoes after the read.
 NB10469 Neighbor Tests::VetoList_TwentyOnePrevious_Close	REFUSED a close that OnQueryClosePage refused after Previous on the top row a list held

@@ -2,7 +2,8 @@
 // and the moves after a part's own CurrPage.Update asked from its host control's OnValidate. The corpus probe of the issue does
 // not measure these shapes: each test fails with what it observed (`observed: ...`), so the neighbor check compares the
 // observations of main and head. Logs: F, N, R of the walker, U(<code>) of the part's Refill, and the marks of the close triggers.
-// The tests whose outcome main and head share come first: a test that runs after a refused one names that refusal.
+// The tests whose outcome main and head share come first: a test that runs after a refused one names that refusal. The list's
+// own CurrPage.Update cells come last: main and head refuse its refresh alike.
 
 codeunit 98068 "NB10469 Neighbor Tests"
 {
@@ -139,6 +140,45 @@ codeunit 98068 "NB10469 Neighbor Tests"
         for I := 1 to Count do
             Result += Format(List.Previous()) + ',';
         Result += List."Day No.".Value() + '|' + Log.Take();
+    end;
+
+    // The list's own CurrPage.Update(false) from its action, after 20 Previous (OpenView): the refresh lands when the action
+    // returns. Head keeps main's result; the guard for a refresh that still waits does not fire.
+    [Test]
+    procedure UpdateList_TwentyPrevious_OwnActionUpdate_ThenPrevious()
+    begin
+        Error('observed: %1', UpdateListWalk(false));
+    end;
+
+    // The list's own CurrPage.Update(false) from its control's OnValidate (OpenEdit, which SetValue needs), after 20 Previous.
+    // Head keeps main's result.
+    [Test]
+    procedure UpdateList_TwentyPrevious_OwnControlUpdate_ThenPrevious()
+    begin
+        Error('observed: %1', UpdateListWalk(true));
+    end;
+
+    local procedure UpdateListWalk(FromControl: Boolean) Result: Text
+    var
+        List: TestPage "NB10469 Update List";
+        I: Integer;
+    begin
+        Walker.SetDays(60, 30);
+        if FromControl then
+            List.OpenEdit()
+        else
+            List.OpenView();
+        Log.Take();
+        for I := 1 to 20 do
+            Result += Format(List.Previous()) + ',';
+        if FromControl then
+            List.Note.SetValue('x')
+        else
+            List.Refresh.Invoke();
+        Result += List."Day No.".Value() + '|' + Log.Take() + ' ';
+        Result += Format(List.Previous()) + ',' + List."Day No.".Value() + '|' + Log.Take();
+        List.Close();
+        Result += ' close=' + Log.Take();
     end;
 
     [ModalPageHandler]
@@ -407,4 +447,69 @@ page 98075 "NB10469 Plain Host"
 
     var
         RefillCode: Enum "NB10469 Refill Code";
+}
+
+// A day list with an action and a control whose OnValidate each call CurrPage.Update(false).
+page 98076 "NB10469 Update List"
+{
+    PageType = List;
+    SourceTable = "NB10469 Day Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; Editable = false; }
+                field(Note; Note)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB10469 Day Walker";
+        Pos: Date;
+        Note: Text[30];
 }

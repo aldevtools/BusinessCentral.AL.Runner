@@ -103,13 +103,6 @@ impl Session {
         matches!(name, "onqueryclosepage" | "onclosepage")
     }
 
-    fn close_events_subscribed(&self, p: &St) -> bool {
-        let object = p.borrow().object as usize;
-        ["onqueryclosepageevent", "onclosepageevent"]
-            .iter()
-            .any(|e| self.engine().events.is_subscribed(object, e))
-    }
-
     /// A ListPlus host run by `Page.Run(Page, Row)` behind TestPage.Trap or by `Page.RunModal(Page, Row)` under a ModalPageHandler.
     fn measured_host_route(&self, host: &St) -> bool {
         let h = host.borrow();

@@ -696,12 +696,17 @@ impl Session {
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
         ["onqueryclosepage", "onclosepage"]
             .iter()
             .any(|t| self.declares_or_ext_declares(st, t))
-            || ["onqueryclosepageevent", "onclosepageevent"]
-                .iter()
-                .any(|t| self.engine().events.is_subscribed(object, t))
+            || self.close_events_subscribed(st)
+    }
+
+    /// A subscriber listens to the OnQueryClosePageEvent or OnClosePageEvent of page `st`.
+    pub(in crate::pages) fn close_events_subscribed(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        ["onqueryclosepageevent", "onclosepageevent"]
+            .iter()
+            .any(|e| self.engine().events.is_subscribed(object, e))
     }
 }

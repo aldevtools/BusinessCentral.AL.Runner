@@ -16,7 +16,8 @@
 //! no row above the rows held is refused, and so is every move after First: BC then reads the cursor row when the page closes
 //! (corpus PR 1899 WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`; corpus PR 1823
 //! WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`), and that read is not modeled. Every move after the page's own
-//! CurrPage.Update asked for a refresh is refused too (`note_update_asked_on_rows_held`): BC reads the page again first.
+//! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
+//! again first.
 
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
@@ -47,9 +48,9 @@ impl Session {
         how: PageMethod,
         held: HeldAbove,
     ) -> Result<Option<bool>, Signal> {
-        if held.update_asked {
+        if held.update_asked && st.borrow().refresh.asked() {
             return unsupported(format!(
-                "{how}() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh since (not pinned)"
+                "{how}() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits (not pinned)"
             ));
         }
         if held.stepped_up {
@@ -241,9 +242,10 @@ impl Session {
     }
 
     /// The page's own `CurrPage.Update` asked for a refresh (`ask_update_refresh`): marks the rows it holds after its open read
-    /// stepped back. BC reads the page again from its cursor row, as a part's Update from its host control's OnValidate does
-    /// (corpus PR 2007 pages/parts/PartRefillFromHostVariable.al, al-runner issue 10401), which main leaves waiting there, so
-    /// every move on the rows held is refused from then on (`move_from_rows_held_above`).
+    /// stepped back. BC reads the page again from its cursor row before the next move, as a part's Update from its host control's
+    /// OnValidate does (corpus PR 2007 pages/parts/PartRefillFromHostVariable.al, al-runner issue 10401). Main leaves that
+    /// refresh waiting there, so a move on the rows held while it still waits is refused (`move_from_rows_held_above`). A refresh
+    /// that landed (the end of the list's own action or control trigger) read the page again, or refused, before the move.
     pub(super) fn note_update_asked_on_rows_held(st: &St) {
         if let Some(held) = st.borrow_mut().window_held_above.as_mut() {
             held.update_asked = true;
