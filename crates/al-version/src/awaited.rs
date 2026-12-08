@@ -165,6 +165,23 @@ pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
     }
 }
 
+/// Whether the compiler of BC `major` knows the page `analysisviews` section: `true` from 28 (AL 17.0); `false` on 27
+/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320 and 5010
+/// `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5011 `@from 28 @until 28`). Another
+/// major inherits the nearest measured one; no major is the newest, 29 (al-sema `alcodes/member_order.rs`). It stays
+/// here after the bump, as [`section_order_al0926`] does.
+pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    match major {
+        Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
+        None => resolve_for(TABLE, None, 0),
+    }
+}
+
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
 /// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
 /// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and

@@ -14,7 +14,7 @@ fn order(src: &str) -> Vec<(String, usize)> {
     let ws = load(&[src]);
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104"].contains(&d.code))
+        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&d.code))
         .map(|d| (d.code.to_string(), d.offset))
         .collect()
 }
@@ -221,13 +221,13 @@ fn table_extension_keys_before_fields() {
     assert!(order("tableextension 50000 E extends T { keys { } procedure A() begin end; }").is_empty());
 }
 
-/// The AL0926, AL0198, AL0107 and AL0104 of `src` compiled for BC `major`.
+/// The AL0926, AL0198, AL0107, AL0104 and AL0519 of `src` compiled for BC `major`.
 fn order_on(src: &str, major: u16) -> Vec<(String, usize)> {
     let mut ws = load(&[src]);
     ws.set_bc_major(Some(major));
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104"].contains(&d.code))
+        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&d.code))
         .map(|d| (d.code.to_string(), d.offset))
         .collect()
 }
@@ -252,34 +252,34 @@ fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
     );
 }
 
-// Right after a plain var section the compilers of BC 27 and 28 read layout, views, schema, fields and requestpage as
-// a variable name (corpus PR 1982 cases 4788, 4791, 4817, 4823, 4882), a recovery no rule serves, so AL0926 stays there
-// and at the sections after it, and the object is still rejected. Only a page's `actions` there is measured as the
-// pair: after `var` (corpus PR 1992 case 4904), after `protected var` (corpus PR 1982 case 4796) and after a property
-// read as a variable (corpus PR 1992 case 4915).
-// Every other section after either var section, directly or after such a property, keeps AL0926.
+// Right after a var section the compilers of BC 27 and 28 read a section as a variable declaration (`var_recovery`,
+// corpus PR 1982 cases 4930-5014), and BC 29's reads `fieldgroups` so (4988). Where `var_recovery` serves no reading
+// (a `[` there) AL0926 stays, and the object is still rejected.
 #[test]
-fn before_bc_29_a_section_right_after_var_keeps_al0926() {
+fn a_section_right_after_var_is_read_as_declarations() {
     let after_var = "page 50000 P { var X: Integer; layout { } actions { } }";
+    let read = [
+        trio(at(after_var, "{", 1)),
+        vec![("AL0198".to_string(), at(after_var, "actions", 0))],
+    ]
+    .concat();
+    for major in [27, 28] {
+        assert_eq!(order_on(after_var, major), read, "{major}");
+    }
     assert_eq!(
-        order_on(after_var, 28),
+        order_on(after_var, 29),
         vec![al0926(after_var, "layout", 0), al0926(after_var, "actions", 0)]
     );
-    let actions = "page 50000 P { layout { } var X: Integer; actions { } }";
-    assert_eq!(order_on(actions, 28), pair(at(actions, "actions", 0)));
-    let protected_actions = "page 50000 P { layout { } protected var X: Integer; actions { } }";
-    assert_eq!(
-        order_on(protected_actions, 27),
-        pair(at(protected_actions, "actions", 0))
-    );
-    let protected = "page 50000 P { protected var X: Integer; layout { } }";
-    assert_eq!(order_on(protected, 27), vec![al0926(protected, "layout", 0)]);
-    let after_property = "page 50000 P { layout { } var X: Integer; Caption = 'A'; actions { } }";
-    let mut got = order_on(after_property, 28);
-    assert_eq!(got.split_off(3), pair(at(after_property, "actions", 0)));
-    let property_then_views = "page 50000 P { layout { } var X: Integer; Caption = 'A'; views { } }";
-    let mut got = order_on(property_then_views, 28);
-    assert_eq!(got.split_off(3), vec![al0926(property_then_views, "views", 0)]);
+    let unserved = "page 50000 P { var X: Integer; layout { [ } }";
+    assert_eq!(order_on(unserved, 27), vec![al0926(unserved, "layout", 0)]);
+    let groups = "table 50000 T { fields { } var X: Integer; fieldgroups { } }";
+    let groups_read = vec![
+        ("AL0519".to_string(), at(groups, "fieldgroups", 0)),
+        ("AL0198".to_string(), at(groups, "}", 2)),
+    ];
+    for major in [27, 29] {
+        assert_eq!(order_on(groups, major), groups_read, "{major}");
+    }
 }
 
 /// AL0104 `'}' expected` and AL0198 at `offset`.

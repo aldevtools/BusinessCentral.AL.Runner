@@ -21,12 +21,12 @@
 //!   properties gives the first two at its `}` and the third at the token after it, or at the end of the file (4245
 //!   empty, 4246 properties only, 4307 the next object's keyword). A table extension needs no `fields` (4251-4253).
 //! - AL0926 is BC 29's ([`al_version::section_order_al0926`]). On BC 27 and 28 the first section out of its place ends
-//!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310);
-//!   after a var section only a page's `actions` does ([`Walk::section_ends_object`]). A section they read as the
-//!   next variable after a var section keeps AL0926 there, which is not their code (4788, 4791, 4817, 4823, 4882).
-//!   BC 27's compiler does not know `analysisviews` and reads it as a property; this check reads it as a section, so
-//!   the pair lands on another section or the codes differ (4255, 4256, 4311-4320; al-runner issue 10412). The object
-//!   is rejected on every major either way.
+//!   the object with AL0104 `'}' expected` and [`AL0198`] at its keyword instead (4780-4885, the twins of 4200-4310).
+//!   Right after a var section those compilers read the section as a variable declaration, and BC 29's reads
+//!   `fieldgroups` so ([`var_recovery`], 4930-5014; [`Walk::section_ends_object`]); AL0926 stays where that reading
+//!   is not served. BC 27's compiler does not know `analysisviews` ([`al_version::analysisviews_is_a_section`]): first
+//!   among the members it is a property it does not know, AL0124 (4256, 4311-4320, 5010;
+//!   [`Walk::analysisviews_as_property`]), after a section the pair (4255).
 //!
 //! Properties (corpus PR 1992 cases 4330-4658), in the object kinds of [`OBJECTS`], in the object's body and in the
 //! bodies nested in it. The object body follows the member list of its kind ([`OBJECTS`]); each nested body follows the
@@ -76,7 +76,7 @@
 //! row (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text,
 //! which is off after a report's dataset column (al-runner issue 8083).
 
-use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push};
+use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push, var_recovery};
 use crate::workspace::{Diagnostic, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
@@ -725,11 +725,27 @@ impl Walk<'_> {
                         continue;
                     };
                     let name = section.name().to_ascii_lowercase();
+                    // BC 27's compiler does not know analysisviews and reads it as a property (4255, 4256, 4311-4320,
+                    // 5010); after a var section it is a declaration, which the order below hands to var_recovery.
+                    if name == "analysisviews" && !al_version::analysisviews_is_a_section(self.ws.bc_major()).value {
+                        match (state, body.grammar) {
+                            (State::Properties, Grammar::PropertiesFirst(_))
+                                if self.analysisviews_as_property(&member, out) =>
+                            {
+                                return ControlFlow::Break(());
+                            }
+                            (State::AfterUnmeasured, _) => return ControlFlow::Break(()),
+                            (State::AfterMember, _) => {
+                                self.ends_object(&member, out);
+                                return ControlFlow::Break(());
+                            }
+                            _ => {}
+                        }
+                    }
                     let at = body.list.iter().position(|s| *s == name);
                     if let Some(at) = at {
                         if last.is_some_and(|l| at <= l) {
-                            if state != State::Misplaced && self.section_ends_object(body.keyword, &name, &member, out)
-                            {
+                            if state != State::Misplaced && self.section_ends_object(&name, &member, out) {
                                 return ControlFlow::Break(());
                             }
                             (last, state) = (Some(body.list.len()), State::Misplaced);
@@ -792,22 +808,119 @@ impl Walk<'_> {
         true
     }
 
-    /// The pair at the keyword of `section`, named `name`, in a body of `kind`, the first section out of its place,
-    /// where the compiler has no AL0926 (BC 27 and 28, [`al_version::section_order_al0926`]): it ends the object as a
-    /// late property does (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500;
-    /// in a request page 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or
-    /// protected, directly or after properties read as variables, only a page's `actions` is measured as the pair (4904
-    /// after `var`, 4796 after `protected var`, 4915 after such a property). The compiler reads layout, views, schema,
-    /// fields and requestpage there as the next variable (4788, 4791, 4817, 4823, 4882), a recovery no rule serves, and
-    /// no case measures another section or kind there. Nor where the skipped text holds an object keyword. AL0926 stays
-    /// in each of those, there and after it, so the object is still rejected. Whether it gave the pair.
-    fn section_ends_object(&mut self, kind: &str, name: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
+    /// The first section out of its place, `section` named `name`, where the compiler gives no AL0926 (BC 27 and 28,
+    /// [`al_version::section_order_al0926`]): the pair at its keyword, as a late property gives, and the object ends
+    /// (corpus PR 1982 cases 4780-4885, the twins of 4200-4310, and 4886 and 4887, of 1376 and 1500; in a request page
+    /// 4809-4812, 4815, 4818; corpus PR 1992 cases 4900-4915). After a var section, plain or protected, directly or
+    /// after properties read as variables, the compiler reads it as a declaration instead ([`var_recovery`], cases
+    /// 4930-5014 and 4788, 4791, 4796, 4817, 4823, 4882), and BC 29's does so for `fieldgroups` (4988, 4989, 4998,
+    /// 4999). Whether it gave them: AL0926 stays where var_recovery serves no reading, and where the text alc skips
+    /// holds an object keyword.
+    fn section_ends_object(&mut self, name: &str, section: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         let has_al0926 = al_version::section_order_al0926(self.ws.bc_major()).value;
-        let page_actions = kind == "page" && name == "actions";
-        let after_var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
+        let var = std::iter::successors(section.prev_sibling(), SyntaxNode::prev_sibling)
             .find(|n| ast::Property::cast(n.clone()).is_none())
-            .is_some_and(|n| ast::VarSection::cast(n).is_some());
-        !has_al0926 && (page_actions || !after_var) && self.ends_object(section, out)
+            .filter(|n| n.kind() == SyntaxKind::VarSection);
+        match var {
+            Some(var) if !has_al0926 || name == "fieldgroups" => {
+                self.read_as_declarations(&var, section, !has_al0926, out)
+            }
+            Some(_) => false,
+            None => !has_al0926 && self.ends_object(section, out),
+        }
+    }
+
+    /// [`var_recovery::read`] from the end of `var`, its diagnostics from `section` on (those of the properties between
+    /// are [`Walk::read_as_variable`]'s). Whether it served the reading.
+    fn read_as_declarations(
+        &mut self,
+        var: &SyntaxNode,
+        section: &SyntaxNode,
+        sections_are_names: bool,
+        out: &mut Vec<Diagnostic>,
+    ) -> bool {
+        let Some((tokens, end)) = object_tokens(section) else {
+            return false;
+        };
+        let var_end: usize = var.text_range().end().into();
+        let Some(start) = tokens
+            .iter()
+            .position(|t| usize::from(t.text_range().start()) >= var_end)
+        else {
+            return false;
+        };
+        let Some(diags) = var_recovery::read(&tokens, start, end, sections_are_names) else {
+            return false;
+        };
+        let from = start_of(section);
+        for (at, code, message) in diags.into_iter().filter(|(at, ..)| *at >= from) {
+            self.push(at, code, message, out);
+        }
+        self.unread.from = Some(section.text_range().start().into());
+        true
+    }
+
+    /// BC 27's reading of `analysisviews` before any other member but properties: a property it does not know, AL0124
+    /// at the word and AL0104 `'=' expected` at its `{`; the value runs to the first `;` or `}`. At a `}` AL0104 `';'
+    /// expected` there, and the object ends at it (4256, 4311-4320, empty sections); after a `;` the `}` right after
+    /// ends it (5010). AL0198 is at the token after that `}` unless it is the object's own. Whether it gave them: a
+    /// value with another token than a name, `(`, `)`, `{`, `=` or a text, another token after the `;`, another
+    /// spelling and an object keyword up to the object's end are not measured.
+    fn analysisviews_as_property(&mut self, member: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
+        let Some((tokens, end)) = object_tokens(member) else {
+            return false;
+        };
+        let first = start_of(member);
+        let Some(k) = tokens.iter().position(|t| usize::from(t.text_range().start()) == first) else {
+            return false;
+        };
+        if tokens[k].text() != "analysisviews" || tokens.get(k + 1).map(SyntaxToken::kind) != Some(SyntaxKind::LBrace) {
+            return false;
+        }
+        let mut i = k + 2;
+        let (close, empty) = loop {
+            let Some(t) = tokens.get(i) else {
+                return false;
+            };
+            match t.kind() {
+                SyntaxKind::RBrace => break (i, true),
+                SyntaxKind::Semicolon if tokens.get(i + 1).map(SyntaxToken::kind) == Some(SyntaxKind::RBrace) => {
+                    break (i + 1, false);
+                }
+                SyntaxKind::Ident if OBJECT_KEYWORDS.iter().any(|w| name_is(t, w)) => return false,
+                SyntaxKind::Ident
+                | SyntaxKind::QuotedIdent
+                | SyntaxKind::LParen
+                | SyntaxKind::RParen
+                | SyntaxKind::LBrace
+                | SyntaxKind::Eq
+                | SyntaxKind::StringLit => i += 1,
+                _ => return false,
+            }
+        };
+        if close > end
+            || tokens[close + 1..end]
+                .iter()
+                .any(|t| OBJECT_KEYWORDS.iter().any(|w| name_is(t, w)))
+        {
+            return false;
+        }
+        let at = |t: &SyntaxToken| -> usize { t.text_range().start().into() };
+        self.push(
+            first,
+            "AL0124",
+            "The property 'analysisviews' cannot be used in this context".into(),
+            out,
+        );
+        self.push(at(&tokens[k + 1]), "AL0104", "Syntax error, '=' expected".into(), out);
+        if empty {
+            self.push(at(&tokens[close]), "AL0104", "Syntax error, ';' expected".into(), out);
+        }
+        if close < end {
+            self.push(at(&tokens[close + 1]), "AL0198", AL0198.into(), out);
+        }
+        self.unread.from = Some(member.text_range().start().into());
+        true
     }
 
     /// The diagnostics of `property`, right after a var section, read as a variable declaration: the three at its `=`
@@ -954,6 +1067,22 @@ fn skips_an_object_keyword(property: &SyntaxNode) -> bool {
         .filter(|t| t.text_range().start() >= from)
         .filter(|t| matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent))
         .any(|t| OBJECT_KEYWORDS.iter().any(|w| name_is(&t, w)))
+}
+
+/// The tokens of the object `n` lies in that are not trivia, and the index of its own closing brace; `None` in an
+/// object with a preprocessor directive, which the readings here do not follow.
+fn object_tokens(n: &SyntaxNode) -> Option<(Vec<SyntaxToken>, usize)> {
+    let object = n.ancestors().find(|a| a.kind() == SyntaxKind::Object)?;
+    let directive = object
+        .descendants_with_tokens()
+        .filter_map(|e| e.into_token())
+        .any(|t| matches!(t.kind(), SyntaxKind::Directive | SyntaxKind::DisabledText));
+    if directive {
+        return None;
+    }
+    let tokens: Vec<SyntaxToken> = significant_tokens_deep(&object).collect();
+    let end = tokens.iter().rposition(|t| t.kind() == SyntaxKind::RBrace)?;
+    Some((tokens, end))
 }
 
 /// The tokens of `n`'s own children that are not trivia.
