@@ -6,6 +6,7 @@ namespace ALLanguage.IsolationProbe;
 // ModalPageHandler (FM) and the TestPage Card under RequiredTestIsolation = Function, the TestRunnerHub (FR).
 //   0 stores 'v0' without a Commit and fails on purpose; 1 opens blank, stores 'va', commits and fails on purpose;
 //   2 opens; 3 stores 'vb' without a Commit and fails on purpose; 4 opens; 5 opens; 6 opens and stores 'vz'; 7 opens.
+//   8 is a control: it opens, stores 'vc' and closes, asserting nothing, so it passes in every run.
 // Tests 0, 1 and 3 FAIL ON PURPOSE in every run. A red row of the other tests is the measurement: its message says what
 // the page showed.
 // Measured on BC 27.5, 28.5 and 29.0 (FC, FM) and 28.5 and 29.0 (FR), standalone app, 2026-12-08:
@@ -103,5 +104,13 @@ codeunit 55817 "LT SD SV Failed Card Req"
     procedure FR7_AfterThePassedTestThatStored()
     begin
         Expect('FR7', Visit(''), 'E=[] Cnt=0');
+    end;
+
+    // Control: opens the Card, stores a value and closes it, and asserts nothing about what the page showed. It passes
+    // wherever the codeunit runs (also where the host does not honor RequiredTestIsolation, so a run is compared).
+    [Test]
+    procedure FR8_ControlOpensStoresAndCloses()
+    begin
+        Visit('vc');
     end;
 }
