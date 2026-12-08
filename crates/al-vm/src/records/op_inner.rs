@@ -782,6 +782,7 @@ impl Session {
             }
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
+                let ret_used = self.ret_used;
                 let caller = self.take_modify_caller();
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
@@ -851,12 +852,7 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                self.global_trigger(&t, GlobalOp::Modify, rec, xrec.as_ref())?;
-                if self.is_user_row(&t, rec.borrow().temporary) {
-                    self.user_before_modify(&t, rec)?;
-                }
-                self.check_code_storage(&t, rec, true)?;
-                self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
+                self.finish_modify_database_checks(&t, rec, xrec.as_ref(), stored_row.as_deref(), run, ret_used)?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
@@ -1171,9 +1167,13 @@ impl Session {
                     Some(row) => {
                         // Every form of Find gives the origin FindFirst gives (corpus:"LT Y89 Stale Find",
                         // Y89_Part1_find_*, against corpus:"LT Y76 Stale Buffers" Y76_Part1_*).
-                        self.find_load = true;
+                        self.find_load = Some(if method == RecordOp::FindSet && args.is_empty() && asc {
+                            VersionHow::FindSet
+                        } else {
+                            VersionHow::Find
+                        });
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
-                        self.find_load = false;
+                        self.find_load = None;
                         loaded?;
                         Ok(Value::Boolean(true))
                     }
@@ -1337,9 +1337,9 @@ impl Session {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
-                            self.find_load = true;
+                            self.find_load = Some(self.next_version_how(rec, forward && args.is_empty()));
                             let loaded = self.load(rec, row);
-                            self.find_load = false;
+                            self.find_load = None;
                             loaded?;
                             moved += 1;
                         }

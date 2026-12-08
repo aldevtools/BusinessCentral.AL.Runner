@@ -15,7 +15,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1916,7 +1916,8 @@ impl Session {
         // out in partial.rs.
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
-        let via_find = std::mem::take(&mut self.find_load);
+        let find_how = self.find_load.take();
+        let via_find = find_how.is_some();
         // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
         rec.borrow_mut().failed_insert_id = false;
         let fresh = rec.borrow().load.buffer.is_none();
@@ -1950,7 +1951,7 @@ impl Session {
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
-        let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
+        let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {

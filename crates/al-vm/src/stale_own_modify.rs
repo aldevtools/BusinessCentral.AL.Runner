@@ -9,7 +9,7 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use al_builtins::native::Signal;
-use al_builtins::value::{RecordState, Value};
+use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -99,11 +99,47 @@ impl Session {
     /// with no Commit in between (Y71FailedInsertModify.al:FailedInsert_ThenModify_*). A buffer never read (version 0) writes.
     /// So does one whose version came from its own Modify of another row, or reached it after the open transaction had
     /// written or locked the table (`version_entry.rs` `version_after_table_write`).
-    pub(crate) fn check_failed_insert_stale(
+    pub(crate) fn finish_modify_database_checks(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+        stored: Option<&[Value]>,
+        run: bool,
+        ret_used: bool,
+    ) -> Result<(), Signal> {
+        let before_callback = if !run && !ret_used {
+            let buffer = rec.borrow();
+            buffer
+                .version_entry
+                .0
+                .as_ref()
+                .filter(|held| {
+                    held.failed_inserts == 1
+                        && held.source.how == VersionHow::FindSetNext
+                        && held.via == VersionVia::Assigned
+                })
+                .map(|_| buffer.fields.clone())
+        } else {
+            None
+        };
+        self.global_trigger(t, GlobalOp::Modify, rec, xrec)?;
+        let callback_kept_buffer =
+            before_callback.is_some_and(|before| Self::same_values(&before, &rec.borrow().fields));
+        if self.is_user_row(t, rec.borrow().temporary) {
+            self.user_before_modify(t, rec)?;
+        }
+        self.check_code_storage(t, rec, true)?;
+        self.check_failed_insert_stale(t, rec, stored, ret_used, callback_kept_buffer)
+    }
+
+    fn check_failed_insert_stale(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         stored: Option<&[Value]>,
+        ret_used: bool,
+        database_callback_kept_buffer: bool,
     ) -> Result<(), Signal> {
         let (Some(row), Some(i)) = (stored, t.fields.iter().position(|f| f.id == 2_000_000_005)) else {
             return Ok(());
@@ -113,7 +149,7 @@ impl Session {
         let mine = version(&rec.borrow().fields[i]);
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
         if failed.is_some_and(|v| v != 0 && v == mine && v < version(&row[i])) {
-            if self.version_after_table_write(t, rec, mine)? {
+            if self.version_after_table_write(t, rec, mine, ret_used, database_callback_kept_buffer)? {
                 return Ok(());
             }
             return Err(self.record_changed(t, rec)?);
