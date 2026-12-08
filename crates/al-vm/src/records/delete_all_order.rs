@@ -104,7 +104,7 @@ impl Session {
         rec: &Rec,
         row: &Rec,
         run: bool,
-        delete_all: Option<&Rec>,
+        delete_all: Option<super::insert_delete_xrec::RowOf>,
     ) -> Result<(), Signal> {
         let pk = Self::sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();

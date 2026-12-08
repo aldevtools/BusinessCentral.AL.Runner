@@ -1,6 +1,6 @@
 //! The rows of a `DeleteAll` statement of AL code run through one live cursor over Rec's view (records/delete_all_cursor.rs,
-//! assumption delete-all-live-cursor, corpus PR 2032). After row code set the record's load fields the rows left run as
-//! main's snapshot runs them, each once: BC reads the next row under the load fields and, after a read outside them, the
+//! assumption delete-all-live-cursor, corpus PR 2032). After row code set the record's load fields the rows the cursor
+//! would still read run as main's snapshot runs its rows, each once: BC reads the next row under the load fields and, after a read outside them, the
 //! rows after it whole, which partial.rs does not model.
 
 use al_testkit::text;

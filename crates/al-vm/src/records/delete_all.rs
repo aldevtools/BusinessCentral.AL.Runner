@@ -95,7 +95,12 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(t, &row, run, rows_of_al.then_some(rec))?;
+            self.delete_row(
+                t,
+                &row,
+                run,
+                rows_of_al.then_some(super::insert_delete_xrec::RowOf::Snapshot(rec)),
+            )?;
         }
         Ok(())
     }

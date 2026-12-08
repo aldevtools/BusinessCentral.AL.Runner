@@ -467,6 +467,26 @@ fn holds_of(live: &LiveCall, x: &RecordState, fields: &[Value], view: &XrecView)
     }
 }
 
+/// A row of a `DeleteAll` statement of AL code as `delete_row` runs it, with the caller's record.
+#[derive(Clone, Copy)]
+pub(crate) enum RowOf<'a> {
+    /// Through the live cursor (`delete_all_cursor.rs`), which carries the view an earlier row left ([`entered_view`]).
+    Cursor(&'a Rec),
+    /// On main's snapshot (`delete_all.rs` `delete_rows_one_by_one`): a fresh record of the caller's view without its
+    /// filters, which no earlier row wrote, so it enters with the caller's view ([`EnteredView::Callers`]), as every row did
+    /// on main.
+    Snapshot(&'a Rec),
+}
+
+impl<'a> RowOf<'a> {
+    /// The record of the `DeleteAll` statement.
+    pub(crate) fn caller(self) -> &'a Rec {
+        match self {
+            RowOf::Cursor(c) | RowOf::Snapshot(c) => c,
+        }
+    }
+}
+
 /// The view a row of a `DeleteAll` enters with against its caller's (or the cursor's at its start), as
 /// `Session::call_scope` and `delete_all_cursor.rs` read it. The rows run through one record that carries the view an
 /// earlier row left (`delete_all_cursor.rs`; corpus PR 2032 DeleteAllRowViewTests.al).
@@ -579,10 +599,10 @@ impl Session {
         kind: CallKind,
         of_al: bool,
         rec: &Rec,
-        delete_all: Option<&Rec>,
+        delete_all: Option<RowOf>,
     ) -> (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>) {
         let table = t.object as usize;
-        let caller = delete_all.unwrap_or(rec);
+        let caller = delete_all.map_or(rec, RowOf::caller);
         if let Err(miss) = self.write_call_miss(kind, of_al, table, caller, delete_all.is_some()) {
             return (Err(miss), None);
         }
@@ -879,13 +899,17 @@ impl Session {
     /// - for an OnValidate in a trigger of the extensions, or a procedure it called, extensions in its app on a table of
     ///   the app under test; in the trigger only, extensions of the app under test on a dependency app's table, laid out
     ///   as the DR cell ([`Self::declares_as_dr`]).
-    fn call_scope(&self, t: &TableDef, rec: &Rec, delete_all: Option<&Rec>) -> CallScope {
-        let Some(c) = delete_all else {
+    fn call_scope(&self, t: &TableDef, rec: &Rec, delete_all: Option<RowOf>) -> CallScope {
+        let Some(row) = delete_all else {
             return CallScope::Statement;
         };
-        let caller = Rc::as_ptr(c) as usize;
-        let c = c.borrow();
-        let (left, inherited_view) = match entered_view(&rec.borrow(), &c) {
+        let caller = Rc::as_ptr(row.caller()) as usize;
+        let c = row.caller().borrow();
+        let entered = match row {
+            RowOf::Cursor(_) => entered_view(&rec.borrow(), &c),
+            RowOf::Snapshot(_) => EnteredView::Callers,
+        };
+        let (left, inherited_view) = match entered {
             EnteredView::Callers => (false, None),
             EnteredView::OtherFilters(filters) => (false, Some(filters)),
             EnteredView::Other => (true, None),

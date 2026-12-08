@@ -1,1 +1,2 @@
 # key	entry
+NDC Tests::NarrowedThenLoadFields_DeleteAllTrue_RowsLeftAreTheCursors	ASSUMED delete-all-live-cursor (row 1 narrows the view to 1|4..5, and the cursor skips the rows out of its view, as corpus PR 2032 DeleteAllRowViewTests.al:469 DeleteAllTrue_SetRangeGrpInFirst_SkipsRowOutsideNewView; after row 4 sets load fields the rows left are the cursor's, row 5, run as main runs a row; main read rows 1-5 first and ran them all)

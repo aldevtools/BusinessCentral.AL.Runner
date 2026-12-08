@@ -9,7 +9,7 @@
 //! `DeleteAll(false)` with delete event subscribers on an ascending caller without MarkedOnly (`DeleteAllFalse_Sub_*`,
 //! `DeleteAllFalse_Evt_*`), on a caller with no load list of its own. The Global Triggers' OnDatabaseDelete, the User
 //! table and a caller's load list keep main's snapshot (not measured); after a row whose code set the record's load
-//! fields the rows left run as main's snapshot runs them.
+//! fields the rows the cursor would still read run as main's snapshot runs its rows.
 //!
 //! The assumption is marked where the run differs from main's snapshot, which read every row first and ran each without
 //! the caller's filters: a read of the record's view while it holds the caller's filters (`RecordState::view_assumption`),
@@ -21,7 +21,7 @@
 //! Entry point: `Session::delete_rows_through_cursor`, called by `delete_all_selected` (delete_all.rs).
 
 use super::delete_all::sorted_descending;
-use super::insert_delete_xrec::{EnteredView, entered_view, fields_identical};
+use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identical};
 use super::same_dep_cell::BulkRow;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -72,16 +72,16 @@ impl Session {
             crate::sqltime::read_back(&mut row);
             cursor.borrow_mut().fields = row.into();
             if in_scan_order {
-                self.delete_row_in_scan_order(t, rec, &cursor, run, Some(rec))?;
+                self.delete_row_in_scan_order(t, rec, &cursor, run, Some(RowOf::Cursor(rec)))?;
             } else {
-                self.delete_row(t, &cursor, run, Some(rec))?;
+                self.delete_row(t, &cursor, run, Some(RowOf::Cursor(rec)))?;
             }
             // After row code set the record's load fields BC reads the next row under them and, after a read outside them,
             // the rows after that whole (`DeleteAllTrue_SetLoadFieldsNoteModeInFirst_NextRowGrpNotLoaded`: row 2 `ld=n`,
             // row 3 `ld=y`; `DeleteAllTrue_SetLoadFieldsNoteInFirst_NextRowsGrpLoaded`), which the partial records of
-            // `partial.rs` do not model: the rows left run as main runs them.
+            // `partial.rs` do not model: the rows the cursor would still read run as main runs a row.
             if cursor.borrow().load.list != at_start.load.list {
-                return self.rest_as_main(t, rec, run, (&at_start, &start, &ran), in_scan_order, marked);
+                return self.rest_as_main(t, rec, &cursor, run, (&at_start, &start, &ran), (in_scan_order, marked));
             }
             let (key, ascending) = {
                 let c = cursor.borrow();
@@ -99,38 +99,55 @@ impl Session {
         Ok(())
     }
 
-    /// The rows of `start` (read at the start of the cursor, `at_start` its state then) that the cursor did not run (`ran`:
-    /// their primary keys) and that are still in the table, run as main's snapshot runs them (`delete_rows_one_by_one`, or
-    /// in the scan order `delete_all_order.rs`), each once as there; `in_scan_order` and `marked` as in
-    /// [`Self::delete_rows_through_cursor`].
+    /// The rows `cursor` would still read, run as main's snapshot runs its rows (`delete_rows_one_by_one`, or in the scan
+    /// order `delete_all_order.rs`), each once: the rows of its current view after its current key, as the table holds them
+    /// now, in its order, but the rows it ran (`ran`: their primary keys). So the rows an earlier row's view change left out
+    /// stay out, and no row runs before one the cursor already ran (BC reads them through the cursor, in that view). Where
+    /// they are not main's rows (the rows of `start`, read at the start of the cursor, `at_start` its state then, not run and
+    /// still stored), the assumption is marked; `in_scan_order` and `marked` as in [`Self::delete_rows_through_cursor`].
     fn rest_as_main(
         &mut self,
         t: &TableDef,
         rec: &Rec,
+        cursor: &Rec,
         run: bool,
         (at_start, start, ran): (&RecordState, &[Vec<Value>], &[Vec<Value>]),
-        in_scan_order: bool,
-        marked: bool,
+        (in_scan_order, marked): (bool, bool),
     ) -> Result<(), Signal> {
-        let cx = self.cx_for(rec, t)?;
+        let not_ran = |row: &[Value]| !ran.iter().any(|r| fields_identical(r, &t.primary_key(row)));
+        let (key, ascending) = {
+            let c = cursor.borrow();
+            (c.key, c.ascending)
+        };
         let mut rest = Vec::new();
-        for row in start {
-            let pk = t.primary_key(row);
-            if !ran.iter().any(|r| fields_identical(r, &pk)) && self.row_stored(rec, t, &cx, row)? {
-                rest.push(row.clone());
+        let mut after = Some(position(t, key, &cursor.borrow().fields));
+        while let Some(row) = self.scan(cursor, t, ascending, after.take())? {
+            after = Some(position(t, key, &row));
+            if not_ran(&row) {
+                rest.push(row);
             }
         }
-        // Main's snapshot holds the rows of the forward scan.
-        if !at_start.ascending {
-            rest.reverse();
+        let cx = self.cx_for(rec, t)?;
+        let mut mains = Vec::new();
+        for row in start {
+            if not_ran(row) && self.row_stored(rec, t, &cx, row)? {
+                mains.push(row.clone());
+            }
+        }
+        let noted = marked && !in_scan_order;
+        if !noted
+            && (marked || !(rest.len() == mains.len() && rest.iter().zip(&mains).all(|(a, b)| fields_identical(a, b))))
+        {
+            assume(Assumption::DeleteAllLiveCursor);
         }
         if in_scan_order {
+            // `delete_all_in_scan_order` takes the caller's forward scan and runs it in the caller's order.
+            if !at_start.ascending {
+                rest.reverse();
+            }
             self.delete_all_in_scan_order(t, rec, run, rest)?;
         } else {
             self.delete_rows_one_by_one(t, rec, &cx, run, true, rest)?;
-        }
-        if marked && in_scan_order {
-            assume(Assumption::DeleteAllLiveCursor);
         }
         Ok(())
     }
