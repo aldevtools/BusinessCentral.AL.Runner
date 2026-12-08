@@ -277,3 +277,28 @@ codeunit 50849 "TFR Group1 Tests"
         Error('OBS %1', P.Filter.GetFilter(Flag));
     end;
 }
+
+// A new refusal, alone in its codeunit.
+codeunit 50850 "TFR Refused Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Refused_CardActionFiltersRowAway()
+    var
+        R: Record "TFR Row";
+        P: TestPage "TFR Card";
+    begin
+        R.Id := 1;
+        R.Flag := false;
+        R.Insert();
+        R.Id := 2;
+        R.Flag := true;
+        R.Insert();
+        P.OpenView();
+        P.FlagTrue.Invoke();
+        // BC shows row 2 (corpus PR 2058, Card_FiltersBySource `action`).
+        if P.IdCtl.Value() <> '2' then
+            Error('got %1, want 2', P.IdCtl.Value());
+    end;
+}

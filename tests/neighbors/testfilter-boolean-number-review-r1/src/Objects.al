@@ -89,6 +89,20 @@ page 50843 "TFR Card"
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FlagTrue)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                end;
+            }
+        }
+    }
 }
 
 page 50844 "TFR Temp List"

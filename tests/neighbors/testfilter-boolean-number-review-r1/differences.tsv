@@ -10,3 +10,4 @@ TFR Tests::Handed_Group2_False	ASSUMED testfilter-view-filter-number (corpus PR 
 TFR Tests::TestPageSetFilter_YesThenTrue_AfterOpen	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Tests::TestPageSetFilter_YesReplaced	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Tests::TestPageSetFilter_LowerYes	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TFR Refused Tests::Refused_CardActionFiltersRowAway	REFUSED an action that filtered away the row a Card shows

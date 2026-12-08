@@ -19,6 +19,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
 
 /// How the TestPage reads the filters of its page (module header).
@@ -220,7 +221,7 @@ impl Session {
         let handed_start = handed_run
             && list
             && !rec.borrow().temporary
-            && record.is_some_and(|r| same_filters(&r.borrow().filters, &now))
+            && record.is_some_and(|r| crate::records::same_filters(&r.borrow().filters, &now))
             && now.iter().all(|f| {
                 f.group == 0
                     && matches!(
@@ -230,6 +231,30 @@ impl Session {
             });
         let test_set = (open_view && now.is_empty()) || handed_start;
         FilterReading::PageSources { test_set, handed }
+    }
+
+    /// An action ran on a Card of these pages and left Rec with filters its row does not pass: BC shows the first row of the
+    /// new view (Card_FiltersBySource :1529 `action`, `id=2`), the test client keeps the row. Where the Card lands is not
+    /// measured beyond that one cell, so the action is refused.
+    pub(super) fn filter_reading_after_action(&mut self, st: &St) -> Result<(), Signal> {
+        let card = matches!(st.borrow().filter_reading, FilterReading::PageSources { .. })
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        if !card || !self.has_source(st) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if self.stored_row(&rec)?.is_none() {
+            return Ok(());
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".to_string().into())])?;
+        if matches!(found, Value::Boolean(false)) {
+            return unsupported(
+                "an action that filtered away the row a Card shows (where the Card lands is not measured)",
+            );
+        }
+        Ok(())
     }
 
     /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
@@ -248,11 +273,10 @@ impl Session {
                         .any(|h| h.field == first.field && h.group == first.group && h.expr.identical(&first.expr));
                 // Boolean: every single token; Option: SetRange and `<>` (:955-:1278, :1998, the Handed_* tests). An Enum
                 // reads as main reads it there (filter_enum.rs gives the same numbers).
-                let form = match (kind, &first.expr) {
-                    (Kind::Boolean, _) => true,
-                    (Kind::Option, FilterExpr::Range(..) | FilterExpr::Ne(_)) => true,
-                    _ => false,
-                };
+                let form = matches!(
+                    (kind, &first.expr),
+                    (Kind::Boolean, _) | (Kind::Option, FilterExpr::Range(..) | FilterExpr::Ne(_))
+                );
                 let text = (source && form).then(|| number_text(&first.expr)).flatten()?;
                 assume(Assumption::TestFilterViewFilterNumber);
                 Some(text)
@@ -355,12 +379,4 @@ fn next_rec_text(
             _ => None,
         },
     }
-}
-
-/// The same filters in the same order, values identical.
-fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(x, y)| x.field == y.field && x.group == y.group && x.expr.identical(&y.expr))
 }

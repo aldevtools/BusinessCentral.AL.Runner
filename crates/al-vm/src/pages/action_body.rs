@@ -43,6 +43,7 @@ impl Session {
         st.borrow_mut().action_shown_row = shown_outer;
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
+        self.filter_reading_after_action(st)?;
         Ok(v)
     }
 }
