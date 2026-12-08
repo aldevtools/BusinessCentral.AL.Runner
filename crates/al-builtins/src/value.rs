@@ -753,6 +753,8 @@ pub struct RecordState {
     pub rolled_read: RolledRead,
     /// The record is a source the Blob copy probes measured (see [`ProbedSource`]).
     pub probed_source: ProbedSource,
+    /// The by-value copy is one whose RecordRef members KeyIndex and Blob CalcField are measured (see [`ByValueRefSource`]).
+    pub by_value_ref_source: ByValueRefSource,
     /// The table's and its extensions' global variables of this record variable (ADR-021).
     pub globals: TableGlobals,
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
@@ -867,6 +869,22 @@ pub struct ProbedSource(pub u8, pub u64);
 impl Clone for ProbedSource {
     fn clone(&self) -> Self {
         ProbedSource(0, 0)
+    }
+}
+
+/// The record is a by-value copy, marked as one whose view is not pinned, that came from a source and through the steps
+/// the cells of assumption `by-value-ref-keyindex-blob-calcfield` measure for RecordRef.KeyIndex and the Blob
+/// FieldRef.CalcField. One owner writes it: al-vm `records/by_value_view/ref_source.rs` `Session::ref_source_step`.
+///
+/// `Clone` gives `false`: every copy of a record state (a parameter, `:=`, a Variant's record, an array element, GetTable)
+/// loses it, and only the owner gives it back, for a step a cell measures. A copy path that does not ask the owner keeps
+/// main's refusal.
+#[derive(Debug, Default)]
+pub struct ByValueRefSource(pub bool);
+
+impl Clone for ByValueRefSource {
+    fn clone(&self) -> Self {
+        ByValueRefSource(false)
     }
 }
 
