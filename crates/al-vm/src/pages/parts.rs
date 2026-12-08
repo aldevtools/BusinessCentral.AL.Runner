@@ -53,6 +53,7 @@ impl Session {
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
         st.borrow_mut().forget_code_inserted_line();

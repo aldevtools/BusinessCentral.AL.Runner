@@ -122,7 +122,7 @@ impl Session {
     /// The part's shape: an unlinked ListPart over a temporary table that shows no new line, with OnFindRecord, OnNextRecord
     /// and OnAfterGetRecord and without OnAfterGetCurrRecord, no extension or subscriber, open on a stored row it holds no edit
     /// of (`PAG RH Period Part`, page 69431; Base Application's "Work Center Load Lines").
-    fn refill_part_shape(&self, host: &St, part_idx: usize, part: &St) -> bool {
+    pub(super) fn refill_part_shape(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[part_idx]
             .part_link
@@ -232,7 +232,7 @@ impl Session {
     /// does; when `=>` finds nothing it asks `=><` as its open read does and reads from there
     /// (`..._FindForwardFindsNothing_FindsAsTheOpenRead` `R30;F(=>)=N:30;F(=><)=Y:21;R21;N(1)=1:31;...`); when that finds
     /// nothing too, the part shows no row.
-    fn refill_part(&mut self, part: &St) -> Result<(), Signal> {
+    pub(super) fn refill_part(&mut self, part: &St) -> Result<(), Signal> {
         assume(ENTRY);
         part.borrow_mut().refresh.cancel();
         self.page_trigger(part, "onaftergetrecord", vec![])?;
