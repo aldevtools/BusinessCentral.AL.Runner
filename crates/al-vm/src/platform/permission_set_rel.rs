@@ -24,7 +24,7 @@ use super::{Providers, blank, option, pos};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{ObjKind, ObjectHead};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 fn role_id(name: &str) -> Value {
     Value::Code(name.to_uppercase().chars().take(30).collect())
@@ -103,7 +103,7 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
         // For `GetPermissionSetRelations` one row per key (corpus-pr2029:"LT PS Other App Extensions"/X_Dup_*, 27.5, 28.5 and 29.0): an include that the set's extension
         // names again, that two extensions both name, or that an extension of another app adds to an excluded set is one row, and
         // the set's own exclude stays (the exclude is listed first).
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         for (ty, names) in [(1, excludes), (0, includes)] {
             for n in names {
                 if extensions == Extensions::OtherApps && !seen.insert(n.clone()) {

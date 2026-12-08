@@ -20,7 +20,6 @@
 //! Version difference: a Metadata set asked with an App ID that is not the set's app. 27.5 and 28.5 ignore the argument (the
 //! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
 //! `al_version::permission_set_relations_ignore_app_id`, a major the probe did not measure inherits the nearest).
-//!
 //! - a set of the null App ID (SECURITY, SUPER) answers and echoes the App ID argument when it is null, System Application's or Base
 //!   Application's, on all three majors; a set's include that is named twice (base and extension, two extensions, an extension of
 //!   another app or of its own app) is one item, and an include of a set the base set excludes leaves the exclude
@@ -47,6 +46,7 @@ pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 202
 
 const METADATA_REL: u32 = 2_000_000_252;
 const TENANT_REL: u32 = 2_000_000_253;
+const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
 const SYSTEM: i32 = 0;
 const TENANT: i32 = 1;
 
@@ -181,8 +181,8 @@ fn rank(c: char) -> Option<u32> {
     }
 }
 
-/// The order of two sibling nodes: Role ID, then App ID (a null App ID first), then scope. Two different non-null App IDs, two
-/// sets and an unmeasured character at the first difference are refused.
+/// The order of two sibling nodes: Role ID, then App ID (a null App ID first). Two different non-null App IDs and an unmeasured
+/// character at the first difference are refused.
 fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     let (mut x, mut y) = (a.role.chars(), b.role.chars());
     loop {
@@ -256,7 +256,7 @@ impl Tables {
                 // SUPER and SECURITY (null App ID): asked with the null App ID, System Application's or Base Application's, they answer
                 // and echo the argument on 27.5, 28.5 and 29.0 alike (corpus-pr2029:"LT PS Other App Extensions"/X_Security_SystemAppArgument,
                 // X_Security_BaseAppArgument, X_Super_SystemAppArgument). Another App ID is not measured.
-                if !["63ca2fa4-4f03-4f2b-a480-172fef340d3f", al_ir::BASE_APPLICATION_APP_ID]
+                if ![SYSTEM_APPLICATION_APP_ID, al_ir::BASE_APPLICATION_APP_ID]
                     .iter()
                     .any(|id| al_builtins::ops::parse_guid(id) == Some(app))
                 {
