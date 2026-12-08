@@ -22,8 +22,9 @@ codeunit 70800 "NDC Log"
     end;
 }
 
-// Its own OnDelete logs the row and Rec's filters, then (Mode 1) sets Rec's view to its own row, which ends a
-// DeleteAll(true) of AL code on a Record variable (corpus PR 2032 DeleteAllTrue_SetRangeOwnRowInFirst_EndsLoop).
+// Its own OnDelete logs the row, then (Mode 1) sets Rec's view to its own row, which ends a DeleteAll(true) of AL code on
+// a Record variable (corpus PR 2032 DeleteAllTrue_SetRangeOwnRowInFirst_EndsLoop), or (Mode 2) sets Rec's load
+// fields.
 table 70801 "NDC Row"
 {
     fields
@@ -44,5 +45,7 @@ table 70801 "NDC Row"
         Log.Add(Format("Entry No."));
         if Mode = 1 then
             SetRange("Entry No.", "Entry No.");
+        if Mode = 2 then
+            SetLoadFields(Mode);
     end;
 }

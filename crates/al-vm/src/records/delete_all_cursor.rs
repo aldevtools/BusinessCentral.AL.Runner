@@ -8,8 +8,8 @@
 //! `DeleteAll(true)` with OnDelete, a table extension's delete triggers, delete event subscribers or MarkedOnly, and
 //! `DeleteAll(false)` with delete event subscribers on an ascending caller without MarkedOnly (`DeleteAllFalse_Sub_*`,
 //! `DeleteAllFalse_Evt_*`), on a caller with no load list of its own. The Global Triggers' OnDatabaseDelete, the User
-//! table and a caller's load list keep main's snapshot (not measured); a row whose code set the record's load fields
-//! refuses the row after it.
+//! table and a caller's load list keep main's snapshot (not measured); after a row whose code set the record's load
+//! fields the rows left run as main's snapshot runs them.
 //!
 //! The assumption is marked where the run differs from main's snapshot, which read every row first and ran each without
 //! the caller's filters: a read of the record's view while it holds the caller's filters (`RecordState::view_assumption`),
@@ -55,18 +55,10 @@ impl Session {
         self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (start.len(), true))?;
         let mut expected = start.iter();
         let mut marked = false;
+        // The primary keys of the rows the cursor ran, as each was read.
+        let mut ran: Vec<Vec<Value>> = Vec::new();
         let mut next = self.scan(&cursor, t, at_start.ascending, None)?;
         while let Some(mut row) = next {
-            // After row code set the record's load fields BC reads the next row under them and, after a read outside them,
-            // the rows after that whole (`DeleteAllTrue_SetLoadFieldsNoteModeInFirst_NextRowGrpNotLoaded`: row 2 `ld=n`,
-            // row 3 `ld=y`; `DeleteAllTrue_SetLoadFieldsNoteInFirst_NextRowsGrpLoaded`), which the partial records of
-            // `partial.rs` do not model: any change of the load fields refuses the next row, before anything is marked.
-            if cursor.borrow().load.list != at_start.load.list {
-                return unsupported(
-                    "a DeleteAll row after row code set the record's load fields: which fields the rows after it hold \
-                     is not modelled",
-                );
-            }
             if !marked {
                 let same_view = matches!(entered_view(&cursor.borrow(), &at_start), EnteredView::Callers);
                 marked = !(same_view && self.next_start_row(t, &cursor, &mut expected, Some(&row))?);
@@ -76,12 +68,20 @@ impl Session {
                 }
             }
             // The row's fields as main's snapshot gives them (`delete_all.rs` `row_record`): the whole row, read back.
+            ran.push(t.primary_key(&row));
             crate::sqltime::read_back(&mut row);
             cursor.borrow_mut().fields = row.into();
             if in_scan_order {
                 self.delete_row_in_scan_order(t, rec, &cursor, run, Some(rec))?;
             } else {
                 self.delete_row(t, &cursor, run, Some(rec))?;
+            }
+            // After row code set the record's load fields BC reads the next row under them and, after a read outside them,
+            // the rows after that whole (`DeleteAllTrue_SetLoadFieldsNoteModeInFirst_NextRowGrpNotLoaded`: row 2 `ld=n`,
+            // row 3 `ld=y`; `DeleteAllTrue_SetLoadFieldsNoteInFirst_NextRowsGrpLoaded`), which the partial records of
+            // `partial.rs` do not model: the rows left run as main runs them.
+            if cursor.borrow().load.list != at_start.load.list {
+                return self.rest_as_main(t, rec, run, (&at_start, &start, &ran), in_scan_order, marked);
             }
             let (key, ascending) = {
                 let c = cursor.borrow();
@@ -95,6 +95,42 @@ impl Session {
         }
         if in_scan_order {
             assume(Assumption::DeleteAllRowCodeScanOrder);
+        }
+        Ok(())
+    }
+
+    /// The rows of `start` (read at the start of the cursor, `at_start` its state then) that the cursor did not run (`ran`:
+    /// their primary keys) and that are still in the table, run as main's snapshot runs them (`delete_rows_one_by_one`, or
+    /// in the scan order `delete_all_order.rs`), each once as there; `in_scan_order` and `marked` as in
+    /// [`Self::delete_rows_through_cursor`].
+    fn rest_as_main(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        (at_start, start, ran): (&RecordState, &[Vec<Value>], &[Vec<Value>]),
+        in_scan_order: bool,
+        marked: bool,
+    ) -> Result<(), Signal> {
+        let cx = self.cx_for(rec, t)?;
+        let mut rest = Vec::new();
+        for row in start {
+            let pk = t.primary_key(row);
+            if !ran.iter().any(|r| fields_identical(r, &pk)) && self.row_stored(rec, t, &cx, row)? {
+                rest.push(row.clone());
+            }
+        }
+        // Main's snapshot holds the rows of the forward scan.
+        if !at_start.ascending {
+            rest.reverse();
+        }
+        if in_scan_order {
+            self.delete_all_in_scan_order(t, rec, run, rest)?;
+        } else {
+            self.delete_rows_one_by_one(t, rec, &cx, run, true, rest)?;
+        }
+        if marked && in_scan_order {
+            assume(Assumption::DeleteAllLiveCursor);
         }
         Ok(())
     }

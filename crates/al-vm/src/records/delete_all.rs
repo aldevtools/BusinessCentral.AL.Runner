@@ -69,7 +69,7 @@ impl Session {
     /// table globals for all rows, not the caller's (ADR-021 decision 6; corpus probe
     /// TableGlobals_DeleteAll_TriggersRunOnOneInstanceForAllRows). `rows_of_al`: the rows are those of a `DeleteAll`
     /// statement of AL code (`take_write_of_al`).
-    fn delete_rows_one_by_one(
+    pub(super) fn delete_rows_one_by_one(
         &mut self,
         t: &TableDef,
         rec: &Rec,
@@ -120,7 +120,7 @@ impl Session {
         cx: &al_data::AccessContext,
         row: &[Value],
     ) -> Result<bool, Signal> {
-        let pk: Vec<Value> = t.keys[0].iter().map(|&f| row[f].clone()).collect();
+        let pk = t.primary_key(row);
         Ok((self.store_for(rec)?.get(cx, t, &pk))
             .map_err(|e| Signal::unsupported(format!("{e}")))?
             .is_some())
