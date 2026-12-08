@@ -2,7 +2,7 @@
 //!
 //! An interface variable holds the codeunit instance it was assigned, or `Null` while
 //! unassigned. The lowering resolved which codeunit answers for an enum value (corpus
-//! types/TestEnumDefaultImplTests.Codeunit.al) and lists every implementing routine of an
+//! corpus:"EDI Default Impl Tests") and lists every implementing routine of an
 //! interface procedure; the VM only picks among them by the instance's object.
 //!
 //! Interface variables: dispatch through the implementing codeunit. Entry points: `interface_test`,
@@ -17,9 +17,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A call on an interface variable that holds no implementation
-/// (codeunits/TestInterfaceRuntimeContracts.al:76,
+/// (corpus:"Probe Interface Contracts"/Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized,
 /// Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized). GetLastErrorText(true) leaves the text
-/// (errors/last-error/LastErrorFlagRuntimeCodes.al InvalidOperationSites_ExcludeFlag `interface_true`; corpus pull request 1327).
+/// (corpus:"ERR LastErr Codes Test" InvalidOperationSites_ExcludeFlag `interface_true`; corpus pull request 1327).
 fn not_initialized() -> Signal {
     Signal::Error(Box::new(AlError {
         message: "Interface not initialized".into(),
@@ -35,8 +35,8 @@ impl Session {
     /// from `objects`. `is` is false, not an error, for an instance that does not implement `I` and
     /// for an unassigned variable; `as` to such an interface or on an unassigned variable raises
     /// `The expression cannot be the target interface.` / `UnableToCast`
-    /// (codeunits/TestInterfaceIsAsContracts.al:61-102; the implemented case:
-    /// codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
+    /// (corpus:"Probe Interface Is As"/Is_ReportsWhetherTheInstanceImplementsTheInterface, corpus:"Probe Interface Is As"/As_ToAnImplementedInterface_Works_ToAnotherOne_Throws, corpus:"Probe Interface Is As"/UnassignedInterface_Is_IsFalse_As_Throws; the implemented case:
+    /// corpus:"Probe Interface Contracts"/Interface_ExtendedInterface_IsAndAs).
     pub(crate) fn interface_test(&mut self, value: Value, objects: &[u32], cast: bool) -> Result<Value, Signal> {
         let unable = || al_error_code("The expression cannot be the target interface.", "UnableToCast");
         match value {
@@ -66,7 +66,7 @@ impl Session {
                 let object = i.borrow().object as usize;
                 match targets.iter().find(|(o, _)| *o == object) {
                     // The codeunit does not declare the member: the interface's default body runs on its
-                    // instance (codeunits/CwDefaultInterfaceMethods.al:114-138, CW_Default_InheritAndOverride).
+                    // instance (corpus:"LT CW Default Methods"/CW_Default_InheritAndOverride, corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations, CW_Default_InheritAndOverride).
                     Some((_, al_ir::walk::DEFAULT_BODY)) => {
                         let kinds = &self.engine.program.objects;
                         match targets
@@ -86,7 +86,7 @@ impl Session {
                     ))),
                 }
             }
-            // codeunits/TestInterfaceRuntimeContracts.al:76
+            // corpus:"Probe Interface Contracts"/Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized
             // (Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized).
             Value::Null => Err(not_initialized()),
             other => Err(Signal::unsupported(format!("interface call on {}", other.describe()))),
@@ -94,7 +94,7 @@ impl Session {
     }
 
     /// An enum value cast to an interface: a fresh, lazily initialised instance of the
-    /// implementing codeunit (corpus types/TestInterfaceCodeunitStateField.al: the
+    /// implementing codeunit (corpus:"Test Interface CU StateField": the
     /// implementation's own state must be alive after the cast). An ordinal with no value takes `unknown`; without it, a
     /// cast that lowering gave a `cast_index` raises "Unable to cast enum ..." (al-sema `lower/enum_lists_both.rs`), any
     /// other "Enum does not contain value N.".
@@ -127,7 +127,7 @@ impl Session {
                 ));
             }
             // An ordinal the enum does not declare and no UnknownValueImplementation to answer for
-            // it: codeunits/TestInterfaceRuntimeContracts.al:90
+            // it: corpus:"Probe Interface Contracts"/Interface_CastUndeclaredEnumOrdinalWithoutUnknownImplementation_Throws
             // (Interface_CastUndeclaredEnumOrdinalWithoutUnknownImplementation_Throws).
             (None, None, None) => {
                 return Err(al_error_code(

@@ -2,14 +2,14 @@
 //! `System.app`). Its procedures are body-less business events; BC's server raises them around
 //! record writes, so this runtime does too.
 //!
-//! What the corpus pins (record/TestTriggerDispatchOrder.al, with the fixture
-//! `_fixtures/events/ALTGlobalTriggerSubscriber.al`):
+//! What the corpus pins (corpus:"Test Trigger Dispatch Order", with the fixture
+//! `corpus:"ALT Global Trigger Sub"`):
 //!
 //! - The database events come between the table's own trigger (with its extension's) and the After
 //!   event: `OnInsert, TableExtOnInsert, OnDatabaseInsert, TableExtOnAfterInsert, After event`
-//!   (:44-100). The same for Modify and Delete.
+//!   (corpus:"ALT Global Trigger Sub"/OnGlobalRename, corpus:"ALT Global Trigger Sub"/EnableDatabaseTableTriggers, corpus:"ALT Global Trigger Sub"/OnDatabaseInsert, corpus:"ALT Global Trigger Sub"/OnDatabaseModify, corpus:"ALT Global Trigger Sub"/OnDatabaseDelete, corpus:"ALT Global Trigger Sub"/OnDatabaseRename, corpus:"ALT Global Trigger Sub"/LogInsert). The same for Modify and Delete.
 //! - Rename raises `OnGlobalRename` and then `OnDatabaseRename`, between the extension's `OnRename`
-//!   and its `OnAfterRename` (:102-123).
+//!   and its `OnAfterRename` (corpus:"ALT Global Trigger Sub"/LogInsert, corpus:"ALT Global Trigger Sub"/LogModify).
 //! - A database event is raised only when `GetDatabaseTableTriggerSetup` enabled it for the table
 //!   ("when database triggers are enabled", :125-165).
 //! - `OnGlobalInsert`, `OnGlobalModify` and `OnGlobalDelete` are not published in BC 27.5 and 28.1,
@@ -46,12 +46,25 @@ pub(crate) struct GlobalSetup {
     /// What else of the held login the ask read: a code that takes the answer again reads it again
     /// ([`Session::reads_again`]).
     pub held: crate::held_login::AskReads,
+    /// The marks of the marked values the ask used (ADR-086 stage 1: a marked row the subscribers read, the login's
+    /// values, `login_marks.rs`): the answer carries them, and a take of an answer that raises an event uses them
+    /// ([`GlobalSetup::take`]).
+    pub marks: al_builtins::assumptions::HitBits,
 }
 
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
     pub(crate) fn answer(&self) -> [bool; 5] {
         [self.global_rename, self.insert, self.modify, self.delete, self.rename]
+    }
+
+    /// The answer is taken: when it enables an event, what the event's subscribers do follows from the marked values
+    /// the ask used, so their marks reach the taker (`assumptions::marks_reach`). An answer that enables none decides
+    /// nothing a test sees.
+    fn take(&self) {
+        if self.answer().contains(&true) {
+            al_builtins::assumptions::marks_reach(self.marks);
+        }
     }
 }
 
@@ -85,7 +98,7 @@ impl Session {
     }
 
     /// The install sessions ended and the test session follows: what the subscribers answered there is gone, and the test
-    /// session's first write of a table asks again (Y69InstallTriggerSetup.al:104, :134 `d_setup_61180`: asked once per
+    /// session's first write of a table asks again (corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession, corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession#'d_setup_61180' `d_setup_61180`: asked once per
     /// table in the test session for a table the install code wrote).
     pub fn end_install_session_setups(&mut self) {
         self.events.global_setups.clear();
@@ -98,18 +111,29 @@ impl Session {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table).cloned() {
             self.reads_again(&s.uses, &s.held);
+            s.take();
             return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let (((asked, uses), held), marks) = al_builtins::assumptions::value_scope(|| {
+            self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)))
+        });
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup { uses, held, ..setup };
+                let setup = GlobalSetup {
+                    uses,
+                    held,
+                    marks,
+                    ..setup
+                };
+                setup.take();
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
             Err(e) => {
+                // The error ends what the taker does: it may follow from the marked values the ask used.
+                al_builtins::assumptions::marks_reach(marks);
                 self.events.global_setups.remove(&table);
                 Err(e)
             }
@@ -123,8 +147,8 @@ impl Session {
         let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
         let mut setup = GlobalSetup::default();
         // With no company open (the per-database part of an install) BC asks for neither the trigger mask nor the database
-        // trigger setup, and raises no database event (install-upgrade/install-triggers/Y79InstallUnrelated.al:178
-        // Y79_PerDatabase_NoTriggerSubscriberAsked; install-upgrade/install-triggers/UgInstallTests.al:37).
+        // trigger setup, and raises no database event (corpus:"LT Y79 Install Unrelated"/Y79_PerDatabase_NoTriggerSubscriberAsked
+        // Y79_PerDatabase_NoTriggerSubscriberAsked; corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
         let no_company = self.cx.company.is_empty();
         if !no_company && self.engine.events.is_subscribed(key, "getglobaltabletriggermask") {
             let mut args = [Value::Integer(id), Value::Integer(0)];
@@ -142,8 +166,8 @@ impl Session {
                 Value::Integer(m) => *m,
                 other => return unsupported(format!("Global Triggers: mask {}", other.describe())),
             };
-            // The bits 16, 32, 64 and 128 raise nothing (install-upgrade/install-triggers/Y79InstallUnrelated.al:345-347,
-            // :420-431: tables whose subscriber adds one of them); of the low four only 0 and 15 are pinned.
+            // The bits 16, 32, 64 and 128 raise nothing (corpus:"LT Y79 Install Unrelated"/Clean,
+            // corpus:"LT Y79 Install Unrelated"/Verdicts: tables whose subscriber adds one of them); of the low four only 0 and 15 are pinned.
             let low = mask & MASK_ALL;
             let high = mask & !MASK_ALL;
             if (low != 0 && low != MASK_ALL) || !matches!(high, 0 | 16 | 32 | 64 | 128) {
@@ -243,7 +267,7 @@ impl Session {
             return false;
         };
         // The answer is the pinned one: a database event is raised when the setup enabled it
-        // (record/TestTriggerDispatchOrder.al:125-165) and not when it did not (events/W4GlobalTriggers.al:322-349: the
+        // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime, corpus:"Test Trigger Dispatch Order"/Initialize) and not when it did not (corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable: the
         // nested Insert(true) while the table is not enabled logs no dI). A global the ask writes of an unmarked
         // SingleInstance codeunit is accepted: Base App's SingleInstance caches ("Change Log Management", "Server
         // Setting Impl.") fill there in a session that is dropped, and the first real write fills them from the same
@@ -280,7 +304,7 @@ impl Session {
             return Ok(());
         }
         // A temporary record asks for no setup and raises nothing
-        // (session-system/TestEnvironmentUserTenantContracts.al:GlobalTriggers_TemporaryRecord_RaisesNoDatabaseEventAndAsksNoSetup).
+        // (corpus:"Probe Environment Contracts"/GlobalTriggers_TemporaryRecord_RaisesNoDatabaseEventAndAsksNoSetup).
         if rec.borrow().temporary {
             return Ok(());
         }

@@ -1203,12 +1203,19 @@ impl Workspace {
         self.flakes.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// The byte ranges of file `fi`'s parsed text that the compiler added (page expression routines).
+    /// The byte ranges of file `fi`'s parsed text that the workspace added: the routines of expression properties and
+    /// of report columns, which the AL compilers never see.
     pub fn synthetic(&self, fi: usize) -> &[ByteRange] {
         if self.files[fi].synthetic.get().is_none() {
             self.green(fi);
         }
         self.files[fi].synthetic.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether byte `at` of file `fi`'s parsed text lies in text the workspace added ([`Self::synthetic`]): a check
+    /// that walks the author's members passes over such a node.
+    pub fn is_synthetic_at(&self, fi: usize, at: usize) -> bool {
+        self.synthetic(fi).iter().any(|&(start, end)| start <= at && at < end)
     }
 
     /// Why the objects of file `fi` cannot be used: its source does not parse cleanly.

@@ -2,10 +2,10 @@
 //! by the FlowField's value, then by the rest of the key and the primary key, ascending. `SetAscending(FlowField, false)`
 //! reverses the FlowField only (ties stay in primary key order), `Ascending(false)`, FindLast and `Next(-1)` walk the exact
 //! reverse, and the row read carries the FlowField's value without CalcFields. Pinned by record/keys-sorting/
-//! Y43SetAscendingFlowField.al (a sum with two `field()` conditions: Count, FindFirst, FindSet, FindLast and `Next(-1)`,
-//! SetAscending, Ascending, GetAscending; corpus PR 966) and SetCurrentKeyFlowFieldOrder.al:85-180 (a count with one
-//! condition, `Ascending(false)`, `SetCurrentKey(Cnt, Id)`). An exist is pinned by PwFlowFieldKeyRule.al:172; a Decimal average, min
-//! and max and a lookup of a Text or Decimal field by record/flowfields/FfmOperations.al:930-1092. Other FlowField kinds, a
+//! corpus:"LT Y43 SA FlowField Tests" (a sum with two `field()` conditions: Count, FindFirst, FindSet, FindLast and `Next(-1)`,
+//! SetAscending, Ascending, GetAscending; corpus PR 966) and corpus:"LT P166 Key Flow Order"/TryLoop, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_Descending, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowFieldThenPrimaryKey_FindSetOrder, corpus:"LT P166 Key Flow Order"/SetCurrentKey_PrimaryKeyOrderForComparison (a count with one
+//! condition, `Ascending(false)`, `SetCurrentKey(Cnt, Id)`). An exist is pinned by corpus:"LT PW FlowField Key Rule"/FlowFieldKey_Statement_PerShape; a Decimal average, min
+//! and max and a lookup of a Text or Decimal field by corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Other FlowField kinds, a
 //! FlowField after another key field and a second FlowField in the key are refused.
 //!
 //! the rows of a record keyed on a row-dependent sum or count FlowField, sorted by its value. Entry
@@ -54,7 +54,7 @@ pub(super) fn runs(method: RecordOp, why: &str, args: &[Value]) -> bool {
 
 impl Session {
     /// `SetAutoCalcFields` on a record whose key starts with a Lookup FlowField: the rows keep the FlowField's order and the
-    /// auto-calculated fields carry their values (record/keys-sorting/KeyLookupFlowFieldFirst.al:351-352, a Boolean lookup first).
+    /// auto-calculated fields carry their values (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, a Boolean lookup first).
     /// Under a key that starts with another FlowField kind (sum, count, ...) it is not pinned and refuses.
     pub(super) fn auto_calc_on_lookup_key(&self, method: RecordOp, rec: &Rec, why: &str) -> bool {
         if why != FLOWFIELD_KEY || method != RecordOp::SetAutoCalcFields {
@@ -89,15 +89,15 @@ impl Session {
             && calc(first).is_some_and(|c| {
                 use al_ir::CalcMethod as M;
                 // An average, a min and a max of a Decimal field, and a lookup of a Text or a Decimal field (negated or not),
-                // order by their value like a sum: record/flowfields/FfmOperations.al:930-985 (SetCurrentKey(FlowField)) and
-                // :987-1092 (FlowField, then a stored field, with a filter on it, ascending and descending); al-runner issue
+                // order by their value like a sum: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (SetCurrentKey(FlowField)) and
+                // corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (FlowField, then a stored field, with a filter on it, ascending and descending); al-runner issue
                 // 7427. A lookup of a Boolean, an Integer or a Date field orders the same way, alone, before stored fields and
                 // before the primary key field, with a filter on the stored fields and on the FlowField, a setup row missing
-                // (the type's blank value) and after the looked-up rows changed (record/keys-sorting/KeyLookupFlowFieldFirst.al:
-                // 205-213, :221-229, :253-261, :285-297, :321-322, :340-342, :413-414). A lookup of another type (Code, Option,
+                // (the type's blank value) and after the looked-up rows changed (corpus:"REC LkKey Tests":
+                // 205-213, corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_TextLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder, corpus:"REC LkKey Tests"/KeyPrefixes_BooleanAndIntegerLookup_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_LoopRecordValues, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_AfterSetupChange). A lookup of another type (Code, Option,
                 // ...) is not pinned.
                 // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
-                // SetCurrentKeyFlowFieldOrder.al:236-262 `nestedFlowField`), and on a temporary record SetCurrentKey with a
+                // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
                 // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
                 let plain_source = !rec.borrow().temporary
                     && c.field.is_some_and(|at| {
@@ -133,8 +133,8 @@ impl Session {
     }
 
     /// `SetCurrentKey` on a temporary record with a Lookup FlowField first: BC cannot sort by it. With the answer used it answers
-    /// false and the key stays (record/keys-sorting/KeyLookupFlowFieldFirst.al:383-386, `SetCurrentKey` false, `CurrentKey` Id, the
-    /// rows in primary key order); as a statement it raises "Sorting cannot be done" for the FlowField (SetCurrentKeyFlowFieldOrder.al:
+    /// false and the key stays (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy, `SetCurrentKey` false, `CurrentKey` Id, the
+    /// rows in primary key order); as a statement it raises "Sorting cannot be done" for the FlowField (corpus:"LT P166 Key Flow Order":
     /// 319, a lookup and the primary key field). `None` on any other record or key (a second FlowField in the key, another
     /// FlowField kind first): the scan decides those.
     pub(super) fn temporary_lookup_key(
@@ -155,8 +155,8 @@ impl Session {
         if !lookup_first || wanted[1..].iter().any(|&p| calc(p).is_some()) {
             return Ok(None);
         }
-        // Only these type, sign and use pairs are pinned: a Boolean lookup with the answer used (KeyLookupFlowFieldFirst.al:383-386)
-        // and a Text lookup as a statement (SetCurrentKeyFlowFieldOrder.al:316), neither negated.
+        // Only these type, sign and use pairs are pinned: a Boolean lookup with the answer used (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy)
+        // and a Text lookup as a statement (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ), neither negated.
         let negated = calc(wanted[0]).is_some_and(|c| c.negate);
         let pinned = !negated
             && match t.fields[wanted[0]].ty {

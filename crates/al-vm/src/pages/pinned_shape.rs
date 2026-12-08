@@ -156,6 +156,12 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
     s.tree_calls.len() < KEPT_TREE_CALLS
 }
 
+/// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
+/// there were too many to keep.
+pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
+    (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
+}
+
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
 /// the pages asked may declare nothing outside it.
 pub(super) struct PinnedPart<'a> {
@@ -818,8 +824,8 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 
 /// `e` calls a procedure of a codeunit that a global variable of page `object` holds, with arguments that are text built of
 /// constants and fields of Rec with `+` (`Log.Add('I ' + Rec."Code" + ' ' + Rec.Name)`), and the procedure only appends to a
-/// text of its codeunit (`text_log_routine`): the log call of the probe pages of pages/triggers/RecordTriggerReturnValue.al and
-/// testpage/lifecycle/ReopenSameVariableState.al.
+/// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
+/// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
     fn rec_text(rec: usize, e: &ir::Expr) -> bool {
         match e {
@@ -842,9 +848,9 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// Routine `routine` of `callee` is a procedure of a codeunit that only appends text to one Text global of the codeunit: it has
 /// value parameters only, no local variable and no return value, and each statement is `G += <text>` or
 /// `if G <> <constant> then G += <text>;`, the text built of constants and the parameters with `+`. The log procedures of the
-/// pins: corpus testpage/CcPageLeads.al:32-35 (`Buffer += Entry + ';'`),
-/// pages/triggers/RecordTriggerReturnValue.al:190-193 (`Lines += Line + '; '`) and
-/// testpage/lifecycle/ReopenSameVariableState.al:227-232 (`if Entries <> '' then Entries += ' '; Entries += Line;`).
+/// pins: corpus:"LT CC Log"/Add (`Buffer += Entry + ';'`),
+/// corpus:"PG6 RT Log"/Add (`Lines += Line + '; '`) and
+/// corpus:"PG6 FL Log"/Add (`if Entries <> '' then Entries += ' '; Entries += Line;`).
 pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: usize) -> bool {
     fn text(params: usize, e: &ir::Expr) -> bool {
         match e.unconverted() {
@@ -902,7 +908,7 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it
-/// (CemFixtures.al:201-224 CEM Card, :412-423 CEM Doc): OnModifyRecord and OnInsertRecord call a procedure of a codeunit
+/// (corpus:page:"CEM Card"/OnModifyRecord, corpus:page:"CEM Card"/OnInsertRecord, corpus:page:"CEM Card"/OnQueryClosePage, corpus:page:"CEM Card"/OnClosePage CEM Card, corpus:page:"CEM Doc"/OnModifyRecord, corpus:page:"CEM Doc"/OnQueryClosePage, corpus:page:"CEM Doc"/OnClosePage CEM Doc): OnModifyRecord and OnInsertRecord call a procedure of a codeunit
 /// variable, then `exit(true)`; OnQueryClosePage is the `exit` of such a call; OnClosePage is such a call. `false` for
 /// every other trigger and body.
 pub(super) fn cem_trigger_body(program: &ir::Program, object: usize, name: &str, r: usize) -> bool {
@@ -987,14 +993,14 @@ pub(super) fn own_table_code(t: &ir::Object) -> (Vec<String>, bool) {
     (triggers, more)
 }
 
-/// A filter value of the kind the pins of SelectionFilterNoRow.al set (`'SELECTED'` on page 67996, `'VISIBLE'` on page
+/// A filter value of the kind the pins of corpus:"LT SSN Tests" set (`'SELECTED'` on page 67996, `'VISIBLE'` on page
 /// 67999): one or more ASCII capital letters.
 pub(super) fn capital_word(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|b| b.is_ascii_uppercase())
 }
 
 /// The OnOpenPage of `page` (object `object`) is, statement by statement, the one of pages 67996 and 67999
-/// (pages/currpage/SelectionFilterNoRow.al): `Rec.FilterGroup(..); Rec.SetRange(..); Rec.FilterGroup(..); if Rec.FindFirst()
+/// (corpus:"LT SSN Tests"): `Rec.FilterGroup(..); Rec.SetRange(..); Rec.FilterGroup(..); if Rec.FindFirst()
 /// then;`. The values the filters take are the callers' to check.
 pub(super) fn open_page_filters_then_find(program: &ir::Program, object: usize, page: &ir::Page) -> bool {
     use al_builtins::builtin_id::ids;

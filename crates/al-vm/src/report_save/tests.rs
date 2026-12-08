@@ -133,9 +133,8 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
         why.contains(
-            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one breaks as \
-             measured; one inside one inside one, the top one empty as measured; one inside one, the top one breaks as \
-             measured; one inside one, the top one empty as measured; three top-level; two top-level)"
+            "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
+             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; three top-level; two top-level)"
         ),
         "{why}"
     );
@@ -324,9 +323,9 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
     }
 }
 
-/// The stored selection rows hold only the calls the pin makes (RxLayoutSelectionTests.al:116, :189): `Report.SaveAs` by number
-/// with no request parameters, a RecordRef only for the RDLC (built-in) row (:1082, :1116), and for the Custom Layout row a
-/// report that declares an RDLC layout (`fact_selection`, report 80020 at :746, :771). Another call misses.
+/// The stored selection rows hold only the calls the pin makes (corpus:"RX Layout Selection Tests"/TrySave, corpus:"RX Layout Selection Tests"/TrySaveWithRecord): `Report.SaveAs` by number
+/// with no request parameters, a RecordRef only for the RDLC (built-in) row (corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_HtmlPdfXml, corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_WordExcel), and for the Custom Layout row a
+/// report that declares an RDLC layout (`fact_selection`, report 80020 at corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel). Another call misses.
 #[test]
 fn report_save_a_stored_row_holds_only_the_pinned_call() {
     let rdlc = Facts {
@@ -469,7 +468,7 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
     // The empty-parent value applies only to a run that wrote no dataset row: a run with rows keeps main's value, so the
     // Html render of a nested tree keeps the rgba column of its row (al-runner PR 9737 review).
-    let tree = Some(DataItems::ParentAndChildTopEmpty);
+    let tree = Some(DataItems::TreeTopsEmpty);
     let pre = Facts {
         data_items: DataItems::ParentAndChild,
         named: Some(false),
@@ -479,23 +478,20 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     let with_rows = pre.with_rows(Rows::Some, tree);
     assert_eq!(with_rows.data_items, DataItems::ParentAndChild);
     assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
-    assert_eq!(
-        pre.with_rows(Rows::Zero, tree).data_items,
-        DataItems::ParentAndChildTopEmpty
-    );
+    assert_eq!(pre.with_rows(Rows::Zero, tree).data_items, DataItems::TreeTopsEmpty);
     assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
-    let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
+    let two = after(DataItems::TreeTopsEmpty, AnswerForm::Used);
     // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,
     // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
-    let breaks = [DataItems::ParentAndChildTopBreaks, DataItems::ThreeLevelsTopBreaks];
-    let empties = [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty];
-    for items in breaks.into_iter().chain(empties) {
-        let formats: &[Format] = if breaks.contains(&items) {
-            &[Format::Pdf, Format::Word, Format::Html]
-        } else {
-            &[Format::Pdf]
-        };
-        for &format in formats {
+    let breaks = [DataItems::TreeTopsBreak];
+    let empties = [DataItems::TreeTopsEmpty];
+    // Every way the top-level items yield no row, as Pdf, Word and Html (corpus pull request 2013, WrSaveAsMixedTops.al:2259-2616).
+    for items in breaks
+        .into_iter()
+        .chain(empties)
+        .chain([DataItems::TreeTopsBreakAndView])
+    {
+        for format in [Format::Pdf, Format::Word, Format::Html] {
             for form in [AnswerForm::Used, AnswerForm::Statement] {
                 let f = Facts {
                     format,
@@ -515,8 +511,8 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
     // An RDLC copy of the two-level tree whose parent breaks answers true and writes nothing, as Pdf and as Word, in both forms
-    // (al-runner issue 9798; corpus pull request 1717, "RPT SaveNest Rdlc Tests"). Html of RDLC, the three-level tree and the
-    // empty view or table with RDLC are not measured: none answers with these rows.
+    // (al-runner issues 9798 and 10378; corpus pull requests 1717 "RPT SaveNest Rdlc Tests" and 1991 "RPT SaveBr Rdlc Tests"; the
+    // tree is not a shape). Html of RDLC and the empty view or table with RDLC are not measured: none answers with these rows.
     let rdlc = |items, format, form| Facts {
         kind: Kind::Rdlc,
         layout: Layout::Rdlc,
@@ -525,16 +521,23 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     };
     for format in [Format::Pdf, Format::Word] {
         for form in [AnswerForm::Used, AnswerForm::Statement] {
-            let f = rdlc(DataItems::ParentAndChildTopBreaks, format, form);
+            let f = rdlc(DataItems::TreeTopsBreak, format, form);
             assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
             assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
         }
     }
+    // A Break and a view empty top-level item with an RDLC layout (corpus pull request 2013, WrSaveAsMixedTops.al:2870-2983).
+    for format in [Format::Pdf, Format::Word] {
+        for form in [AnswerForm::Used, AnswerForm::Statement] {
+            let f = rdlc(DataItems::TreeTopsBreakAndView, format, form);
+            assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
+        }
+    }
     for f in [
-        rdlc(DataItems::ThreeLevelsTopBreaks, Format::Pdf, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopEmpty, Format::Pdf, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopBreaks, Format::Html, AnswerForm::Used),
-        rdlc(DataItems::ParentAndChildTopBreaks, Format::Excel, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsEmpty, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreakAndView, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Excel, AnswerForm::Used),
     ] {
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
@@ -551,14 +554,6 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
         after(DataItems::ParentAndChild, AnswerForm::Used),
         after(DataItems::ParentAndChild, AnswerForm::Statement),
         after(DataItems::Other, AnswerForm::Used),
-        Facts {
-            format: Format::Word,
-            ..two
-        },
-        Facts {
-            format: Format::Html,
-            ..two
-        },
         Facts {
             format: Format::Excel,
             ..two
@@ -706,7 +701,7 @@ fn report_save_an_extensions_word_layout_is_not_the_default() {
     }
 }
 
-/// The processing-only rows read "no layout of its own" (streams/PnH6SaveAs.al:32 and "SAE Processing Rpt" declare none): a
+/// The processing-only rows read "no layout of its own" (corpus:report:"LT PnH SaveAsPO" and "SAE Processing Rpt" declare none): a
 /// processing-only report with a layout property or a layout section misses (a refusal).
 #[test]
 fn report_save_a_processing_only_report_with_a_layout_of_its_own_misses() {

@@ -5,16 +5,16 @@
 //! is one) that writes the event's result could change the text, so where one is active the format is refused, by what the test
 //! can see (`Unraised::seen_by`):
 //!
-//! 1. no writer: the format runs (the corpus subscribers events/platform-triggers/P114GlobalTriggerEvents.al:104-109 and
-//!    P118SysEvents.al:163-168 log and never write Translation);
-//! 2. a writer the test can see: refused, except the cells events/platform-triggers/PtObserve.al:482-497 and :558-570 measure (the
+//! 1. no writer: the format runs (the corpus subscribers corpus:"LT P114 Glob Subs"/AutoFormatTranslate and
+//!    corpus:"LT P118 Sys Subs"/AutoFormatTranslate log and never write Translation);
+//! 2. a writer the test can see: refused, except the cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure (the
 //!    caller proves them, `measured`): there BC raised no event and the value stayed as without the subscriber;
 //! 3. a writer the test cannot see that holds no SingleInstance codeunit: refused (the reporter's shape);
 //! 4. a writer the test cannot see that holds a SingleInstance codeunit: the format runs as before this check (the corpus fixture
-//!    events/platform-triggers/PtFixtures.al:148-158 writes only in a log mode its own tests set). A known hole until the event is
+//!    corpus:"LT W Pt Subs"/AutoFormatTranslate writes only in a log mode its own tests set). A known hole until the event is
 //!    raised (docs/probes-needed.md, "AutoFormatType of a decimal control").
 //!
-//! Type 0 and no type have no check: Format of a plain field raises nothing (P114GlobalTriggerEvents.al:341-347).
+//! Type 0 and no type have no check: Format of a plain field raises nothing (corpus:"LT P114 Global Events"/P114_ApplicationLanguageReads).
 //!
 //! a subscriber outside Microsoft's apps (a dependency app published by Microsoft) that can write the
 //! result of AutoFormatTranslate (UI Helper Triggers) or of OnResolveAutoFormat /
@@ -99,11 +99,17 @@ impl Session {
     /// Whether app `app` has the app id of Microsoft's Base Application ([`al_ir::BASE_APPLICATION_APP_ID`]): a gate that
     /// reads a Base Application object by its id compares this too, so an object of the same id in another app is not it.
     pub(crate) fn of_base_application(&self, app: u32) -> bool {
-        self.engine
-            .program
-            .apps
-            .get(app as usize)
-            .is_some_and(|a| a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+        self.app_has_id(app, al_ir::BASE_APPLICATION_APP_ID)
+    }
+
+    /// Whether app `app` has the app id of Microsoft's System Application ([`al_ir::SYSTEM_APPLICATION_APP_ID`]), as
+    /// [`Session::of_base_application`] for Base Application.
+    pub(crate) fn of_system_application(&self, app: u32) -> bool {
+        self.app_has_id(app, al_ir::SYSTEM_APPLICATION_APP_ID)
+    }
+
+    fn app_has_id(&self, app: u32, id: &str) -> bool {
+        (self.engine.program.apps.get(app as usize)).is_some_and(|a| a.id.eq_ignore_ascii_case(id))
     }
 
     /// Subscriber `u` is outside Microsoft's apps ([`Session::of_microsoft_app`]), is static or bound now, and may write a

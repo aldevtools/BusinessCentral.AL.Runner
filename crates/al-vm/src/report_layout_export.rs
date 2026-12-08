@@ -1,11 +1,11 @@
 //! `Media.ExportStream` of the Layout of a Report Layout List row (`Report.LayoutListExportStream#1`, al-sema call.rs).
 //!
 //! The bytes are those of the layout's file as the app's folder holds it, the answer true, the row unchanged (HasValue stays
-//! No), the same bytes on a second export (reports/layouts-saveas/Y17LayoutExportTests.al:70 RDLC, :88 Word, :129 Excel,
-//! :146 twice). The layout is one of the report's rendering section, one of its legacy RDLCLayout and WordLayout properties
-//! (Y17LayoutExportTests.al:105), or one a reportextension declares in its rendering section: a Word, RDLC or Excel
+//! No), the same bytes on a second export (corpus:"LT Y17 Layout Export Tests"/Export_Rdlc_RenderingSection RDLC, corpus:"LT Y17 Layout Export Tests"/Export_Word_RenderingSection Word, corpus:"LT Y17 Layout Export Tests"/Export_Excel Excel,
+//! corpus:"LT Y17 Layout Export Tests"/Export_Twice twice). The layout is one of the report's rendering section, one of its legacy RDLCLayout and WordLayout properties
+//! (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties), or one a reportextension declares in its rendering section: a Word, RDLC or Excel
 //! layout, a name with a dot in it, on an own report and on Base Application's report 1306 (reports/layouts-saveas/
-//! Y67LayoutExtExport.al:134 Export_ExtensionLayouts_OwnReport, :187 Export_ExtensionLayout_BaseApplicationReport).
+//! corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayouts_OwnReport, corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayout_BaseApplicationReport).
 //!
 //! The compiler rewrites the data set section of a layout file at every build and the package holds the rewritten bytes
 //! (Y17LayoutExportObjects.al:6-8); the corpus files are as the compiler left them, so the folder file is what BC exports.
@@ -72,7 +72,7 @@ impl Session {
         // A Microsoft app read from its package keeps its layout files in the package and serves one when it is asked for.
         // Microsoft's own tests need it (MailServiceTest.Codeunit.al: `CustomReportLayout.InitBuiltInLayout(ReportID,
         // Type::Word)`, and many more in Tests-Report/ReportLayoutTest): nothing pins that BC exports the source file's bytes
-        // unchanged, since the compiler may rewrite the file at build (Y17LayoutExportTests.al:5-9), so the path is flagged.
+        // unchanged, since the compiler may rewrite the file at build (the file header of corpus:"LT Y17 Layout Export Tests"), so the path is flagged.
         let served = held.is_none().then(|| {
             let bytes = app?.layout_source.as_ref()?.0.file(&found.path)?;
             al_builtins::assumptions::assume(
@@ -134,11 +134,11 @@ impl Session {
 
     /// Whether `bytes`, the folder file of a legacy RDLCLayout or WordLayout property of report `report_id` (object `object`), is as the
     /// compiler writes it for the report, so that the rewrite at build leaves it unchanged and it is what the package holds
-    /// (Y17LayoutExportObjects.al:6-8; Y17LayoutExportTests.al:105-124 exports the files alc wrote, unchanged).
-    /// RDLC: its one DataSets element is the one Y17LayoutExportTests.al:83 shows (`rdlc_data_sets_as_compiled`) and its
+    /// (Y17LayoutExportObjects.al:6-8; corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties exports the files alc wrote, unchanged).
+    /// RDLC: its one DataSets element is the one corpus:"LT Y17 Layout Export Tests"/Export_Rdlc_RenderingSection shows (`rdlc_data_sets_as_compiled`) and its
     /// Fields list names the report's columns as `Report.RdlcLayout` writes them (rdlc_fields.rs: the rewrite gives the same
     /// bytes). Word: its `customXml` entries are `customXml/item.xml` and `customXml/item2.xml` and nothing else
-    /// (Y17LayoutExportTests.al:124), the plain and the extended data set part the compiler writes for the report
+    /// (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties), the plain and the extended data set part the compiler writes for the report
     /// (`compiled_word_part`). Any other kind, and any shape these readers refuse, is not shown: false.
     fn legacy_file_as_compiled(&mut self, object: usize, report_id: i32, kind: &str, bytes: &[u8]) -> bool {
         match kind {
@@ -167,8 +167,8 @@ impl Session {
     }
 }
 
-/// Whether the one `<DataSets>` element of the RDLC `text` is the one the compiler writes (Y17LayoutExportTests.al:83, the
-/// file whose bytes :7 gives for Y17LayR2.rdl too): one
+/// Whether the one `<DataSets>` element of the RDLC `text` is the one the compiler writes (corpus:"LT Y17 Layout Export Tests"/Export_Rdlc_RenderingSection, the
+/// file whose bytes the file header of corpus:"LT Y17 Layout Export Tests" gives for Y17LayR2.rdl too): one
 /// `DataSet_Result` data set with a non-empty Fields list and the query of the `DataSource` data source, CRLF line ends,
 /// two spaces per level from the indent of `<DataSets>`.
 fn rdlc_data_sets_as_compiled(text: &str) -> bool {
@@ -217,7 +217,7 @@ pub(crate) fn default_word_layout(program: &ir::Program, object: usize) -> Optio
 }
 
 /// A layout of the rendering section of report `id` by its name, or one of the legacy RDLCLayout, WordLayout and ExcelLayout
-/// properties by its LayoutFile as written (Y17LayoutExportTests.al:105 Export_LegacyProperties: the row of an RDLCLayout and
+/// properties by its LayoutFile as written (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties: the row of an RDLCLayout and
 /// a WordLayout, named with the file as written; the export of an ExcelLayout file is refused).
 fn own_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
     let (object, o) = program
@@ -256,7 +256,7 @@ fn own_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
 }
 
 /// A Word, RDLC or Excel layout named `name` that a reportextension of report `id` declares in its rendering section: its file
-/// is held by the extension's app (Y67LayoutExtExport.al:134-185, :187-200).
+/// is held by the extension's app (corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayouts_OwnReport, corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayout_BaseApplicationReport).
 fn extension_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
     program
         .objects

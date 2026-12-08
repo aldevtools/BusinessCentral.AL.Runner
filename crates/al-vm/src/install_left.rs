@@ -185,6 +185,7 @@ impl Session {
             ext_xrec_triggers: _,
             ext_before_watch: _,
             insert_delete_calls: _,
+            write_calls: _,
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
@@ -310,8 +311,10 @@ impl Session {
             // Carried in InstallLeft.
             clock_draws: _,
             work_date: _,
+            login_marks: _,
             global_language: _,
             caption_translations: _,
+            full_get_rows: _,
             ui_caption_translated: _,
             get_load: _,
             sysid_load: _,
@@ -338,6 +341,7 @@ impl Session {
             carried: crate::CarriedState {
                 language: self.global_language(),
                 work_date: self.work_date,
+                work_date_marks: Default::default(),
             },
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
