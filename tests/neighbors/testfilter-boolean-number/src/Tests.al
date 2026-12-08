@@ -107,6 +107,18 @@ codeunit 50832 "TFB Tests"
     end;
 
     [Test]
+    procedure Boolean_HandedThenTestPageSetFilter()
+    var
+        R: Record "TFB Row";
+        TP: TestPage "TFB Rows";
+    begin
+        R.SetRange(Open, true);
+        Handed(R, TP);
+        TP.Filter.SetFilter(Open, 'Yes');
+        Error('OBS %1', TP.Filter.GetFilter(Open));
+    end;
+
+    [Test]
     procedure Option_SetRange()
     var
         R: Record "TFB Row";

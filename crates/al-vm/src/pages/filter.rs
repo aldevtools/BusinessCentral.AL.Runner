@@ -133,9 +133,11 @@ impl Session {
                         };
                     }
                     // A Boolean the record handed to Page.Run filters to one value, typed or as text, reads `1` or `0`
-                    // (assumption testfilter-boolean-record-filter-number).
+                    // (assumption testfilter-boolean-record-filter-number). A filter the TestPage set reads `Yes` or `No`
+                    // (corpus:"LT AP TestPage Tests"/Ap04_BooleanFilter_NonModalList).
                     (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
-                        if first.as_ref().map(|f| f.group) == Some(0) =>
+                        if first.as_ref().map(|f| f.group) == Some(0)
+                            && st.borrow().handed_bool_filters.contains(&pos) =>
                     {
                         let ends = match e {
                             FilterExpr::Range(Some(a), Some(b)) => (a, b),
@@ -163,6 +165,7 @@ impl Session {
             }
             PageMethod::SetFilter => {
                 let pos = field_arg(args, 0)?;
+                st.borrow_mut().handed_bool_filters.retain(|f| *f != pos);
                 let text = match args.get(1) {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),

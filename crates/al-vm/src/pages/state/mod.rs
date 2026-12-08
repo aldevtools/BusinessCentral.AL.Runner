@@ -1047,6 +1047,9 @@ pub struct PageState {
     pub or_group_handed: Vec<al_builtins::filter::FieldFilter>,
     /// Fields whose page filter reads back as a text nothing pins (a SourceTableView `const(0D)`): a TestPage Filter read refuses.
     pub unpinned_filter_fields: Vec<usize>,
+    /// Boolean fields the record handed to a static Page.Run or RunModal filtered in group 0, until a TestPage SetFilter
+    /// on the field (assumption testfilter-boolean-record-filter-number).
+    pub handed_bool_filters: Vec<usize>,
     /// Fields whose SourceTableView filter (one Enum member in `filter()`, an Option `const`) reads back as the member's number
     /// in a TestPage Filter read (`views::page_source_view`).
     pub view_number_fields: Vec<usize>,

@@ -2527,6 +2527,7 @@ impl Session {
         // A new run forgets what an earlier Page-typed handler set (`handler_set_record`).
         st.borrow_mut().handler_set_record = false;
         let handed = record.clone();
+        let static_record_only = st.borrow().static_run_record_only;
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {
@@ -2560,6 +2561,21 @@ impl Session {
                 return unsupported("a Trap() for another page than the one Page.Run opens");
             }
         }
+        // The Boolean fields the handed record filters in group 0, on the page the test holds
+        // (assumption testfilter-boolean-record-filter-number).
+        let handed_bool = match &record {
+            Some(r) if static_record_only => {
+                let table = self.table(r)?;
+                let r = r.borrow();
+                r.filters
+                    .iter()
+                    .filter(|f| f.group == 0 && matches!(table.fields[f.field].ty, al_builtins::value::RtType::Boolean))
+                    .map(|f| f.field)
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        st.borrow_mut().handed_bool_filters = handed_bool;
         if st.borrow().open {
             if !trapped {
                 return unsupported("running a page that is already open");
