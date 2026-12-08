@@ -10,7 +10,8 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use std::collections::{HashMap, HashSet};
 
-type Stored = Vec<(Option<usize>, usize, Value)>;
+type StoredValue = (Option<usize>, usize, Value);
+type Stored = Vec<StoredValue>;
 
 /// The stored values of the SaveValues pages when a codeunit's Function-isolation checkpoint was taken.
 pub struct PageValuesCheckpoint(HashMap<u32, Stored>);
@@ -136,7 +137,7 @@ impl Session {
     ///   ("LT SD SV Request Page"; a codeunit with a handler does not run through the hub).
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Stored>, runner: FunctionRunner) -> bool {
         let o = &self.engine.program.objects[object as usize];
-        let all = |measured: &dyn Fn(&(Option<usize>, usize, Value)) -> bool| {
+        let all = |measured: &dyn Fn(&StoredValue) -> bool| {
             [
                 self.pages.saved_values.get(&object),
                 self.pages.saved_values_committed.get(&object),
