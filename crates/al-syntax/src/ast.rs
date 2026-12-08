@@ -801,13 +801,15 @@ impl Property {
             .unwrap_or_default()
     }
     pub fn value_text(&self) -> String {
-        let text = self
-            .0
-            .children()
-            .find(|n| n.kind() == SyntaxKind::PropertyValue)
-            .map(|v| trimmed_code(&v))
-            .unwrap_or_default();
+        let text = self.value().map(|v| trimmed_code(&v)).unwrap_or_default();
         property_value(&self.name(), text)
+    }
+    /// Where the value's first token starts, past any trivia: where alc reports a diagnostic about the value.
+    pub fn value_start(&self) -> Option<usize> {
+        first_significant_green_token(&self.value()?).map(|t| t.start)
+    }
+    fn value(&self) -> Option<SyntaxNode> {
+        self.0.children().find(|n| n.kind() == SyntaxKind::PropertyValue)
     }
 }
 
