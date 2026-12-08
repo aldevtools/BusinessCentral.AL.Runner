@@ -1,7 +1,7 @@
 //! The moves on the rows a list holds after its open read stepped back from a full first window over the rows above it
 //! (`PageState::window_held_above`, set by `read_rows_before_the_first`; al-runner issues 5887, 9957 and 10338), and the read
 //! Close then makes. Entry points: `move_from_rows_held_above` (by `move_in_client_rows`), `rows_held_above_read_at_close` (by
-//! `close_with`).
+//! `close_with`). The read TestPage.Close() makes when the page read no row since the open is `held_above_quiet_close.rs`.
 //!
 //! Next and Previous over the rows held read nothing, but Next onto the last row held reads on below it, each time, until a
 //! read-on reaches the last row of the view (assumption list-next-onto-last-held-row-reads-on, corpus PRs 1899, 1911, 1916). First
@@ -383,7 +383,7 @@ impl Session {
     }
 
     /// Reads row `at` of the rows the client holds: the row as stored, then the row's population; what it shows is kept.
-    fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
+    pub(super) fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let stored = st.borrow().window[at].stored.clone();
         rec.borrow_mut().fields = stored.into();

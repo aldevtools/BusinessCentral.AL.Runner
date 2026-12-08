@@ -79,6 +79,9 @@ pub struct HeldAbove {
     pub rows: usize,
     /// The step back stopped at a window of rows above; rows above them may be unread.
     pub stopped: bool,
+    /// The page's `PageState::triggers_run` when the open read ended: equal at Close, the page read no row since the open (the
+    /// moves over the rows held read nothing; `Session::cursor_row_read_at_test_close`, al-runner issue 10494).
+    pub triggers_at_open: u64,
     /// First stepped up from the top row held to the first row of the view.
     pub stepped_up: bool,
     /// A read-on of Next onto the last row held reached the last row of the view: its OnNextRecord(1) answered 0

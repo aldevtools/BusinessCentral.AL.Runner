@@ -1,0 +1,283 @@
+//! `TestPage.Close()` on a list with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
+//! stepped back from a full first window over the rows above it, when the page read no row since the open: no move, or Next and
+//! Previous over the rows held (al-runner issue 10494; open corpus PR 2046, tests/al-language/testpage/CrCloseReadAfterOpen.al,
+//! codeunit 89350, measured by its CI on BC 27.5, 28.5 and 29.0; assumption list-close-reads-cursor-row-after-open). The objects
+//! are those of `find_list_first_above_held_rows`, the probe's day list over days 1 to 60.
+//!
+//! Close reads the row the cursor stands on, unless it stands on the first row of the view. A list opened on its first row holds
+//! no rows above and reads nothing. Every other shape keeps main's behavior (another route, close code, a part, OK), and the top
+//! row held after a step back that stopped at a window of rows above refuses.
+
+use super::find_list_first_above_held_rows::SRC;
+use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::Signal;
+use al_builtins::value::Value;
+use al_testkit::{Built, text};
+
+const MORE: &str = r##"
+page 50117 "Wide Day List Edit"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Pos: Date;
+}
+
+page 50118 "Wide Day List On Close"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('closed');
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Log: Codeunit "Wide Day Log";
+        Pos: Date;
+}
+
+codeunit 50125 T3
+{
+    var
+        Log: Codeunit "Wide Day Log";
+        Walker: Codeunit "Wide Day Walker";
+        Observed: Text;
+
+    // Opens the list on day StartDayNo of 60 by OpenView, moves by Steps (N: Next, P: Previous), then closes it: the day before
+    // the close and what the close read.
+    procedure ListClose(StartDayNo: Integer; Steps: Text): Text
+    var
+        List: TestPage "Wide Day List";
+        i: Integer;
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        for i := 1 to StrLen(Steps) do
+            if Steps[i] = 'N' then
+                List.Next()
+            else
+                List.Previous();
+        Log.Take();
+        Observed := List."Day No.".Value();
+        List.Close();
+        exit(Observed + '|' + Log.Take());
+    end;
+
+    procedure ListOk(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        List.OK().Invoke();
+        exit(Log.Take());
+    end;
+
+    procedure EditListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List Edit";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenEdit();
+        Log.Take();
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    procedure OnCloseListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List On Close";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    procedure PartClose(): Text
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Host";
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"Wide Day Host", HostRow);
+        Log.Take();
+        Host.Close();
+        exit(Log.Take());
+    end;
+}
+"##;
+
+fn built() -> Built {
+    Built::from_source(&format!("{SRC}{MORE}"))
+}
+
+fn call(b: &mut Built, routine: &str, args: Vec<Value>) -> Result<Value, Signal> {
+    let (oi, ri) = b.routine_in("T3", routine);
+    b.call(oi, ri, args).map(|(v, _)| v)
+}
+
+fn try_close(b: &mut Built, start_day: i32, steps: &str) -> Result<Value, Signal> {
+    let args = vec![Value::Integer(start_day), Value::Text(steps.to_string().into())];
+    call(b, "ListClose", args)
+}
+
+/// What Close read, after `day|`, and whether it ran through the assumption.
+fn close(b: &mut Built, start_day: i32, steps: &str) -> (String, bool) {
+    assumptions::clear_hits();
+    let got = text(try_close(b, start_day, steps));
+    let hit = assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen);
+    (got, hit)
+}
+
+fn on_day(b: &mut Built, routine: &str, start_day: i32) -> String {
+    text(call(b, routine, vec![Value::Integer(start_day)]))
+}
+
+// The probe's cells: Close reads the row the cursor stands on after an open that stepped back over the rows above it (day 30 and
+// day 21 stop at a window of 20 rows above, day 15 reaches day 1 first), with no move and after Next, Previous, and both; a list
+// opened on day 1 holds no rows above and reads nothing (CrCloseReadAfterOpen.al:22-67).
+#[test]
+fn close_reads_the_cursor_row_after_an_open_that_stepped_back() {
+    let mut b = built();
+    for (start, steps, want) in [
+        (30, "", "30|R30;"),
+        (21, "", "21|R21;"),
+        (15, "", "15|R15;"),
+        (30, "N", "31|R31;"),
+        (30, "P", "29|R29;"),
+        (30, "NP", "30|R30;"),
+    ] {
+        assert_eq!(
+            close(&mut b, start, steps),
+            (want.to_string(), true),
+            "day {start} {steps}"
+        );
+    }
+    for steps in ["", "NP"] {
+        assert_eq!(close(&mut b, 1, steps), ("1|".to_string(), false), "day 1 {steps}");
+    }
+}
+
+// Next and Previous over the rows held read nothing, however many: the cursor row is read at Close as after one move.
+#[test]
+fn close_reads_the_cursor_row_after_more_moves_over_the_rows_held() {
+    let mut b = built();
+    for (start, steps, want) in [
+        (30, "NN", "32|R32;"),
+        (30, "PPP", "27|R27;"),
+        (15, "N", "16|R16;"),
+        (15, "PPPP", "11|R11;"),
+    ] {
+        assert_eq!(
+            close(&mut b, start, steps),
+            (want.to_string(), true),
+            "day {start} {steps}"
+        );
+    }
+}
+
+// On the first row of the view, after a step back that reached it, Close reads nothing, as main
+// (corpus PR 1969 WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne `close` empty). On the top row
+// held after a step back that stopped at a window of rows above, what Close reads is not measured: refused.
+#[test]
+fn close_on_the_top_row_held() {
+    let mut b = built();
+    assert_eq!(close(&mut b, 15, &"P".repeat(14)), ("1|".to_string(), false));
+    for start in [30, 21] {
+        let r = try_close(&mut b, start, &"P".repeat(20));
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("on the top row a list holds after its open read stepped back")),
+            "day {start}: {r:?}"
+        );
+    }
+}
+
+// Shapes the probe does not measure keep main's behavior: a read-on since the open (BC reads the cursor row then too, which is not
+// modeled), OK, OpenEdit, a list with OnClosePage, the part of a host.
+#[test]
+fn unmeasured_shapes_keep_mains_behavior() {
+    let mut b = built();
+    assert_eq!(close(&mut b, 30, &"N".repeat(19)), ("49|".to_string(), false));
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "ListOk", 30), "");
+    assert_eq!(on_day(&mut b, "EditListClose", 30), "");
+    assert_eq!(on_day(&mut b, "OnCloseListClose", 30), "closed;");
+    assert_eq!(text(call(&mut b, "PartClose", vec![])), "");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
