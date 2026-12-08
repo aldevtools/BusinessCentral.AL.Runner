@@ -46,31 +46,3 @@ table 70801 "NDC Row"
             SetRange("Entry No.", "Entry No.");
     end;
 }
-
-// No trigger; its delete subscribers log the row and (Mode 1) set Rec's view to its own row.
-table 70802 "NDC Evt"
-{
-    fields
-    {
-        field(1; "Entry No."; Integer) { }
-        field(2; Mode; Integer) { }
-    }
-
-    keys
-    {
-        key(PK; "Entry No.") { Clustered = true; }
-    }
-}
-
-codeunit 70803 "NDC Evt Subs"
-{
-    [EventSubscriber(ObjectType::Table, Database::"NDC Evt", 'OnBeforeDeleteEvent', '', false, false)]
-    local procedure OnBeforeDelete(var Rec: Record "NDC Evt"; RunTrigger: Boolean)
-    var
-        Log: Codeunit "NDC Log";
-    begin
-        Log.Add(Format(Rec."Entry No."));
-        if Rec.Mode = 1 then
-            Rec.SetRange("Entry No.", Rec."Entry No.");
-    end;
-}

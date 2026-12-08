@@ -1,6 +1,6 @@
-// What a DeleteAll that is not a DeleteAll(true) statement of AL code on a Record variable does: it keeps main's rows,
-// read before the first row runs, so a view change in a row does not end the loop. No cell measures these (corpus PR
-// 2032 measures DeleteAll(true) of AL code on a Record variable), so the tests report only that a row ran.
+// The DeleteAll statements whose rows keep main's snapshot, read before the first row runs, so a view change in a row
+// does not end the loop: RecordRef.DeleteAll, and a caller with its own load list. No cell measures these (corpus PR
+// 2032 measures DeleteAll of AL code on a Record variable without one), so the tests report only that a row ran.
 codeunit 70804 "NDC Tests"
 {
     Subtype = Test;
@@ -21,24 +21,18 @@ codeunit 70804 "NDC Tests"
             Error('no row ran');
     end;
 
-    // DeleteAll(false) with an OnBeforeDeleteEvent subscriber that sets Rec's view to its own row: the rows read first
-    // run.
+    // DeleteAll(true) on a caller with a load list of its own (SetLoadFields(Mode)), row 1 setting Rec's view to its own
+    // row: no cell measures a caller's load list (corpus PR 2032 lists it as not measured), so the rows read first run.
     [Test]
-    procedure DeleteAllFalse_Subscriber_RowsReadFirstRun()
+    procedure CallerLoadFields_DeleteAllTrue_RowsReadFirstRun()
     var
-        E: Record "NDC Evt";
+        R: Record "NDC Row";
         Log: Codeunit "NDC Log";
     begin
-        E.DeleteAll(false);
-        E."Entry No." := 1;
-        E.Mode := 1;
-        E.Insert(false);
-        E."Entry No." := 2;
-        E.Mode := 0;
-        E.Insert(false);
-        Log.Reset();
-        E.SetRange("Entry No.", 1, 2);
-        E.DeleteAll(false);
+        Seed(1);
+        R.SetLoadFields(Mode);
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
         if Log.Get() = '' then
             Error('no row ran');
     end;

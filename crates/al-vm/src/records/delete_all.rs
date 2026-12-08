@@ -201,8 +201,10 @@ impl Session {
         let marked_only = rec.borrow().marked_only;
         if events || global || user_rows || (run && trigger) || marked_only {
             let row_code = events || global || (run && trigger);
-            if run && rows_of_al {
-                return self.delete_rows_through_cursor(t, rec, row_code).map(|()| Value::Null);
+            if rows_of_al && self.cursor_measured(rec, run, events, global || user_rows) {
+                return self
+                    .delete_rows_through_cursor(t, rec, run, row_code)
+                    .map(|()| Value::Null);
             }
             // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).
             let rows = self.rows_in_view(rec, t, true)?;
