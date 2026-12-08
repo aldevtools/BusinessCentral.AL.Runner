@@ -4,7 +4,7 @@ ReadTextToEndThenReadRaises => {
     tests: "No Microsoft test. Corpus PR 1978 (open), tests/al-language/session-system/system-application/lt-image-handler/ImageHandlerResourceStreamsEos.al, codeunit 'LT IHE Read Matrix' :1825 (H2_Text_NoCopy :1830, H2_Text_AfterCopy :1849, H2_Binary_NoCopy :1870, H2_Binary_AfterCopy :1889, H2_BlobText_NoCopy :1910, H2_BlobText_AfterCopy :1929, H2_BlobBinary_NoCopy :1950, H2_BlobBinary_AfterCopy :1969, H2_EndsLf_* :1990, H2_EndsCr_* :2030, H2_EndsNul_* :2070, H2_EndsCrLf_* :2110, H2_Text_Ctor_NoCopy :2150, H2_Binary_Ctor_NoCopy :2169, H2_Text_Shared1_* :2188, H2_Text_Shared2_* :2207 and the after-copy ones), head 74ba028cb2, measured on a local BC of each major the corpus CI runs with the same result on all three: the CI run of the probe PR is the evidence.",
     probe: "Corpus PR 1978. Still to measure (al-runner issue 10472): the other MS-DOS stream sources, the Read of a type other than a Byte (an Integer, a Char) after the ReadText, a ReadText of a UTF-8 or UTF-16 stream, a ReadText(Text, Length) that ends exactly at the end, a ReadText that starts after Position 1 and takes the rest, a stream a ResetPosition or Position := brought back to its start before the ReadText, a PNG resource, and a stream another call marked.",
     awaiting: Awaiting {
-        issues: &[10021],
+        issues: &[10021, 10472],
         cases: &[r#"corpus-pr1978:"LT IHE Read Matrix""#],
         since: "2026-12-07",
     },
