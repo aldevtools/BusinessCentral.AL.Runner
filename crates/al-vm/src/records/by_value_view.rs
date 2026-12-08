@@ -1291,7 +1291,10 @@ impl Session {
     /// neither a page's `Rec` or local or global record nor a table's own local ([`ArgOrigin::Other`]).
     fn view_mark_for(&self, call: &ByValueCall, index: usize) -> &'static str {
         let objects = &self.engine.program.objects;
-        let from_codeunit = self.frames.last().is_some_and(|&o| objects[o].kind == ObjKind::Codeunit);
+        let from_codeunit = self
+            .frames
+            .last()
+            .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit);
         let served = match call.dispatch {
             Dispatch::Subscriber => matches!(call.event_arg(index), EventArg::Measured | EventArg::PublisherByValue),
             Dispatch::Interface => from_codeunit && call.origin(index) == ArgOrigin::Other,
@@ -1574,9 +1577,10 @@ impl Session {
             (_, Dispatch::Subscriber)
                 if unmarked
                     && matches!(
-                    call.event_arg(index),
-                    EventArg::Measured | EventArg::PublisherByValue | EventArg::PublisherByValueOther
-                ) && !fresh_view(&st) =>
+                        call.event_arg(index),
+                        EventArg::Measured | EventArg::PublisherByValue | EventArg::PublisherByValueOther
+                    )
+                    && !fresh_view(&st) =>
             {
                 st.unpinned_buffer = Some(if call.event_arg(index) == EventArg::PublisherByValueOther {
                     BY_VALUE_VIEW
