@@ -2,15 +2,15 @@
 # OpenEdit or OpenView of a ListPlus or Card host whose OnAfterGetRecord asks its ListPart's CurrPage.Update (issue 10489): main read
 # the part once; the head reads it a second time as BC does (corpus PR 2007 OpenEdit_Open_PartReadsTwice; probe PR 2050 for OpenView,
 # the Card host, Update(true), two updates and two host rows). The second read runs the refill of part-refill-from-host-variable, and
-# after it the close reads the row the part stands on (probe PR 2050 OpenEdit_Open_ThenClose R30;, OpenEdit_Open_ThenPartNext R31;).
+# after it the close reads the row the part stands on (probe PR 2050 OpenEdit_Open_PartReadsTwice R30;, OpenEdit_PartNext_ReadsNothing R31;).
 NB10489 Tests::OpenEdit_Measured_PartReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
-NB10489 Tests::OpenEdit_Measured_ThenClose_ReadsTheRowItStandsOn	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_Open_ThenClose)
-NB10489 Tests::OpenEdit_Measured_ThenPartNext_ReadsNothing	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_Open_ThenPartNext)
-NB10489 Tests::OpenView_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_Open_ThenClose)
-NB10489 Tests::OpenEdit_UpdateTrue_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_UpdateTrue_ThenClose)
-NB10489 Tests::OpenEdit_TwoUpdates_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoUpdates_ThenClose)
-NB10489 Tests::OpenEdit_TwoHostRows_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoHostRows_ThenHostNext)
-NB10489 Tests::OpenEdit_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_CardHost_ThenClose)
+NB10489 Tests::OpenEdit_Measured_ThenClose_ReadsTheRowItStandsOn	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_Open_PartReadsTwice)
+NB10489 Tests::OpenEdit_Measured_ThenPartNext_ReadsNothing	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartNext_ReadsNothing)
+NB10489 Tests::OpenView_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_Open_PartReadsTwice)
+NB10489 Tests::OpenEdit_UpdateTrue_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_UpdateTrue_PartReadsTwice)
+NB10489 Tests::OpenEdit_TwoUpdates_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoUpdates_PartReadsTwice)
+NB10489 Tests::OpenEdit_TwoHostRows_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoHostRows_HostNextRefillsThePart)
+NB10489 Tests::OpenEdit_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_CardHost_PartReadsTwice)
 # A plain ListPart (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as it opened, from its first row
-# (probe PR 2050 OpenEdit_PlainPart_ThenClose U(G);P1;...;P20;P1; twice).
-NB10489 Tests::OpenEdit_PlainPart_ReadsTwice	ASSUMED openedit-part-second-read (probe PR 2050 OpenEdit_PlainPart_ThenClose)
+# (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow U(G);P1;...;P20;P1; twice).
+NB10489 Tests::OpenEdit_PlainPart_ReadsTwice	ASSUMED openedit-part-second-read (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow)

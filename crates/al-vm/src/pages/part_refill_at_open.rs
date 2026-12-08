@@ -12,15 +12,16 @@
 //! host without OnAfterGetRecord (`RunModal_PlainHost_LengthTenOnDayThirty`).
 //!
 //! The shapes next to it, measured by probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, codeunit 69909 "PAG OR Open
-//! Read Tests"): the same second read on OpenView, on a Card host, with `Update(true)` or two `Update(false)`, with the rows
-//! kept and with two host rows (`OpenEdit_Open_ThenClose`, `OpenView_Open_ThenClose`, `OpenEdit_CardHost_ThenClose`,
-//! `OpenView_CardHost_ThenClose`, `OpenEdit_UpdateTrue_ThenClose`, `OpenEdit_TwoUpdates_ThenClose`,
-//! `OpenEdit_RowsKept_ThenClose`, `OpenEdit_TwoHostRows_ThenHostNext`); none when the procedure asks no Update
-//! (`OpenEdit_NoUpdate_ThenClose`) or when the host's OnOpenPage asks it (`OpenEdit_AskFromOnOpenPage_ThenClose`). After the
-//! second read the part stands as after a host control's refill: Next and Previous read nothing, Close reads the row it
-//! stands on (`R30;`, `R31;` after Next, `R29;` after Previous), and the host's Next refills it (`hostnext`
-//! `U(G);R30;F(=>)=Y:30;...`). A plain ListPart (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as
-//! it opened, from its first row (`OpenEdit_PlainPart_ThenClose`, `OpenView_PlainPart_ThenClose` `U(G);P1;...;P20;P1;P1;...`).
+//! Read Tests", the same on BC 27.5, 28.5 and 29.0): the same second read on OpenView, on a Card host, with `Update(true)`
+//! or two `Update(false)`, with the rows kept and with two host rows (`OpenEdit_Open_PartReadsTwice`,
+//! `OpenView_Open_PartReadsTwice`, `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`,
+//! `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_RowsKept_PartReadsTwice`,
+//! `OpenEdit_TwoHostRows_HostNextRefillsThePart`); none when the procedure asks no Update (`OpenEdit_NoUpdate_PartReadsOnce`)
+//! or when the host's OnOpenPage asks it (`OpenEdit_AskFromOnOpenPage_PartReadsOnce`). After the second read the part stands
+//! as after a host control's refill: Next and Previous read nothing, Close reads the row it stands on (`R30;`, `R31;` after
+//! Next, `R29;` after Previous), and the host's Next refills it (`hostnext` `U(G);R30;F(=>)=Y:30;...`). A plain ListPart
+//! (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as it opened, from its first row
+//! (`OpenEdit_PlainPart_ReadsAgainFromFirstRow`, `OpenView_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...`).
 //!
 //! Served for those shapes only, under assumption `openedit-part-second-read` until the probes are pinned: the test's own
 //! OpenEdit or OpenView of a top-level ListPlus or Card page with no extension or subscriber, whose only page trigger is
@@ -90,14 +91,14 @@ impl Session {
         if Self::asks_measured(&saves) && self.refill_part_shape(st, part_idx, &part) {
             assume(Assumption::OpenEditPartSecondRead);
             // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
-            // its Next refills it (`OpenEdit_Open_ThenClose` `R30;`, `OpenEdit_Open_ThenPartNext` `R31;`,
-            // `OpenEdit_TwoHostRows_ThenHostNext` `U(G);R30;F(=>)=Y:30;...`).
+            // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
+            // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             return self.refill_part(&part);
         }
         if saves == [false] && self.plain_part_measured(st, part_idx, &part) {
             assume(Assumption::OpenEditPartSecondRead);
-            // A part without OnFindRecord reads again as it opened, from its first row (`OpenEdit_PlainPart_ThenClose`
-            // `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
+            // A part without OnFindRecord reads again as it opened, from its first row
+            // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
             part.borrow_mut().refresh.cancel();
             return self.sync_part(st, part_idx, &part);
         }
@@ -118,7 +119,7 @@ impl Session {
 
     /// The hosts of the cells: opened by the test's own OpenEdit or OpenView and still as opened, a ListPlus or Card page with
     /// no extension or subscriber whose only page trigger is OnAfterGetRecord, on a stored row it holds no edit of; one host
-    /// row or two (`OpenEdit_TwoHostRows_ThenHostNext`).
+    /// row or two (`OpenEdit_TwoHostRows_HostNextRefillsThePart`).
     fn open_host_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
