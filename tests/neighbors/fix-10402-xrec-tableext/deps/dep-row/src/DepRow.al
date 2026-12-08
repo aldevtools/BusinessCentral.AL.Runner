@@ -110,7 +110,7 @@ table 70441 "NXT Dep Row"
     }
 }
 
-// Its own OnDelete validates, and no extension extends it (D0_DeleteAll_Range :1739).
+// Its own OnDelete validates, and no extension extends it (D0_DeleteAll_Range :1884).
 table 70444 "NXT Dep Zero"
 {
     fields
@@ -140,7 +140,7 @@ table 70444 "NXT Dep Zero"
     end;
 }
 
-// Its own OnDelete validates, and one extension of this app adds a field (DS_DeleteAll_Range :1801).
+// Its own OnDelete validates, and one extension of this app adds a field (DS_DeleteAll_Range :1944).
 table 70445 "NXT Dep Self"
 {
     fields
@@ -484,5 +484,35 @@ table 70498 "NXT Dep DR Plus"
         Log: Codeunit "NXT Dep Line Log";
     begin
         Log.Add('P.' + Tag + ' x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+
+// "NXT Dep Zero" for the subscriber test of the app under test, which subscribes to its OnBeforeDeleteEvent.
+table 70499 "NXT Dep Zero Sub"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NXT Dep Log";
+            begin
+                Log.Note('DEP0S.AUX', xRec.Note + '/' + xRec.GetFilters());
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 7);
     end;
 }
