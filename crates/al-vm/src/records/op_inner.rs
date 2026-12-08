@@ -852,7 +852,8 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                self.finish_modify_database_checks(&t, rec, xrec.as_ref(), stored_row.as_deref(), run, ret_used)?;
+                let failed_insert_source_version =
+                    self.finish_modify_database_checks(&t, rec, xrec.as_ref(), stored_row.as_deref(), run, ret_used)?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
@@ -912,7 +913,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed));
+                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
@@ -1337,7 +1338,7 @@ impl Session {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
-                            self.find_load = Some(self.next_version_how(rec, forward && args.is_empty()));
+                            self.find_load = Some(self.next_version_how(rec, t.object, forward && args.is_empty()));
                             let loaded = self.load(rec, row);
                             self.find_load = None;
                             loaded?;

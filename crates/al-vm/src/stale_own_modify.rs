@@ -8,6 +8,7 @@
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
+use crate::version_entry::FailedInsertModify;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::TableDef;
@@ -107,7 +108,7 @@ impl Session {
         stored: Option<&[Value]>,
         run: bool,
         ret_used: bool,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<i64>, Signal> {
         let before_callback = if !run && !ret_used {
             let buffer = rec.borrow();
             buffer
@@ -116,7 +117,10 @@ impl Session {
                 .as_ref()
                 .filter(|held| {
                     held.failed_inserts == 1
-                        && held.source.how == VersionHow::FindSetNext
+                        && matches!(
+                            held.source.how,
+                            VersionHow::FindSet | VersionHow::FindSetNext | VersionHow::FindSetNextAfterModify
+                        )
                         && held.via == VersionVia::Assigned
                 })
                 .map(|_| buffer.fields.clone())
@@ -140,21 +144,22 @@ impl Session {
         stored: Option<&[Value]>,
         ret_used: bool,
         database_callback_kept_buffer: bool,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<i64>, Signal> {
         let (Some(row), Some(i)) = (stored, t.fields.iter().position(|f| f.id == 2_000_000_005)) else {
-            return Ok(());
+            return Ok(None);
         };
         let failed = rec.borrow_mut().failed_insert.take();
         let version = |v: &Value| if let Value::BigInteger(n) = v { *n } else { 0 };
         let mine = version(&rec.borrow().fields[i]);
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
         if failed.is_some_and(|v| v != 0 && v == mine && v < version(&row[i])) {
-            if self.version_after_table_write(t, rec, mine, ret_used, database_callback_kept_buffer)? {
-                return Ok(());
-            }
-            return Err(self.record_changed(t, rec)?);
+            return match self.version_after_table_write(t, rec, mine, ret_used, database_callback_kept_buffer)? {
+                FailedInsertModify::WithDatabaseHooks => Ok(Some(mine)),
+                FailedInsertModify::Allowed => Ok(None),
+                FailedInsertModify::RecordChanged => Err(self.record_changed(t, rec)?),
+            };
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Refuses a Modify through a stale buffer before its events run (`stale_verdict` Refused). After a failed Insert the events

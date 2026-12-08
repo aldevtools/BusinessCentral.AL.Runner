@@ -1033,6 +1033,8 @@ pub enum VersionHow {
     FindSet,
     /// The first argument-free Next on that same FindSet buffer, in the same transaction.
     FindSetNext,
+    /// A forward Next in a FindSet loop after the previous row's target was modified.
+    FindSetNextAfterModify,
     /// Another read: GetBySystemId, a read through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).

@@ -111,6 +111,89 @@ codeunit 69582 "FI Probe Tests"
     end;
 
     [Test]
+    procedure FindSetFirstAfterModifyWrites()
+    // CLAIM: A same-table Insert and Modify precede the FindSet that loads the first row.
+    var
+        Seed: Record "FI Probe Row";
+        Source: Record "FI Probe Row";
+        Target: Record "FI Probe Row";
+        Events: Codeunit "FI Probe Events";
+    begin
+        Initialize();
+        Seed.Id := 30;
+        Seed.Insert(false);
+        Seed.Qty := 30;
+        Seed.Modify(false);
+        Events.Reset();
+        Source.FindSet();
+        Source.TestField(Id, 10);
+        Target := Source;
+        Target.Id := 20;
+        Target.Qty := 99;
+        if Target.Insert(false) then
+            Error('Probe Insert should report a duplicate.');
+        Target.Modify(false);
+        if Events.ModifyCount() <> 1 then
+            Error('Expected exactly one database modify callback.');
+        Target.Get(20);
+        if Target.Qty <> 99 then
+            Error('The saved target did not have the copied quantity.');
+        Source.Get(10);
+        Source.TestField(Qty, 10);
+    end;
+
+    [Test]
+    procedure SuccessiveFindSetRowsWriteBothTargets()
+    // CLAIM: Next still supplies a usable buffer after the previous row wrote to the same table.
+    var
+        Seed: Record "FI Probe Row";
+        Source: Record "FI Probe Row";
+        Target: Record "FI Probe Row";
+        Events: Codeunit "FI Probe Events";
+    begin
+        Initialize();
+        Seed.Id := 11;
+        Seed.Qty := 11;
+        Seed.Insert(false);
+        Seed.Id := 21;
+        Seed.Qty := 21;
+        Seed.Insert(false);
+        Commit();
+        Seed.Id := 30;
+        Seed.Qty := 30;
+        Seed.Insert(false);
+        Seed.Qty := 31;
+        Seed.Modify(false);
+        Events.Reset();
+
+        Source.FindSet();
+        Source.TestField(Id, 10);
+        Target := Source;
+        Target.Id := 20;
+        Target.Qty := 99;
+        if Target.Insert(false) then
+            Error('The first Insert should report a duplicate.');
+        Target.Modify(false);
+
+        if Source.Next() = 0 then
+            Error('The probe did not reach the next source row.');
+        Source.TestField(Id, 11);
+        Target := Source;
+        Target.Id := 21;
+        Target.Qty := 100;
+        if Target.Insert(false) then
+            Error('The second Insert should report a duplicate.');
+        Target.Modify(false);
+
+        if Events.ModifyCount() <> 2 then
+            Error('Expected two database modify callbacks.');
+        Target.Get(20);
+        Target.TestField(Qty, 99);
+        Target.Get(21);
+        Target.TestField(Qty, 100);
+    end;
+
+    [Test]
     procedure CopiedFindFirstBufferAfterFailedInsertWithDatabaseHooks()
     // A FindFirst read with a table write remains outside the measured FindSet/Next shape.
     var
@@ -138,6 +221,50 @@ codeunit 69582 "FI Probe Tests"
             Error('The saved target did not have the copied quantity.');
         Source.Get(10);
         Source.TestField(Qty, 10);
+    end;
+
+    [Test]
+    procedure NextAfterPlainModifyRemainsOutsideProbe()
+    // A plain Modify has no relationship to the row FindSet read.
+    var
+        Seed: Record "FI Probe Row";
+        Source: Record "FI Probe Row";
+        Target: Record "FI Probe Row";
+        Events: Codeunit "FI Probe Events";
+    begin
+        Initialize();
+        Seed.Id := 11;
+        Seed.Qty := 11;
+        Seed.Insert(false);
+        Seed.Id := 21;
+        Seed.Qty := 21;
+        Seed.Insert(false);
+        Commit();
+        Seed.Id := 30;
+        Seed.Qty := 30;
+        Seed.Insert(false);
+        Seed.Qty := 31;
+        Seed.Modify(false);
+        Events.Reset();
+
+        Source.FindSet();
+        Source.TestField(Id, 10);
+        Target.Get(20);
+        Target.Qty := 99;
+        Target.Modify(false);
+
+        if Source.Next() = 0 then
+            Error('The probe did not reach the next source row.');
+        Source.TestField(Id, 11);
+        Target := Source;
+        Target.Id := 21;
+        Target.Qty := 100;
+        if Target.Insert(false) then
+            Error('The second Insert should report a duplicate.');
+        Target.Modify(false);
+
+        Target.Get(21);
+        Target.TestField(Qty, 100);
     end;
 
     local procedure Initialize()
