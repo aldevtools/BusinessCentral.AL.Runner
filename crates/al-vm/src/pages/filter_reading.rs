@@ -271,12 +271,20 @@ impl Session {
                     || handed
                         .iter()
                         .any(|h| h.field == first.field && h.group == first.group && h.expr.identical(&first.expr));
-                // Boolean: every single token; Option: SetRange and `<>` (:955-:1278, :1998, the Handed_* tests). An Enum
-                // reads as main reads it there (filter_enum.rs gives the same numbers).
-                let form = matches!(
-                    (kind, &first.expr),
-                    (Kind::Boolean, _) | (Kind::Option, FilterExpr::Range(..) | FilterExpr::Ne(_))
-                );
+                // Boolean: every single token; Option: SetRange and `<>` (:955-:1278, :1998, the Handed_* tests). On a
+                // temporary List only a SetRange to one value is measured (:1611). An Enum reads as main reads it there
+                // (filter_enum.rs gives the same numbers).
+                let form = if self.page_rec(st).borrow().temporary {
+                    matches!(
+                        (kind, &first.expr),
+                        (Kind::Boolean | Kind::Option, FilterExpr::Range(Some(a), Some(b))) if a.identical(b)
+                    )
+                } else {
+                    matches!(
+                        (kind, &first.expr),
+                        (Kind::Boolean, _) | (Kind::Option, FilterExpr::Range(..) | FilterExpr::Ne(_))
+                    )
+                };
                 let text = (source && form).then(|| number_text(&first.expr)).flatten()?;
                 assume(Assumption::TestFilterViewFilterNumber);
                 Some(text)

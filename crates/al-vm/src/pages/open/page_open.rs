@@ -256,6 +256,12 @@ impl Session {
         Ok(())
     }
 
+    /// The open of `st` ran OnOpenPage and its event: the page view mark and the filter reading take note.
+    fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
+        crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+        self.filter_reading_opened(st, record);
+    }
+
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
@@ -609,8 +615,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
-            self.filter_reading_opened(st, record.as_ref());
+            self.note_opened(st, has_source, record.as_ref());
             if unattended {
                 return Ok(());
             }
