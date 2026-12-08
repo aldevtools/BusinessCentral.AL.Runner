@@ -3,8 +3,10 @@
 //! terms reads its rows for the host's new row as after a Next (the new row after the old one) or a Previous (before it), and a
 //! GoToKey that stays on the row reads no part. Probe testpage/parts/FirstStayParts.al (open corpus pull request 2005)
 //! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
-//! through the assumption `host-move-unlinked-parts-keep`. Every other shape reads every part as main did. Entry points:
-//! `quiet_parts_after_go_to_key` (from `test_page_op`) and `quiet_parts_after_set_filter` (from `filter.rs`).
+//! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
+//! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads
+//! every part as main did. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
+//! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -24,21 +26,21 @@ pub(super) enum QuietParts {
 }
 
 impl Session {
-    /// After the host's GoToKey `name` from the row `before` (`waiting`: the parts whose refresh waited before it): in a measured
-    /// shape the parts read as measured and this returns true; otherwise it reads nothing and returns false (main's way).
-    pub(super) fn quiet_parts_after_host_call(
+    /// After the host's GoToKey from the row `before` (`waiting`: the parts whose refresh waited before it): in a measured shape
+    /// the parts read as measured and this returns true; otherwise it reads nothing and returns false (main's way).
+    pub(super) fn quiet_parts(
         &mut self,
         st: &St,
-        name: PageMethod,
         before: Option<&super::first_last_stays::RowBefore>,
         waiting: &[(usize, St)],
     ) -> Result<bool, Signal> {
         let Some(before) = before else {
             return Ok(false);
         };
-        if name != PageMethod::GoToKey || !waiting.is_empty() {
+        if !waiting.is_empty() {
             return Ok(false);
         }
+        let name = PageMethod::GoToKey;
         match self.quiet_parts_after_go_to_key(st, &before.key)? {
             None => Ok(false),
             Some(QuietParts::None) => Ok(true),
@@ -116,6 +118,48 @@ impl Session {
         Ok(Some(QuietParts::Linked { backward }))
     }
 
+    /// A GoToKey or GoToRecord (`want`) of part `st` of a measured host (`quiet_parts_shape`) from the first of its two rows onto
+    /// the second: it reads that row as its Last does, OnAfterGetRecord twice and OnAfterGetCurrRecord there (FSP_List_PartGoToKeyFirst,
+    /// FSP_List_PartGoToRecFirst, FSP_Card_PartGoToKeyFirst, FSP_Card_PartGoToRecFirst `move log` `L.AGR12;L.AGR12;L.AGCR12;
+    /// U.AGR2;U.AGR2;U.AGCR2;`, as FSP_List_PartLastFirst), and answers Yes. `None` for any other shape (main's scan).
+    pub(super) fn part_go_to_key_held(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(None);
+        };
+        let part_shape = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft && !s.stale && s.window_from_start && s.window.len() == 2
+        };
+        if !part_shape
+            || host.borrow().host.is_some()
+            || !self.declares(st, "onaftergetrecord")
+            || !self.declares(st, "onaftergetcurrrecord")
+            || !self.is_list(st)
+        {
+            return Ok(None);
+        }
+        let now = self.row_key(&self.page_rec(st))?;
+        let (on_first, second_wanted) = {
+            let s = st.borrow();
+            (
+                Self::same_key(&s.window[0].key, &now),
+                Self::same_key(&s.window[1].key, want),
+            )
+        };
+        // Each cell moves the test's first part call on it; a part the test called before is not measured.
+        let first_call = matches!(
+            super::pinned_shape::test_calls_but_reads(&st.borrow()).as_deref(),
+            Some([TestCall::Page(PageMethod::GoToKey | PageMethod::GoToRecord)])
+        );
+        if !on_first || !second_wanted || !first_call || !self.quiet_parts_shape_but(&host, st)? {
+            return Ok(None);
+        }
+        self.read_client_row(st, 1)?;
+        st.borrow_mut().cursor = Cursor::Row;
+        assume(Assumption::HostMoveUnlinkedPartsKeep);
+        Ok(Some(true))
+    }
+
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
     /// as another method of the filter, `TestCall::Other`); `None` when they were too many to keep.
     fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
@@ -133,6 +177,17 @@ impl Session {
     /// SourceTable or link, or a ListPart with a SourceTable, without a link or linked by field terms only, and that find no rows
     /// of their own and were not called by the test.
     fn quiet_parts_shape(&mut self, st: &St) -> Result<bool, Signal> {
+        self.quiet_parts_shape_except(st, None)
+    }
+
+    /// `quiet_parts_shape` of `host` while its part `moving` makes the test's call: each part may have made one GoToKey or
+    /// GoToRecord, as in the cells.
+    fn quiet_parts_shape_but(&mut self, host: &St, moving: &St) -> Result<bool, Signal> {
+        self.quiet_parts_shape_except(host, Some(moving))
+    }
+
+    fn quiet_parts_shape_except(&mut self, st: &St, moving: Option<&St>) -> Result<bool, Signal> {
+        // Where the parts were not called, a host's own call is measured; where a part is moving, the host made none.
         {
             let s = st.borrow();
             if !s.test_open_view()
@@ -182,7 +237,14 @@ impl Session {
                 c.open
                     && !c.dirty
                     && c.parts.is_empty()
-                    && c.test_calls.iter().all(|t| *t == TestCall::Read)
+                    && match moving {
+                        // The cells move both parts, each with one GoToKey or GoToRecord.
+                        Some(_) => matches!(
+                            super::pinned_shape::test_calls_but_reads(&c).as_deref(),
+                            Some([] | [TestCall::Page(PageMethod::GoToKey | PageMethod::GoToRecord)])
+                        ),
+                        None => c.test_calls.iter().all(|t| *t == TestCall::Read),
+                    }
                     && c.part_kept_view.kept().is_none()
             };
             if !measured_kind

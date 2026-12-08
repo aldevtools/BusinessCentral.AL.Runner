@@ -640,11 +640,7 @@ impl Session {
                         self.sync_parts_after_move(st, name == PageMethod::First)?;
                         true
                     }
-                    (PageMethod::GoToKey, _)
-                        if self.quiet_parts_after_host_call(st, name, before.as_ref(), &waiting)? =>
-                    {
-                        false
-                    }
+                    (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
                     (PageMethod::GoToKey | PageMethod::GoToRecord, Some(_)) if !st.borrow().walk_synced_parts => {
                         self.during_host_move(HostMove::stayed(name), |s| s.sync_parts_stayed(st))?;
                         false
