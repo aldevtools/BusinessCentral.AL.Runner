@@ -17,7 +17,7 @@ page 50240 "BgCache List"
 codeunit 50203 "BgCache Refused"
 {
     // The List page's worker after a first read of a missing row and a commit of another row: refused on main and head.
-    procedure Run()
+    procedure Attempt()
     var
         Row: Record "BgCache Row";
         Page: TestPage "BgCache List";

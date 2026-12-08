@@ -33,7 +33,7 @@ codeunit 50223 "BgCache TG F"
     [Test]
     procedure A0_RefusedOnMainAndHead()
     begin
-        Refused.Run();
+        Refused.Attempt();
     end;
 
     [Test]

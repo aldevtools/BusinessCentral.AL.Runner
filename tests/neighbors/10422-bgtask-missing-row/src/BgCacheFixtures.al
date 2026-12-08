@@ -68,6 +68,13 @@ codeunit 50217 "BgCache Worker"
 codeunit 50218 "BgCache Cell"
 {
     procedure Run(Fill: Text; State: Text; Act: Text; Read: Text; KeyValue: Code[20]): Text
+    begin
+        exit(RunOn('Card', Fill, State, Act, Read, KeyValue));
+    end;
+
+    // Page kind: Card (TestPage.RunPageBackgroundTask on a Card page), List, NoType (a page with no PageType property), EqCard,
+    // EqList, EqPart (the page, or the CardPart of a host Card, enqueues the task itself in OnAfterGetCurrRecord).
+    procedure RunOn(Page: Text; Fill: Text; State: Text; Act: Text; Read: Text; KeyValue: Code[20]): Text
     var
         First: Text;
     begin
@@ -78,12 +85,12 @@ codeunit 50218 "BgCache Cell"
             'TF':
                 First := TestRead(KeyValue, 'First');
             'W':
-                First := WorkerRead(KeyValue, Read);
+                First := WorkerRead(Page, KeyValue, Read);
             else
                 First := '-';
         end;
         Perform(Act, KeyValue);
-        exit(First + '|' + WorkerRead(KeyValue, Read));
+        exit(First + '|' + WorkerRead(Page, KeyValue, Read));
     end;
 
     local procedure Setup(State: Text; KeyValue: Code[20])
@@ -107,6 +114,15 @@ codeunit 50218 "BgCache Cell"
         Row.Code := KeyValue;
         Row.Value := NewValue;
         Row.Insert();
+    end;
+
+    local procedure Rename(OldKey: Code[20]; NewKey: Code[20])
+    var
+        Row: Record "BgCache Row";
+    begin
+        Row.Get(OldKey);
+        Row.Rename(NewKey);
+        Commit();
     end;
 
     local procedure Change(KeyValue: Code[20]; NewValue: Integer)
@@ -175,6 +191,53 @@ codeunit 50218 "BgCache Cell"
                     Row.ModifyAll(Value, 99);
                     Commit();
                 end;
+            'modAll_insK':
+                begin
+                    Row.ModifyAll(Value, 99);
+                    Commit();
+                    Add(KeyValue, 2);
+                end;
+            'delAll_insK':
+                begin
+                    Row.DeleteAll();
+                    Commit();
+                    Add(KeyValue, 2);
+                end;
+            'delM', 'delM_insK':
+                begin
+                    Row.Get(KeyValue + 'M');
+                    Row.Delete();
+                    Commit();
+                    if Act = 'delM_insK' then
+                        Add(KeyValue, 2);
+                end;
+            'renM', 'renM_insK':
+                begin
+                    Rename(KeyValue + 'M', KeyValue + 'R');
+                    if Act = 'renM_insK' then
+                        Add(KeyValue, 2);
+                end;
+            'modM_insK':
+                begin
+                    Change(KeyValue + 'M', 11);
+                    Commit();
+                    Add(KeyValue, 2);
+                end;
+            'renLtoK', 'renLtoK_renKtoL2', 'renLtoK_renKtoL2_insK', 'renLtoK_delK', 'renLtoK_delK_insK':
+                begin
+                    Add(KeyValue + 'L', 5);
+                    Commit();
+                    Rename(KeyValue + 'L', KeyValue);
+                    if Act in ['renLtoK_renKtoL2', 'renLtoK_renKtoL2_insK'] then
+                        Rename(KeyValue, KeyValue + 'Q');
+                    if Act in ['renLtoK_delK', 'renLtoK_delK_insK'] then begin
+                        Row.Get(KeyValue);
+                        Row.Delete();
+                        Commit();
+                    end;
+                    if Act in ['renLtoK_renKtoL2_insK', 'renLtoK_delK_insK'] then
+                        Add(KeyValue, 2);
+                end;
             'delAll':
                 begin
                     Row.DeleteAll();
@@ -199,7 +262,93 @@ codeunit 50218 "BgCache Cell"
         exit('missing');
     end;
 
-    local procedure WorkerRead(KeyValue: Code[20]; Mode: Text): Text
+    local procedure WorkerRead(Page: Text; KeyValue: Code[20]; Mode: Text): Text
+    var
+        Params: Codeunit "BgCache Params";
+    begin
+        case Page of
+            'Card':
+                exit(RunCard(KeyValue, Mode));
+            'List':
+                exit(RunList(KeyValue, Mode));
+            'NoType':
+                exit(RunNoType(KeyValue, Mode));
+            'EqCard':
+                begin
+                    Params.Start(KeyValue, Mode);
+                    OpenEqCard();
+                end;
+            'EqList':
+                begin
+                    Params.Start(KeyValue, Mode);
+                    OpenEqList();
+                end;
+            'EqPart':
+                begin
+                    Params.Start(KeyValue, Mode);
+                    OpenEqHost();
+                end;
+        end;
+        exit(Params.Result());
+    end;
+
+    local procedure OpenEqCard()
+    var
+        Page: TestPage "BgCache EqCard";
+    begin
+        Page.OpenView();
+        Page.Close();
+    end;
+
+    local procedure OpenEqList()
+    var
+        Page: TestPage "BgCache EqList";
+    begin
+        Page.OpenView();
+        Page.Close();
+    end;
+
+    local procedure OpenEqHost()
+    var
+        Page: TestPage "BgCache EqHost";
+    begin
+        Page.OpenView();
+        Page.Close();
+    end;
+
+    local procedure RunList(KeyValue: Code[20]; Mode: Text): Text
+    var
+        Page: TestPage "BgCache RunList";
+        Params: Dictionary of [Text, Text];
+        Results: Dictionary of [Text, Text];
+        Value: Text;
+    begin
+        Params.Add('Key', KeyValue);
+        Params.Add('Mode', Mode);
+        Page.OpenView();
+        Results := Page.RunPageBackgroundTask(Codeunit::"BgCache Worker", Params, false);
+        Page.Close();
+        Results.Get('Read', Value);
+        exit(Value);
+    end;
+
+    local procedure RunNoType(KeyValue: Code[20]; Mode: Text): Text
+    var
+        Page: TestPage "BgCache RunNoType";
+        Params: Dictionary of [Text, Text];
+        Results: Dictionary of [Text, Text];
+        Value: Text;
+    begin
+        Params.Add('Key', KeyValue);
+        Params.Add('Mode', Mode);
+        Page.OpenView();
+        Results := Page.RunPageBackgroundTask(Codeunit::"BgCache Worker", Params, false);
+        Page.Close();
+        Results.Get('Read', Value);
+        exit(Value);
+    end;
+
+    local procedure RunCard(KeyValue: Code[20]; Mode: Text): Text
     var
         Card: TestPage "BgCache Card";
         Params: Dictionary of [Text, Text];
