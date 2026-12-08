@@ -1,0 +1,11 @@
+NewHostUnlinkedPartRead => {
+    id: "new-host-unlinked-part-read",
+    assumed: "The first call on a part without a link (no SubPageLink entry, no Provider), when it is Visible() or Editable() of the part itself and the TestPage's host is the new, unsaved record OpenNew opened with nothing typed, inserts the host as the field-linked part's first Visible() or Editable() does (al-vm pages/new_host_part_access.rs `new_host_on_part_access`, `unlinked_part_read_measured`): the host table's OnInsert runs, the host is stored right after the read, and Close stores nothing more. Served only for the probe's shape, every fact by equality: a ListPlus, a Card or a Document host page with no trigger and no property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption, whose controls are groups, fields of Rec without a trigger and this one part; the part control declares no property but ApplicationArea, no SubPageView and no trigger; the part is a ListPart over a stored table with no trigger and no property but those plain ones, a repeater of fields of Rec without a trigger, no page extension, no table extension of its table and no subscriber; its Rec has no filter and no marks, and it shows no row. Refused: the same first Visible() or Editable() on any other host page type, host or part page shape, part control declaration, or a part that shows a row; a failed insert. Kept as on main (no insert): another call on such a part, a call on a column of the part, a part reached before, a host with a typed edit.",
+    tests: "No Microsoft test. Al-runner issue 10488, found while measuring issue 10400 (corpus PR 2006: on a ListPlus host opened with OpenNew, one part read leaves one more host row).",
+    probe: "Corpus PR 2042 (aldevtools/BusinessCentral.AL.Language.Tests), tests/al-language/pages/parts/NewHostUnlinkedPartRead.al, codeunit 78017 \"LT NU Tests\": Visible() of the part on a ListPlus, a Card and a Document host and Editable() on the ListPlus host give `[H.OnInsert:;]` and 1 host row right after the read, nothing at Close and 1 row after it; with no read, and with Visible() of a host field, `[]` and 0 rows. Its CI passed all 8 tests on BC 27.5, 28.5 and 29.0.",
+    awaiting: Awaiting {
+        issues: &[10488],
+        cases: &[r#"corpus-pr2042:"LT NU Tests""#],
+        since: "2026-12-08",
+    },
+}

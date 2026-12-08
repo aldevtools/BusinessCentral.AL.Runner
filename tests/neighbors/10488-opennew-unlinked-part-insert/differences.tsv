@@ -1,0 +1,17 @@
+# key	entry
+# The measured shape (corpus PR 2042, NewHostUnlinkedPartRead.al): main inserts nothing, the head inserts the host.
+NB NUT ListPlus::ListPlus_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_ListPlus_PartVisible)
+NB NUT ListPlusEditable::ListPlus_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_ListPlus_PartEditable)
+NB NUT Card::Card_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_Card_PartVisible)
+NB NUT Document::Document_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_Document_PartVisible)
+# Editable() on a Card and a Document host: corpus PR 2048 (NewHostUnlinkedPart_Card_PartEditable, _Document_PartEditable).
+NB NUT CardEditable::Card_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_Card_PartEditable)
+NB NUT DocumentEditable::Document_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_Document_PartEditable)
+# One fact outside the measured shape: main inserts nothing, the head refuses.
+NB NUT ListHost::ListHost_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT HostWithTrigger::HostWithTrigger_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartWithTrigger::PartWithTrigger_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartWithSubPageView::PartWithSubPageView_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT TwoParts::TwoParts_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT LineExists::LineExists_PartVisible	REFUSED Visible() of a part without a link, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
