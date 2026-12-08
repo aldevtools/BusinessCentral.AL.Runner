@@ -1,11 +1,11 @@
 //! TestFilter.GetFilter of an Enum field, the forms a typed filter takes (corpus master pages/view-filters/
-//! Y76TestFilterEnum.al, enum with ordinals 0, 1, 2, 4, 7):
-//! - a range reads as its ordinals, open ends too (`Second..` = `1..`, `..Fifth` = `..4`, :122 and :147);
-//! - `>`, `>=`, `<`, `<=` read as the list of the members they keep, by name (`>Second` = `Third|Fifth|Eighth`, :147);
+//! corpus:"LT Y76 TF Tests", enum with ordinals 0, 1, 2, 4, 7):
+//! - a range reads as its ordinals, open ends too (`Second..` = `1..`, `..Fifth` = `..4`, corpus:"LT Y76 TF Tests"/Y76_SetRange_ThreeAndMoreMembers, corpus:"LT Y76 TF Tests"/Y76_SetFilter_TextAndOpenRanges);
+//! - `>`, `>=`, `<`, `<=` read as the list of the members they keep, by name (`>Second` = `Third|Fifth|Eighth`, corpus:"LT Y76 TF Tests"/Y76_SetFilter_TextAndOpenRanges);
 //! - a list with a range in it reads every part as an ordinal (`First..Third|Eighth` = `0..2|7`, `First|Third..Fifth` =
-//!   `0|2..4`, :179); a list of single values keeps the names (`First|Third|Fifth`), but a SourceTableView list reads as
+//!   `0|2..4`, corpus:"LT Y76 TF Tests"/Y76_SetFilter_ListsAndNegations); a list of single values keeps the names (`First|Third|Fifth`), but a SourceTableView list reads as
 //!   ordinals (`First|Third|Fifth` = `0|2|4`, Y76_SourceTableView_Range);
-//! - `<>` parts joined by `&` read as ordinals (`<>0&<>1&<>2`, :179).
+//! - `<>` parts joined by `&` read as ordinals (`<>0&<>1&<>2`, corpus:"LT Y76 TF Tests"/Y76_SetFilter_ListsAndNegations).
 
 use super::*;
 use al_builtins::filter::FilterExpr;
