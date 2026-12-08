@@ -1,0 +1,15 @@
+{
+  "id": "cc3fb5cc-d9f1-4279-855e-1ddd1dc893eb",
+  "name": "Delegated Document Scan Probe",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 69830,
+      "to": 69839
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationFindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationWithUpdateFindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationWithPartsFindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_WithPartsAndFieldReadFindsStoredHeaderInValidation	ASSUMED opennew-delegated-document-validation

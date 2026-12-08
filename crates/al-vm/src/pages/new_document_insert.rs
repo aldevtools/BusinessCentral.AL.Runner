@@ -44,7 +44,8 @@ impl Session {
             return Ok(());
         }
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
-        if !Self::pinned_scan_validate(&engine.program, object, &page_of(&engine, st).controls[idx], &key) {
+        let direct = Self::pinned_scan_validate(&engine.program, object, &page_of(&engine, st).controls[idx], &key);
+        if !direct && !self.measured_delegated_document_insert(st, idx)? {
             return Ok(());
         }
         if flag_denied(&engine, object, "InsertAllowed")?
@@ -54,7 +55,7 @@ impl Session {
         {
             return Ok(());
         }
-        if !self.measured_new_document(st, idx)? {
+        if direct && !self.measured_new_document(st, idx)? {
             return unsupported(
                 "SetValue on a variable control of a new Document outside the measured OpenNew focus move (not pinned)",
             );
@@ -66,6 +67,10 @@ impl Session {
                 );
             }
             result => result?,
+        }
+        if !direct {
+            use al_builtins::assumptions::{Assumption, assume};
+            assume(Assumption::OpenNewDelegatedDocumentValidation);
         }
         st.borrow_mut().pinned_end = Some(PinnedEnd {
             reason: "a call of the test after the header of an OpenNew Document was stored before its variable control \

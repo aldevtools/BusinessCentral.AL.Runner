@@ -315,6 +315,7 @@ mod list_refresh;
 mod list_view_switch;
 mod long_view;
 mod lookup_editable;
+mod new_document_delegated;
 mod new_document_insert;
 mod rendered_field;
 use lookup_editable::LookupLock;
