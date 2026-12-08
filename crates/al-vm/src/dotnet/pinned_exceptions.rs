@@ -60,7 +60,7 @@ pub(super) fn signal(
         }
         // `new Regex(pattern)` of a pattern that does not parse, as System Application's Regex.IsMatch meets it: the
         // constructor names the type only, code `DotNetInvoke:RegexParse`; a TryFunction answers false and asserterror
-        // catches it (local probe on BC 29, assumption dotnet-regex-parse-exception).
+        // catches it (corpus pull request 2057, ErTRuntimeErrors.al Regex_*, assumption dotnet-regex-parse-exception).
         (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
             if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") =>
         {
