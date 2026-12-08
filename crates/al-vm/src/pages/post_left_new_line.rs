@@ -522,7 +522,7 @@ fn declared_subscribers(
     names: &mut Names,
 ) -> Option<(usize, usize)> {
     let reg = &engine.events;
-    if reg.missing.keys().any(|(o, _)| *o == object) {
+    if reg.any_missing_of(object) {
         return None;
     }
     let mut events: Vec<&str> = reg

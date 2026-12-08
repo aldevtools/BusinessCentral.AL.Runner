@@ -640,7 +640,7 @@ fn subscribers_are(
     let Some(want) = want else {
         return !reg.any_subscriber_of(object);
     };
-    if reg.missing.keys().any(|(o, _)| *o == object) {
+    if reg.any_missing_of(object) {
         return false;
     }
     let mut events = reg

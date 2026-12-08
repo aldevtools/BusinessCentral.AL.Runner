@@ -1,6 +1,6 @@
 # key	entry
-RLC Tests::List_Close	ASSUMED relation-lookup-close-list (local BC 29 probe; corpus probe to follow)
-RLC Tests::List_GoToKeyClose	ASSUMED relation-lookup-close-list (local BC 29 probe; corpus probe to follow)
-RLC Tests::List_HandlerReturns	ASSUMED relation-lookup-close-list (local BC 29 probe; corpus probe to follow)
-RLC Tests::List_Cancel	ASSUMED relation-lookup-close-list (local BC 29 probe; corpus probe to follow)
-RLC Tests::List_Ok	ASSUMED relation-lookup-close-list (local BC 29 probe; corpus probe to follow)
+RLC Tests::List_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerClose_NoError)
+RLC Tests::List_GoToKeyClose	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerPicksC2Close_NoError, the page code run as written)
+RLC Tests::List_HandlerReturns	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerReturns_NoError)
+RLC Tests::List_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerCancel_NoError)
+RLC Tests::List_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_NoError)

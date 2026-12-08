@@ -1,0 +1,41 @@
+# key	entry
+RR Tests::ListPlain_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerReturns_NoError)
+RR Tests::ListPlain_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerOkFirstRow_NoError; main's value, now flagged)
+RR Tests::ListPlain_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerCancel_NoError)
+RR Tests::ListPlain_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerError_NoError)
+RR Tests::ListPlain_Returns_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerReturns_QueryCloseError)
+RR Iso 01::ListPlain_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerClose_NoError)
+RR Iso 02::ListPlain_GoToKeyClose	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerPicksC2Close_NoError)
+RR Iso 03::ListPlain_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerCancel_ClosePageError)
+RR Iso 04::ListPlain_NewRow_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldNewRow_Lookup_HandlerClose_NoError)
+RR Iso 05::ListPlain_NewRow_Ok	REFUSED a TableRelation lookup picked with OK on a new row of a List
+RR Tests::ListView_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldOpenView_Lookup_HandlerReturns)
+RR Tests::ListView_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldOpenView_Lookup_HandlerOkFirstRow; main's value, now flagged)
+RR Tests::ListView_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldOpenView_Lookup_HandlerCancel)
+RR Tests::ListView_HandlerError	ASSUMED relation-lookup-close-list (no cell: main's path, flagged at the gate)
+RR Iso 06::ListView_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldOpenView_Lookup_HandlerClose)
+RR Iso 07::ListView_GoToKeyClose	REFUSED a TestPage.Close() in a ModalPageHandler
+RR Iso 08::ListView_Returns_ClosePageError	REFUSED an error while a TableRelation lookup page closes, from a List opened with OpenView
+RR Iso 09::ListView_Returns_QueryCloseError	REFUSED an error while a TableRelation lookup page closes, from a List opened with OpenView
+RR Tests::ListCode_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerReturns_NoError)
+RR Tests::ListCode_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_NoError)
+RR Tests::ListCode_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_QueryCloseError)
+RR Iso 10::ListCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerClose_NoError)
+RR Iso 11::ListCode_GoToKeyClose	ASSUMED relation-lookup-close-list (corpus PR 2059, ListField_Lookup_HandlerPicksC2Close_NoError with the page code run as written)
+RR Iso 12::ListCode_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerReturns_ClosePageError)
+RR Iso 13::ListCode_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_ClosePageError)
+RR Iso 14::ListCode_Cancel_ClosePageError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 15::ListCode_Close_QueryCloseError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 16::ListCode_HandlerError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 17::ListCode_OkThenHandlerError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 18::ListCode_OnOpenPageError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 19::ListCode_AfterGetRecordErrorInHandler	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 20::ListCode_Returns_ConfirmUnhandled	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Iso 21::ListCode_NewRow_Ok	REFUSED a TableRelation lookup picked with OK on a new row of a List
+RR Tests::ListExt_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldPageExt_Lookup_HandlerReturns_NoError)
+RR Iso 22::ListExt_Ok_ExtClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldPageExt_Lookup_HandlerOkFirstRow_ExtClosePageError)
+RR Iso 23::ListExt_Returns_ExtOnOpenPageError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Tests::ListSub_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldSubscriber_Lookup_HandlerReturns_NoError)
+RR Iso 24::ListSub_Ok_SubscriberClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldSubscriber_Lookup_HandlerOkFirstRow_SubscriberClosePageError)
+RR Iso 25::ListSub_Cancel_SubscriberClosePageError	REFUSED an error out of a TableRelation lookup from a List whose lookup page has code of its own
+RR Tests::ListCode_HeldValue_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_NoError on a held value; the held row is main's corpus:"LT Y80 LK Tests" step)

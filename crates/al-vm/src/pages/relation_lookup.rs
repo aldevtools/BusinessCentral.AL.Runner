@@ -205,14 +205,14 @@ impl Session {
             None
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
-        self.lookup_pre_open(&related, &blank, start)?;
         let origin = self.relation_origin(st, idx, field, &related)?;
         related.borrow_mut().relation_origin = origin;
+        self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
-        let confirmed = self.relation_pick_written(&related, &outcome).unwrap_or_else(|| {
+        let confirmed = self.relation_pick_written(st, &related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
         });

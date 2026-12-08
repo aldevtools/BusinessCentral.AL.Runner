@@ -472,6 +472,11 @@ impl Session {
             refuse_error(r, "OnClosePage at a close by an action or a handler")?;
         }
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
+        // An error of a subscriber at a close by an action or the platform comes out as one of OnClosePage, from a relation
+        // lookup whose page has subscribers (`relation_close_page_error`).
+        if !test_close && let Some(e) = self.relation_close_page_error(st, &r) {
+            return Err(e);
+        }
         refuse_error(r, "an OnClosePageEvent subscriber")?;
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
