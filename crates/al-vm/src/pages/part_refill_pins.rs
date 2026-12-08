@@ -712,7 +712,7 @@ const CELLS: &[Cell] = &[
     // view (:761), and after the test's SetValue on the held row before the action (:784, :809). Corpus PR 2008
     // (PartRefillTrappedRun.al, al-runner issue 10407): the trapped Page variable Run() (:287, :347 with the other component's
     // filter after it, :414 with the write) and the trapped static Page.Run (:307, :435 with the write), the host's action
-    // asking the part's Update. Corpus PR 2031 (PartRefillHostStep.al): on OpenEdit (:84) and OpenView (:108) a host
+    // asking the part's Update. Corpus PR 2031 (PartRefillHostStep.al): on OpenEdit (:85) and OpenView (:108) a host
     // GoToRecord in place of the action.
     Cell {
         host: CARD_HOST,
@@ -789,7 +789,7 @@ const CELLS: &[Cell] = &[
     // without a write or with `true` into Selected on the held row: Value reads of Component No., Round and Selected after First.
     // Propose: OpenEdit :514, :556 (Selected); trapped :535, :581 (Selected). Propose Host Update: OpenEdit :689, :667
     // (Selected); trapped :646, :624 (Selected). Corpus PR 2031 (PartRefillHostStep.al): a second Demand Date SetValue
-    // in place of the action, OpenEdit :132, trapped :154.
+    // in place of the action, OpenEdit :131, :173 (Selected); trapped :152, :198 (Selected).
     Cell {
         host: HEADER_CARD_HOST,
         host_table: CARD_HOST_TABLE,

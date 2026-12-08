@@ -15,10 +15,12 @@
 //   on a Page variable's SetTableView, SetRecord and Run() caught by TestPage.Trap.
 //   Results are `name=Found:Component No.` (and `:Round`, `:Selected` on "LT PFT Card").
 //   GoToRecord: the filter finds SADDLE before and after the step. Demand Date: SADDLE round 2 before the step and SADDLE
-//   round 3 after it, Selected No.
+//   round 3 after it, Selected No; with Selected set true on the held row before the step, Selected Yes, and the filter
+//   on WHEEL then finds round 3, Selected No.
 // Not measured (a runner must refuse these, not serve them on this file's authority): any other host step in place of the
 //   action (GoToKey, a move, a filter, a SetValue on another control); GoToRecord on a trapped route, on the Round Card or on
-//   the Select Card; the Demand Date SetValue on another route or with a write on the part.
+//   the Select Card; whether GoToRecord refills the part at all ("LT PFU Card" shows no round); the Demand Date SetValue
+//   on another route or with another write on the part.
 // BC versions: 27-29
 codeunit 79089 "LT PFS Host Step Tests"
 {
@@ -42,7 +44,6 @@ codeunit 79089 "LT PFS Host Step Tests"
             exit(Name + '=T:' + Shown + ';');
         exit(Name + '=F:' + Shown + ';');
     end;
-
 
     local procedure Fact(Name: Text; Found: Boolean; var Card: TestPage "LT PFT Card"): Text
     var
@@ -105,7 +106,6 @@ codeunit 79089 "LT PFS Host Step Tests"
         Assert.AreEqual('before=T:SADDLE;after=T:SADDLE;', Seen, 'the filtered row after a host GoToRecord in place of the action');
     end;
 
-
     [Test]
     procedure OpenView_CardGoToRecordInPlaceOfAction_FirstFindsFilteredRow()
     var
@@ -129,7 +129,6 @@ codeunit 79089 "LT PFS Host Step Tests"
         Assert.AreEqual('before=T:SADDLE;after=T:SADDLE;', Seen, 'the filtered row after a host GoToRecord in place of the action');
     end;
 
-
     [Test]
     procedure OpenEdit_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow()
     var
@@ -151,7 +150,6 @@ codeunit 79089 "LT PFS Host Step Tests"
         Assert.AreEqual('before=T:SADDLE:2:No;after=T:SADDLE:3:No;', Seen, 'the filtered row after a Demand Date SetValue in place of the action');
     end;
 
-
     [Test]
     procedure TrappedPageVarRun_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow()
     var
@@ -171,5 +169,55 @@ codeunit 79089 "LT PFS Host Step Tests"
         Seen += Fact('after', Found, Card);
         Card.Close();
         Assert.AreEqual('before=T:SADDLE:2:No;after=T:SADDLE:3:No;', Seen, 'the filtered row after a Demand Date SetValue in place of the action');
+    end;
+
+    [Test]
+    procedure OpenEdit_HeaderSetValues_SelectedThenDemandDate_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        OpenCardForEdit(Card);
+        SetHeader(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Card.Lines.Selected.SetValue(true);
+        Seen := Fact('before', Found, Card);
+        Card.DemandDate.SetValue(DMY2Date(2, 3, 2030));
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Found := Card.Lines.First();
+        Seen += Fact('other', Found, Card);
+        Card.Close();
+        Assert.AreEqual('before=T:SADDLE:2:Yes;after=T:SADDLE:3:Yes;other=T:WHEEL:3:No;', Seen, 'the selected row after a Demand Date SetValue in place of the action, then the other component');
+    end;
+
+    [Test]
+    procedure TrappedPageVarRun_HeaderSetValues_SelectedThenDemandDate_FirstFindsFilteredRow()
+    var
+        Card: TestPage "LT PFT Card";
+        Found: Boolean;
+        Seen: Text;
+    begin
+        Initialize();
+        RunCardTrapped(Card);
+        SetHeader(Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Card.Lines.Selected.SetValue(true);
+        Seen := Fact('before', Found, Card);
+        Card.DemandDate.SetValue(DMY2Date(2, 3, 2030));
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Found := Card.Lines.First();
+        Seen += Fact('after', Found, Card);
+        Card.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Found := Card.Lines.First();
+        Seen += Fact('other', Found, Card);
+        Card.Close();
+        Assert.AreEqual('before=T:SADDLE:2:Yes;after=T:SADDLE:3:Yes;other=T:WHEEL:3:No;', Seen, 'the selected row after a Demand Date SetValue in place of the action, then the other component');
     end;
 }

@@ -114,7 +114,7 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
 
 /// A host step in place of the action (the copy of pages/parts/PartRefillHostStep.al): the Card's GoToRecord on OpenEdit and
 /// OpenView, main's path, and a second Demand Date SetValue on the header card, on OpenEdit and the trapped Page variable
-/// Run(), pass through the assumption.
+/// Run(), without a write and after Selected set on the held row, pass through the assumption.
 #[test]
 fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_row() {
     let list = outcomes(PROBE, "LT PFS Host Step Tests");
@@ -125,6 +125,23 @@ fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_ro
         "TrappedPageVarRun_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow",
     ] {
         assert_flagged_pass(&list, name);
+    }
+    // The Selected write on the part's row, then the host's Demand Date SetValue: the part's edited row is saved before the
+    // host field validates (`part-row-saved-before-host-set-value`), a step of its own in the chain.
+    for name in [
+        "OpenEdit_HeaderSetValues_SelectedThenDemandDate_FirstFindsFilteredRow",
+        "TrappedPageVarRun_HeaderSetValues_SelectedThenDemandDate_FirstFindsFilteredRow",
+    ] {
+        let (_, o, marks) = outcome_of(&list, name);
+        assert!(
+            *o == Outcome::Pass
+                && marks.as_slice()
+                    == [
+                        Assumption::PartLeftViewTestFilter,
+                        Assumption::PartRowSavedBeforeHostSetValue
+                    ],
+            "{name}: {o:?} {marks:?}"
+        );
     }
 }
 
