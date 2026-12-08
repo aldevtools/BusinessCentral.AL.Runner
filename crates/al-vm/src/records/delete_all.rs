@@ -4,6 +4,8 @@
 //! its rows through one live cursor (`delete_all_cursor.rs`); every other one deletes the rows it read first
 //! (`delete_rows_one_by_one`, `delete_all_order.rs`).
 
+use super::delete_all_shape::RowByRow;
+use super::insert_delete_xrec::RowOf;
 use super::same_dep_cell::{BulkRow, BulkServe};
 use super::*;
 
@@ -95,12 +97,7 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(
-                t,
-                &row,
-                run,
-                rows_of_al.then_some(super::insert_delete_xrec::RowOf::Snapshot(rec)),
-            )?;
+            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)))?;
         }
         Ok(())
     }
@@ -206,9 +203,15 @@ impl Session {
         let marked_only = rec.borrow().marked_only;
         if events || global || user_rows || (run && trigger) || marked_only {
             let row_code = events || global || (run && trigger);
-            if rows_of_al && self.cursor_measured(t, rec, run, events, global || user_rows) {
+            let facts = RowByRow {
+                run,
+                row_code,
+                events,
+                unmeasured: global || user_rows,
+            };
+            if let Some(shape) = self.cursor_shape(t, rec, &facts).filter(|_| rows_of_al) {
                 return self
-                    .delete_rows_through_cursor(t, rec, run, row_code)
+                    .delete_rows_through_cursor(t, rec, &facts, shape)
                     .map(|()| Value::Null);
             }
             // One Delete per row (corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord).

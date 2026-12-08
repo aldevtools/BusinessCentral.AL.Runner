@@ -28,6 +28,7 @@ mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
+mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
@@ -1918,19 +1919,7 @@ impl Session {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
-            let mut r = rec.borrow_mut();
-            r.load.buffer = Some(al_builtins::value::Buffer {
-                have: al_builtins::value::FieldSet::All,
-                unsure: al_builtins::value::FieldSet::Of(Vec::new()),
-                row: None,
-                cleared: false,
-                assigned: Vec::new(),
-                missing_loaded: false,
-                fetched: Default::default(),
-                init: false,
-                row_cache: Default::default(),
-            });
-            r.load.partial = false;
+            crate::partial::note_full_fetch(&mut rec.borrow_mut());
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it

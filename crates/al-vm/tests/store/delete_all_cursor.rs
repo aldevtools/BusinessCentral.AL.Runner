@@ -1,7 +1,7 @@
 //! The rows of a `DeleteAll` statement of AL code run through one live cursor over Rec's view (records/delete_all_cursor.rs,
-//! assumption delete-all-live-cursor, corpus PR 2032). After row code set the record's load fields the next row is read
-//! under them; after that row, when its code read no field outside them (no cell measures the rows after it), the rows
-//! the cursor would still read run as main's snapshot runs its rows, each once.
+//! assumption delete-all-live-cursor, corpus PR 2032). After row code set the record's load fields on a caller without
+//! the cells' one primary key range (records/delete_all_shape.rs), the rows the cursor would still read run as main's
+//! snapshot runs its rows, each once.
 
 use al_testkit::text;
 

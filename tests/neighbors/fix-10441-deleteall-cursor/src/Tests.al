@@ -1,9 +1,11 @@
 // The DeleteAll statements whose rows keep main's snapshot, read before the first row runs, so a view change in a row
 // does not end the loop: RecordRef.DeleteAll, a caller with its own load list, a caller ChangeCompany moved to another
-// company or called to its own outside the round-3 cells' shape and a TableType = Temporary table with a delete subscriber,
-// which no cell measures (the tests report only that a row ran), and the rows left after a row read under load fields
-// that read no field outside them. The cursor's rows in another company, on a TableType = Temporary table and after
-// load fields a row set (corpus PR 2032 DeleteAllRowViewTests.al at 6acb0cd2).
+// company with a delete subscriber or a second filter or called to its own, a table with DataPerCompany = false in
+// another company and a TableType = Temporary table with a delete subscriber, which no cell measures (the tests report
+// only that a row ran); the rows left as main runs a row after a row no cell measures (load fields that read no field
+// outside them or under another caller, an act in another company the cells do not run); the cursor's rows in another
+// company, on a TableType = Temporary table and after load fields a row set (corpus PR 2032 DeleteAllRowViewTests.al
+// at 6acb0cd2).
 codeunit 70804 "NDC Tests"
 {
     Subtype = Test;
@@ -240,6 +242,93 @@ codeunit 70804 "NDC Tests"
         R.DeleteAll(true);
         if Log.Get() <> 'ROW1/Entry No.: 1..2;ROW2/Entry No.: 1..2;' then
             Error('xRec: %1', Log.Get());
+    end;
+
+    // In another company, row 1 narrowing Rec's view with SetFilter("Entry No.", '1|4..5'), an act the cells of the other
+    // company do not run (corpus PR 2032 DeleteAllRowViewTests.al:1808-:1895 run none, a SetRange to the own row, a wider
+    // SetFilter and a SetRange removing the filter): rows 2 and 3 stay out, and rows 4 and 5, the rows the cursor would
+    // still read, run as main runs a row. Main ran rows 1-5.
+    [Test]
+    procedure OtherCompanyUnmeasuredAct_DeleteAllTrue_RowsLeftAsMain()
+    var
+        R: Record "NDC Row";
+        O: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+        i: Integer;
+    begin
+        O.ChangeCompany(OtherCompany());
+        O.DeleteAll(false);
+        for i := 1 to 5 do
+            if i = 1 then
+                InsertRow(O, i, 3)
+            else
+                InsertRow(O, i, 0);
+        Log.Reset();
+        R.ChangeCompany(OtherCompany());
+        R.SetRange("Entry No.", 1, 5);
+        R.DeleteAll(true);
+        if Log.Get() <> '1;4;5;' then
+            Error('rows run: %1', Log.Get());
+    end;
+
+    // In another company under a caller that also filters Mode, which no cell measures there: main's snapshot.
+    [Test]
+    procedure OtherCompanyTwoFilters_DeleteAllTrue_RowsReadFirstRun()
+    var
+        R: Record "NDC Row";
+        O: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+    begin
+        O.ChangeCompany(OtherCompany());
+        O.DeleteAll(false);
+        InsertRow(O, 1, 1);
+        InsertRow(O, 2, 0);
+        Log.Reset();
+        R.ChangeCompany(OtherCompany());
+        R.SetRange("Entry No.", 1, 2);
+        R.SetRange(Mode, 0, 1);
+        R.DeleteAll(true);
+        if Log.Get() = '' then
+            Error('no row ran');
+    end;
+
+    // A table with DataPerCompany = false after ChangeCompany, which no cell measures: main's snapshot.
+    [Test]
+    procedure OtherCompanySharedTable_DeleteAllTrue_RowsReadFirstRun()
+    var
+        R: Record "NDC Shared Row";
+        Log: Codeunit "NDC Log";
+    begin
+        R.DeleteAll(false);
+        R."Entry No." := 1;
+        R.Mode := 1;
+        R.Insert(false);
+        R."Entry No." := 2;
+        R.Mode := 0;
+        R.Insert(false);
+        Log.Reset();
+        R.ChangeCompany(OtherCompany());
+        R.SetRange("Entry No.", 1, 2);
+        R.DeleteAll(true);
+        if Log.Get() = '' then
+            Error('no row ran');
+    end;
+
+    // Row 1 setting Rec's load fields under a caller that also filters Mode, which no load-field cell measures (corpus PR
+    // 2032 DeleteAllRowViewTests.al:1335, :1360 filter the primary key only): rows 2 and 3 run as main runs a row.
+    [Test]
+    procedure CallerTwoFiltersLoadFields_DeleteAllTrue_RowsLeftAsMain()
+    var
+        R: Record "NDC Row";
+        Log: Codeunit "NDC Log";
+    begin
+        Seed(2);
+        InsertRow(R, 3, 0);
+        R.SetRange("Entry No.", 1, 3);
+        R.SetRange(Mode, 0, 2);
+        R.DeleteAll(true);
+        if Log.Get() <> '1;2;3;' then
+            Error('rows run: %1', Log.Get());
     end;
 
     // The first company other than this one (the run names two, flags.txt).

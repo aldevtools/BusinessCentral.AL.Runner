@@ -13,6 +13,7 @@
 //!
 //! Entry point: `Session::delete_all_in_scan_order`, called by `delete_all_selected` (delete_all.rs).
 
+use super::insert_delete_xrec::RowOf;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -104,7 +105,7 @@ impl Session {
         rec: &Rec,
         row: &Rec,
         run: bool,
-        delete_all: Option<super::insert_delete_xrec::RowOf>,
+        delete_all: Option<RowOf>,
     ) -> Result<(), Signal> {
         let pk = Self::sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();

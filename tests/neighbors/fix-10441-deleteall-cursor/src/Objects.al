@@ -215,3 +215,29 @@ table 70809 "NDC TT Evt Row"
             SetRange("Entry No.", "Entry No.");
     end;
 }
+
+// "NDC Row" with DataPerCompany = false: one set of rows for every company, which no cell measures after ChangeCompany.
+table 70810 "NDC Shared Row"
+{
+    DataPerCompany = false;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Mode; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NDC Log";
+    begin
+        Log.Add(Format("Entry No."));
+        if Mode = 1 then
+            SetRange("Entry No.", "Entry No.");
+    end;
+}
