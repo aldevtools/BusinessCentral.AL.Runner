@@ -467,6 +467,9 @@ pub struct PageState {
     /// The new row is the one TestPage.OpenNew started (not a later New() or a filter's new row): its parts' blank reads are
     /// pinned (`card_part_new_host.rs`).
     pub draft_from_open: bool,
+    /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
+    /// OpenNew's row (`new_host_part_access.rs`).
+    pub draft_from_new: bool,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,

@@ -1602,6 +1602,7 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 /// (al-runner issue 7752: `start_draft` sets both again, so nothing depends on an earlier run's values).
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
+    s.draft_from_new = false;
     s.draft_start = None;
     s.part_accessed = false;
     s.new_host_part_rows = false;

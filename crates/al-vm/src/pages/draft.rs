@@ -109,7 +109,11 @@ impl Session {
                         self.last_error = al_builtins::native::unpinned_error();
                         Ok(Value::Null)
                     }
-                    (r, _) => r.map(|_| Value::Null),
+                    (r, _) => {
+                        r?;
+                        st.borrow_mut().draft_from_new = true;
+                        Ok(Value::Null)
+                    }
                 }
             }
         }
@@ -491,6 +495,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.blank_after_empty_last = false;
             s.draft_from_open = false;
+            s.draft_from_new = false;
         }
         let rec = self.page_rec(st);
         let part_xrec = if keep_focus { self.part_new_xrec(st)? } else { None };

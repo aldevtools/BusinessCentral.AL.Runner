@@ -1,9 +1,11 @@
-// Neighbors of al-runner issue 10488: the first call on a part without a link on a TestPage's new host (OpenNew). Corpus PR
-// 2042 (pages/parts/NewHostUnlinkedPartRead.al) and corpus PR 2048 (NewHostUnlinkedPartShapes.al) measure that BC inserts the
-// host at Visible(), Editable(), First() and Last() of the part and at Visible(), Editable() and Value() of a column, on a
-// ListPlus, a Card and a Document host whose pages have no code and whose part is a plain ListPart in the content area; for
-// Visible() of the part also with page triggers that log (ListPlus, Document), a CardPart (Card), a SubPageView (ListPlus),
-// and no insert for a part in the FactBoxes (Card). Each test below changes one fact the rule reads, or makes a call it does
+// Neighbors of al-runner issue 10488: the first call on a part without a link on a TestPage's new host (OpenNew, or a row
+// New() started). Corpus PR 2042 (pages/parts/NewHostUnlinkedPartRead.al), corpus PR 2048 (NewHostUnlinkedPartShapes.al) and
+// corpus PR 2062 (NewHostUnlinkedPartRoutes.al) measure that BC inserts the host at Visible(), Editable(), First() and Last()
+// of the part and at Visible(), Editable(), Value() and AsInteger() of a column, on a ListPlus, a Card and a Document host
+// whose pages have no code and whose part is a plain ListPart in the content area; on a ListPlus host also with page triggers
+// that log; for Visible() of the part also with page triggers that log (Document), a CardPart (Card), a SubPageView, two
+// parts, OnModifyRecord or OnQueryClosePage (ListPlus), no insert for a part in the FactBoxes (Card), nothing stored for an
+// OnInsertRecord that answers false or an Error() in OnInsert, and the row an OnInsert gives the part shown. Each test below changes one fact the rule reads, or makes a call it does
 // not serve. Every test asserts the measured result (the host table's OnInsert ran, 1 host row right after the call; no row
 // for a FactBox); a shape the evidence does not measure fails on main and is refused on the head, or gives main's result on
 // both.
@@ -560,9 +562,15 @@ codeunit 79629 "NB NU Library"
     procedure Initialize()
     var
         Host: Record "NB NU Host";
+        ErrorHost: Record "NB NU Error Host";
+        SeedHost: Record "NB NU Seed Host";
+        TestFieldHost: Record "NB NU TestField Host";
         Line: Record "NB NU Line";
     begin
         Host.DeleteAll();
+        ErrorHost.DeleteAll();
+        SeedHost.DeleteAll();
+        TestFieldHost.DeleteAll();
         Line.DeleteAll();
         Log.Take();
     end;
@@ -595,6 +603,23 @@ codeunit 79629 "NB NU Library"
         Host."No." := 'H1';
         Host.Insert();
         Log.Take();
+    end;
+
+    procedure CheckLog(Expected: Text)
+    var
+        Seen: Text;
+    begin
+        Seen := Log.Take();
+        if Seen <> Expected then
+            Error('log: %1, expected %2', Seen, Expected);
+    end;
+
+    procedure CheckHosts(Expected: Integer)
+    var
+        Host: Record "NB NU Host";
+    begin
+        if Host.Count() <> Expected then
+            Error('host rows: %1, expected %2', Host.Count(), Expected);
     end;
 
     procedure CheckNotInserted()
@@ -887,7 +912,8 @@ codeunit 79642 "NB NUT PartVisibleFalse"
     end;
 }
 
-// A host with two parts without a link.
+// A host with two parts without a link: the first Visible() inserts, the second nothing (corpus PR 2062
+// TwoParts_ListPlus_PartVisible).
 codeunit 79643 "NB NUT TwoParts"
 {
     Subtype = Test;
@@ -906,6 +932,8 @@ codeunit 79643 "NB NUT TwoParts"
         P.OpenNew();
         P.Lines.Visible();
         Lib.CheckInserted();
+        P.Lines2.Visible();
+        Lib.CheckLog('[]');
         P.Close();
     end;
 }
@@ -1211,7 +1239,7 @@ codeunit 79656 "NB NUT CardWithTrigger"
     end;
 }
 
-// A host with OnModifyRecord, a page trigger outside the traced ones.
+// A host with OnModifyRecord as its only page trigger (corpus PR 2062 ModifyTrigger_ListPlus_PartVisible).
 codeunit 79657 "NB NUT HostModifyTrigger"
 {
     Subtype = Test;
@@ -1326,7 +1354,7 @@ codeunit 79661 "NB NUT CardPartFirst"
     end;
 }
 
-// OpenEdit on a stored host, then New(): a new row OpenNew did not start.
+// OpenEdit on a stored host, then New(): BC inserts the new row (corpus PR 2062 Route_ListPlus_OpenEdit_HostRow_New_PartVisible).
 codeunit 79662 "NB NUT OpenEditNew"
 {
     Subtype = Test;
@@ -1347,12 +1375,13 @@ codeunit 79662 "NB NUT OpenEditNew"
         P.New();
         Log.Take();
         P.Lines.Visible();
-        Lib.CheckInserted();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(2);
         P.Close();
     end;
 }
 
-// OpenNew, then New(): a new row OpenNew did not start.
+// OpenNew, then New(): BC inserts the new row (corpus PR 2062 Route_ListPlus_OpenNew_New_PartVisible).
 codeunit 79663 "NB NUT OpenNewNew"
 {
     Subtype = Test;
@@ -1377,7 +1406,7 @@ codeunit 79663 "NB NUT OpenNewNew"
     end;
 }
 
-// OpenEdit on an empty host table, then New().
+// OpenEdit on an empty host table, then New(): BC inserts the new row (corpus PR 2062 Route_ListPlus_OpenEdit_Empty_New_PartVisible).
 codeunit 79664 "NB NUT OpenEditEmptyNew"
 {
     Subtype = Test;
@@ -1399,5 +1428,713 @@ codeunit 79664 "NB NUT OpenEditEmptyNew"
         P.Lines.Visible();
         Lib.CheckInserted();
         P.Close();
+    end;
+}
+
+table 79606 "NB NU Error Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        Error('NB NU host insert failed');
+    end;
+}
+
+table 79607 "NB NU Seed Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+        Line: Record "NB NU Line";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        Line."Line No." := 10000;
+        Line.Note := 'S';
+        Line.Insert();
+    end;
+}
+
+table 79608 "NB NU TestField Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        TestField(Name);
+    end;
+}
+
+page 79665 "NB NU Veto ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Add('P.OnInsertRecord');
+        exit(false);
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79666 "NB NU Error ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Error Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79667 "NB NU Seed ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Seed Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79668 "NB NU TestField ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU TestField Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79669 "NB NU Close Trigger LP"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('P.OnQueryClosePage');
+        exit(true);
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79670 "NB NU Linked Sibling LP"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Lines2; "NB NU Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Host No." = field("No.");
+            }
+        }
+    }
+}
+
+page 79671 "NB NU Seed Traced ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Seed Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Traced Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79672 "NB NU Trigger Document"
+{
+    PageType = Document;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('P.OnNewRecord');
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+// OnInsertRecord answers false: Visible() stores nothing, nor does Close (corpus PR 2062 Veto_ListPlus_PartVisible).
+codeunit 79680 "NB NUT VetoVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Veto_PartVisible()
+    var
+        P: TestPage "NB NU Veto ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[P.OnInsertRecord;]');
+        Lib.CheckHosts(0);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(0);
+    end;
+}
+
+// OnInsertRecord answers false at Editable() of the part (only Visible() is measured).
+codeunit 79681 "NB NUT VetoEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Veto_PartEditable()
+    var
+        P: TestPage "NB NU Veto ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Editable();
+        Lib.CheckLog('[P.OnInsertRecord;]');
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+}
+
+// A second Visible() after the vetoed insert (only Close is measured after it).
+codeunit 79682 "NB NUT VetoTwice"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure VetoTwice_PartVisible()
+    var
+        P: TestPage "NB NU Veto ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[P.OnInsertRecord;]');
+        P.Lines.Visible();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+}
+
+// An Error() in the host table's OnInsert: Visible() answers, nothing is stored, nor at Close (corpus PR 2062 Error_ListPlus_PartVisible).
+codeunit 79683 "NB NUT ErrorVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Error_PartVisible()
+    var
+        P: TestPage "NB NU Error ListPlus";
+        ErrorHost: Record "NB NU Error Host";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if not ErrorHost.IsEmpty() then
+            Error('error host rows: %1', ErrorHost.Count());
+        P.Close();
+        Lib.CheckLog('[]');
+        if not ErrorHost.IsEmpty() then
+            Error('error host rows after Close: %1', ErrorHost.Count());
+    end;
+}
+
+// An Error() in the host table's OnInsert at Value() of a column (only Visible() of the part is measured).
+codeunit 79684 "NB NUT ErrorColumnValue"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Error_ColumnValue()
+    var
+        P: TestPage "NB NU Error ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:;]');
+        P.Close();
+    end;
+}
+
+// A TestField error in the host table's OnInsert (only an Error() is measured for a part without a link).
+codeunit 79685 "NB NUT TestFieldVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure TestField_PartVisible()
+    var
+        P: TestPage "NB NU TestField ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        P.Close();
+        Lib.CheckLog('[]');
+    end;
+}
+
+// The host table's OnInsert inserts a line: the part shows it right after Visible() (corpus PR 2062 Seed_ListPlus_PartVisible).
+codeunit 79686 "NB NUT SeedVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Seed_PartVisible()
+    var
+        P: TestPage "NB NU Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+}
+
+// The host table's OnInsert inserts a line, at First() of the part (only Visible() is measured).
+codeunit 79687 "NB NUT SeedFirst"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure Seed_PartFirst()
+    var
+        P: TestPage "NB NU Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.First();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after First(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+}
+
+// The host table's OnInsert inserts a line into a part with a trigger (only a part with no trigger is measured).
+codeunit 79688 "NB NUT SeedTracedPart"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SeedTracedPart_PartVisible()
+    var
+        P: TestPage "NB NU Seed Traced ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+}
+
+// AsInteger() of a column inserts the host and reads 0 (corpus PR 2062 AsInteger_ListPlus_Column).
+codeunit 79689 "NB NUT AsIntegerColumn"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure AsInteger_Column()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        if P.Lines."Line No.".AsInteger() <> 0 then
+            Error('AsInteger: %1', P.Lines."Line No.".AsInteger());
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Last() of the part on a ListPlus host with a page trigger (corpus PR 2062 Traced_ListPlus_PartLast).
+codeunit 79690 "NB NUT HostTriggerLast"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure HostTrigger_PartLast()
+    var
+        P: TestPage "NB NU Trigger ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        if P.Lines.Last() then
+            Error('Last() found a row');
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Editable() of a column on a ListPlus host with a page trigger (corpus PR 2062 Traced_ListPlus_ColumnEditable).
+codeunit 79691 "NB NUT HostTriggerColEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure HostTrigger_ColumnEditable()
+    var
+        P: TestPage "NB NU Trigger ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Note.Editable();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Editable() of the part on a Document host with a page trigger (only Visible() is measured there).
+codeunit 79692 "NB NUT DocTriggerEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure DocumentTrigger_PartEditable()
+    var
+        P: TestPage "NB NU Trigger Document";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Editable();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A host with OnQueryClosePage as its only page trigger (corpus PR 2062 CloseTrigger_ListPlus_PartVisible).
+codeunit 79693 "NB NUT CloseTrigger"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure CloseTrigger_PartVisible()
+    var
+        P: TestPage "NB NU Close Trigger LP";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+        Lib.CheckLog('[P.OnQueryClosePage;]');
+        Lib.CheckHosts(1);
+    end;
+}
+
+// Editable() of the part on a host with OnModifyRecord (only Visible() is measured there).
+codeunit 79694 "NB NUT ModifyTriggerEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure ModifyTrigger_PartEditable()
+    var
+        P: TestPage "NB NU Modify Trigger ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Editable();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// A host whose other part is linked by a field (only parts without a link are measured).
+codeunit 79695 "NB NUT LinkedSibling"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure LinkedSibling_PartVisible()
+    var
+        P: TestPage "NB NU Linked Sibling LP";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// Editable() of the part on a host with two parts without a link (only Visible() is measured there).
+codeunit 79696 "NB NUT TwoPartsEditable"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure TwoParts_PartEditable()
+    var
+        P: TestPage "NB NU Two Parts ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Editable();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
+
+// OpenEdit on an empty host table, no New(): BC inserts nothing (corpus PR 2062 Route_ListPlus_OpenEdit_Empty_PartVisible).
+codeunit 79697 "NB NUT OpenEditEmpty"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenEditEmpty_PartVisible()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.Lines.Visible();
+        Lib.CheckNotInserted();
+        P.Close();
+        Lib.CheckNotInserted();
     end;
 }

@@ -1,18 +1,20 @@
 //! The insert of a TestPage's new host that the first call on one of its parts makes (`new_host_on_part_access`, called by
-//! `first_part_access` in `parts.rs` for every test call on a part). A host the test opened with OpenNew stands on a new,
-//! unsaved record; BC inserts it (the page's OnInsertRecord, then the table's OnInsert, with nothing typed) at the first call
-//! that reaches one of its parts:
-//! - a part linked by a field: a read of a part field, the part's `First()`, `Visible()` or `Editable()`, on a Document or a
-//!   Card host (pages/parts/PartLineBeforeHostKey.al QH_* and R6920_*_OpenNew_*; the doc comment of `new_host_on_part_access`);
-//! - a part without a link (no SubPageLink entry and no Provider): `Visible()`, `Editable()`, `First()` or `Last()` of the
-//!   part, or `Visible()`, `Editable()` or `Value()` of one of its columns, on a ListPlus, a Card or a Document host, and
-//!   nothing at `Visible()` of a part in the FactBoxes (corpus PR 2042, pages/parts/NewHostUnlinkedPartRead.al, and corpus
-//!   PR 2048, pages/parts/NewHostUnlinkedPartShapes.al;
-//!   `unlinked_insert_call`, `unlinked_first_call_measured`). The same calls on other pages refuse; any other first call keeps
-//!   main's behavior (no insert). It runs through assumption `new-host-unlinked-part-read` until a corpus bump pins the
-//!   probes.
+//! `first_part_access` in `parts.rs` for every test call on a part). A host that stands on a new, unsaved record is inserted
+//! (the page's OnInsertRecord, then the table's OnInsert, with nothing typed) at the first call that reaches one of its parts:
+//! - a part linked by a field, on the row OpenNew opened: a read of a part field, the part's `First()`, `Visible()` or
+//!   `Editable()`, on a Document or a Card host (pages/parts/PartLineBeforeHostKey.al QH_* and R6920_*_OpenNew_*; the doc
+//!   comment of `new_host_on_part_access`);
+//! - a part without a link (no SubPageLink entry and no Provider), on the row OpenNew opened or one New() started:
+//!   `Visible()`, `Editable()`, `First()` or `Last()` of the part, or `Visible()`, `Editable()`, `Value()` or `AsInteger()` of
+//!   one of its columns, on a ListPlus, a Card or a Document host, and nothing at `Visible()` of a part in the FactBoxes
+//!   (corpus PR 2042, pages/parts/NewHostUnlinkedPartRead.al; corpus PR 2048, pages/parts/NewHostUnlinkedPartShapes.al;
+//!   corpus PR 2062, pages/parts/NewHostUnlinkedPartRoutes.al; `unlinked_insert_call`, `unlinked_first_call_measured`).
+//!   At `Visible()` of the part, a vetoed insert and an Error() of the table's OnInsert store nothing, and a part row the
+//!   OnInsert inserted is shown (`insert_new_host_for_part`, `show_seeded_part_row`). The same calls on other pages refuse;
+//!   any other first call keeps main's behavior (no insert). It runs through assumption `new-host-unlinked-part-read` until
+//!   a corpus bump pins the probes.
 //!
-//! An insert that `Visible()` or `Editable()` of a field-linked part tried and that failed is swallowed (`part_insert_swallowed.rs`).
+//! A failed insert is swallowed by `part_insert_swallowed.rs`.
 
 use super::pinned_shape::PinnedPart;
 use super::*;
@@ -43,8 +45,7 @@ impl Session {
             let h = host.borrow();
             h.open && h.host.is_none() && h.draft && !h.draft_stored && h.cursor != Cursor::None
         };
-        // After a swallowed insert nothing tries again (`part_insert_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
-        if !new_host || !self.has_source(host) || host.borrow().part_insert_swallowed {
+        if !new_host || !self.has_source(host) {
             return Ok(false);
         }
         let shows_rows = host.borrow().new_host_part_rows;
@@ -54,6 +55,16 @@ impl Session {
         let link = idx.and_then(|i| page_of(&engine, host).controls[i].part_link.as_ref());
         let field_linked = link.is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))));
         let unlinked = link.is_none_or(|l| l.entries.is_empty() && l.provider.is_none());
+        // After a swallowed insert nothing tries again (`part_insert_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
+        // For a part without a link only Close is measured after it (corpus PR 2062 Error_* and Veto_*).
+        if host.borrow().part_insert_swallowed {
+            if unlinked {
+                return unsupported(format!(
+                    "{m} on a part without a link after the insert of its new host failed or was vetoed (only Close is pinned)"
+                ));
+            }
+            return Ok(false);
+        }
         if unlinked
             && !shows_rows
             && !reached_before
@@ -86,12 +97,18 @@ impl Session {
             // inserts nothing, as before (the write paths save the host themselves: `save_unsaved_host_first`).
             return Ok(false);
         }
-        self.insert_new_host_for_part(host, m, true)
+        self.insert_new_host_for_part(host, m, true, false)
     }
 
-    /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field.
-    /// Answers `Ok(true)` (the call was handled).
-    fn insert_new_host_for_part(&mut self, host: &St, m: PageMethod, field_linked: bool) -> Result<bool, Signal> {
+    /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,
+    /// `part_visible`: the call is `Visible()` of the part. Answers `Ok(true)` (the call was handled).
+    fn insert_new_host_for_part(
+        &mut self,
+        host: &St,
+        m: PageMethod,
+        field_linked: bool,
+        part_visible: bool,
+    ) -> Result<bool, Signal> {
         let used = self.ret_used;
         let writes = self.write_mark();
         let fields = self.page_rec(host).borrow().fields.clone();
@@ -105,16 +122,36 @@ impl Session {
             // A failed insert that Visible() or Editable() of a field-linked part tried is swallowed (`part_insert_swallowed.rs`;
             // corpus:"LT DL Tests" R7031_*).
             Err(Signal::Error(e)) if field_linked && matches!(m, PageMethod::Visible | PageMethod::Editable) => {
-                self.swallow_part_prop_insert(host, m, &e, writes, &fields)?;
+                self.swallow_part_prop_insert(host, m, &e, writes, &fields, "TestField")?;
                 return Ok(true);
             }
-            // Corpus PR 2042 measures no failing insert for a part without a link.
+            // So is one that Visible() of a part without a link tried and that an Error() of the table's OnInsert failed
+            // (corpus PR 2062 Error_{ListPlus,Card,Document}_PartVisible: `read` = `true`, `read_log` = `[H.OnInsert:/;]`, 0 hosts
+            // after the call and after Close, `close_log` = `[]`).
+            Err(Signal::Error(e)) if !field_linked && part_visible => {
+                self.swallow_part_prop_insert(host, m, &e, writes, &fields, "Dialog")?;
+                return Ok(true);
+            }
             Err(Signal::Error(_)) if !field_linked => {
                 return unsupported(format!(
-                    "a failed insert of a new host that {m}() of a part without a link tried (not pinned)"
+                    "a failed insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part (not pinned)"
                 ));
             }
             r => r?,
+        }
+        // The page's OnInsertRecord answered false: nothing is stored, and Close saves nothing either (corpus PR 2062
+        // Veto_{ListPlus,Document}_PartVisible: `read` = `true`, `read_log` = `[P.OnInsertRecord;]`, `close_log` = `[]`, 0 hosts).
+        // Nothing tries again (`part_insert_swallowed`), and any later call but Close is refused.
+        if !field_linked && host.borrow().draft {
+            if !part_visible {
+                return unsupported(format!(
+                    "the page's OnInsertRecord answered false to the insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part (not pinned)"
+                ));
+            }
+            let mut h = host.borrow_mut();
+            h.dirty = false;
+            h.part_insert_swallowed = true;
+            return Ok(true);
         }
         host.borrow_mut().new_host_part_rows = false;
         // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_*: `read log at open` = `HI:|;LN:;LN:;LN:`.
@@ -137,7 +174,10 @@ impl Session {
                 m,
                 PageMethod::Visible | PageMethod::Editable | PageMethod::First | PageMethod::Last
             ),
-            Some(ControlTarget::Control(_)) => field_read || matches!(m, PageMethod::Visible | PageMethod::Editable),
+            // AsInteger(): corpus PR 2062 AsInteger_{ListPlus,Card,Document}_Column (`read` = `0`, `[H.OnInsert:/;]`).
+            Some(ControlTarget::Control(_)) => {
+                field_read || matches!(m, PageMethod::Visible | PageMethod::Editable | PageMethod::AsInteger)
+            }
             Some(_) => false,
         }
     }
@@ -153,10 +193,15 @@ impl Session {
         m: PageMethod,
         on_part: bool,
     ) -> Result<bool, Signal> {
-        // The probes open the host with OpenNew only; a new row that New() or OpenEdit on an empty table started is not measured.
-        if !host.borrow().draft_from_open {
+        // The row OpenNew started, and a row New() started after OpenEdit (with a stored host or on an empty table) or after
+        // OpenNew: the same insert (corpus PR 2062 NewHostUnlinkedPartRoutes.al Route_{ListPlus,Card,Document}_OpenEdit_HostRow_New,
+        // _OpenEdit_Empty_New and _OpenNew_New_PartVisible: `read_log` = `[H.OnInsert:/;]`, one more host row). OpenEdit on an
+        // empty table inserts nothing (Route_*_OpenEdit_Empty_PartVisible: `[]`, 0 rows): its page stands on no row and never
+        // gets here. Any other new row (a filter's) is refused.
+        let route = host.borrow().draft_from_open || host.borrow().draft_from_new;
+        if !route {
             return unsupported(format!(
-                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row OpenNew did not start (not pinned)"
+                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row neither OpenNew nor New() started (not pinned)"
             ));
         }
         let measured = self.unlinked_first_call_measured(host, child, on_part && m == PageMethod::Visible)?;
@@ -169,30 +214,74 @@ impl Session {
         if measured == UnlinkedFirstCall::InsertsNothing {
             return Ok(false);
         }
-        self.insert_new_host_for_part(host, m, false)
+        let part_visible = on_part && m == PageMethod::Visible;
+        let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
+        self.insert_new_host_for_part(host, m, false, part_visible)?;
+        if no_row && !host.borrow().draft && !self.part_view_is_empty(child)? {
+            return self.show_seeded_part_row(host, child, part_visible);
+        }
+        Ok(true)
+    }
+
+    /// The host's OnInsert gave part `child`, which showed no row, rows of its view: after `Visible()` of the part, the part
+    /// shows its first row (corpus PR 2062 Seed_{ListPlus,Card,Document}_PartVisible: `shown_note` = `S`, the note of the line
+    /// the table's OnInsert inserted). Measured for a part with no page trigger and no other part on the host; any other call
+    /// or page is refused.
+    fn show_seeded_part_row(&mut self, host: &St, child: &St, part_visible: bool) -> Result<bool, Signal> {
+        let idx = child.borrow().host.as_ref().map(|(_, i)| *i);
+        let plain = {
+            let engine = self.engine();
+            page_of(&engine, child).triggers.is_empty()
+                && host.borrow().parts.len() == 1
+                && host.borrow().hidden_parts.is_empty()
+        };
+        let Some(idx) = idx.filter(|_| part_visible && plain) else {
+            return unsupported(
+                "the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host (not pinned)",
+            );
+        };
+        self.sync_part(host, idx, child)?;
+        Ok(true)
+    }
+
+    /// Whether the view of part `child` (its filters) holds no stored row.
+    fn part_view_is_empty(&mut self, child: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let used = std::mem::replace(&mut self.ret_used, true);
+        let r = self.record_op(al_builtins::record_op::RecordOp::IsEmpty, &probe, &mut []);
+        self.ret_used = used;
+        Ok(matches!(r?, Value::Boolean(true)))
     }
 
     /// What the first call on part `child` does on the pages corpus PR 2042 (pages/parts/NewHostUnlinkedPartRead.al, codeunit
-    /// "LT NU Tests") and corpus PR 2048 (pages/parts/NewHostUnlinkedPartShapes.al, codeunit "LT NX Tests") measure, the same
-    /// on every supported major, every fact required:
+    /// "LT NU Tests"), corpus PR 2048 (pages/parts/NewHostUnlinkedPartShapes.al, codeunit "LT NX Tests") and corpus PR 2062
+    /// (pages/parts/NewHostUnlinkedPartRoutes.al, codeunit "LT NHR Route Tests") measure, the same on every supported major,
+    /// every fact required:
     /// - a ListPlus, a Card or a Document host, and the pages (`part_pages_are`): the host declares no trigger and no property
     ///   but the plain ones, and its controls are groups, fields of Rec without a trigger and this one part; the part is a
     ///   ListPart with no trigger and no property but the plain ones, over a stored table, with a repeater of fields of Rec
     ///   without a trigger; no page extension, table extension of the part's table or subscriber; the part's Rec has no
     ///   filter and no marks;
-    /// - the part control: no SubPageLink, SubPageView or Provider, no trigger, and no property but ApplicationArea;
+    /// - the part control: no SubPageLink, SubPageView or Provider, no trigger, and no property but ApplicationArea
+    ///   (`plain_unlinked_part`);
     /// - the part shows no row.
+    ///
+    /// On a ListPlus host with no row, the host's page triggers may be among `TRACED_HOST_TRIGGERS` and the part's among
+    /// `TRACED_PART_TRIGGERS` (corpus PR 2062 Traced_ListPlus_PartEditable, _PartFirst, _PartLast, _ColumnVisible,
+    /// _ColumnValue, _ColumnEditable: `[P.OnInsertRecord:;H.OnInsert:/;]` at the call; Last() then runs the part's
+    /// OnNewRecord and OnAfterGetCurrRecord twice).
     ///
     /// `Visible()` of the part (`visible_of_part`) is measured on more pages:
     /// - a part that shows a row, on a ListPlus or a Document host (_ListPlus_LineExists_PartVisible,
     ///   _Document_LineExists_PartVisible: the host inserted, the part still on its row);
-    /// - with no row, on a ListPlus or a Document host whose page triggers are among `TRACED_HOST_TRIGGERS` and whose part's
-    ///   among `TRACED_PART_TRIGGERS` (_TracedListPlus_PartVisible, _TracedDocument_PartVisible: `[P.OnInsertRecord:;H.OnInsert:/;]`
-    ///   at the call, no other trigger);
+    /// - the traced triggers on a Document host with no row (_TracedDocument_PartVisible);
     /// - a CardPart in the content of a Card host (NewHostUnlinkedCardPart_Card_PartVisible: `[H.OnInsert:/;]`);
     /// - with no row, on a ListPlus host with no trigger, a part control whose only other property is a SubPageView
     ///   (NewHostViewOnlyPart_ListPlus_PartVisible, `where(Note = const('A'))`: `[H.OnInsert:/;]`); what the view keeps or
     ///   sorts does not matter while the part shows no row;
+    /// - with no row, on a ListPlus host whose only page trigger is one of `ONE_HOST_TRIGGER`, or with no trigger and other
+    ///   plain parts without a link that show no row (corpus PR 2062 TwoParts_ListPlus_PartVisible);
     /// - a CardPart or a ListPart in the FactBoxes of a Card host: no insert (NewHostUnlinkedFactBox_Card_PartVisible,
     ///   NewHostUnlinkedListFactBox_Card_PartVisible: `[]` at the call and at Close, 0 host rows).
     fn unlinked_first_call_measured(
@@ -217,60 +306,121 @@ impl Session {
         };
         let card = host_type == al_ir::PageType::Card;
         let list_plus = host_type == al_ir::PageType::ListPlus;
-        // (factbox, view): whether the part control stands in the FactBoxes, and whether it declares a SubPageView.
-        let control = child.borrow().host.as_ref().and_then(|(_, i)| {
-            let engine = self.engine();
-            let c = &page_of(&engine, host).controls[*i];
-            let view = c.part_link.as_ref().is_some_and(|l| l.view.is_some());
-            let bare = c.part_link.as_ref().is_none_or(|l| {
-                ir::PartLink {
-                    view: None,
-                    ..l.clone()
-                } == ir::PartLink::default()
-            });
-            let plain = bare
-                && c.triggers.is_empty()
-                && c.ext_triggers.is_empty()
-                && c.props
-                    .iter()
-                    .all(|(name, _)| name == "applicationarea" || (view && name == "subpageview"));
-            plain.then_some((c.factbox, view))
-        });
-        let Some((factbox, view)) = control else {
+        let (engine, idx) = (self.engine(), child.borrow().host.as_ref().map(|(_, i)| *i));
+        let controls = &page_of(&engine, host).controls;
+        let Some((factbox, view)) = idx.and_then(|i| plain_unlinked_part(&controls[i])) else {
             return Ok(UnlinkedFirstCall::Unmeasured);
         };
         if view && !(visible_of_part && list_plus && no_row && !factbox) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
-        let traced = visible_of_part && !card && no_row && !view;
         let shape_ok = if factbox {
             visible_of_part && card && no_row
         } else {
             no_row || (visible_of_part && !card)
         };
-        let pin = PinnedPart {
-            host_type,
-            host_triggers: if traced { &TRACED_HOST_TRIGGERS } else { &[] },
-            part_triggers: if traced { &TRACED_PART_TRIGGERS } else { &[] },
-            part_properties: &[],
-            part_variable_controls: false,
-            part_variable_validate: false,
-            part_field_validate_update: false,
-            part_expression_controls: false,
-            unlinked: true,
-            card_part: visible_of_part && card,
-            view_filter: view,
-            sibling_parts: false,
-            user_filter: false,
-        };
-        Ok(if !shape_ok || !self.part_pages_are(child, &pin)? {
-            UnlinkedFirstCall::Unmeasured
-        } else if factbox {
-            UnlinkedFirstCall::InsertsNothing
-        } else {
-            UnlinkedFirstCall::Inserts
-        })
+        if !shape_ok {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
+        // Visible() of a part that shows no row on a ListPlus host: the other host shapes corpus PR 2062 measures.
+        let list_plus_visible = visible_of_part && list_plus && no_row && !view;
+        // The other parts: plain parts without a link in the content (TwoParts_ListPlus_PartVisible: the first Visible()
+        // inserts, `[H.OnInsert:/;]`; the second part's Visible() then `[]`).
+        let siblings = controls
+            .iter()
+            .enumerate()
+            .any(|(i, c)| Some(i) != idx && c.kind == ir::ControlKind::Part);
+        let siblings_ok = list_plus_visible
+            && controls.iter().enumerate().all(|(i, c)| {
+                Some(i) == idx || c.kind != ir::ControlKind::Part || plain_unlinked_part(c) == Some((false, false))
+            });
+        if siblings && !siblings_ok {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
+        // The page triggers the host and its part may declare: none, or one measured set (with other parts, none).
+        let traced = no_row && !view && !card && (list_plus || visible_of_part) && !siblings;
+        let mut trigger_sets: Vec<(&[&str], &[&str])> = vec![(&[], &[])];
+        if traced {
+            trigger_sets.push((&TRACED_HOST_TRIGGERS, &TRACED_PART_TRIGGERS));
+        }
+        if list_plus_visible && !siblings {
+            trigger_sets.extend([(&ONE_HOST_TRIGGER[..1], &[][..]), (&ONE_HOST_TRIGGER[1..], &[][..])]);
+        }
+        drop(engine);
+        for (host_triggers, part_triggers) in trigger_sets {
+            let pin = PinnedPart {
+                host_type: host_type.clone(),
+                host_triggers,
+                part_triggers,
+                part_properties: &[],
+                part_variable_controls: false,
+                part_variable_validate: false,
+                part_field_validate_update: false,
+                part_expression_controls: false,
+                unlinked: true,
+                card_part: visible_of_part && card,
+                view_filter: view,
+                sibling_parts: siblings,
+                user_filter: false,
+            };
+            if self.part_pages_are(child, &pin)? && (!siblings || self.sibling_parts_are(host, child, &pin)?) {
+                return Ok(if factbox {
+                    UnlinkedFirstCall::InsertsNothing
+                } else {
+                    UnlinkedFirstCall::Inserts
+                });
+            }
+        }
+        Ok(UnlinkedFirstCall::Unmeasured)
     }
+
+    /// Whether every other part `host` shows is a page as `pin` lists them (`part_pages_are`), as `child` is.
+    fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
+        let h = host.borrow();
+        if !h.hidden_parts.is_empty() {
+            return Ok(false);
+        }
+        let others: Vec<St> = h
+            .parts
+            .iter()
+            .filter(|(_, p)| !Rc::ptr_eq(p, child))
+            .map(|(_, p)| p.clone())
+            .collect();
+        let shown = page_of(&self.engine(), host)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Part)
+            .count();
+        drop(h);
+        if others.len() + 1 != shown {
+            return Ok(false);
+        }
+        for p in &others {
+            if !self.part_pages_are(p, pin)? || p.borrow().cursor == Cursor::Row || !p.borrow().window.is_empty() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property
+/// but ApplicationArea and a SubPageView; `factbox`: it stands in the FactBoxes, `view`: it declares a SubPageView.
+fn plain_unlinked_part(c: &ir::Control) -> Option<(bool, bool)> {
+    let view = c.part_link.as_ref().is_some_and(|l| l.view.is_some());
+    let bare = c.part_link.as_ref().is_none_or(|l| {
+        ir::PartLink {
+            view: None,
+            ..l.clone()
+        } == ir::PartLink::default()
+    });
+    let plain = bare
+        && c.triggers.is_empty()
+        && c.ext_triggers.is_empty()
+        && c.props
+            .iter()
+            .all(|(name, _)| name == "applicationarea" || (view && name == "subpageview"));
+    plain.then_some((c.factbox, view))
 }
 
 /// The page triggers of the traced host corpus PR 2048 measures (pages "LT NX Traced ListPlus", "LT NX Traced Document").
@@ -283,6 +433,9 @@ const TRACED_HOST_TRIGGERS: [&str; 5] = [
 ];
 /// The page triggers of its part (page "LT NX Traced Lines").
 const TRACED_PART_TRIGGERS: [&str; 4] = ["onopenpage", "onnewrecord", "onaftergetrecord", "onaftergetcurrrecord"];
+/// The ListPlus hosts of corpus PR 2062 that declare one page trigger, each on its own ("LT NHR Modify Trigger ListPlus":
+/// `read_log` = `[H.OnInsert:/;]`; "LT NHR Close Trigger ListPlus": the same, and `close_log` = `[P.OnQueryClosePage;]`).
+const ONE_HOST_TRIGGER: [&str; 2] = ["onmodifyrecord", "onqueryclosepage"];
 
 /// What BC does at the first call on a part without a link of a new host (`unlinked_first_call_measured`).
 #[derive(Clone, Copy, PartialEq, Eq)]

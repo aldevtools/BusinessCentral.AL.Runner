@@ -14,6 +14,11 @@
 //! (whether BC rolls back a write made before the error is not pinned). Any other error, and any later call on the host or its
 //! parts other than Close and Visible() or Editable() of a part, is refused. What GetLastErrorText reads after the swallowed
 //! error is not pinned.
+//!
+//! For a part without a link the same holds at `Visible()` of the part for an `Error()` of the host table's OnInsert (code
+//! Dialog; corpus PR 2062 pages/parts/NewHostUnlinkedPartRoutes.al Error_{ListPlus,Card,Document}_PartVisible: `read` =
+//! `true`, `read_log` = `[H.OnInsert:/;]`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false
+//! (Veto_*, `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
 
 use super::*;
 use al_builtins::native::AlError;
@@ -24,7 +29,8 @@ const SYSTEM_ID: u32 = 2_000_000_000;
 
 impl Session {
     /// The insert that `m` (Visible or Editable of a part) tried on `host` failed with `e`. `writes` is the write mark and
-    /// `fields` the host record's fields before the insert. `Ok(())`: the error is swallowed.
+    /// `fields` the host record's fields before the insert; `code`: the one error code measured for this part. `Ok(())`: the
+    /// error is swallowed.
     pub(super) fn swallow_part_prop_insert(
         &mut self,
         host: &St,
@@ -32,10 +38,11 @@ impl Session {
         e: &AlError,
         writes: (i64, u64),
         fields: &[Value],
+        code: &str,
     ) -> Result<(), Signal> {
-        if e.code != "TestField" {
+        if e.code != code {
             return unsupported(format!(
-                "an error other than TestField in the insert of a new host that {m} of its part tried (only TestField is pinned)"
+                "an error other than {code} in the insert of a new host that {m} of its part tried (only {code} is pinned)"
             ));
         }
         if self.write_mark() != writes {
