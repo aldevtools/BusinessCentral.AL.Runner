@@ -1,17 +1,17 @@
 //! The read `TestPage.Close()` makes of the row the cursor stands on, on a list whose open read stepped back from a full first
-//! window over the rows above it (`PageState::window_held_above`, `held_above.rs`) and that read no row since the open: no move,
-//! or only Next and Previous over the rows it holds, which read nothing (al-runner issue 10494). Entry point:
+//! window over the rows above it (`PageState::window_held_above`, `held_above.rs`) and that read no row since the open: no
+//! move, or only Next and Previous over the rows it holds, which read nothing (al-runner issue 10494). Entry point:
 //! `cursor_row_read_at_test_close` (by `close_with`). The read Close makes after Previous on the top row held is
 //! `rows_held_above_read_at_close` in `held_above.rs`.
 //!
-//! Measured (corpus PR 2046, tests/al-language/testpage/CrCloseReadAfterOpen.al, codeunit 89350, by its CI on BC 27.5, 28.5 and
-//! 29.0; assumption list-close-reads-cursor-row-after-open): a list served by OnFindRecord, OnNextRecord and OnAfterGetRecord over
-//! days 1 to 60, opened by OpenView on day 30 (the step back stops at a window of 20 rows above), day 21 (it stops at day 1) or
-//! day 15 (it reaches day 1 first), reads the row the cursor stands on at Close: `R30;`, `R21;`, `R15;` with no move, `R31;`
-//! after Next, `R29;` after Previous, `R30;` after Next and Previous. More moves over the rows held are hops of those moves: each
-//! reads nothing. On the first row of the view Close reads nothing (corpus PR 1969
-//! WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne `close` empty), and so does a list opened
-//! on its first row, which holds no rows above (CR_DayList_OpensOnDayOne_NoMove_Close, _NextAndPrevious_Close).
+//! Measured (corpus PR 2046, merged as 29a28cb5 and not yet pinned, tests/al-language/testpage/CrCloseReadAfterOpen.al,
+//! codeunit 89350, by its CI on BC 27.5, 28.5 and 29.0; assumption list-close-reads-cursor-row-after-open): a list served by
+//! OnFindRecord, OnNextRecord and OnAfterGetRecord over days 1 to 60, opened by OpenView on day 30 (the step back stops at a
+//! window of 20 rows above), day 21 (it stops at day 1) or day 15 (it reaches day 1 first), reads the row the cursor stands on
+//! at Close: `R30;`, `R21;`, `R15;` with no move, `R31;` after Next, `R29;` after Previous, `R30;` after Next and Previous.
+//! More moves over the rows held are hops of those moves: each reads nothing. On the first row of the view Close reads nothing
+//! (corpus PR 1969 WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne `close` empty), and so does
+//! a list opened on its first row, which holds no rows above (CR_DayList_OpensOnDayOne_NoMove_Close, _NextAndPrevious_Close).
 //!
 //! Refused: Close on the top row held after a step back that stopped at a window of rows above (what it reads is not measured).
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close

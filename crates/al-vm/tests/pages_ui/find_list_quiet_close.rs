@@ -1,12 +1,13 @@
-//! `TestPage.Close()` on a list with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
-//! stepped back from a full first window over the rows above it, when the page read no row since the open: no move, or Next and
-//! Previous over the rows held (al-runner issue 10494; open corpus PR 2046, tests/al-language/testpage/CrCloseReadAfterOpen.al,
-//! codeunit 89350, measured by its CI on BC 27.5, 28.5 and 29.0; assumption list-close-reads-cursor-row-after-open). The objects
-//! are those of `find_list_first_above_held_rows`, the probe's day list over days 1 to 60.
+//! `TestPage.Close()` on a list with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open
+//! read stepped back from a full first window over the rows above it, when the page read no row since the open: no move, or
+//! Next and Previous over the rows held (al-runner issue 10494; corpus PR 2046, merged as 29a28cb5,
+//! tests/al-language/testpage/CrCloseReadAfterOpen.al, codeunit 89350, measured by its CI on BC 27.5, 28.5 and 29.0; assumption
+//! list-close-reads-cursor-row-after-open). The objects are those of `find_list_first_above_held_rows`, the probe's day list
+//! over days 1 to 60.
 //!
-//! Close reads the row the cursor stands on, unless it stands on the first row of the view. A list opened on its first row holds
-//! no rows above and reads nothing. Every other shape keeps main's behavior (another route, close code, a part, OK), and the top
-//! row held after a step back that stopped at a window of rows above refuses.
+//! Close reads the row the cursor stands on, unless it stands on the first row of the view. A list opened on its first row
+//! holds no rows above and reads nothing. Every other shape keeps main's behavior (another route, close code, a part, OK), and
+//! the top row held after a step back that stopped at a window of rows above refuses.
 
 use super::find_list_first_above_held_rows::SRC;
 use al_builtins::assumptions::{self, Assumption};
