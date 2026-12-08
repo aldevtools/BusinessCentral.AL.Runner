@@ -873,7 +873,7 @@ fn new_is_denied_on_a_page_that_does_not_allow_inserts() {
     );
 }
 
-// testpage/TestPageFieldVisibleGroup_Tests.al:1-30 and corpus:"TPAR Tests"/TPAR_ActionDeclaredVisibleFalse_IsHiddenButStillInvokable: a control
+// corpus:page:"LT BP Field Visible Card" and corpus:"TPAR Tests"/TPAR_ActionDeclaredVisibleFalse_IsHiddenButStillInvokable: a control
 // whose Visible is the literal false (or inside such a group) is not on the page; an action is, and still runs.
 #[test]
 fn literal_false_visible_removes_a_control_but_not_an_action() {

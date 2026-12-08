@@ -31,6 +31,7 @@ table 50952 "Rel Child" {
         }
         field(11; OnlyA; Code[20]) { TableRelation = if (Kind = const(A)) "Rel Parent".Code; }
         field(12; Unknown; Code[20]) { TableRelation = "Not In Workspace".Code; }
+        field(13; Capt; Code[20]) { Caption = 'Other'; }
     }
     keys { key(PK; Id) { } }
 }
@@ -188,8 +189,10 @@ fn validate_follows_the_arm_the_condition_selects() {
 }
 
 #[test]
-fn record_relation_answers_the_arm_and_refuses_a_field_without_relation() {
-    // corpus:"Test Record Extended"/Record_Relation_NonRelatedField_Throws, corpus:"Test Record Extended"/Record_Relation_EntryNoField_Throws, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationFlowFilter_ReturnsRelatedTableId, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationConditionOnFlowFilter_FirstArmApplies
+fn record_relation_answers_the_arm_and_raises_no_relationship_for_an_uncaptioned_field() {
+    // corpus:"Test Record Extended"/Record_Relation_NonRelatedField_Throws, corpus:"Test Record Extended"/Record_Relation_EntryNoField_Throws, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationFlowFilter_ReturnsRelatedTableId, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationConditionOnFlowFilter_FirstArmApplies (the arm);
+    // assumption `record-relation-no-relationship`, corpus PR 1477 metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472
+    // and :476-495 (NoRelationship for a field without a relation, whose caption and table caption are their names).
     let r = run("procedure F(): Text var C: Record \"Rel Child\"; s: Text; begin
             s := Format(C.Relation(Plain));
             C.Kind := C.Kind::B;
@@ -197,7 +200,25 @@ fn record_relation_answers_the_arm_and_refuses_a_field_without_relation() {
             exit(s);
         end;");
     assert_eq!(text(r), "50950/50951");
+    al_builtins::assumptions::clear_hits();
     let r = run("procedure F(): Integer var C: Record \"Rel Child\"; begin exit(C.Relation(NoRel)); end;");
+    match r {
+        Err(Signal::Error(e)) => {
+            assert_eq!(e.code, "NoRelationship");
+            assert_eq!(
+                e.message,
+                "No relationship has been associated with the field NoRel in Rel Child."
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    let hits: Vec<_> = al_builtins::assumptions::take_hits()
+        .iter()
+        .map(|a| a.info().id)
+        .collect();
+    assert!(hits.contains(&"record-relation-no-relationship"), "{hits:?}");
+    // A captioned field is not pinned: it still refuses, as on main.
+    let r = run("procedure F(): Integer var C: Record \"Rel Child\"; begin exit(C.Relation(Capt)); end;");
     assert!(
         matches!(r, Err(Signal::Unsupported(ref m)) if m.contains("Relation")),
         "{r:?}"

@@ -3,9 +3,9 @@
 //!
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
-//!   the layout and printer events there (events/platform-triggers/PeVTests.al:740-763, Windows values); this path raises none
+//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
 //!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
-//! - Excel default layout: BC refuses the operation before OnPreReport (reports/CiReportRunLeads.al:236-260
+//! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). Pinned for a report
 //!   without OnInitReport, request page or reportextension; with one of them, whether it runs first is not pinned.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
@@ -17,7 +17,7 @@ use crate::reports::Schema;
 use crate::{Session, Signal, Value};
 use al_builtins::native::{AlError, unsupported};
 
-/// The layout and printer events BC raises around the render of a Run, RunModal or Execute (PeVTests.al:740-763) that this
+/// The layout and printer events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
 /// runtime does not raise. SubstituteReport is raised by the static forms already.
 const RUN_EVENTS: &[&str] = &[
     "getprintername",

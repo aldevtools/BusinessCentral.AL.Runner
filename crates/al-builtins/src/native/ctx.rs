@@ -282,6 +282,22 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetRange(Field, X)` with `X` a Text, Code or Label (lowering picks `Record.SetRangeText#1`): the same.
+    fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, X)` with `X` a Text, Code or Label (lowering picks `Record.SetFilterText#1`): the same.
+    fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(

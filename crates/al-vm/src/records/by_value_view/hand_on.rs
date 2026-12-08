@@ -170,7 +170,7 @@ impl Session {
             && s.filters.iter().all(|f| normal_field(table, f.field))
             && s.adhoc.is_none()
             && s.field_descending == 0
-            && s.load.request.is_none()
+            && s.load.list.request().is_none()
             && plain_state(s)
     }
 }

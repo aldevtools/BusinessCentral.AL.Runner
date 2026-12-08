@@ -33,19 +33,19 @@ impl Session {
         // visible, and only the one the current mode does not already have is enabled (corpus
         // testpage/TestPageModeSwitchAction_Tests.al:Claim 1 and 2). A list opens its card
         // instead, like a RunObject action with RunPageOnRec, answered by a page handler (corpus
-        // testpage/TestPageListViewEditAction_Tests.al:ListViewActionOpensTheCardOnTheListsCurrentRowReadOnly,
+        // corpus:"TPVE Tests"/ListViewActionOpensTheCardOnTheListsCurrentRowReadOnly,
         // ListEditActionOpensTheCardOnTheListsCurrentRowEditable).
         if self.is_list(st) {
             // Both actions are visible on a list whether or not it names a card; on a list that names one, View is
             // enabled, Edit only when that card can be edited, and a disabled action does nothing (corpus
-            // testpage/TestPageModeSwitchAction_Tests.al:
+            // corpus:"TPMS Tests":
             // PlainListWithoutCardPageIdOffersBothActionsAndEnablesOnlyView,
             // ListWhoseCardIsReadOnlyLeavesTheEditActionVisibleButNotEnabled,
             // ListWithAnEditableCardPageIdEnablesBothActions).
             let card = self.list_card_page(st)?;
             // A list without a card switches the mode of its own page, as a card does: opened for view,
             // Edit is enabled and View is not; opened for edit, the other way round. A list that names a
-            // card with no row to open it for has both disabled (testpage/W2ListActions.al:NoCard_WithRows,
+            // card with no row to open it for has both disabled (corpus:"W2 List Action Tests"/NoCard_WithRows,
             // List_NoRows, BC 27.5 and 29.0).
             let no_rows = st.borrow().cursor == Cursor::None;
             let editable = st.borrow().mode != PageMode::View;
@@ -91,7 +91,7 @@ impl Session {
     /// Close_Reopen_Modes_PerOpenMode `view then openNew = Yes|Yes|Yes|No`), and Invoke, after an earlier page that closed in edit
     /// mode, on the reopened page in edit or view mode standing on a row, raises 'Server page is not open.' and runs nothing
     /// (ViewEdit_Close_OpenEdit_SwitchAgain `view-2`, `edit-2`; ReadViewEnabled_Close_OpenEdit_View;
-    /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (reports/request-page/P105RpClose.al:93); its
+    /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (corpus:"LT P105 RpClose Tests"/P105_RequestPage_Close); its
     /// code is not measured here. Every other shape refuses.
     fn bound_mode_action(&mut self, st: &St, edit: bool, earlier: EarlierOpen, m: PageMethod) -> Result<Value, Signal> {
         let mode = earlier.mode;

@@ -1,7 +1,7 @@
 //! The Event Subscription row of a subscriber to an event that an extension of the publisher object declares
 //! (al-runner issue 8060). The corpus pins that such a subscriber, bound to the base object, fires
-//! (events/extension-events/TestExtensionDeclaredEvents.al:92), and its whole row in the cells of [`ROW_CELLS`]
-//! (events/extension-events/ExtensionEventSubscriptionRows.al:178-281). The whole row in the cells corpus PR 1947 measures
+//! (corpus:"Test Extension Declared Events"/PageExtEvent_SubscriberBoundToBasePage_FiresOnceWithArgument), and its whole row in the cells of [`ROW_CELLS`]
+//! (corpus:"LT EER Rows"). The whole row in the cells corpus PR 1947 measures
 //! ([`ASSUMED_ROW_CELLS`]) and Active and Error Information alone in the cell only Microsoft's Tests-Misc codeunit 134299
 //! measures ([`ACTIVE_CELLS`]) rest on assumption `extension-event-subscriber-active`. Every other cell is refused.
 
@@ -11,10 +11,10 @@ use al_ir::{ObjKind, ObjectFacts, ObjectHead, PageType};
 /// The base object as the measured cells hold it, each fact by its one measured value.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Base {
-    /// A table that states no TableType (ExtensionEventSubscriptionRows.al:14-24; System Application's "Retention Policy
+    /// A table that states no TableType (corpus:table:"LT EER Rec"; System Application's "Retention Policy
     /// Setup" states none either).
     Table,
-    /// A page with `PageType = Card` (:26-29).
+    /// A page with `PageType = Card` (corpus:page:"LT EER Card").
     CardPage,
     /// A page with `PageType = ListPart` (System Application's "Retention Policy Setup Lines", an [`ACTIVE_CELLS`] cell).
     ListPartPage,
@@ -68,10 +68,10 @@ enum EventAttr {
 /// (ExtensionEventSubscriptionRows.al:52-150; the Base Application objects of [`ACTIVE_CELLS`]).
 type Cell = (Base, EventAttr, bool, bool, bool, Placement);
 
-/// The cells of events/extension-events/ExtensionEventSubscriptionRows.al (identical on BC 27.5, 28.5 and 29.0): Event Type Integration or Business as declared, Publisher Object Type and ID of the base object,
+/// The cells of corpus:"LT EER Rows" (identical on BC 27.5, 28.5 and 29.0): Event Type Integration or Business as declared, Publisher Object Type and ID of the base object,
 /// Published Function the event's name, Active Yes, Error Information blank.
 const ROW_CELLS: &[Cell] = &[
-    // :178-188
+    // corpus:"LT EER Rows"/EER_TableExtIntegration_SameApp
     (
         Base::Table,
         EventAttr::Integration,

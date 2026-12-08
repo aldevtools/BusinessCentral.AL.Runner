@@ -1,12 +1,12 @@
 //! A .NET exception thrown by a DotNet call the host made becomes an AL error (al-runner issue 7924), only for the calls the corpus
-//! pins. tests/al-language-onprem-dotnet/dotnet/dotnet/DotNetExceptionOutcome.al measures four, every major: an instance method
-//! (`Uri.IsBaseOf` of an unassigned Uri, :66, :194), a static method (`Convert.ToInt32('abc')`, :71, :205), a property get on an
-//! object (`AbsolutePath` of a relative Uri, :76, :216) and a constructor (`StringBuilder(-1)`, :79, :224). For each: Codeunit.Run
-//! answers No (:229-256), asserterror catches it (:258-282), a TryFunction answers No (:285-302, :388-426), the text is
-//! `A call to <Type>.<Member> failed with this message: <.NET message>` (a constructor names the type only, :251) with code
+//! pins. corpus:"DnExc Outcome" measures four, every major: an instance method
+//! (`Uri.IsBaseOf` of an unassigned Uri, corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/TryUriInline), a static method (`Convert.ToInt32('abc')`, corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/TryConvertInline), a property get on an
+//! object (`AbsolutePath` of a relative Uri, corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/TryGetterInline) and a constructor (`StringBuilder(-1)`, corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/TryCtorInline). For each: Codeunit.Run
+//! answers No (corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor, corpus:"DnExc Outcome"/DnExc_AssertError_TextNotRead), asserterror catches it (corpus:"DnExc Outcome"/DnExc_AssertError_TextNotRead), a TryFunction answers No (corpus:"DnExc Outcome"/DnExc_TryFunction_BooleanOnly, corpus:"DnExc Outcome"/DnExc_OtherCodeunit_TryFunction_InIf), the text is
+//! `A call to <Type>.<Member> failed with this message: <.NET message>` (a constructor names the type only, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor) with code
 //! `DotNetInvoke:<class without Exception>`, and GetLastErrorObject is a NavNCLDotNetInvokeException whose Message is the text and
-//! whose InnerException is the .NET exception (:305-386). streams/DdStreamLeads.al:538 pins the same text for
-//! `Convert.FromBase64String` (BC 27.5; from 28.5 the System Application decodes without that call, :536). Y58AzureKeyVault.al:
+//! whose InnerException is the .NET exception (corpus:"DnExc Outcome"). corpus:"LT DD Stream Leads"/Item72_Base64OddInput pins the same text for
+//! `Convert.FromBase64String` (BC 27.5; from 28.5 the System Application decodes without that call, corpus:"LT DD Stream Leads"/Item72_Base64OddInput). Y58AzureKeyVault.al:
 //! 317-325 pins that ArgumentException of the X509Certificate2 constructor is an error a TryFunction catches, not its text.
 //!
 //! The exceptions whose text an older pin covers are raised by `pinned_exceptions::signal` first; this module answers what is
@@ -32,7 +32,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The exception classes of the measured calls, with their code (DotNetExceptionOutcome.al:234-235, :237-238, :248-249,
-/// :251-252).
+/// corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor).
 const MEASURED: [(&str, &str); 4] = [
     ("System.ArgumentNullException", "DotNetInvoke:ArgumentNull"),
     ("System.FormatException", "DotNetInvoke:Format"),
@@ -67,7 +67,7 @@ fn shape(kind: MemberKind, target: &Target, bound: &str) -> Option<Shape> {
 /// The calls whose error text and code are pinned: (type, member as .NET spells it, binding, exception class). A constructor has
 /// no member. The member must be written in that letter case and the exception must have no inner one, as in the pinned calls.
 const MEASURED_CALLS: [(&str, &str, Shape, &str); 5] = [
-    // DotNetExceptionOutcome.al:66, :234-235.
+    // corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert.
     (
         "System.Uri",
         "IsBaseOf",
@@ -95,7 +95,7 @@ const MEASURED_CALLS: [(&str, &str, Shape, &str); 5] = [
         Shape::Constructor,
         "System.ArgumentOutOfRangeException",
     ),
-    // streams/DdStreamLeads.al:538 (BC 27.5, through the System Application's Base64 Convert).
+    // corpus:"LT DD Stream Leads"/Item72_Base64OddInput (BC 27.5, through the System Application's Base64 Convert).
     (
         "System.Convert",
         "FromBase64String",
@@ -104,7 +104,7 @@ const MEASURED_CALLS: [(&str, &str, Shape, &str); 5] = [
     ),
 ];
 
-/// The constructor whose ArgumentException is an AL error with a text that is not pinned (Y58AzureKeyVault.al:317-325).
+/// The constructor whose ArgumentException is an AL error with a text that is not pinned (corpus:"LT Y58 Azure Key Vault"/KeyVault_Certificates).
 const CERTIFICATE_CONSTRUCTOR: (&str, &str) = (
     "System.Security.Cryptography.X509Certificates.X509Certificate2",
     "System.ArgumentException",
@@ -120,8 +120,8 @@ pub(super) fn signal(
     streams: usize,
     e: &DotNetException,
 ) -> Option<Signal> {
-    // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (DotNetExceptionOutcome.al:66,
-    // :71, :76, :79). What .NET read from or wrote to a stream before it threw is not in the reply of a failed call. A member
+    // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (corpus:"DnExc Raiser"/Raise,
+    // corpus:"DnExc Raiser"/Raise). What .NET read from or wrote to a stream before it threw is not in the reply of a failed call. A member
     // with a ref or out parameter has no `bound` (the sidecar's `PlainParameters`), so `shape` answers `None` for it.
     let shape = (streams == 0).then(|| shape(kind, target, &e.bound)).flatten()?;
     let pinned_call = !e.folded
@@ -154,11 +154,11 @@ pub(super) fn signal(
     None
 }
 
-/// The text before the .NET message in the error text (DotNetExceptionOutcome.al:234).
+/// The text before the .NET message in the error text (corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert).
 const BEFORE_MESSAGE: &str = " failed with this message: ";
 
 /// `InnerException` of a NavNCLDotNetInvokeException: the .NET exception, its class from the code and its message from the text
-/// (DotNetExceptionOutcome.al:320-322, :340-342, :360-362, :380-382).
+/// (corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Uri, corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Convert, corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Getter, corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Ctor).
 fn inner_exception(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
     let Some(DotNetKind::Internal { state, .. }) = this.map(|o| &o.kind) else {
         return unsupported("InnerException of something that is not a NavNCLDotNetInvokeException");
@@ -190,8 +190,8 @@ fn inner_exception(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]
 }
 
 /// The one call whose inner exception has a message of more than one line in the corpus: the StringBuilder constructor's
-/// ArgumentOutOfRange, whose error text holds both lines (DotNetExceptionOutcome.al:373) and whose inner Message the probe reads
-/// (its first line, :184, :382). The constructor names the type only, so its text starts with `A call to <type> failed`.
+/// ArgumentOutOfRange, whose error text holds both lines (corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Ctor) and whose inner Message the probe reads
+/// (its first line, corpus:"DnExc Outcome"/DescribeLastError, corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Ctor). The constructor names the type only, so its text starts with `A call to <type> failed`.
 fn multi_line_inner_measured(text: &str, code: &str) -> bool {
     const CONSTRUCTOR: (&str, &str) = ("System.Text.StringBuilder", "DotNetInvoke:ArgumentOutOfRange");
     code == CONSTRUCTOR.1
@@ -201,7 +201,7 @@ fn multi_line_inner_measured(text: &str, code: &str) -> bool {
             .is_some_and(|t| t.starts_with(BEFORE_MESSAGE))
 }
 
-/// `GetType()` of the inner exception: its .NET class (DotNetExceptionOutcome.al:321, `inner_type`).
+/// `GetType()` of the inner exception: its .NET class (corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Uri#'inner_type', `inner_type`).
 fn inner_get_type(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
     let Some(DotNetKind::Internal { state, .. }) = this.map(|o| &o.kind) else {
         return unsupported("GetType of something that is not the inner exception of a NavNCLDotNetInvokeException");

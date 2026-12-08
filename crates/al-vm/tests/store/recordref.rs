@@ -192,7 +192,7 @@ fn findset_next_walks_a_fieldref_range() {
 
 #[test]
 fn modify_delete_deleteall_and_rename_through_the_ref() {
-    // corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:30-84, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_Filter_CountAgrees, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_GetTable_CopiesFields
+    // corpus:"Test RecordRef CRUD"/RecordRef_Modify_ChangedValue_Persisted, corpus:"Test RecordRef CRUD"/RecordRef_Delete_ExistingRecord_RecordGone, corpus:"Test RecordRef CRUD"/RecordRef_DeleteAll_AllGone_IsEmpty, corpus:"Test RecordRef CRUD"/RecordRef_FindFirst_NonEmpty_ReturnsTrue, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_Filter_CountAgrees, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_GetTable_CopiesFields
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Record \"ALT T\"; s: Text; begin
             R.\"No.\" := 'A'; R.Grp := 1; R.Insert();

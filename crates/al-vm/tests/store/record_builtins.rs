@@ -623,7 +623,7 @@ fn count_approx_and_current_company() {
 
 #[test]
 fn positions_round_trip_and_set_position_restores_the_key_fields() {
-    // corpus record/TestRecordExtended.al:188-206, corpus:"Test Record Filter"/Record_GetPosition_ReturnsCurrentKey, corpus:"Test Record Filter"/Record_SetPosition_RestoresRecord, corpus:"Test Record Filter"/Record_GetPosition_UseNamesFalse_ReturnsNumbers, corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable
+    // corpus:"Test Record Extended"/Record_Copy_WithShareTable_False_IndependentView, corpus:"Test Record Extended"/Record_GetPosition_SetPosition_RoundTrips, corpus:"Test Record Filter"/Record_GetPosition_ReturnsCurrentKey, corpus:"Test Record Filter"/Record_SetPosition_RestoresRecord, corpus:"Test Record Filter"/Record_GetPosition_UseNamesFalse_ReturnsNumbers, corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable
     let r = run(
         "procedure F(): Text var A: Record \"ALT T\"; B: Record \"ALT T\"; P: Text; s: Text; begin
             A.\"No.\" := 'K1'; A.Grp := 5; A.Insert(); A.\"No.\" := 'K2'; A.Grp := 6; A.Insert();

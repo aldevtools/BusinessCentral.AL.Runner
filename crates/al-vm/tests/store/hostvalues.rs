@@ -496,7 +496,7 @@ fn is_session_active_is_false_for_an_unknown_id_and_true_for_the_running_session
 
 // ------------------------------------------------------------------ the transaction type
 
-// session-system/TestClearAllTransactionTypeContracts.al:224-238 and corpus:"Probe System Enum Members"/CurrentTransactionType_DefaultSetBeforeAnyCall (BC 27.5): a
+// corpus:"Probe ClearAll TxType"/ClearAll_InASingleInstanceCodeunit_ResetsItsGlobals, corpus:"Probe ClearAll TxType"/ClearAll_InATable_ResetsGlobalsAndKeepsTheFields, corpus:"Probe ClearAll TxType"/ClearAll_InAPage_ResetsGlobalsAndKeepsRec and corpus:"Probe System Enum Members"/CurrentTransactionType_DefaultSetBeforeAnyCall (BC 27.5): a
 // test starts as UpdateNoLocks (not Update), and a set before any database call takes effect.
 #[test]
 fn the_transaction_type_starts_as_update_no_locks_and_a_set_before_any_call_takes_effect() {

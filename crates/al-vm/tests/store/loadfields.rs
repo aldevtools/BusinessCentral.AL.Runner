@@ -256,7 +256,7 @@ fn a_record_ref_load_set_with_no_numbers_goes_back_to_a_full_load() {
 
 #[test]
 fn a_field_number_the_table_lacks_raises_field_not_found() {
-    // corpus:"LT P107 RecRef Names"/P107_LoadFields and record/W4PlatformAndMeta.al:517-518 pin
+    // corpus:"LT P107 RecRef Names"/P107_LoadFields and corpus:"W4 Platform Tests"/RecordIdOfRow pin
     // the text and code for one unknown number; among several numbers the first unknown one is named
     // (corpus:"LT Y71 RecRef LoadFields"/SetLoadFields_UnknownAmongKnown, corpus:"LT Y71 RecRef LoadFields"/AddLoadFields_ZeroAndUnknown).
     let r = text(

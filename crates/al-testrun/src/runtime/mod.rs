@@ -97,6 +97,9 @@ pub struct Manifest {
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
     /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
     pub implied_dependencies: Vec<String>,
+    /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
+    /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
+    pub propagate_dependencies: Option<bool>,
     /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
     /// `None` when not read.
     pub listed_dependencies: Option<al_ir::ListedDependencies>,
@@ -246,6 +249,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         web_services: al_deps::load::web_services_xml(dir),
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
+        propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
         // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
         listed_dependencies: al_deps::load::parse_app_json(&text)
             .ok()
@@ -929,6 +933,11 @@ pub(crate) struct Scratch {
     /// ADR-083: each test that passed or failed after a refused step, with the steps it ran after (`after_refused.rs`),
     /// moved onto `TestResult::ran_after_refused` as its reporter line.
     pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
+    /// The first test of the codeunit that handed a value of an assumed read to an effect the marks do not follow, or
+    /// that such a value decided (al-vm `exec/reach.rs` `take_leak`), as the step the tests after it ran after. It may
+    /// be the last test and have passed: then no test and no outcome of the codeunit names it, and the later
+    /// codeunits read it here (`run.rs` `carry_disabled`, `strict_walk.rs` `stop_reason`).
+    pub(crate) unfollowed: Option<after_refused::Step>,
     /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
 }
@@ -995,6 +1004,7 @@ impl Scratch {
             carry_at: None,
             test_numbers: Default::default(),
             after_refused: Default::default(),
+            unfollowed: None,
             refusal_sites: Default::default(),
         }
     }
@@ -1375,6 +1385,7 @@ mod compile_halt;
 mod compiled;
 mod corpus;
 mod data_driven;
+mod deferred_end;
 #[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]
