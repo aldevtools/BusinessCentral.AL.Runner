@@ -1771,15 +1771,7 @@ impl Session {
         };
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
-        // CalcField of a Blob loads the current row's Blob by its primary key, which the by-value copy holds: it reads no view
-        // (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField; the reporter's repro of al-runner issue
-        // 10452 passes on BC). The copy carries the caller's row through GetTable: corpus master 6a6aea14 (PR 1591, merged, not
-        // pinned yet) record/filters/ByValueEventView.al:528-565. A FlowField reads its FlowFilters, the view, and keeps the mark's refusal.
-        let blob_load =
-            method == "CalcField" && matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob));
-        if !blob_load {
-            Self::by_value_ref_runs("FieldRef", method, &rec)?;
-        }
+        Self::by_value_fieldref_runs(method, matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)), &rec)?;
         self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {

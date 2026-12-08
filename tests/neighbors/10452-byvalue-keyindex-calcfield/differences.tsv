@@ -1,7 +1,17 @@
 # key	entry
-NRV Tests::KeyIndex_FilterInGroup2	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
-NRV Tests::KeyIndex_KeyRecord_RunsOnTheMark	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
-NRV Tests::KeyIndex_SecondaryKeyCurrent	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
-NRV Tests::Reporter_KeyIndex_Group0	PINNED corpus:"LT RfT Meta"/Keys_Basics KeyIndex is table metadata (the record view is not read); the by-value copy carries the row and the reporter's repro passes on BC 29.1
-NRV Tests::CalcField_Blob_FilterInGroup2	PINNED corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField the Blob loads by the row's primary key, no view read; the reporter's repro passes on BC 29.1
-NRV Tests::Reporter_CalcField_Blob_Group0	PINNED corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField the Blob loads by the row's primary key, no view read; the reporter's repro passes on BC 29.1
+BVK Ref Tests::EventRef_Group0_FindSet	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_Group0_FindSet)
+BVK Ref Tests::EventRef_Group2_FindSet	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_Group2_FindSet)
+BVK Ref Tests::EventRef_BlobLoadedByCaller	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_BlobLoadedByCaller)
+BVK Ref Tests::EventRef_BlobWrittenNotModified	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_BlobWrittenNotModified)
+BVK Ref Tests::EventRef_RowDeletedBeforeRaise	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_RowDeletedBeforeRaise)
+BVK Ref Tests::EventRef_TemporaryRecord	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_TemporaryRecord)
+BVK Ref Tests::InterfaceRef_ProcedureParameter	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, InterfaceRef_ProcedureParameter)
+BVK Ref Tests::EventRef_DirectGetTable	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_DirectGetTable)
+BVK Ref Tests::EventRef_SetLoadFieldsWithoutBlob	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, EventRef_SetLoadFieldsWithoutBlob)
+BVK Ref Tests::ProcedureRef_Group1View	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040: KeyIndex and the Blob CalcField of the by-value copy, ProcedureRef_Group1View)
+NRV Tests::KeyIndex_FilterInGroup2	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)
+NRV Tests::KeyIndex_KeyRecord_RunsOnTheMark	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)
+NRV Tests::KeyIndex_SecondaryKeyCurrent	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)
+NRV Tests::Reporter_KeyIndex_Group0	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)
+NRV Tests::CalcField_Blob_FilterInGroup2	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)
+NRV Tests::Reporter_CalcField_Blob_Group0	ASSUMED by-value-ref-keyindex-blob-calcfield (corpus PR 2040; the reporter's repro passes on BC 29.1)

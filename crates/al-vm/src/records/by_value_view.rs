@@ -7,7 +7,7 @@
 //! code that reads its view (`Session::by_value_view_handed`: a record method with it as the source, a page, report, XmlPort,
 //! FilterPageBuilder or GetUrl it is handed to, as a Record or as a RecordRef); Copy and CopyFilters hand its marks to their
 //! target, and `RecordRef.GetTable` hands the mark to the RecordRef (`Session::by_value_view_into_ref`), whose methods that read
-//! the view refuse (`Session::by_value_ref_runs`, al-runner issue 9112).
+//! the view refuse (`Session::by_value_ref_runs`, al-runner issue 9112; `by_value_fieldref_runs` for a FieldRef member).
 //!
 //! The view a record gets when it is handed by value to a Record parameter of a procedure or an event
 //! subscriber (not temporary): for a codeunit's procedure called by name, or a table's procedure
@@ -53,13 +53,14 @@
 //! subscriber copy whose publisher parameter is `var`, or of an event the platform raises
 //! (`EventArg::Main`), keeps main's view. Two lists of the methods that read no view: `reads_no_view` for a
 //! Record copy and `by_value_ref_runs` for a RecordRef that took the mark (narrower: Get, Insert, Modify, Reset, CalcFields,
-//! GetFilters and Count run on the Record copy but refuse on the ref). Entry points: `record_param_copy` and `temporary_into_stored_param` (by the
+//! GetFilters and Count run on the Record copy but refuse on the ref; KeyIndex and the CalcField of a Blob field run on the ref
+//! under assumption `by-value-ref-keyindex-blob-calcfield`). Entry points: `record_param_copy` and `temporary_into_stored_param` (by the
 //! parameter binding of `call_inner` in `lib.rs`; `exec/run.rs` `run_iface` sets
 //! `Session::next_interface_call`), `by_value_view_marks` and `by_value_view_runs` (by
 //! `record_op_inner`), `by_value_view_handed` (every hand-off that reads the view:
 //! `pages/open/record_refusals.rs`, `reports.rs` `report_set_view` and `custom_layout_filter_views`,
 //! `reports/execute_args.rs`, `xmlports/mod.rs` `xp_set_view`, `filterpage.rs`, `geturl.rs`), `by_value_view_into_ref` (by
-//! `refs.rs` `gettable_record_copy`) and `by_value_ref_runs` (by `refs.rs` `recordref_op_inner`, `fieldref_op` and Copy).
+//! `refs.rs` `gettable_record_copy`) and `by_value_ref_runs` and `by_value_fieldref_runs` (by `refs.rs` `recordref_op_inner`, `fieldref_op`, Copy, and `platform/links.rs` CopyLinks).
 
 use crate::Session;
 use crate::events::{EventKind, Subscriber};
@@ -1678,10 +1679,22 @@ impl Session {
     /// field's value and metadata (FieldRef Value read and written: corpus:"Test RecordRef Field"/RecordRef_Field_ValueSetGet_Roundtrips; Number and Name:
     /// corpus:"Test RecordRef Field"/RecordRef_Field_ByNumber_ReturnsFieldRef, corpus:"Test RecordRef Field"/RecordRef_Field_Name_ReturnsFieldName; Caption: corpus:"R6985 FieldCaption Area"/FieldRefCaption_ClaimedArea; Type:
     /// corpus:"LT PnD Removed Field Ref"/TryField; Class: corpus:"LT RfT Values"/Value_Blob_Cases; Length:
-    /// corpus:"LT FLK FieldRef Length"/TryLength). Every other method refuses with the mark. That the copy holds the
+    /// corpus:"LT FLK FieldRef Length"/TryLength). Two members run under assumption `by-value-ref-keyindex-blob-calcfield` (the corpus probe of its entry: a
+    /// by-value copy that reached the RecordRef through GetTable): RecordRef.KeyIndex (the key's fields are table metadata, as KeyCount is:
+    /// corpus:"LT RfT Meta"/Keys_Basics, RfTMeta.al:159) and FieldRef.CalcField of a Blob field (it loads the row's Blob by its primary key:
+    /// corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField). Every other method refuses with the mark. That the copy holds the
     /// caller's row and its fields: the file header of corpus:"BVV By Value View Tests" (the copy has the primary key and all fields loaded,
     /// also after a SetLoadFields in the caller) and the field reads of a copy (`records.rs` `buffer_read_refused`).
     pub(crate) fn by_value_ref_runs(kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
+        Self::by_value_ref_gate(kind, method, false, rec)
+    }
+
+    /// [`Session::by_value_ref_runs`] for a FieldRef member, which also knows whether the field is a Blob.
+    pub(crate) fn by_value_fieldref_runs(method: &str, blob_field: bool, rec: &Rec) -> Result<(), Signal> {
+        Self::by_value_ref_gate("FieldRef", method, blob_field, rec)
+    }
+
+    fn by_value_ref_gate(kind: &str, method: &str, blob_field: bool, rec: &Rec) -> Result<(), Signal> {
         let mark = rec.borrow().unpinned_buffer;
         if mark == Some(super::xrec_operation::XREC_OPERATION_REF) {
             return super::xrec_operation::ref_method_measured(kind, method);
@@ -1689,31 +1702,36 @@ impl Session {
         let Some(why) = mark.filter(|w| by_value_mark(w)) else {
             return Ok(());
         };
-        let runs = match kind {
-            "RecordRef" => matches!(
-                method,
-                "Number"
-                    | "Name"
-                    | "Caption"
-                    | "KeyCount"
-                    | "FieldCount"
-                    | "IsTemporary"
-                    | "RecordId"
-                    | "Field"
-                    | "FieldIndex"
-                    | "FieldExist"
-                    // The key's fields are table metadata, as the key count is (corpus:"LT RfT Meta"/Keys_Basics, the KeyIndex
-                    // loop; CurrentKeyIndex stays the view's); the KeyRef it gives reads no view. That a by-value event copy
-                    // reaches the RecordRef through GetTable with its row and fields: corpus master 6a6aea14 (PR 1591, merged,
-                    // not pinned yet) record/filters/ByValueEventView.al:528-565 (EventView_VariantGetTable_*).
-                    | "KeyIndex"
-            ),
-            "FieldRef" => matches!(
-                method,
-                "Value" | "Number" | "Name" | "Caption" | "Type" | "Class" | "Length"
-            ),
+        // Assumption `by-value-ref-keyindex-blob-calcfield` (corpus PR 2040): the two members it adds.
+        let assumed = match kind {
+            "RecordRef" => method == "KeyIndex",
+            "FieldRef" => method == "CalcField" && blob_field,
             _ => false,
         };
+        let runs = assumed
+            || match kind {
+                "RecordRef" => matches!(
+                    method,
+                    "Number"
+                        | "Name"
+                        | "Caption"
+                        | "KeyCount"
+                        | "FieldCount"
+                        | "IsTemporary"
+                        | "RecordId"
+                        | "Field"
+                        | "FieldIndex"
+                        | "FieldExist"
+                ),
+                "FieldRef" => matches!(
+                    method,
+                    "Value" | "Number" | "Name" | "Caption" | "Type" | "Class" | "Length"
+                ),
+                _ => false,
+            };
+        if assumed {
+            assumptions::assume(Assumption::ByValueRefKeyIndexBlobCalcField);
+        }
         if runs {
             return Ok(());
         }

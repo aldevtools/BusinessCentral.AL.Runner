@@ -219,3 +219,58 @@ codeunit 79862 "NRV Tests"
         Check(Copy.Run(0, 4, false), '1');
     end;
 }
+
+// The xRec of a table extension's Insert(true) trigger reaches a RecordRef through a Variant (mark XREC_OPERATION_REF, assumption
+// xrec-one-per-operation): the CalcField of a Blob field there is not one of the members that mark measures, so it stays refused.
+table 79865 "NRV XRow"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Code; Code[10]) { }
+        field(2; Payload; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; Code) { Clustered = true; }
+    }
+}
+
+tableextension 79866 "NRV XRow Ext" extends "NRV XRow"
+{
+    trigger OnBeforeInsert()
+    var
+        XLog: Codeunit "NRV XLog";
+    begin
+        XLog.Add(xRec);
+    end;
+}
+
+codeunit 79867 "NRV XLog"
+{
+    procedure Add(X: Variant)
+    var
+        XRef: RecordRef;
+        BlobRef: FieldRef;
+    begin
+        XRef.GetTable(X);
+        BlobRef := XRef.Field(2);
+        BlobRef.CalcField();
+    end;
+}
+
+codeunit 79868 "NRV XRec Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CalcField_Blob_XRecOfInsertTrigger_StaysRefused()
+    var
+        XRow: Record "NRV XRow";
+    begin
+        XRow.Code := 'A';
+        XRow.Insert(true);
+    end;
+}
