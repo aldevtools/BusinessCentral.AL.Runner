@@ -166,10 +166,10 @@ pub fn section_order_al0926(major: Option<u16>) -> Resolved<bool> {
 }
 
 /// Whether the compiler of BC `major` knows the page `analysisviews` section: `true` from 28 (AL 17.0); `false` on 27
-/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320 and 5014
-/// `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5015 `@from 28 @until 28`). Another major
-/// inherits the nearest measured one; with no major it is the newest, 29 (al-sema `alcodes/member_order.rs`). It stays
-/// here after the bump, as [`section_order_al0926`] does.
+/// (AL 16.4), which reads it as a property (open corpus PR 1982, must-not-compile cases 4255, 4256, 4311-4320, 5014 and
+/// 5047-5049 `@until 27`, beside 4783, 4784, 4835, 4836, 4840-4843, 4847, 4850-4852 and 5015 `@from 28 @until 28`).
+/// Another major inherits the nearest measured one; with no major it is the newest, 29 (al-sema
+/// `alcodes/member_order.rs`). It stays here after the bump, as [`section_order_al0926`] does.
 pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),

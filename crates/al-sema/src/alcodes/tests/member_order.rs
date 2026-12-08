@@ -266,6 +266,65 @@ fn an_unserved_reading_after_var_keeps_al0926() {
     }
 }
 
+// The positions the corpus check does not compare, as AL 16.4 (BC 27) and AL 17.0 (BC 28) give them for these sources
+// (columns of one line, measured 2026-12-08). In a request page's own var section the first `}` ends the request page
+// and the next one the object (5023-5046); a report column's routine the workspace adds is no token alc reads (4956);
+// BC 27 reads `analysisviews` with content as a property up to the first `}` (5047-5049).
+#[test]
+fn the_readings_after_var_and_of_analysisviews_give_alcs_positions() {
+    let request = "report 50000 R { requestpage { var X: Integer; layout { area(Content) { } } } }";
+    let dataset = "table 50001 T { fields { field(1; Id; Integer) { } } }\nreport 50000 R { var X: Integer; dataset { dataitem(D; T) { column(C; Id) { } } } }";
+    let views = "page 50000 P { analysisviews { analysisview(X) { } } analysisviews { } }";
+    let line2 = dataset.find('\n').unwrap() + 1;
+    let cols = |base: usize, cols: &[(&str, usize)]| -> Vec<(String, usize)> {
+        cols.iter().map(|&(c, col)| (c.to_string(), base + col - 1)).collect()
+    };
+    let three = ["AL0104", "AL0107", "AL0104"];
+    let request_want = cols(0, &[three.map(|c| (c, 55)), three.map(|c| (c, 69))].concat())
+        .into_iter()
+        .chain(cols(0, &[("AL0198", 77)]))
+        .collect::<Vec<_>>();
+    let mut dataset_want = Vec::new();
+    for (codes, col) in [
+        (&three[..], 42),
+        (&three[..], 52),
+        (&three[..2], 54),
+        (&three[..], 57),
+        (&three[..], 67),
+    ] {
+        dataset_want.extend(cols(line2, &codes.iter().map(|&c| (c, col)).collect::<Vec<_>>()));
+    }
+    dataset_want.extend(cols(line2, &[("AL0104", 69), ("AL0107", 69)]));
+    dataset_want.extend(cols(line2, &three.map(|c| (c, 73))));
+    dataset_want.extend(cols(line2, &[("AL0198", 79)]));
+    // The codes and offsets of a compile on `major`, each offset in the author's text: the workspace's parse holds the
+    // routines it added, which the diagnostics' offsets count.
+    let in_source = |src: &str, major: u16| -> Vec<(String, usize)> {
+        let mut ws = load(&[src]);
+        ws.set_bc_major(Some(major));
+        let added = ws.synthetic(0).to_vec();
+        check_workspace(&ws)
+            .into_iter()
+            .map(|d| {
+                let shift: usize = added
+                    .iter()
+                    .filter(|&&(_, end)| end <= d.offset)
+                    .map(|&(a, b)| b - a)
+                    .sum();
+                (d.code.to_string(), d.offset - shift)
+            })
+            .collect()
+    };
+    for major in [27, 28] {
+        assert_eq!(in_source(request, major), request_want, "{major}");
+        assert_eq!(in_source(dataset, major), dataset_want, "{major}");
+    }
+    assert_eq!(
+        in_source(views, 27),
+        cols(0, &[("AL0124", 16), ("AL0104", 30), ("AL0104", 50), ("AL0198", 52)])
+    );
+}
+
 /// AL0104 `'}' expected` and AL0198 at `offset`.
 fn pair(offset: usize) -> Vec<(String, usize)> {
     vec![("AL0104".to_string(), offset), ("AL0198".to_string(), offset)]
