@@ -1016,6 +1016,7 @@ mod tests {
                 company: "C".into(),
                 object: *object,
                 pk_storage: None,
+                assumed: Vec::new(),
                 rows: vec![(Vec::new(), row.clone())],
             })
             .collect();
@@ -1299,6 +1300,7 @@ mod tests {
             company: company.to_string(),
             object,
             pk_storage: None,
+            assumed: Vec::new(),
             rows: rows.into_iter().map(|row| (Vec::new(), row)).collect(),
         }
     }
