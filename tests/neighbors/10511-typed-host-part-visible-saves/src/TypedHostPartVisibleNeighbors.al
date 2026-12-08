@@ -746,21 +746,6 @@ codeunit 51120 "NB THV Tests"
         Error('trace: %1', R);
     end;
 
-    [Test]
-    procedure FailingSave_Document_PartVisible()
-    var
-        P: TestPage "NB THV Failing Document";
-        R: Text;
-    begin
-        Initialize();
-        P.OpenNew();
-        P.Name.SetValue('N1');
-        R := 'typed ' + Log.Take();
-        if P.Lines.Visible() then
-            R += ' visible';
-        R += ' read ' + Log.Take();
-        Error('trace: %1', R);
-    end;
 
     [Test]
     procedure FactBoxPart_Document_PartVisible()
@@ -776,6 +761,32 @@ codeunit 51120 "NB THV Tests"
         R += ' read ' + Log.Take() + Rows();
         P.Close();
         R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+}
+
+// A save at the part call that fails is refused; it has a codeunit of its own, so no other test runs after it.
+codeunit 51121 "NB THV Failing Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB THV Log";
+
+    [Test]
+    procedure FailingSave_Document_PartVisible()
+    var
+        P: TestPage "NB THV Failing Document";
+        R: Text;
+    begin
+        Log.Take();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        if P.Lines.Visible() then
+            R += ' visible';
+        R += ' read ' + Log.Take();
         Error('trace: %1', R);
     end;
 }
