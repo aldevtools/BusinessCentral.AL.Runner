@@ -42,7 +42,11 @@ pub(super) fn measured(schema: &Schema, top: usize) -> bool {
         return false;
     };
     // Every text element of the root comes before the line (nodes are numbered in schema order); an element after it is not measured.
-    if texts.is_empty() || !texts.iter().all(|&k| k < line && text_element(schema, k, &[None, Some(false)])) {
+    if texts.is_empty()
+        || !texts
+            .iter()
+            .all(|&k| k < line && text_element(schema, k, &[None, Some(false)]))
+    {
         return false;
     }
     let Some(members) = Members::of(schema, top, line) else {
@@ -138,7 +142,11 @@ impl Members {
     /// The routines of the port when each is one of the measured ones and none else exists.
     fn of(schema: &Schema, top: usize, line: usize) -> Option<Members> {
         let routines = &schema.engine.program.objects[schema.object].routines;
-        let named = |name: &str| routines.iter().position(|r| r.is_trigger && r.name.eq_ignore_ascii_case(name));
+        let named = |name: &str| {
+            routines
+                .iter()
+                .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case(name))
+        };
         let mut used = Vec::new();
         let (mut root, mut proc) = (Vec::new(), None);
         if let Some(r) = schema.node(top).trigger("onaftergetrecord") {
@@ -166,7 +174,12 @@ impl Members {
         }
         used.sort_unstable();
         used.dedup();
-        (used.len() == routines.len()).then_some(Members { root, line: lines, extras, rozl })
+        (used.len() == routines.len()).then_some(Members {
+            root,
+            line: lines,
+            extras,
+            rozl,
+        })
     }
 
     /// The UTF-16 ports of ROZL_*: a trigger of one assignment to a text element of its own table element in each table element,
@@ -179,7 +192,16 @@ impl Members {
     fn root_body(schema: &Schema, top: usize, line: usize, r: usize) -> Option<(Vec<Owner>, Option<usize>)> {
         let program = &schema.engine.program;
         let stmts = Self::stmts(&program.objects[schema.object].routines[r]);
-        if let [Stmt::Expr(Expr::Call { object, routine, instance: None, args, try_call: false })] = stmts[..] {
+        if let [
+            Stmt::Expr(Expr::Call {
+                object,
+                routine,
+                instance: None,
+                args,
+                try_call: false,
+            }),
+        ] = stmts[..]
+        {
             let callee = program.objects[schema.object].routines.get(*routine)?;
             let measured = *object == schema.object && args.is_empty() && !callee.is_trigger && callee.params == 0;
             return measured
@@ -191,7 +213,12 @@ impl Members {
     }
 
     fn stmts(routine: &ir::Routine) -> Vec<&Stmt> {
-        routine.body.stmts().iter().filter(|s| !matches!(s, Stmt::Pos(_))).collect()
+        routine
+            .body
+            .stmts()
+            .iter()
+            .filter(|s| !matches!(s, Stmt::Pos(_)))
+            .collect()
     }
 
     /// Routine `r` of `from`'s table element is made of assignments to text elements of the root or the line: the owner of each.
@@ -204,13 +231,15 @@ impl Members {
                 let Stmt::Assign(Place::Global(g), e) = s else {
                     return None;
                 };
-                let owner = [(top, Owner::Root), (line, Owner::Line)].into_iter().find_map(|(node, o)| {
-                    schema
-                        .children(node)
-                        .iter()
-                        .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(*g))
-                        .then_some(o)
-                })?;
+                let owner = [(top, Owner::Root), (line, Owner::Line)]
+                    .into_iter()
+                    .find_map(|(node, o)| {
+                        schema
+                            .children(node)
+                            .iter()
+                            .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(*g))
+                            .then_some(o)
+                    })?;
                 (value(e, slot, from == Owner::Line) && reads_field(e)).then_some(owner)
             })
             .collect()
@@ -228,20 +257,23 @@ impl Members {
                 .iter()
                 .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(*g))
                 .then_some(()),
-            [Stmt::Expr(Expr::Builtin {
-                id,
-                receiver: Some(receiver),
-                args,
-                ..
-            })] if filter_ok
+            [
+                Stmt::Expr(Expr::Builtin {
+                    id,
+                    receiver: Some(receiver),
+                    args,
+                    ..
+                }),
+            ] if filter_ok
                 && id.written_base() == ids::RECORD_SETRANGE_1
                 && matches!(&**receiver, Arg::Ref(Place::Global(g)) | Arg::Value(Expr::Load(Place::Global(g))) if Some(*g) == root.slot) =>
             {
                 let table = program.objects[root.table? as usize].table.as_ref()?;
                 match args.as_slice() {
-                    [Arg::Value(Expr::Const(ir::Const::FieldPos(p))), Arg::Value(Expr::Const(_))] => {
-                        table.keys.first()?.contains(&(*p as usize)).then_some(())
-                    }
+                    [
+                        Arg::Value(Expr::Const(ir::Const::FieldPos(p))),
+                        Arg::Value(Expr::Const(_)),
+                    ] => table.keys.first()?.contains(&(*p as usize)).then_some(()),
                     _ => None,
                 }
             }
@@ -340,7 +372,9 @@ impl Session {
     /// passed exports H1 and H2 as without it); with no filter passed the effect of that `SetRange` is not measured and refuses.
     pub(super) fn xp_run_pre_trigger(&mut self, inst: &Inst, schema: &Schema, r: usize) -> Result<(), Signal> {
         let top = schema.xp().nodes.iter().position(|n| n.parent.is_none());
-        let root = top.filter(|&t| shape::zero_once_root_with_lines(schema, t)).and_then(|t| schema.node(t).slot);
+        let root = top
+            .filter(|&t| shape::zero_once_root_with_lines(schema, t))
+            .and_then(|t| schema.node(t).slot);
         let Some(slot) = root else {
             return self.xp_run_object_trigger(inst, r);
         };
@@ -351,7 +385,9 @@ impl Session {
         self.xp_run_object_trigger(inst, r)?;
         if format!("{:?}", rec.borrow().filters) != format!("{passed:?}") {
             if passed.is_empty() {
-                return unsupported("OnPreXmlPort filter on the root of a port with lines, with no filter passed (not pinned)");
+                return unsupported(
+                    "OnPreXmlPort filter on the root of a port with lines, with no filter passed (not pinned)",
+                );
             }
             rec.borrow_mut().filters = passed;
         }
@@ -375,7 +411,9 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     }
     let view = n.source_view.as_deref().map(crate::views::view_clauses);
     if (n.use_temporary && view.is_some()) || view.is_some_and(|c| !c.filters || c.sorting || c.order) {
-        return unsupported("XmlPort export of a linked MinOccurs = Once element with UseTemporary and a SourceTableView, or a view that is no filter (not pinned)");
+        return unsupported(
+            "XmlPort export of a linked MinOccurs = Once element with UseTemporary and a SourceTableView, or a view that is no filter (not pinned)",
+        );
     }
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
     Ok(())
