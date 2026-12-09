@@ -115,6 +115,8 @@ impl Session {
                 {
                     st.pos = 0;
                     st.hit_end = false;
+                    // Back at its start by a call, like ResetPosition: the ReadText end rule does not serve it.
+                    st.moved_by_call();
                 }
                 _ => {
                     return unsupported(

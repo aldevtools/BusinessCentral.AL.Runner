@@ -142,6 +142,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
+- `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
@@ -215,7 +217,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (19 files): Its rules. Files: `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs` (AL0926 AL0198 AL0104 AL0107: member order), `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
+- `alcodes/` (19 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs` (AL0926 AL0198 AL0104 AL0107), `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -399,7 +401,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.

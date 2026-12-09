@@ -1,3 +1,0 @@
-# A runner codeunit of the app with TestIsolation = Function: not measured by the fix (issue 10450).
---test-runner
-50190

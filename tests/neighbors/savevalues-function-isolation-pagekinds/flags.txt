@@ -1,3 +1,0 @@
-# al-runner's own runner with TestIsolation = Function: page kinds and value types the fix does not read (issue 10450).
---isolation
-test
