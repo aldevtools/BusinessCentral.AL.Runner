@@ -328,8 +328,6 @@ impl Session {
             s.draft = false;
             s.new_row_inserted_by_trigger = false;
             s.test_opened_new = test_open && mode == PageMode::New;
-            s.direct_test_open_new = false;
-            s.trapped_create_action = false;
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
@@ -1605,6 +1603,8 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 /// page set, and the draft OpenNew started (`draft_from_open`, `draft_start`); a page that runs again starts without them
 /// (al-runner issue 7752: `start_draft` sets both again, so nothing depends on an earlier run's values).
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
+    s.direct_test_open_new = false;
+    s.trapped_create_action = false;
     s.draft_from_open = false;
     s.draft_start = None;
     s.part_accessed = false;
