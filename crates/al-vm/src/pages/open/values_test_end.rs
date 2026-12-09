@@ -154,12 +154,7 @@ impl Session {
     ///   `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289: after a failed test too, committed or not, every open is blank;
     ///   under the hub FQR0..FQR6 the values survive, so `runner == Own` only). Report.RunModal and report extensions are
     ///   not measured.
-    fn test_end_measured(
-        &self,
-        object: u32,
-        at_checkpoint: Option<&Stored>,
-        runner: FunctionRunner,
-    ) -> bool {
+    fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Stored>, runner: FunctionRunner) -> bool {
         let o = &self.engine.program.objects[object as usize];
         let all = |measured: &dyn Fn(&StoredValue) -> bool| {
             [
