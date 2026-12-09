@@ -27,6 +27,7 @@ pub mod policy;
 mod pure;
 use pure::CONSTRUCT;
 mod business_chart_data;
+mod image_handler;
 mod key_vault;
 mod query_metadata;
 pub mod registry;
