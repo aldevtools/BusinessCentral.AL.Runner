@@ -44,3 +44,61 @@ codeunit 50522 "NB Pub Events"
     begin
     end;
 }
+
+table 50524 "NB Pub Mixed Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50527 "NB Pub Del Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50525 "NB Pub Own Mixed Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+// Round 3 (corpus PR 2079, commit afff8fe04): this app's own table 50520 by id, the app under test subscribes too (NB Aut Pub Round3).
+codeunit 50523 "NB Pub Own Subs"
+{
+    [EventSubscriber(ObjectType::Table, 50520, 'OnAfterModifyEvent', '', false, false)]
+    local procedure PubModify(var Rec: Record "NB Pub Row"; var xRec: Record "NB Pub Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('PubModify');
+    end;
+
+    [EventSubscriber(ObjectType::Table, 50527, 'OnBeforeDeleteEvent', '', true, true)]
+    local procedure PubBeforeDelete(var Rec: Record "NB Pub Del Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('PubBD');
+    end;
+
+    [EventSubscriber(ObjectType::Table, 50520, 'OnBeforeModifyEvent', '', true, false)]
+    local procedure PubMixModify(var Rec: Record "NB Pub Row"; var xRec: Record "NB Pub Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('PubMix');
+    end;
+}
+
+// Mixed Skip flags on OnAfterInsertEvent of its own table: not measured.
+codeunit 50526 "NB Pub Own Mixed Insert"
+{
+    [EventSubscriber(ObjectType::Table, 50525, 'OnAfterInsertEvent', '', true, false)]
+    local procedure PubMixedInsert(var Rec: Record "NB Pub Own Mixed Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('PubMixedInsert');
+    end;
+}

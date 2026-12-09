@@ -227,15 +227,19 @@ codeunit 50510 "NB By Id Tests"
         T.Insert(true);
     end;
 
-    // Refused as on main: OnBeforeDeleteEvent with the Skip flags false, false; its only cells have true, true (SbiMsTableTests.al:849, :866).
+    // Served: OnBeforeDeleteEvent with the Skip flags false, false on a table of Microsoft's (SbiMsTableTests.al, commit afff8fe04 :1714, :1726).
     [Test]
-    procedure AutMs_OtherEvent_BeforeDelete()
+    procedure AutMs_BeforeDelete_DefaultFlags_Served()
     var
         T: Record "NB Ms Other Row" temporary;
+        L: Codeunit "NB Pub Log";
     begin
         T.Code := 'NB1';
         T.Insert(false);
+        L.Clear();
         T.Delete(true);
+        if L.Text() <> 'AutBeforeDelete;' then
+            Error('log: %1', L.Text());
     end;
 
     // Refused as on main: a manual subscriber while bound.
@@ -267,15 +271,55 @@ codeunit 50510 "NB By Id Tests"
             Error('an unbound manual subscriber was called');
     end;
 
-    // Refused as on main: the app under test's subscriber to a table of a partner dependency app.
+    // Served: the app under test's subscriber to a table of a partner dependency app, with the dependency app's own subscriber on the
+    // same event: the dependency app first (SbiMsTableTests.al, commit afff8fe04 :1506, :1545).
     [Test]
-    procedure AutPartnerTable_Modify()
+    procedure AutPartnerTable_Modify_Order()
     var
         R: Record "NB Pub Row" temporary;
+        L: Codeunit "NB Pub Log";
     begin
         R.Id := 1;
         R.Insert(false);
+        L.Clear();
         R.Modify(true);
+        if L.Text() <> 'PubMix;AutMix;PubModify;AutPartner;' then
+            Error('order: %1', L.Text());
+    end;
+
+    // Served: Skip flags true, true on OnBeforeDeleteEvent of a partner dependency app's table, both apps (commit afff8fe04 :1616, :1633).
+    [Test]
+    procedure AutPartnerTable_BeforeDelete_SkipFlagsTrue_Order()
+    var
+        R: Record "NB Pub Del Row" temporary;
+        L: Codeunit "NB Pub Log";
+    begin
+        R.Id := 2;
+        R.Insert(false);
+        L.Clear();
+        R.Delete(false);
+        if L.Text() <> 'PubBD;AutBD;' then
+            Error('order: %1', L.Text());
+    end;
+
+    // Refused as on main: mixed Skip flags on OnAfterInsertEvent of a partner dependency app's table, from the app under test.
+    [Test]
+    procedure AutPartnerTable_SkipFlagsMixed_Insert()
+    var
+        R: Record "NB Pub Mixed Row" temporary;
+    begin
+        R.Id := 1;
+        R.Insert(true);
+    end;
+
+    // Refused as on main: mixed Skip flags on OnAfterInsertEvent of a dependency app's own table.
+    [Test]
+    procedure DepOwnTable_SkipFlagsMixed_Insert()
+    var
+        R: Record "NB Pub Own Mixed Row" temporary;
+    begin
+        R.Id := 1;
+        R.Insert(true);
     end;
 
     // Refused as on main: a dependency app's subscriber to a table of another partner dependency app.

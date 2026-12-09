@@ -165,3 +165,35 @@ codeunit 50508 "NB Aut Ms Round2"
         L.Add('AutMixModify');
     end;
 }
+
+// Round 3: the app under test, by id, on the dependency app's table 50520 (SbiMsTableTests.al, commit afff8fe04 :1506-:1681).
+codeunit 50511 "NB Aut Pub Round3"
+{
+    [EventSubscriber(ObjectType::Table, 50527, 'OnBeforeDeleteEvent', '', true, true)]
+    local procedure AutPubBeforeDelete(var Rec: Record "NB Pub Del Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('AutBD');
+    end;
+
+    [EventSubscriber(ObjectType::Table, 50520, 'OnBeforeModifyEvent', '', false, true)]
+    local procedure AutPubMixModify(var Rec: Record "NB Pub Row"; var xRec: Record "NB Pub Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('AutMix');
+    end;
+}
+
+// Mixed Skip flags on OnAfterInsertEvent of a dependency app's table: not measured.
+codeunit 50512 "NB Aut Pub Mixed Insert"
+{
+    [EventSubscriber(ObjectType::Table, 50524, 'OnAfterInsertEvent', '', true, false)]
+    local procedure AutPubMixedInsert(var Rec: Record "NB Pub Mixed Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('AutPubMixed');
+    end;
+}
