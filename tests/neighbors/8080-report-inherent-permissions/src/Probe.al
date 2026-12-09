@@ -243,3 +243,204 @@ report 50825 "RIP PP"
         Log.Insert();
     end;
 }
+
+// Shapes the probe did not measure (review round 3): other values of the property, a report with no trigger, an empty dataset and a
+// reportextension. Each is refused on the head, where the Execute decision of the report is raised.
+report 50826 "RIP LX"
+{
+    // InherentPermissions = x (lower case).
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = x;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP LX';
+        Log.Insert();
+    end;
+}
+
+report 50827 "RIP RX"
+{
+    // InherentPermissions = RX.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = RX;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP RX';
+        Log.Insert();
+    end;
+}
+
+report 50828 "RIP RR"
+{
+    // InherentPermissions = R.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = R;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP RR';
+        Log.Insert();
+    end;
+}
+
+report 50829 "RIP BX"
+{
+    // InherentPermissions = X and no trigger at all.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+}
+
+report 50832 "RIP ED"
+{
+    // InherentPermissions = X and no dataset.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP ED';
+        Log.Insert();
+    end;
+}
+
+report 50833 "RIP EB"
+{
+    // InherentPermissions = X, extended by a reportextension.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP EB';
+        Log.Insert();
+    end;
+}
+
+reportextension 50834 "RIP EBX" extends "RIP EB"
+{
+    dataset
+    {
+        add(Row)
+        {
+            column(IdAgain; Id) { }
+        }
+    }
+}

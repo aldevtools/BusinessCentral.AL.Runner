@@ -2326,10 +2326,9 @@ impl Session {
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
-            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
-            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
-            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
-            // way, it is not pinned.
+            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout)
+            // answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
+            // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
@@ -2340,7 +2339,6 @@ impl Session {
         } else {
             let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
             let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
-            self.report_save_gate(&inst, &schema, (&format, &parameters, record_ref, &target));
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -2392,18 +2390,18 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let custom = if format == "Xml" {
-            None
-        } else {
-            self.custom_layout(&schema)?
-        };
+        let served = at != 0 && result_used && self.served_save(&format, &parameters, record_ref, &target);
+        self.report_save_gate(&inst, &schema, served)?;
+        let custom = (format != "Xml")
+            .then(|| self.custom_layout(&schema))
+            .transpose()?
+            .flatten();
         let filter_views = match custom {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
         };
         // A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
-        // Word, Excel and Html siblings, the call in a TryFunction).
+        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
                 if self.report_init(&inst)? {

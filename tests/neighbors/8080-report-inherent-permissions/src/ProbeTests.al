@@ -273,6 +273,7 @@ codeunit 50851 "RIP Cells X"
     var
         Result: Boolean;
         RunReport: Report "RIP AP";
+        BareReport: Report "RIP BX";
     begin
         case Which of
             1:
@@ -292,6 +293,24 @@ codeunit 50851 "RIP Cells X"
                 Result := Report.SaveAs(Report::"RIP AP", '', ReportFormat::Xml, OutS);
             16:
                 Report.Run(Report::"RIP PP");
+            21:
+                Report.Run(Report::"RIP LX");
+            22:
+                Report.Run(Report::"RIP RX");
+            23:
+                Report.Run(Report::"RIP RR");
+            24:
+                Report.SaveAs(Report::"RIP BX", '', ReportFormat::Xml, OutS);
+            25:
+                Result := BareReport.SaveAs('', ReportFormat::Xml, OutS);
+            26:
+                Result := Report.SaveAs(Report::"RIP BX", '', ReportFormat::Html, OutS);
+            27:
+                Result := Report.SaveAs(Report::"RIP BX", '', ReportFormat::Xml, OutS);
+            28:
+                Report.Run(Report::"RIP ED");
+            29:
+                Report.Run(Report::"RIP EB");
         end;
         Commit();
         Error('RIP no error %1', Result);
@@ -550,6 +569,150 @@ codeunit 50875 "RIP NC 16"
         Observed: Text;
     begin
         Observed := Cells.Observe('RIP A', '', 16);
+        Error(Observed);
+    end;
+}
+
+codeunit 50876 "RIP NC 17"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_LowerCaseX()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 21);
+        Error(Observed);
+    end;
+}
+
+codeunit 50877 "RIP NC 18"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_InherentRX()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 22);
+        Error(Observed);
+    end;
+}
+
+codeunit 50878 "RIP NC 19"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_InherentR()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 23);
+        Error(Observed);
+    end;
+}
+
+codeunit 50879 "RIP NC 20"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_BareX_ResultDropped()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 24);
+        Error(Observed);
+    end;
+}
+
+codeunit 50880 "RIP NC 21"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_BareX_ReportVariable()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 25);
+        Error(Observed);
+    end;
+}
+
+codeunit 50881 "RIP NC 22"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_BareX_Html()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 26);
+        Error(Observed);
+    end;
+}
+
+codeunit 50882 "RIP NC 23"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_BareX_TwoSets()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'RIP A2', 27);
+        Error(Observed);
+    end;
+}
+
+codeunit 50883 "RIP NC 24"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_EmptyDataset()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 28);
+        Error(Observed);
+    end;
+}
+
+codeunit 50884 "RIP NC 25"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_WithReportExtension()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 29);
         Error(Observed);
     end;
 }

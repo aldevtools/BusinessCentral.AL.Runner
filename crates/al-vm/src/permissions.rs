@@ -1172,10 +1172,10 @@ impl Session {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             // The report's InherentPermissions = X grants its Execute only for the entries `reports/permission_gates.rs` serves.
-            Verdict::Deny { .. } if access.kind == 3 && self.report_declares_inherent_x(object) => {
+            Verdict::Deny { .. } if access.kind == 3 && self.report_declares_inherent(object) => {
                 Err(Signal::unsupported(unpinned_denial(
                     access,
-                    "an Execute denial on a report that declares InherentPermissions = X, outside Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream)",
+                    "an Execute denial on a report that declares InherentPermissions, outside the starts served for the value X (Report.Run(Id), Report.RunModal(Id), Report.SaveAs(Id, '', Xml, OutStream))",
                 )))
             }
             Verdict::Deny { by, .. } => {

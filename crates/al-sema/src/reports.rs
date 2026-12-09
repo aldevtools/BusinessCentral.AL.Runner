@@ -492,7 +492,8 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
             // They only add permissions, as on queries and XmlPorts (issue 8080). The corpus runs a report that
-            // declares both under the permissions mock (reports/runtime/UPropertyTests.al:150, report "LT U Report",
+            // declares both under the permissions mock
+            // (corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions, report "LT U Report",
             // UReportObjects.al:11-12).
             "inherentpermissions" | "inherententitlements" => {}
             // The data item a Word layout is merged per record of: rendering only, by the

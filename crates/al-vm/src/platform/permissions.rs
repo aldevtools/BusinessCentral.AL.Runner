@@ -893,6 +893,11 @@ pub(crate) fn inherent_attribute(engine: &crate::Engine, text: &str) -> Result<O
     }
 }
 
+/// The text of an object's `InherentPermissions` property, `None` when it declares none.
+pub(crate) fn inherent_text(engine: &crate::Engine, object: usize) -> Option<String> {
+    prop(&engine.program.objects.heads()[object], "InherentPermissions").map(super::objects::ident)
+}
+
 /// The levels an object's `InherentPermissions` property gives (on a table `RIMD`, `R`: corpus:"LT P116 Inherent Perms"/P116_InherentRIMD, corpus:"LT P116 Inherent Perms"/P116_InherentR, corpus:"LT P116 Inherent Perms"/P116_NoInherent);
 /// `None` when the object declares none.
 pub(crate) fn table_inherent(engine: &crate::Engine, object: usize) -> Option<Result<[u8; 5], String>> {
