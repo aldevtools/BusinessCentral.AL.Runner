@@ -205,9 +205,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
                 "a Variant holding the XmlNode that AsXmlNode of an unassigned XmlElement returned, into an XmlElement (not measured)",
             );
         }
-        (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => {
-            crate::media::read_back_into(v, t)
-        }
+        (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
         // A query handed on keeps its state: the callee works on the caller's query.
         (v @ Value::Query(_), T::Query(_)) => v,
@@ -713,16 +711,9 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Record(_), RtType::Library(crate::library_kind::LibraryKind::RecordRef)) => {
             crate::record_into_recordref::record_into_recordref(&v)
         }
-        // What FieldRef.Value reads from a Media or MediaSet field is its GUID in a Guid (`media::read_back_guid`).
-        (
-            Value::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, cell),
-            RtType::Guid,
-        ) if crate::media::read_back_guid(&cell.borrow()).is_some() => Ok(Value::Guid(
-            crate::media::read_back_guid(&cell.borrow()).expect("matched above"),
-        )),
         // A Text assigned to a Media or MediaSet field (`media::guid_of_text`).
         (
-            Value::Text(s) | Value::Code(s),
+            Value::Text(s),
             RtType::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
         ) => crate::media::guid_of_text(s, t),
         // A Variant holding true assigned to a Decimal is 1 (corpus:"LT Variant Time Enum":
@@ -1782,13 +1773,6 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
             };
             let (a, b) = (state(&a.borrow()), state(&b.borrow()));
             if a == b { Ordering::Equal } else { Ordering::Less }
-        }
-        // What FieldRef.Value reads from two Media or MediaSet fields (`media::cmp_read_backs`).
-        (
-            V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, a),
-            V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, b),
-        ) if crate::media::cmp_read_backs(&a.borrow(), &b.borrow()).is_some() => {
-            crate::media::cmp_read_backs(&a.borrow(), &b.borrow()).expect("matched above")
         }
         (V::Library(_, a), V::Library(_, b)) => {
             use crate::value::LibraryValue as L;

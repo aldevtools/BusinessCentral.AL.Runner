@@ -1764,16 +1764,11 @@ impl Session {
             let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
             return Ok(Value::Option(*o, captions));
         }
-        // A Media or MediaSet field reads back as a value that is neither a Guid nor a Text and whose Format is the braced GUID text
-        // (assumption `media-text-guid-and-tenant-media`, corpus PR 2085 FieldRefValueMediaZeroGuid.al:374 `rb other text=No len=38`).
+        // A Media or MediaSet field reads back its id as a value `Variant.IsGuid` answers No for and every other reader reads as
+        // the Guid (`media::read_back`; corpus PR 2085 FieldRefValueMediaZeroGuid.al:374 `rb other text=No len=38`).
         if let (Value::Guid(g), RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet))) = (&v, &field.ty)
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-            let text = al_builtins::format::format_guid(g);
-            return Ok(Value::Library(
-                kind.clone(),
-                Rc::new(RefCell::new(LibraryValue::Text(text.into()))),
-            ));
+            return Ok(al_builtins::media::read_back(kind.clone(), *g));
         }
         Ok(v)
     }

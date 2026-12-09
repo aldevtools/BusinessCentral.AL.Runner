@@ -635,9 +635,8 @@ impl Session {
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use ir::BinOp as B;
-        if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
-            || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
-        {
+        use al_builtins::conv::text_constant::is_held;
+        if matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) || is_held(l) || is_held(r) {
             return Self::special_operand_op(op, l, r);
         }
         Ok(match op {
@@ -671,9 +670,8 @@ impl Session {
     #[cold]
     #[inline(never)]
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
-        use al_builtins::conv::text_constant::{Reader, read};
-        let held = |v: &Value| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_));
-        if held(l) || held(r) {
+        use al_builtins::conv::text_constant::{Reader, is_held, read};
+        if is_held(l) || is_held(r) {
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);

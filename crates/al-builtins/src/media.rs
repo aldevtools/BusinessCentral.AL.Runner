@@ -596,55 +596,60 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     Ok(Value::Boolean(true))
 }
 
-/// What `FieldRef.Value` reads from a Media or MediaSet field is a Library holding the braced GUID text (`refs.rs fieldref_value_get`); this is
-/// the GUID of such a read (assumption `media-text-guid-and-tenant-media`).
-pub fn read_back_guid(v: &LibraryValue) -> Option<Id> {
-    match v {
-        LibraryValue::Text(s) => crate::ops::parse_guid(s),
-        _ => None,
-    }
+/// What `FieldRef.Value` reads from a Media or MediaSet field that holds GUID `id`: a value that `Variant.IsGuid` answers No for
+/// (`is_guid_of_read_back`); every other reader gets the Guid, as before the mark existed (`guid_of_read_back`, called by
+/// `conv::text_constant::read`).
+pub fn read_back(kind: crate::library_kind::LibraryKind, id: Id) -> Value {
+    Value::Library(kind, Rc::new(RefCell::new(LibraryValue::MediaReadBack(id))))
 }
 
-/// A Library value handed to a Library type: that read-back handed to a Media or MediaSet is its GUID (assumption
-/// `media-text-guid-and-tenant-media`); every other pair is kept as it is.
-pub fn read_back_into(v: Value, t: &crate::value::RtType) -> Value {
+/// The GUID of a [`read_back`] value; `None` for every other value.
+pub fn guid_of_read_back(v: &Value) -> Option<Id> {
     use crate::library_kind::LibraryKind::{Media, MediaSet};
-    let guid = match (&v, t) {
-        (Value::Library(Media | MediaSet, cell), crate::value::RtType::Library(Media | MediaSet)) => {
-            read_back_guid(&cell.borrow())
-        }
-        _ => None,
-    };
-    guid.map_or(v, Value::Guid)
-}
-
-/// Two such reads compare by their GUID text (corpus:"LT Y49 Blob Compare"/MediaCmp_FieldRef, `media 1-3` and `mediaset 1-3`: equal and
-/// unequal ids; the order of two ids is not measured).
-pub fn cmp_read_backs(a: &LibraryValue, b: &LibraryValue) -> Option<std::cmp::Ordering> {
-    match (a, b) {
-        (LibraryValue::Text(a), LibraryValue::Text(b)) => Some(a.cmp(b)),
+    match v {
+        Value::Library(Media | MediaSet, cell) => match &*cell.borrow() {
+            LibraryValue::MediaReadBack(id) => Some(*id),
+            _ => None,
+        },
         _ => None,
     }
 }
 
-/// A Text assigned to a Media or MediaSet field (`FieldRef.Value`, `Validate`): a GUID with hyphens, with or without braces, is that GUID;
-/// an empty text and a text that is no GUID raise InvalidGuidFormat, also for a MediaSet (corpus PR 2085 FieldRefValueMediaZeroGuid.al:374-445
-/// `text braces zero`, `text plain zero`, `text empty`, `text garbage`, `text braces random`, `text plain random`; assumption
-/// `media-text-guid-and-tenant-media`). The text of 32 digits without hyphens is not measured and is refused.
+/// A `Variant.Is...` test of kind `kind` on a [`read_back`] value: IsGuid is No (corpus PR 2085 FieldRefValueMediaZeroGuid.al:217 in
+/// `ReadBack`, every `rb other` Expect line; assumption `media-text-guid-and-tenant-media`). Every other test answers as for the
+/// Guid, unmarked: IsText No is the same answer (:218 `text=No`). `None` for every other receiver.
+pub fn is_kind_of_read_back(v: &Value, kind: &str) -> Option<bool> {
+    let id = guid_of_read_back(v)?;
+    if kind.eq_ignore_ascii_case("Guid") {
+        crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        return Some(false);
+    }
+    Some(Value::Guid(id).is(kind))
+}
+
+/// A Text assigned to a Media or MediaSet field (`FieldRef.Value`, `Validate`), in the forms corpus PR 2085 measured
+/// (FieldRefValueMediaZeroGuid.al:374-445, assumption `media-text-guid-and-tenant-media`): the text `Format` gives a Guid (braces, upper
+/// case; `text braces zero`, `text braces random`) and that text without its braces (`text plain zero`, `text plain random`) are
+/// that GUID; the empty text (`text empty`) and `not a guid` (`text garbage`) raise InvalidGuidFormat, also for a MediaSet. Every
+/// other text (blanks around, parentheses, one brace, lower case, 32 digits, any other text that is no GUID) is not measured.
 pub fn guid_of_text(text: &str, t: &crate::value::RtType) -> Out {
     use crate::assumptions::{Assumption, assume};
-    if let Some(g) = crate::ops::parse_guid(text) {
+    let measured_guid = crate::ops::parse_guid(text).filter(|g| {
+        let braced = crate::format::format_guid(g);
+        text == braced || text == &braced[1..braced.len() - 1]
+    });
+    if let Some(g) = measured_guid {
         assume(Assumption::MediaTextGuidAndTenantMedia);
         return Ok(Value::Guid(g));
     }
-    if crate::ops::parse_guid_without_hyphens(text).is_some() {
-        return unsupported(format!(
-            "conversion of a Text of 32 digits without hyphens to {} (not pinned)",
-            t.describe()
-        ));
+    if text.is_empty() || text == "not a guid" {
+        assume(Assumption::MediaTextGuidAndTenantMedia);
+        return crate::native::invalid_guid_format();
     }
-    assume(Assumption::MediaTextGuidAndTenantMedia);
-    crate::native::invalid_guid_format()
+    unsupported(format!(
+        "conversion of a Text to {} in a form other than a GUID as Format writes it, with or without braces (not measured)",
+        t.describe()
+    ))
 }
 
 /// The items of MediaSet `id`; refused when a Delete of the Tenant Media row of one of them took the item out of Tenant Media

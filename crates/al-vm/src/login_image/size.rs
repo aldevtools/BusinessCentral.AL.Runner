@@ -171,6 +171,7 @@ fn library_heap(l: &LibraryNode) -> usize {
         LibraryNode::Json(j) => j.heap_bytes(),
         LibraryNode::Empty(_)
         | LibraryNode::ClearedStream
+        | LibraryNode::MediaReadBack(_)
         | LibraryNode::XmlNodeOfUnassignedElement
         | LibraryNode::ClosedRecordRef
         | LibraryNode::HandedContext
