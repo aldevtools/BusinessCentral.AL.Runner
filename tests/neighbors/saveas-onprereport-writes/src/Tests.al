@@ -112,9 +112,9 @@ codeunit 97521 "NW Refused Tests"
     end;
 
     [Test]
-    procedure Multi_IsolatedSubscriberWriteRolledBack_Bool_Refused()
+    procedure Multi_IsolatedSubscriberWriteRolledBack_Run_Refused()
     begin
-        Expect(Cells.Cell(Report::"NW Multi Rpt", 113, ReportFormat::Pdf, 1), 'false Dialog/E13 caller=Yes report=No');
+        Expect(Cells.Cell(Report::"NW Multi Rpt", 113, ReportFormat::Pdf, 5), 'raised Dialog/E13 caller=Yes report=No');
     end;
 
     // ---- not served: the trigger and the call ----
