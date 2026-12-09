@@ -7,8 +7,15 @@ NBX Tests::Trap_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-ho
 NBX Tests::OpenEdit_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
 # Then 21 Previous and Next: main refuses the Previous on the rows held, whose asked refresh still waits (PR 10471).
 NBX Tests::RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext	ASSUMED list-previous-on-top-held-row-steps-up,part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
-# Not measured with the extension; main read the part wrongly (no refill, then its open read at the host's Next). Refused.
-NBX Find Nothing::FindNothing_ExtPart_Refused	REFUSED the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') finds nothing
-NBX Host Next::HostNext_AfterRefill_ExtPart_Refused	REFUSED the host's Next after a host control refilled its ListPart with a page extension's OnAfterGetRecord
+# After the refill (review round 1 of PR 10521, probe PR 2064): a '=>' that finds nothing then a '=><' that finds a row, and the
+# host's own Next by OpenEdit; main read nothing at the SetValue and its open read at the host's Next. The head refills.
+NBX Host Moves::FindForwardNothing_ExtPart_FindsBack	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+NBX Host Moves::HostNext_AfterRefill_ExtPart_ReadsAgain	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# The host's Last by OpenEdit and its Next on the Trap route: not measured; the move keeps main's path on both sides (no refill
+# of the part), but the SetValue before it refills on the head.
+NBX Host Moves::HostLast_AfterRefill_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+NBX Host Moves::TrapHostNext_AfterRefill_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+# Both finds find nothing: not measured with the extension. Refused.
+NBX Finds Nothing::BothFindsNothing_ExtPart_Refused	REFUSED the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') and OnFindRecord('=><') find nothing
 # Main's path on both sides (no row): OpenView, Page.RunModal(Id) without a record, a Card host, Update(true), two Updates,
 # two extensions, an extension with OnOpenPage, with an action, with a field's OnDrillDown, and a subscriber of the part.

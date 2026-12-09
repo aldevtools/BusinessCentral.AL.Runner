@@ -57,10 +57,19 @@ codeunit 51503 "NBX Walker"
     var
         Log: Codeunit "NBX Log";
         LastDayNo: Integer;
+        Gone: Boolean;
 
+    // Also ends Gone.
     procedure SetLastDay(NewLastDayNo: Integer)
     begin
         LastDayNo := NewLastDayNo;
+        Gone := false;
+    end;
+
+    // Gone: every OnFindRecord finds nothing, until the next SetLastDay.
+    procedure SetGone(NewGone: Boolean)
+    begin
+        Gone := NewGone;
     end;
 
     procedure DayNo(Day: Date): Integer
@@ -82,6 +91,10 @@ codeunit 51503 "NBX Walker"
         i: Integer;
         Found: Boolean;
     begin
+        if Gone then begin
+            Log.Add('F(' + Which + ')=No');
+            exit(false);
+        end;
         if Pos = 0D then
             Pos := 20300130D;
         for i := 1 to StrLen(Which) do

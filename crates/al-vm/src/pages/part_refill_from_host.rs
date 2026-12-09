@@ -31,9 +31,9 @@
 //! extension's trigger running after each read of the part (corpus PR 2038, merged as effc1f4, testpage/PnF06FindListMoves.al
 //! :3407 `WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_Ok` `...R30;XR;F(=>)=Y:30;R30;XR;N(1)=1:31;R31;XR;...`), under
 //! assumption `part-refill-with-extension-reads` until both probes are pinned. Measured only on a ListPlus host with one
-//! `Update(false)`, opened by OpenEdit, trapped at `Page.Run(Id, Rec)` or run by `Page.RunModal(Id, Rec)`, and a refill whose
-//! `=>` finds a row (probe PR 2064 for the moves and the close after it, and for an added field control); its host's Next and
-//! a `=>` that finds nothing are refused.
+//! `Update(false)`, opened by OpenEdit, trapped at `Page.Run(Id, Rec)` or run by `Page.RunModal(Id, Rec)` (probe PR 2064 for the
+//! moves and the close after it, an added field control, the host's Next, and a `=>` that finds nothing with a `=><` that
+//! finds a row); a refill whose `=>` and `=><` both find nothing is refused.
 //!
 //! Entry points: `note_part_update_in_host_validate` (by `pageops.rs` `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
@@ -277,8 +277,10 @@ impl Session {
     /// refilled before: the part reads its rows again as after that OnValidate (`OpenEdit_HostNextAfterSet_HostReadRefillsThePart`
     /// `hostnext` `Yes|31|U(G/10):1;R31;F(=>)=Y:31;R31;N(1)=1:41;...`), not as its open read (main's path, `parts.rs`
     /// `refresh_parts_asked_by_host`). Measured on a ListPlus host the test opened with OpenEdit or ran by `Page.RunModal(Id, Rec)`
-    /// (`RunModal_HostNextAfterSet_HostReadRefillsThePart`, the same reads); `true` when it read. After the refill of a part with
-    /// an extension's OnAfterGetRecord the host's Next is not measured and is refused.
+    /// (`RunModal_HostNextAfterSet_HostReadRefillsThePart`, the same reads); `true` when it read. A part with an extension's
+    /// OnAfterGetRecord reads the same way, the extension's trigger after each read (probe PR 2064
+    /// `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_Close` and `WD_DayReadHost_RunModal_Refill_ThenHostNext_Ok`). Every other
+    /// host move keeps main's path for both part shapes.
     pub(super) fn refill_part_after_host_next(
         &mut self,
         host: &St,
@@ -298,18 +300,11 @@ impl Session {
         if part.borrow().host_refill != HostRefill::Done {
             return Ok(false);
         }
-        match self.refill_part_shape(host, part_idx, part) {
-            Some(RefillPart::Plain) if measured => {}
-            // BC reads the part without an extension again as after the OnValidate; with an extension's OnAfterGetRecord no cell
-            // measures it, and main's path (the open read) would answer for it.
-            Some(RefillPart::ExtensionReads) => {
-                return unsupported(
-                    "the host's Next after a host control refilled its ListPart with a page extension's OnAfterGetRecord (not pinned)",
-                );
-            }
-            _ => return Ok(false),
-        }
-        self.refill_part(part, RefillPart::Plain)?;
+        // Outside the measured host Next, main's path answers for both part shapes (`sync_part` or the open read).
+        let Some(shape) = self.refill_part_shape(host, part_idx, part).filter(|_| measured) else {
+            return Ok(false);
+        };
+        self.refill_part(part, shape)?;
         Ok(true)
     }
 
@@ -317,8 +312,10 @@ impl Session {
     /// does; when `=>` finds nothing it asks `=><` as its open read does and reads from there
     /// (`..._FindForwardFindsNothing_FindsAsTheOpenRead` `R30;F(=>)=N:30;F(=><)=Y:21;R21;N(1)=1:31;...`); when that finds
     /// nothing too, the part shows no row.
-    /// A part with an extension's OnAfterGetRecord (`shape`) reads the same way, the extension's trigger after each read; its
-    /// `=>` that finds nothing is not measured and is refused.
+    /// A part with an extension's OnAfterGetRecord (`shape`) reads the same way, the extension's trigger after each read, also
+    /// when `=>` finds nothing and `=><` finds a row (probe PR 2064 `WD_DayReadHost_RunModal_Refill_FindForwardFindsNothing_Ok`
+    /// and `WD_DayReadHost_OpenEdit_Refill_FindForwardFindsNothing_Close`); when both find nothing it is not measured and is
+    /// refused.
     fn refill_part(&mut self, part: &St, shape: RefillPart) -> Result<(), Signal> {
         assume(ENTRY);
         if shape == RefillPart::ExtensionReads {
@@ -326,13 +323,13 @@ impl Session {
         }
         part.borrow_mut().refresh.cancel();
         self.page_trigger(part, "onaftergetrecord", vec![])?;
-        let found = self.nav_find(part, "=>")?;
+        let found = self.nav_find(part, "=>")? || self.nav_find(part, "=><")?;
         if !found && shape == RefillPart::ExtensionReads {
             return unsupported(
-                "the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') finds nothing (not pinned)",
+                "the refill of a ListPart with a page extension's OnAfterGetRecord, whose OnFindRecord('=>') and OnFindRecord('=><') find nothing (not pinned)",
             );
         }
-        if !found && !self.nav_find(part, "=><")? {
+        if !found {
             // Neither finds a row: the part shows none, and its host's close reads nothing
             // (`RunModal_FindFindsNothing_PartShowsNoRow` `||U(V/10):10;R30;F(=>)=N:30;F(=><)=N:30;`, `after` empty).
             let rec = self.page_rec(part);
