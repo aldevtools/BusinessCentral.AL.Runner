@@ -737,11 +737,11 @@ codeunit 50972 "SVF Failed"
     end;
     local procedure Expect(Seen: Text; Want: Text) begin if Seen <> Want then Error('opened with %1', Seen); end;
     [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
-    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[va] Cnt=1'); end;
+    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
     [Test] procedure C_StoresAndFailsWithoutCommit() begin Visit('vb'); Error('fails on purpose'); end;
-    [Test] procedure D_Opens() begin Expect(Visit(''), 'E=[va] Cnt=1'); end;
-    [Test] procedure E_StoresAfterTheFailures() begin Expect(Visit('vz'), 'E=[va] Cnt=1'); end;
-    [Test] procedure F_Opens() begin Expect(Visit(''), 'E=[vz] Cnt=2'); end;
+    [Test] procedure D_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+    [Test] procedure E_StoresAfterTheFailures() begin Expect(Visit('vz'), 'E=[] Cnt=0'); end;
+    [Test] procedure F_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
 }
 codeunit 50974 "SVF Failed Req"
 {
@@ -759,9 +759,9 @@ codeunit 50974 "SVF Failed Req"
 "#;
 
 /// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): a test that ends with an unhandled
-/// error after a Commit(). Under al-runner's own runner no test end after it puts anything back: the next test and the
-/// ones after it see the committed value and the value a passed test stored, as on main, without the assumption. Under
-/// the hub (`--isolation required`) the failed test's end puts the checkpoint's values back: a flagged pass.
+/// error after a Commit(). Under al-runner's own runner and under the hub on 28 and 29 its end puts the checkpoint's
+/// values back like a passed test's: the next test and the ones after it open blank, a flagged pass. Under the hub on BC
+/// 27.5 the values survive between the tests (nothing is put back, as on main): the observing test fails, unflagged.
 #[test]
 fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_runner() {
     let d = tempfile::tempdir().unwrap();
@@ -804,14 +804,23 @@ fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_
                 "{bc} {name}: {doc}"
             );
         }
-        // The hub's codeunit runs under its own RequiredTestIsolation only with `--isolation required`.
-        assert!(!xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
+        // The tests after a failed one open blank through the put-back of the failed test's end: flagged.
+        assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
     }
     for bc in ["28.5.0.0", "29.0.0.0"] {
         let (doc, xml) = run(bc, "required");
         assert_eq!(row(&doc, "Codeunit50974.B_Opens")["status"], "pass", "{bc}: {doc}");
         assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
     }
+    // BC 27.5: the hub does not honor RequiredTestIsolation, the values survive (corpus PR 2030, local BC 27.5).
+    let (doc, xml) = run("27.5.0.0", "required");
+    let b = row(&doc, "Codeunit50974.B_Opens");
+    assert_eq!(b["status"], "fail", "{doc}");
+    assert!(
+        b["message"].as_str().unwrap().contains("opened with E=[va] Cnt=1"),
+        "{doc}"
+    );
+    assert!(!xml.contains("page-save-values-function-isolation"), "{xml}");
 }
 
 /// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): under al-runner's own runner with

@@ -35,8 +35,8 @@ pub(crate) struct TestEndValues {
     /// A put-back ran on a BC version that inherits the measured ones (al-version
     /// `page_save_values_function_measured`): the open takes that mark too.
     inherited: bool,
-    /// Under al-runner's own runner a test of this codeunit ended with an error: BC keeps the values of the tests after it
-    /// (`SdSaveValuesFailed.Codeunit.al` FC5-FC7), so no later test end puts anything back.
+    /// Under al-runner's own runner a test of this codeunit ended in a way no cell measures (refused, or an error the runner
+    /// does not trust): what the later tests leave is not known, so no later test end puts anything back (main's result).
     halted: bool,
 }
 
@@ -136,15 +136,16 @@ impl Session {
 
     /// How the test ended, by equality with the cells of corpus PR 2030 (`SdSaveValuesFailed.Codeunit.al`: a Card that a test
     /// stored, a test that stored it, committed and ended with an unhandled error, `Error()` after `Commit()`, and the tests
-    /// after it): a passed test under either runner; under the hub also a test that ended with an error its body raised,
-    /// which puts the checkpoint's values back. Under al-runner's own runner BC keeps what a failed test committed (main's
-    /// rollback to the last commit) and the values of every test after it (FC5-FC7: a passed test that stored 'vz' leaves
-    /// 'vz'), so the first test of the codeunit that ends with an error halts the put-back for the rest of the codeunit.
+    /// after it, local BC 27.5, 28.5 and 29.0 under a runner codeunit with TestIsolation = Function and 28.5 and 29.0 under
+    /// the hub): under either runner a passed test and a test that ended with an error its body raised (trusted) put the
+    /// checkpoint's values back, so every later test opens blank, also after a `Commit()` of the failed test. A test that
+    /// ended any other way is not measured: under al-runner's own runner it halts the put-back for the rest of the codeunit
+    /// (main's result); under the hub only its own end puts nothing back.
     fn test_end_served(&mut self, runner: FunctionRunner, end: TestEnd) -> bool {
         let marks = &mut self.pages.test_end_values;
         match (runner, end) {
-            (FunctionRunner::Own, TestEnd::Passed) => !marks.halted,
-            (FunctionRunner::Own, _) => {
+            (FunctionRunner::Own, TestEnd::Passed | TestEnd::FailedTrusted) => !marks.halted,
+            (FunctionRunner::Own, TestEnd::Other) => {
                 marks.halted = true;
                 false
             }

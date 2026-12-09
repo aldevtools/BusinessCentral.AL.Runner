@@ -1,0 +1,2 @@
+# key	entry
+# BC's TestRunnerHub, RequiredTestIsolation = Function, tests after a test that failed (corpus PR 2030). On 28 and 29 main equals head. On BC 27.5 the hub does not honor RequiredTestIsolation and the values survive: head puts nothing back, so the observing tests that main flagged as passing fail like on BC.
