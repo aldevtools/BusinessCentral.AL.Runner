@@ -2213,6 +2213,16 @@ mod tests {
             format_value(&Value::Duration(2), 0, 0, &de),
             Err(FormatFail::Unsupported(ref why)) if why.contains("a Duration")
         ));
+        // `<Standard Format,0>` selects the measured standard-0 cell; every other format string refuses.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,0>", &de),
+            Ok("1.234,5".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Boolean(true), 0, "<Standard Format,0>", &de),
+            Ok("Ja".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
         // A format string refuses too.
         assert!(crate::formatstr::format_with_string(&dec("1.5"), 0, "<Integer>", &de).is_err());
         // Unmeasured cells of the measured types refuse.
