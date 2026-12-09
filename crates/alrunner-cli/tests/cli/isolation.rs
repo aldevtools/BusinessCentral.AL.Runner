@@ -756,14 +756,27 @@ codeunit 50974 "SVF Failed Req"
     [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
     [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
 }
+codeunit 50975 "SVF Refused"
+{
+    Subtype = Test;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit('va'); end;
+    [Test] procedure B_IsRefused() begin Codeunit.Run(Codeunit::"Missing"); end;
+    [Test] procedure C_StoresAfterTheRefusal() begin Visit('vb'); end;
+    [Test] procedure D_Opens() begin if Visit('') <> 'E=[] Cnt=0' then Error('opened with the value of a test that stored after the refusal'); end;
+}
 "#;
 
 /// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): a test that ends with an unhandled
 /// error after a Commit(). Under al-runner's own runner and under the hub on 28 and 29 its end puts the checkpoint's
-/// values back like a passed test's: the next test and the ones after it open blank, a flagged pass. Under the hub on BC
-/// 27.5 the values survive between the tests (nothing is put back, as on main): the observing test fails, unflagged.
+/// values back like a passed test's: the next test and the ones after it open blank, a flagged pass. Under the test route on BC
+/// 27.5 (Codeunit isolation) the values survive between the tests (nothing is put back, as on main): the observing test fails, unflagged.
 #[test]
-fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_runner() {
+fn a_failed_test_under_function_isolation_puts_the_page_values_back_under_both_runners_by_version() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("svf");
     write(
@@ -805,6 +818,9 @@ fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_
             );
         }
         // The tests after a failed one open blank through the put-back of the failed test's end: flagged.
+        // A test that was refused puts nothing back at its own end; the tests after it are served by their own end.
+        assert_eq!(row(&doc, "Codeunit50975.B_IsRefused")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50975.D_Opens")["status"], "pass", "{bc}: {doc}");
         assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
     }
     for bc in ["28.5.0.0", "29.0.0.0"] {
@@ -812,7 +828,7 @@ fn a_failed_test_under_function_isolation_keeps_or_puts_back_the_page_values_by_
         assert_eq!(row(&doc, "Codeunit50974.B_Opens")["status"], "pass", "{bc}: {doc}");
         assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
     }
-    // BC 27.5: the hub does not honor RequiredTestIsolation, the values survive (corpus PR 2030, local BC 27.5).
+    // BC 27.5: the test route (runner 130450) runs the codeunit under Codeunit isolation, the values survive (corpus PR 2030, local BC 27.5).
     let (doc, xml) = run("27.5.0.0", "required");
     let b = row(&doc, "Codeunit50974.B_Opens");
     assert_eq!(b["status"], "fail", "{doc}");

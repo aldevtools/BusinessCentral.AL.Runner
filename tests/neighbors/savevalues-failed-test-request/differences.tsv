@@ -1,0 +1,2 @@
+# key	entry
+# Empty on purpose: a request page after a test that ended with an error is not measured (corpus PR 2030 measures that boundary on Cards only, "LT SD SV Failed Request" is being added), so head keeps main's result and no test differs.

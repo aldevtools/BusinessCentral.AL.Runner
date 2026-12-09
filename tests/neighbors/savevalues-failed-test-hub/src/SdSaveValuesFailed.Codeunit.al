@@ -11,7 +11,7 @@ namespace ALLanguage.IsolationProbe;
 // the page showed.
 // Measured on BC 27.5, 28.5 and 29.0 (corpus PR 2030 head 6dc5944b4, local standalone app): under the TestRunnerHub with
 // RequiredTestIsolation = Function every test opens blank, also after test 1 that committed, on 28.5 and 29.0 (87 of 90
-// pass, FR0, FR1 and FR3 are the on-purpose reds). On 27.5 the hub does not honor RequiredTestIsolation: the values survive
+// pass, FR0, FR1 and FR3 are the on-purpose reds). On 27.5 the test route (runner 130450) runs the codeunit under Codeunit isolation: the values survive
 // and the observing tests fail.
 codeunit 55817 "LT SD SV Failed Card Req"
 {
@@ -105,7 +105,7 @@ codeunit 55817 "LT SD SV Failed Card Req"
     end;
 
     // Control: opens the Card, stores a value and closes it, and asserts nothing about what the page showed. It passes
-    // wherever the codeunit runs (also where the host does not honor RequiredTestIsolation, so a run is compared).
+    // wherever the codeunit runs (also where the test route runs the codeunit under Codeunit isolation, so a run is compared).
     [Test]
     procedure FR8_ControlOpensStoresAndCloses()
     begin
