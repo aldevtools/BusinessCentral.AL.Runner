@@ -1,6 +1,6 @@
 {
-  "id": "10450000-0000-4000-8000-000000000002",
-  "name": "Neighbor savevalues-function-isolation-hub",
+  "id": "10450000-0000-4000-8000-000000000022",
+  "name": "Neighbor savevalues-failed-test-hub",
   "publisher": "Neighbor 10450",
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
@@ -9,10 +9,6 @@
     {
       "from": 55800,
       "to": 55899
-    },
-    {
-      "from": 61321,
-      "to": 61322
     }
   ],
   "dependencies": []

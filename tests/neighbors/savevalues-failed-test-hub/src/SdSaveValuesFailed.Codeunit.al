@@ -9,12 +9,10 @@ namespace ALLanguage.IsolationProbe;
 //   8 is a control: it opens, stores 'vc' and closes, asserting nothing, so it passes in every run.
 // Tests 0, 1 and 3 FAIL ON PURPOSE in every run. A red row of the other tests is the measurement: its message says what
 // the page showed.
-// Measured on BC 27.5, 28.5 and 29.0 (FC, FM) and 28.5 and 29.0 (FR), standalone app, 2026-12-08:
-//   - Runner codeunit (FC, FM), the same on all three: test 1's committed 'va' stays for the tests after it (2, 3, 4 and 5
-//     open with 'va'; the 'vb' of test 3 is rolled back), and nothing is put back after them: test 6 stores 'vz' and
-//     test 7 opens with 'vz'. Before a failed test every test end puts the stored values back (the cells of
-//     SdSaveValuesKinds.Codeunit.al); test 0, the first test, fails and test 1 still opens blank.
-//   - TestRunnerHub (FR), the same on 28.5 and 29.0: every test opens blank, also after test 1 that committed.
+// Measured on BC 27.5, 28.5 and 29.0 (corpus PR 2030 head 6dc5944b4, local standalone app): under the TestRunnerHub with
+// RequiredTestIsolation = Function every test opens blank, also after test 1 that committed, on 28.5 and 29.0 (87 of 90
+// pass, FR0, FR1 and FR3 are the on-purpose reds). On 27.5 the test route (runner 130450) runs the codeunit under Codeunit isolation: the values survive
+// and the observing tests fail.
 codeunit 55817 "LT SD SV Failed Card Req"
 {
     Subtype = Test;
@@ -107,7 +105,7 @@ codeunit 55817 "LT SD SV Failed Card Req"
     end;
 
     // Control: opens the Card, stores a value and closes it, and asserts nothing about what the page showed. It passes
-    // wherever the codeunit runs (also where the host does not honor RequiredTestIsolation, so a run is compared).
+    // wherever the codeunit runs (also where the test route runs the codeunit under Codeunit isolation, so a run is compared).
     [Test]
     procedure FR8_ControlOpensStoresAndCloses()
     begin

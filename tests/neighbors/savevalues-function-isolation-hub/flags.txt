@@ -1,3 +1,0 @@
-# BC's TestRunnerHub, RequiredTestIsolation = Function (issue 10450).
---isolation
-required
