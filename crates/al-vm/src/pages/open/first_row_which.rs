@@ -69,14 +69,15 @@ impl Session {
     /// no mark, and was opened without a record; its OnOpenPage moved Rec. The first open of the page in the session
     /// asks the same as a later one (:440 List_OpenView_FirstRow_NoWarmOpen; the control on R2, :456
     /// List_OpenView_SecondRow_NoWarmOpen, is the past-the-first-row rule's), so the runner, which does not tell them
-    /// apart, needs no fact for it.
+    /// apart, needs no fact for it. In every cell Rec reached its row by a read and the view holds rows after it
+    /// (`rec_read_onto_a_row_with_rows_after`).
     fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
         let page_measured = self.unextended_unsubscribed(st)
             && ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"]
                 .iter()
                 .all(|t| self.declares(st, t))
             && !st.borrow().onopenpage_kept_rec;
-        if !page_measured || !self.first_row_route_measured(st) {
+        if !page_measured || !self.first_row_route_measured(st)? {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -98,7 +99,10 @@ impl Session {
             };
             r.key == 0 && r.ascending && filters_measured && r.marks.is_empty() && !r.marked_only
         };
-        let served = view_measured && self.rec_on_a_stored_row(st)? && self.on_first_row_of_view(&rec)?;
+        let served = view_measured
+            && self.rec_on_a_stored_row(st)?
+            && self.on_first_row_of_view(&rec)?
+            && self.rec_read_onto_a_row_with_rows_after(&rec)?;
         if served {
             // Not pinned yet: corpus PR 2044 (`onopenpage-first-row-find-forward`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
@@ -106,41 +110,64 @@ impl Session {
         Ok(served)
     }
 
+    /// Rec stands on the row its last read found (`position`: the cells' `FindFirst` or `Get`), not on one an Insert or an
+    /// assignment left it on, and its view holds a row after that one. Every cell has both (three rows, two in the filtered
+    /// one); Rec left on its row by Insert alone, and a view of one row, are not measured (review of runner PR 10506).
+    fn rec_read_onto_a_row_with_rows_after(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let Some(read) = rec.borrow().position.clone() else {
+            return Ok(false);
+        };
+        if !Self::same_key(&read, &self.row_key(rec)?) {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(RecordOp::Next, &probe, &mut [])?,
+            Value::Integer(1)
+        ))
+    }
+
     /// The open of `st` is one of the measured routes of corpus PR 2044: a List of its own opened by the test's OpenView or
     /// OpenEdit, by a trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own
     /// read; or a ListPart without a SubPageLink, at its first fill after its own OnOpenPage, in a plain Card over a temporary
-    /// source that the test opened with OpenView.
-    fn first_row_route_measured(&self, st: &St) -> bool {
+    /// source that the test opened with OpenView. The cell's host declares one trigger, an OnOpenPage that inserts the
+    /// host's row: a host with other triggers runs its code before the part's first fill, and one with no row is not
+    /// measured (review of runner PR 10506).
+    fn first_row_route_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let host = st.borrow().host.clone();
-        match host {
-            None => {
-                let s = st.borrow();
-                let route =
-                    (s.opened_by_test && !s.caught_by_trap && matches!(s.mode, PageMode::View | PageMode::Edit))
-                        || (s.caught_by_trap && s.trapped_run == Some(crate::pages::PageRunCall::StaticWithoutRecord))
-                        || (s.modal && s.modal_run == ModalRun::Static && !s.static_run_record);
-                page_type == Some(al_ir::PageType::List) && s.before_first_open_row && route
-            }
-            Some((host, control)) => {
-                let Some(host) = host.upgrade() else { return false };
-                let engine = self.engine();
-                let unlinked = page_of(&engine, &host).controls[control]
-                    .part_link
-                    .as_ref()
-                    .is_none_or(|l| l.entries.is_empty());
-                drop(engine);
-                let h = host.borrow();
-                st.borrow().part_first_fill
-                    && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
-                    && unlinked
-                    && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
-                    && h.host.is_none()
-                    && h.opened_by_test
-                    && h.mode == PageMode::View
-                    && self.page_rec(&host).borrow().temporary
-                    && self.unextended_unsubscribed(&host)
-            }
-        }
+        let Some((host, control)) = host else {
+            let s = st.borrow();
+            let route = (s.opened_by_test && !s.caught_by_trap && matches!(s.mode, PageMode::View | PageMode::Edit))
+                || (s.caught_by_trap && s.trapped_run == Some(crate::pages::PageRunCall::StaticWithoutRecord))
+                || (s.modal && s.modal_run == ModalRun::Static && !s.static_run_record);
+            return Ok(page_type == Some(al_ir::PageType::List) && s.before_first_open_row && route);
+        };
+        let Some(host) = host.upgrade() else { return Ok(false) };
+        let (unlinked, host_code_measured) = {
+            let engine = self.engine();
+            let page = page_of(&engine, &host);
+            let unlinked = page.controls[control]
+                .part_link
+                .as_ref()
+                .is_none_or(|l| l.entries.is_empty());
+            let only_onopenpage = !page.triggers.is_empty() && page.triggers.iter().all(|(n, _)| n == "onopenpage");
+            (unlinked, only_onopenpage)
+        };
+        let route = {
+            let h = host.borrow();
+            st.borrow().part_first_fill
+                && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
+                && unlinked
+                && host_code_measured
+                && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
+                && h.host.is_none()
+                && h.opened_by_test
+                && h.mode == PageMode::View
+                && self.page_rec(&host).borrow().temporary
+                && self.unextended_unsubscribed(&host)
+        };
+        Ok(route && self.rec_on_a_stored_row(&host)?)
     }
 }

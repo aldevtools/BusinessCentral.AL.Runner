@@ -7,9 +7,9 @@ codeunit 79620 "NB OFR Tests"
 
     var
         Log: Codeunit "NB OFR Log";
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
     var
         Row: Record "NB OFR Row";
     begin
@@ -35,13 +35,13 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
     end;
 
-    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName)
+    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
     begin
         WarmList();
         Log.SetMode(NewMode);
     end;
 
-    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName)
+    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
     var
         P: TestPage "NB OFR List";
     begin
@@ -209,7 +209,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName)
+    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real List";
@@ -304,6 +304,93 @@ codeunit 79620 "NB OFR Tests"
         H.OpenView();
         H.Close();
         ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review of runner PR 10506 (H1): Rec on the first row without a read onto it, or in a view of one row. Not measured:
+    // main's `=><`.
+    [Test]
+    procedure List_OpenView_OneRowNoFind()
+    begin
+        Initialize(Mode::OneRowNoFind);
+        OpenListView(Mode::OneRowNoFind);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_OneRowFindFirst()
+    begin
+        Initialize(Mode::OneRowFindFirst);
+        OpenListView(Mode::OneRowFindFirst);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_ReverseInsertNoFind()
+    begin
+        Initialize(Mode::ReverseNoFind);
+        OpenListView(Mode::ReverseNoFind);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review of runner PR 10506 (H2): a host other than the measured one (one trigger, an OnOpenPage that inserts its row).
+    // Not measured: main's answer.
+    [Test]
+    procedure NoRowHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR NoRow Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        // The host on no row does not fill its part: no read.
+        ExpectFirstFind('');
+    end;
+
+    [Test]
+    procedure AgrHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR Agr Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure MovingHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR Moving Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure UpdatingHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR Updating Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        // The whole log: the part's CurrPage.Update(false) (U) and every read after it.
+        if Log.Dump() <> 'U;F:=><=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;' then
+            Error('log %1', Log.Dump());
     end;
 
     [ModalPageHandler]

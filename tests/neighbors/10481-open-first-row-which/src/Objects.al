@@ -24,9 +24,9 @@ codeunit 79601 "NB OFR Log"
 
     var
         Entries: Text;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
     begin
         Mode := NewMode;
     end;
@@ -54,10 +54,29 @@ codeunit 79601 "NB OFR Log"
         exit(CopyStr(Entries, 1, StrPos(Entries, ';') - 1));
     end;
 
+    // The modes after FilteredByName fill the rows their own way: one row (Rec on it by Insert, or by FindFirst after it),
+    // or R3, R2, R1 inserted in that order (Rec on R1, the first row, by Insert alone).
     procedure Fill(var Row: Record "NB OFR Row")
     begin
-        InsertRows(Row);
-        Position(Row);
+        case Mode of
+            Mode::OneRowNoFind:
+                Insert(Row, 'R1', 'charlie');
+            Mode::OneRowFindFirst:
+                begin
+                    Insert(Row, 'R1', 'charlie');
+                    Row.FindFirst();
+                end;
+            Mode::ReverseNoFind:
+                begin
+                    Insert(Row, 'R3', 'bravo');
+                    Insert(Row, 'R2', 'alpha');
+                    Insert(Row, 'R1', 'charlie');
+                end;
+            else begin
+                InsertRows(Row);
+                Position(Row);
+            end;
+        end;
     end;
 
     procedure InsertRows(var Row: Record "NB OFR Row")
@@ -359,6 +378,23 @@ page 79607 "NB OFR Part"
     begin
         Log.Add('R:' + Rec."No.");
     end;
+
+    // Called by the hosts' OnAfterGetRecord (79613): Rec onto row No, logged as M:<No>=<found>.
+    procedure MoveTo(No: Code[10])
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('M:' + No + '=' + Format(Rec.Get(No)));
+    end;
+
+    // Called by the hosts' OnAfterGetRecord (79614), logged as U.
+    procedure UpdatePart()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('U');
+        CurrPage.Update(false);
+    end;
 }
 
 page 79608 "NB OFR Card Host"
@@ -433,5 +469,120 @@ page 79610 "NB OFR Linked Host"
         Rec.Init();
         Rec."No." := 'H';
         Rec.Insert();
+    end;
+}
+
+// The measured Card host without a row: its OnOpenPage inserts none.
+page 79611 "NB OFR NoRow Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+}
+
+// The measured Card host with an empty OnAfterGetRecord.
+page 79612 "NB OFR Agr Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+// The measured Card host whose OnAfterGetRecord moves the part's Rec to R2.
+page 79613 "NB OFR Moving Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.MoveTo('R2');
+    end;
+}
+
+// The measured Card host whose OnAfterGetRecord asks the part's CurrPage.Update(false).
+page 79614 "NB OFR Updating Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.UpdatePart();
     end;
 }
