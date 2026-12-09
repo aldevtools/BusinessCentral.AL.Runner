@@ -1678,7 +1678,7 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        let write = crate::records::WholeWrite::TransferFields {
+        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
             same_table: src_table == t.object as usize,
             args: args.len(),
             source_temporary: src.borrow().temporary,

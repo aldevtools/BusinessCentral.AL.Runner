@@ -1615,7 +1615,7 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
-            let write = crate::records::WholeWrite::SetTable {
+            let write = crate::records::whole_write_cells::WholeWrite::SetTable {
                 args: args.len(),
                 source_temporary: s.temporary,
             };
