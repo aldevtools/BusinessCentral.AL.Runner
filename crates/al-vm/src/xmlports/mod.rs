@@ -20,7 +20,7 @@
 //! issue 7396). `shape::zero_once_table_root` is the root table element with
 //! `MaxOccurs = Once` and `MinOccurs = Zero` that an export writes for its first row only (al-runner
 //! issue 6924, XpRootTableOnceZeroExport.al; its rows, flow requests and record state beyond that file are the assumption
-//! `xmlport-root-once-zero-rows`); `text` writes a leaf text element as a column of a
+//! `xmlport-root-once-zero-rows`); `shape::zero_once_root_with_lines` is the same root with a linked line table element below it (`root_lines`, corpus PR 2069, assumption `xmlport-root-once-zero-lines`); `text` writes a leaf text element as a column of a
 //! VariableText export (XpTextTableMixedChildrenAndMinOnce.al; its other states are the assumption
 //! `xmlport-text-column-states`). `after_assign` runs OnAfterAssignField before the validation of the value it leaves
 //! in the import shapes corpus:"XP AAR Tests" measures (al-runner issue 7863) and validates
@@ -63,6 +63,7 @@ mod pass;
 mod plain_tree;
 mod prefixed_import;
 mod root_body;
+mod root_lines;
 mod root_nested;
 mod run_request;
 mod sequence;

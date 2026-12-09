@@ -179,7 +179,7 @@ impl Session {
         let mut read_ahead = false;
         let mut ends_unpinned = false;
         let mut nested_after = false;
-        let once_zero_root = zero_once_table_root(schema, node);
+        let once_zero_root = once_zero_root(schema, node);
         let rows_read = rows.len();
         let mut flowed = false;
         let nested_once = n.max_unbounded == Some(false) && nested_table(schema, node) && n.link_node.is_some();
@@ -209,6 +209,12 @@ impl Session {
             // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
             // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
             // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
+            // With a line element below it the cells have at most two heads (ROZL_*_TwoHeads); more are not measured.
+            if zero_once_root_with_lines(schema, node) && rows.len() > 2 {
+                return unsupported(
+                    "XmlPort export of a root with MaxOccurs = Once and a linked line element over three or more rows (not pinned)",
+                );
+            }
             read_ahead = true;
             rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
