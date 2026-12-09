@@ -3418,6 +3418,95 @@ codeunit 50000 "T" {{ Subtype = Test; TestPermissions = Disabled;
     passes(&outcomes_bc(APP, &source("n=0"), roots, "29.0.0.0"), "Mismatch");
 }
 
+// A Metadata permission set that extensions of another app extend (corpus PR 2029, LtPsOtherAppExtensions.al, cells X_*): the
+// extension's includes are listed with the set's own, one item per include, the set's own exclude stays, and only the set with
+// a row the pins do not cover refuses. The direct read of the table keeps refusing such a set. The sets live in a dependency
+// app; the extensions live in the app under test.
+const OTHER_APP_EXTENSION_SETS: &str = r#"permissionset 50100 "EX ROOT" { IncludedPermissionSets = "EX A", "EX DEEP"; ExcludedPermissionSets = "EX X"; }
+permissionset 50101 "EX A" { }
+permissionset 50102 "EX DEEP" { IncludedPermissionSets = "EX A"; }
+permissionset 50103 "EX X" { }
+permissionset 50104 "EX CLEAN" { IncludedPermissionSets = "EX A"; }
+permissionset 50105 "EX BROKEN" { IncludedPermissionSets = "EX MISSING"; }
+permissionset 50106 "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50107 "EX LEAF" { }
+permissionset 50108 "EX DUP2" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50109 "EX ADD1" { }
+permissionset 50110 "EX DUPX" { ExcludedPermissionSets = "EX ADD1"; }
+permissionset 50111 "EX ADD2" { }
+permissionsetextension 50112 "EX EXT SAME DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }"#;
+
+const OTHER_APP_EXTENSION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionsetextension 50200 "EX EXT MAIN ROOT" extends "EX ROOT" { IncludedPermissionSets = "EX A", "EX ADD2"; }
+permissionsetextension 50201 "EX EXT MAIN DUPB" extends "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionsetextension 50202 "EX EXT MAIN DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50203 "EX EXT MAIN DUPX" extends "EX DUPX" { IncludedPermissionSets = "EX ADD1"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+      S: Text; I: Integer; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Scope) + '/' + Format(Rel.RelatedScope) + '/' + Format(Rel.RelationType) + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  [Test] procedure ExtendedRoot() var N: Guid; S: Text; begin
+    S := Walk('EX ROOT', N, 0, 2);
+    if S <> 'n=5|EX ROOT>EX A/0/0/0/0|EX ROOT>EX ADD2/0/0/0/0|EX ROOT>EX DEEP/0/0/0/0|EX DEEP>EX A/0/0/0/1|EX ROOT>EX X/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure IncludeNamedTwice() var N: Guid; S: Text; begin
+    S := Walk('EX DUPB', N, 0, 1);
+    if S <> 'n=1|EX DUPB>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure ExcludedStays() var N: Guid; S: Text; begin
+    S := Walk('EX DUPX', N, 0, 1);
+    if S <> 'n=1|EX DUPX>EX ADD1/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure TwoExtensionsOneInclude() var N: Guid; S: Text; begin
+    S := Walk('EX DUP2', N, 0, 1);
+    if S <> 'n=2|EX DUP2>EX ADD1/0/0/0/0|EX DUP2>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text;
+  begin
+    R."Role ID" := 'EX TEN'; R."Related App ID" := N; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
+    S := Walk('EX TEN', N, 1, 2);
+    if S <> 'n=6|EX TEN>EX ROOT/1/0/0/0|EX ROOT>EX A/0/0/0/1|EX ROOT>EX ADD2/0/0/0/1|EX ROOT>EX DEEP/0/0/0/1|EX DEEP>EX A/0/0/0/2|EX ROOT>EX X/0/0/1/1' then Error('%1', S); end;
+  [Test] procedure UnrelatedSetStillServed() var N: Guid; S: Text; begin
+    S := Walk('EX CLEAN', N, 0, 1);
+    if S <> 'n=1|EX CLEAN>EX A/0/0/0/0' then Error('%1', S);
+    S := Walk('EX BROKEN', N, 0, 1); end;
+  [Test] procedure DirectReadRefused() var N: Guid; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX ROOT'); if R.Count() < 0 then; end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let o = outcomes_over(
+        APP,
+        OTHER_APP_EXTENSION_SOURCE,
+        Some(OTHER_APP_EXTENSION_SETS),
+        al_sema::check::Roots::default(),
+        "27.5.0.0",
+    );
+    for t in [
+        "ExtendedRoot",
+        "IncludeNamedTwice",
+        "ExcludedStays",
+        "TwoExtensionsOneInclude",
+        "TenantSetIncludesExtendedSet",
+    ] {
+        passes(&o, t);
+    }
+    assert!(not_run(&o, "UnrelatedSetStillServed").contains("which is not one set"));
+    assert!(not_run(&o, "DirectReadRefused").contains("has an extension in another app"));
+}
+
 // Page Control Field reports a Visible, Enabled or Editable expression as text: a page variable as p<id>p<id><Name>, a source
 // table field as its name (quoted only when it needs quotes), with `not`, `and` and a comparison with a number written out
 // (corpus:"LT P132 Ctl Tests"/P132_VisibleExpressions, corpus:"LT P132 Ctl Tests"/P132_EnabledEditableExpressions, corpus:"LT P132 Ctl Tests"/P132_GroupWithVisibleExpression, corpus:"LT P132 Ctl Tests"/ReadRvControl, corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions, AL Runner issue 5786). Other expression shapes are not pinned.

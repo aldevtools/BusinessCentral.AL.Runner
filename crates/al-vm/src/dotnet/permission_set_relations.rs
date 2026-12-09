@@ -12,7 +12,10 @@
 //!   under it, and a set that two parents include is listed under both;
 //! - Scope System answers the Metadata rows, Scope Tenant the Tenant rows (a row needs no Tenant Permission Set row, a missing
 //!   target is listed); a scope other than 0 and 1 fails with `DotNetInvoke:NotImplemented`, message `Scope`;
-//! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations").
+//! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
+//! - a Metadata set that extensions of other apps extend lists their includes with its own, merged and ordered by Role ID
+//!   (corpus-pr2029:"LT PS Other App Extensions"); an include that the set and an extension, or two extensions, both name is
+//!   one item, and an extension that includes a set the base set excludes leaves the exclude.
 //!
 //! Version difference: a Metadata set asked with an App ID that is not the set's app. 27.5 and 28.5 ignore the argument (the
 //! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
@@ -21,12 +24,16 @@
 //! Application's, on all three majors (corpus-pr2029:"LT PS Other App Extensions").
 //!
 //! Refused, with their reasons below: Status, ExcludedByParent and PartiallyIncluded (permission math, no probe), the order of
-//! siblings whose names differ in a character the probe did not measure or whose app ids the probe did not compare, and a
-//! relation to a role whose rows sit under another App ID. A relation table read the store refuses is passed on as it is: no
-//! guessed empty array stands in for it (review of PR 10443).
+//! siblings whose names differ in a character the probe did not measure or whose app ids the probe did not compare, a
+//! relation to a role whose rows sit under another App ID, an extension that excludes sets (BC does not compile it), and a
+//! name twice in one list or a set included and excluded by one set (AL0261 and AL0740, corpus PR 2029 must-not-compile
+//! 4020-4027: the direct read of the table still refuses such a set, and here the walk of that set refuses). A relation row
+//! the pins do not cover refuses only the walk that reaches its set; a table the store refuses, or one the compiled program
+//! does not hold, refuses instead of answering a guessed empty array (review of PR 10443).
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
+use crate::platform::permission_set_rel::{Extensions, metadata_rel_entries};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::{PERMISSION_SET_RELATION, PERMISSION_SET_RELATION_ARRAY, USER_ACCOUNT_HELPER};
 use al_builtins::native::{Signal, raise, text_of, unsupported};
@@ -54,6 +61,8 @@ struct Rel {
     related_role: String,
     related_scope: i32,
     kind: i32,
+    /// Why the set's relations are not served (a poisoned row): the walk refuses when it reaches the set, no other.
+    unserved: Option<String>,
 }
 
 /// A permission set as the walk addresses it.
@@ -65,6 +74,8 @@ struct Node {
 }
 
 fn refuse<T>(why: &str) -> Result<T, Signal> {
+    // A reason of a poisoned table row already ends in " (not pinned)".
+    let why = why.strip_suffix(" (not pinned)").unwrap_or(why);
     unsupported(format!(
         "DotNet {USER_ACCOUNT_HELPER}.GetPermissionSetRelations: {why} (not pinned, assumption permission-set-relations)"
     ))
@@ -98,9 +109,34 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
         return refuse("a relation table column is missing");
     };
     let rscope = col(&t, "Related Scope");
-    let cx = s.cx.clone();
+    let source: Vec<(Vec<Value>, Option<String>)> = if table == METADATA_REL {
+        // The Metadata rows with the includes of extensions of other apps (corpus-pr2029:"LT PS Other App Extensions"). An
+        // entry no pin covers is kept with its reason: the walk refuses when it reaches that set.
+        metadata_rel_entries(&s.engine, &t, Extensions::OtherApps)
+            .into_iter()
+            .map(|e| (e.row, e.poison))
+            .collect()
+    } else {
+        let cx = s.cx.clone();
+        s.all_rows(&cx, &t)?.into_iter().map(|r| (r, None)).collect()
+    };
     let mut out = Vec::new();
-    for r in s.all_rows(&cx, &t)? {
+    for (r, unserved) in source {
+        if unserved.is_some() {
+            let Some(role) = text(&r[role]) else {
+                return refuse("a relation row has a value of an unexpected kind");
+            };
+            out.push(Rel {
+                role,
+                app: [0; 16],
+                related_app: [0; 16],
+                related_role: String::new(),
+                related_scope: SYSTEM,
+                kind: 0,
+                unserved,
+            });
+            continue;
+        }
         let guid = |v: &Value| match v {
             Value::Guid(g) => Some(*g),
             _ => None,
@@ -128,6 +164,7 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
             related_role,
             related_scope,
             kind,
+            unserved: None,
         });
     }
     Ok(out)
@@ -208,6 +245,9 @@ impl Tables {
         let Some(first) = named.first() else {
             return Ok(None);
         };
+        if let Some(why) = named.iter().find_map(|r| r.unserved.as_deref()) {
+            return refuse(why);
+        }
         if named.iter().any(|r| r.app != first.app) {
             return refuse("relation rows of the Role ID sit under two App IDs");
         }
@@ -252,6 +292,9 @@ impl Tables {
         let named: Vec<usize> = (0..rows.len())
             .filter(|&i| rows[i].role.eq_ignore_ascii_case(role))
             .collect();
+        if let Some(why) = named.iter().find_map(|&i| rows[i].unserved.as_deref()) {
+            return refuse(why);
+        }
         if named.iter().any(|&i| rows[i].app != app) {
             return refuse("relation rows of the Role ID sit under another App ID than the one asked for");
         }
