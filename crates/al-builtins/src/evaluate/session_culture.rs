@@ -15,6 +15,15 @@ use rust_decimal::Decimal;
 pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Option<Result<Parsed, Signal>> {
     use crate::culture::{CultureBuiltin as B, measured, refusal_named};
     use crate::describe::Describe;
+    // The culture-free targets keep the en-US path (measured in a de-DE session on 2026-12-09): a Char, an Integer,
+    // a BigInteger and a Guid. `None` hands the target back to the caller's own reader.
+    if matches!(
+        target,
+        Value::Char(_) | Value::Integer(_) | Value::BigInteger(_) | Value::Guid(_)
+    ) {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateCultureFree);
+        return None;
+    }
     let builtin = match target {
         Value::Decimal(_) => B::EvaluateDecimal,
         Value::Date(..) => B::EvaluateDate,

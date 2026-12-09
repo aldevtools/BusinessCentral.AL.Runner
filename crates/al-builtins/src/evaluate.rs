@@ -2840,11 +2840,21 @@ mod tests {
                 "{text:?}"
             );
         }
-        // Every target but the measured four refuses under a culture, Integer included (review point 3).
+        // The culture-free targets are served through the en-US paths (measured 2026-12-09): a Char, an Integer,
+        // a BigInteger and a Guid. The full path is what `de_read` exercises.
         assert!(matches!(
-            de_read(&mut ctx, Value::Integer(0), "125"),
-            Err(Signal::Unsupported(_))
+            de_read(&mut ctx, Value::Char(0), "A"),
+            Ok((Value::Boolean(true), Value::Char(65)))
         ));
+        assert!(matches!(
+            de_read(&mut ctx, Value::Integer(0), "123"),
+            Ok((Value::Boolean(true), Value::Integer(123)))
+        ));
+        assert!(matches!(
+            de_read(&mut ctx, Value::BigInteger(0), "123"),
+            Ok((Value::Boolean(true), Value::BigInteger(123)))
+        ));
+        assert!(de_read(&mut ctx, Value::Guid([0; 16]), "11223344-5566-7788-99aa-bbccddeeff00").is_ok());
         assert!(matches!(
             de_read(&mut ctx, Value::Text(String::new().into()), "x"),
             Err(Signal::Unsupported(_))
