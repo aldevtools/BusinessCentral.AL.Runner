@@ -560,8 +560,8 @@ impl Dataset {
         let xml_field_breaks = dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml)
             && own_text_field
             && matches!(value, Value::Text(_));
-        // The pending SavePdf_RecordRef_ComputedTextWithCrLf probe uses the report's own Text
-        // variable, with complete CRLF pairs between nonempty lines.
+        // Corpus PR 2087, TestReportDatasetLineBreaks.al, measures the report's own Text global
+        // with complete CRLF pairs between nonempty lines.
         let pdf_global_breaks = dataset.is_some_and(|d| d.save_kind == SaveKind::WordPdfRecordRef)
             && matches!(value, Value::Text(_))
             && text.contains("\r\n")
