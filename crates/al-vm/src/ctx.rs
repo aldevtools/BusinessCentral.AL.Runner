@@ -1055,9 +1055,10 @@ impl Session {
     ) -> Option<al_builtins::native::Signal> {
         use al_builtins::record_op::RecordOp;
         let culture = self.session_culture?;
-        // A Text or Code field's filter text is the stored text (measured in a de-DE session on 2026-12-09):
-        // SetFilter `ABC|DE` and SetRange `ABC` read back as written. Every other field type's filter text is
-        // culture-dependent and unmeasured, and so is every filter operation that lists several fields.
+        // A Text, Code or Guid field's filter text has no culture effect (measured in a de-DE session on 2026-12-09):
+        // SetFilter `ABC|DE` and SetRange `ABC` read back as written, a Guid filter as its canonical `{...}` text.
+        // Every other field type's filter text is culture-dependent and unmeasured, and so is every filter operation
+        // that lists several fields.
         if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
             && let Ok(table) = self.table(rec)
             && let Some(field) = match args.first() {
@@ -1069,7 +1070,9 @@ impl Session {
         {
             if matches!(
                 field.ty,
-                al_builtins::value::RtType::Text(_) | al_builtins::value::RtType::Code(_)
+                al_builtins::value::RtType::Text(_)
+                    | al_builtins::value::RtType::Code(_)
+                    | al_builtins::value::RtType::Guid
             ) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
                 return None;
