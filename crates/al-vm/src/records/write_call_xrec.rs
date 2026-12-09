@@ -355,7 +355,8 @@ pub(crate) enum XrecReaders {
     /// a `Modify` of Rec there keep main's answer, which the probe does not read (principle: serve only what a cell
     /// measures).
     ValidateOnly(CellActs),
-    /// No reader: main's answer (a Microsoft table's own trigger outside the cells).
+    /// No reader: main's answer (a Microsoft table's own trigger outside the cells, and any table's own trigger after a
+    /// whole-record write, `CallPath::AfterWholeWrite`).
     Kept,
 }
 
