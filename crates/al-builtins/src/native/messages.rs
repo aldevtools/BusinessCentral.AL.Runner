@@ -10,7 +10,14 @@ fn placeholder_text(v: &Value, ctx: &dyn crate::format::FormatCtx) -> Result<Str
                 crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDePlaceholders);
                 return Ok(s.to_string());
             }
-            Value::Decimal(_) | Value::Date(..) | Value::Time(_) | Value::DateTime(_) => {
+            Value::Decimal(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Char(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Guid(_) => {
                 return try_format(v, 0, 0, ctx).map_err(Signal::unsupported);
             }
             _ => {

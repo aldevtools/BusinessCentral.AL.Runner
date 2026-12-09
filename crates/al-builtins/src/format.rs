@@ -534,6 +534,7 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
             | Value::BigInteger(_)
             | Value::Enum(..)
             | Value::Option(..)
+            | Value::DateFormula(_)
     ) {
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
         return format_value(v, length, standard, &WithoutRegion(ctx));
