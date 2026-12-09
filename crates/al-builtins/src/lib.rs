@@ -21,6 +21,7 @@ mod stream_call_stack;
 pub mod stream_cleared;
 mod stream_copy;
 pub mod stream_line_breaks;
+pub mod stream_live_view;
 mod stream_read_len;
 mod stream_read_typed;
 pub mod stream_resource_copy;

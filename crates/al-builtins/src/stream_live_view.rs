@@ -1,0 +1,98 @@
+//! An `InStream` on a Blob field is a view of the buffer the field holds, with a position of its own: when a measured route
+//! replaces that buffer's content, the stream reads the new content from where it stood (assumption `instream-live-view`,
+//! al-runner issue 10529, open corpus PR 2077, InStreamBeforeBlobWrite.al). A copy of a buffer is no part of that view.
+//!
+//! BC measured on 27.5, 28.5 and 29.0: a reader made before `Temp Blob.FromFieldRef`, `FromRecord`, `FromRecordRef` or
+//! `Rec.Data := Other.Data` (:154, :183, :212, :241, :511, :765) reads the new content, and `Clear` of the Temp Blob leaves
+//! it reading nothing (:330). The runner replaces the field's buffer by a copy at an assignment (al-vm `blob_transfer`), so
+//! the old buffer links to its successor ([`assigned_over`], [`detached`]) and the stream follows the link at its next use
+//! ([`follow`]). A `CalcFields` that loads other bytes into the buffer in place ([`reloaded`]) and a successor leave the stream
+//! past the end of what the buffer holds when the content shrank: BC then reads bytes of freed memory (:154, :511, :670 `full`
+//! cells, not asserted), so [`follow`] refuses a use there.
+//!
+//! Entry points: [`follow`], [`assigned_over`], [`detached`], [`reloaded`], [`LiveView`].
+
+use crate::assumptions::{Assumption, assume};
+use crate::native::{Signal, unsupported};
+use crate::stream::{BlobBuf, BlobRef, InState, new_blob};
+
+/// The link of a buffer to the buffer that took its place in the field.
+#[derive(Debug, Default)]
+pub struct LiveView {
+    /// The buffer an assignment (or a `Clear` of the Temp Blob) put in the place of this one.
+    successor: Option<BlobRef>,
+    /// A measured route replaced the bytes of this buffer, so a stream standing past their end reads freed memory in BC.
+    replaced: bool,
+}
+
+/// A copy of a buffer stands in no view: it is no successor and replaced nothing.
+impl Clone for LiveView {
+    fn clone(&self) -> Self {
+        LiveView::default()
+    }
+}
+
+impl LiveView {
+    /// Whether `other` links to the same successor and carries the same mark (`BlobBuf::differing_fields`).
+    pub(crate) fn same_as(&self, other: &LiveView) -> bool {
+        let same_link = match (&self.successor, &other.successor) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        same_link && self.replaced == other.replaced
+    }
+}
+
+/// `Target.Field := Source` (al-vm `blob_transfer`) gave the field the buffer `new` in the place of `old`: the streams on `old`
+/// read `new` (corpus PR 2077, InStreamBeforeBlobWrite.al:511 Rec.Data := Other.Data, :154 FromFieldRef).
+pub fn assigned_over(old: &BlobRef, new: &BlobRef) {
+    if std::sync::Arc::ptr_eq(old, new) {
+        return;
+    }
+    new.borrow_mut().live_view.replaced = true;
+    old.borrow_mut().live_view.successor = Some(new.clone());
+}
+
+/// `Clear` of the Temp Blob that holds `old` (InStreamBeforeBlobWrite.al:330): the streams on it read nothing from now on.
+pub fn detached(old: &BlobRef) {
+    old.borrow_mut().live_view.successor = Some(new_blob());
+}
+
+/// `CalcFields` loaded `bytes` into `buf` in place (InStreamBeforeBlobWrite.al:670): a stream past their end reads freed
+/// memory in BC.
+pub fn reloaded(buf: &mut BlobBuf, bytes: &[u8]) {
+    if buf.bytes != bytes {
+        buf.live_view.replaced = true;
+    }
+}
+
+/// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
+/// `instream-live-view`), and refuses a use past the end of a buffer a measured route replaced.
+pub(crate) fn follow(s: &mut InState) -> Result<(), Signal> {
+    let Some(mut buf) = s.live_blob().cloned() else {
+        return Ok(());
+    };
+    let mut moved = false;
+    loop {
+        let next = buf.borrow().live_view.successor.clone();
+        match next {
+            Some(n) => {
+                buf = n;
+                moved = true;
+            }
+            None => break,
+        }
+    }
+    if moved {
+        assume(Assumption::InstreamLiveView);
+        s.repoint(buf.clone());
+    }
+    let b = buf.borrow();
+    if b.live_view.replaced && s.pos > b.visible().len() {
+        return unsupported(
+            "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC reads freed memory there, not measured)",
+        );
+    }
+    Ok(())
+}

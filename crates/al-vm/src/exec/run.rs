@@ -1497,6 +1497,7 @@ impl Session {
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
+                    self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {

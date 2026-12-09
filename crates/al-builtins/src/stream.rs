@@ -142,6 +142,8 @@ pub struct BlobBuf {
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
+    /// What replaced this buffer under the `InStream`s that read it, and whether it replaced another (`stream_live_view`).
+    pub live_view: crate::stream_live_view::LiveView,
 }
 
 thread_local! {
@@ -469,6 +471,7 @@ pub fn new_blob() -> BlobRef {
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        live_view: Default::default(),
     }))
 }
 
@@ -1102,6 +1105,13 @@ impl InState {
         }
     }
 
+    /// Moves the stream to `blob`, the buffer that replaced the one it read (`stream_live_view`), keeping its position. The
+    /// stream is no longer the one `CreateInStream` made on the field, as far as the line-break and HttpContent paths ask.
+    pub(crate) fn repoint(&mut self, blob: BlobRef) {
+        self.source = Source::Live(blob);
+        self.on_blob_field = false;
+    }
+
     /// The Blob buffer the stream reads, when it reads one.
     pub fn live_blob(&self) -> Option<&BlobRef> {
         match &self.source {
@@ -1365,6 +1375,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        live_view: Default::default(),
     });
     set_stream(
         &a[0],
@@ -1571,10 +1582,11 @@ pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
 /// and a stream a Report layout call left uncreated raises NotInitialized like a never created one (GetImageSize_AfterRdlcLayout...,
 /// GetImageSize_AfterWordLayout...). A stream whose owner went out of scope, and a Blob a stored row did not load, stay refused.
 pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
-    let g = in_state(Some(v))?;
-    match &*g {
+    let mut g = in_state(Some(v))?;
+    match &mut *g {
         LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
         LibraryValue::InStream(s) => {
+            crate::stream_live_view::follow(s)?;
             if s.not_initialized {
                 return Err(crate::xml::uninitialized("InStream"));
             }
@@ -1747,6 +1759,7 @@ fn with_in_core<T>(
     let mut g = in_state(r)?;
     match &mut *g {
         LibraryValue::InStream(s) => {
+            crate::stream_live_view::follow(s)?;
             // One borrow of the buffer for the pending render and the use count.
             if let Source::Live(b) = &s.source {
                 let mut buf = b.borrow_mut();
@@ -1792,6 +1805,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     let LibraryValue::InStream(s) = &mut *g else {
         return None;
     };
+    if let Err(e) = crate::stream_live_view::follow(s) {
+        return Some(Err(e));
+    }
     let mut live = match &s.source {
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
