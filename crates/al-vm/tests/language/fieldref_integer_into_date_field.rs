@@ -72,6 +72,26 @@ codeunit 50772 Helper {
         FR.Value := X;
     end;
 }
+// The cells' frames inside the OnRun of a `Codeunit.Run` whose result is used: a second trap no cell has.
+codeunit 50774 RunLone {
+    trigger OnRun()
+    var RR: RecordRef; FR: FieldRef; I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        asserterror FR.Value(I);
+    end;
+}
+codeunit 50775 RunTry {
+    trigger OnRun()
+    var RR: RecordRef; FR: FieldRef; H: Codeunit Helper; Ok: Boolean;
+    begin
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        Ok := H.TryW(FR, 1);
+    end;
+}
 codeunit 50771 ByValue {
     procedure Write(RR: RecordRef): Text
     var FR: FieldRef; I: Integer;
@@ -1017,6 +1037,14 @@ codeunit 50770 C {
                     ClearLastError();
                     Ok := TryVariant(FR, 'assign', V);
                 end;
+            'run_lone', 'run_try':
+                begin
+                    ClearLastError();
+                    if Shape = 'run_lone' then
+                        Ok := Codeunit.Run(Codeunit::RunLone)
+                    else
+                        Ok := Codeunit.Run(Codeunit::RunTry);
+                end;
             'nested_tries':
                 begin
                     RR.Open(Database::IntoDateRow);
@@ -1465,11 +1493,17 @@ fn refused(run: impl FnOnce() -> Result<Value, al_builtins::native::Signal>) -> 
 /// (0, 1 and 31, typed and in a Variant, in a used TryFunction): the date-format error of the text and the field unchanged,
 /// flagged. The record state is no fact, so every value of the used-TryFunction frame is served in every measured state.
 #[test]
-fn a_used_try_serves_0_1_and_31_typed_or_in_a_variant_in_every_measured_record_state() {
+fn a_used_try_serves_0_1_and_31_typed_and_refuses_them_in_a_variant_in_every_measured_record_state() {
     for state in MEASURED_STATES {
         for x in [0, 1, 31] {
             for call in ["value", "assign"] {
-                for typed in [true, false] {
+                assert_eq!(
+                    refused(|| rec_state(state, call, x, false)),
+                    None,
+                    "{state} {x} {call} in a Variant"
+                );
+                {
+                    let typed = true;
                     clear_hits();
                     assert_eq!(
                         al_testkit::text(rec_state(state, call, x, typed)),
@@ -1490,10 +1524,13 @@ fn a_used_try_serves_0_1_and_31_typed_or_in_a_variant_in_every_measured_record_s
 /// FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915, :919-938: 0, 1 and 31, as an Integer and in a Variant, on a
 /// RecordRef `RecordRef.Open` built, flagged.
 #[test]
-fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_or_in_a_variant() {
+fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_and_refuses_in_a_variant() {
     for x in [0, 1, 31] {
         for call in ["value", "assign"] {
-            for typed in [true, false] {
+            let variant = || al_testkit::run_with(SRC, "C", "Cell", cell_args(2, call, x, false)).map(|r| r.0);
+            assert_eq!(refused(variant), None, "{x} {call} in a Variant");
+            {
+                let typed = true;
                 clear_hits();
                 let got =
                     al_testkit::text(al_testkit::run_with(SRC, "C", "Cell", cell_args(2, call, x, typed)).map(|r| r.0));
@@ -1512,10 +1549,14 @@ fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_or
 /// FR.Value(X)` and `asserterror FR.Value := X`, X 0, 1 or 31 as an Integer or in a Variant: the date-format error, code
 /// Evaluate:Conversion, the field blank, flagged.
 #[test]
-fn the_issues_asserterror_write_raises_the_date_format_error() {
+fn the_issues_asserterror_write_raises_the_date_format_error_typed_and_refuses_in_a_variant() {
     for x in [0, 1, 31] {
         for call in ["value", "assign"] {
-            for typed in [true, false] {
+            let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(false)];
+            let variant = || al_testkit::run_with(SRC, "AssertT", "Cell", args).map(|r| r.0);
+            assert_eq!(refused(variant), None, "{x} {call} in a Variant");
+            {
+                let typed = true;
                 clear_hits();
                 let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(typed)];
                 assert_eq!(
@@ -1597,12 +1638,10 @@ fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
         served_1(|| al_testkit::run_with(SRC, "C", "Between", args).map(|r| r.0))
             .map(|w| format!("inserted_then_commit: {w}")),
     );
-    // Served though no cell has them, since the write cannot tell them from a cell: a FieldRef taken out of a Variant
-    // (the same FieldRef value) and a Variant filled with an Option field's member constant (the runner holds the
-    // Integer 1 there).
+    // Served though no cell has it, since the write cannot tell it from a cell: a FieldRef taken out of a Variant (the
+    // same FieldRef value).
     for shape in [
         "try_fieldref_in_variant",
-        "variant_option_member",
         "local_copy_in_try",
         "field_in_callee",
         "open_in_callee",
@@ -1665,6 +1704,9 @@ fn a_write_in_a_frame_or_through_a_receiver_no_cell_has_keeps_mains_refusal() {
         "global_fieldref",
         "global_in_var_try",
         "nested_tries",
+        "run_lone",
+        "run_try",
+        "variant_option_member",
         "try_array_fieldref",
         "try_field_call",
     ] {

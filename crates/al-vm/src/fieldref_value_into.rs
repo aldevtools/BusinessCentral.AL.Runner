@@ -137,7 +137,8 @@ impl Session {
 
     /// The write runs directly in the body of a TryFunction whose result its caller uses (`in_own_used_try`, which
     /// requires no asserterror running), and that TryFunction is the one trap running: one used TryFunction, none set
-    /// aside (`tx.set_aside_tries`), and no other TryFunction on the call stack. Every cell has exactly one trap
+    /// aside (`tx.set_aside_tries`), no other TryFunction on the call stack, and no `Codeunit.Run` whose result is used
+    /// (`tx.guarded_runs`). Every cell has exactly one trap
     /// (FvcIntegerIntoDateRecordStates.al:39-47, FvcTemporalIntoNumberPlaces.al:787-815).
     fn own_used_try_alone(&self) -> bool {
         (
@@ -145,13 +146,15 @@ impl Session {
             self.tx.used_tries.len(),
             self.tx.set_aside_tries,
             self.try_functions_on_stack(),
-        ) == (true, 1, 0, 1)
+            self.tx.guarded_runs.len(),
+        ) == (true, 1, 0, 1, 0)
     }
 
     /// The write is the one statement of an `asserterror` ([`lone_write`]; `Session::lone_assert` holds the depth of
     /// that asserterror while its body runs), run in the frame that opened it (`tx.assert_frames` holds the call depth
     /// each asserterror opened at), and that asserterror is the one trap running: no other asserterror, no used
-    /// TryFunction, no TryFunction on the call stack. Every cell writes so in its test method
+    /// TryFunction, no TryFunction on the call stack, no `Codeunit.Run` whose result is used. Every cell writes so in its
+    /// test method
     /// (FvcIntegerIntoDateAssertError.al:48, :115).
     fn own_lone_assert_alone(&self) -> bool {
         let depth = self.tx.assert_frames.last().copied();
@@ -160,11 +163,13 @@ impl Session {
             depth,
             self.used_try_running(),
             self.try_functions_on_stack(),
-        ) == (Some(1), Some(self.call_stack.len()), false, 0)
+            self.tx.guarded_runs.len(),
+        ) == (Some(1), Some(self.call_stack.len()), false, 0, 0)
             && self.tx.assert_frames.len() == 1
     }
 
-    /// How many routines on the call stack are TryFunctions, their result used or not.
+    /// How many routines on the call stack are TryFunctions, their result used or not. It walks the whole call stack, so
+    /// it runs only for the one pair it serves, an Integer of 0, 1 or 31 written into a Date field: keep it off hot paths.
     fn try_functions_on_stack(&self) -> usize {
         (self.frames.iter().zip(&self.call_stack))
             .filter(|(o, c)| self.engine.routine_facts(**o, c.routine).is_try)

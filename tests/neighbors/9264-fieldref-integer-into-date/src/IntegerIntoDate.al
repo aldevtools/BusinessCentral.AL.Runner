@@ -5,7 +5,8 @@
 // TryFunction the routine that built the record state passed its FieldRef to by var, after `FR := RR.Field(n);
 // ClearLastError();`, as the tests here do. Corpus PR 1984 (FvcIntegerIntoDateAssertError.al:42-293) measured the issue's own
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
-// RecordRef.Open. Head gives the error on BC 28 and 29, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
+// RecordRef.Open. Head gives the error on BC 28 and 29 for the typed Integer, flagged with fieldref-value-integer-into-date;
+// a Variant keeps main's refusal (the write cannot tell its Integer from an Option member constant); BC 27 keeps main's
 // conversion error on every test.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
@@ -89,6 +90,38 @@ table 50337 "FND Trigger Row"
     local procedure TryW(var FR: FieldRef; X: Integer)
     begin
         FR.Value := X;
+    end;
+}
+
+// The cells' frames inside the OnRun of a Codeunit.Run whose result is used: a second trap no cell has.
+codeunit 50338 "FND Run Lone"
+{
+    trigger OnRun()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(I);
+    end;
+}
+
+codeunit 50339 "FND Run Try"
+{
+    trigger OnRun()
+    var
+        Lib: Codeunit "FND Lib";
+        RR: RecordRef;
+        FR: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := Lib.TryW(FR, 1);
     end;
 }
 
@@ -249,7 +282,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure VariantInt1_Assign()
+    procedure Unmeasured_VariantInt1_Assign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -265,7 +298,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure VariantInt0_ValueCall()
+    procedure Unmeasured_VariantInt0_ValueCall()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -281,7 +314,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure VariantInt31_Assign()
+    procedure Unmeasured_VariantInt31_Assign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -531,7 +564,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure VariantInt31_AssertErrorAssign()
+    procedure Unmeasured_VariantInt31_AssertErrorAssign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1624,7 +1657,7 @@ codeunit 50331 "FND Tests"
 
     // Values and calls no cell measured in that state.
     [Test]
-    procedure Reached_VariantInt1_GetTableFreshRecord()
+    procedure Unmeasured_VariantInt1_GetTableFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -1959,6 +1992,25 @@ codeunit 50331 "FND Tests"
         FR := RR.Field(2);
         ClearLastError();
         LoneAssertInTry(FR, 1);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // A lone asserterror and a used TryFunction in the OnRun of a Codeunit.Run whose result is used.
+    [Test]
+    procedure Unmeasured_Int1_LoneAssertInUsedCodeunitRun()
+    begin
+        ClearLastError();
+        if not Codeunit.Run(Codeunit::"FND Run Lone") then
+            Error('run failed: %1', GetLastErrorText());
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_UsedTryInUsedCodeunitRun()
+    begin
+        ClearLastError();
+        if not Codeunit.Run(Codeunit::"FND Run Try") then
+            Error('run failed: %1', GetLastErrorText());
         Lib.Expect(Lib.DateText('1'));
     end;
 

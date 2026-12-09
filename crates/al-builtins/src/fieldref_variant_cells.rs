@@ -202,8 +202,6 @@ pub enum WrittenArg {
     /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
     /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
-    /// The same, `X` of static type Variant (`FieldRef.ValueVariant#1`).
-    FieldRefValueVariant,
 }
 
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
@@ -235,7 +233,7 @@ pub struct FieldWrite {
 /// FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session: the date-format
 /// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
 /// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
-/// by-value parameter of static type Integer or Variant (`w.written`), the field Normal, outside the key, of a non-temporary
+/// by-value parameter of static type Integer (`w.written`), the field Normal, outside the key, of a non-temporary
 /// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
@@ -245,7 +243,8 @@ pub struct FieldWrite {
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
-/// Both frames measured the same values, so one match serves both. The record state and the steps before the write are no
+/// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
+/// `fieldref_value_written_id` says why). The record state and the steps before the write are no
 /// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
@@ -261,10 +260,7 @@ pub fn integer_into_date_field(
     let (Value::Integer(n @ (0 | 1 | 31)), RtType::Date) = (v, t) else {
         return None;
     };
-    let written = matches!(
-        w.written,
-        Some(WrittenArg::FieldRefValueInteger | WrittenArg::FieldRefValueVariant)
-    );
+    let written = w.written == Some(WrittenArg::FieldRefValueInteger);
     let frame = matches!(w.frame, Some(WriteFrame::UsedTry | WriteFrame::AssertError));
     let measured = (
         written,
