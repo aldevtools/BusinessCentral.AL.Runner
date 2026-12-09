@@ -602,9 +602,10 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
             Ok(format!("{mark}{d:02}.{m:02}.{y2}"))
         }
         // An unassigned Date in standard format 0 (measured 2026-12-09): the empty text with length 0, eight spaces
-        // with length 8; every other standard and length refuses.
+        // with length 8; standard format 9 is empty (measured 2026-12-09, probe app 51100, test P33). Every other
+        // standard and length refuses.
         Value::Date(0, false) => match (standard, length) {
-            (0, 0) => Ok(String::new()),
+            (0 | 9, 0) => Ok(String::new()),
             (0, 8) => Ok("        ".to_string()),
             (n, len) => Err(refuse(format!(
                 "Format of an unassigned Date in session culture {culture} with standard format {n} and length {len} (not measured)"
@@ -2184,12 +2185,28 @@ mod tests {
             );
         }
         assert_eq!(try_format(&day, 10, 0, &de), Ok("  05.03.24".to_string()));
-        // An unassigned Date in standard format 0 (measured 2026-12-09): empty with length 0, eight spaces with length 8.
+        // An unassigned Date in standard format 0 (measured 2026-12-09): empty with length 0, eight spaces with length 8;
+        // standard format 9 is empty too (measured 2026-12-09, probe app 51100, test P33).
         let unassigned = Value::Date(0, false);
         assert_eq!(try_format(&unassigned, 0, 0, &de), Ok(String::new()));
         assert_eq!(try_format(&unassigned, 8, 0, &de), Ok("        ".to_string()));
+        assert_eq!(try_format(&unassigned, 0, 9, &de), Ok(String::new()));
         assert!(try_format(&unassigned, 10, 0, &de).is_err());
-        assert!(try_format(&unassigned, 0, 9, &de).is_err());
+        assert!(try_format(&unassigned, 8, 9, &de).is_err());
+        assert!(try_format(&unassigned, 0, 1, &de).is_err());
+        // A Time with the measured clock template (measured 2026-12-09, probe app 51100, test P33): the ordinary code
+        // path writes it; another template or length stays refused.
+        let clock = "<Hours24,2><Filler Character,0>:<Minutes,2>:<Seconds,2>";
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Time(100), 0, clock, &de),
+            Ok("00:00:00".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Time(86_400_000), 0, clock, &de),
+            Ok("23:59:59".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&Value::Time(100), 0, "<Hours24,2>:<Minutes,2>", &de).is_err());
+        assert!(crate::formatstr::format_with_string(&Value::Time(100), 5, clock, &de).is_err());
         // Time, DateTime, Boolean and a closing Date, measured on 2026-12-09.
         let time = Value::Time(9 * 3_600_000 + 5 * 60_000 + 7 * 1000 + 1);
         assert_eq!(try_format(&time, 0, 0, &de), Ok("09:05:07".to_string()));

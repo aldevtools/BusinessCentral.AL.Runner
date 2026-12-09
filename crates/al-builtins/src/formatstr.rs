@@ -346,7 +346,12 @@ pub fn format_with_field_places(
             && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
             && length == 0;
         let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template);
-        if !undefined_date && !decimal && !date_codes {
+        // The measured clock template on a Time (2026-12-09, probe app 51100, test P33) falls through to the ordinary
+        // code path; every other Time template and length refuses with it.
+        let time_codes = matches!(v, Value::Time(_))
+            && template == "<Hours24,2><Filler Character,0>:<Minutes,2>:<Seconds,2>"
+            && length == 0;
+        if !undefined_date && !decimal && !date_codes && !time_codes {
             return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
         }
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
