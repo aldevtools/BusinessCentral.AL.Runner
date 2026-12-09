@@ -71,6 +71,8 @@ impl crate::Session {
             today: self.today_day_number(),
             work_date: self.work_date_day().unwrap_or_else(|| self.today_day_number()),
             language: self.global_language(),
+            // The session culture (ADR-012 amendment 2026-12-08): a DateTime filter text reads in the de-DE form.
+            culture: self.session_culture,
             fiscal_year: None,
         }
     }
