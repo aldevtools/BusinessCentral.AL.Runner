@@ -1199,6 +1199,10 @@ pub struct PageState {
     pub shown_doubt_call: Option<&'static str>,
     /// The page was run by code and caught by `TestPage.Trap()`, not opened by the test (OpenView, OpenEdit, OpenNew).
     pub caught_by_trap: bool,
+    /// This page was opened directly by TestPage.OpenNew(). Retained after the first row is read.
+    pub direct_test_open_new: bool,
+    /// The trap caught an action's Create-mode RunObject with no RunPageOnRec, RunPageLink or RunPageView.
+    pub trapped_create_action: bool,
     /// How AL code ran the page the trap caught (`PageRunCall`); `None` for a run that is no `PageRun` (an action's RunObject)
     /// and for a page the test opened. Set and cleared where `caught_by_trap` is (`PageRun::catch_by_trap`, RunObject, the test's
     /// own opens).

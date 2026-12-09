@@ -36,7 +36,9 @@ impl Session {
         st.borrow_mut().modal = false;
         st.borrow_mut().page_run = None;
         self.pages.test_open = true;
-        self.open_page(st, mode, None, None).map(|_| Value::Null)
+        self.open_page(st, mode, None, None)?;
+        st.borrow_mut().direct_test_open_new = mode == PageMode::New;
+        Ok(Value::Null)
     }
 
     /// Whether the page has a source table (and so a `Rec`).
@@ -326,6 +328,8 @@ impl Session {
             s.draft = false;
             s.new_row_inserted_by_trigger = false;
             s.test_opened_new = test_open && mode == PageMode::New;
+            s.direct_test_open_new = false;
+            s.trapped_create_action = false;
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();

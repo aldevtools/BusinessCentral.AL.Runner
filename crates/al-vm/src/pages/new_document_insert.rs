@@ -3,25 +3,24 @@
 //! testpage/TestPageBlankKeyInsert.al:256 TestPage_OpenNew_VariableControlCanModifyDocument, page 67997; :272
 //! TestPage_OpenNew_VariableControlCanModifyDocumentWithPart, pages 67994 and 67995). `activate` (draft.rs) calls it.
 //!
-//! SetValue on a variable control of the pinned OpenNew Document (no part, or one empty linked
-//! ListPart) inserts the header before the control validates; other Documents that insert as you go
-//! refuse. Entry points: `insert_document_before_variable_validation` (from `activate`).
+//! The pinned direct cases cover a Document with no part or one empty linked ListPart. The
+//! delegated lookup cases go through `opennew-delegated-document-validation` until the corpus pin
+//! includes them. Both use `insert_document_before_variable_validation` from `activate`.
 
 use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall, code_stmts, table_code};
 use super::*;
 
 impl Session {
-    /// Before control `idx` takes a value. A Document without DelayedInsert that inserts, on its untouched OpenNew draft,
-    /// when focus moves to the variable control `idx` from another control of the row (`leaving_control`) and its one
-    /// trigger is the pinned OnValidate (`pinned_scan_validate`): the header is inserted first when the page and the
-    /// test's calls are the pinned ones (`measured_new_document`), and the move refuses otherwise (main ran that OnValidate
-    /// on the unstored header, whose Modify failed). After the insert the test may only close the page (`PinnedEnd`).
-    /// Every other shape keeps main's path.
+    /// Insert the untouched Document before focus moves to its variable control for SetValue.
+    /// The direct OnValidate path uses the pinned cases. The delegated Get/Modify path uses
+    /// the tested open routes and admits host value reads before the write, without counting reads.
+    /// After an early insert the test may close the page (`PinnedEnd`).
     pub(super) fn insert_document_before_variable_validation(
         &mut self,
         st: &St,
         idx: usize,
         leaving_control: bool,
+        input: &Value,
     ) -> Result<(), Signal> {
         let object = {
             let page = st.borrow();
@@ -45,7 +44,7 @@ impl Session {
         }
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
         let direct = Self::pinned_scan_validate(&engine.program, object, &page_of(&engine, st).controls[idx], &key);
-        if !direct && !self.measured_delegated_document_insert(st, idx)? {
+        if !direct && !self.measured_delegated_document_insert(st, idx, input)? {
             return Ok(());
         }
         if flag_denied(&engine, object, "InsertAllowed")?

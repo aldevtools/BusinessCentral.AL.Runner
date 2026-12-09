@@ -2,3 +2,16 @@ PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationFindsStoredHeader	
 PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationWithUpdateFindsStoredHeader	ASSUMED opennew-delegated-document-validation
 PAG Delegated Scan Tests::TestPage_OpenNew_DelegatedValidationWithPartsFindsStoredHeader	ASSUMED opennew-delegated-document-validation
 PAG Delegated Scan Tests::TestPage_OpenNew_WithPartsAndFieldReadFindsStoredHeaderInValidation	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_PlainMarkerRead_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_PlainMarkerTwice_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_RefreshDirect_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_RefreshMarkerTwice_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_LinkedDirect_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_LinkedMarkerRead_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_LinkedMarkerTwice_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_LinkedRefreshMarkerTwice_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_KeyRead_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_ScanFromTestHelper_FindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_RunObjectCreateTrapped_ScanFindsStoredHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::TestPage_OpenNew_BlankScan_StoresOneHeader	ASSUMED opennew-delegated-document-validation
+PAG Delegated Scan Tests::Neighbor_ReadAfterScan	REFUSED a call of the test after the header of an OpenNew Document was stored before its variable control validated, other than Close

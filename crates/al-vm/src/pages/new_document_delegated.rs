@@ -6,29 +6,41 @@ use super::*;
 use al_builtins::builtin_id::ids;
 
 impl Session {
-    /// The cells in corpus PR 2063: an empty, unfiltered Code-keyed
-    /// header, direct typing or a read of the other field, and the measured refresh and links.
-    pub(super) fn measured_delegated_document_insert(&mut self, st: &St, scan: usize) -> Result<bool, Signal> {
+    /// Corpus PRs 2063 and 2082 measure the empty, unfiltered Code-keyed header.
+    /// A direct OpenNew admits host value reads and the measured refresh and links.
+    /// The trapped Create action and blank input each exercise the plain page.
+    pub(super) fn measured_delegated_document_insert(
+        &mut self,
+        st: &St,
+        scan: usize,
+        input: &Value,
+    ) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let fresh_source = {
             let rec = rec.borrow();
             !rec.temporary && !rec.change_company_called && rec.filters.is_empty()
         };
-        if !st.borrow().draft_from_open || !fresh_source || !self.page_declares_within(st, &[], &[]) {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let Some((&test, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+        let (test_open_new, action_create) = {
+            let state = st.borrow();
+            if !state.draft_from_open {
+                return Ok(false);
+            }
+            (state.direct_test_open_new, state.trapped_create_action)
+        };
+        let Value::Text(value) = input else {
             return Ok(false);
         };
-        if !self.is_test_method(test, frame.routine)
-            || engine.program.objects[test].app != engine.program.objects[object].app
+        if !(test_open_new || action_create)
+            || Value::text_len(value.as_str()) > 20
+            || !fresh_source
+            || !self.page_declares_within(st, &[], &[])
             || !self.tx.assert_frames.is_empty()
             || !self.tx.used_tries.is_empty()
         {
             return Ok(false);
         }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
         let header = self.table(&rec)?;
         let [key] = header.keys[0].as_slice() else {
@@ -59,6 +71,9 @@ impl Session {
         let Some((payload, refresh)) = delegated_validation(program, object, scan, header.object as usize, *key) else {
             return Ok(false);
         };
+        if (value.is_empty() || action_create) && (refresh || !parts.is_empty()) {
+            return Ok(false);
+        }
         let header_schema = program.objects[header.object as usize]
             .table
             .as_ref()
@@ -68,7 +83,7 @@ impl Session {
             || header_schema.fields[payload].ty != RtType::Text(Some(20))
             || !self.table_code_is(header.object as usize, &["oninsert"])
             || !assigns_blank_key(program, header.object as usize, *key)
-            || !delegated_test_calls(st, parts.len(), refresh)
+            || !only_host_values_before_scan(st, scan, value.is_empty() || action_create)
             || self.stored_rows_passing(&rec, Vec::new())? != 0
         {
             return Ok(false);
@@ -170,30 +185,27 @@ fn plain_link(control: &ir::Control, part_field: usize, header_key: usize) -> bo
         })
 }
 
-fn delegated_test_calls(st: &St, parts: usize, refresh: bool) -> bool {
+fn only_host_values_before_scan(st: &St, scan: usize, write_only: bool) -> bool {
     let st = st.borrow();
     let Some((last, before)) = st.tree_calls.split_last() else {
         return false;
     };
-    if st.tree_calls_unknown || last.part.is_some() || last.call != TestCall::Write(3) {
+    if st.tree_calls_unknown || last.part.is_some() || last.call != TestCall::Write(scan) {
         return false;
     }
-    let marker_read = matches!(
-        before,
-        [TreeCall {
-            part: None,
-            call: TestCall::Read,
-            control: Some(2),
-            no: false,
-            failed: false,
-        }]
-    );
-    match (parts, refresh) {
-        (0, false) => before.is_empty(),
-        (0, true) => marker_read,
-        (2, true) => before.is_empty() || marker_read,
-        _ => false,
-    }
+    (!write_only || before.is_empty())
+        && before.iter().all(|call| {
+            matches!(
+                call,
+                TreeCall {
+                    part: None,
+                    call: TestCall::Read,
+                    control: Some(_),
+                    no: false,
+                    failed: false,
+                }
+            )
+        })
 }
 
 /// OnValidate calls its local helper and optionally Update(false). The helper passes the current

@@ -1216,13 +1216,18 @@ impl Session {
     /// a control of that row to a non-key control inserts it (corpus
     /// the file header of corpus:"TPBK Tests" and its List_NewRow_Focus... arm: after New() the
     /// focus still sits on the old row's control).
-    pub(super) fn activate(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
+    pub(super) fn activate(&mut self, st: &St, idx: usize, input: Option<&Value>) -> Result<(), Signal> {
         let (prev, in_row) = {
             let s = st.borrow();
             (s.focus, s.focus_in_row)
         };
-        if setting_value {
-            self.insert_document_before_variable_validation(st, idx, in_row && prev.is_some() && prev != Some(idx))?;
+        if let Some(value) = input {
+            self.insert_document_before_variable_validation(
+                st,
+                idx,
+                in_row && prev.is_some() && prev != Some(idx),
+                value,
+            )?;
         }
         if prev == Some(idx) {
             return Ok(());
@@ -1250,7 +1255,7 @@ impl Session {
             _ => false,
         };
         if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key {
-            self.insert_at_second_control(st, setting_value)?;
+            self.insert_at_second_control(st, input.is_some())?;
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())

@@ -200,6 +200,8 @@ impl Session {
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
         let handler = opened?;
+        target_state.borrow_mut().trapped_create_action =
+            trapped && mode == PageMode::New && !ro.on_rec && ro.link.is_none();
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
             None if trapped => Ok(()),
