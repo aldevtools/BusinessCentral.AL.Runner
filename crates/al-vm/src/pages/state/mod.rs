@@ -1284,6 +1284,18 @@ impl PageState {
         self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
     }
 
+    /// Whether this page opened on a route the temporary-Rec page cells of corpus PR 2060 have (82dadaa3,
+    /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenView
+    /// (`A_Validate_Proc_TempPageAction_ListGroup0Filter` :3805, `_ListNoFilter` :3826, `_ListGroup2FilterInOnOpenPage`
+    /// :3847), or the static `Page.Run(Id)` without a record caught by `TestPage.Trap` (`_CardGroup0Filter` :3868). A page
+    /// opened with a record, by the test's OpenEdit or OpenNew, or by another run has no cell.
+    pub(crate) fn opened_by_a_temporary_hand_on_cell_route(&self) -> bool {
+        let test_open = self.opened_by_test && self.mode == PageMode::View;
+        let trapped =
+            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithoutRecord);
+        self.still_as_opened() && (test_open || trapped)
+    }
+
     /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
     pub(crate) fn static_run_modal_with_record(&self) -> bool {
         self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static

@@ -426,7 +426,7 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
-        self.note_handed_record(st, record.as_ref(), has_source);
+        note_handed_primary(st, record.as_ref());
 
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
@@ -1683,19 +1683,6 @@ fn measured_first_open(s: &crate::pages::PageState) -> bool {
             ]
         )
     })
-}
-
-impl Session {
-    /// Notes what the open of page `st` handed it: [`note_handed_primary`], and on the Rec of a page with a source table
-    /// whether a record came with the open (`RecordState::page_opened_with_record`, read by `records/by_value_view.rs`
-    /// `temporary_hand_on_measured`).
-    fn note_handed_record(&self, st: &St, record: Option<&Rec>, has_source: bool) {
-        note_handed_primary(st, record);
-        if has_source {
-            self.page_rec(st).borrow_mut().page_opened_with_record =
-                al_builtins::value::PageOpenedWithRecord(record.is_some());
-        }
-    }
 }
 
 /// Notes whether a record handed to page `st` at its open is in the primary key, ascending, with no ad hoc sort order, as

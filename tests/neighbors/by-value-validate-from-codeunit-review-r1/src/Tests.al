@@ -592,7 +592,7 @@ codeunit 50897 "BVR Row State Tests"
     procedure State_TestFieldOwnFieldInTrigger()
     begin
         Seed();
-        Helper.Group0FindFirst(4);
+        Helper.FailedFindInit(4);
         Check();
     end;
 

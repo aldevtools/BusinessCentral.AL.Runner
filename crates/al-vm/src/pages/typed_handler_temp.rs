@@ -27,7 +27,6 @@ impl Session {
         // pagecount=2 cur=2 temp=Yes`, _OnRowTwo, _Empty, TypedModalHandler_TempRecordStoredSource_PageRunModal_OnRowTwo; issue 7018).
         r.temporary = true;
         r.temp_id = h.temp_id.clone();
-        r.page_opened_with_record = al_builtins::value::PageOpenedWithRecord(true);
         r.fields = h.fields.clone();
         r.filters = h.filters.clone();
         r.key = h.key;

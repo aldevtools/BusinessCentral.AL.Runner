@@ -48,7 +48,7 @@ BVR Row State Tests::State_GetRowGroup0Filter	ASSUMED by-value-validate-hand-on 
 BVR Row State Tests::State_SecondValidate	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_SecondValidateNameGroup0FindFirst :2744)
 BVR Row State Tests::State_TestFieldBefore	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_TestFieldBeforeGroup0FindFirst :2876)
 BVR Row State Tests::State_TwoHandOnValidates	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_TwoValidatesGroup0FindFirst :2946)
-BVR Row State Tests::State_TestFieldOwnFieldInTrigger	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_TestFieldGroup0FindFirst :2834)
+BVR Row State Tests::State_TestFieldOwnFieldInTrigger	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_TestFieldFailedFindInit :2816)
 BVR Row State Tests::State_TestFieldOtherFieldInTrigger	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_OwnTable_TestFieldGroup0FindFirst :2834)
 BVR Row State Tests::State_FindSetLoop	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_FindSetLoop :2762)
 BVR Row State Tests::State_FindSetForUpdateLoop	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop :2780)

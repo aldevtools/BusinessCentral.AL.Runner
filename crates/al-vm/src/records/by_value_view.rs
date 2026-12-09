@@ -1570,11 +1570,13 @@ impl Session {
     /// Whether the cells of corpus PR 2060 at 82dadaa3 (record/filters/ByValueHandOnView.al, open) measure the hand-on of the
     /// temporary Rec `rc` the [`RowOrigin::ValidateStatement`] arm of [`Session::temporary_into_stored_param`] serves, each
     /// fact by equality: the call names no receiver (`Proc(Rec)` and `Proc(xRec)`, Mode 1 and 3 of every
-    /// `A_Validate_Proc_Temp*` cell; `Rec.Proc(Rec)` has no cell), and `rc` is not the Rec of a page that opened with a
-    /// record handed to it (`RecordState::page_opened_with_record`): the page cells `A_Validate_Proc_TempPageAction_*`
-    /// (:3805-3868) open their page with OpenView or a trapped `Page.Run(Id)` and fill its rows in OnOpenPage.
+    /// `A_Validate_Proc_Temp*` cell; `Rec.Proc(Rec)` has no cell), and `rc` is the Rec of a page on the route of a page cell
+    /// (`PageState::opened_by_a_temporary_hand_on_cell_route`, :3805-3868) or of no page, with codeunit and table code
+    /// running (:2990-3780). The route is read through the page, so no write of the page's Rec by its own code loses it.
     fn temporary_hand_on_measured(&self, call: &ByValueCall, rc: &Rec) -> bool {
-        !call.receiver && !rc.borrow().page_opened_with_record.0
+        !call.receiver
+            && self
+                .rec_of_measured_page_or_no_page(rc, crate::pages::PageState::opened_by_a_temporary_hand_on_cell_route)
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
