@@ -2386,6 +2386,9 @@ impl Session {
                 let ty = self.place_type(p, f);
                 ops::convert(v, &ty)
             }
+            // An array of a type no text fits (a Byte window passed to an inflate loop) holds no rendered content: the cells are
+            // not looked at, so a call costs nothing per cell (al-runner issue 10523).
+            Value::Array(_) if self.place_ty(p, f).is_some_and(Self::array_of_no_text) => Ok(v),
             Value::Array(cells) if cells.borrow().iter().any(rendered) => {
                 let RtType::Array(_, el) = self.place_type(p, f) else {
                     return Err(Signal::unsupported(
@@ -2399,6 +2402,26 @@ impl Session {
             }
             _ => Ok(v),
         }
+    }
+
+    /// Whether `ty` is an array whose element type is a number, a Boolean, a Char, a date or a time type or a Guid: no cell of it
+    /// holds a Text or a Code value.
+    fn array_of_no_text(ty: &RtType) -> bool {
+        let RtType::Array(_, el) = ty else { return false };
+        matches!(
+            **el,
+            RtType::Boolean
+                | RtType::Integer
+                | RtType::BigInteger
+                | RtType::Decimal
+                | RtType::Byte
+                | RtType::Char
+                | RtType::Date
+                | RtType::Time
+                | RtType::DateTime
+                | RtType::Duration
+                | RtType::Guid
+        )
     }
 
     /// The cells of row `idx` of the two-dimensional array behind `base`, as (cells, first position, length): `None` for an
