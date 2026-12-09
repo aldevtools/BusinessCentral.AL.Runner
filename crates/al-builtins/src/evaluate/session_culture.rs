@@ -19,7 +19,7 @@ pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Op
     // a BigInteger and a Guid. `None` hands the target back to the caller's own reader.
     if matches!(
         target,
-        Value::Char(_) | Value::Integer(_) | Value::BigInteger(_) | Value::Guid(_)
+        Value::Char(_) | Value::Integer(_) | Value::BigInteger(_) | Value::Guid(_) | Value::DateFormula(_)
     ) {
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateCultureFree);
         return None;
@@ -63,17 +63,25 @@ pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Op
 /// German Decimal text is raised by the caller's rejected path. Every other form refuses.
 fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> {
     crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal);
-    let refuse = || culture::refusal(CultureBuiltin::EvaluateDecimal, culture);
     if number != 0 {
-        return Err(refuse());
+        return Err(culture::refusal(CultureBuiltin::EvaluateDecimal, culture));
     }
+    // An invalid text answers false with the corpus-pinned German Decimal text as the last error (with the result
+    // used) or raises it (as a statement); corpus:"LT P175 Eval Dec De"/P175_De_StatementErrorText.
+    let invalid = || {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateErrorTexts);
+        Ok(Parsed::RejectedLastError(
+            format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ Decimal ausgewertet werden."),
+            "Evaluate",
+        ))
+    };
     let (mantissa, exp) = match text.find(['e', 'E']) {
         Some(i) => {
             let (m, e) = text.split_at(i);
             let e = &e[1..];
             let digits = e.strip_prefix(['+', '-']).unwrap_or(e);
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(refuse());
+                return invalid();
             }
             (m, Some(e))
         }
@@ -94,11 +102,11 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
     if let Some(f) = frac
         && (f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
     {
-        return Err(refuse());
+        return invalid();
     }
     let int: String = int.chars().filter(|c| *c != '.').collect();
     if int.is_empty() || !int.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(refuse());
+        return invalid();
     }
     let mut s = format!("{sign}{int}");
     if let Some(f) = frac {
@@ -111,7 +119,7 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
     }
     match s.parse::<Decimal>() {
         Ok(d) => Ok(Parsed::Value(Value::Decimal(d))),
-        Err(_) => Err(refuse()),
+        Err(_) => invalid(),
     }
 }
 

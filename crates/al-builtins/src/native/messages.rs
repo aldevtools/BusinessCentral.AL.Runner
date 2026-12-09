@@ -10,7 +10,9 @@ fn placeholder_text(v: &Value, ctx: &dyn crate::format::FormatCtx) -> Result<Str
                 crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDePlaceholders);
                 return Ok(s.to_string());
             }
-            Value::Decimal(_) => return try_format(v, 0, 0, ctx).map_err(Signal::unsupported),
+            Value::Decimal(_) | Value::Date(..) | Value::Time(_) | Value::DateTime(_) => {
+                return try_format(v, 0, 0, ctx).map_err(Signal::unsupported);
+            }
             _ => {
                 return Err(crate::culture::refusal_named(
                     "a placeholder of a Date, a Time, a DateTime or another value",
