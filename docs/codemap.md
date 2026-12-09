@@ -91,11 +91,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
-- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
+- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
-- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: which field a condition names, and the MetadataNotFound and FieldNotFound texts. Entries: `field`, `unknown_table`, `field_not_found`.
-- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value as stored, by field type, or BC's error text. Entry: `table_filter_value`.
-- `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
+- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names, and its error texts. Entries: `field`, `unknown_table`, `field_not_found`.
+- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value, or BC's error text. Entry: `table_filter_value`.
+- `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes (`translated_member_text`, `field`).
 - `metadata_not_found.rs`: The MetadataNotFound error text of a table number no table has. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -127,7 +127,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
-- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions; Format marks variant-of-option-field-caption. Entry: `format`, `read`.
+- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
 - `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
@@ -507,5 +507,5 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
-- `xmlports/root_lines.rs`: Once/zero export root with a linked line: the measured shapes. Entry: `measured`.
+- `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
 - `xmlports/linked_view.rs`: Import of a linked element whose SourceTableView has one `const`. Entry: `xp_linked_view_entry`.

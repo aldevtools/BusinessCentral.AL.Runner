@@ -37,6 +37,3 @@ NB RL Pre Filters::ROZM_PreFiltersHead_FilterGroupTwo	ASSUMED xmlport-root-once-
 NB RL Pre Filters::ROZM_PreFiltersHead_InstanceView	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2076 (ROZM_PreFiltersHead_InstanceView)
 NB RL Pre Filters::ROZM_NmoTempLineTextTrigger	ASSUMED xmlport-root-once-zero-lines corpus PR 2076 (ROZM_NmoTempLineTextTrigger)
 NB RL Pre Filters::ROZM_NmoViewLineTextTrigger	ASSUMED xmlport-root-once-zero-lines corpus PR 2076 (ROZM_NmoViewLineTextTrigger)
-# The base (runner PR 10526) served these two UTF-16 ports without a cell that measures them (review round 1); this head refuses them.
-NB RL Refused::Refused_U16RootSetsSender	REFUSED XmlPort export whose root is not a text element with content
-NB RL Refused::Refused_U16LineSetsStatus	REFUSED XmlPort export whose root is not a text element with content
