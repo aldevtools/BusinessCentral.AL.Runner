@@ -1,5 +1,5 @@
 //! An Xml port with `Namespaces` and `UseDefaultNamespace = true` but no `DefaultNamespace` (al-runner issue 7091; corpus
-//! xmlports/shapes-properties/XpUseDefaultNsPrefixes.al, BC 27.5, 28.5, 29.0). The export
+//! corpus:"LT XUD Namespace Tests", BC 27.5, 28.5, 29.0). The export
 //! writes the root without its prefix, with `xmlns` set to the uri of that prefix (BC's namespace of the port for a root without a
 //! prefix); an element without a prefix is in the port's namespace and declares it where the namespace in scope differs.
 
@@ -13,7 +13,7 @@ fn pfx(p: Option<&str>) -> String {
     p.map(|p| format!(" NamespacePrefix = '{p}';")).unwrap_or_default()
 }
 
-/// A port like those of XpUseDefaultNsPrefixes.al: Envelope > Body > Item (Id, Name), or the reporter's table element root
+/// A port like those of corpus:"LT XUD Namespace Tests": Envelope > Body > Item (Id, Name), or the reporter's table element root
 /// (`table_root`: Envelope is the table element, MaxOccurs = Once, with Body inside). `Go()` gives `call`.
 #[allow(clippy::too_many_arguments)]
 fn src(
@@ -167,7 +167,7 @@ fn the_port_namespace_is_declared_on_the_first_unprefixed_element_of_each_branch
     );
 }
 
-// XUD_*_Import: every import of these ports fails with one error, whatever the document (XpUseDefaultNsPrefixes.al:249, :280, :311, :342).
+// XUD_*_Import: every import of these ports fails with one error, whatever the document (corpus:"LT XUD Namespace Tests"/XUD_TableRoot_Import, corpus:"LT XUD Namespace Tests"/XUD_TextRoot_Import, corpus:"LT XUD Namespace Tests"/XUD_RootSecond_Import, corpus:"LT XUD Namespace Tests"/XUD_RootPlain_Import).
 #[test]
 fn every_import_fails_with_the_undefined_prefix_error() {
     let r = run_in(

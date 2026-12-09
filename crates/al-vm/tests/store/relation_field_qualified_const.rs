@@ -1,7 +1,7 @@
 //! A TableRelation condition `const(Type::"Item Attribute")` that qualifies the member with the condition's own field name
 //! names the member as `const("Item Attribute")` does (al-runner issue 6677; assumption relation-const-field-qualified).
 //! A rename of an unrelated table leaves the field alone; so does a rename of the related table, as the field says
-//! ValidateTableRelation = false (record/TestRenamePropagation.al, `rename.rs`).
+//! ValidateTableRelation = false (corpus:"Test Rename Propagation", `rename.rs`).
 
 use al_testkit::text;
 
@@ -112,7 +112,7 @@ fn a_rename_of_the_related_table_parses_the_arm_and_keeps_a_field_without_valida
 }
 
 // The same qualified form on an Option field, and `filter(Type::X)`, name the member too
-// (record/table-relation/Y65RenameConstRelation.al RefOptionQualified, RefFilter).
+// (corpus:"LT Y65 Rename Const Relation" RefOptionQualified, RefFilter).
 #[test]
 fn an_option_field_qualified_const_arm_validates() {
     assert_eq!(text(al_testkit::run_in(OPTION_SRC, "C", "ValidateOption")), "Colour");

@@ -1,5 +1,5 @@
 //! What the client reads from a page's Boolean OnInsertRecord or OnModifyRecord that does not end with `exit(value)`
-//! (al-runner issue 7628; open corpus PR 1367, pages/triggers/RecordTriggerReturnValue.al, group G6). The pages copy the probe's
+//! (al-runner issue 7628; open corpus PR 1367, corpus:"PG6 RT Trigger Return", group G6). The pages copy the probe's
 //! three cards; the neighbors flip one fact each.
 
 use al_builtins::assumptions::take_hits;
@@ -705,7 +705,7 @@ codeunit 75355 T
 }
 "#;
 
-/// The pinned cells run without an assumption (RecordTriggerReturnValue.al G6, CcPageLeads.al:341).
+/// The pinned cells run without an assumption (corpus:"PG6 RT Trigger Return" G6, corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord).
 fn clean(proc: &str, want: &str) {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", proc)), want, "{proc}");
@@ -720,7 +720,7 @@ fn refused(proc: &str, why: &str) {
     );
 }
 
-/// RecordTriggerReturnValue.al:252 Cond_Insert_OpenNewSetValueClose and :276 _Next (open corpus PR 1367): an exit(false) that
+/// corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueClose Cond_Insert_OpenNewSetValueClose and corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueNext _Next (open corpus PR 1367): an exit(false) that
 /// is not taken saves the new row.
 #[test]
 fn an_exit_not_taken_saves_the_insert() {
@@ -729,7 +729,7 @@ fn an_exit_not_taken_saves_the_insert() {
     clean("CondInsertNext", want);
 }
 
-/// RecordTriggerReturnValue.al:301 Cond_Modify_SetValueNext and :326 _Close: the modify is saved.
+/// corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueNext Cond_Modify_SetValueNext and corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueClose _Close: the modify is saved.
 #[test]
 fn an_exit_not_taken_saves_the_modify() {
     let want = "M R1 edited; T-mod R1 edited; | R1=edited R2=second (2 rows)";
@@ -737,7 +737,7 @@ fn an_exit_not_taken_saves_the_modify() {
     clean("CondModifyClose", want);
 }
 
-/// RecordTriggerReturnValue.al:350 False_Insert_OpenNewSetValueClose and :373 _Next: `Ok := false` vetoes the insert with the
+/// corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose False_Insert_OpenNewSetValueClose and corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next: `Ok := false` vetoes the insert with the
 /// filtered-view error of the SetValue that inserts; nothing is stored.
 #[test]
 fn a_named_false_vetoes_the_insert_with_the_view_error() {
@@ -747,7 +747,7 @@ fn a_named_false_vetoes_the_insert_with_the_view_error() {
     );
 }
 
-/// RecordTriggerReturnValue.al:397 False_Modify_SetValueNext and :422 _Close: the modify is dropped without an error.
+/// corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext False_Modify_SetValueNext and corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: the modify is dropped without an error.
 #[test]
 fn a_named_false_drops_the_modify() {
     let want = "M R1 edited; | R1=start R2=second (2 rows)";
@@ -755,7 +755,7 @@ fn a_named_false_drops_the_modify() {
     clean("FalseModifyClose", want);
 }
 
-/// RecordTriggerReturnValue.al:446, :495: `Ok := true` saves, as main did.
+/// corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueNext: `Ok := true` saves, as main did.
 #[test]
 fn a_named_true_saves_as_on_main() {
     assert_eq!(
@@ -843,7 +843,7 @@ fn an_unassigned_named_value_keeps_mains_save() {
 }
 
 /// A named return value that ends true after an `exit(false)` that did not run keeps main's save (al-runner PR 7946 review, N15):
-/// main reads the named value, the rule the True cells pin (RecordTriggerReturnValue.al:446-541).
+/// main reads the named value, the rule the True cells pin (corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueClose).
 #[test]
 fn a_named_true_after_an_exit_not_taken_keeps_mains_save() {
     take_hits();
@@ -854,8 +854,8 @@ fn a_named_true_after_an_exit_not_taken_keeps_mains_save() {
     assert!(take_hits().is_empty());
 }
 
-/// corpus testpage/CcPageLeads.al:341 ModifyRecord_AssignsAnotherRecord: the `case` ran the branch that sets Rec to row 2, no exit
-/// ran, and both rows stay as they were. The branches with an exit that ran answer as on main (:330, :352).
+/// corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord ModifyRecord_AssignsAnotherRecord: the `case` ran the branch that sets Rec to row 2, no exit
+/// ran, and both rows stay as they were. The branches with an exit that ran answer as on main (corpus:"LT CC Page Leads"/ModifyRecord_ExitFalse, corpus:"LT CC Page Leads"/ModifyRecord_ExitTrue).
 #[test]
 fn the_fixture_page_runs_only_with_its_assign_branch() {
     clean("MMFixAssign", "M mode=2 name=edited; | R1=start R2=second");

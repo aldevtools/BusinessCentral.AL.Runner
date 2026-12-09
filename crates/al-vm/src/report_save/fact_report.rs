@@ -18,6 +18,8 @@ pub(crate) struct ReportFacts {
     pub own_layout: bool,
     pub sole_layout: bool,
     pub init_triggers: bool,
+    /// Exactly one reportextension, which adds layouts and nothing else (`adds_nothing_to_the_run`).
+    pub layouts_only_extension: bool,
     /// The data items of a run that writes no dataset row, when the tree has an item below a top-level one and every top-level
     /// item yields no row in a way corpus pull requests 1717, 1991 and 2013 measure (`tops_empty_at_once`), for a report with an item below a top-level one or with more than three items (two or three top-level
     /// items alone are the top-level cells); `None` otherwise. Applied after the run only
@@ -117,6 +119,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
+        layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
 }

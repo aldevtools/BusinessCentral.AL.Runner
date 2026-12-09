@@ -1,4 +1,4 @@
-//! `SetFilter` on a RecordId field with the text `Format(RecordId)` (record/WcRecordIdFilter.al, al-runner issue 6309):
+//! `SetFilter` on a RecordId field with the text `Format(RecordId)` (corpus:"LT WC Record Id Filter", al-runner issue 6309):
 //! an equality filter on that RecordId, `<>` before it keeps the others, `GetFilter` writes the text back; a text that names no
 //! table, or names it by its caption, raises the evaluate error.
 
@@ -53,7 +53,7 @@ codeunit 50497 C
 }
 "#;
 
-/// WcRecordIdFilter.al:118-186.
+/// corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_FormatText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_EmptyAndWrongText, corpus:"LT WC Record Id Filter"/WC_RecordIdFilter_PlaceholderAndRange.
 #[test]
 fn a_record_id_text_filters_on_that_record_id() {
     assert_eq!(

@@ -1,5 +1,5 @@
 //! `HttpContent.GetHeaders` on the content of a request that never got content, with the result used and as a statement.
-//! Every literal is what real BC answered in the corpus: http/headers/Y62ContentHeaders.al (codeunit 93264,
+//! Every literal is what real BC answered in the corpus: corpus:"LT Y62 Content Headers" (codeunit 93264,
 //! writer Y62).
 
 use al_testkit::text;
@@ -72,7 +72,7 @@ codeunit 50191 C
 }
 "#;
 
-/// Y62ContentHeaders.al:GetHeaders_ResultUsed_FreshRequest and GetHeaders_ResultUsed_ThenStatementAndReadAs: with the result used
+/// corpus:"LT Y62 Content Headers"/GetHeaders_ResultUsed_FreshRequest and GetHeaders_ResultUsed_ThenStatementAndReadAs: with the result used
 /// the call answers No and leaves H as it was; the content stays uninitialized, so a later statement call still raises.
 #[test]
 fn get_headers_with_the_result_used_answers_false_on_a_request_without_content() {

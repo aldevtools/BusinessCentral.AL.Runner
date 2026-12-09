@@ -1,8 +1,8 @@
 //! A parameters string with the declaration `XmlDocument.WriteTo(Text)` writes (al-runner issue 7908, follow-up to 7590): the
 //! reporter's repro, with the data item on a table of its own (the virtual table Integer needs the System app) and the test
 //! codeunit run as a plain one. The repro itself, unchanged, was run with al-runner against BC 29's apps. Under SaveAs the
-//! string is read as the same string with the plain declaration (al-language/reports/request-page/ReportParametersStrings.al:226
-//! with :276-277, :234 with :284-285); every other shape keeps main's refusal.
+//! string is read as the same string with the plain declaration (corpus:"LT RPStr Strings"/RunOneLine
+//! with corpus:"LT RPStr Strings"/RPS_SaveAs_DeclarationShapes, corpus:"LT RPStr Strings"/RunIndented with corpus:"LT RPStr Strings"/RPS_SaveAs_DeclarationShapes); every other shape keeps main's refusal.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;

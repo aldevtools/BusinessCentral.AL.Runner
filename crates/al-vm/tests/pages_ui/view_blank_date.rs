@@ -1,6 +1,6 @@
 //! A list page whose SourceTableView is `where(<Date field> = filter(''))` shows only the rows with a blank date
 //! (testpage/CdTestPageLeads.al:842 SH_SourceTableView_DateFilterBlank_Rows). The same condition in an
-//! action's RunPageView does too (pages/view-filters/Y76ViewBlankDate.al:252 Y76_Action_RunPageView_Blank).
+//! action's RunPageView does too (corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Blank Y76_Action_RunPageView_Blank).
 
 const SRC: &str = r#"
 table 50700 "Repro Entry" { fields { field(1; "Entry No."; Integer) { } field(2; "Starting Date"; Date) { } } keys { key(PK; "Entry No.") { } } }

@@ -1,5 +1,5 @@
 //! `DMY2Date(Day)` and `DMY2Date(Day, Month)` take the missing month and year from Today, not from the work date, and the
-//! day's range is the length of that month (types/P133DateEvaluateFormat.al:104-218).
+//! day's range is the length of that month (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_DayOnly_And_DayMonth_RelativeToToday, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_DayOnly_FollowsWorkDateOrToday, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ShortForms_Errors).
 
 use al_testkit::{run, text};
 

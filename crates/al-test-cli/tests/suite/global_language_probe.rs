@@ -13,7 +13,7 @@ fn evaluate(lang: i32, text: &str) -> String {
     )
 }
 
-// GlobalLanguageClosingDate.al:145-249: Evaluate takes only the letter of the language, in either case; another letter returns
+// corpus:"LT GL Closing Date": Evaluate takes only the letter of the language, in either case; another letter returns
 // false and leaves the variable unchanged.
 #[test]
 fn evaluate_reads_only_the_closing_letter_of_the_language() {
@@ -40,7 +40,7 @@ fn evaluate_reads_only_the_closing_letter_of_the_language() {
 #[test]
 fn evaluate_closing_neighbors_keep_mains_answer_or_refuse() {
     let o = tests(&[
-        // English is pinned (types/date-time/P143Date_FieldRef.al:89-113): no entry.
+        // English is pinned (corpus:"LT P143 FieldRef"/P143_EvaluateRelations): no entry.
         ("EnglishC", &evaluate(1033, "C12/31/23")),
         // A language the probe did not measure keeps main's reading.
         ("DutchC", &evaluate(1043, "C12/31/23")),
@@ -122,7 +122,7 @@ fn date_filters(cells: &[(&str, i32, &str)], extra: &str) -> Vec<(String, String
     run(&src)
 }
 
-// FilterGlobalLanguageDateBool.al:229-370: a closing-date filter needs the letter of the language; another letter raises the
+// corpus:"LT GL Filter Language"/DateFilter_RegionForms_Danish1030, corpus:"LT GL Filter Language"/DateFilter_RegionForms_German1031, corpus:"LT GL Filter Language"/DateFilter_RegionForms_French1036, corpus:"LT GL Filter Language"/DateFilter_RegionForms_Norwegian1044, corpus:"LT GL Filter Language"/DateFilter_RegionForms_Swedish1053, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_English1033, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Danish1030, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_German1031, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_French1036, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Norwegian1044, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Swedish1053: a closing-date filter needs the letter of the language; another letter raises the
 // localized date error (code Filter:CSide).
 #[test]
 fn date_filter_reads_only_the_closing_letter_of_the_language() {
@@ -250,7 +250,7 @@ fn calc_tests(bodies: &[(&str, &str)]) -> Vec<(String, String, Vec<Assumption>)>
     run(&src)
 }
 
-// GlobalLanguageDateFormula.al:540-702: a formula in angle brackets reads English letters in every language, and its error
+// corpus:"LT GL Date Formula"/CalcDate_Units_Danish1030, corpus:"LT GL Date Formula"/CalcDate_Units_German1031, corpus:"LT GL Date Formula"/CalcDate_Units_French1036, corpus:"LT GL Date Formula"/CalcDate_Units_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_Units_Swedish1053, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_English1033, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Swedish1053, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_English1033: a formula in angle brackets reads English letters in every language, and its error
 // lists the English units in the language's text; a text without brackets reads the language's letters.
 #[test]
 fn calcdate_letters_by_language() {
@@ -332,8 +332,8 @@ fn calcdate_neighbors_keep_mains_answer_or_refuse() {
     refused(&o, "DutchU");
 }
 
-// GlobalLanguageBoolean.al:187: under 1036 Evaluate reads No as false and rejects Yes (pinned before this probe by
-// format-evaluate/EvalLanguageBoolean.al, so no entry).
+// corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_French1036: under 1036 Evaluate reads No as false and rejects Yes (pinned before this probe by
+// corpus:"LT EL Evaluate Language", so no entry).
 #[test]
 fn french_boolean_reads_no_and_rejects_yes() {
     let body = |t: &str| {

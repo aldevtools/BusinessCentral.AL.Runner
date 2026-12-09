@@ -341,7 +341,7 @@ fn rendered_text_chain_a_temporary_selection_of_a_user_defined_word_layout_passe
     assert!(hits.contains(&Assumption::ReportHtmlRenderedText), "{hits:?}");
     selected_run("AssertNotEmpty").expect("AreNotEqual('', Body) passes");
     // Over a Report Layout Selection row of the company: BC raises no SelectedBuiltinLayoutType once a selected layout was
-    // answered (HtRenderedTextTests.al:494), so the row is not read (RxdDeclLayoutTests.al:811, :1336, corpus pull request
+    // answered (HtRenderedTextTests.al:494), so the row is not read (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempGuid_Html, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcBoth_TempGuid_Html, corpus pull request
     // 1381; the stand-in's subscriber fails the test when it is raised).
     match selected_run("WithBuiltinSelection") {
         Ok(Value::Text(t)) => assert!(t.as_str().ends_with("<p>Signature</p>"), "{t:?}"),
@@ -351,7 +351,7 @@ fn rendered_text_chain_a_temporary_selection_of_a_user_defined_word_layout_passe
 
 /// The Html of the user-defined Word layout a temporary selection named keeps that as the layout of its render: the form
 /// the rgba replace of `Email Message Impl.` is measured on (corpus pull request 1371,
-/// reports/html-email-body/RxTenantLayoutBodyTests.al:121 TenantGuid_WordAlpha_EmailBody; the rgba column of the save's row).
+/// corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody TenantGuid_WordAlpha_EmailBody; the rgba column of the save's row).
 #[test]
 fn rendered_text_chain_a_selected_layouts_render_is_the_selected_tenant_word_layout() {
     let body = match selected_run("RawBody") {
