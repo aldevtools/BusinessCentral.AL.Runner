@@ -19,6 +19,11 @@ fn language_words(language: Option<i32>) -> Option<(&'static [&'static str], &'s
     })
 }
 
+/// Whether the corpus pins the words of `language` for a Boolean filter.
+pub fn words_pinned(language: Option<i32>) -> bool {
+    language_words(language).is_some()
+}
+
 /// `Some(value)` for an accepted word, `None` for a word the language does not accept, `Err` for a language not pinned.
 pub(crate) fn boolean_filter_word(language: Option<i32>, text: &str) -> Result<Option<bool>, String> {
     let word = text.to_lowercase();
