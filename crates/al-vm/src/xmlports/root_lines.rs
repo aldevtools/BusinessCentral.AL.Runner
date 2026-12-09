@@ -383,7 +383,11 @@ impl Session {
         };
         let passed = rec.borrow().filters.clone();
         self.xp_run_object_trigger(inst, r)?;
-        if format!("{:?}", rec.borrow().filters) != format!("{passed:?}") {
+        let unchanged = {
+            let now = rec.borrow();
+            now.filters.len() == passed.len() && now.filters.iter().zip(&passed).all(|(a, b)| a.identical(b))
+        };
+        if !unchanged {
             if passed.is_empty() {
                 return unsupported(
                     "OnPreXmlPort filter on the root of a port with lines, with no filter passed (not pinned)",
