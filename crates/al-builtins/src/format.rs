@@ -601,6 +601,15 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
             };
             Ok(format!("{mark}{d:02}.{m:02}.{y2}"))
         }
+        // An unassigned Date in standard format 0 (measured 2026-12-10): the empty text with length 0, eight spaces
+        // with length 8; every other standard and length refuses.
+        Value::Date(0, false) => match (standard, length) {
+            (0, 0) => Ok(String::new()),
+            (0, 8) => Ok("        ".to_string()),
+            (n, len) => Err(refuse(format!(
+                "Format of an unassigned Date in session culture {culture} with standard format {n} and length {len} (not measured)"
+            ))),
+        },
         Value::Date(..) if matches!(v, Value::Date(0, _)) => Err(refuse(format!(
             "Format of an unassigned Date in session culture {culture} (not measured)"
         ))),
@@ -2175,6 +2184,12 @@ mod tests {
             );
         }
         assert_eq!(try_format(&day, 10, 0, &de), Ok("  05.03.24".to_string()));
+        // An unassigned Date in standard format 0 (measured 2026-12-10): empty with length 0, eight spaces with length 8.
+        let unassigned = Value::Date(0, false);
+        assert_eq!(try_format(&unassigned, 0, 0, &de), Ok(String::new()));
+        assert_eq!(try_format(&unassigned, 8, 0, &de), Ok("        ".to_string()));
+        assert!(try_format(&unassigned, 10, 0, &de).is_err());
+        assert!(try_format(&unassigned, 0, 9, &de).is_err());
         // Time, DateTime, Boolean and a closing Date, measured on 2026-12-09.
         let time = Value::Time(9 * 3_600_000 + 5 * 60_000 + 7 * 1000 + 1);
         assert_eq!(try_format(&time, 0, 0, &de), Ok("09:05:07".to_string()));
@@ -2241,6 +2256,17 @@ mod tests {
             Ok("010201".to_string())
         );
         assert!(crate::formatstr::format_with_string(&feb, 0, "<Day,2> x", &de).is_err());
+        // TestFormatPrecision (measured 2026-12-10): `<Precision,0:0><Standard Format,0>` on `1.9` gives `2`.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Precision,0:0><Standard Format,0>", &de),
+            Ok("2".to_string())
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Precision,3:3><Standard Format,0>", &de).is_err()
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Standard Format,0><Precision,0:0>", &de).is_err()
+        );
         // The customer file's FormatVariant cells (StringInterpolation.Codeunit.al, Tests 14-24).
         // `<@,0@>` expands to a bare `<Integer>` (Tests 31 and 32): `2.5` and `2.5116` give `3`.
         assert_eq!(
