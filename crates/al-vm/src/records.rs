@@ -2152,8 +2152,7 @@ impl Session {
             };
             let mut b = buf.borrow_mut();
             b.inserted = inserted;
-            al_builtins::stream_live_view::reloaded(&mut b, &bytes);
-            b.bytes = bytes;
+            al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
             b.written_base = None;

@@ -914,7 +914,7 @@ enum Source {
 /// Read position over a source.
 #[derive(Debug)]
 pub struct InState {
-    source: Source,
+    pub(crate) source: Source,
     pub pos: usize,
     pub enc: Encoding,
     /// A read already found the stream at its end: the next typed read there raises (corpus:"LT StT Streams"/ReadPastEnd against
@@ -934,9 +934,6 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
-    /// The stream stands past the end of a Blob whose content a measured route replaced (`stream_live_view::follow` sets it at
-    /// each use): a read there returns bytes of freed memory in BC, which are not measured, so only EOS and Length answer.
-    pub past_replaced_end: bool,
     /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
     /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
     pub after_line_break_call: bool,
@@ -973,7 +970,6 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1081,7 +1077,6 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1108,13 +1103,6 @@ impl InState {
             }
             Source::Snapshot(_) => false,
         }
-    }
-
-    /// Moves the stream to `blob`, the buffer that replaced the one it read (`stream_live_view`), keeping its position. The
-    /// stream is no longer the one `CreateInStream` made on the field, as far as the line-break and HttpContent paths ask.
-    pub(crate) fn repoint(&mut self, blob: BlobRef) {
-        self.source = Source::Live(blob);
-        self.on_blob_field = false;
     }
 
     /// The Blob buffer the stream reads, when it reads one.
@@ -1157,7 +1145,6 @@ impl InState {
         self.len() == 0
     }
 
-    /// The bytes from the read position on.
     /// Whether a Write of a value other than a Text went through a UTF-16 OutStream to the buffer (`BlobBuf::utf16_binary`).
     pub fn utf16_binary(&self) -> bool {
         match &self.source {
@@ -1620,7 +1607,6 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     }
 }
 
-/// Reads the rest of an `InStream` value and moves its position to the end.
 /// `HttpContent.WriteFrom(InStream)`: the bytes the stream has left, and the stream stays where it was, not at its end
 /// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). What a read, `Length`, `Position` or `ResetPosition` of it gives
 /// afterwards is not pinned: they are refused.
@@ -1789,11 +1775,7 @@ fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Sign
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
-    if s.past_replaced_end && !handed_ok && !unknown_ok {
-        return unsupported(
-            "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC returns bytes of freed memory; only EOS and Length are measured)",
-        );
-    }
+    crate::stream_live_view::refuse_read_past_end(s, handed_ok || unknown_ok)?;
     if !unknown_ok && s.after_line_break_call {
         return unsupported(
             "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",

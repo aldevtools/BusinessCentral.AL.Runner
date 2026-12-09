@@ -6,14 +6,15 @@
 //! `Rec.Data := Other.Data` (:154, :183, :212, :241, :511, :765) reads the new content, and `Clear` of the Temp Blob leaves
 //! it reading nothing (:330). The runner replaces the field's buffer by a copy at an assignment (al-vm `blob_transfer`), so
 //! the old buffer links to its successor ([`assigned_over`], [`detached`]) and the stream follows the link at its next use
-//! ([`follow`]). A `CalcFields` that loads other bytes into the buffer in place ([`reloaded`]) and a successor leave the stream
+//! ([`follow`]). A `CalcFields` that loads other bytes into the buffer in place ([`load_bytes`]) and a successor leave the stream
 //! past the end of what the buffer holds when the content shrank: BC then reads bytes of freed memory (:154, :511, :670 `full`
-//! cells, not asserted), so [`follow`] marks the stream and a read there refuses (EOS and Length answer).
+//! cells, not asserted), so [`refuse_read_past_end`] refuses a read there (EOS and Length answer).
 //!
-//! Entry points: [`follow`], [`assigned_over`], [`detached`], [`reloaded`], [`LiveView`].
+//! Entry points: [`follow`], [`refuse_read_past_end`], [`assigned_over`], [`detached`], [`load_bytes`], [`LiveView`].
 
 use crate::assumptions::{Assumption, assume};
-use crate::stream::{BlobBuf, BlobRef, InState, new_blob};
+use crate::native::{Signal, unsupported};
+use crate::stream::{BlobBuf, BlobRef, InState, Source, new_blob};
 
 /// The link of a buffer to the buffer that took its place in the field.
 #[derive(Debug, Default)]
@@ -59,17 +60,16 @@ pub fn detached(old: &BlobRef) {
 }
 
 /// `CalcFields` loaded `bytes` into `buf` in place (InStreamBeforeBlobWrite.al:670): a stream past their end reads freed
-/// memory in BC.
-pub fn reloaded(buf: &mut BlobBuf, bytes: &[u8]) {
+/// memory in BC (`refuse_read_past_end`).
+pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
     if buf.bytes != bytes {
         buf.live_view.replaced = true;
     }
+    buf.bytes = bytes;
 }
 
 /// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
-/// `instream-live-view`), and marks a stream that stands past the end of a buffer a measured route replaced
-/// (`InState::past_replaced_end`): `refuse_use` lets EOS and Length answer there and refuses a read, whose bytes BC takes from
-/// freed memory.
+/// `instream-live-view`).
 pub(crate) fn follow(s: &mut InState) {
     let Some(mut buf) = s.live_blob().cloned() else {
         return;
@@ -87,7 +87,22 @@ pub(crate) fn follow(s: &mut InState) {
     }
     if moved {
         assume(Assumption::InstreamLiveView);
-        s.repoint(buf.clone());
+        s.source = Source::Live(buf);
+        s.on_blob_field = false;
     }
-    s.past_replaced_end = buf.borrow().live_view.replaced && s.pos > buf.borrow().visible().len();
+}
+
+/// A read through `s` (any use but EOS, Length, `ResetPosition` and `Position :=`, which `served` marks) refuses when `s`
+/// stands past the end of a buffer a measured route replaced: BC returns bytes of freed memory there, no value is measured.
+/// The refusal sits at the read, where those bytes would enter an AL variable, a copy or an output.
+pub(crate) fn refuse_read_past_end(s: &InState, served: bool) -> Result<(), Signal> {
+    let Some(b) = s.live_blob().map(|b| b.borrow()) else {
+        return Ok(());
+    };
+    if !served && b.live_view.replaced && s.pos > b.visible().len() {
+        return unsupported(
+            "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC returns bytes of freed memory; only EOS and Length are measured)",
+        );
+    }
+    Ok(())
 }
