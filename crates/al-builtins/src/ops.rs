@@ -1807,7 +1807,11 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (
             V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, a),
             V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, b),
-        ) if matches!((&*a.borrow(), &*b.borrow()), (LibraryValue::Text(_), LibraryValue::Text(_))) => {
+        ) if matches!(
+            (&*a.borrow(), &*b.borrow()),
+            (LibraryValue::Text(_), LibraryValue::Text(_))
+        ) =>
+        {
             match (&*a.borrow(), &*b.borrow()) {
                 (LibraryValue::Text(a), LibraryValue::Text(b)) => a.cmp(b),
                 _ => unreachable!("matched above"),
