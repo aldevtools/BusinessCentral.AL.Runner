@@ -83,6 +83,12 @@ pub(crate) enum Op {
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
     },
+    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
+    /// `Session::store_record_of_variant`).
+    StoreRecordOfVariant {
+        p: u32,
+        a: u16,
+    },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
     StoreVarSectionValue {
