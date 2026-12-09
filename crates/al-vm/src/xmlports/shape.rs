@@ -365,6 +365,7 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
     let kids = schema.children(top);
     schema.xp().xml_utf8
         && once_zero_root_frame(schema, top)
+        && super::root_body::measured(schema, top)
         && !kids.is_empty()
         && kids.iter().all(|&k| {
             let m = schema.node(k);
@@ -377,8 +378,9 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
 }
 
 /// The root table element of `zero_once_table_root` with a linked line table element below it, with or without Encoding = UTF8
-/// (xmlports/shapes-properties/XpRootTableOnceZeroExport.al, ROZL_* of corpus PR 2069, assumption `xmlport-root-once-zero-lines`:
-/// the children are `root_lines::measured_children`). Anything else about the port keeps main's answer.
+/// (xmlports/shapes-properties/XpRootTableOnceZeroExport.al, ROZL_* of corpus PR 2069, and XpRootLineShapes.al, ROZM_* of corpus
+/// PR 2076, assumption `xmlport-root-once-zero-lines`: the gate is `root_lines::measured`). Anything else about the port keeps
+/// main's answer.
 pub(super) fn zero_once_root_with_lines(schema: &Schema, top: usize) -> bool {
     once_zero_root_frame(schema, top) && super::root_lines::measured(schema, top)
 }
@@ -404,7 +406,6 @@ fn once_zero_root_frame(schema: &Schema, top: usize) -> bool {
         && n.source_view.is_none()
         && n.calc_fields.is_empty()
         && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
-        && super::root_body::measured(schema, top)
 }
 
 /// Either of the two roots above: a table element root that an export writes for its first row only.
