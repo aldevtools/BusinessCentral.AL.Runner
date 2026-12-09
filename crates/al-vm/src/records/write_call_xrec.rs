@@ -151,7 +151,7 @@ pub(crate) struct WriteCall {
 const ROW_SUBSCRIBER_ACTS: [RecordOp; 2] = [RecordOp::Validate, RecordOp::GetFilters];
 
 /// What the `OnBeforeDeleteEvent` subscribers of a row of a `DeleteAll` did to Rec, from the call until they returned
-/// (`records.rs` `Session::delete_row`, [`WriteCall::subscribers_returned`]). Corpus PR 2010 at a4033236
+/// (`insert_delete_xrec.rs` `Session::before_delete_event`, [`WriteCall::subscribers_returned`]). Corpus PR 2010 at a4033236
 /// XRecOwnValidateTests.al:64-70, the SB cells: the one field the subscriber assigns, or validates with an OnValidate
 /// that only logs, a field outside the key, stays in Rec for the own `OnDelete`, and xRec there, in a procedure called unqualified (`P.D`) and in the OnValidate of the trigger's
 /// Validate, stays the row as read with the caller's filters, also when it only reads Rec
@@ -556,8 +556,8 @@ impl WriteCall {
         })
     }
 
-    /// The `OnBeforeDeleteEvent` subscribers of the delete returned, before its triggers (`records.rs`
-    /// `Session::delete_row`): for a row of a `DeleteAll`, whether they wrote Rec's fields and whether the cells
+    /// The `OnBeforeDeleteEvent` subscribers of the delete returned, before its triggers (`insert_delete_xrec.rs`
+    /// `Session::before_delete_event`): for a row of a `DeleteAll`, whether they wrote Rec's fields and whether the cells
     /// measure that ([`RowSubscribers`]); a single statement keeps [`RowSubscribers::Returned`] unwritten.
     pub(crate) fn subscribers_returned(&self, rec: &Rec) {
         if self.row_subscribers.get() != RowSubscribers::Running {

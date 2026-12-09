@@ -56,7 +56,7 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL, write_call_of};
+use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
@@ -1200,8 +1200,7 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
-        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
-        write_call_of(&call).inspect(|w| w.subscribers_returned(rec));
+        self.before_delete_event(t, rec, run, &call)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());

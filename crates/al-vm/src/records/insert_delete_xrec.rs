@@ -446,7 +446,7 @@ impl<'a> ByStatement<'a> {
 pub(crate) type InsertDeleteCall = (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>);
 
 /// The call of `write_call_xrec.rs` an insert or delete runs as, if any: the `plain` one, or the measured call's.
-pub(crate) fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
+fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
     (call.1.as_ref().map(WriteCallGuard::call)).or_else(|| call.0.as_ref().ok().map(|c| c.write.call()))
 }
 
@@ -714,6 +714,20 @@ impl Session {
             watch: self.ext_before_watch.clone(),
         };
         (Ok(call), None)
+    }
+
+    /// Raises the `OnBeforeDeleteEvent` of the delete of `rec`, whose call is `call`, and closes the window of the row's
+    /// subscribers when they return (`WriteCall::subscribers_returned`), before the delete's triggers run.
+    pub(crate) fn before_delete_event(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        call: &InsertDeleteCall,
+    ) -> Result<(), Signal> {
+        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
+        write_call_of(call).inspect(|w| w.subscribers_returned(rec));
+        Ok(())
     }
 
     /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
