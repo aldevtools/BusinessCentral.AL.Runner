@@ -1,6 +1,6 @@
 //! A BigInteger FlowField with `CalcFormula = count(...)` (al-runner issue 6986): CalcFields gives the number of matching rows as
 //! a BigInteger, with a const filter, a FlowFilter, no row, SetAutoCalcFields, a filter on the FlowField and FieldRef.CalcField
-//! (corpus branch al-runtime-rs-staging-r6961, record/flowfields/R6986BigIntegerCount.al).
+//! (corpus branch al-runtime-rs-staging-r6961, corpus:"LT R6986 BigInteger Count").
 
 use al_testkit::text;
 

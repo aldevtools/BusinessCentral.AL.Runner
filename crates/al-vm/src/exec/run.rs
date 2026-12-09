@@ -236,9 +236,6 @@ impl Session {
             pc < end
         } {
             let op = code[pc];
-            if let Some(why) = super::reach::step(chunk, &op, &f.locals) {
-                return Err(Signal::unsupported(why));
-            }
             pc += 1;
             match op {
                 Op::Move { d, a } => {
@@ -478,12 +475,16 @@ impl Session {
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
-                Op::JumpLt { a, b, t } | Op::JumpGt { a, b, t } => {
-                    let jump = match op {
-                        Op::JumpLt { .. } => std::cmp::Ordering::Less,
-                        _ => std::cmp::Ordering::Greater,
-                    };
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == jump {
+                Op::JumpLt { a, b, t } => {
+                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Less
+                    {
+                        pc = t as usize;
+                    }
+                }
+                Op::JumpGt { a, b, t } => {
+                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])?
+                        == std::cmp::Ordering::Greater
+                    {
                         pc = t as usize;
                     }
                 }
@@ -529,7 +530,6 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                super::reach::caught();
                 self.catch_error(*e)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
@@ -561,7 +561,6 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
-                super::reach::caught();
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 // The statements the error left open are closed.
@@ -620,7 +619,6 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
-        self.runner_log_op(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -792,7 +790,6 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.runner_log_op(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1402,7 +1399,6 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        self.runner_log_op(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {

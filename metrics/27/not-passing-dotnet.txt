@@ -25,8 +25,6 @@
 95300 JPropertyValue_CalledWithoutArguments_ReadsTheProperty
 95300 JsonManagement_GetStringPropertyValueByName_ReturnsTheText
 99002 Attribute_Null_MemberAccess_Error
-99002 Attributes_Count_ItemOfName
-99002 Attributes_ItemOfIndex_And_ItemIndex
 99002 Attributes_MissingIndex_Error
 99003 LoadXml_Empty
 99003 LoadXml_NotXml

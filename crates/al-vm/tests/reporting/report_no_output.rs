@@ -329,7 +329,7 @@ fn report_no_output_a_same_named_report_of_another_app_is_not_listed() {
 
 #[test]
 fn report_no_output_a_report_with_a_layout_and_no_file_answers_false_as_before() {
-    // reports/PRSaveAsFormats.al: DefaultLayout without a layout file answers false and sets this text; no trigger runs.
+    // corpus:"PR Save As Probe": DefaultLayout without a layout file answers false and sets this text; no trigger runs.
     let mut b = built("DefaultLayout = RDLC;");
     assert_eq!(
         al_testkit::text(b.run_in("RNO Tests", "LayoutError")),
@@ -349,7 +349,7 @@ fn report_no_output_html_of_a_report_with_an_rdlc_layout_answers_false_as_before
 
 #[test]
 fn report_no_output_pdf_of_a_processing_only_report_keeps_the_pinned_answer() {
-    // reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:372-388: false, this text, no trigger runs.
+    // corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText: false, this text, no trigger runs.
     let mut b = built("ProcessingOnly = true;");
     assert_eq!(
         al_testkit::text(b.run_in("RNO Tests", "LayoutError")),
@@ -474,7 +474,7 @@ fn report_no_output_s7_report_inbox() {
 fn report_no_output_s8_and_the_path_controls_are_not_observations() {
     assert_eq!(text("ControlPathAsText"), "out/a.pdf|out/a.pdf|out/a.pdf saved");
     assert_eq!(text("ControlPureStringFunctions"), "a.pdf|OUT/A.PDF|6");
-    // A relative path with a subfolder is temporary (FileEraseAndTempPath.al:IsPathTemporary_Paths `relative_subfolder`).
+    // A relative path with a subfolder is temporary (corpus:"LT File Erase And Temp Path"/IsPathTemporary_Paths `relative_subfolder`).
     assert!(al_testkit::boolean(run("ControlIsPathTemporary")));
     assert!(!al_testkit::boolean(run("ControlOtherPathIsUntouched")));
     assert_eq!(text("ControlPassedToAProcedure"), "out/a.pdf");

@@ -69,8 +69,7 @@ impl crate::Session {
     pub(crate) fn query_date_context(&self) -> al_builtins::filter::DateFilterContext {
         al_builtins::filter::DateFilterContext {
             today: self.today_day_number(),
-            work_day: self.work_date_unmarked().unwrap_or_else(|| self.today_day_number()),
-            work_date_marks: self.login_marks.work_date,
+            work_date: self.work_date_day().unwrap_or_else(|| self.today_day_number()),
             language: self.global_language(),
             fiscal_year: None,
         }
@@ -83,7 +82,7 @@ impl crate::Session {
         if text.trim().eq_ignore_ascii_case("y") {
             ctx.fiscal_year = self
                 .new_fiscal_year_starts()
-                .and_then(|rows| al_builtins::filter::fiscal_year_of(&rows, ctx.work_date()));
+                .and_then(|rows| al_builtins::filter::fiscal_year_of(&rows, ctx.work_date));
         }
         ctx
     }

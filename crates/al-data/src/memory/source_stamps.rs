@@ -3,7 +3,7 @@
 //! stay 0. The source changes without a write to the table when `copies` or `dropped_backed_companies` change
 //! (CopyCompany, Company.Delete, a rename, a copy read back from an export), so a cache keyed on the table's own stamp
 //! alone would keep the rows of the previous source (a copy holds its source's rows,
-//! session-system/company/Y22CopyCompany.al:65).
+//! corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows).
 //!
 //! Each such change gives the company a new source stamp (`source_stamps`). The stamp a cache keys on
 //! ([`MemStore::stamp_of`]) is the later of the table's own stamp and its company's source stamp. Every stamp comes

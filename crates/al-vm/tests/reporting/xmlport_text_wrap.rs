@@ -1,4 +1,4 @@
-//! A text element with content inside a table element (corpus xmlports/shapes-properties/Y60XpTextInTable.al):
+//! A text element with content inside a table element (corpus:"LT Y60 TT Tests"):
 //! a text element that wraps a table element without LinkTable (import: the inner rows are stored before the outer one, a field
 //! element of the outer table assigns it on every inner row; export: the inner table lists all its rows under every outer row,
 //! `<Wrap />` without rows); a text element with a text attribute, leaf text elements and one with its own text attribute
@@ -201,7 +201,7 @@ const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Ro
 
 #[test]
 fn a_wrapped_inner_table_is_stored_before_the_outer_row() {
-    // Y60XpTextInTable.al TextWrap_TempTable_Inner_Import ('two inner', 'no wrap').
+    // corpus:"LT Y60 TT Tests" TextWrap_TempTable_Inner_Import ('two inner', 'no wrap').
     assert_eq!(
         text(al_testkit::run(SRC, "WrapImport")),
         "inner ins 1 outer.name=n1;inner ins 2 outer.name=n2;outer ins H1 name=n2;[H1|1];[H1|2];#outer ins H1 name=;"
