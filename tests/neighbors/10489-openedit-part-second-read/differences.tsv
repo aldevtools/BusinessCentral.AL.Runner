@@ -18,5 +18,5 @@ NB10489 Tests::OpenEdit_PlainPart_ReadsTwice	ASSUMED openedit-part-second-read (
 NB10489 Tests::OpenEdit_PartWithEmptyOnOpenPage_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage)
 # H2: a host that asks its own CurrPage.Update with its part's at the open: BC reads the part again, the host again, then the
 # part a second time (probe PR 2071); main read the part once, the head refuses.
-NB10489 Tests::OpenEdit_HostUpdateAfterPart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's
-NB10489 Tests::OpenEdit_HostUpdateBeforePart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's
+NB10489 Refused Tests::OpenEdit_HostUpdateAfterPart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's
+NB10489 Refused Tests::OpenEdit_HostUpdateBeforePart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's

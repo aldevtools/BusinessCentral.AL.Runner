@@ -322,12 +322,67 @@ codeunit 51461 "NB10489 Tests"
     end;
 
     [Test]
+    procedure OpenEdit_PlainPartOnDayTwo_KeepsMainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Day Two Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Host.Close();
+    end;
+}
+
+// The host asks its own CurrPage.Update with its part's at the open (probe PR 2071 OpenEdit_HostOwnUpdateAfterPart and
+// ..BeforePart): refused. A codeunit of their own, so no other test runs after a refused step.
+codeunit 51471 "NB10489 Refused Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed()
+    var
+        HostRow: Record "NB10489 Host";
+        Walker: Codeunit "NB10489 Walker";
+    begin
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        Walker.SetAsk(1, false);
+        Walker.Take();
+    end;
+
+    // The part's read from day 30: 20 rows on, day 30 again, 20 rows back.
+    local procedure Window() Result: Text
+    var
+        Day: Integer;
+    begin
+        Result := 'R30;';
+        for Day := 31 to 49 do
+            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'R30;';
+        for Day := 29 downto 10 do
+            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
+    end;
+
+    local procedure OneRead(): Text
+    begin
+        exit('U;F(=><)=Y:30;' + Window());
+    end;
+
+    local procedure Check(What: Text; Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('%1: %2', What, CopyStr(Got, 1, 250));
+    end;
+
+    [Test]
     procedure OpenEdit_HostUpdateAfterPart_Refused()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Self After Host";
     begin
-        Seed(false);
+        Seed();
         Host.OpenEdit();
         Check('open', Walker.Take(), OneRead());
         Host.Close();
@@ -339,21 +394,9 @@ codeunit 51461 "NB10489 Tests"
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 Self Before Host";
     begin
-        Seed(false);
+        Seed();
         Host.OpenEdit();
         Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_PlainPartOnDayTwo_KeepsMainsRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Plain Day Two Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), 'U;' + PlainRead());
         Host.Close();
     end;
 }
