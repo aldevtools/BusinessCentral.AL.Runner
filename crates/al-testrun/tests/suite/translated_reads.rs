@@ -1173,7 +1173,11 @@ fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owni
             matches!(outcome, Outcome::Fail(m) if m == "Eigene Beschriftung"),
             "{test}: {outcome:?}"
         );
-        assert!(assumed.is_empty(), "{test}: {assumed:?}");
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption],
+            "{test}"
+        );
     }
 }
 
