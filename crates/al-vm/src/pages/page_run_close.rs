@@ -123,7 +123,9 @@ impl PageRunCall {
     }
 
     /// `calls` are one or more `SetTableView`, then `last`, and nothing else: the page runs with the view of the last
-    /// SetTableView, which replaces the one before (a repeat of the same call is a hop count, not another source).
+    /// SetTableView, which replaces the one the variable held (`page_var_set_table_view`;
+    /// corpus:"LT P106 Run Instance"/P106_Inst_RunModal_SetTableView sets a second view after a run; two in a row before
+    /// one run have no cell).
     pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
         matches!(calls.split_last(), Some((l, rest))
             if *l == last && !rest.is_empty() && rest.iter().all(|c| *c == PageMethod::SetTableView))

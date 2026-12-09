@@ -1,9 +1,10 @@
 //! `TestPage.Filter.GetFilter` of a Boolean or Option field: the record handed to Page.Run reads `1` or `0` where its own
 //! GetFilter reads `Yes`, whatever the page declares; a single value the TestPage set on a field without a filter reads `Yes`
 //! (an OptionCaption's caption) until a SetFilter replaces a filter; after an action that follows a TestPage SetFilter, after
-//! Close, and on a temporary page handed a database record, the page reads as main reads (`pages/filter_reading.rs`,
-//! assumptions testfilter-view-filter-number and testfilter-test-set-filter-reread). A Card whose action filtered its row away
-//! lands on the next row that passes, or closes (`pages/card_action_landing.rs`, assumption card-action-filtered-row-lands).
+//! Close, and on a temporary page handed a database record whose view has stored rows, the page reads as main reads
+//! (`pages/filter_reading.rs`, assumptions testfilter-view-filter-number and testfilter-test-set-filter-reread). A Card whose
+//! action filtered its row away lands on the next row that passes, or closes; opened with OpenEdit it lands only when the
+//! action left Rec's row as it was (`pages/card_action_landing.rs`, assumption card-action-filtered-row-lands).
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_testkit::{run_in, text};
@@ -40,6 +41,7 @@ page 50144 "Bool Rec Card"
             action(SetOpen) { trigger OnAction() begin Rec.SetRange(Open, true); end; }
             action(SetNone) { trigger OnAction() begin Rec.SetRange("Entry No.", 9); end; }
             action(SetPositive) { trigger OnAction() begin Rec.SetRange(Positive, true); end; }
+            action(SetOpenGetOne) { trigger OnAction() begin Rec.SetRange(Open, true); Rec.Get(1); end; }
         }
     }
 }
@@ -97,6 +99,31 @@ codeunit 50142 T
         exit(P."Entry No.".Value());
     end;
 
+    procedure CardActionGetOne(Edit: Boolean): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := false; E.Insert();
+        if Edit then
+            P.OpenEdit()
+        else
+            P.OpenView();
+        P.GoToKey(3);
+        P.SetOpenGetOne.Invoke();
+        exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionGetOneOpenView(): Text
+    begin
+        exit(CardActionGetOne(false));
+    end;
+
+    procedure CardActionGetOneOpenEdit(): Text
+    begin
+        exit(CardActionGetOne(true));
+    end;
+
     procedure CardActionRowTriggers(): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Events Card"; L: Codeunit "Bool Rec Log";
     begin
@@ -121,6 +148,18 @@ codeunit 50142 T
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Temp List"; Got: Text;
     begin
         E."Entry No." := 1; E.Open := true; E.Insert();
+        E.SetRange(Open, true);
+        P.Trap();
+        Page.Run(Page::"Bool Rec Temp List", E);
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
+    procedure TempListHandedNoStoredRow(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Temp List"; Got: Text;
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
         E.SetRange(Open, true);
         P.Trap();
         Page.Run(Page::"Bool Rec Temp List", E);
@@ -289,13 +328,21 @@ fn an_editable_list_reads_the_number_as_every_page_does() {
 }
 
 #[test]
-fn a_temporary_page_handed_a_database_record_reads_the_number_and_its_moves_keep_mains_answer() {
+fn a_temporary_page_handed_a_database_record_whose_view_has_stored_rows_keeps_mains_answer() {
+    // BC shows the stored rows of the view (HandedFilterPageFacts.al:2377 PT_Reads); the runner shows the page's own empty
+    // table (al-runner issue 10166), so the page reads as main reads it.
     take_hits();
-    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecord")), "1");
-    assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
-    // BC shows the stored rows of the view (HandedFilterPageFacts.al:2377); the runner keeps main's answer (al-runner issue 10166).
+    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecord")), "Yes");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
     assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordWalk")), "No");
     assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordGoToKey")), "No");
+}
+
+#[test]
+fn a_temporary_page_handed_a_database_record_whose_view_has_no_stored_row_reads_the_number() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "TempListHandedNoStoredRow")), "1");
+    assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
 }
 
 #[test]
@@ -324,6 +371,21 @@ fn a_page_variable_whose_view_was_set_twice_reads_the_last_view_as_numbers() {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "TwoSetTableViewsThenRun")), "1|");
     assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn a_plain_card_lands_after_an_action_that_moved_rec_to_a_failing_row() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionGetOneOpenView")), "2");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_opened_with_open_edit_keeps_mains_row_after_an_action_that_moved_rec() {
+    // HandedFilterCardLanding.al:956 measures OpenEdit with the SetRange body only.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionGetOneOpenEdit")), "1");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]

@@ -8,15 +8,16 @@
 //!   lands a failing one on the next match; a Modify that makes the row pass :900 stays on it.
 //! - No row after it: the one before (HPF:2713 `row 4, IdThree` lands on 3); no row at all closes the Card ("The TestPage is
 //!   not open." on the next read, Next and Close, HPF:2713 `row 2, IdNine`).
-//! - The Cards of the cells: plain fields (HCL:820-:940, HPF:2713), OnOpenPage (HandedFilterSources.al:1529 `action`), a
-//!   ListPart linked by SubPageLink :972 (the part follows the landed row), field triggers :988 (none runs), Editable = false
-//!   :1004 and :1036, OnAfterGetRecord and OnAfterGetCurrRecord :1020 (log `R<end row> R<landed> R<landed> C<landed>`, measured
-//!   for an action that sets the filter and leaves Rec's row as it was), opened with OpenView or OpenEdit :956.
+//! - The Cards of the cells: every action body above on a plain Card opened with OpenView (fields and actions, HCL:820-:940,
+//!   HPF:2713; OnOpenPage, HandedFilterSources.al:1529 `action`). Only the SetRange body, which leaves Rec's row as it was and
+//!   calls no CurrPage.Update, on the variants: OpenEdit :956, a ListPart linked by SubPageLink :972 (the part follows the
+//!   landed row), field triggers :988 (none runs), Editable = false :1004 and :1036, OnAfterGetRecord and
+//!   OnAfterGetCurrRecord :1020 (log `R<end row> R<landed> R<landed> C<landed>`).
 //!
 //! Every cell starts the action on Rec with no filter, no MarkedOnly and the primary key ascending, on a stored row with no
 //! unsaved edit, and ends it with Rec equal to its stored row. Every other page, route and state keeps main's row: a page
-//! extension trigger, a subscriber, another page trigger, the row triggers after an action that moved or changed Rec or
-//! called CurrPage.Update. Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and
+//! extension trigger, a subscriber, another page trigger, a variant after an action that moved or changed Rec or called
+//! CurrPage.Update. Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and
 //! `card_lands_after_action` (by `run_action_body`).
 
 use super::*;
@@ -72,9 +73,11 @@ impl Session {
     }
 
     /// The Card of the cells (module header): PageType Card over a stored table, opened by the test's OpenView or OpenEdit,
-    /// at the top level, still as it opened, on a stored row with no edit, no page extension trigger, no subscriber. Its page
-    /// triggers are the measured frames, by presence: OnOpenPage, and OnAfterGetRecord / OnAfterGetCurrRecord only when the
-    /// action left Rec's row as it was (`start`) and did not call CurrPage.Update (HCL:1020).
+    /// at the top level, still as it opened, on a stored row with no edit, no page extension trigger, no subscriber. The
+    /// plain Card of every action body (HCL:820-:940): opened with OpenView, with field controls without triggers, no part,
+    /// no Editable property and no page trigger but OnOpenPage. The variants (OpenEdit :956, a part :972, field triggers
+    /// :988, Editable = false :1004 and :1036, OnAfterGetRecord / OnAfterGetCurrRecord :1020) are measured with the SetRange
+    /// body only: they land when the action left Rec's row as it was (`start`) and did not call CurrPage.Update.
     fn card_landing_page(&self, st: &St, start: &[Value]) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -82,6 +85,16 @@ impl Session {
         let s = st.borrow();
         let rec = self.page_rec(st);
         let row_as_it_was = Self::same_values(&rec.borrow().fields, start) && !s.refresh.asked_by_update();
+        let only = |names: &[&str]| page.triggers.iter().all(|(n, _)| names.contains(&n.as_str()));
+        let plain = s.mode == PageMode::View
+            && page.controls.iter().all(|c| match c.kind {
+                al_ir::ControlKind::Part => false,
+                al_ir::ControlKind::Field => c.triggers.is_empty(),
+                _ => true,
+            })
+            && self.object_property(object, "Editable").is_none()
+            && only(&["onopenpage"]);
+        let variant = row_as_it_was && only(&["onopenpage", "onaftergetrecord", "onaftergetcurrrecord"]);
         engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
             && s.opened_by_test
             && matches!(s.mode, PageMode::View | PageMode::Edit)
@@ -91,9 +104,7 @@ impl Session {
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
-            && page.triggers.iter().all(|(n, _)| {
-                n == "onopenpage" || (row_as_it_was && (n == "onaftergetrecord" || n == "onaftergetcurrrecord"))
-            })
+            && (plain || variant)
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
             && !rec.borrow().temporary

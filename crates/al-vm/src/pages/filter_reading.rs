@@ -4,7 +4,9 @@
 //! TempListOffPageBooleanFilter.al), not yet in the pinned corpus. What decides the reading is where the filter came from, not
 //! the page: none of the nineteen page facts of HandedFilterPageFacts.al (SourceTableView, OnOpenPage code, an event and its
 //! subscriber, field triggers, actions, systemparts, data caption, controls, Visible, row triggers, page extensions,
-//! Editable, a temporary source) changes it (fact 1 of that file's header).
+//! Editable, a temporary source) changes it (fact 1 of that file's header). A temporary page handed a database record by
+//! Page.Run or RunModal while its own table is empty and the record's view has stored rows reads as main reads it: BC shows
+//! the stored rows there (HPF:2377 PT_Reads), the runner does not (`handed_stored_rows_missing`).
 //! - A filter the page got from a record (the record handed to Page.Run or RunModal, SetTableView, OnOpenPage or its
 //!   subscriber, an action) reads, for one token (a value, `a..b`, `<>a`), as the number: Boolean `1`/`0`, the Option index
 //!   (with or without OptionCaption), the Enum ordinal. An OR of tokens (HandedFilterCardLanding.al:1164 `b4b` reads the
@@ -137,8 +139,32 @@ impl Session {
 
     /// The open of page `st` ended (after OnOpenPage and its event); `record`, the record AL code handed to it.
     pub(super) fn filter_reading_opened(&mut self, st: &St, record: Option<&Rec>) {
-        let reading = self.filter_reading_at_open(st, record);
+        let reading = match self.filter_reading_at_open(st, record) {
+            FilterReading::PageSources { .. } if self.handed_stored_rows_missing(st, record) => FilterReading::Main,
+            reading => reading,
+        };
         st.borrow_mut().filter_reading = reading;
+    }
+
+    /// A temporary page handed a database record by `Page.Run(Id, Rec)` under Trap or `Page.RunModal(Id, Rec)`, while its
+    /// own temporary table is empty and the view of the record has stored rows: BC shows those stored rows
+    /// (HPF:2377 PT_Reads `ft` `rows=2,4,`), the runner the page's empty table, so the page reads as main reads it. A
+    /// SetTableView hands only the view, and the page keeps its own table.
+    fn handed_stored_rows_missing(&mut self, st: &St, record: Option<&Rec>) -> bool {
+        let Some(record) = record else {
+            return false;
+        };
+        let handed = {
+            let s = st.borrow();
+            s.trapped_static_run_with_record() || s.static_run_modal_with_record()
+        };
+        let temporary_page = self.page_rec(st).borrow().temporary;
+        let database_record = !record.borrow().temporary;
+        handed
+            && temporary_page
+            && database_record
+            && self.page_table_has_rows(st) == Some(false)
+            && self.view_has_rows(record)
     }
 
     fn filter_reading_at_open(&self, st: &St, record: Option<&Rec>) -> FilterReading {

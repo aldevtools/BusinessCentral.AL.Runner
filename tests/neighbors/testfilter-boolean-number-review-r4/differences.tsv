@@ -1,0 +1,8 @@
+# key	entry
+# Round 4 (corpus PR 2058 at 096da62d1): a temporary page reads the number unless it was handed a database record while its own table is
+# empty and the view has stored rows (HandedFilterPageFacts.al:2377 PT_Reads, kept on main); HandedFilterSources.al:1611 measures the view
+# and a handed temporary record.
+TF4 Temp Tests::Filled_StoredRows_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF4 Temp Tests::Handed_NoStoredRow_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF4 Temp Tests::Handed_TemporaryRecord_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF4 Temp Tests::SetTableView_DatabaseRecord_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)

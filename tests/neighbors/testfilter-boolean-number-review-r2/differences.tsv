@@ -14,5 +14,3 @@ TF2 Tests::CardAction_LandsOnNextRow	ASSUMED card-action-filtered-row-lands (cor
 # Round 3 (corpus PR 2058 at 096da62d1, HandedFilterCardLanding.al:956 OpenEdit, :1020 row triggers): these Cards land too.
 TF2 Main Tests::CardAction_OpenEdit	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 TF2 Main Tests::CardAction_OnAfterGetRecord	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-# Round 3: the move refusal is gone; the walk keeps main's rows, the filter reads its number.
-TF2 Refused Tests::TempList_HandedDatabaseRecord_Walk	ASSUMED testfilter-view-filter-number (corpus PR 2058)
