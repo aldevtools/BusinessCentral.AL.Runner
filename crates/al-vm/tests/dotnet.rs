@@ -628,7 +628,11 @@ fn copystream_into_a_dotnet_stream_refuses_a_reader_past_the_end_of_replaced_con
     );
     let why = unsupported(&r);
     assert!(why.contains("stands past the end"), "{why}");
-    assert!(!host.log().iter().any(|q| matches!(q, Req::StreamWrite(..))), "{:?}", host.log());
+    assert!(
+        !host.log().iter().any(|q| matches!(q, Req::StreamWrite(..))),
+        "{:?}",
+        host.log()
+    );
 }
 
 #[test]
