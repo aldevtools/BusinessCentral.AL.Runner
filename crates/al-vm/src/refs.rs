@@ -1701,6 +1701,22 @@ impl Session {
         r
     }
 
+    /// A Media field of `rec` that FieldRef.Value or Validate set to an ID no Tenant Media row holds has no value (HasValue No, though the field
+    /// keeps the ID): the ID joins the media a holder names without a value (`MediaStore::removed`), where `Media.HasValue` reads it
+    /// (corpus PR 2085 FieldRefValueMediaZeroGuid.al:391 `text braces random`, assumption `media-text-guid-and-tenant-media`).
+    fn media_id_assigned(&self, rec: &Rec, ty: &RtType, pos: usize) {
+        if !matches!(ty, RtType::Library(LibraryKind::Media)) {
+            return;
+        }
+        let Value::Guid(id) = rec.borrow().fields[pos] else {
+            return;
+        };
+        if id != [0; 16] && !self.media.objects.borrow().contains_key(&id) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+            self.media.removed.borrow_mut().insert(id);
+        }
+    }
+
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
     fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
         let field = &t.fields[pos];
@@ -1848,6 +1864,8 @@ impl Session {
                     if r.load.partial {
                         r.load.written(pos);
                     }
+                    drop(r);
+                    self.media_id_assigned(&rec, &field.ty, pos);
                     Ok(Value::Null)
                 }
             },
@@ -1975,7 +1993,11 @@ impl Session {
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }
-            "Validate" => self.fieldref_validate(&rec, &t, pos, args),
+            "Validate" => {
+                let r = self.fieldref_validate(&rec, &t, pos, args)?;
+                self.media_id_assigned(&rec, &field.ty, pos);
+                Ok(r)
+            }
             "TestField" | "FieldError" => {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());

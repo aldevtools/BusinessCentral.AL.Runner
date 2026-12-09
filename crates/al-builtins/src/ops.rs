@@ -1802,6 +1802,17 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
             let (a, b) = (state(&a.borrow()), state(&b.borrow()));
             if a == b { Ordering::Equal } else { Ordering::Less }
         }
+        // What FieldRef.Value reads from two Media or MediaSet fields compares by the GUID text (corpus:"LT Y49 Blob Compare"/MediaCmp_FieldRef,
+        // `media 1-3` and `mediaset 1-3`: equal and unequal ids; the order of two ids is not measured).
+        (
+            V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, a),
+            V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, b),
+        ) if matches!((&*a.borrow(), &*b.borrow()), (LibraryValue::Text(_), LibraryValue::Text(_))) => {
+            match (&*a.borrow(), &*b.borrow()) {
+                (LibraryValue::Text(a), LibraryValue::Text(b)) => a.cmp(b),
+                _ => unreachable!("matched above"),
+            }
+        }
         (V::Library(_, a), V::Library(_, b)) => {
             use crate::value::LibraryValue as L;
             match (&*a.borrow(), &*b.borrow()) {

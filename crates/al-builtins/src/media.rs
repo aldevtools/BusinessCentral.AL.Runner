@@ -439,15 +439,9 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     }
     // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
-    // An id no Tenant Media row holds (a random GUID assigned through FieldRef.Value) has no value: assumption
-    // `media-text-guid-and-tenant-media` (corpus PR 2085 FieldRefValueMediaZeroGuid.al:391 `text braces random`, `hv=No`).
-    Ok(Value::Boolean(c.media_store().is_none_or(|m| {
-        let held = m.objects.borrow().contains_key(&id);
-        if !held {
-            crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-        }
-        held && !m.removed.borrow().contains(&id)
-    })))
+    Ok(Value::Boolean(
+        c.media_store().is_none_or(|m| !m.removed.borrow().contains(&id)),
+    ))
 }
 
 fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
