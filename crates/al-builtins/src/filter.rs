@@ -3,6 +3,7 @@
 //! Entry points: `FilterExpr`, `parse_filter`, `parse_filter_with`, `FieldFilter`.
 
 use crate::describe::Describe;
+use crate::filter_culture::{de_culture, de_date_day, de_datetime_filter_text, view_text};
 use crate::native::Signal;
 use crate::ops::compare;
 use crate::value::Value;
@@ -623,54 +624,10 @@ fn datetime_filter_text(t: &str) -> Option<Value> {
         .then(|| Value::DateTime((i64::from(day) - 1) * 86_400_000 + ((h * 60 + m) * 60 + s) * 1000 + ms + 1))
 }
 
-/// Whether the filter context is a de-DE session.
-fn de_culture() -> bool {
-    DATE_CONTEXT
-        .with(std::cell::Cell::get)
-        .is_some_and(|c| c.culture == Some("de-DE"))
-}
-
-/// Whether the text a filter reads is a view text (`SetView`), whose Decimal values are the invariant point text.
-fn view_text() -> bool {
-    DATE_CONTEXT.with(std::cell::Cell::get).is_some_and(|c| c.view_text)
-}
-
-/// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text.
-fn de_date_day(t: &str) -> Option<i32> {
-    let p: Vec<&str> = t.split('.').collect();
-    let [d, m, y]: [&str; 3] = p.try_into().ok()?;
-    let num = |s: &str| s.parse::<i32>().ok().filter(|_| s.bytes().all(|b| b.is_ascii_digit()));
-    if d.len() != 2 || m.len() != 2 || y.len() != 4 {
-        return None;
-    }
-    let (d, m, y) = (num(d)?, num(m)?, num(y)?);
-    if !(1..=31).contains(&d) || !(1..=12).contains(&m) || !(1000..=9999).contains(&y) {
-        return None;
-    }
-    Some(crate::format::day_from_civil(y, m as u32, d as u32))
-}
-
-/// A de-DE DateTime filter text with a clock: `DD.MM.YYYY HH:MM` or `DD.MM.YYYY HH:MM:SS` (measured 2026-12-09).
-fn de_datetime_filter_text(t: &str) -> Option<Value> {
-    let (date, clock) = t.split_once(' ')?;
-    let day = de_date_day(date)?;
-    let (h, m, s) = match clock.split(':').collect::<Vec<&str>>().as_slice() {
-        [h, m] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, 0),
-        [h, m, s] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, s.parse::<i64>().ok()?),
-        _ => return None,
-    };
-    if h >= 24 || m >= 60 || s >= 60 {
-        return None;
-    }
-    Some(Value::DateTime(
-        (i64::from(day) - 1) * 86_400_000 + (h * 3600 + m * 60 + s) * 1000 + 1,
-    ))
-}
-
 /// The day a DateTime filter text names when it is a date alone, in an English session: `MM/DD/YY`, `M/DD/YY` or `YYYY-MM-DD`
 /// (corpus:"LT P136 Filter" UN_DateTimeFilter_DateAlone* types/P136Filter.al:447-586). A date alone stands for the
 /// whole day, from 00:00:00 to 23:59:59 (a row at 23:59:59.999 is not matched). `None` for any other text.
-fn datetime_filter_day(t: &str) -> Option<i32> {
+pub(crate) fn datetime_filter_day(t: &str) -> Option<i32> {
     if de_culture() {
         return de_date_day(t).inspect(|_| {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeDatetimeFilters);
@@ -790,7 +747,7 @@ fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
 }
 
 thread_local! {
-    static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
+    pub(crate) static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs `f` with the date context of the session in force for the Date filters it parses.
@@ -2859,26 +2816,6 @@ mod tests {
             key_cmp(&[Value::Code("A".into())], &[Value::Code("A".into())]),
             Ordering::Equal
         );
-    }
-
-    /// The de-DE DateTime filter forms of 2026-12-09: a date alone, a date with a clock and a date range; every other
-    /// text form is no de-DE DateTime text.
-    #[test]
-    fn de_de_datetime_filter_forms() {
-        let ctx = DateFilterContext {
-            language: 1031,
-            culture: Some("de-DE"),
-            ..Default::default()
-        };
-        let old = DATE_CONTEXT.with(|c| c.replace(Some(ctx)));
-        assert!(datetime_filter_day("01.04.2026").is_some());
-        assert!(de_datetime_filter_text("01.04.2026 12:00").is_some());
-        assert!(de_datetime_filter_text("01.04.2026 12:00:00").is_some());
-        assert!(de_datetime_filter_text("01.04.2026 24:00").is_none());
-        assert!(datetime_filter_day("01.04.26").is_none());
-        assert!(de_datetime_filter_text("04/01/2026 12:00").is_none());
-        assert!(de_datetime_filter_text("01.04.2026").is_none());
-        DATE_CONTEXT.with(|c| c.set(old));
     }
 }
 
