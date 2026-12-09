@@ -871,7 +871,14 @@ fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, copy: 
     };
     let target_plain = {
         let o = old.borrow();
-        (o.loaded, o.db_row, o.temp_row, o.file, o.render_pending.is_none(), o.dotnet_view) == (true, false, false, false, true, 0)
+        (
+            o.loaded,
+            o.db_row,
+            o.temp_row,
+            o.file,
+            o.render_pending.is_none(),
+            o.dotnet_view,
+        ) == (true, false, false, false, true, 0)
     };
     if (s.loaded, s.row_copy, s.plain_buffer, from_own_record, target_plain) == (true, false, true, false, true) {
         al_builtins::stream_live_view::assigned_over(old, new);

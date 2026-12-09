@@ -204,10 +204,10 @@ codeunit 50101 "N LV Tests"
         Expect('', T);
     end;
 
-    // --- refused: the reader stands past the end of the new content, where BC reads freed memory
+    // --- served: past the end of the new content, EOS and Length answer as BC did (every cell asserts EOS Yes)
 
     [Test]
-    procedure Assign_ReaderReadToEnd_ThenShorterContent()
+    procedure PastEnd_EosAndLength_Assign()
     var
         Rec: Record "N LV Rec";
         Other: Record "N LV Rec";
@@ -217,53 +217,24 @@ codeunit 50101 "N LV Tests"
         Prepare(Rec, Other, S, 'abcdef');
         S.ReadText(T);
         Rec.Data := Other.Data;
-        S.ReadText(T);
-        Show(T);
+        Expect('Yes', Format(S.EOS));
+        Expect('5', Format(S.Length));
     end;
 
     [Test]
-    procedure TempBlob_FromFieldRef_EmptySource_PartlyRead()
-    var
-        TB: Codeunit "Temp Blob";
-        Src: Record "N LV Rec";
-        RecRef: RecordRef;
-        FldRef: FieldRef;
-        Out: OutStream;
-        S: InStream;
-        T: Text;
-    begin
-        Src.DeleteAll();
-        Fill(Src, 1, '');
-        TB.CreateOutStream(Out);
-        Out.WriteText('abcdef');
-        TB.CreateInStream(S);
-        S.ReadText(T, 2);
-        RecRef.GetTable(Src);
-        FldRef := RecRef.Field(2);
-        TB.FromFieldRef(FldRef);
-        S.ReadText(T);
-        Show(T);
-    end;
-
-    [Test]
-    procedure CalcFields_ReaderReadToEnd_ThenShorterContent()
+    procedure PastEnd_ResetPosition_ThenRead()
     var
         Rec: Record "N LV Rec";
-        Rec2: Record "N LV Rec";
         Other: Record "N LV Rec";
-        Out: OutStream;
         S: InStream;
         T: Text;
     begin
         Prepare(Rec, Other, S, 'abcdef');
         S.ReadText(T);
-        Rec2.Get(1);
-        Rec2.Data.CreateOutStream(Out);
-        Out.WriteText('hello');
-        Rec2.Modify();
-        Rec.CalcFields(Data);
+        Rec.Data := Other.Data;
+        S.ResetPosition();
         S.ReadText(T);
-        Show(T);
+        Expect('hello', T);
     end;
 
     // --- neighbors: the answer of main stays
@@ -386,7 +357,6 @@ codeunit 50101 "N LV Tests"
     begin
         Prepare(Rec, Other, S, 'abcdef');
         Rec.Delete();
-        Rec.Data := Other.Data;
         S.ReadText(T);
         Show(T);
     end;

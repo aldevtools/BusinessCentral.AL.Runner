@@ -8,12 +8,11 @@
 //! the old buffer links to its successor ([`assigned_over`], [`detached`]) and the stream follows the link at its next use
 //! ([`follow`]). A `CalcFields` that loads other bytes into the buffer in place ([`reloaded`]) and a successor leave the stream
 //! past the end of what the buffer holds when the content shrank: BC then reads bytes of freed memory (:154, :511, :670 `full`
-//! cells, not asserted), so [`follow`] refuses a use there.
+//! cells, not asserted), so [`follow`] marks the stream and a read there refuses (EOS and Length answer).
 //!
 //! Entry points: [`follow`], [`assigned_over`], [`detached`], [`reloaded`], [`LiveView`].
 
 use crate::assumptions::{Assumption, assume};
-use crate::native::{Signal, unsupported};
 use crate::stream::{BlobBuf, BlobRef, InState, new_blob};
 
 /// The link of a buffer to the buffer that took its place in the field.
@@ -68,10 +67,12 @@ pub fn reloaded(buf: &mut BlobBuf, bytes: &[u8]) {
 }
 
 /// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
-/// `instream-live-view`), and refuses a use past the end of a buffer a measured route replaced.
-pub(crate) fn follow(s: &mut InState) -> Result<(), Signal> {
+/// `instream-live-view`), and marks a stream that stands past the end of a buffer a measured route replaced
+/// (`InState::past_replaced_end`): `refuse_use` lets EOS and Length answer there and refuses a read, whose bytes BC takes from
+/// freed memory.
+pub(crate) fn follow(s: &mut InState) {
     let Some(mut buf) = s.live_blob().cloned() else {
-        return Ok(());
+        return;
     };
     let mut moved = false;
     loop {
@@ -88,11 +89,5 @@ pub(crate) fn follow(s: &mut InState) -> Result<(), Signal> {
         assume(Assumption::InstreamLiveView);
         s.repoint(buf.clone());
     }
-    let b = buf.borrow();
-    if b.live_view.replaced && s.pos > b.visible().len() {
-        return unsupported(
-            "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC reads freed memory there, not measured)",
-        );
-    }
-    Ok(())
+    s.past_replaced_end = buf.borrow().live_view.replaced && s.pos > buf.borrow().visible().len();
 }

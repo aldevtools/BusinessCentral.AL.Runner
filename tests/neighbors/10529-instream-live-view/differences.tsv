@@ -1,0 +1,14 @@
+# key	entry
+N LV Tests::Assign_Stored_EmptyTarget	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::Assign_Stored_ReaderPartlyRead	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::Assign_Stored_ReaderUnread	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::Assign_TemporaryTarget	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::PastEnd_EosAndLength_Assign	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::PastEnd_ResetPosition_ThenRead	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::TempBlob_Clear_DetachesTheReader	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::TempBlob_FromFieldRef_ReporterRepro	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::TempBlob_FromRecordRef_PartlyRead	ASSUMED instream-live-view corpus PR 2077
+N LV Tests::TempBlob_FromRecord_EmptyBlob	ASSUMED instream-live-view corpus PR 2077
+N LV Refused::Assign_ReaderReadToEnd_ThenShorterContent	REFUSED use of an InStream that stands past the end
+N LV Refused::CalcFields_ReaderReadToEnd_ThenShorterContent	REFUSED use of an InStream that stands past the end
+N LV Refused::TempBlob_FromFieldRef_EmptySource_PartlyRead	REFUSED use of an InStream that stands past the end

@@ -934,6 +934,9 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
+    /// The stream stands past the end of a Blob whose content a measured route replaced (`stream_live_view::follow` sets it at
+    /// each use): a read there returns bytes of freed memory in BC, which are not measured, so only EOS and Length answer.
+    pub past_replaced_end: bool,
     /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
     /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
     pub after_line_break_call: bool,
@@ -970,6 +973,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1077,6 +1081,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1586,7 +1591,7 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     match &mut *g {
         LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
         LibraryValue::InStream(s) => {
-            crate::stream_live_view::follow(s)?;
+            crate::stream_live_view::follow(s);
             if s.not_initialized {
                 return Err(crate::xml::uninitialized("InStream"));
             }
@@ -1759,7 +1764,7 @@ fn with_in_core<T>(
     let mut g = in_state(r)?;
     match &mut *g {
         LibraryValue::InStream(s) => {
-            crate::stream_live_view::follow(s)?;
+            crate::stream_live_view::follow(s);
             // One borrow of the buffer for the pending render and the use count.
             if let Source::Live(b) = &s.source {
                 let mut buf = b.borrow_mut();
@@ -1784,6 +1789,11 @@ fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Sign
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
+    if s.past_replaced_end && !handed_ok && !unknown_ok {
+        return unsupported(
+            "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC returns bytes of freed memory; only EOS and Length are measured)",
+        );
+    }
     if !unknown_ok && s.after_line_break_call {
         return unsupported(
             "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",
@@ -1805,9 +1815,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     let LibraryValue::InStream(s) = &mut *g else {
         return None;
     };
-    if let Err(e) = crate::stream_live_view::follow(s) {
-        return Some(Err(e));
-    }
+    crate::stream_live_view::follow(s);
     let mut live = match &s.source {
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
