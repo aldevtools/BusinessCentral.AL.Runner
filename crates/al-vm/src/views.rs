@@ -409,70 +409,69 @@ impl Session {
         v
     }
 
-    /// A filter on a Decimal field written `>` one value: the one filter text a session culture serves (assumption
-    /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09). The view writes the value with a point
-    /// (`FILTER(>20.5)`) and `GetFilter`/`GetFilters` read the culture text (`>20,5`).
-    fn decimal_greater(t: &TableDef, f: &FieldFilter) -> bool {
-        matches!(t.fields[f.field].ty, RtType::Decimal) && matches!(&f.expr, FilterExpr::Gt(Value::Decimal(_)))
+    /// Whether a filter on field `pos` is within the one culture cell the view methods serve (assumption
+    /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09): a field whose filter text no culture changes
+    /// (Text, Code, Guid, Option, Integer, BigInteger, Enum), and a Decimal field, whose value a view writes with a point
+    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`).
+    fn culture_filter_text_measured(t: &TableDef, pos: usize) -> bool {
+        matches!(
+            t.fields[pos].ty,
+            RtType::Text(_)
+                | RtType::Code(_)
+                | RtType::Guid
+                | RtType::Option(_)
+                | RtType::Integer
+                | RtType::BigInteger
+                | RtType::Enum(_)
+                | RtType::Decimal
+        )
     }
 
-    /// Whether the current filter group holds exactly the one filter [`Self::decimal_greater`] measures, and no other:
-    /// the shape `GetView`, `GetFilters` and `CopyFilter` serve in a session culture.
+    /// Whether the current filter group holds only filters [`Self::culture_filter_text_measured`] serves: the shape
+    /// `GetView`, `GetFilters` and `CopyFilter` read in a session culture. A filter on another field type refuses.
     pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef) -> bool {
-        let filters = Self::filters_in_field_order(rec);
-        matches!(filters.as_slice(), [f] if Self::decimal_greater(t, f))
+        Self::filters_in_field_order(rec)
+            .iter()
+            .all(|f| Self::culture_filter_text_measured(t, f.field))
     }
 
-    /// Whether `view` is the one view text a session culture serves (assumption `session-culture-de-view-text`): an
-    /// optional `VERSION(n)`, the primary key's fields in `SORTING(...)` and one `WHERE(<Decimal field>=FILTER(> <value>))`
-    /// whose value is the point text the view writes. Every other view refuses.
+    /// Whether `view` holds only filter text a session culture serves: a field [`Self::culture_filter_text_measured`]
+    /// serves, with a Decimal's FILTER values in the point text the view writes (a comma there refuses). VERSION,
+    /// SORTING and ORDER are the en-US view writer's own text and are left to `set_view_in`; any other view part
+    /// refuses.
     pub(crate) fn culture_view_text_measured(&self, t: &TableDef, view: &str) -> bool {
         let Some(parts) = view_parts(view) else { return false };
-        let parts = match parts.first() {
-            Some((word, _)) if word == "VERSION" => &parts[1..],
-            _ => &parts[..],
-        };
-        let [(sorting, fields), (where_word, condition)] = parts else {
-            return false;
-        };
-        if sorting != "SORTING" || where_word != "WHERE" {
-            return false;
+        for (word, inner) in parts {
+            match word.as_str() {
+                "VERSION" | "SORTING" | "ORDER" => {}
+                "WHERE" => {
+                    for item in split_top(inner, ',') {
+                        let Some((field, cond)) = item.split_once('=') else {
+                            return false;
+                        };
+                        let Ok(pos) = self.view_field(t, field.trim()) else {
+                            return false;
+                        };
+                        if !Self::culture_filter_text_measured(t, pos) {
+                            return false;
+                        }
+                        let Some(open) = cond.find('(') else { return false };
+                        let Some((value, tail)) = balanced(&cond[open..]) else {
+                            return false;
+                        };
+                        if !tail.trim().is_empty() {
+                            return false;
+                        }
+                        // A Decimal filter value is the invariant point text a view writes; the culture's comma refuses.
+                        if matches!(t.fields[pos].ty, RtType::Decimal) && value.contains(',') {
+                            return false;
+                        }
+                    }
+                }
+                _ => return false,
+            }
         }
-        let sorting_fields = split_top(fields, ',')
-            .into_iter()
-            .map(|name| self.view_field(t, name.trim()).ok())
-            .collect::<Option<Vec<_>>>();
-        if sorting_fields.as_deref() != Some(&t.keys[0][..]) {
-            return false;
-        }
-        let [item] = split_top(condition, ',')[..] else {
-            return false;
-        };
-        let Some((field, cond)) = item.split_once('=') else {
-            return false;
-        };
-        let Ok(pos) = self.view_field(t, field.trim()) else {
-            return false;
-        };
-        if !matches!(t.fields[pos].ty, RtType::Decimal) {
-            return false;
-        }
-        let Some(open) = cond.find('(') else { return false };
-        if !cond[..open].trim().eq_ignore_ascii_case("FILTER") {
-            return false;
-        }
-        let Some((value, tail)) = balanced(&cond[open..]) else {
-            return false;
-        };
-        if !tail.trim().is_empty() {
-            return false;
-        }
-        let Some(number) = value.trim().strip_prefix('>') else {
-            return false;
-        };
-        number
-            .parse::<rust_decimal::Decimal>()
-            .is_ok_and(|d| d.to_string() == number)
+        true
     }
 
     /// The end of `CopyFilter(FromField, Target.ToField)`: `copied` (already moved to the target's group) replace the target field's
@@ -883,7 +882,11 @@ impl Session {
                         };
                         // A Date text reads as SetFilter reads it in the session's language: `010120..` is 01/01/20..
                         // (corpus:"LT W Pt Observe"/Filter_View).
-                        let date_ctx = self.date_filter_context_for(value);
+                        // A view writes a Decimal with the invariant point (measured 2026-12-09), whatever the culture.
+                        let date_ctx = al_builtins::filter::DateFilterContext {
+                            view_text: true,
+                            ..self.date_filter_context_for(value)
+                        };
                         let expr = match empty {
                             Some(e) => e,
                             None => {
@@ -1506,18 +1509,26 @@ mod tests {
         );
     }
 
-    /// The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): the view
-    /// writes the Decimal with a point (`WHERE(Dec=FILTER(>20.5))`) while `GetFilter` and `GetFilters` write the culture
-    /// text (`>20,5`, `Dec: >20,5`); `SetView` accepts that view text and stores the filter, `CopyFilter` copies it, and
-    /// every view text or filter outside the shape refuses.
+    /// The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): a view
+    /// writes a Decimal with a point (`WHERE(Dec=FILTER(>20.5))`) while `GetFilter` and `GetFilters` write the culture
+    /// text (`>20,5`, `Dec: >20,5`), and a filter text reads the culture's number form (`SetFilter('>20,5')` is 20.5).
+    /// The customer's path (`RecordRef.GetTable` of the record handed over as a Variant, `Field(n).SetFilter('>20,5')`,
+    /// `GetView`, `SetView` of that text, `GetFilter`) is the round-trip case; a view text whose Decimal value is the
+    /// culture's comma, and a view of a Boolean filter, refuse.
     #[test]
-    fn a_session_culture_serves_the_one_measured_view_text_of_a_decimal_filter() {
+    fn a_session_culture_serves_the_view_text_of_a_decimal_filter() {
         use crate::Session;
         use al_builtins::native::Signal;
         use al_builtins::value::Value;
         let l = al_testkit::compile(
             "table 50100 DecView {
-                 fields { field(1; Cell; Integer) { } field(2; Dec; Decimal) { } field(3; Dec2; Decimal) { } }
+                 fields {
+                     field(1; Cell; Integer) { }
+                     field(2; Code3; Code[20]) { }
+                     field(3; Dec; Decimal) { }
+                     field(4; Dec2; Decimal) { }
+                     field(5; Flag; Boolean) { }
+                 }
                  keys { key(PK; Cell) { } }
              }
              codeunit 50101 Probe {
@@ -1554,22 +1565,48 @@ mod tests {
                      RR.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
                      exit(RR.GetView());
                  end;
-                 procedure NoOperator(): Text
+                 procedure Customer(): Text
                  var R: Record DecView;
+                     RR: RecordRef;
                  begin
-                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(20.5))');
-                     exit(R.GetView());
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     exit(RR.GetView());
                  end;
-                 procedure WithOrder(): Text
+                 procedure CustomerFilters(): Text
                  var R: Record DecView;
+                     RR: RecordRef;
                  begin
-                     R.SetView('VERSION(1) SORTING(Cell) ORDER(Descending) WHERE(Dec=FILTER(>20.5))');
-                     exit(R.GetView());
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     RR.Field(2).SetFilter('BAUM|NICHTBAUM');
+                     exit(RR.GetView());
+                 end;
+                 procedure CustomerRoundTrip(): Text
+                 var R: Record DecView;
+                     RR: RecordRef;
+                 begin
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     R.SetView(RR.GetView());
+                     exit(R.GetFilter(Dec));
                  end;
                  procedure RangeView(): Text
                  var R: Record DecView;
                  begin
-                     R.SetFilter(Dec, '20.5..30');
+                     R.SetFilter(Dec, '20,5..30');
+                     exit(R.GetView());
+                 end;
+                 procedure CommaView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20,5))');
+                     exit(R.GetView());
+                 end;
+                 procedure BooleanView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Flag=FILTER(true))');
                      exit(R.GetView());
                  end;
              }",
@@ -1597,7 +1634,14 @@ mod tests {
         assert_eq!(text(&mut s, 2), "Dec: >20,5");
         assert_eq!(text(&mut s, 3), ">20,5");
         assert_eq!(text(&mut s, 4), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
-        for routine in 5..8 {
+        assert_eq!(text(&mut s, 5), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(
+            text(&mut s, 6),
+            "VERSION(1) SORTING(Cell) WHERE(Code3=FILTER(BAUM|NICHTBAUM),Dec=FILTER(>20.5))"
+        );
+        assert_eq!(text(&mut s, 7), ">20,5");
+        assert_eq!(text(&mut s, 8), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(20.5..30))");
+        for routine in 9..11 {
             let reason = refused(&mut s, routine);
             assert!(
                 reason.contains("a filter text in session culture de-DE"),

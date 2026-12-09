@@ -73,6 +73,8 @@ impl crate::Session {
             language: self.global_language(),
             // The session culture (ADR-012 amendment 2026-12-08): a DateTime filter text reads in the de-DE form.
             culture: self.session_culture,
+            // A filter text, not a view text: a Decimal reads in the culture's form.
+            view_text: false,
             fiscal_year: None,
         }
     }

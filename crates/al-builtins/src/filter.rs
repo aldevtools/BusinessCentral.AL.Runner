@@ -630,6 +630,11 @@ fn de_culture() -> bool {
         .is_some_and(|c| c.culture == Some("de-DE"))
 }
 
+/// Whether the text a filter reads is a view text (`SetView`), whose Decimal values are the invariant point text.
+fn view_text() -> bool {
+    DATE_CONTEXT.with(std::cell::Cell::get).is_some_and(|c| c.view_text)
+}
+
 /// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text.
 fn de_date_day(t: &str) -> Option<i32> {
     let p: Vec<&str> = t.split('.').collect();
@@ -738,6 +743,9 @@ pub struct DateFilterContext {
     pub language: i32,
     /// The session culture (ADR-012 amendment 2026-12-08); `Some("de-DE")` reads a DateTime filter text in the de-DE form.
     pub culture: Option<&'static str>,
+    /// A view text (`SetView`), whose Decimal values are the invariant point text (`FILTER(>20.5)`) and not the session
+    /// culture's text (measured 2026-12-09, assumption `session-culture-de-view-text`).
+    pub view_text: bool,
     /// The fiscal year of the work date, read from the Accounting Period table when the filter text holds a `Y` (the session
     /// fills it; `None`: not looked up or not decidable from the rows the runtime holds).
     pub fiscal_year: Option<(i32, i32)>,
@@ -1405,6 +1413,21 @@ impl Parser<'_> {
                     format!("`{text}` is not a BigInteger")
                 }
             })?),
+            // A de-DE session reads the culture's number form: the comma is the decimal separator and the point the group
+            // separator (`>20,5` is 20.5; measured 2026-12-09, assumption `session-culture-de-filter-texts`). A view text
+            // keeps the invariant point form.
+            T::Decimal if de_culture() && !view_text() => {
+                crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFilterTexts);
+                match crate::evaluate::session_culture::de_decimal_value(&text) {
+                    Some(Ok(d)) => Value::Decimal(d),
+                    Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
+                    None => match decimal_filter_text(&text) {
+                        Some(Ok(d)) => Value::Decimal(d),
+                        Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
+                        None => return Err(format!("`{text}` is not a Decimal")),
+                    },
+                }
+            }
             T::Decimal => match decimal_filter_text(&text) {
                 Some(Ok(d)) => Value::Decimal(d),
                 Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
