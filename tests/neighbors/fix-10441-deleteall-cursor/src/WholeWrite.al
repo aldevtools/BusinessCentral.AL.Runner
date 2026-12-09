@@ -78,7 +78,7 @@ table 70811 "NDC WW Row"
     end;
 }
 
-// The T1D cells' extension (XRecOwnValidateObjects.al:394-413).
+// The T1D cells' extension (XRecOwnValidateObjects.al:394-414).
 tableextension 70812 "NDC WW Ext" extends "NDC WW Row"
 {
     fields
