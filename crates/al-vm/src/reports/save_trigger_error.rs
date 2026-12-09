@@ -81,6 +81,8 @@ pub(super) struct WriteMark {
     store: u64,
     crm: Vec<(String, u64)>,
     reports: u64,
+    /// The errors AL code caught so far (`Session::caught_errors`): the cells catch none inside the run.
+    caught: u64,
     /// The end of the open transaction's Record write log (`TxState::write_log_mark`), to tell what a run wrote.
     log: Option<WriteLogMark>,
 }
@@ -513,6 +515,7 @@ impl Session {
             store: self.store.writes(),
             crm,
             reports: self.report.reports_started,
+            caught: self.caught_errors(),
             log: Some(self.tx.write_log_mark()),
         }
     }
@@ -522,6 +525,10 @@ impl Session {
     /// change (an Insert a failed Isolated subscriber rolled back is not: the rollback restores the change counter).
     fn run_writes(&self, start: &WriteMark) -> RunWrites {
         let now = self.save_write_mark();
+        // An error caught inside the run (an Isolated subscriber's) is a state the cells do not have.
+        if now.caught != start.caught {
+            return RunWrites::Other;
+        }
         if (now.store, &now.crm, now.reports) == (start.store, &start.crm, start.reports) {
             return RunWrites::Nothing;
         }

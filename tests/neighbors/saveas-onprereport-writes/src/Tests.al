@@ -143,14 +143,6 @@ codeunit 97521 "NW Refused Tests"
         Expect(Cells.Cell(Report::"NW Multi Rpt", 101, ReportFormat::Html, 1), 'false Dialog/E1 caller=Yes report=No');
     end;
 
-    // BC stops the transaction fatally when Codeunit.Run starts with an uncommitted write of the caller (corpus pull request
-    // 2083 holds it as a finding): the runner's own rule for it, not the entry's, answers.
-    [Test]
-    procedure Multi_S1_RunWithUncommittedCallerRow()
-    begin
-        Expect(Cells.Cell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf, 6), 'raised Dialog/E1 caller=Yes report=No');
-    end;
-
     // ---- not served: the report ----
 
     [Test]
@@ -187,6 +179,30 @@ codeunit 97521 "NW Refused Tests"
     procedure ExtensionWithColumn_S1_Bool_Pdf()
     begin
         Expect(Cells.Cell(Report::"NW Ext Col Rpt", 101, ReportFormat::Pdf, 1), 'false Dialog/E1 caller=Yes report=No');
+    end;
+
+    local procedure Expect(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('expected [%1] but was [%2]', Want, Got);
+    end;
+
+    var
+        Cells: Codeunit "NW Cells";
+}
+
+// Apart from the refused ones: a test after a refused test of its codeunit carries a "ran after refused" note that differs
+// with the refusals of each binary.
+codeunit 97523 "NW Kept Tests"
+{
+    Subtype = Test;
+
+    // BC stops the transaction fatally when Codeunit.Run starts with an uncommitted write of the caller (corpus pull request
+    // 2083 holds it as a finding): the runner's own rule for it, not the entry's, answers.
+    [Test]
+    procedure Multi_S1_RunWithUncommittedCallerRow()
+    begin
+        Expect(Cells.Cell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf, 6), 'raised Dialog/E1 caller=Yes report=No');
     end;
 
     local procedure Expect(Got: Text; Want: Text)
