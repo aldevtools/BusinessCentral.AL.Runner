@@ -520,6 +520,10 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
     // A Text, a Code, a Char, a Guid, an Integer, a BigInteger, an Enum and an Option keep their path: their text no
     // culture changes (the Enum and Option captions follow the language). Checked before the builtin list, so the
     // early `measured` refusal does not swallow them.
+    if matches!(v, Value::Library(name, _) if name == "KeyRef") {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
     if matches!(
         v,
         Value::Text(_)
@@ -2223,6 +2227,19 @@ mod tests {
             Ok("Ja".to_string())
         );
         assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
+        assert_eq!(
+            crate::formatstr::format_with_string(
+                &dec("3.05167"),
+                0,
+                "<Precision,3:3><Sign><Integer,2><Filler Character,0><Decimals>",
+                &de
+            ),
+            Ok("03,052".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("13.5671"), 0, "<Integer,4><Filler Character,0><Decimals>", &de),
+            Ok("0013,5671".to_string())
+        );
         // A format string refuses too.
         assert!(crate::formatstr::format_with_string(&dec("1.5"), 0, "<Integer>", &de).is_err());
         // Unmeasured cells of the measured types refuse.

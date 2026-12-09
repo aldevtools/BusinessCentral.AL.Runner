@@ -2830,14 +2830,18 @@ mod tests {
         assert_eq!(dec(&mut ctx, "-0.5"), Some(Decimal::new(-5, 0)));
         // The measured error: with the result used it is false; as a statement the pinned German Decimal text is raised.
         assert_eq!(dec(&mut ctx, "1,5.5"), None);
-        // Every other form refuses through the culture owner.
+        // An invalid text answers false with the pinned German Decimal text as the last error.
         for text in ["12.5pt", "$5", "", " 12,5", "1;5", "1 5"] {
             assert!(
                 matches!(
                     de_read(&mut ctx, Value::Decimal(Decimal::ZERO), text),
-                    Err(Signal::Unsupported(_))
+                    Ok((Value::Boolean(false), _))
                 ),
                 "{text:?}"
+            );
+            assert_eq!(
+                crate::native::Ctx::last_error(&ctx).message,
+                format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ Decimal ausgewertet werden.")
             );
         }
         // The culture-free targets are served through the en-US paths (measured 2026-12-09): a Char, an Integer,

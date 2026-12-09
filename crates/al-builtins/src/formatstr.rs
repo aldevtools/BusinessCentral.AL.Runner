@@ -205,8 +205,52 @@ pub fn format_with_field_places(
     // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
     // other format string refuses.
     if let Some(culture) = ctx.session_culture() {
+        /// The measured de-DE Decimal format-string family: `[<Precision,a:b>]<Sign><Integer,n><Filler Character,0><Decimals>`
+        /// (2026-12-09: `3.05167` gives `03,052`, `13.5671` gives `0013,5671`). Any other code or order returns `None`; a
+        /// negative value is not measured.
+        fn de_decimal_codes_cell(v: &Value, template: &str) -> Option<String> {
+            let Value::Decimal(d) = v else { return None };
+            let (prec, rest) = match template.strip_prefix("<Precision,") {
+                Some(r) => {
+                    let (p, rest) = r.split_once('>')?;
+                    let (a, b) = p.split_once(':')?;
+                    let a: u32 = a.parse().ok()?;
+                    let b: u32 = b.parse().ok()?;
+                    if a != b {
+                        return None;
+                    }
+                    (Some(b), rest)
+                }
+                None => (None, template),
+            };
+            // `<Sign>` is present in one measured cell and absent in the other.
+            let rest = rest.strip_prefix("<Sign>").unwrap_or(rest);
+            let rest = rest.strip_prefix("<Integer,")?;
+            let (n, rest) = rest.split_once('>')?;
+            let n: usize = n.parse().ok()?;
+            let rest = rest.strip_prefix("<Filler Character,0>")?;
+            if rest != "<Decimals>" || (d.is_sign_negative() && !d.is_zero()) {
+                return None;
+            }
+            let rounded = match prec {
+                Some(b) => d.round_dp(b),
+                None => *d,
+            };
+            let text = rounded.to_string();
+            let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+            let frac = match prec {
+                Some(b) => format!("{frac:0>width$}", width = b as usize),
+                None => frac.to_string(),
+            };
+            Some(format!("{int:0>width$},{frac}", width = n))
+        }
+
         // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
         // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
+        if let Some(text) = de_decimal_codes_cell(v, template) {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
+            return Ok(text);
+        }
         if template == "<Standard Format,0>" {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatStandardZero);
             return crate::format::format_value(v, length, 0, ctx).map_err(|f| match f {
