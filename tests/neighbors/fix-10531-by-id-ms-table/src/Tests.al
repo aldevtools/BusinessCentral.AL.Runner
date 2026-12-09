@@ -124,7 +124,7 @@ codeunit 50510 "NB By Id Tests"
         L.Clear();
         T.Code := 'NB1';
         T.Insert(true);
-        if L.Text() <> 'DepBeforeInsert;AutBeforeInsert;DepMs;AutAfterInsert;AutSkip;AutHigh;' then
+        if L.Text() <> 'DepBeforeInsert;AutBeforeInsert;DepMs;AutAfterInsert;AutHigh;' then
             Error('order: %1', L.Text());
     end;
 
@@ -138,7 +138,7 @@ codeunit 50510 "NB By Id Tests"
         L.Clear();
         T.Code := 'NB1';
         T.Insert(true);
-        if L.Text() <> 'DepBeforeInsert;AutBeforeInsert;DepMs;AutAfterInsert;AutSkip;AutHigh;' then
+        if L.Text() <> 'DepBeforeInsert;AutBeforeInsert;DepMs;AutAfterInsert;AutHigh;' then
             Error('order: %1', L.Text());
         T.Delete(false);
     end;
@@ -189,7 +189,7 @@ codeunit 50510 "NB By Id Tests"
     [Test]
     procedure AutMs_SkipFlagsTrue_Insert()
     var
-        T: Record "NB Ms Row" temporary;
+        T: Record "NB Ms Skip Row" temporary;
     begin
         T.Code := 'NB1';
         T.Insert(true);

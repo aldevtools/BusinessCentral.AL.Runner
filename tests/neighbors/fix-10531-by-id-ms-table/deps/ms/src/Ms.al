@@ -35,3 +35,9 @@ table 50555 "NB Ms Modify Row"
     fields { field(1; Code; Code[10]) { } }
     keys { key(PK; Code) { Clustered = true; } }
 }
+
+table 50556 "NB Ms Skip Row"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}

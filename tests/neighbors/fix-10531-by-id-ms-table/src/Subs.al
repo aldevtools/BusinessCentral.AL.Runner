@@ -44,8 +44,8 @@ codeunit 50500 "NB Aut Ms Events"
 
 codeunit 50501 "NB Aut Ms Skip Flags"
 {
-    [EventSubscriber(ObjectType::Table, 50550, 'OnAfterInsertEvent', '', true, true)]
-    local procedure AutSkipInsert(var Rec: Record "NB Ms Row"; RunTrigger: Boolean)
+    [EventSubscriber(ObjectType::Table, 50556, 'OnAfterInsertEvent', '', true, true)]
+    local procedure AutSkipInsert(var Rec: Record "NB Ms Skip Row"; RunTrigger: Boolean)
     var
         L: Codeunit "NB Pub Log";
     begin
