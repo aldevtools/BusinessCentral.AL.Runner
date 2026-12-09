@@ -234,13 +234,7 @@ impl Members {
                 };
                 let owner = [(top, Owner::Root), (line, Owner::Line)]
                     .into_iter()
-                    .find_map(|(node, o)| {
-                        schema
-                            .children(node)
-                            .iter()
-                            .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(*g))
-                            .then_some(o)
-                    })?;
+                    .find_map(|(node, o)| has_text_slot(schema, node, *g).then_some(o))?;
                 (value(e, slot, from == Owner::Line) && reads_field(e)).then_some(owner)
             })
             .collect()
@@ -253,11 +247,7 @@ impl Members {
         let stmts = Self::stmts(&program.objects[schema.object].routines[r]);
         let root = schema.node(top);
         match stmts[..] {
-            [Stmt::Assign(Place::Global(g), e)] if matches!(unconverted(e), Expr::Const(ir::Const::Text(_))) => schema
-                .children(top)
-                .iter()
-                .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(*g))
-                .then_some(()),
+            [Stmt::Assign(Place::Global(g), e)] if matches!(unconverted(e), Expr::Const(ir::Const::Text(_))) => has_text_slot(schema, top, *g).then_some(()),
             [
                 Stmt::Expr(Expr::Builtin {
                     id,
@@ -281,6 +271,14 @@ impl Members {
             _ => None,
         }
     }
+}
+
+/// Whether global `g` is the variable of a text element directly below table element `node`.
+fn has_text_slot(schema: &Schema, node: usize, g: usize) -> bool {
+    schema
+        .children(node)
+        .iter()
+        .any(|&k| schema.node(k).kind == ir::XmlNodeKind::Text && schema.node(k).slot == Some(g))
 }
 
 /// The value reads a field of the record: every measured assignment does, a constant alone is not measured.
