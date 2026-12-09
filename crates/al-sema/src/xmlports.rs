@@ -1115,7 +1115,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     .map(|r| (t.name().to_ascii_lowercase(), r))
             })
             .collect();
-        let (min_zero, min_once, max_unbounded) = declared_occurs(&layout, i);
+        let (min_zero, min_once, max_unbounded) = declared_occurs(layout, i);
         let mut node = ir::XmlNode {
             name: raw.name.clone(),
             xml_name: raw.xml_name.clone(),
