@@ -210,41 +210,74 @@ pub fn format_with_field_places(
         /// negative value is not measured.
         fn de_decimal_codes_cell(v: &Value, template: &str) -> Option<String> {
             let Value::Decimal(d) = v else { return None };
-            let (prec, rest) = match template.strip_prefix("<Precision,") {
+            if d.is_sign_negative() && !d.is_zero() {
+                return None;
+            }
+            // `<@n,m@>` expands to the precision family (customer file: `<@4,0@>` -> `0014`, `<@5,1@>` -> `00013,6`).
+            let expanded;
+            let template = if let Some(inner) = template.strip_prefix("<@") {
+                let inner = inner.strip_suffix("@>")?;
+                let (n, m) = inner.split_once(',')?;
+                let n: u32 = n.parse().ok()?;
+                let m: u32 = m.parse().ok()?;
+                expanded = format!("<Precision,{m}:{m}><Sign><Integer,{n}><Filler Character,0><Decimals>");
+                expanded.as_str()
+            } else {
+                template
+            };
+            let rest = template;
+            let (prec, rest) = match rest.strip_prefix("<Precision,") {
                 Some(r) => {
                     let (p, rest) = r.split_once('>')?;
                     let (a, b) = p.split_once(':')?;
                     let a: u32 = a.parse().ok()?;
                     let b: u32 = b.parse().ok()?;
-                    if a != b {
-                        return None;
-                    }
-                    (Some(b), rest)
+                    ((a == b).then_some(b), rest)
                 }
-                None => (None, template),
+                None => (None, rest),
             };
-            // `<Sign>` is present in one measured cell and absent in the other.
             let rest = rest.strip_prefix("<Sign>").unwrap_or(rest);
-            let rest = rest.strip_prefix("<Integer,")?;
-            let (n, rest) = rest.split_once('>')?;
-            let n: usize = n.parse().ok()?;
-            let rest = rest.strip_prefix("<Filler Character,0>")?;
-            if rest != "<Decimals>" || (d.is_sign_negative() && !d.is_zero()) {
+            let (pad, rest) = match rest.strip_prefix("<Integer,") {
+                Some(r) => {
+                    let (n, rest) = r.split_once('>')?;
+                    let n: usize = n.parse().ok()?;
+                    (Some(n), rest.strip_prefix("<Filler Character,0>")?)
+                }
+                None => (None, rest),
+            };
+            let decimals = rest == "<Decimals>";
+            if !decimals && !rest.is_empty() {
                 return None;
             }
-            let rounded = match prec {
-                Some(b) => d.round_dp(b),
-                None => *d,
+            let (int, frac) = match (prec, decimals) {
+                (Some(b), true) => {
+                    let rounded = d.round_dp(b);
+                    let text = rounded.to_string();
+                    let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+                    (int.to_string(), format!("{frac:0>width$}", width = b as usize))
+                }
+                (Some(_), false) => (d.round_dp(0).trunc().to_string(), String::new()),
+                (None, true) => {
+                    let text = d.to_string();
+                    let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+                    (int.to_string(), frac.to_string())
+                }
+                (None, false) => (d.trunc().to_string(), String::new()),
             };
-            let text = rounded.to_string();
-            let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
-            let frac = match prec {
-                Some(b) => format!("{frac:0>width$}", width = b as usize),
-                None => frac.to_string(),
+            let int = match pad {
+                Some(n) => format!("{int:0>width$}", width = n),
+                None => String::new(),
             };
-            Some(format!("{int:0>width$},{frac}", width = n))
+            let comma = if decimals && !frac.is_empty() { "," } else { "" };
+            Some(format!("{int}{comma}{frac}"))
         }
 
+        // An empty format string expands to `<Standard Format,0>` (customer file ExpandFormat).
+        let template = if template.is_empty() {
+            "<Standard Format,0>"
+        } else {
+            template
+        };
         // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
         // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
         if let Some(text) = de_decimal_codes_cell(v, template) {

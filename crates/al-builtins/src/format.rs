@@ -2228,6 +2228,30 @@ mod tests {
             Ok("Ja".to_string())
         );
         assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
+        // The customer file's FormatVariant cells (StringInterpolation.Codeunit.al, Tests 14-24).
+        for (v, template, want) in [
+            (dec("3.5"), "<Sign><Integer,5><Filler Character,0>", "00003"),
+            (dec("3.05167"), "<Precision,3:3><Decimals>", ",052"),
+            (
+                dec("13.5671"),
+                "<Precision,0:0><Sign><Integer,4><Filler Character,0><Decimals>",
+                "0014",
+            ),
+            (dec("13.5671"), "<@4,0@>", "0014"),
+            (dec("13.5671"), "<@5,1@>", "00013,6"),
+            (dec("13.5671"), "<@5,2@>", "00013,57"),
+            (Value::Date(day_from_civil(2003, 2, 1), false), "", "01.02.03"),
+            (Value::Time(5 * 3_600_000 + 1), "", "05:00:00"),
+            (Value::Text("bla".into()), "", "bla"),
+            (Value::Integer(10), "", "10"),
+            (Value::Boolean(true), "", "Ja"),
+        ] {
+            assert_eq!(
+                crate::formatstr::format_with_string(&v, 0, template, &de),
+                Ok(want.to_string()),
+                "{template}"
+            );
+        }
         assert_eq!(
             crate::formatstr::format_with_string(
                 &dec("3.05167"),
