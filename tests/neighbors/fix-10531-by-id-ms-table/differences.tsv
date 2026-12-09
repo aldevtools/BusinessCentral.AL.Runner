@@ -11,6 +11,5 @@ NB By Id Tests::AutAndDep_SameEvent_Order	ASSUMED subscriber-publisher-by-id (co
 NB By Id Tests::AutAndDep_SameEvent_Order_Stored	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:507)
 NB By Id Tests::AutAndDep_BeforeModify_SkipFlagsTrue_Order	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:546)
 NB By Id Tests::AutAndDep_AfterModify_Order_ById	ASSUMED subscriber-publisher-by-id (corpus PR 2079; the order on this event is the name form's, measured for three other events)
-NB By Id Tests::AutMs_SkipFlagsTrue_Insert	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2079 :546 measured true, true on OnBeforeModifyEvent; the second id: tests before it are refused on main)
 NB By Id Tests::AutMs_ManualUnbound_Delete	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (manual subscriber, not bound: main's mechanism)
 NB By Id Tests::AutMs_ManualBound_Delete	REFUSED event onafterdeleteevent: codeunit "NB Aut Ms Manual".AutManualDelete subscribes to its publisher by the id 50550

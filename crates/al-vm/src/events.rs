@@ -541,8 +541,8 @@ fn bare_id(written: &str) -> Option<&str> {
 ///   OnAfterResolveAutoFormat (:201).
 ///
 /// For a subscriber of the app under test or of a dependency app (corpus PR 2079):
-/// - a subscriber of a codeunit that is not `EventSubscriberInstance = Manual` whose two Skip flags are equal
-///   (`skip_flags_equal`), to the
+/// - a subscriber of a codeunit that is not `EventSubscriberInstance = Manual` whose two Skip flags are `false, false`, or
+///   `true, true` on OnBeforeModifyEvent (`skip_flags_measured`), to the
 ///   [`TABLE_BY_ID_EVENTS`] and OnBeforeModifyEvent of a table of Microsoft's (table 259 "Transport Method" measured, a
 ///   temporary record :308, :325 and a stored one :342, :361), or, for a dependency app's subscriber, to the
 ///   [`TABLE_BY_ID_EVENTS`] of a table of its own app (:380, :416). The order of the apps on one event is the registry's sort
@@ -557,7 +557,12 @@ fn by_id_measured(
     (found, args): (Option<usize>, &[String]),
 ) -> bool {
     // The two Skip flags of the attribute (SbiMsTableTests.al :546, :558 measured `true, true`, the other cells `false, false`).
-    let skip_flags_equal = flag(args, 4) == flag(args, 5);
+    // `true, true` only on OnBeforeModifyEvent; `false, false` on every served event; mixed flags are not measured.
+    let skip_flags_measured = match (flag(args, 4), flag(args, 5)) {
+        (false, false) => true,
+        (true, true) => event == "onbeforemodifyevent",
+        _ => false,
+    };
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
     if platform_by_id_events(kind, id).contains(&event) {
@@ -583,12 +588,15 @@ fn by_id_measured(
         // The app under test's own table (SbiSubscriberByIdTests.al:78). The measured rows of SbiMsTableTests.al, for a subscriber
         // of a codeunit that is not `EventSubscriberInstance = Manual` whose Skip flags are equal: a table of Microsoft's (:308,
         // :325, :342, :361, :546, :558), or a dependency app's subscriber to a table of its own app (:380, :416, the five events).
-        let microsoft = apps
-            .get(p.app as usize)
-            .is_some_and(|a| al_ir::is_microsoft_publisher(&a.publisher));
+        // A manifest that names no publisher is no Microsoft app here (`is_microsoft_publisher` counts it as one; the pin is the
+        // publisher `Microsoft`, and the test `a_bare_id_subscriber_to_a_table_of_another_app_refuses_the_raise` keeps it refused).
+        let microsoft = apps.get(p.app as usize).is_some_and(|a| {
+            let publisher = a.publisher.trim();
+            !publisher.is_empty() && al_ir::is_microsoft_publisher(publisher)
+        });
         let own_table = p.app == o.app && TABLE_BY_ID_EVENTS.contains(&event);
         return (of_app_under_test && own_table)
-            || (skip_flags_equal && !is_manual(o) && (microsoft || (!of_app_under_test && own_table)));
+            || (skip_flags_measured && !is_manual(o) && (microsoft || (!of_app_under_test && own_table)));
     }
     if !of_app_under_test || p.app != o.app {
         return false;
@@ -834,7 +842,9 @@ impl Registry {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
                                     let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();
-                                    reg.refuse_by_id((key, event), element, (oi, o, &r.name), id);
+                                    let written =
+                                        format!("{id} with the Skip flags {}, {}", flag(&args, 4), flag(&args, 5));
+                                    reg.refuse_by_id((key, event), element, (oi, o, &r.name), &written);
                                     continue;
                                 }
                             }

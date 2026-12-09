@@ -184,19 +184,15 @@ codeunit 50510 "NB By Id Tests"
         T.Insert(true);
     end;
 
-    // The Skip flags of the attribute are true, true (SbiMsTableTests.al:546 measured them on OnBeforeModifyEvent; read as the same
-    // for another event): BC calls the subscriber as for false.
+    // Refused: the Skip flags are true, true on OnAfterInsertEvent; SbiMsTableTests.al:546, :558 measured them on
+    // OnBeforeModifyEvent only (the cells for the other events are a probe writer's task on corpus PR 2079).
     [Test]
     procedure AutMs_SkipFlagsTrue_Insert()
     var
         T: Record "NB Ms Row" temporary;
-        L: Codeunit "NB Pub Log";
     begin
-        L.Clear();
         T.Code := 'NB1';
         T.Insert(true);
-        if not L.Has('AutSkip') then
-            Error('the subscriber with the Skip flags was not called');
     end;
 
     // Refused as on main: another event of the Microsoft table (OnBeforeDeleteEvent).
