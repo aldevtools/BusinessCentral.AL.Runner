@@ -85,7 +85,7 @@ fn run(body: &str) -> Result<Value, Signal> {
 
 #[test]
 fn relation_answers_the_table_of_the_arm_that_applies() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefRelation.al:36-130, TestFieldRefRelationFieldClass.al:60-145
+    // corpus:"Test FieldRef Relation"/Initialize, corpus:"Test FieldRef Relation"/FieldRef_Relation_PlainRelation_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_RelationWithWhereFieldLink_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_FieldWithoutTableRelation_ReturnsZero, corpus:"Test FieldRef Relation"/FieldRef_Relation_ConditionalWithWhereFieldLink_SelectsTheIfArm, corpus:"Test FieldRef Relation"/FieldRef_Relation_ConditionalWithWhereFieldLink_SelectsTheElseArm, corpus:"Test Relation Field Class"
     let r = run(
         "procedure F(): Text var RR: RecordRef; s: Text; begin
             RR.Open(50952);
@@ -113,7 +113,7 @@ fn relation_of_a_target_outside_the_workspace_is_refused() {
 
 #[test]
 fn system_created_by_relates_to_the_user_table() {
-    // corpus record/TestFieldDataClassificationVirtualTable.al:92-100
+    // corpus:"Test Field Classification VTbl"/RecordRef_SystemCreatedBy_Relation_IsTheUserTable
     let r = run(
         "procedure F(): Integer var RR: RecordRef; begin RR.Open(50952); exit(RR.Field(2000000002).Relation()); end;",
     );
@@ -122,7 +122,7 @@ fn system_created_by_relates_to_the_user_table() {
 
 #[test]
 fn validate_refuses_a_value_the_related_table_lacks() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefRelation.al:182-262 ('cannot be found in the related table')
+    // corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_RefusesARowOutsideTheFilter, corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_AcceptsARowInsideTheFilter, corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_NarrowsToTheReferencingRowsOwnGroup ('cannot be found in the related table')
     let m = text(run("procedure F(): Text var C: Record \"Rel Child\"; begin
             asserterror C.Validate(Plain, 'NOPE');
             exit(GetLastErrorText() + '[' + C.Plain + ']');
@@ -137,7 +137,7 @@ fn validate_refuses_a_value_the_related_table_lacks() {
 
 #[test]
 fn validate_accepts_known_blank_unchecked_and_directly_assigned_values() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefRelationFieldClass.al:130-170, table-objects/extensions/TestTableExtFieldTableRelation.al:94-160
+    // corpus:"Test Relation Field Class"/Validate_FlowFilter_UnknownValue_IsRefused, corpus:"Test Relation Field Class"/Validate_FlowFilter_KnownValue_IsAccepted, corpus:"Test Relation Field Class"/Validate_FlowFilterWithValidateTableRelationFalse_AcceptsUnknownValue, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationFlowFilter_ReturnsRelatedTableId, corpus:"Test TableExt Field Relation"/TableExt_Validate_BaseTableRelation_NoRelatedRow_Throws, corpus:"Test TableExt Field Relation"/TableExt_Validate_BaseTableRelation_RelatedRowExists_AssignsTheValue, corpus:"Test TableExt Field Relation"/TableExt_Assign_ContributedRelation_NoRelatedRow_IsNotChecked, corpus:"Test TableExt Field Relation"/Initialize
     let r = run(
         "procedure F(): Text var C: Record \"Rel Child\"; P: Record \"Rel Parent\"; s: Text; begin
             P.Code := 'P1'; P.Insert();
@@ -153,7 +153,7 @@ fn validate_accepts_known_blank_unchecked_and_directly_assigned_values() {
 
 #[test]
 fn validate_where_field_narrows_the_related_rows_to_the_referencing_rows_group() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefRelation.al:215-262
+    // corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_AcceptsARowInsideTheFilter, corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_NarrowsToTheReferencingRowsOwnGroup
     let r = run(
         "procedure F(): Text var C: Record \"Rel Child\"; P: Record \"Rel Parent\"; s: Text; begin
             P.Code := 'P-G1'; P.Grp := 'G1'; P.Insert();
@@ -190,7 +190,7 @@ fn validate_follows_the_arm_the_condition_selects() {
 
 #[test]
 fn record_relation_answers_the_arm_and_raises_no_relationship_for_an_uncaptioned_field() {
-    // corpus record/TestRecordExtended.al:15-40, recordref-fieldref/fieldref/TestFieldRefRelationFieldClass.al:168-190 (the arm);
+    // corpus:"Test Record Extended"/Record_Relation_NonRelatedField_Throws, corpus:"Test Record Extended"/Record_Relation_EntryNoField_Throws, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationFlowFilter_ReturnsRelatedTableId, corpus:"Test Relation Field Class"/FieldRef_Relation_BaseApplicationConditionOnFlowFilter_FirstArmApplies (the arm);
     // assumption `record-relation-no-relationship`, corpus PR 1477 metadata/platform-tables/FieldRelationFieldNoReaders.al:462-472
     // and :476-495 (NoRelationship for a field without a relation, whose caption and table caption are their names).
     let r = run("procedure F(): Text var C: Record \"Rel Child\"; s: Text; begin
@@ -227,7 +227,7 @@ fn record_relation_answers_the_arm_and_raises_no_relationship_for_an_uncaptioned
 
 #[test]
 fn a_relation_onto_system_row_version_relates_to_the_primary_key() {
-    // corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:229-262: even an existing row's
+    // corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion: even an existing row's
     // own rowversion is refused, because the target is the primary key
     let src = r#"
 table 50960 "RV Line" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -274,7 +274,7 @@ fn a_where_const_naming_an_option_member_with_a_hyphen_is_enforced() {
 
 /// A relation filtered by `field(F)` where F is a FlowField of the same record: the check calculates F
 /// itself, so `Validate` passes without a prior CalcFields and fails when the calculated value does not
-/// match (staging types/PZMisc.al:Validate_TableRelationFilteredByAFlowField, BC 29.0; a Pageworks test).
+/// match (staging corpus:"PZ Misc Probe"/Validate_TableRelationFilteredByAFlowField, BC 29.0; a Pageworks test).
 #[test]
 fn a_relation_filtered_by_a_flowfield_of_the_record_calculates_it() {
     let r = run(
@@ -294,7 +294,7 @@ fn a_relation_filtered_by_a_flowfield_of_the_record_calculates_it() {
     );
 }
 
-// record/PnF29RelationByFlowField.al:242-260 (FlowRelation_Condition_NoCalcFields): Validate calculates a
+// corpus:"LT PnF Relation By FlowField"/FlowRelation_Condition_NoCalcFields (FlowRelation_Condition_NoCalcFields): Validate calculates a
 // FlowField that an if condition of the relation names; no CalcFields is needed first.
 #[test]
 fn validate_calculates_a_flowfield_named_by_an_arm_condition() {
@@ -317,7 +317,7 @@ fn validate_calculates_a_flowfield_named_by_an_arm_condition() {
     assert_eq!(text(r), "ONLYA|ONLYB");
 }
 
-// record/table-relation/ScEnumConstRelation.al:52-53, :101-140: a condition `const("Enum"::Value)` on an Enum field
+// corpus:table:"LT SC Rel Host", corpus:"LT SC Enum Const Relation"/Validate_FirstBranch_StandardIsA, corpus:"LT SC Enum Const Relation"/Validate_SecondBranch_StandardNotA_KindIsB, corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies: a condition `const("Enum"::Value)` on an Enum field
 // of the field's own enum selects its arm as `const(Value)` does. An enum other than the field's is not pinned.
 #[test]
 fn an_enum_qualified_const_condition_selects_its_arm() {

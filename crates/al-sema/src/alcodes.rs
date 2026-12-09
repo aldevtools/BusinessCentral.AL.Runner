@@ -65,6 +65,14 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
         "a table FlowField of type Decimal whose CalcFormula is a count (alcodes/count_flowfield.rs; case 2970)",
     ),
     (
+        "AL0537",
+        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page of the same app from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+    ),
+    (
+        "AL0577",
+        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+    ),
+    (
         "AL0172",
         "unary minus on an Enum or Option variable or field, unary minus or plus on a Duration (check/infer.rs; cases 0584, 0585, 1531, 1532, 1728, 2268)",
     ),
@@ -114,7 +122,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0124",
-        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; cases 4641-4644, 4654 and 4655, assumption `property-after-section`)",
+        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and the AL0124 cases of corpus pull request 2009 that assumption `page-member-rules` lists; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992)); none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; cases 4641-4644, 4654 and 4655, assumption `property-after-section`)",
     ),
     (
         "AL0132",
@@ -624,6 +632,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     let before = std::mem::take(&mut out);
     // What alc does not read in each object this pass walks, for AL0169 below.
     let mut unreads = std::collections::HashMap::new();
+    // The apps in which member order finds an error, for the page member rules below.
+    let mut misordered = std::collections::HashSet::new();
     for oi in first..ws.objects.len() {
         let o = &ws.objects[oi];
         if ws.kinds[o.app] == AppKind::Dependency {
@@ -658,6 +668,9 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             parameter_names(ws, o.file, obj.syntax(), &mut out);
         }
         keyword_section_names::check(ws, oi, &obj, &mut out);
+        if !order.is_empty() {
+            misordered.insert(o.app);
+        }
         out.append(&mut order);
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
@@ -693,6 +706,21 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             _ => {}
         }
         unreads.insert(oi, unread);
+    }
+    // AL0124 of a page layout member, AL0537 and AL0577 are judged only in an app in which member order finds no error.
+    // Measured (corpus pull request 1992; assumption `page-member-rules`): next to the AL0104 and AL0198 pair or AL0926,
+    // alc gives none of them for a view layout before the pair (4438, 4439), for a Card page with views before the
+    // extension or customization that holds the pair (4440-4462), and for an area property in a section out of order
+    // (4389, 4908). Every case is one file of one app; the app, the unit alc compiles, is our choice of scope, and next to
+    // member order's other errors the three are not judged either, unmeasured. An app is new as a whole in a compile
+    // that grows by apps, so `first` on walks all of it.
+    for oi in first..ws.objects.len() {
+        let o = &ws.objects[oi];
+        let page = matches!(o.kind, ObjKind::Page | ObjKind::PageExtension | ObjKind::Other);
+        if page && ws.kinds[o.app] != AppKind::Dependency && !misordered.contains(&o.app) {
+            page_layout_properties::check(ws, oi, &mut out);
+            page_views::check(ws, oi, &ws.object_ast(oi), &mut out);
+        }
     }
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();
@@ -762,7 +790,7 @@ fn label_trailing_commas(ws: &Workspace, file: usize, types: &[SyntaxNode], out:
 
 /// AL0185 `Table 'Integer' is missing`. The platform table Integer lives in namespace System.Utilities: a file in a namespace
 /// names it bare only through `using System.Utilities;` (must-not-compile 2081: a Record variable, 2082: a report data item;
-/// record/RiNsPlatformTable.al:19 compiles with the using, al-runner issue 5694). Only those two shapes and
+/// corpus:"LT RI Ns Platform Table"/UsingSystemUtilities_RecordInteger_BareAndQualified compiles with the using, al-runner issue 5694). Only those two shapes and
 /// only Integer are pinned: other platform tables, other places that name a table, a qualified name and a file whose namespace
 /// is System.Utilities or below it keep compiling. A table Integer the file finds in its own namespace, a using or among the
 /// objects without a namespace is no error.
@@ -914,7 +942,7 @@ fn client_events_outside_pages(ws: &Workspace, oi: usize, decls: &[ast::VarDecl]
 /// AL0275: a variable of type `DotNet N`, N bare, where the app declares the alias N outside a namespace and an app it
 /// depends on declares N in namespace System (must-not-compile 2359, corpus writer Y20, al-runner issue 6488: System
 /// Application declares String, DateTime and StringBuilder there). The dependency's alias alone, and `DotNet System.N`,
-/// compile (al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al:27-58). Only that shape is pinned: a
+/// compile (corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemString, corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemDateTime_AndBareAlias). Only that shape is pinned: a
 /// file or a declaration in a namespace, another namespace of the dependency, a parameter or a return type keep compiling.
 /// A dependency that is not loaded declares nothing here, so nothing is reported.
 fn ambiguous_dotnet_aliases(ws: &Workspace, oi: usize, decls: &[ast::VarDecl], out: &mut Vec<Diagnostic>) {
@@ -1074,10 +1102,7 @@ fn xmlport_elements(
 /// AL0161. A page customization names a variable of the page it customizes in the `Editable` expression of a
 /// `modify` (corpus 0865); it has no access to the page's variables. Other properties are not judged.
 fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    let Some(parts) = obj.customizes_parts() else { return };
-    let Some(page) = ws.lookup(Some(ws.objects[oi].app), ObjKind::Page, &parts.join(".")) else {
-        return;
-    };
+    let Some(page) = ws.base_page(oi) else { return };
     let page_ast = ws.object_ast(page);
     fn walk(
         ws: &Workspace,
@@ -1340,13 +1365,13 @@ const AL0305_LIMIT: usize = 30;
 /// The longest name of a permission set with `Assignable = true` (2131-permissionset-name-21-characters.al:3-5:
 /// 21 is refused, 20 compiles). Other permission sets have the limit of 30 (2333-permissionset-not-assignable-name-31-characters.al,
 /// 2334-permissionset-no-assignable-name-31-characters.al: 31 is refused; al-language/permissions/permission-sets/
-/// Y12PermSetNames.al: 21 to 30 compile; al-runner issue 6445).
+/// corpus:"LT Y12 PermSet Name Length": 21 to 30 compile; al-runner issue 6445).
 const AL0305_PERMISSION_SET_LIMIT: usize = 20;
 
 /// The name limit AL0305 applies to an object type, where a case pins it: codeunits (0055, 2115, 2120, 2121), tables
 /// (2122), pages (2123), reports (2124), queries (2125), xmlports (2126), table, page and report extensions
 /// (2127-2129), profiles (2130) and permission sets (2131). Enums have no such limit (2132's comment, and
-/// al-language/types/enum-option/CvEnumLongNames.al compiles a name of 38). Enum extensions, permission set
+/// corpus:"LT CV Enum Long Name Tests" compiles a name of 38). Enum extensions, permission set
 /// extensions and interfaces are not pinned and are not judged (docs/probes-needed.md).
 fn name_limit(kind: ObjKind) -> Option<usize> {
     match kind {
@@ -1463,9 +1488,18 @@ fn foreign_properties(kind: ObjKind) -> &'static [&'static str] {
 }
 // behavior-coverage: validation-only end
 
+/// The AL0124 message for property `name` as written (corpus must-not-compile 0305; in a page layout member, 4700 of
+/// corpus pull request 2009, assumption `page-member-rules`).
+fn property_not_in_context(name: &str) -> String {
+    format!(
+        "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
+    )
+}
+
 /// AL0124 for an object property the object type does not have (corpus must-not-compile 0305 to 0310,
-/// 0312) and for `InitValue` on a page field (0315, a property of table fields). A property alc does not read as one
-/// (`unread`) is not judged.
+/// 0312) and for `InitValue` on a page field (0315, a property of table fields). The other properties of a page
+/// layout member are `page_layout_properties`'s, which leaves `InitValue` (a name no layout member takes) to this check.
+/// A property alc does not read as one (`unread`) is not judged.
 fn object_properties(
     ws: &Workspace,
     oi: usize,
@@ -1475,11 +1509,6 @@ fn object_properties(
 ) {
     let kind = ws.objects[oi].kind;
     let file = ws.objects[oi].file;
-    let message = |name: &str| {
-        format!(
-            "The property '{name}' cannot be used in this context. Verify the property is available for the current object type."
-        )
-    };
     for p in obj.properties().filter(|p| !unread.covers(p.syntax())) {
         let name = p.name();
         let bad = match kind {
@@ -1487,7 +1516,8 @@ fn object_properties(
             k => foreign_properties(k).iter().any(|c| c.eq_ignore_ascii_case(&name)),
         };
         if bad {
-            push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&name));
+            let message = property_not_in_context(&name);
+            push(out, ws, file, offset_of(p.syntax()), "AL0124", message);
         }
     }
     if matches!(kind, ObjKind::Page | ObjKind::PageExtension) {
@@ -1498,7 +1528,14 @@ fn object_properties(
                     .find(|p| p.name().eq_ignore_ascii_case("InitValue"))
                     .filter(|p| !unread.covers(p.syntax()))
                 {
-                    push(out, ws, file, offset_of(p.syntax()), "AL0124", message(&p.name()));
+                    push(
+                        out,
+                        ws,
+                        file,
+                        offset_of(p.syntax()),
+                        "AL0124",
+                        property_not_in_context(&p.name()),
+                    );
                 }
             }
         }
@@ -1507,7 +1544,7 @@ fn object_properties(
 
 /// Triggers an object type does not have (corpus must-not-compile 0316 to 0321): the triggers of the other
 /// object types. A codeunit has more triggers than OnRun (install, upgrade and test runner codeunits, corpus
-/// install-upgrade/TestInstallSeeder.al and events/platform-triggers/PTestRunnerTriggers.al:107, :116), so only the
+/// corpus:"Install Seeder" and corpus:"LT P Runner With Triggers"/OnBeforeTestRun, corpus:"LT P Runner With Triggers"/OnAfterTestRun), so only the
 /// triggers of tables, pages, reports and xmlports are judged there.
 // behavior-coverage: validation-only begin
 fn foreign_triggers(kind: ObjKind) -> &'static [&'static str] {
@@ -1952,7 +1989,7 @@ pub(crate) enum Twin {
     /// `ext` is `local`: it compiles; code outside the extension cannot reach it.
     Local,
     /// Error AL0440: both public or protected, in the same app (page and report) or a report extension of another app
-    /// (corpus must-not-compile 0003 and 0042, pages/extensions/TestPageExtensionBaseAccessContracts.al:20).
+    /// (corpus must-not-compile 0003 and 0042, the file header of corpus:"Probe Page Ext Base Access").
     Al0440,
     /// alc compiles both: a page extension of another app with both public or protected (warning AL0523 only), or
     /// `internal` on either side (same app or another app; in the same app a bare call of the name in the extension
@@ -2195,7 +2232,7 @@ fn report_variable_columns(ws: &Workspace, file: usize, obj: &ast::Object) -> Ve
 
 /// AL0385. `IncludeCaption = true` on a report column whose source is an expression, not a named
 /// field (corpus 0015), or a bare name of a global variable of the report that no data item's table has a field of (corpus 2010).
-/// A source written with a data item name (`Item.Field`) is a named field (streams/P138ColCaptionQualified.al).
+/// A source written with a data item name (`Item.Field`) is a named field (corpus:"LT P138 Col Caption Tests").
 fn report_columns(
     ws: &Workspace,
     file: usize,
@@ -2690,6 +2727,8 @@ mod keyword_variable_names;
 mod member_order;
 pub(crate) use member_order::Unread;
 mod moved_stub_variables;
+mod page_layout_properties;
+mod page_views;
 mod permissions_property;
 mod scope_verbatim;
 mod subscriber_var_param;

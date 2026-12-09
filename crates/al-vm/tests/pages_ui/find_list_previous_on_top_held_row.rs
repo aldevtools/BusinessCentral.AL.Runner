@@ -1,5 +1,5 @@
 //! `Previous` on the top row a list or part holds after its open read stepped back from a full first window over 20 rows above it
-//! (al-runner issue 10338; open corpus PR, testpage/PnF06FindListMoves.al writer WD, measured on a local BC of every supported
+//! (al-runner issue 10338; open corpus PR, corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of every supported
 //! major; assumption list-previous-on-top-held-row-steps-up). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! Previous on the top row held answers false and leaves the cursor there, but steps up as First does from that row: it reads the
@@ -377,10 +377,11 @@ fn close_after_the_step_up_refuses_with_an_unsaved_row_or_after_rows_read_again(
     }
 }
 
-// Not measured after the step-up: Next onto the last row held (a read-on), Last, and a page with close triggers (the order of the
-// Close read among them). Refused.
+// Not measured after the step-up: Next onto the last row held (a read-on) and Last. Refused. On a list with its own OnClosePage,
+// Close reads the cursor row before the trigger runs (al-runner issue 10469, WD_DayCloseList_TwentyPrevious_
+// ThenPreviousFromTheTopRowHeld_Close `R10;Q;C;`; `held_above_close_code` holds the other close code).
 #[test]
-fn unmeasured_moves_after_the_step_up_and_a_page_with_close_triggers_are_refused() {
+fn unmeasured_moves_after_the_step_up_are_refused_and_close_reads_before_the_close_trigger() {
     let mut b = built();
     for steps in [
         format!("{}{}", previous(21), "N".repeat(39)),
@@ -389,7 +390,7 @@ fn unmeasured_moves_after_the_step_up_and_a_page_with_close_triggers_are_refused
         let r = try_walk(&mut b, 60, 30, &steps);
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{steps}: {r:?}");
     }
-    let r = closing_list(&mut b, 21);
-    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    let want = format!("{}No,close={}R10;closed;", "Yes,".repeat(20), step_up_from_top(10));
+    assert_eq!(text(closing_list(&mut b, 21)), want);
     assert_eq!(text(closing_list(&mut b, 20)), "Yes,".repeat(20) + "close=closed;");
 }

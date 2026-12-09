@@ -1,5 +1,5 @@
 //! `[ReportHandler]`: a run that would show the request page calls the handler with the report instead
-//! (reports/reporthandler/AeReportHandler.al, AeReportHandlerCalls.al).
+//! (corpus:"LT AE Report Handler", corpus:"LT AE Report Handler Calls").
 
 use al_test_cli::report::Outcome;
 
@@ -82,7 +82,7 @@ fn a_report_handler_for_a_report_with_a_layout_is_refused() {
 }
 
 /// A run without the request page of a report that renders output calls the handler bound for it (Run: reports/layouts-saveas/
-/// Y43SystemPrinterRequestPage.al:313 Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler; RunModal:
+/// corpus:"LT Y43 SP Request Page Tests"/Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler; RunModal:
 /// reports/reporthandler/AeReportHandler.al:237 Report_RunModal_RdlcReportCallsRegisteredHandler, corpus pull request 1199, al-runner
 /// issue 7269: `Report.RunModal(Report::"Assembly Order", false, false)` logs `rdlc-handler;`).
 #[test]
