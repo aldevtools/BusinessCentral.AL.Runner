@@ -411,7 +411,9 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
         && n.link_node.is_some()
         && !n.link_fields.is_empty()
         && schema.xp().direction == ir::XmlDirection::Export;
-    if !(linked_min_once && source) {
+    // The line of a measured once/zero root is gated by `measured` (ROZM_RozTempLine, ROZM_RozViewLine: MaxOccurs = Unbounded).
+    let under_measured_root = n.parent.is_some_and(|p| shape::zero_once_root_with_lines(schema, p));
+    if !(linked_min_once && source) || under_measured_root {
         return Ok(());
     }
     let view = n.source_view.as_deref().map(crate::views::view_clauses);
