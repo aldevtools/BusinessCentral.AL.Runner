@@ -64,7 +64,8 @@ pub(super) fn signal(
         // `Regex(String, RegexOptions)` is not measured (corpus pull request 2057, ErTRuntimeErrors.al Regex_*,
         // RegexCtorParseError.al Ctor_*, assumption dotnet-regex-parse-exception).
         (MemberKind::Construct, "System.Text.RegularExpressions.RegexParseException")
-            if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex") && matches!(values.len(), 1 | 3) =>
+            if clr_type.eq_ignore_ascii_case("System.Text.RegularExpressions.Regex")
+                && matches!(values.len(), 1 | 3) =>
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetRegexParseException);
             Some((clr_type.to_string(), "DotNetInvoke:RegexParse"))
