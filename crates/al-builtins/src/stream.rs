@@ -904,7 +904,7 @@ pub enum Made {
 
 /// Where an `InStream` reads from.
 #[derive(Debug)]
-enum Source {
+pub(crate) enum Source {
     /// Bytes taken once (a resource, a download).
     Snapshot(Vec<u8>),
     /// A Blob buffer: later writes show (the content of a buffer that was not loaded is empty).
@@ -934,6 +934,8 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
+    /// The stream stands past the end of a Blob a measured route replaced (`stream_live_view::follow`): a read refuses.
+    pub past_replaced_end: bool,
     /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
     /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
     pub after_line_break_call: bool,
@@ -970,6 +972,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1077,6 +1080,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            past_replaced_end: false,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1150,39 +1154,6 @@ impl InState {
         match &self.source {
             Source::Snapshot(_) => false,
             Source::Live(b) => b.borrow().utf16_binary,
-        }
-    }
-
-    /// Remembers the encoding of a `ReadText` through a UTF-8 or UTF-16 stream on a Blob a stream wrote since it was last saved
-    /// or fetched, and refuses one through the other of the two encodings after it. BC then does not decode as the new stream says: on the 7 bytes of a text written with no
-    /// encoding, `ReadText` through a UTF-16 stream raises InvalidStreamData after one through a UTF-8 stream raised
-    /// (corpus:"LT P175 Stream Written"/P175_Written_None P175_Written_None), where the same kind of bytes on a Blob read
-    /// only as UTF-16 decode with the odd byte dropped (corpus:"LT StT Encodings" CrossEncodingWindowsToOthers
-    /// `windows-as-utf16`); 13 UTF-8 bytes read through a UTF-16 stream after a UTF-8 one give the UTF-8 text
-    /// (corpus:"LT P175 Stream Written"/P175_Written_Utf8), and 14 UTF-16 bytes through a UTF-8 stream after a UTF-16 one the UTF-16 text (corpus:"LT P175 Stream Written"/P175_Written_Utf16).
-    /// Which read decides, and whether the write's encoding counts, is not pinned.
-    fn refuse_unicode_switch(&self) -> Result<(), Signal> {
-        let Source::Live(b) = &self.source else {
-            return Ok(());
-        };
-        if !matches!(self.enc, Encoding::Utf8 | Encoding::Utf16) {
-            return Ok(());
-        }
-        let mut buf = b.borrow_mut();
-        // Once the content was saved or fetched, each stream decodes as it says: E9 00 68 00 reads `éh` through a UTF-16 stream
-        // after a UTF-8 one raised (corpus:"LT Y68 Small Tests" Q6_ReadText_Utf8_OfUtf16Bytes `e-acute utf16`, after Insert and CalcFields).
-        if !buf.written {
-            return Ok(());
-        }
-        match buf.unicode_read {
-            Some(e) if e != self.enc => unsupported(
-                "InStream.ReadText through a UTF-8 or UTF-16 stream on a Blob that an earlier ReadText read with the other of the two encodings (not pinned)",
-            ),
-            Some(_) => Ok(()),
-            None => {
-                buf.unicode_read = Some(self.enc);
-                Ok(())
-            }
         }
     }
 

@@ -69,7 +69,7 @@ pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
 }
 
 /// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
-/// `instream-live-view`).
+/// `instream-live-view`), and marks it when it stands past the end of a buffer a measured route replaced.
 pub(crate) fn follow(s: &mut InState) {
     let Some(mut buf) = s.live_blob().cloned() else {
         return;
@@ -87,19 +87,18 @@ pub(crate) fn follow(s: &mut InState) {
     }
     if moved {
         assume(Assumption::InstreamLiveView);
-        s.source = Source::Live(buf);
+        s.source = Source::Live(buf.clone());
         s.on_blob_field = false;
     }
+    let b = buf.borrow();
+    s.past_replaced_end = b.live_view.replaced && s.pos > b.visible().len();
 }
 
 /// A read through `s` (any use but EOS, Length, `ResetPosition` and `Position :=`, which `served` marks) refuses when `s`
 /// stands past the end of a buffer a measured route replaced: BC returns bytes of freed memory there, no value is measured.
 /// The refusal sits at the read, where those bytes would enter an AL variable, a copy or an output.
 pub(crate) fn refuse_read_past_end(s: &InState, served: bool) -> Result<(), Signal> {
-    let Some(b) = s.live_blob().map(|b| b.borrow()) else {
-        return Ok(());
-    };
-    if !served && b.live_view.replaced && s.pos > b.visible().len() {
+    if s.past_replaced_end && !served {
         return unsupported(
             "use of an InStream that stands past the end of a Blob whose content a Blob assignment or a CalcFields replaced (BC returns bytes of freed memory; only EOS and Length are measured)",
         );

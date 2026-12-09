@@ -144,6 +144,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
+- `stream_live_view.rs`: An InStream follows the buffer that replaced the one it reads (assumption `instream-live-view`). Entry: `follow`.
+- `stream_unicode_switch.rs`: Refuses ReadText through the other of UTF-8 and UTF-16 on a written Blob. Entry: `refuse_unicode_switch`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.

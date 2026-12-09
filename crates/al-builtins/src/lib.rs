@@ -26,6 +26,7 @@ mod stream_read_len;
 mod stream_read_typed;
 pub mod stream_resource_copy;
 pub mod stream_self_copy;
+mod stream_unicode_switch;
 pub mod testcontexts;
 pub mod text;
 pub mod textfns;
