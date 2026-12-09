@@ -85,6 +85,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         client_depth,
         code_close_vetoes,
         open_vetoed,
+        trap_adopted,
         test_methods_started,
         onvalidate_pages,
     } = p;
@@ -124,6 +125,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
+        && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }

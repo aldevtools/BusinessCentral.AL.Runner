@@ -427,40 +427,25 @@ impl Session {
         self.engine.clone()
     }
 
-    /// Whether `rc` is the `Rec` of pages `measured` accepts, or of no page, read through the pages: every page with an
-    /// instance (`EventState::pages_with_instance`) whose `Rec` is `rc` passes `measured`; with none, the code running now
-    /// is codeunit and table code only (`frames`), so no page's code can have handed its `Rec` on. A page whose instance
-    /// another page state adopted (`adopt_instance`) is not in that list: its `Rec` is only reached while its code runs, and
-    /// then the answer is false. False when the state of a page with an instance cannot be read now (code is changing it).
-    pub(crate) fn rec_of_measured_page_or_no_page(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+    /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
+    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
+    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
         let objects = &self.engine.program.objects;
-        let mut held = false;
-        for st in self
-            .events
-            .pages_with_instance
-            .iter()
-            .filter_map(std::rc::Weak::upgrade)
-        {
+        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
+        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
             let Ok(s) = st.try_borrow() else {
                 return false;
             };
             let (Some(inst), Some(slot)) = (s.instance.as_ref(), objects[s.object as usize].rec_slot) else {
-                continue;
+                return true;
             };
             let Ok(inst) = inst.try_borrow() else {
                 return false;
             };
-            if matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc)) {
-                if !measured(&s) {
-                    return false;
-                }
-                held = true;
-            }
-        }
-        held || self
-            .frames
-            .iter()
-            .all(|o| matches!(objects[*o].kind, ir::ObjKind::Codeunit | ir::ObjKind::Table))
+            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            !holds || measured(&s)
+        })
     }
 
     /// The page's `Rec`.

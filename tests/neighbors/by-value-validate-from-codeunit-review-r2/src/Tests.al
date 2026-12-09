@@ -67,6 +67,19 @@ codeunit 51730 "BVR2 Served Tests"
         Card.Close();
         Check(7);
     end;
+    // A codeunit's own temporary record, validated by the codeunit a page action calls: no page holds it
+    // (`A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst` :1954; the code that calls the codeunit is not read).
+    [Test]
+    procedure Served_PageActionCallsHelperOnItsOwnTemp()
+    var
+        Card: TestPage "BVR2 Filled Card";
+    begin
+        Seed();
+        Card.OpenView();
+        Card.HelperValidate.Invoke();
+        Card.Close();
+        Check(7);
+    end;
 }
 
 // Shapes no cell measures: the page's Rec of a page opened with a record, also after its own code wrote Rec over. They keep
@@ -172,19 +185,6 @@ codeunit 51731 "BVR2 Main Tests"
         Card.Trap();
         RunPassedCard(T);
         Card.CopyThenValidate.Invoke();
-        Card.Close();
-        CheckMain(StrSubstNo('temp=No f={Kind: 1} grp=0 n=2 key=Id asc=Yes id=%1', 7));
-    end;
-
-    // A codeunit's own temporary record, validated by the codeunit a page action calls: no page holds it, page code runs.
-    [Test]
-    procedure Main_PageActionCallsHelperOnItsOwnTemp()
-    var
-        Card: TestPage "BVR2 Filled Card";
-    begin
-        Seed();
-        Card.OpenView();
-        Card.HelperValidate.Invoke();
         Card.Close();
         CheckMain(StrSubstNo('temp=No f={Kind: 1} grp=0 n=2 key=Id asc=Yes id=%1', 7));
     end;
