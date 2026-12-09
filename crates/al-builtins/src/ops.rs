@@ -73,6 +73,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     // Rendered content converts only to an unbounded Text and a Variant: its length is not known, so neither "raises" nor
     // "fits" is known for a `Text[N]`, a `Code` changes case, and any other type parses the characters (ADR-040 amendment
     // 2026-11-12, A5, loss mode L3).
+    crate::placeholder_output::size_text_convert(&v, t)?;
     if let Value::Text(s) | Value::Code(s) = &v
         && s.has_marker()
         && crate::rendered_text::holds(s.as_str())
@@ -607,6 +608,7 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return decimal_overflow::sum_difference_product(op, (l, a), (r, b));
         }
     }
+    crate::placeholder_output::size_text_pair("a concatenation or another operator", l, r)?;
     // An arithmetic cell of the conversion matrix (`conv`).
     if let Some(res) = crate::conv::arith_cell(op, l, r) {
         return res;
@@ -1655,6 +1657,9 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Text(a) | V::Code(a), V::Text(b) | V::Code(b)) if !a.has_marker() && !b.has_marker() => {
             return Ok(a.cmp(b));
         }
+        (V::Text(_) | V::Code(_), V::Text(_) | V::Code(_)) if crate::placeholder_output::size_text_either(l, r) => {
+            return Err(crate::placeholder_output::size_text_refusal("a comparison"));
+        }
         // A call stack with an untracked frame holds the marker `CALL_STACK_MARK`, so it is not empty: against the empty text the
         // answer is exact (Assert.ExpectedError: `GetLastErrorCallstack = ''`; Tests-ERM, 92 tests). Against any other
         // text it stays refused.
@@ -1888,6 +1893,10 @@ pub fn truthy(v: &Value) -> Result<bool, Signal> {
 }
 
 #[cfg(test)]
+#[path = "ops_marked_text_tests.rs"]
+mod marked_text_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn two_bytes_compare_as_the_general_path_compares_them() {
@@ -1959,41 +1968,6 @@ mod tests {
         assert!(matches!(add, Value::BigInteger(2000)));
         let sub = arith(Arith::Sub, &Value::Duration(500), &Value::Duration(1500)).unwrap();
         assert!(matches!(sub, Value::BigInteger(-1000)));
-    }
-
-    #[test]
-    fn a_text_with_the_call_stack_marker_is_not_equal_to_the_empty_text() {
-        let marked = Value::Text("a\u{FDD0}b".into());
-        let empty = Value::Text("".into());
-        assert_eq!(compare(&marked, &empty).unwrap(), Ordering::Greater);
-        assert_eq!(compare(&empty, &marked).unwrap(), Ordering::Less);
-        assert!(compare(&marked, &Value::Text("a".into())).is_err());
-    }
-
-    // The text before the first marker is known: two texts that differ there compare as they do without the marker
-    // (Microsoft's Error Message Management.ParseErrorText: `if NullJSONTxt <> JSON`, JSON with a marked CallStack;
-    // Tests-General Journal, ERM General Journal UT, GeneralJournalNumberOfJournalLines and 65 more).
-    #[test]
-    fn a_marked_text_that_differs_before_its_marker_compares_exactly() {
-        let marked = Value::Text("{\"CallStack\":\"\u{FDD0}\"}".into());
-        let null = Value::Text("null".into());
-        assert_eq!(compare(&null, &marked).unwrap(), Ordering::Less);
-        assert_eq!(compare(&marked, &null).unwrap(), Ordering::Greater);
-        let marked = Value::Text("a\u{FDD0}b".into());
-        assert_eq!(compare(&marked, &Value::Text("x".into())).unwrap(), Ordering::Less);
-        assert_eq!(
-            compare(&Value::Code("B\u{FDD1}".into()), &Value::Text("A\u{FDD0}".into())).unwrap(),
-            Ordering::Greater
-        );
-        // A known text that is a proper prefix of the other's known part is the smaller one.
-        assert_eq!(
-            compare(&Value::Text("ab".into()), &Value::Text("abc\u{FDD0}".into())).unwrap(),
-            Ordering::Less
-        );
-        // Equal up to a marker: the rest is not known.
-        assert!(compare(&Value::Text("ab\u{FDD0}".into()), &Value::Text("ab\u{FDD0}".into())).is_err());
-        assert!(compare(&Value::Text("ab\u{FDD0}".into()), &Value::Text("abc".into())).is_err());
-        assert!(compare(&Value::Text("ab".into()), &Value::Text("ab\u{FDD0}".into())).is_err());
     }
 
     #[test]

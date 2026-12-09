@@ -67,7 +67,7 @@ impl<'a> Checker<'a> {
     /// The overload BC calls when two or more procedure overloads take every argument and one of them needs an enum
     /// conversion (`full`: each overload that takes every argument, and whether it needs one). An overload loses to
     /// another that declares the same parameter types except where it takes an argument less directly:
-    /// - pinned (codeunits/CwInterfaceLeads.al:143-167 `CW_Overload_OptionVsEnum`): an Integer or Option argument takes an
+    /// - pinned (corpus:"LT CW Interface Leads"/CW_Overload_OptionVsEnum `CW_Overload_OptionVsEnum`): an Integer or Option argument takes an
     ///   Option parameter over an enum one; an enum argument takes its own enum over an Option parameter;
     /// - assumed (`enum-overload-own-type`, needed by System Application's Email Account Impl. `IsValidConnector(Enum)` and
     ///   `IsValidConnector(Integer)`, which the Email tests and Company-Initialize reach, and Base Application's Non-Deductible

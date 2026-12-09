@@ -1,0 +1,1 @@
+Revert of PR 10360: removes the install-user-login marks and the assumption install-user-login-other-company; no new behavior, 0 pass lost and 0 clean->flagged on BC 27/28/29 (baseline-diff and per-test compare against main).

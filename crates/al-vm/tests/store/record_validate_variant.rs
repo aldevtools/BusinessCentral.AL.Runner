@@ -1,6 +1,6 @@
 //! `Record.Validate(Field, V)` with `V` a Variant converts the value into the field as `FieldRef.Validate` does: a Variant holding an
 //! Enum, an Option, a number or a Duration goes into a Text or Code field as its formatted text (al-runner issue 6975; corpus
-//! record/validate/RecordValidateVariant.al), where an assignment of the Variant raises.
+//! corpus:"REC Validate Variant Tests"), where an assignment of the Variant raises.
 
 const SRC: &str = r#"
 enum 50985 "Vv Kind" { value(0; One) { } value(1; Two) { } }

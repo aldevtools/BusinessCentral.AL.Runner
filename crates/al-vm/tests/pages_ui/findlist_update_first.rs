@@ -1,6 +1,6 @@
 //! `CurrPage.Update(false)` from an action on a descending List served by OnFindRecord and OnNextRecord, then `First()` (al-runner
 //! issue 5802, the reporter's shape). The open read and the moves are pinned (testpage/PnF06FindListMoves.al:1137,
-//! :1248); after an Update the client asks the triggers again (pages/triggers/TestPageFindRecord.al:113).
+//! :1248); after an Update the client asks the triggers again (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset).
 
 fn src(rows: u32) -> String {
     format!(
@@ -56,7 +56,7 @@ codeunit 69972 C
 
 /// 25 rows: the open read stopped a window above its last row. It used to panic in `first_above_the_find_list_window`. After the
 /// Update the client asks the triggers again, and First lands on the first row of the descending view (pagefindrecord/
-/// TestPageFindRecord.al:113 OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset: an action that refreshes the page, then
+/// corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset: an action that refreshes the page, then
 /// First on a descending find list).
 #[test]
 fn first_after_update_on_a_descending_find_list_longer_than_a_window_lands_on_the_first_row() {
