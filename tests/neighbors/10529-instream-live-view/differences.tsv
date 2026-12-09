@@ -18,3 +18,4 @@ N LV Holders::PastEnd_Position	ASSUMED instream-live-view corpus PR 2077
 N LV Refused::Assign_ReaderReadToEnd_ThenShorterContent	REFUSED use of an InStream that stands past the end
 N LV Refused::CalcFields_ReaderReadToEnd_ThenShorterContent	REFUSED use of an InStream that stands past the end
 N LV Refused::TempBlob_FromFieldRef_EmptySource_PartlyRead	REFUSED use of an InStream that stands past the end
+N LV Holders::OutStreamBefore_ClearThenWrite	ASSUMED instream-live-view corpus PR 2077
