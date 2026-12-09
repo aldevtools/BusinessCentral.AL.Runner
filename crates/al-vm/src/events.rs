@@ -532,12 +532,15 @@ fn bare_id(written: &str) -> Option<&str> {
 /// tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al, local runs on every verified BC major). The measured
 /// shapes, each fact by equality; every other one refuses (`MissingWhy::PublisherByIdNotMeasured`):
 /// for a subscriber of the app under test only (the probe's subscribers are all in its one app, the app under test; a
-/// dependency app's subscriber is not measured):
+/// dependency app's subscriber is measured for tables only, below):
 /// - the platform codeunits of [`platform_by_id_events`];
 /// - a publisher object of the subscriber's own app, being a
 ///   codeunit's own IntegrationEvent or BusinessEvent (:23, :36, :47, :65), a report's own IntegrationEvent (:133), a
 ///   table's OnBeforeInsertEvent, OnAfterInsertEvent, OnAfterModifyEvent, OnAfterDeleteEvent and OnAfterValidateEvent
 ///   (:78), a page's OnOpenPageEvent and OnAfterValidateEvent (:109);
+/// - for a subscriber of a codeunit that is not `EventSubscriberInstance = Manual`, of the app under test or of a dependency app
+///   (corpus PR 2079, SbiMsTableTests.al:145, :181, :217, :246): the [`TABLE_BY_ID_EVENTS`] of a table of Microsoft's (publisher
+///   `Microsoft`) or of the subscriber's own app (assumption `subscriber-publisher-by-id`);
 /// - the System Application's codeunit 45 "Auto Format" (`al_ir::is_system_application_codeunit`) OnResolveAutoFormat and
 ///   OnAfterResolveAutoFormat (:201).
 fn by_id_measured(
@@ -556,16 +559,32 @@ fn by_id_measured(
     if by_id_as_name(apps, o, (kind, id), event).is_some() {
         return true;
     }
-    let found = found.and_then(|t| heads.get(t)).filter(|_| of_app_under_test);
+    let found = found.and_then(|t| heads.get(t));
     let system_application = |p: &ir::ObjectHead| {
         (apps.get(p.app as usize)).is_some_and(|a| al_ir::is_system_application_codeunit("Auto Format", &p.name, &a.id))
     };
-    if (kind, id) == (ObjKind::Codeunit, "45") && found.is_some_and(|p| p.id == Some(45) && system_application(p)) {
+    if (kind, id) == (ObjKind::Codeunit, "45")
+        && of_app_under_test
+        && found.is_some_and(|p| p.id == Some(45) && system_application(p))
+    {
         return ["onresolveautoformat", "onafterresolveautoformat"].contains(&event);
     }
-    let Some(p) = found.filter(|p| p.app == o.app && p.kind == kind) else {
+    let Some(p) = found.filter(|p| p.kind == kind) else {
         return false;
     };
+    if kind == ObjKind::Table && TABLE_BY_ID_EVENTS.contains(&event) {
+        // The app under test's own table (SbiSubscriberByIdTests.al:78). A subscriber of a codeunit that is not
+        // `EventSubscriberInstance = Manual` (SbiMsTableTests.al, SbiXbSubs.al) to a table of its own app, in a dependency app
+        // (:217, :246), or to a table of Microsoft's (table 3 of Base Application, :145 in the app under test, :181 in a
+        // dependency app).
+        let microsoft = apps
+            .get(p.app as usize)
+            .is_some_and(|a| a.publisher.eq_ignore_ascii_case("Microsoft"));
+        return (of_app_under_test && p.app == o.app) || (!is_manual(o) && (p.app == o.app || microsoft));
+    }
+    if !of_app_under_test || p.app != o.app {
+        return false;
+    }
     let own_event = |attributes: &[&str]| {
         (p.events.iter()).any(|e| {
             e.name.eq_ignore_ascii_case(event)
@@ -575,18 +594,19 @@ fn by_id_measured(
     match kind {
         ObjKind::Codeunit => own_event(&["IntegrationEvent", "BusinessEvent"]),
         ObjKind::Report => own_event(&["IntegrationEvent"]),
-        ObjKind::Table => [
-            "onbeforeinsertevent",
-            "onafterinsertevent",
-            "onaftermodifyevent",
-            "onafterdeleteevent",
-            "onaftervalidateevent",
-        ]
-        .contains(&event),
         ObjKind::Page => ["onopenpageevent", "onaftervalidateevent"].contains(&event),
         _ => false,
     }
 }
+
+/// The events of a table a bare-id subscriber is measured for (SbiSubscriberByIdTests.al:78, SbiMsTableTests.al:145-246).
+const TABLE_BY_ID_EVENTS: [&str; 5] = [
+    "onbeforeinsertevent",
+    "onafterinsertevent",
+    "onaftermodifyevent",
+    "onafterdeleteevent",
+    "onaftervalidateevent",
+];
 
 /// The events of the platform codeunit written as the bare id `id` (kind `kind`) that corpus PR 1466 measured a bare-id
 /// subscriber of the app under test to (SbiSubscriberByIdTests.al): Global Triggers 2000000002 GetDatabaseTableTriggerSetup and
