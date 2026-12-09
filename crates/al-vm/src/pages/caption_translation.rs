@@ -45,7 +45,7 @@ impl Session {
         if po.kind != ir::ObjKind::Page || ctl.prop("captionclass").is_some() {
             return Ok(ControlCaption::Legacy);
         }
-        let extended = self.page_extended(page);
+        let extended = self.extended(page);
         if extended && (ctl.prop("captionml").is_some() || !self.only_foreign_translating_extensions(page)) {
             return Ok(ControlCaption::Legacy);
         }
