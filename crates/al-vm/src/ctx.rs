@@ -1103,6 +1103,7 @@ impl Session {
                     | al_builtins::value::RtType::Code(_)
                     | al_builtins::value::RtType::Guid
                     | al_builtins::value::RtType::Option(_)
+                    | al_builtins::value::RtType::DateTime
             ) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
                 return None;
