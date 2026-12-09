@@ -205,6 +205,34 @@ pub fn format_with_field_places(
     // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
     // other format string refuses.
     if let Some(culture) = ctx.session_culture() {
+        /// The measured date-code families (2026-12-09): explicit `<Day,n>`, `<Month,n>`, `<Year>`, `<Year4>` and `<Closing>`
+        /// codes with separators only. They are culture-free; any other code or text returns false.
+        fn de_date_codes_only(template: &str) -> bool {
+            let mut rest = template;
+            let mut codes = 0;
+            let plain = |t: &str| t.chars().all(|c| matches!(c, ' ' | '.' | '-' | '/'));
+            while let Some(i) = rest.find('<') {
+                if !plain(&rest[..i]) {
+                    return false;
+                }
+                let Some(j) = rest[i..].find('>') else { return false };
+                let code = &rest[i + 1..i + j];
+                let ok = code == "Year"
+                    || code == "Year4"
+                    || code == "Closing"
+                    || code
+                        .strip_prefix("Day,")
+                        .or_else(|| code.strip_prefix("Month,"))
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+                if !ok {
+                    return false;
+                }
+                codes += 1;
+                rest = &rest[i + j + 1..];
+            }
+            codes > 0 && plain(rest)
+        }
+
         /// The measured de-DE Decimal format-string family: `[<Precision,a:b>]<Sign><Integer,n><Filler Character,0><Decimals>`
         /// (2026-12-09: `3.05167` gives `03,052`, `13.5671` gives `0013,5671`). Any other code or order returns `None`; a
         /// negative value is not measured.
@@ -296,7 +324,8 @@ pub fn format_with_field_places(
         let decimal = matches!(v, Value::Decimal(_))
             && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
             && length == 0;
-        if !undefined_date && !decimal {
+        let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template);
+        if !undefined_date && !decimal && !date_codes {
             return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
         }
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
