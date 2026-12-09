@@ -365,10 +365,12 @@ impl Lowerer<'_> {
             .then_some("System.FormatRecordId#1")
     }
 
-    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant.
-    fn typed_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
+    /// value of `FieldRef.Value(X)` with its `receiver` ([`Self::fieldref_value_written_id`]).
+    fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
+            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -385,7 +387,6 @@ impl Lowerer<'_> {
             // A Text inside a Variant goes by ordinal digits on an Enum or Option control
             // (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
-            "FieldRef.Value#1" => args.first().and_then(|a| self.fieldref_value_written_id(a)),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
             "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
                 self.setrange_written_id(id, args)
@@ -394,25 +395,42 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by the static type
-    /// and the form of `value`, as the cells write it (issue 9264): `FieldRef.ValueInteger#1` and `FieldRef.ValueVariant#1` for
-    /// an Integer or a Variant named by a local variable or a by-value parameter of the routine (the parameter `X` of
-    /// FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of FvcIntegerIntoDateAssertError.al:40, :48, :115). They tell
-    /// al-builtins `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering knows that, since
-    /// the run-time value of a Variant holding an Integer is that Integer. Each writes as `FieldRef.Value#1` does; every other
-    /// operand (a literal, an expression, a global, a `var` parameter, a field, a call) keeps `FieldRef.Value#1`.
-    pub(super) fn fieldref_value_written_id(&self, value: &SyntaxNode) -> Option<&'static str> {
+    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
+    /// write is written (issue 9264): `FieldRef.ValueInteger#1` and `FieldRef.ValueVariant#1` when, as the cells write it,
+    /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
+    ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
+    ///   FvcIntegerIntoDateRecordStates.al:39-47),
+    /// - and the value is an Integer or a Variant named alone that is a local variable or a by-value parameter of the
+    ///   routine (the parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of
+    ///   FvcIntegerIntoDateAssertError.al:40).
+    ///
+    /// They tell al-builtins `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering
+    /// knows that, since the run-time value of a Variant holding an Integer is that Integer. Each writes as
+    /// `FieldRef.Value#1` does; every other receiver (a global, an array element, a call such as `RR.Field(2)`, a
+    /// by-value FieldRef parameter) and every other operand (a literal, an expression, a global, a `var` parameter, a
+    /// field, a call) keeps `FieldRef.Value#1`.
+    pub(super) fn fieldref_value_written_id(
+        &self,
+        receiver: Option<&SyntaxNode>,
+        value: Option<&SyntaxNode>,
+    ) -> Option<&'static str> {
         let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
-        let by_value = |n: &String| {
+        let param = |n: &String, by_var: bool| {
             self.locals
                 .get(n)
-                .is_some_and(|&l| self.var_params.get(l) == Some(&false))
+                .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
         };
-        let local = value.kind() == SyntaxKind::NameRef
-            && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || by_value(n));
-        match (self.ty_of(value), local) {
-            (Ty::Integer, true) => Some("FieldRef.ValueInteger#1"),
-            (Ty::Variant, true) => Some("FieldRef.ValueVariant#1"),
+        let named = |n: &SyntaxNode| n.kind() == SyntaxKind::NameRef;
+        let fieldref = receiver.is_some_and(|r| {
+            named(r)
+                && matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
+                && matches!(self.res(r), Some(Res::Local(n)) if declared(n) || param(n, true))
+        });
+        let value = value?;
+        let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
+        match (self.ty_of(value), fieldref, local) {
+            (Ty::Integer, true, true) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Variant, true, true) => Some("FieldRef.ValueVariant#1"),
             _ => None,
         }
     }
@@ -776,7 +794,7 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if let Some(typed_id) = self.typed_argument_id(&id, args) {
+                } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()

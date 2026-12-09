@@ -1251,7 +1251,7 @@ pub struct Session {
     pub(crate) variant_refs: recordref_variant::VariantRefs,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
-    /// Set while a call lowering picked by the written type of its argument runs (`Ctx::written_arg`).
+    /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
     pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_value_into::lone_write`): the
     /// number of `asserterror` bodies running, that one included.

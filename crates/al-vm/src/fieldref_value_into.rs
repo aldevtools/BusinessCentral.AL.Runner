@@ -13,7 +13,7 @@ impl Session {
     /// the date-format error where `fieldref_variant_cells::integer_into_date_field` answers for the facts of the write
     /// ([`Session::integer_into_date_write`], issue 9264).
     pub(crate) fn fieldref_value_into(
-        &mut self,
+        &self,
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
@@ -123,11 +123,7 @@ impl Session {
         let r = rec.borrow();
         let in_key = t.keys.first().is_some_and(|k| k.contains(&pos));
         let field = (t.fields[pos].stored, in_key, r.temporary, r.company.is_none()) == (true, false, false, true);
-        // The frame: the body of a used TryFunction with no asserterror running (`in_own_used_try`), or the lone write of an
-        // asserterror ([`lone_write`]) with no used TryFunction running. `in_own_used_try` requires no asserterror, so the
-        // two never hold together.
-        let lone = (self.lone_assert, self.tx.used_tries.is_empty()) == (Some(self.tx.assert_frames.len()), true);
-        let frame = match (self.in_own_used_try(), lone) {
+        let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
             (false, true) => Some(WriteFrame::AssertError),
             _ => None,
@@ -137,6 +133,42 @@ impl Session {
             measured_field: field,
             frame,
         }
+    }
+
+    /// The write runs directly in the body of a TryFunction whose result its caller uses (`in_own_used_try`, which
+    /// requires no asserterror running), and that TryFunction is the one trap running: one used TryFunction, none set
+    /// aside (`tx.set_aside_tries`), and no other TryFunction on the call stack. Every cell has exactly one trap
+    /// (FvcIntegerIntoDateRecordStates.al:39-47, FvcTemporalIntoNumberPlaces.al:787-815).
+    fn own_used_try_alone(&self) -> bool {
+        (
+            self.in_own_used_try(),
+            self.tx.used_tries.len(),
+            self.tx.set_aside_tries,
+            self.try_functions_on_stack(),
+        ) == (true, 1, 0, 1)
+    }
+
+    /// The write is the one statement of an `asserterror` ([`lone_write`]; `Session::lone_assert` holds the depth of
+    /// that asserterror while its body runs), run in the frame that opened it (`tx.assert_frames` holds the call depth
+    /// each asserterror opened at), and that asserterror is the one trap running: no other asserterror, no used
+    /// TryFunction, no TryFunction on the call stack. Every cell writes so in its test method
+    /// (FvcIntegerIntoDateAssertError.al:48, :115).
+    fn own_lone_assert_alone(&self) -> bool {
+        let depth = self.tx.assert_frames.last().copied();
+        (
+            self.lone_assert,
+            depth,
+            self.used_try_running(),
+            self.try_functions_on_stack(),
+        ) == (Some(1), Some(self.call_stack.len()), false, 0)
+            && self.tx.assert_frames.len() == 1
+    }
+
+    /// How many routines on the call stack are TryFunctions, their result used or not.
+    fn try_functions_on_stack(&self) -> usize {
+        (self.frames.iter().zip(&self.call_stack))
+            .filter(|(o, c)| self.engine.routine_facts(**o, c.routine).is_try)
+            .count()
     }
 }
 

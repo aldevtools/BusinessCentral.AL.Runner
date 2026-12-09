@@ -23,6 +23,7 @@ table 50717 IntoDateRow
         field(5; DFilter; Date) { FieldClass = FlowFilter; }
         field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max(IntoDateRow.D); }
         field(7; N; Integer) { }
+        field(8; O; Option) { OptionMembers = A,B,C; }
     }
     keys { key(PK; K) { } }
 }
@@ -112,6 +113,27 @@ codeunit 50773 AssertT
     begin
         asserterror F.Value(X);
     end;
+    // The review's repro: the asserterror statement's receiver is a call that writes the Integer 1 itself.
+    local procedure GiveRef(var Outer: FieldRef; var Inner: FieldRef): FieldRef
+    var X: Integer;
+    begin
+        X := 1;
+        Inner.Value := X;
+        exit(Outer);
+    end;
+    local procedure Idx(var Inner: FieldRef): Integer
+    var X: Integer;
+    begin
+        X := 1;
+        Inner.Value := X;
+        exit(1);
+    end;
+    // A lone asserterror inside a TryFunction whose result is not used: two traps.
+    [TryFunction]
+    local procedure LoneInTry(var F: FieldRef; X: Integer)
+    begin
+        asserterror F.Value(X);
+    end;
     // A cell's statements in a [Test] method another [Test] method calls as a helper.
     [Test]
     procedure Opener(): Text
@@ -161,10 +183,35 @@ codeunit 50773 AssertT
     // Shapes next to the cells.
     [Test]
     procedure Shape(Shape: Text): Text
-    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer;
+    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; I: Integer; Outer: FieldRef; Inner: FieldRef;
+        FRs: array[2] of FieldRef; RR2: RecordRef;
     begin
         I := 1;
         case Shape of
+            'receiver_call_writes', 'receiver_index_call':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    Inner := RR.Field(2);
+                    RR2.Open(Database::IntoDateRow);
+                    Outer := RR2.Field(7);
+                    FRs[1] := Outer;
+                    I := 32;
+                    if Shape = 'receiver_call_writes' then
+                        asserterror GiveRef(Outer, Inner).Value := I
+                    else
+                        asserterror FRs[Idx(Inner)].Value := I;
+                end;
+            'receiver_field_call':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    asserterror RR.Field(2).Value := I;
+                end;
+            'lone_in_unused_try':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    LoneInTry(FR, I);
+                end;
             'plain':
                 begin
                     RR.Open(Database::IntoDateRow);
@@ -781,6 +828,36 @@ codeunit 50770 C {
     begin
         WriteVar(FR, X);
     end;
+    // A used TryFunction that calls a used TryFunction: two traps.
+    [TryFunction]
+    local procedure TryOuter(var FR: FieldRef; X: Integer)
+    var Ok: Boolean;
+    begin
+        Ok := TryInt(FR, 'assign', X);
+        if not Ok then Error(GetLastErrorText());
+    end;
+    // Receivers in a used TryFunction: an array element and a field call (no cell writes through them), and a FieldRef
+    // out of a Variant (which the write cannot tell from a cell's).
+    [TryFunction]
+    local procedure TryReceiver(var RR: RecordRef; Kind: Text; X: Integer)
+    var FRs: array[2] of FieldRef; V: Variant; FR: FieldRef;
+    begin
+        case Kind of
+            'array':
+                begin
+                    FRs[1] := RR.Field(2);
+                    FRs[1].Value := X;
+                end;
+            'field_call':
+                RR.Field(2).Value := X;
+            'variant':
+                begin
+                    V := RR.Field(2);
+                    FR := V;
+                    FR.Value := X;
+                end;
+        end;
+    end;
     [TryFunction]
     local procedure TryGlobalVar(var FR: FieldRef; X: Integer)
     begin
@@ -851,6 +928,7 @@ codeunit 50770 C {
     // [TryFunction] the frame that opened and called `RR.Field` passed the FieldRef to by `var`; no other way is measured.
     procedure Reached(Shape: Text): Text
     var RR: RecordRef; FR: FieldRef; Other: FieldRef; I: Integer; J: Integer; Ok: Boolean; T: Text; Row: Record IntoDateRow;
+        V: Variant;
     begin
         I := 1;
         case Shape of
@@ -928,6 +1006,32 @@ codeunit 50770 C {
                         'source_value_call': Ok := TryFromSource(FR, 'value');
                         'source_fieldref': Ok := TryFromSource(FR, 'fieldref');
                         'source_validate': Ok := TryFromSource(FR, 'validate');
+                    end;
+                end;
+            // A Variant filled with an Option field's member constant: no cell measures what BC's Variant holds there.
+            'variant_option_member':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    V := Row.O::B;
+                    ClearLastError();
+                    Ok := TryVariant(FR, 'assign', V);
+                end;
+            'nested_tries':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    FR := RR.Field(2);
+                    ClearLastError();
+                    Ok := TryOuter(FR, I);
+                end;
+            'try_array_fieldref', 'try_field_call', 'try_fieldref_in_variant':
+                begin
+                    RR.Open(Database::IntoDateRow);
+                    ClearLastError();
+                    case Shape of
+                        'try_array_fieldref': Ok := TryReceiver(RR, 'array', I);
+                        'try_field_call': Ok := TryReceiver(RR, 'field_call', I);
+                        'try_fieldref_in_variant': Ok := TryReceiver(RR, 'variant', I);
                     end;
                 end;
             'second_try':
@@ -1192,9 +1296,9 @@ fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
 }
 
 /// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:70-115), 1629's Close and Open again
-/// (FvcTemporalIntoNumberPlaces.al:707-723), and five RecordRef states of corpus PR 2084 (FvcIntegerIntoDateRecordStates.al:
-/// 170-206 at 9dfedbf8): a stored row read by FindFirst or by Get(RecordId), Init, the key written through a FieldRef then
-/// Insert, a stored row with a date fetched and handed to GetTable.
+/// (FvcTemporalIntoNumberPlaces.al:707-723), and five RecordRef states of corpus PR 2084
+/// (FvcIntegerIntoDateRecordStates.al:172-212 at e8d2b4d5): a stored row read by FindFirst or by Get(RecordId), Init,
+/// the key written through a FieldRef then Insert, a stored row with a date fetched and handed to GetTable.
 const MEASURED_STATES: [&str; 15] = [
     "control",
     "gettable_new",
@@ -1264,10 +1368,10 @@ const SERVED_STATES: [&str; 41] = [
     "fieldref_in_variant",
 ];
 
-/// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:52-319 at 8967f4e1,
-/// observe run 47785122705): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the Date
-/// field written first through the same FieldRef, a call of a local procedure that does nothing, an error an asserterror
-/// rolled back.
+/// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:65-430 at
+/// 9cc33b52, run 47785122705): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the
+/// Date field written first through the same FieldRef, a call of a local procedure that does nothing, an error an
+/// asserterror rolled back.
 const STEPS: [&str; 6] = [
     "commit",
     "reopen",
@@ -1429,9 +1533,8 @@ fn the_issues_asserterror_write_raises_the_date_format_error() {
     }
 }
 
-/// The steps between the Open and the write that corpus PR 2021 measures, each with the typed
-/// Integer 1 in a used TryFunction and under asserterror by `:= X` and by `Value(X)` (FvcIntegerIntoDateSteps.al:433-559 at
-/// f11f7de2): served by the facts at the write, flagged, the field unchanged.
+/// The steps between the Open and the write that corpus PR 2021 measures, each with the typed Integer 1 in a used
+/// TryFunction and under asserterror by `:= X` and by `Value(X)` (FvcIntegerIntoDateSteps.al:432-607 at 9cc33b52): served by the facts at the write, flagged, the field unchanged.
 #[test]
 fn a_step_between_the_open_and_the_write_is_served_in_both_frames() {
     for step in STEPS {
@@ -1494,10 +1597,12 @@ fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
         served_1(|| al_testkit::run_with(SRC, "C", "Between", args).map(|r| r.0))
             .map(|w| format!("inserted_then_commit: {w}")),
     );
+    // Served though no cell has them, since the write cannot tell them from a cell: a FieldRef taken out of a Variant
+    // (the same FieldRef value) and a Variant filled with an Option field's member constant (the runner holds the
+    // Integer 1 there).
     for shape in [
-        "by_value_fieldref",
-        "global_fieldref",
-        "global_in_var_try",
+        "try_fieldref_in_variant",
+        "variant_option_member",
         "local_copy_in_try",
         "field_in_callee",
         "open_in_callee",
@@ -1519,7 +1624,6 @@ fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
         );
     }
     for shape in [
-        "global_fieldref",
         "callee_var_param",
         "clear_between",
         "gettable",
@@ -1536,18 +1640,6 @@ fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
                 .map(|w| format!("asserterror {shape}: {w}")),
         );
     }
-    // The lone asserterror nested in a block's asserterror: served; then the outer block's own error is the last one.
-    clear_hits();
-    let nested = al_testkit::run_with(
-        SRC,
-        "AssertT",
-        "Shape",
-        vec![Value::Text("nested_open_inside_outer".into())],
-    );
-    let hits = take_hits();
-    if (al_testkit::text(nested.map(|r| r.0)) != "outer") || !hits.contains(&Assumption::FieldRefValueIntegerIntoDate) {
-        wrong.push(format!("nested_open_inside_outer: {hits:?}"));
-    }
     for call in ["value", "assign"] {
         let args = vec![Value::Text(call.into())];
         wrong.extend(
@@ -1559,6 +1651,44 @@ fn a_shape_the_gate_does_not_read_is_served_by_the_facts_at_the_write() {
         wrong.extend(served_1(|| al_testkit::run_in(SRC, "C", routine)).map(|w| format!("{routine}: {w}")));
     }
     assert!(wrong.is_empty(), "not served: {wrong:#?}");
+}
+
+/// A write the gate does not own keeps main's refusal: a receiver no cell writes through (a global FieldRef, a by-value
+/// FieldRef parameter, an array element, `RR.Field(2)`, a call whose own write runs one call below the asserterror),
+/// and more than one trap running (a used TryFunction called from a used TryFunction, a lone asserterror inside an
+/// asserterror block, a lone asserterror inside a TryFunction whose result is not used).
+#[test]
+fn a_write_in_a_frame_or_through_a_receiver_no_cell_has_keeps_mains_refusal() {
+    let mut wrong = Vec::new();
+    for shape in [
+        "by_value_fieldref",
+        "global_fieldref",
+        "global_in_var_try",
+        "nested_tries",
+        "try_array_fieldref",
+        "try_field_call",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "C", "Reached", args).map(|r| r.0))
+                .map(|w| format!("reached {shape}: {w}")),
+        );
+    }
+    for shape in [
+        "global_fieldref",
+        "receiver_call_writes",
+        "receiver_index_call",
+        "receiver_field_call",
+        "nested_open_inside_outer",
+        "lone_in_unused_try",
+    ] {
+        let args = vec![Value::Text(shape.into())];
+        wrong.extend(
+            refused(|| al_testkit::run_with(SRC, "AssertT", "Shape", args).map(|r| r.0))
+                .map(|w| format!("asserterror {shape}: {w}")),
+        );
+    }
+    assert!(wrong.is_empty(), "not refused: {wrong:#?}");
 }
 
 /// A temporary record and a Date field in the primary key keep main's refusal.

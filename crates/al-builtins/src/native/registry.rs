@@ -63,7 +63,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     // `FieldRef.Value(X)` and `FieldRef.Value := X` as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
     // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
     ("FieldRef.ValueInteger#1", |c, r, a| {
-        written(
+        with_written_arg(
             c,
             crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
             "FieldRef.Value#1",
@@ -72,7 +72,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         )
     }),
     ("FieldRef.ValueVariant#1", |c, r, a| {
-        written(
+        with_written_arg(
             c,
             crate::fieldref_variant_cells::WrittenArg::FieldRefValueVariant,
             "FieldRef.Value#1",
@@ -590,17 +590,18 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     }),
 ];
 
-/// `id` with `w` set while it runs and cleared after, whatever it returns (the `FieldRef.Value*` entries above).
-fn written(
+/// `id` with `w` set while it runs (`Ctx::set_written_arg`) and cleared after, whatever it returns (the
+/// `FieldRef.Value*` entries above).
+fn with_written_arg(
     c: &mut dyn Ctx,
     w: crate::fieldref_variant_cells::WrittenArg,
     id: &str,
     r: Option<&mut Value>,
     a: &mut [Value],
 ) -> Result<Value, Signal> {
-    c.written_arg(Some(w));
+    c.set_written_arg(Some(w));
     let out = c.ref_op(id, r, a);
-    c.written_arg(None);
+    c.set_written_arg(None);
     out
 }
 

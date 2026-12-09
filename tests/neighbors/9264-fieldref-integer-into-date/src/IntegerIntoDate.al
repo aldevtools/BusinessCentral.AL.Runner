@@ -7,13 +7,13 @@
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
 // RecordRef.Open. Head gives the error on BC 28 and 29, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
 // conversion error on every test.
-// Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:52-319 at 8967f4e1, :433-559 at f11f7de2): six steps between the Open and the
+// Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
 // the six RecordRef states of corpus PR 2084. Reached_ tests:
-// shapes no cell ran whose facts at the write (value, field, record kind, frame) are measured ones: another record state, a
-// builtin, a call, a commit or a rollback between the steps, a first write by another form, a helper codeunit; head serves
-// them by those facts. Unmeasured_ tests: one shape of each group of facts no cell measured (frames, values, calls, types,
-// fields, record kinds, sessions), which refuse on both. Same_ tests: shapes main answers and head keeps.
+// shapes no cell ran whose facts at the write (value, receiver, field, record kind, frame) are measured ones: another record
+// state, a builtin, a call, a commit or a rollback between the steps, a first write by another form, a helper codeunit, a
+// table trigger; head serves them by those facts. Unmeasured_ tests: one shape of each group of facts no cell measured
+// (frames, more than one trap, receivers, values, calls, types, fields, record kinds, sessions), which refuse on both. Same_ tests: shapes main answers and head keeps.
 table 50330 "FND Row"
 {
     fields
@@ -83,8 +83,6 @@ table 50337 "FND Trigger Row"
         FR := RR.Field(2);
         ClearLastError();
         Ok := TryW(FR, 1);
-        if not Ok then
-            Error(GetLastErrorText());
     end;
 
     [TryFunction]
@@ -842,7 +840,7 @@ codeunit 50331 "FND Tests"
     // A write the cells did not make: through a FieldRef passed by value or a local copy, in a callee that is no
     // TryFunction, after RR.Field ran in a callee, through a RecordRef passed to a procedure.
     [Test]
-    procedure Reached_Int1_ByValueFieldRef()
+    procedure Unmeasured_Int1_ByValueFieldRef()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -881,7 +879,7 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
-    // The six RecordRef states of corpus PR 2084 (FvcIntegerIntoDateRecordStates.al:156-216 at 9dfedbf8), each with
+    // The six RecordRef states of corpus PR 2084 (FvcIntegerIntoDateRecordStates.al:160-222 at e8d2b4d5), each with
     // FR.Value(1) and FR.Value := 1 in a used TryFunction. Head serves five of them; the temporary RecordRef keeps main's
     // refusal (the write cannot tell it from a temporary Record handed to GetTable, which no cell measured).
     [Test]
@@ -1308,13 +1306,14 @@ codeunit 50331 "FND Tests"
         Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
+    // The used TryFunction's write in a table's OnInsert trigger; the trigger keeps the error as the last one.
     [Test]
-    procedure Unmeasured_Int1_InTableTrigger()
+    procedure Reached_Int1_InTableTrigger()
     var
         Row: Record "FND Trigger Row";
     begin
         Row.K := 1;
-        asserterror Row.Insert(true);
+        Row.Insert(true);
         Lib.Expect(Lib.DateText('1'));
     end;
 
@@ -1495,10 +1494,10 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
-    // The issue's asserterror inside an asserterror block begun before the Open, the cell in a [Test] method another test
-    // calls, the write alone in a begin end block, a global RecordRef.
+    // The issue's asserterror inside an asserterror block begun before the Open (two traps), the cell in a [Test] method
+    // another test calls, the write alone in a begin end block, a global RecordRef.
     [Test]
-    procedure Reached_Int1_NestedOpenInsideOuter()
+    procedure Unmeasured_Int1_AssertNestedInAssertBlock()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1872,6 +1871,133 @@ codeunit 50331 "FND Tests"
         FR := RR.Field(2);
         asserterror FR.Validate(SrcF);
         Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // The review's repro: the asserterror statement's receiver is a call whose own write runs one call below it.
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorReceiverCallWrites()
+    var
+        RR: RecordRef;
+        RR2: RecordRef;
+        Outer: FieldRef;
+        Inner: FieldRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"FND Row");
+        Inner := RR.Field(2);
+        RR2.Open(Database::"FND Row");
+        Outer := RR2.Field(7);
+        I := 32;
+        asserterror GiveRef(Outer, Inner).Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Receivers no cell writes through: an array element and `RR.Field(2)`, in a used TryFunction and under asserterror.
+    [Test]
+    procedure Unmeasured_Int1_ArrayElementReceiver()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        ClearLastError();
+        Ok := TryReceiver(RR, 'array', 1);
+        FR := RR.Field(2);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_FieldCallReceiver()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        ClearLastError();
+        Ok := TryReceiver(RR, 'field_call', 1);
+        FR := RR.Field(2);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_AssertErrorFieldCallReceiver()
+    var
+        RR: RecordRef;
+        I: Integer;
+    begin
+        I := 1;
+        RR.Open(Database::"FND Row");
+        asserterror RR.Field(2).Value := I;
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Two traps: a used TryFunction that calls a used TryFunction, and a lone asserterror in a TryFunction whose result is
+    // not used.
+    [Test]
+    procedure Unmeasured_Int1_NestedTries()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryOuter(FR, 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Unmeasured_Int1_LoneAssertInUnusedTry()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        ClearLastError();
+        LoneAssertInTry(FR, 1);
+        Lib.Expect(Lib.DateText('1'));
+    end;
+
+    local procedure GiveRef(var Outer: FieldRef; var Inner: FieldRef): FieldRef
+    var
+        X: Integer;
+    begin
+        X := 1;
+        Inner.Value := X;
+        exit(Outer);
+    end;
+
+    [TryFunction]
+    local procedure TryReceiver(var RR: RecordRef; Kind: Text; X: Integer)
+    var
+        FRs: array[2] of FieldRef;
+    begin
+        case Kind of
+            'array':
+                begin
+                    FRs[1] := RR.Field(2);
+                    FRs[1].Value := X;
+                end;
+            'field_call':
+                RR.Field(2).Value := X;
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryOuter(var FR: FieldRef; X: Integer)
+    begin
+        if not TryInt(FR, 'assign', X) then
+            Error(GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure LoneAssertInTry(var FR: FieldRef; X: Integer)
+    begin
+        asserterror FR.Value(X);
     end;
 
     local procedure Noop()

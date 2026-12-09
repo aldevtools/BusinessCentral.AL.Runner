@@ -10,7 +10,7 @@
 //! does not pin, converted as before.
 //!
 //! An Integer of 0, 1 or 31 on a Date field, in the frames a cell measured, is [`integer_into_date_field`] (corpus PRs 1979,
-//! 1629 and 1984, issue 9264), next to [`never_temporal`], which answers every number above 31.
+//! 2084, 2021, 1629 and 1984, issue 9264), next to [`never_temporal`], which answers every number above 31.
 
 use crate::format::FormatCtx;
 use crate::native::{AlError, Signal};
@@ -178,7 +178,8 @@ fn no_number(s: &str) -> bool {
 
 /// Whether the Format text of `v` cannot be a date, a time or a datetime, so that BC's Evaluate of it fails: a text with a
 /// letter or empty, a Guid, a Boolean, a Duration, a caption, a negative or fractional number or one above 31. An Integer of
-/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1629 and 1984 measured on a Date field.
+/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979, 2084, 2021, 1629 and 1984
+/// measured on a Date field.
 fn never_temporal(v: &Value) -> bool {
     match v {
         Value::Text(s) | Value::Code(s) => {
@@ -195,7 +196,7 @@ fn never_temporal(v: &Value) -> bool {
 }
 
 /// How lowering saw an argument it picks an id for by its written type (al-sema `lower/call.rs`); the registry entry of that id
-/// holds it while the call runs (`Ctx::written_arg`).
+/// holds it while the call runs (`Ctx::set_written_arg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenArg {
     /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
@@ -208,12 +209,14 @@ pub enum WrittenArg {
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteFrame {
-    /// The body of a TryFunction whose result its caller uses, with no `asserterror` running: the cells of corpus PRs 1979
-    /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119), 1629 (FvcTemporalIntoNumberPlaces.al:694-723, :787-815) and the
-    /// `_TryFunction` tests of 2021 (FvcIntegerIntoDateSteps.al:52-297).
+    /// The body of a TryFunction whose result its caller uses, the one trap running: the cells of corpus PRs 1979
+    /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119), 2084 (the same file :53-62 and :160-222 at e8d2b4d5), 1629
+    /// (FvcTemporalIntoNumberPlaces.al:694-723, :787-815) and the `_TryFunction` tests of 2021
+    /// (FvcIntegerIntoDateSteps.al:39-42 at 9cc33b52).
     UsedTry,
-    /// The one statement of an `asserterror`, with no used TryFunction running: the cells of corpus PR 1984
-    /// (FvcIntegerIntoDateAssertError.al:42-66) and the `_AssertError` tests of 2021 (FvcIntegerIntoDateSteps.al:76-319).
+    /// The one statement of an `asserterror` in the routine that runs it, the one trap running: the cells of corpus PR
+    /// 1984 (FvcIntegerIntoDateAssertError.al:42-66) and the `_AssertError` and `_AssertErrorValue` tests of 2021
+    /// (FvcIntegerIntoDateSteps.al:101-607 at 9cc33b52).
     AssertError,
 }
 
@@ -237,14 +240,15 @@ pub struct FieldWrite {
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
 ///   record states, corpus PR 1979 (merged at 3c7c62f8, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374; the
-///   typed 1 by both calls in the five non-temporary RecordRef states of corpus PR 2084 (open, at 9dfedbf8), the same
-///   file :156-216, :451-581;
+///   typed 1 by both calls in the five non-temporary RecordRef states of corpus PR 2084 (open, at e8d2b4d5), the same
+///   file :160-222, :455-681;
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
 /// Both frames measured the same values, so one match serves both. The record state and the steps before the write are no
-/// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 8967f4e1,
-/// FvcIntegerIntoDateSteps.al:52-319, in both frames) give the same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
+/// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
+/// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
+/// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
 /// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
 pub fn integer_into_date_field(
     v: &Value,
