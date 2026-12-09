@@ -2228,6 +2228,8 @@ mod tests {
             Ok("Ja".to_string())
         );
         assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
+        // A Precision whose two numbers differ is no measured cell (the customer file gives only `a:b` with `a = b`).
+        assert!(crate::formatstr::format_with_string(&dec("3.05167"), 0, "<Precision,3:2><Decimals>", &de).is_err());
         // The measured date-code families (2026-12-09): explicit Day/Month/Year/Closing codes, culture-free.
         let feb = Value::Date(day_from_civil(2001, 2, 1), false);
         assert_eq!(

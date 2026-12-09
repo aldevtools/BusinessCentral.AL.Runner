@@ -260,7 +260,10 @@ pub fn format_with_field_places(
                     let (a, b) = p.split_once(':')?;
                     let a: u32 = a.parse().ok()?;
                     let b: u32 = b.parse().ok()?;
-                    ((a == b).then_some(b), rest)
+                    if a != b {
+                        return None;
+                    }
+                    (Some(b), rest)
                 }
                 None => (None, rest),
             };
