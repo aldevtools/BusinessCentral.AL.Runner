@@ -10,7 +10,7 @@ use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
-use crate::state::{MeasuredPage, TxWriteKind};
+use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{AlError, ExceptionKind};
 use al_builtins::value::WriteLogMark;
@@ -95,6 +95,12 @@ enum RunWrites {
     /// cells of corpus pull request 2083 (`SOW Mode.Fire`, site 6).
     OneInsert,
     Other,
+}
+
+/// One Record Insert into the session company's tables with RunTrigger false (the writes of the cells of
+/// `saveas-onprereport-error-writes`: the caller's `Start` and the trigger's site 6).
+fn cells_insert(t: &TxWrite) -> bool {
+    t.kind == TxWriteKind::Insert && !t.through_recordref && t.company.is_none() && t.by.is_some_and(|b| !b.run_trigger)
 }
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
@@ -525,10 +531,6 @@ impl Session {
     /// change (an Insert a failed Isolated subscriber rolled back is not: the rollback restores the change counter).
     fn run_writes(&self, start: &WriteMark) -> RunWrites {
         let now = self.save_write_mark();
-        // An error caught inside the run (an Isolated subscriber's) is a state the cells do not have.
-        if now.caught != start.caught {
-            return RunWrites::Other;
-        }
         if (now.store, &now.crm, now.reports) == (start.store, &start.crm, start.reports) {
             return RunWrites::Nothing;
         }
@@ -536,8 +538,30 @@ impl Session {
             && start
                 .log
                 .and_then(|m| self.tx.writes_since(m))
-                .is_some_and(|w| matches!(w, [t] if t.kind == TxWriteKind::Insert && !t.through_recordref && t.by.is_some_and(|b| !b.run_trigger) && t.after == self.store.change_counter()));
+                .is_some_and(|w| matches!(w, [t] if cells_insert(t) && t.after == self.store.change_counter()));
         if one { RunWrites::OneInsert } else { RunWrites::Other }
+    }
+
+    /// The caller's state at the call as the cells of `saveas-onprereport-error-writes` have it: no Commit ran since the run
+    /// started, and the caller's pending writes are exactly one Record Insert (RunTrigger false) of its own when the call
+    /// is not inside a guarded Codeunit.Run (`Start` of the Boolean, Try and asserterror cells, probe :441-450), none when it
+    /// is (form 5 commits first), and for a run that inserted a row that is a row of the same table.
+    fn caller_state_of_cells(&self, start: &WriteMark, wrote: RunWrites) -> bool {
+        let Some((ended, pending)) = start.log.map(WriteLogMark::parts) else {
+            return false;
+        };
+        let Some(log) = self.tx.writes_since(WriteLogMark::new(ended, 0)) else {
+            return false;
+        };
+        let Some((caller, run)) = (pending <= log.len()).then(|| log.split_at(pending)) else {
+            return false;
+        };
+        let caller_ok = match (self.tx.guarded_runs.is_empty(), caller) {
+            (true, [t]) => cells_insert(t) && run.first().is_none_or(|r| r.table == t.table),
+            (false, []) => true,
+            _ => false,
+        };
+        caller_ok && (wrote == RunWrites::OneInsert) == (run.len() == 1)
     }
 
     /// Where a report trigger call ended (`report_trigger_call`): the first trigger an error leaves is its origin, and the
@@ -742,7 +766,9 @@ impl Session {
     /// in the report's own OnPreReport, raised through `SOW Mode.Fire` :51-93. Each fact by equality with them:
     /// - the error: a literal Dialog error, from the OnPreReport of the report itself, none of a RunRequestPage (`literal`,
     ///   `kind == Pre`, `!from_extension`, `page` none), and what the run wrote: nothing, or one Record Insert with RunTrigger
-    ///   false (`RunWrites`; the caller's own writes before the call are not read);
+    ///   false, in the session company, and no error caught or Commit inside the run (`RunWrites`, `caller_state_of_cells`);
+    /// - the caller's state: one uncommitted Insert of its own, none inside a Codeunit.Run (`caller_state_of_cells`; a call with
+    ///   nothing pending, a committed row or a Commit in the trigger are not measured);
     /// - the call: the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml (`measured_session`; `SOW Cells`
     ///   :400-458), in any form: Boolean, TryFunction, asserterror, Codeunit.Run after a Commit;
     /// - the report (`SOW * Rpt`, :95-372): not processing-only, no OnInitReport or request page trigger, `DefaultRenderingLayout`
@@ -783,6 +809,9 @@ impl Session {
             && call.page.is_none()
             && !call.by_variable
             && matches!(wrote, RunWrites::Nothing | RunWrites::OneInsert)
+            // No error caught inside the run (an Isolated subscriber's, a used TryFunction's): a state the cells do not have.
+            && self.caught_errors() == call.changes.caught
+            && self.caller_state_of_cells(&call.changes, wrote)
             && self.measured_session(schema, call, false)
             && !r.processing_only
             && !r.init_triggers

@@ -38,6 +38,16 @@ table 97501 "NW Trig Row"
         Hits: Integer;
 }
 
+// A TryFunction whose failure the trigger catches and uses.
+codeunit 97524 "NW Failing"
+{
+    [TryFunction]
+    procedure Fail()
+    begin
+        Error('F');
+    end;
+}
+
 codeunit 97519 "NW Iso Pub"
 {
     [IntegrationEvent(false, false, true)]
@@ -94,6 +104,7 @@ codeunit 97502 "NW Mode"
         Row: Record "NW Row";
         Trig: Record "NW Trig Row";
         IsoPub: Codeunit "NW Iso Pub";
+        Failing: Codeunit "NW Failing";
     begin
         if Site div 100 <> Where then
             exit;
@@ -154,6 +165,24 @@ codeunit 97502 "NW Mode"
                 begin
                     IsoPub.OnIso();
                     Error('E13');
+                end;
+            14:
+                begin
+                    Commit();
+                    Error('E14');
+                end;
+            15:
+                begin
+                    Row.ChangeCompany('Other Company');
+                    Row.Init();
+                    Row.Code := 'REPORT';
+                    Row.Insert();
+                    Error('E15');
+                end;
+            16:
+                begin
+                    if not Failing.Fail() then;
+                    Error('E16');
                 end;
         end;
     end;
@@ -617,6 +646,37 @@ codeunit 97515 "NW Cells"
                 Result := Format(Try.SaveByVariable(Fmt));
         end;
         exit(Result + ' ' + GetLastErrorCode() + '/' + GetLastErrorText() + ' ' + Rows());
+    end;
+
+    // The Boolean form, site 15 (an Insert into the other company, which exists first).
+    procedure OtherCompanyCell(Rep: Integer; Fmt: ReportFormat): Text
+    var
+        Company: Record Company;
+    begin
+        if not Company.Get('Other Company') then begin
+            Company.Name := 'Other Company';
+            Company.Insert();
+        end;
+        Commit();
+        exit(Cell(Rep, 115, Fmt, 1));
+    end;
+
+    // The Boolean form with no write of the caller before the call.
+    procedure NoWriteCell(Rep: Integer; Site: Integer; Fmt: ReportFormat): Text
+    var
+        Mode: Codeunit "NW Mode";
+        TempB: Record "NW Row" temporary;
+        OutS: OutStream;
+        Answer: Text;
+    begin
+        Mode.Set(Rep, Site, Fmt);
+        ClearLastError();
+        TempB.Data.CreateOutStream(OutS);
+        if Report.SaveAs(Rep, '', Fmt, OutS) then
+            Answer := 'true'
+        else
+            Answer := 'false';
+        exit(Answer + ' ' + GetLastErrorCode() + '/' + GetLastErrorText());
     end;
 
     // The caller commits a row of its own before the Boolean form.

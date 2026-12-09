@@ -6,4 +6,3 @@ NW Tests::Multi_S6_Bool_Word	ASSUMED saveas-onprereport-error-writes (corpus PR 
 NW Tests::Multi_S6_Try_Xml	ASSUMED saveas-onprereport-error-writes (corpus PR 2083, SaveAsOnPreReportErrorWrites.al:1595)
 NW Tests::Ext_S6_Bool_Pdf	ASSUMED saveas-onprereport-error-writes (corpus PR 2083, SaveAsOnPreReportErrorWrites.al:1955)
 NW Tests::Word_S6_Bool_Pdf	ASSUMED saveas-onprereport-error-writes (corpus PR 2083, SaveAsOnPreReportErrorWrites.al:515)
-NW Tests::Multi_S6_Bool_CallerCommittedRowBefore	ASSUMED saveas-onprereport-error-writes (corpus PR 2083, SaveAsOnPreReportErrorWrites.al:1379; the caller's committed row before the call is not told from the cells' DeleteAll and Commit, so it is served too)

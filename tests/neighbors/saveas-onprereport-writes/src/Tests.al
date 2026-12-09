@@ -50,14 +50,6 @@ codeunit 97520 "NW Tests"
         Expect(Cells.Cell(Report::"NW Word Rpt", 106, ReportFormat::Pdf, 1), 'false Dialog/E6 caller=Yes report=Yes');
     end;
 
-    // The gate reads no write the caller made before the run: a committed row of its own is served like the cells' DeleteAll
-    // and Commit (not measured; recorded as a neighbor).
-    [Test]
-    procedure Multi_S6_Bool_CallerCommittedRowBefore()
-    begin
-        Expect(Cells.CommittedCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf), 'false Dialog/E6 caller=Yes report=Yes old=Yes');
-    end;
-
     local procedure Expect(Got: Text; Want: Text)
     begin
         if Got <> Want then
@@ -115,6 +107,38 @@ codeunit 97521 "NW Refused Tests"
     procedure Multi_IsolatedSubscriberWriteRolledBack_Run_Refused()
     begin
         Expect(Cells.Cell(Report::"NW Multi Rpt", 113, ReportFormat::Pdf, 5), 'raised Dialog/E13 caller=Yes report=No');
+    end;
+
+    // ---- not served: the caller's state at the call (cells exist only with one uncommitted caller Insert) ----
+
+    [Test]
+    procedure Multi_S6_Bool_CallerCommittedRowBefore_Refused()
+    begin
+        Expect(Cells.CommittedCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf), 'false Dialog/E6 caller=Yes report=Yes old=Yes');
+    end;
+
+    [Test]
+    procedure Multi_S6_Bool_NoCallerWrite_Refused()
+    begin
+        Expect(Cells.NoWriteCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf), 'false Dialog/E6');
+    end;
+
+    [Test]
+    procedure Multi_S1_Bool_NoCallerWrite_Refused()
+    begin
+        Expect(Cells.NoWriteCell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf), 'false Dialog/E1');
+    end;
+
+    [Test]
+    procedure Multi_CommitInTrigger_Bool_Refused()
+    begin
+        Expect(Cells.Cell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1), 'false Dialog/E14 caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_InsertInOtherCompany_Bool_Refused()
+    begin
+        Expect(Cells.OtherCompanyCell(Report::"NW Multi Rpt", ReportFormat::Pdf), 'false Dialog/E15 caller=Yes report=No');
     end;
 
     // ---- not served: the trigger and the call ----
@@ -196,6 +220,13 @@ codeunit 97521 "NW Refused Tests"
 codeunit 97523 "NW Kept Tests"
 {
     Subtype = Test;
+
+    // A caught error inside the run keeps main's answer for the shape of the older entry (Word, no write): main and head agree.
+    [Test]
+    procedure Word_S16_UsedTryFunction_Bool_Pdf()
+    begin
+        Expect(Cells.Cell(Report::"NW Word Rpt", 116, ReportFormat::Pdf, 1), 'false Dialog/E16 caller=Yes report=No');
+    end;
 
     // BC stops the transaction fatally when Codeunit.Run starts with an uncommitted write of the caller (corpus pull request
     // 2083 holds it as a finding): the runner's own rule for it, not the entry's, answers.
