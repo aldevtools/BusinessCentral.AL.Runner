@@ -624,6 +624,11 @@ const TABLE_BY_ID_EVENTS: [&str; 5] = [
     "onaftervalidateevent",
 ];
 
+/// The bare id `id` as the refusal names it: with the Skip flags of the attribute `args`.
+fn with_skip_flags(id: &str, args: &[String]) -> String {
+    format!("{id} with the Skip flags {}, {}", flag(args, 4), flag(args, 5))
+}
+
 /// Whether a bare-id subscriber is measured for the event `event` of a table of Microsoft's (SbiMsTableTests.al:308-:361, :546,
 /// :558): [`TABLE_BY_ID_EVENTS`] and OnBeforeModifyEvent. A dependency app's own table: [`TABLE_BY_ID_EVENTS`] only.
 fn other_app_table_event(event: &str) -> bool {
@@ -842,8 +847,7 @@ impl Registry {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
                                     let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();
-                                    let written =
-                                        format!("{id} with the Skip flags {}, {}", flag(&args, 4), flag(&args, 5));
+                                    let written = with_skip_flags(id, &args);
                                     reg.refuse_by_id((key, event), element, (oi, o, &r.name), &written);
                                     continue;
                                 }
