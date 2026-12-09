@@ -7,9 +7,13 @@
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
 // RecordRef.Open. Head gives the error on BC 28 and 29, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
 // conversion error on every test.
-// Unmeasured_ tests: one shape of each group no cell measured (other record states and ways to the write, a builtin, a call
-// or a rollback between the steps, other values, calls, types and fields), which refuse on both. Same_ tests: shapes main
-// answers and head keeps.
+// Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:52-319 at 8967f4e1, :433-559 at f11f7de2): six steps between the Open and the
+// write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
+// the six RecordRef states of corpus PR 2084. Reached_ tests:
+// shapes no cell ran whose facts at the write (value, field, record kind, frame) are measured ones: another record state, a
+// builtin, a call, a commit or a rollback between the steps, a first write by another form, a helper codeunit; head serves
+// them by those facts. Unmeasured_ tests: one shape of each group of facts no cell measured (frames, values, calls, types,
+// fields, record kinds, sessions), which refuse on both. Same_ tests: shapes main answers and head keeps.
 table 50330 "FND Row"
 {
     fields
@@ -542,7 +546,7 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('31'));
     end;
 
-    // The same as a test of its own; Unmeasured_Int1_TestMethodCalledAsHelper calls it as a procedure.
+    // The same as a test of its own; Reached_Int1_TestMethodCalledAsHelper calls it as a procedure.
     [Test]
     procedure Int1_HelperTestMethod()
     var
@@ -588,9 +592,9 @@ codeunit 50331 "FND Tests"
         Lib.Check(Ok, Lib.DateText('1'), FR, '');
     end;
 
-    // Another company argument.
+    // The session's own company named as the company argument.
     [Test]
-    procedure Unmeasured_Int1_OtherCompany()
+    procedure Reached_Int1_SessionCompanyName()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -605,7 +609,7 @@ codeunit 50331 "FND Tests"
 
     // A RecordRef method between.
     [Test]
-    procedure Unmeasured_Int1_RecordRefMethodBetween()
+    procedure Reached_Int1_RecordRefMethodBetween()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -625,7 +629,7 @@ codeunit 50331 "FND Tests"
 
     // Another field than 1979 wrote first: the key.
     [Test]
-    procedure Unmeasured_Int1_KeyFieldWritten()
+    procedure Reached_Int1_KeyFieldWritten()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -643,7 +647,7 @@ codeunit 50331 "FND Tests"
 
     // A second write before.
     [Test]
-    procedure Unmeasured_Int1_TwoFieldsWritten()
+    procedure Reached_Int1_TwoFieldsWritten()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -662,7 +666,7 @@ codeunit 50331 "FND Tests"
 
     // A RecordRef handle copied or made from another.
     [Test]
-    procedure Unmeasured_Int1_Duplicate()
+    procedure Reached_Int1_Duplicate()
     var
         Opened: RecordRef;
         RR: RecordRef;
@@ -678,7 +682,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableVariantOpenRef()
+    procedure Reached_Int1_GetTableVariantOpenRef()
     var
         Opened: RecordRef;
         RR: RecordRef;
@@ -697,7 +701,7 @@ codeunit 50331 "FND Tests"
 
     // A GetTable of a Record in another state.
     [Test]
-    procedure Unmeasured_Int1_GetTableFiltered()
+    procedure Reached_Int1_GetTableFiltered()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -713,7 +717,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableModified()
+    procedure Reached_Int1_GetTableModified()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -733,7 +737,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableGlobal()
+    procedure Reached_Int1_GetTableGlobal()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -747,7 +751,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableVarParam()
+    procedure Reached_Int1_GetTableVarParam()
     var
         Row: Record "FND Row";
     begin
@@ -755,7 +759,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GetTableDateAssigned()
+    procedure Reached_Int1_GetTableDateAssigned()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -772,7 +776,7 @@ codeunit 50331 "FND Tests"
 
     // A KeyRef or Record method, or Clear, between the Field and the write.
     [Test]
-    procedure Unmeasured_Int1_KeyRefBetween()
+    procedure Reached_Int1_KeyRefBetween()
     var
         Other: RecordRef;
         KR: KeyRef;
@@ -791,7 +795,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_RecordMethodBetween()
+    procedure Reached_Int1_RecordMethodBetween()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -808,7 +812,7 @@ codeunit 50331 "FND Tests"
 
     // A table of another shape.
     [Test]
-    procedure Unmeasured_Int1_BlobTable()
+    procedure Reached_Int1_BlobTable()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -838,7 +842,7 @@ codeunit 50331 "FND Tests"
     // A write the cells did not make: through a FieldRef passed by value or a local copy, in a callee that is no
     // TryFunction, after RR.Field ran in a callee, through a RecordRef passed to a procedure.
     [Test]
-    procedure Unmeasured_Int1_ByValueFieldRef()
+    procedure Reached_Int1_ByValueFieldRef()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -852,7 +856,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_LocalCopyInTry()
+    procedure Reached_Int1_LocalCopyInTry()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -877,8 +881,269 @@ codeunit 50331 "FND Tests"
         Lib.Expect(Lib.DateText('1'));
     end;
 
+    // The six RecordRef states of corpus PR 2084 (FvcIntegerIntoDateRecordStates.al:156-216 at 9dfedbf8), each with
+    // FR.Value(1) and FR.Value := 1 in a used TryFunction. Head serves five of them; the temporary RecordRef keeps main's
+    // refusal (the write cannot tell it from a temporary Record handed to GetTable, which no cell measured).
     [Test]
-    procedure Unmeasured_Int1_FieldInCallee()
+    procedure State_FindFirst_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.N := 7;
+        Row.Insert();
+        RR.Open(Database::"FND Inserted Row");
+        RR.FindFirst();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_FindFirst_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.N := 7;
+        Row.Insert();
+        RR.Open(Database::"FND Inserted Row");
+        RR.FindFirst();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_GetRecordId_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.N := 7;
+        Row.Insert();
+        Id := Row.RecordId();
+        RR.Open(Database::"FND Inserted Row");
+        RR.Get(Id);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_GetRecordId_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.N := 7;
+        Row.Insert();
+        Id := Row.RecordId();
+        RR.Open(Database::"FND Inserted Row");
+        RR.Get(Id);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_Init_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Inserted Row");
+        RR.Init();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_Init_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Inserted Row");
+        RR.Init();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_FieldRefIdInsert_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        RR.Open(Database::"FND Inserted Row");
+        Other := RR.Field(1);
+        Other.Value := 1;
+        RR.Insert();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_FieldRefIdInsert_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        RR.Open(Database::"FND Inserted Row");
+        Other := RR.Field(1);
+        Other.Value := 1;
+        RR.Insert();
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_Temporary_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Inserted Row", true);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_Temporary_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        RR.Open(Database::"FND Inserted Row", true);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure State_StoredDate_Value()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.D := 20260115D;
+        Row.Insert();
+        Fetched.Get(1);
+        RR.GetTable(Fetched);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'value', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-01-15');
+    end;
+
+    [Test]
+    procedure State_StoredDate_Assign()
+    var
+        Row: Record "FND Inserted Row";
+        Fetched: Record "FND Inserted Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        Other: FieldRef;
+        Id: RecordId;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.D := 20260115D;
+        Row.Insert();
+        Fetched.Get(1);
+        RR.GetTable(Fetched);
+        FR := RR.Field(2);
+        ClearLastError();
+        Ok := TryInt(FR, 'assign', 1);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '2026-01-15');
+    end;
+
+    [Test]
+    procedure Reached_Int1_FieldInCallee()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -902,7 +1167,7 @@ codeunit 50331 "FND Tests"
 
     // A builtin, a call or a rollback between RR.Field and the write, or the TryFunction called another way.
     [Test]
-    procedure Unmeasured_Int1_CommitBetween()
+    procedure Reached_Int1_CommitBetween()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -917,7 +1182,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_InsertedThenCommit()
+    procedure Reached_Int1_InsertedThenCommit()
     var
         Row: Record "FND Inserted Row";
         RR: RecordRef;
@@ -936,7 +1201,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_OtherCodeunitCallBetween()
+    procedure Reached_Int1_OtherCodeunitCallBetween()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -951,7 +1216,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_AssertErrorBetween()
+    procedure Reached_Int1_AssertErrorBetween()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -966,7 +1231,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_InsertRolledBackBetween()
+    procedure Reached_Int1_InsertRolledBackBetween()
     var
         Row: Record "FND Row";
         Row2: Record "FND Inserted Row";
@@ -987,7 +1252,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GlobalLanguageSetBack()
+    procedure Reached_Int1_GlobalLanguageSetBack()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1003,7 +1268,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_CallInsideTry()
+    procedure Reached_Int1_CallInsideTry()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1030,7 +1295,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_TryInOtherCodeunit()
+    procedure Reached_Int1_TryInOtherCodeunit()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1055,7 +1320,7 @@ codeunit 50331 "FND Tests"
 
     // A first write the cells do not make (they write the literal 7 or 20260115D by :=, FvcIntegerIntoDateRecordStates.al:104-115).
     [Test]
-    procedure Unmeasured_Int1_FirstWriteBoolean()
+    procedure Reached_Int1_FirstWriteBoolean()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1072,7 +1337,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteBigInteger()
+    procedure Reached_Int1_FirstWriteBigInteger()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1091,7 +1356,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteVariant()
+    procedure Reached_Int1_FirstWriteVariant()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1110,7 +1375,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteDateVariant()
+    procedure Reached_Int1_FirstWriteDateVariant()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1129,7 +1394,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteValueCall()
+    procedure Reached_Int1_FirstWriteValueCall()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1164,7 +1429,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_AssertErrorClearBetween()
+    procedure Reached_Int1_AssertErrorClearBetween()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1179,7 +1444,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_AssertErrorReopened()
+    procedure Reached_Int1_AssertErrorReopened()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1195,7 +1460,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteAfterReopen()
+    procedure Reached_Int1_FirstWriteAfterReopen()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1233,7 +1498,7 @@ codeunit 50331 "FND Tests"
     // The issue's asserterror inside an asserterror block begun before the Open, the cell in a [Test] method another test
     // calls, the write alone in a begin end block, a global RecordRef.
     [Test]
-    procedure Unmeasured_Int1_NestedOpenInsideOuter()
+    procedure Reached_Int1_NestedOpenInsideOuter()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1250,7 +1515,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_TestMethodCalledAsHelper()
+    procedure Reached_Int1_TestMethodCalledAsHelper()
     var
     begin
         Int1_HelperTestMethod();
@@ -1273,7 +1538,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_GlobalRecordRef()
+    procedure Reached_Int1_GlobalRecordRef()
     var
         FR: FieldRef;
         I: Integer;
@@ -1340,7 +1605,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_FirstWriteVariable()
+    procedure Reached_Int1_FirstWriteVariable()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1360,7 +1625,7 @@ codeunit 50331 "FND Tests"
 
     // Values and calls no cell measured in that state.
     [Test]
-    procedure Unmeasured_VariantInt1_GetTableFreshRecord()
+    procedure Reached_VariantInt1_GetTableFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -1377,7 +1642,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int0_GetTableFreshRecord()
+    procedure Reached_Int0_GetTableFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -1776,6 +2041,27 @@ codeunit 50334 "FND Same Tests"
     end;
 
     [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Step_Commit_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Commit();
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
     procedure Step_Reopen_TryFunction()
     var
         Row: Record "FND Row";
@@ -1811,6 +2097,27 @@ codeunit 50334 "FND Same Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_Reopen_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        RR.Close();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(X);
         Lib.Expect(Lib.DateText('1'));
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
@@ -1858,6 +2165,27 @@ codeunit 50334 "FND Same Tests"
     end;
 
     [Test]
+    procedure Step_SecondRecordRef_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+        RR2: RecordRef;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        RR2.Open(Database::"FND Row");
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
     procedure Step_DateFirst_TryFunction()
     var
         Row: Record "FND Row";
@@ -1891,6 +2219,26 @@ codeunit 50334 "FND Same Tests"
         FR := RR.Field(2);
         FR.Value := 20260115D;
         asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '2026-01-15' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_DateFirst_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        FR.Value := 20260115D;
+        asserterror FR.Value(X);
         Lib.Expect(Lib.DateText('1'));
         if Format(FR.Value, 0, 9) <> '2026-01-15' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
@@ -1936,6 +2284,26 @@ codeunit 50334 "FND Same Tests"
     end;
 
     [Test]
+    procedure Step_NoOpCall_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        DoNothing();
+        asserterror FR.Value(X);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
     procedure Step_RolledBackError_TryFunction()
     var
         Row: Record "FND Row";
@@ -1969,6 +2337,26 @@ codeunit 50334 "FND Same Tests"
         FR := RR.Field(2);
         asserterror Error('x');
         asserterror FR.Value := X;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Step_RolledBackError_AssertErrorValue()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Integer;
+    begin
+        Row.DeleteAll();
+        X := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror Error('x');
+        asserterror FR.Value(X);
         Lib.Expect(Lib.DateText('1'));
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));

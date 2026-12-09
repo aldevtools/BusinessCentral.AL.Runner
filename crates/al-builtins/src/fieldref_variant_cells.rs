@@ -209,10 +209,11 @@ pub enum WrittenArg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteFrame {
     /// The body of a TryFunction whose result its caller uses, with no `asserterror` running: the cells of corpus PRs 1979
-    /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119) and 1629 (FvcTemporalIntoNumberPlaces.al:694-723, :787-815).
+    /// (FvcIntegerIntoDateRecordStates.al:39-47, :116-119), 1629 (FvcTemporalIntoNumberPlaces.al:694-723, :787-815) and the
+    /// `_TryFunction` tests of 2021 (FvcIntegerIntoDateSteps.al:52-297).
     UsedTry,
     /// The one statement of an `asserterror`, with no used TryFunction running: the cells of corpus PR 1984
-    /// (FvcIntegerIntoDateAssertError.al:42-66).
+    /// (FvcIntegerIntoDateAssertError.al:42-66) and the `_AssertError` tests of 2021 (FvcIntegerIntoDateSteps.al:76-319).
     AssertError,
 }
 
@@ -235,12 +236,15 @@ pub struct FieldWrite {
 /// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
-///   record states, corpus PR 1979 (open, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374;
-/// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (open, not
-///   yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
+///   record states, corpus PR 1979 (merged at 3c7c62f8, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374; the
+///   typed 1 by both calls in the five non-temporary RecordRef states of corpus PR 2084 (open, at 9dfedbf8), the same
+///   file :156-216, :451-581;
+/// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
+///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
-/// Both frames measured the same values, so one match serves both. The record state is no fact: 1979's nine states give
-/// the same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
+/// Both frames measured the same values, so one match serves both. The record state and the steps before the write are no
+/// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 8967f4e1,
+/// FvcIntegerIntoDateSteps.al:52-319, in both frames) give the same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
 /// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
 pub fn integer_into_date_field(
     v: &Value,

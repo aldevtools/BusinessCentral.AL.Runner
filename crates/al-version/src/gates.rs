@@ -269,7 +269,7 @@ pub enum Gate {
     /// Format text from BC 28, the Int32 conversion error on BC 27 (assumption fieldref-value-temporal-into-number, corpus PR
     /// 1629, FvcTemporalIntoNumberPlaces.al:536, :608). And by `integer_into_date_field` (al-builtins): `FieldRef.Value := X`
     /// of the Integer 0, 1 or 31 on a Normal Date field in a used TryFunction or under asserterror gives the date-format error
-    /// from BC 28 (assumption fieldref-value-integer-into-date, corpus PRs 1979, 1629 and 1984,
+    /// from BC 28 (assumption fieldref-value-integer-into-date, corpus PRs 1979, 2084, 2021, 1629 and 1984,
     /// FvcIntegerIntoDateRecordStates.al:152-374, FvcTemporalIntoNumberPlaces.al:832-938, FvcIntegerIntoDateAssertError.al:68-293).
     FieldRefTextNumberEvaluateErrorFrom28,
     /// `Evaluate(FieldRef, Text)` into a Guid field with its result used, on a text that is no Guid: it answers false and leaves

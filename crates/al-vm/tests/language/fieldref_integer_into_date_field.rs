@@ -3,10 +3,12 @@
 //! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field outside the primary key of a
 //! non-temporary record of the session's company, the write run directly in a used TryFunction or as the one statement of
 //! an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
-//! the Integer 1 in nine record states in a used TryFunction, corpus PR 1629 (FvcTemporalIntoNumberPlaces.al:832-938)
+//! the Integer 1 in nine record states and corpus PR 2084 six RecordRef states in a used TryFunction, corpus PR 1629
+//! (FvcTemporalIntoNumberPlaces.al:832-938)
 //! 0, 1 and 31, typed and in a Variant, in a used TryFunction, and corpus PR 1984 (FvcIntegerIntoDateAssertError.al:68-293)
-//! the same under `asserterror`: the date-format error of the text, the field unchanged. The steps between the Open and the
-//! write are no fact (the steps probe, pending). Every other operand, value, field, record kind, frame, major and session
+//! the same under `asserterror`: the date-format error of the text, the field unchanged. Corpus PR 2021
+//! (FvcIntegerIntoDateSteps.al:52-319) measured six steps between the Open and the write in both frames with the same
+//! answer, so the record state and the steps are no fact. Every other operand, value, field, record kind, frame, major and session
 //! keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
@@ -124,10 +126,10 @@ codeunit 50773 AssertT
     local procedure DoNothing()
     begin
     end;
-    // A step of the steps probe between the Open and the write, in its shape, then the typed Integer 1 by `asserterror
-    // FR.Value := X`.
+    // A step of corpus PR 2021 between the Open and the write, in its shape, then the typed Integer 1 by `asserterror
+    // FR.Value := X` or, with `Call` 'value', `asserterror FR.Value(X)`.
     [Test]
-    procedure Step(Step: Text): Text
+    procedure Step(Step: Text; Call: Text): Text
     var RR: RecordRef; RR2: RecordRef; FR: FieldRef; X: Integer;
     begin
         X := 1;
@@ -150,7 +152,10 @@ codeunit 50773 AssertT
             'rolled_back_error':
                 asserterror Error('x');
         end;
-        asserterror FR.Value := X;
+        if Call = 'value' then
+            asserterror FR.Value(X)
+        else
+            asserterror FR.Value := X;
         exit(GetLastErrorText() + ' | after ' + Format(FR.Value, 0, 9));
     end;
     // Shapes next to the cells.
@@ -478,6 +483,22 @@ codeunit 50770 C {
                     Row.Insert();
                     RR.Open(Database::IntoDateRow);
                     RR.FindFirst();
+                end;
+            'rr_get_recordid':
+                begin
+                    Row.K := 6;
+                    Row.Insert();
+                    RR.Open(Database::IntoDateRow);
+                    RR.Get(Row.RecordId());
+                end;
+            'gettable_stored_date':
+                begin
+                    Row.DeleteAll();
+                    Row.K := 1;
+                    Row.D := 20260115D;
+                    Row.Insert();
+                    Fetched.Get(1);
+                    RR.GetTable(Fetched);
                 end;
             'rr_setrange':
                 begin
@@ -1170,9 +1191,11 @@ fn cell_args(field: i32, call: &str, x: i32, typed: bool) -> Vec<Value> {
     ]
 }
 
-/// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:70-115), and 1629's Close and Open again
-/// (FvcTemporalIntoNumberPlaces.al:707-723).
-const MEASURED_STATES: [&str; 10] = [
+/// The record states of corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:70-115), 1629's Close and Open again
+/// (FvcTemporalIntoNumberPlaces.al:707-723), and five RecordRef states of corpus PR 2084 (FvcIntegerIntoDateRecordStates.al:
+/// 170-206 at 9dfedbf8): a stored row read by FindFirst or by Get(RecordId), Init, the key written through a FieldRef then
+/// Insert, a stored row with a date fetched and handed to GetTable.
+const MEASURED_STATES: [&str; 15] = [
     "control",
     "gettable_new",
     "gettable_var",
@@ -1183,15 +1206,21 @@ const MEASURED_STATES: [&str; 10] = [
     "otherfield",
     "samefield",
     "reopen",
+    "rr_findfirst",
+    "rr_get_recordid",
+    "rr_init",
+    "rr_insert",
+    "gettable_stored_date",
 ];
 
-/// Record states whose kind or field the gate reads: a temporary record, a Date field in the primary key. Each keeps main's
-/// refusal.
+/// Record kinds and fields the gate reads: a temporary record (corpus PR 2084 measured a temporary RecordRef by
+/// `Open(Table, true)`, but the write cannot tell it from a temporary Record handed to GetTable, which no cell measured), a
+/// Date field in the primary key. Each keeps main's refusal.
 const REFUSED_STATES: [&str; 3] = ["temporary", "gettable_temporary", "date_key"];
 
 /// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field outside
 /// the key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
-const SERVED_STATES: [&str; 44] = [
+const SERVED_STATES: [&str; 41] = [
     "open_company",
     "reopen_otherfield",
     "first_variable",
@@ -1203,9 +1232,6 @@ const SERVED_STATES: [&str; 44] = [
     "first_date_variant",
     "first_other_date",
     "gettable_variant_global",
-    "rr_insert",
-    "rr_init",
-    "rr_findfirst",
     "rr_setrange",
     "rr_reset",
     "settable_after",
@@ -1238,8 +1264,8 @@ const SERVED_STATES: [&str; 44] = [
     "fieldref_in_variant",
 ];
 
-/// The steps between the Open and the write that the steps probe measures (corpus PR 2021, pending,
-/// FvcIntegerIntoDateSteps.al): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the Date
+/// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:52-319 at 8967f4e1,
+/// observe run 47785122705): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the Date
 /// field written first through the same FieldRef, a call of a local procedure that does nothing, an error an asserterror
 /// rolled back.
 const STEPS: [&str; 6] = [
@@ -1264,9 +1290,9 @@ fn rec_state(state: &str, call: &str, x: i32, typed: bool) -> Result<Value, al_b
     al_testkit::run_with(SRC, "C", "RecState", state_args(state, call, x, typed)).map(|r| r.0)
 }
 
-/// The field's value after the failed call: blank, or the date written first.
+/// The field's value after the failed call: blank, or the date written or stored first.
 fn after(state: &str) -> &'static str {
-    if matches!(state, "samefield" | "date_first") {
+    if matches!(state, "samefield" | "date_first" | "gettable_stored_date") {
         "2026-01-15"
     } else {
         ""
@@ -1403,8 +1429,9 @@ fn the_issues_asserterror_write_raises_the_date_format_error() {
     }
 }
 
-/// The steps between the Open and the write that the steps probe measures (corpus PR 2021, pending), each with the typed
-/// Integer 1 in a used TryFunction and under asserterror: served by the facts at the write, flagged, the field unchanged.
+/// The steps between the Open and the write that corpus PR 2021 measures, each with the typed
+/// Integer 1 in a used TryFunction and under asserterror by `:= X` and by `Value(X)` (FvcIntegerIntoDateSteps.al:433-559 at
+/// f11f7de2): served by the facts at the write, flagged, the field unchanged.
 #[test]
 fn a_step_between_the_open_and_the_write_is_served_in_both_frames() {
     for step in STEPS {
@@ -1419,16 +1446,19 @@ fn a_step_between_the_open_and_the_write_is_served_in_both_frames() {
             vec![Assumption::FieldRefValueIntegerIntoDate],
             "try {step}"
         );
-        let got = al_testkit::run_with(SRC, "AssertT", "Step", vec![Value::Text(step.into())]).map(|r| r.0);
-        assert_eq!(
-            al_testkit::text(got),
-            format!("{} | after {}", date_text("1"), after(step)),
-            "asserterror {step}"
-        );
-        assert!(
-            take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
-            "asserterror {step}"
-        );
+        for call in ["assign", "value"] {
+            let args = vec![Value::Text(step.into()), Value::Text(call.into())];
+            let got = al_testkit::run_with(SRC, "AssertT", "Step", args).map(|r| r.0);
+            assert_eq!(
+                al_testkit::text(got),
+                format!("{} | after {}", date_text("1"), after(step)),
+                "asserterror {call} {step}"
+            );
+            assert!(
+                take_hits().contains(&Assumption::FieldRefValueIntegerIntoDate),
+                "asserterror {call} {step}"
+            );
+        }
     }
 }
 
