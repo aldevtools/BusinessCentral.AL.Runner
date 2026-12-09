@@ -1107,6 +1107,7 @@ impl Session {
                     | al_builtins::value::RtType::Integer
                     | al_builtins::value::RtType::Date
                     | al_builtins::value::RtType::Enum(_)
+                    | al_builtins::value::RtType::Decimal
             ) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
                 return None;
