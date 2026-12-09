@@ -1725,8 +1725,10 @@ impl Session {
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
         let mut gone = self.media.removed.borrow_mut();
+        let mut deleted = self.media.row_deleted.borrow_mut();
         for (id, _) in &removed {
             gone.remove(id);
+            deleted.remove(id);
         }
         self.media.objects.borrow_mut().extend(removed);
     }

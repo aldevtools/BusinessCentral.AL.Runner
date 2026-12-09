@@ -1673,7 +1673,12 @@ impl Store for MemStore {
 
     fn delete_all(&mut self, cx: &AccessContext, t: &TableDef, f: &[FieldFilter]) -> Result<usize, StoreError> {
         bump();
-        if self.virtual_of(t).is_some() {
+        let virtual_table = self.virtual_of(t).is_some();
+        if virtual_table
+            && !self
+                .virtual_of(t)
+                .is_some_and(|v| v.takes_inserts(t) && v.deletes_stored_rows(t))
+        {
             return Err(self.read_only(t, "DeleteAll"));
         }
         let f = &*self.at_sign_alone_read(t, f, false);
@@ -1691,6 +1696,13 @@ impl Store for MemStore {
             }
             None => Vec::new(),
         };
+        // A virtual table deletes only the rows an Insert stored: a row the provider computes that the filters keep is refused.
+        if virtual_table && self.count_up_to(cx, t, f, usize::MAX)? != doomed.len() {
+            return Err(StoreError::Refused(format!(
+                "DeleteAll on virtual table '{}' that matches rows its provider computes (only the rows an Insert stored are deleted)",
+                t.name
+            )));
+        }
         for k in &doomed {
             self.note_restored(cx, t, k, "DeleteAll", None);
         }
@@ -1701,7 +1713,7 @@ impl Store for MemStore {
         if !doomed.is_empty() {
             self.touch_shape(cx, t);
         }
-        if f.is_empty() {
+        if f.is_empty() && !virtual_table {
             self.emptied.insert(slot(cx, t), ());
         }
         Ok(doomed.len())

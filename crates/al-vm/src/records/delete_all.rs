@@ -39,6 +39,7 @@ impl Session {
         // (corpus PR 1794, XRecInsDelTests.al:1146, and PR 1812, XRecPartialDepTests.al `DepBI_DeleteAll_True`: per row, xRec
         // is that row with the caller's filters and key).
         let rows_of_al = self.take_write_of_al(crate::state::WriteOfAl::DeleteAll);
+        self.note_tenant_media_set_write(t);
         self.tenant_license_state_refuses(t, "delete")?;
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).

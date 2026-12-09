@@ -205,6 +205,17 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
                 "a Variant holding the XmlNode that AsXmlNode of an unassigned XmlElement returned, into an XmlElement (not measured)",
             );
         }
+        // What FieldRef.Value reads from a Media or MediaSet field (a Library holding the braced GUID text, `refs.rs fieldref_value_get`)
+        // goes into a Guid, a Media or a MediaSet as that GUID (assumption `media-text-guid-and-tenant-media`).
+        (
+            Value::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, cell),
+            T::Guid | T::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
+        ) if matches!(&*cell.borrow(), LibraryValue::Text(s) if parse_guid(s).is_some()) => {
+            let LibraryValue::Text(s) = &*cell.borrow() else {
+                unreachable!("matched above")
+            };
+            Value::Guid(parse_guid(s).expect("matched above"))
+        }
         (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
         // A query handed on keeps its state: the callee works on the caller's query.
@@ -716,21 +727,23 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
         // `media-text-guid-and-tenant-media`, corpus PR 2085 FieldRefValueMediaZeroGuid.al:374-445 `text braces zero`, `text plain
         // zero`, `text empty`, `text garbage`, `text braces random`, `text plain random`). The text of 32 digits without hyphens is
         // not measured and is refused.
-        (Value::Text(s) | Value::Code(s), RtType::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet)) => {
-            match parse_guid(s) {
-                Some(g) => {
-                    crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-                    Ok(Value::Guid(g))
-                }
-                None if parse_guid_without_hyphens(s).is_some() => {
-                    unsupported(format!("conversion of a Text of 32 digits without hyphens to {t} (not pinned)", t = t.describe()))
-                }
-                None => {
-                    crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-                    crate::native::invalid_guid_format()
-                }
+        (
+            Value::Text(s) | Value::Code(s),
+            RtType::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
+        ) => match parse_guid(s) {
+            Some(g) => {
+                crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                Ok(Value::Guid(g))
             }
-        }
+            None if parse_guid_without_hyphens(s).is_some() => unsupported(format!(
+                "conversion of a Text of 32 digits without hyphens to {t} (not pinned)",
+                t = t.describe()
+            )),
+            None => {
+                crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                crate::native::invalid_guid_format()
+            }
+        },
         // A Variant holding true assigned to a Decimal is 1 (corpus:"LT Variant Time Enum":
         // Variant_CodeAndOtherTypes_ToDecimal `boolean`); false is not pinned.
         (Value::Boolean(true), RtType::Decimal) => Ok(Value::Decimal(Decimal::ONE)),

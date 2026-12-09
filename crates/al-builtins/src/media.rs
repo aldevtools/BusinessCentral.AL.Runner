@@ -296,6 +296,9 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// Items of a MediaSet whose Tenant Media row a `Delete` of that row removed (assumption `media-text-guid-and-tenant-media`): what the set,
+    /// its Tenant Media Set rows and its Count are afterwards is not measured, so a read of them is refused (`live_set_items`).
+    pub row_deleted: Rc<RefCell<std::collections::HashSet<Id>>>,
 }
 
 type Out = Result<Value, Signal>;
@@ -436,9 +439,15 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     }
     // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
-    Ok(Value::Boolean(
-        c.media_store().is_none_or(|m| !m.removed.borrow().contains(&id)),
-    ))
+    // An id no Tenant Media row holds (a random GUID assigned through FieldRef.Value) has no value: assumption
+    // `media-text-guid-and-tenant-media` (corpus PR 2085 FieldRefValueMediaZeroGuid.al:391 `text braces random`, `hv=No`).
+    Ok(Value::Boolean(c.media_store().is_none_or(|m| {
+        let held = m.objects.borrow().contains_key(&id);
+        if !held {
+            crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        }
+        held && !m.removed.borrow().contains(&id)
+    })))
 }
 
 fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
@@ -593,12 +602,26 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     Ok(Value::Boolean(true))
 }
 
+/// The items of MediaSet `id`; refused when a Delete of the Tenant Media row of one of them took the item out of Tenant Media
+/// (what the set then holds is not measured: corpus PR 2085 TenantMediaInsertAndSetReads.al only deletes such a row, `media-text-guid-and-tenant-media`).
+fn live_set_items(c: &mut dyn Ctx, id: Id) -> Result<Vec<Id>, Signal> {
+    let s = store(c)?;
+    let items = s.sets.borrow().get(&id).cloned().unwrap_or_default();
+    let deleted = s.row_deleted.borrow();
+    if items.iter().any(|m| deleted.contains(m)) {
+        return unsupported(
+            "a MediaSet one of whose Tenant Media rows was deleted by a Delete of that row (what the set holds is not measured)",
+        );
+    }
+    Ok(items)
+}
+
 fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let id = id_of(&r)?;
     if id == [0; 16] {
         return Ok(Value::Integer(0));
     }
-    let n = store(c)?.sets.borrow().get(&id).map_or(0, Vec::len);
+    let n = live_set_items(c, id)?.len();
     Ok(Value::Integer(n as i32))
 }
 
@@ -608,9 +631,8 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Item with this index");
     };
     let i = *i;
-    let item = usize::try_from(i - 1)
-        .ok()
-        .and_then(|i| store(c).ok()?.sets.borrow().get(&id)?.get(i).copied());
+    let items = live_set_items(c, id)?;
+    let item = usize::try_from(i - 1).ok().and_then(|i| items.get(i).copied());
     let known = id == [0; 16] || store(c)?.sets.borrow().contains_key(&id);
     match item {
         Some(m) => Ok(Value::Guid(m)),

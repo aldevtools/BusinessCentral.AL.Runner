@@ -62,6 +62,7 @@ struct MediaPart {
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
+    row_deleted: HashSet<Id>,
     removed_by_writes: Vec<(Id, MediaObject)>,
 }
 
@@ -195,12 +196,14 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
+            row_deleted,
         } = &s.media;
         MediaPart {
             objects: objects.borrow().clone(),
             sets: sets.borrow().clone(),
             removed: removed.borrow().clone(),
             outside_tenant: outside_tenant.borrow().clone(),
+            row_deleted: row_deleted.borrow().clone(),
             removed_by_writes: s.media_removed.1.clone(),
         }
     }
@@ -212,11 +215,13 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
+            row_deleted,
         } = &s.media;
         objects.borrow_mut().clone_from(&self.objects);
         sets.borrow_mut().clone_from(&self.sets);
         removed.borrow_mut().clone_from(&self.removed);
         outside_tenant.borrow_mut().clone_from(&self.outside_tenant);
+        row_deleted.borrow_mut().clone_from(&self.row_deleted);
         s.media_removed = (Vec::new(), self.removed_by_writes.clone());
     }
 }

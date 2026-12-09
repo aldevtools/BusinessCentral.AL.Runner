@@ -191,6 +191,9 @@ impl Session {
                 "media.outside_tenant",
                 |s| s.media.outside_tenant.borrow().canon(),
             ),
+            value(self.media.row_deleted.borrow().is_empty(), "media.row_deleted", |s| {
+                s.media.row_deleted.borrow().canon()
+            }),
             value(
                 self.media_removed.0.is_empty() && self.media_removed.1.is_empty(),
                 "media_removed",

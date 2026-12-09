@@ -1044,7 +1044,7 @@ impl Session {
     /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
     /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
     /// HasValue false and ExportStream false. A missing id returns false, or in the statement form fails with
-    /// DB:RecordNotFound. With event subscribers or global triggers, and for a media a MediaSet holds, it is not pinned.
+    /// DB:RecordNotFound. With event subscribers or global triggers it is not pinned.
     fn delete_tenant_media(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
         if (run && self.table_trigger(t, "OnDelete").is_some())
             || self.listened(t, "onbeforedeleteevent", None)?
@@ -1059,10 +1059,15 @@ impl Session {
         let Value::Guid(id) = rec.borrow().fields[key].clone() else {
             return unsupported("Delete of a Tenant Media row whose key is not a Guid");
         };
-        if self.media.sets.borrow().values().any(|items| items.contains(&id))
-            || self.media.outside_tenant.borrow().contains(&id)
-        {
-            return unsupported("Delete of a Tenant Media row a MediaSet or Media Resources holds (not pinned)");
+        // The row of an item a MediaSet holds is deleted like any other (corpus PR 2085 FieldRefValueMediaZeroGuid.al:238 CleanOld in
+        // MediaSet_Stored_Imported_OwnAndRandomKinds, assumption `media-text-guid-and-tenant-media`); the set then refuses its reads
+        // (`media::live_set_items`). One of Media Resources is not measured.
+        if self.media.outside_tenant.borrow().contains(&id) {
+            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
+        }
+        if self.media.sets.borrow().values().any(|items| items.contains(&id)) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+            self.media.row_deleted.borrow_mut().insert(id);
         }
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {

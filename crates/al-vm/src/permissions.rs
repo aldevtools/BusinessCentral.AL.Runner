@@ -787,6 +787,8 @@ fn answers_false_measured(id: u32, write: bool, levels: [u8; 4]) -> bool {
 }
 /// Tenant Media: the one system table whose write denial is pinned (corpus:"LT Y19 Perm System Tables", P13: Insert error).
 pub(crate) const TENANT_MEDIA: u32 = 2_000_000_184;
+/// The platform table Tenant Media Set.
+pub(crate) const TENANT_MEDIA_SET: u32 = 2_000_000_183;
 
 /// What the decision function says about one access of a restricted session.
 pub(crate) enum Verdict {

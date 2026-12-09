@@ -14,6 +14,16 @@ impl Session {
         self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA)
     }
 
+    /// An Insert or DeleteAll on the platform table Tenant Media Set marks assumption `media-text-guid-and-tenant-media` (probe S7, corpus PR
+    /// 2085 TenantMediaInsertAndSetReads.al:926 TMS_InsertAndDeleteRowFromCode); every other table does nothing here.
+    pub(crate) fn note_tenant_media_set_write(&self, t: &TableDef) {
+        if self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
+            == Some(crate::permissions::TENANT_MEDIA_SET)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        }
+    }
+
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
     /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {

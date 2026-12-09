@@ -16,6 +16,7 @@ use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FilterExpr;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -1747,6 +1748,17 @@ impl Session {
             let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
             return Ok(Value::Option(*o, captions));
         }
+        // A Media or MediaSet field reads back as a value that is neither a Guid nor a Text and whose Format is the braced GUID text
+        // (assumption `media-text-guid-and-tenant-media`, corpus PR 2085 FieldRefValueMediaZeroGuid.al:374 `rb other text=No len=38`).
+        if let (Value::Guid(g), RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet))) = (&v, &field.ty)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+            let text = al_builtins::format::format_guid(g);
+            return Ok(Value::Library(
+                kind.clone(),
+                Rc::new(RefCell::new(LibraryValue::Text(text.into()))),
+            ));
+        }
         Ok(v)
     }
 
@@ -1987,7 +1999,22 @@ impl Session {
             "Active" => Ok(Value::Boolean(self.field_enabled(&t, pos))),
             "Length" => crate::fieldref_length::length(&field.ty),
             "SetRange" | "SetFilter" => {
-                self.media_fieldref_filter_argument(method, &field.ty, args)?;
+                // SetRange(Guid) on the Media ID of Tenant Media Set filters (corpus PR 2085 TenantMediaInsertAndSetReads.al:728 CountByMediaId, :846
+                // TMS_ImportedSet_Filters, assumption `media-text-guid-and-tenant-media`), where it raises on a Media field of any other table
+                // (`media_fieldref_filter_argument`); any other argument or form there is refused.
+                if self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
+                    == Some(crate::permissions::TENANT_MEDIA_SET)
+                    && field.id == 2
+                {
+                    let ("SetRange", [Value::Guid(_)]) = (method, &*args) else {
+                        return unsupported(format!(
+                            "FieldRef.{method} with these arguments on the Media ID of Tenant Media Set (not measured)"
+                        ));
+                    };
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                } else {
+                    self.media_fieldref_filter_argument(method, &field.ty, args)?;
+                }
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
                 let r = self.fieldref_filter_op(method, &rec, &mut a)?;

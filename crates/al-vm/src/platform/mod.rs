@@ -467,6 +467,7 @@ impl Providers {
                 | Virtual::ServerInstance
                 | Virtual::TimeZone
                 | Virtual::TenantMedia
+                | Virtual::TenantMediaSet
                 | Virtual::PublishedApplication
         )
     }
@@ -558,6 +559,60 @@ impl Providers {
                 }
             })
             .collect()
+    }
+
+    /// One `Tenant Media Set` row per item of every MediaSet the session holds, in key order (ID, Media ID): ID the set, Media ID the
+    /// item, Company Name the session company (corpus PR 2085 TenantMediaInsertAndSetReads.al:804 TMS_ImportedSet_FindSetLoop,
+    /// :846 TMS_Filters, assumption `media-text-guid-and-tenant-media`). Media Index is the item's position, from 1: the probe measures only the
+    /// filter `>0` (:846), so a read that filters or orders on it marks the assumption and the position itself is not measured. A set
+    /// one of whose items a Delete of its Tenant Media row took out is refused (`media::live_set_items`).
+    fn tenant_media_set_rows(&self, t: &TableDef) -> Vec<mat::Entry> {
+        use al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia as A;
+        let sets = self.media.sets.borrow();
+        let deleted = self.media.row_deleted.borrow();
+        let removed = self.media.removed.borrow();
+        let index = pos(t, 4);
+        let mut rows = Vec::new();
+        for (set, items) in sets.iter() {
+            for (i, item) in items.iter().enumerate() {
+                let mut row = blank(t);
+                row[pos(t, 1)] = Value::Guid(*set);
+                row[pos(t, 2)] = Value::Guid(*item);
+                row[pos(t, 3)] = Value::Text(self.ident.company.clone().into());
+                row[index] = Value::BigInteger(i as i64 + 1);
+                // A row of an item whose Tenant Media row the owner's Delete took out is gone (probe S6 `rows 0`); one a Delete of that row took out is not measured.
+                if removed.contains(item) && !deleted.contains(item) {
+                    continue;
+                }
+                rows.push(if deleted.contains(item) {
+                    mat::Entry::poisoned(
+                        row,
+                        "a Tenant Media Set row of a MediaSet one of whose Tenant Media rows was deleted by a Delete of that row (not measured)".into(),
+                    )
+                } else {
+                    mat::Entry::ok(row).assuming_in(A, vec![index])
+                });
+            }
+        }
+        rows
+    }
+
+    /// The Tenant Media Set rows a read finds: the MediaSets', with the rows an AL Insert stored (probe S7: Insert and DeleteAll work and
+    /// the Media Index stays as inserted).
+    fn tenant_media_set_listing(
+        &self,
+        store: &MemStore,
+        cx: &AccessContext,
+        t: &TableDef,
+    ) -> Result<Listed, StoreError> {
+        let mut entries = self.tenant_media_set_rows(t);
+        entries.extend(
+            store
+                .stored_rows(cx, t)
+                .into_iter()
+                .map(|r| mat::Entry::ok(r).assuming(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia)),
+        );
+        Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
 
     /// The Tenant Media rows a read by key finds: the media store's, with the rows an AL Insert stored
@@ -802,7 +857,11 @@ impl Providers {
     /// The rows a provider fills for the table of `kind`.
     fn provided_rows(&self, t: &TableDef, kind: Virtual) -> Vec<mat::Entry> {
         match kind {
-            Virtual::ApiWebhookEntity | Virtual::TenantMedia | Virtual::Media | Virtual::Unprovided => {
+            Virtual::ApiWebhookEntity
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media
+            | Virtual::Unprovided => {
                 unreachable!("refused or listed before")
             }
             // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
@@ -1002,7 +1061,15 @@ impl VirtualTables for Providers {
     /// Tenant Media keeps the row of the measured Insert(false) (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack; the Record call is
     /// checked in al-vm `records/tenant_media_rows.rs`).
     fn takes_inserts(&self, t: &TableDef) -> bool {
-        matches!(self.kind(t), Virtual::ActiveSession | Virtual::TenantMedia)
+        matches!(
+            self.kind(t),
+            Virtual::ActiveSession | Virtual::TenantMedia | Virtual::TenantMediaSet
+        )
+    }
+
+    /// Tenant Media Set deletes the rows an AL Insert stored with DeleteAll (probe S7, `media-text-guid-and-tenant-media`).
+    fn deletes_stored_rows(&self, t: &TableDef) -> bool {
+        matches!(self.kind(t), Virtual::TenantMediaSet)
     }
 
     /// A Modify of a stored Tenant Media row is not pinned (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack makes none): only Active Session.
@@ -1057,6 +1124,7 @@ impl VirtualTables for Providers {
             }
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.get(t, pk),
             Virtual::TenantMedia => self.tenant_media_listing(store, cx, t)?.get(t, pk),
+            Virtual::TenantMediaSet => self.tenant_media_set_listing(store, cx, t)?.get(t, pk),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.get(t, pk),
             Virtual::Field => Ok(self
                 .field_get_by_key(t, pk)?
@@ -1098,6 +1166,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.next(t, scan),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.next(t, scan),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.next(t, scan),
+            Virtual::TenantMediaSet => self.tenant_media_set_listing(store, cx, t)?.next(t, scan),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.next(t, scan),
             // A read in key order that chooses between two controls of a page: what the chosen row serves is decided by
             // `pages::page_control_field_chosen_in_key_order`. One read by Sequence is pinned
@@ -1171,6 +1240,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.count(t, filters),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.count(t, filters),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.count(t, filters),
+            Virtual::TenantMediaSet => self.tenant_media_set_listing(store, cx, t)?.count(t, filters),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.count(t, filters),
             Virtual::Media => self
                 .media_of_id(t, media_id_filter(t, filters).as_ref())?

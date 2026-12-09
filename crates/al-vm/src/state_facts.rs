@@ -76,12 +76,14 @@ impl Session {
         let sets: BTreeMap<_, _> = m.sets.borrow().iter().map(|(k, v)| (*k, v.clone())).collect();
         let removed: std::collections::BTreeSet<_> = m.removed.borrow().iter().copied().collect();
         let outside: std::collections::BTreeSet<_> = m.outside_tenant.borrow().iter().copied().collect();
+        let row_deleted: std::collections::BTreeSet<_> = m.row_deleted.borrow().iter().copied().collect();
         format!(
-            "media objects {} sets {} removed {} outside tenant {} removed by writes {}",
+            "media objects {} sets {} removed {} outside tenant {} row deleted {} removed by writes {}",
             content(&objects),
             content(&sets),
             content(&removed),
             content(&outside),
+            content(&row_deleted),
             content(&self.media_removed)
         )
     }
