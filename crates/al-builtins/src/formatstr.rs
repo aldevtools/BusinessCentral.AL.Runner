@@ -267,7 +267,7 @@ pub fn format_with_field_places(
                 }
                 None => (None, rest),
             };
-            // TestFormatPrecision (measured 2026-12-10): `<Precision,0:0><Standard Format,0>` writes the value
+            // TestFormatPrecision (measured 2026-12-09): `<Precision,0:0><Standard Format,0>` writes the value
             // rounded to zero places in the standard-0 text (`1.9` gives `2`); any other pairing refuses.
             if rest == "<Standard Format,0>" {
                 if prec != Some(0) {

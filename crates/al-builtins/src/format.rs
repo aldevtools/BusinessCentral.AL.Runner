@@ -601,7 +601,7 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
             };
             Ok(format!("{mark}{d:02}.{m:02}.{y2}"))
         }
-        // An unassigned Date in standard format 0 (measured 2026-12-10): the empty text with length 0, eight spaces
+        // An unassigned Date in standard format 0 (measured 2026-12-09): the empty text with length 0, eight spaces
         // with length 8; every other standard and length refuses.
         Value::Date(0, false) => match (standard, length) {
             (0, 0) => Ok(String::new()),
@@ -2184,7 +2184,7 @@ mod tests {
             );
         }
         assert_eq!(try_format(&day, 10, 0, &de), Ok("  05.03.24".to_string()));
-        // An unassigned Date in standard format 0 (measured 2026-12-10): empty with length 0, eight spaces with length 8.
+        // An unassigned Date in standard format 0 (measured 2026-12-09): empty with length 0, eight spaces with length 8.
         let unassigned = Value::Date(0, false);
         assert_eq!(try_format(&unassigned, 0, 0, &de), Ok(String::new()));
         assert_eq!(try_format(&unassigned, 8, 0, &de), Ok("        ".to_string()));
@@ -2256,7 +2256,7 @@ mod tests {
             Ok("010201".to_string())
         );
         assert!(crate::formatstr::format_with_string(&feb, 0, "<Day,2> x", &de).is_err());
-        // TestFormatPrecision (measured 2026-12-10): `<Precision,0:0><Standard Format,0>` on `1.9` gives `2`.
+        // TestFormatPrecision (measured 2026-12-09): `<Precision,0:0><Standard Format,0>` on `1.9` gives `2`.
         assert_eq!(
             crate::formatstr::format_with_string(&dec("1.9"), 0, "<Precision,0:0><Standard Format,0>", &de),
             Ok("2".to_string())

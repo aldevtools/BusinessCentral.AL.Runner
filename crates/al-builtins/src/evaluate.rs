@@ -2943,6 +2943,30 @@ mod tests {
         ));
     }
 
+    /// A date-shaped and time-shaped text with an invalid date part in a de-DE Date Evaluate (measured 2026-12-09):
+    /// false with the plain Date template and the full input; a valid date with a time part refuses.
+    #[test]
+    fn a_de_de_date_evaluate_names_the_full_date_and_time_text_error() {
+        let mut ctx = crate::native::tests::TestCtx::with_culture("de-DE", 1031);
+        assert!(matches!(
+            de_read(&mut ctx, Value::Date(0, false), "00.00.0000 00:00:00"),
+            Ok((Value::Boolean(false), _))
+        ));
+        assert_eq!(
+            crate::native::Ctx::last_error(&ctx).message,
+            "Das Format Date \u{201e}00.00.0000 00:00:00\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
+        );
+        assert!(matches!(
+            de_read(&mut ctx, Value::Date(0, false), "31.12.2024 09:05:07"),
+            Err(Signal::Unsupported(_))
+        ));
+        // A suffix that is no de-DE time keeps the refusal.
+        assert!(matches!(
+            de_read(&mut ctx, Value::Date(0, false), "00.00.0000 25:00:00"),
+            Err(Signal::Unsupported(_))
+        ));
+    }
+
     /// The measured de-DE Date and DateTime error texts of 2026-12-09 (not corpus-pinned).
     #[test]
     fn a_de_de_session_raises_the_measured_temporal_error_texts() {
