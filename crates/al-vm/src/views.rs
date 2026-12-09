@@ -435,6 +435,43 @@ impl Session {
             .all(|f| Self::culture_filter_text_measured(t, f.field))
     }
 
+    /// Whether a filter on field `pos` is served when a copy writes no text of its own (`CopyFilters`, `SetRecFilter`):
+    /// a type whose filter text a culture cell serves, the Decimal and Date texts measured (assumption
+    /// `session-culture-de-filter-texts`). A DateTime, Time, Boolean or other type refuses.
+    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize) -> bool {
+        matches!(
+            t.fields[pos].ty,
+            RtType::Text(_)
+                | RtType::Code(_)
+                | RtType::Guid
+                | RtType::Option(_)
+                | RtType::Integer
+                | RtType::BigInteger
+                | RtType::Enum(_)
+                | RtType::Decimal
+                | RtType::Date
+        )
+    }
+
+    /// Whether every filter `src` holds, in every group as `CopyFilters` copies them, is on a field
+    /// [`Self::culture_copy_field_measured`] serves.
+    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef) -> bool {
+        src.borrow()
+            .filters
+            .iter()
+            .all(|f| Self::culture_copy_field_measured(t, f.field))
+    }
+
+    /// Whether the fields `SetRecFilter` filters (the primary key's fields and the current key's) are all served by
+    /// [`Self::culture_copy_field_measured`].
+    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef) -> bool {
+        let current = rec.borrow().key;
+        t.keys[0]
+            .iter()
+            .chain(t.keys.get(current).into_iter().flatten())
+            .all(|&p| Self::culture_copy_field_measured(t, p))
+    }
+
     /// Whether `view` holds only filter text a session culture serves: a field [`Self::culture_filter_text_measured`]
     /// serves, with a Decimal's FILTER values in the point text the view writes (a comma there refuses). VERSION,
     /// SORTING and ORDER are the en-US view writer's own text and are left to `set_view_in`; any other view part
@@ -1647,6 +1684,79 @@ mod tests {
                 reason.contains("a filter text in session culture de-DE"),
                 "routine {routine}: {reason}"
             );
+        }
+    }
+
+    /// A wholesale filter copy writes no text of its own, so `CopyFilters` and `SetRecFilter` serve a copy whose filters
+    /// are on field types a culture cell serves (measured 2026-12-09; the No Series setup copies a Date and a Code
+    /// filter); a DateTime filter refuses.
+    #[test]
+    fn a_session_culture_serves_a_copied_filter_of_served_field_types() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 NSLine {
+                 fields {
+                     field(1; SeriesCode; Code[20]) { }
+                     field(2; StartingDate; Date) { }
+                     field(3; Changed; DateTime) { }
+                 }
+                 keys { key(PK; SeriesCode, StartingDate) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure Copied(): Text
+                 var R: Record NSLine;
+                     T: Record NSLine;
+                 begin
+                     R.SetRange(StartingDate, 20240101D);
+                     R.SetRange(SeriesCode, 'BAUM');
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(StartingDate) + '|' + T.GetFilter(SeriesCode));
+                 end;
+                 procedure KeyFiltered(): Text
+                 var T: Record NSLine;
+                 begin
+                     T.SeriesCode := 'BAUM';
+                     T.StartingDate := 20240101D;
+                     T.SetRecFilter();
+                     exit(T.GetFilter(StartingDate) + '|' + T.GetFilter(SeriesCode));
+                 end;
+                 procedure DateTimeCopied(): Text
+                 var R: Record NSLine;
+                     T: Record NSLine;
+                 begin
+                     R.SetRange(Changed, CreateDateTime(20240101D, 120000T));
+                     T.CopyFilters(R);
+                     exit('');
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "01.01.24|BAUM");
+        assert_eq!(text(&mut s, 1), "01.01.24|BAUM");
+        match call(&mut s, 2) {
+            Err(Signal::Unsupported(r)) => {
+                assert!(
+                    r.reason().contains("a filter text in session culture de-DE"),
+                    "{}",
+                    r.reason()
+                );
+            }
+            other => panic!("{other:?}"),
         }
     }
 }

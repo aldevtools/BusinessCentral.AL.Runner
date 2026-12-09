@@ -1119,7 +1119,7 @@ impl Session {
     /// the one filter shape a real de-DE session measured on 2026-12-09 is served (assumption
     /// `session-culture-de-view-text`); every other one refuses.
     fn recordref_culture_refusal(&self, method: &str, lib: &Lib, args: &[Value]) -> Option<Signal> {
-        if !matches!(method, "GetFilters" | "GetView" | "SetView") {
+        if !matches!(method, "GetFilters" | "GetView" | "SetRecFilter" | "SetView") {
             return None;
         }
         let culture = self.session_culture?;
@@ -1131,13 +1131,19 @@ impl Session {
         let Ok(table) = self.table(&rec) else { return None };
         let measured = match method {
             "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table),
+            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table),
             _ => args
                 .first()
                 .and_then(al_builtins::native::text_of)
                 .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
         };
         if measured {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText);
+            match method {
+                "SetRecFilter" => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts)
+                }
+                _ => al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText),
+            }
             return None;
         }
         Some(al_builtins::culture::refusal_named("a filter text", culture))

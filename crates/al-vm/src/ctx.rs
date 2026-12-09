@@ -1104,10 +1104,26 @@ impl Session {
                     .first()
                     .and_then(al_builtins::native::text_of)
                     .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
+                // A wholesale copy writes no text of its own; every field it filters must serve its text under a
+                // culture (assumption `session-culture-de-filter-texts`).
+                RecordOp::CopyFilters => match args.first() {
+                    Some(Value::Record(src)) => self
+                        .table(src)
+                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st)),
+                    _ => false,
+                },
+                RecordOp::SetRecFilter => crate::Session::culture_rec_filter_fields_measured(rec, &table),
                 _ => false,
             };
             if measured {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText);
+                match method {
+                    RecordOp::CopyFilters | RecordOp::SetRecFilter => al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts,
+                    ),
+                    _ => {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText)
+                    }
+                }
                 return None;
             }
         }
