@@ -399,14 +399,15 @@ impl Session {
     }
 }
 
-/// A linked table element with an explicit MinOccurs = Once on an export port that is a temporary table or has a SourceTableView
+/// A linked table element with an explicit MinOccurs = Once and no MaxOccurs (MaxOccurs = Once is Y9_XmlPort_LinkedOnceOnce_*, not this) on an export port that is a temporary table or has a SourceTableView
 /// (ROZM_NmoTempLine, ROZM_NmoViewLine: the shape of XpNestedMinOnceExport.al NMO_LinkedMin_Export with that line): marks the
-/// assumption. A view that is no filter, or both a view and UseTemporary, are not measured and refuse.
+/// assumption. A view that is no filter, both a view and UseTemporary, and an explicit MaxOccurs = Unbounded (the cells set no MaxOccurs) are not measured and refuse.
 pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Result<(), Signal> {
     let n = schema.node(node);
     let source = n.use_temporary || n.source_view.is_some();
     let linked_min_once = n.kind == ir::XmlNodeKind::Table
         && n.min_once
+        && matches!(n.max_unbounded, None | Some(true))
         && n.link_node.is_some()
         && !n.link_fields.is_empty()
         && schema.xp().direction == ir::XmlDirection::Export;
@@ -414,9 +415,12 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
         return Ok(());
     }
     let view = n.source_view.as_deref().map(crate::views::view_clauses);
-    if (n.use_temporary && view.is_some()) || view.is_some_and(|c| !c.filters || c.sorting || c.order) {
+    if n.max_unbounded == Some(true)
+        || (n.use_temporary && view.is_some())
+        || view.is_some_and(|c| !c.filters || c.sorting || c.order)
+    {
         return unsupported(
-            "XmlPort export of a linked MinOccurs = Once element with UseTemporary and a SourceTableView, or a view that is no filter (not pinned)",
+            "XmlPort export of a linked MinOccurs = Once element with UseTemporary or a SourceTableView that is not the measured shape (not pinned)",
         );
     }
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);

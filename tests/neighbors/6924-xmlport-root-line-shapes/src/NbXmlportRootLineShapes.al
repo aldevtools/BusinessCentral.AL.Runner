@@ -2258,6 +2258,12 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
+    procedure Refused_NmoTempMaxUnbounded()
+    begin
+        Run(Xmlport::"NB RL Nmo Temp Max Unb");
+    end;
+
+    [Test]
     procedure Refused_NmoTempAndView()
     begin
         Run(Xmlport::"NB RL Nmo Temp And View");
@@ -2841,6 +2847,37 @@ xmlport 88469 "NB RL U16 Line Sets Status"
             begin
                 DocumentNumber := Document."No.";
             end;
+        }
+    }
+}
+
+xmlport 88470 "NB RL Nmo Temp Max Unb"
+{
+    // local object: NmoTempLine with MaxOccurs = Unbounded.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB RL Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB RL Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    UseTemporary = true;
+                    MaxOccurs = Unbounded;
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    fieldelement(Qty; Line.Qty) { }
+                }
+            }
         }
     }
 }
