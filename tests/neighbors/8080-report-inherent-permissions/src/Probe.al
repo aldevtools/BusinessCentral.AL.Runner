@@ -1,0 +1,245 @@
+// The probe shapes of corpus PR 2075 (permissions/report-inherent/ReportInherentExecute.al): four reports with a dataset and an
+// RDLC layout (no property, InherentPermissions = X, InherentEntitlements = X, both), run under permission sets that grant no
+// Execute (RIP A) and Execute on reports and codeunits (RIP C). The probe's reports are one per entry point; here one report
+// serves the three entry points, because the runner does not load an object once per session.
+dotnet
+{
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper")
+    {
+        type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { }
+    }
+}
+
+table 50830 "RIP Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50831 "RIP Log"
+{
+    fields { field(1; Name; Text[50]) { } }
+    keys { key(PK; Name) { Clustered = true; } }
+}
+
+// Group A of the probe: table data of the probe tables and nothing else.
+permissionset 50840 "RIP A"
+{
+    Assignable = true;
+    Permissions = tabledata "RIP Row" = RIMD, tabledata "RIP Log" = RIMD;
+}
+
+// A second set without Execute.
+permissionset 50841 "RIP A2"
+{
+    Assignable = true;
+    Permissions = tabledata "RIP Row" = R;
+}
+
+// Group C of the probe: Execute on reports and codeunits besides the table data.
+permissionset 50842 "RIP C"
+{
+    Assignable = true;
+    Permissions = tabledata "RIP Row" = RIMD, tabledata "RIP Log" = RIMD, report * = X, codeunit * = X;
+}
+
+// A stand-in for the set Permissions Mock.Set assigns first: Execute on every object kind.
+permissionset 50843 "All Objects"
+{
+    Assignable = true;
+    Permissions = table * = X, report * = X, codeunit * = X, page * = X, xmlport * = X, query * = X;
+}
+
+codeunit 50846 "RIP Lower"
+{
+    var
+        H: DotNet PermissionTestHelper;
+
+    procedure SetExact(Role: Code[20])
+    begin
+        H := H.PermissionTestHelper();
+        H.Clear();
+        H.AddEffectivePermissionSet(Role);
+    end;
+
+    procedure SetTwo(Role: Code[20]; Other: Code[20])
+    begin
+        SetExact(Role);
+        H.AddEffectivePermissionSet(Other);
+    end;
+
+    procedure Restore()
+    begin
+        H.Clear();
+    end;
+}
+
+report 50820 "RIP AN"
+{
+    // No property.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP AN';
+        Log.Insert();
+    end;
+}
+
+report 50821 "RIP AP"
+{
+    // InherentPermissions = X.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP AP';
+        Log.Insert();
+    end;
+}
+
+report 50822 "RIP AE"
+{
+    // InherentEntitlements = X alone.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP AE';
+        Log.Insert();
+    end;
+}
+
+report 50823 "RIP AB"
+{
+    // Both properties.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP AB';
+        Log.Insert();
+    end;
+}
+
+// A processing-only report, with and without the property.
+report 50824 "RIP PN"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PN';
+        Log.Insert();
+    end;
+}
+
+report 50825 "RIP PP"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PP';
+        Log.Insert();
+    end;
+}

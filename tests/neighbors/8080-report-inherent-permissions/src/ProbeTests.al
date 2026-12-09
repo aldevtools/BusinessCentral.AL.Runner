@@ -1,0 +1,555 @@
+// The cases of corpus PR 2075 (ReportInherentExecute.al, codeunit "LT RI Report Execute"), under the probe's case names. Each
+// test sets one permission set, runs the four reports through one entry point and compares the error text, the error code and
+// the rows OnPreReport wrote with what BC gave on 27.5, 28.5 and 29.0. The result of a SaveAs that ran is not compared: on 29.0
+// it is false for the Company Information read of corpus "LT Y24 Perm Object Reads"/Y24_P17_ReportNoRequestPage, a table this app
+// does not have.
+codeunit 50812 "RIP Probe Cases"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lower: Codeunit "RIP Lower";
+        Row: Record "RIP Row" temporary;
+        Log: Record "RIP Log";
+        OutS: OutStream;
+
+    [Test]
+    procedure Report_NoAssignment_Baseline()
+    begin
+        Check(Observe('', 1), 'RIP no error No|Dialog|1');
+        Check(Observe('', 2), 'RIP no error No|Dialog|1');
+        Check(Observe('', 3), 'RIP no error Yes|Dialog|1');
+    end;
+
+    [Test]
+    procedure Report_Run_ExactSetWithoutExecute()
+    begin
+        Check(Observe('RIP A', 11), Denied('RIP AN'));
+        Check(Observe('RIP A', 21), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP A', 31), Denied('RIP AE'));
+        Check(Observe('RIP A', 41), 'RIP no error No|Dialog|1');
+    end;
+
+    [Test]
+    procedure Report_Modal_ExactSetWithoutExecute()
+    begin
+        Check(Observe('RIP A', 12), Denied('RIP AN'));
+        Check(Observe('RIP A', 22), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP A', 32), Denied('RIP AE'));
+        Check(Observe('RIP A', 42), 'RIP no error No|Dialog|1');
+    end;
+
+    [Test]
+    procedure Report_Save_ExactSetWithoutExecute()
+    begin
+        Check(Observe('RIP A', 13), 'RIP no error No|Dialog|0');
+        CheckRan(Observe('RIP A', 23));
+        Check(Observe('RIP A', 33), 'RIP no error No|Dialog|0');
+        CheckRan(Observe('RIP A', 43));
+    end;
+
+    [Test]
+    procedure Report_Run_ExactSetWithExecute()
+    begin
+        Check(Observe('RIP C', 11), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 21), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 31), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 41), 'RIP no error No|Dialog|1');
+    end;
+
+    [Test]
+    procedure Report_Modal_ExactSetWithExecute()
+    begin
+        Check(Observe('RIP C', 12), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 22), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 32), 'RIP no error No|Dialog|1');
+        Check(Observe('RIP C', 42), 'RIP no error No|Dialog|1');
+    end;
+
+    [Test]
+    procedure Report_Save_ExactSetWithExecute()
+    begin
+        CheckRan(Observe('RIP C', 13));
+        CheckRan(Observe('RIP C', 23));
+        CheckRan(Observe('RIP C', 33));
+        CheckRan(Observe('RIP C', 43));
+    end;
+
+    local procedure Denied(Name: Text): Text
+    begin
+        exit(StrSubstNo('Sorry, the current permissions prevented the action. (Report %1 %2 Execute: Neighbors report InherentPermissions)|DB:ExecuteObjDenied|0', ReportId(Name), Name));
+    end;
+
+    local procedure ReportId(Name: Text): Integer
+    begin
+        case Name of
+            'RIP AN':
+                exit(50820);
+            'RIP AE':
+                exit(50822);
+        end;
+    end;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got %1, want %2', Got, Want);
+    end;
+
+    // A SaveAs that ran: OnPreReport wrote its row.
+    local procedure CheckRan(Got: Text)
+    begin
+        if not (Got.StartsWith('RIP no error ') and Got.EndsWith('|Dialog|1')) then
+            Error('got %1, want a SaveAs that ran', Got);
+    end;
+
+    // The set is assigned before the call and cleared after it; the observation is the error text, the code and the rows.
+    local procedure Observe(Role: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RIP Row";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        if Role <> '' then
+            Lower.SetExact(Role);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        if Role <> '' then
+            Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+    end;
+
+    // Which: tens digit the report (1 none, 2 InherentPermissions, 3 InherentEntitlements, 4 both), unit the entry point (1 Run,
+    // 2 RunModal, 3 SaveAs).
+    local procedure Op(Which: Integer)
+    var
+        Result: Boolean;
+    begin
+        case Which of
+            1:
+                Report.Run(Report::"RIP AN");
+            2:
+                Report.RunModal(Report::"RIP AN");
+            3:
+                Result := Report.SaveAs(Report::"RIP AN", '', ReportFormat::Xml, OutS);
+            11:
+                Report.Run(Report::"RIP AN");
+            12:
+                Report.RunModal(Report::"RIP AN");
+            13:
+                Result := Report.SaveAs(Report::"RIP AN", '', ReportFormat::Xml, OutS);
+            21:
+                Report.Run(Report::"RIP AP");
+            22:
+                Report.RunModal(Report::"RIP AP");
+            23:
+                Result := Report.SaveAs(Report::"RIP AP", '', ReportFormat::Xml, OutS);
+            31:
+                Report.Run(Report::"RIP AE");
+            32:
+                Report.RunModal(Report::"RIP AE");
+            33:
+                Result := Report.SaveAs(Report::"RIP AE", '', ReportFormat::Xml, OutS);
+            41:
+                Report.Run(Report::"RIP AB");
+            42:
+                Report.RunModal(Report::"RIP AB");
+            43:
+                Result := Report.SaveAs(Report::"RIP AB", '', ReportFormat::Xml, OutS);
+        end;
+        Commit();
+        Error('RIP no error %1', Result);
+    end;
+}
+
+// The shapes next to the probe's. "RIP Cells" runs the shapes of reports without the property, "RIP Cells X" those of reports
+// with it, so a test of the first kind does not touch a report main refuses. One test codeunit per shape, so a shape the runner
+// refuses leaves no lowered session to the next one. Each test fails with what it observed, so a change of the answer shows in
+// the table.
+codeunit 50850 "RIP Cells"
+{
+    var
+        Lower: Codeunit "RIP Lower";
+        Row: Record "RIP Row" temporary;
+        Log: Record "RIP Log";
+        OutS: OutStream;
+
+    procedure Observe(Role: Code[20]; Other: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RIP Row";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        if Other = '' then
+            Lower.SetExact(Role)
+        else
+            Lower.SetTwo(Role, Other);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+    end;
+
+    local procedure Op(Which: Integer)
+    var
+        Result: Boolean;
+        SaveReport: Report "RIP AN";
+    begin
+        case Which of
+            6:
+                Report.Execute(Report::"RIP AN", '');
+            7:
+                Report.SaveAs(Report::"RIP AN", '', ReportFormat::Xml, OutS);
+            8:
+                Result := Report.SaveAs(Report::"RIP AN", '', ReportFormat::Xml, OutS);
+            9:
+                Result := Report.SaveAs(Report::"RIP AN", '', ReportFormat::Xml, OutS);
+            10:
+                Result := SaveReport.SaveAs('', ReportFormat::Xml, OutS);
+            11:
+                Result := Report.SaveAs(Report::"RIP PN", '', ReportFormat::Xml, OutS);
+            13:
+                Result := Report.SaveAs(Report::"RIP AN", '<?xml version="1.0" standalone="yes"?><ReportParameters />', ReportFormat::Xml, OutS);
+            14:
+                Result := Report.SaveAs(Report::"RIP AN", '', ReportFormat::Html, OutS);
+            15:
+                Report.Run(Report::"RIP AN");
+        end;
+        Commit();
+        Error('RIP no error %1', Result);
+    end;
+}
+
+codeunit 50851 "RIP Cells X"
+{
+    var
+        Lower: Codeunit "RIP Lower";
+        Row: Record "RIP Row" temporary;
+        Log: Record "RIP Log";
+        OutS: OutStream;
+
+    procedure Observe(Role: Code[20]; Other: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RIP Row";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        if Other = '' then
+            Lower.SetExact(Role)
+        else
+            Lower.SetTwo(Role, Other);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+    end;
+
+    local procedure Op(Which: Integer)
+    var
+        Result: Boolean;
+        RunReport: Report "RIP AP";
+    begin
+        case Which of
+            1:
+                Report.Run(Report::"RIP AP");
+            2:
+                Report.Run(Report::"RIP AP", false);
+            3:
+                Report.Execute(Report::"RIP AP", '');
+            4:
+                begin
+                    RunReport.UseRequestPage(false);
+                    RunReport.Run();
+                end;
+            5:
+                Report.Run(Report::"RIP AP");
+            12:
+                Result := Report.SaveAs(Report::"RIP AP", '', ReportFormat::Xml, OutS);
+            16:
+                Report.Run(Report::"RIP PP");
+        end;
+        Commit();
+        Error('RIP no error %1', Result);
+    end;
+}
+
+codeunit 50860 "RIP NC 01"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_TwoSetsWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'RIP A2', 1);
+        Error(Observed);
+    end;
+}
+
+codeunit 50861 "RIP NC 02"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_RequestWindowArgument()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 2);
+        Error(Observed);
+    end;
+}
+
+codeunit 50862 "RIP NC 03"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Execute_X_ExactSetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 3);
+        Error(Observed);
+    end;
+}
+
+codeunit 50863 "RIP NC 04"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_Variable()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 4);
+        Error(Observed);
+    end;
+}
+
+codeunit 50864 "RIP NC 05"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_SetWithAllObjects()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'All Objects', 5);
+        Error(Observed);
+    end;
+}
+
+codeunit 50865 "RIP NC 06"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Execute_Plain_ExactSetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 6);
+        Error(Observed);
+    end;
+}
+
+codeunit 50866 "RIP NC 07"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_ResultDropped()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 7);
+        Error(Observed);
+    end;
+}
+
+codeunit 50867 "RIP NC 08"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_TwoSetsWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'RIP A2', 8);
+        Error(Observed);
+    end;
+}
+
+codeunit 50868 "RIP NC 09"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_SetWithAllObjects()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'All Objects', 9);
+        Error(Observed);
+    end;
+}
+
+codeunit 50869 "RIP NC 10"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_ReportVariable()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 10);
+        Error(Observed);
+    end;
+}
+
+codeunit 50870 "RIP NC 11"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_ProcessingOnly()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 11);
+        Error(Observed);
+    end;
+}
+
+codeunit 50871 "RIP NC 12"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_X_TwoSetsWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', 'RIP A2', 12);
+        Error(Observed);
+    end;
+}
+
+codeunit 50872 "RIP NC 13"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_WithParameters()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 13);
+        Error(Observed);
+    end;
+}
+
+codeunit 50873 "RIP NC 14"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Plain_Html()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 14);
+        Error(Observed);
+    end;
+}
+
+codeunit 50874 "RIP NC 15"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Plain_ExactSetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 15);
+        Error(Observed);
+    end;
+}
+
+codeunit 50875 "RIP NC 16"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_ProcessingOnlyX_ExactSetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 16);
+        Error(Observed);
+    end;
+}

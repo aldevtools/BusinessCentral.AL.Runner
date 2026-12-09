@@ -910,6 +910,8 @@ impl Session {
                 Some(Ok(l)) if (access.kind == 0 || (access.kind == 5 && access.op == Op::Execute)) && l[p] == 1 => {
                     u = merge(u, 1)
                 }
+                // A report's own InherentPermissions grants its Execute only where `reports/permission_gates.rs` serves it.
+                Some(Ok(_)) if access.kind == 3 => {}
                 Some(Ok(l)) => assumed = l[p],
                 Some(Err(why)) => unpinned = Some(why),
                 None => {}
@@ -1148,7 +1150,7 @@ impl Session {
         }
     }
 
-    fn execute_verdict(&mut self, object: usize) -> Verdict {
+    pub(crate) fn execute_verdict(&mut self, object: usize) -> Verdict {
         let access = self.execute_access(object);
         if access.kind < 0 {
             return Verdict::Allow;
@@ -1169,6 +1171,13 @@ impl Session {
         match self.execute_verdict(object) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
+            // The report's InherentPermissions = X grants its Execute only for the entries `reports/permission_gates.rs` serves.
+            Verdict::Deny { .. } if access.kind == 3 && self.report_declares_inherent_x(object) => {
+                Err(Signal::unsupported(unpinned_denial(
+                    access,
+                    "an Execute denial on a report that declares InherentPermissions = X, outside Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream)",
+                )))
+            }
             Verdict::Deny { by, .. } => {
                 let heads = self.engine.program.objects.heads();
                 let o = &heads[object];

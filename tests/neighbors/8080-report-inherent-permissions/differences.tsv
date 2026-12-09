@@ -2,3 +2,14 @@
 RIP Tests::Report_InherentPermissions_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
 RIP Tests::Report_InherentEntitlements_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
 RIP Tests::Report_Both_RunModal	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions
+# The cases of corpus PR 2075 (ReportInherentExecute.al), under its case names. The A group runs through the assumption; the
+# cases that no assumption of the group touches are the baseline of the pinned property run under the permissions mock.
+RIP Probe Cases::Report_Run_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Run_ExactSetWithoutExecute)
+RIP Probe Cases::Report_Modal_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Modal_ExactSetWithoutExecute)
+RIP Probe Cases::Report_Save_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute (corpus PR 2075, Report_Save_ExactSetWithoutExecute)
+RIP Probe Cases::Report_Run_ExactSetWithExecute	ASSUMED report-run-without-output (corpus PR 2075, Report_Run_ExactSetWithExecute: the set grants Execute, no assumption of this change)
+RIP Probe Cases::Report_Modal_ExactSetWithExecute	ASSUMED report-run-without-output (corpus PR 2075, Report_Modal_ExactSetWithExecute: the set grants Execute, no assumption of this change)
+RIP Probe Cases::Report_Save_ExactSetWithExecute	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (corpus PR 2075, Report_Save_ExactSetWithExecute)
+# The shapes next to the probe's that main answered differently only because main refuses the properties.
+RIP NC 05::Run_X_SetWithAllObjects	ASSUMED report-run-without-output
+RIP NC 04::Run_X_Variable	REFUSED the test runner codeunit 130450

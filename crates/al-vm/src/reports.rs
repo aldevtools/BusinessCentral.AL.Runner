@@ -8,9 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
-use crate::transactions::TxModel;
-use crate::ui::UiKind;
-use crate::{Session, Signal};
+use crate::{Session, Signal, transactions::TxModel, ui::UiKind};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
@@ -583,8 +581,8 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None);
                 let bare = args.len() == 1 && number.is_none();
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, bare);
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
                     .map(|()| Value::Null)
             }
@@ -648,7 +646,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None)
+                self.report_run(&inst, &schema, Entry::Print, false, None, false)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -1337,11 +1335,9 @@ impl Session {
         entry: Entry,
         window: bool,
         record_ref: Option<Value>,
+        static_by_id: bool,
     ) -> Result<(), Signal> {
-        // ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run).
-        if self.permissions.is_some() && inst.borrow().born.0 {
-            self.permission_gate_execute(schema.object)?;
-        }
+        self.report_run_gate(inst, schema, static_by_id)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -2348,15 +2344,13 @@ impl Session {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
-            // `OnDocumentReady(69860,in=No);`).
-            if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
-                document_ready = true;
-            }
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml` `OnDocumentReady(69860,in=No);`).
+            document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
             let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
+            self.report_save_gate(&inst, &schema, (&format, &parameters, record_ref, &target));
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -3715,6 +3709,7 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod permission_gates;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
