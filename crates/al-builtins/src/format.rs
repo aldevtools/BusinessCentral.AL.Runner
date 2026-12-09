@@ -2228,6 +2228,17 @@ mod tests {
             Ok("Ja".to_string())
         );
         assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
+        // The measured date-code families (2026-12-09): explicit Day/Month/Year/Closing codes, culture-free.
+        let feb = Value::Date(day_from_civil(2001, 2, 1), false);
+        assert_eq!(
+            crate::formatstr::format_with_string(&feb, 0, "<Day,2><Month,2><Year><Closing>", &de),
+            Ok("010201".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&feb, 0, "<Closing><Year><Month,2><Day,2>", &de),
+            Ok("010201".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&feb, 0, "<Day,2> x", &de).is_err());
         // The customer file's FormatVariant cells (StringInterpolation.Codeunit.al, Tests 14-24).
         for (v, template, want) in [
             (dec("3.5"), "<Sign><Integer,5><Filler Character,0>", "00003"),
