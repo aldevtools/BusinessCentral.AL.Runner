@@ -31,6 +31,7 @@
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
+use super::whole_write_cells::fields_as_measured;
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -102,7 +103,8 @@ pub(crate) struct WriteCall {
     /// xRecs, which keeps following Rec ([`Session::pull_xrec_view`]).
     touched: Cell<bool>,
     /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
-    /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error.
+    /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error, and
+    /// no whole write went into it (`RecordState::fields_from_other`: no such cell has one).
     after_own_insert: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
@@ -306,10 +308,13 @@ impl Session {
     /// Which table, which apps and how many extensions are no fact of the xRec: the same in the app layouts of XRecRecMethodsSTests.al
     /// (sets S, O1-O3, M temporary, N nested), on a table without extensions and on one whose extensions declare no trigger
     /// (corpus PR 1938 XRecCallShapesLayoutTests.al `Plain_*`, `Quiet_*`).
+    ///
+    /// `run_trigger`: the statement's RunTrigger argument. After a whole write into the record, only the writes and the
+    /// statements of `whole_write_cells.rs` are admitted (`fields_as_measured`).
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
-        of_al: bool,
+        (of_al, run_trigger): (bool, bool),
         table: usize,
         caller: &Rec,
         delete_all: bool,
@@ -322,7 +327,9 @@ impl Session {
         }
         self.call_site_miss(kind, table)?;
         let r = caller.borrow();
-        match record_miss(&r, delete_all) {
+        let whole_writes = (r.fields_from_other, r.whole_write_unmeasured);
+        let fields_own = fields_as_measured(whole_writes, kind, run_trigger, delete_all);
+        match record_miss(&r, delete_all, fields_own) {
             Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
             other => other,
         }
@@ -338,7 +345,7 @@ impl Session {
         fields: Vec<Value>,
     ) -> Option<WriteCallGuard> {
         let table = rec.borrow().table as usize;
-        self.write_call_miss(kind, of_al, table, rec, false).ok()?;
+        self.write_call_miss(kind, (of_al, true), table, rec, false).ok()?;
         Some(self.push_write_call(kind, rec, fields, None))
     }
 
@@ -386,12 +393,12 @@ impl Session {
             fields,
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
-            after_own_insert: rec
-                .borrow()
-                .version_entry
-                .0
-                .as_ref()
-                .is_some_and(|e| (e.source.how, e.via) == (VersionHow::OwnInsert, VersionVia::Own)),
+            after_own_insert: {
+                let r = rec.borrow();
+                r.version_entry.0.as_ref().is_some_and(|e| {
+                    (e.source.how, e.via, r.fields_from_other) == (VersionHow::OwnInsert, VersionVia::Own, false)
+                })
+            },
             insert_delete,
         });
         self.write_calls.borrow_mut().push(call.clone());
@@ -399,6 +406,12 @@ impl Session {
             call,
             calls: self.write_calls.clone(),
         }
+    }
+
+    /// How many calls run on `rec` (`whole_write_cells.rs`: a whole write into a record a call runs on is not measured).
+    pub(super) fn write_calls_on(&self, rec: &Rec) -> usize {
+        let handle = Rc::as_ptr(rec) as usize;
+        self.write_calls.borrow().iter().filter(|c| c.handle == handle).count()
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
