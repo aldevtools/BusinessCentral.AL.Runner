@@ -497,6 +497,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields a Temp Blob or local temp record streamed. Entry: `Session::note_temp_blob_impl_field`.
+- `stream_holder.rs`: the record field a Blob stream was made on. Entry: `Session::note_stream_holder`.
 - `tenant_set_delete.rs`: The Delete or DeleteAll of a stored Tenant… Entry: `tenant_set_delete_one`.
 - `testdata.rs`: Restored company rows. Entry: `TestBacking`.
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.

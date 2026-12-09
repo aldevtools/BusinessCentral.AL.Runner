@@ -195,6 +195,7 @@ mod table_facts;
 mod table_filter_captions;
 mod tasks;
 mod temp_blob_impl_field;
+mod stream_holder;
 mod temp_blob_share;
 mod tenant_layout_cfg;
 mod tenant_layouts;

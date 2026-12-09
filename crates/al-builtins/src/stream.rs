@@ -934,8 +934,8 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
-    /// The stream stands past the end of a Blob a measured route replaced (`stream_live_view::follow`): a read refuses.
-    pub past_replaced_end: bool,
+    /// The record field the stream was made on and whether it followed a replaced buffer (`stream_live_view`).
+    pub view: crate::stream_live_view::View,
     /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
     /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
     pub after_line_break_call: bool,
@@ -972,7 +972,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            past_replaced_end: false,
+            view: Default::default(),
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1070,6 +1070,7 @@ impl InState {
     }
 
     pub fn live(blob: BlobRef, enc: Encoding) -> InState {
+        let view = crate::stream_live_view::View::of(&blob);
         InState {
             source: Source::Live(blob),
             pos: 0,
@@ -1080,7 +1081,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            past_replaced_end: false,
+            view,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -1255,7 +1256,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             buf.refetch = false;
             crate::stream_self_copy::open(&mut buf);
             drop(buf);
-            set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
+            set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()))?;
             return Ok(Value::Null);
         }
         // That case writes over content the record holds. Another unloaded Blob (a temporary record's, a copy of an unloaded
@@ -1279,7 +1280,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         crate::stream_self_copy::open(&mut buf);
         edits
     };
-    set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
+    set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()))?;
     Ok(Value::Null)
 }
 
@@ -1526,7 +1527,14 @@ fn is_y57_three_mb(b: &[u8]) -> bool {
 
 pub(crate) fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {
     match r {
-        Some(Value::Library(_, h)) => Ok(h.borrow_mut()),
+        Some(Value::Library(_, h)) => {
+            let mut g = h.borrow_mut();
+            // The one place a use borrows a stream's state: it reads the buffer that replaced the one it was made on.
+            if let LibraryValue::InStream(s) = &mut *g {
+                crate::stream_live_view::follow(s);
+            }
+            Ok(g)
+        }
         other => unsupported(format!("InStream method on {}", other.describe())),
     }
 }
@@ -1549,7 +1557,6 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     match &mut *g {
         LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
         LibraryValue::InStream(s) => {
-            crate::stream_live_view::follow(s);
             if s.not_initialized {
                 return Err(crate::xml::uninitialized("InStream"));
             }
@@ -1700,7 +1707,7 @@ fn with_in_of<T>(
     handed_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, handed_ok, false, f)
+    with_in_core(r, handed_ok, false, handed_ok, f)
 }
 
 /// A use that may reach a stream whose position a `ToBase64(InStream, true ...)` call left unknown: the call itself, and
@@ -1709,19 +1716,19 @@ pub(crate) fn with_in_unknown_ok<T>(
     r: Option<&mut Value>,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, false, true, f)
+    with_in_core(r, false, true, true, f)
 }
 
 fn with_in_core<T>(
     r: Option<&mut Value>,
     handed_ok: bool,
     unknown_ok: bool,
+    past_end_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
     let mut g = in_state(r)?;
     match &mut *g {
         LibraryValue::InStream(s) => {
-            crate::stream_live_view::follow(s);
             // One borrow of the buffer for the pending render and the use count.
             if let Source::Live(b) = &s.source {
                 let mut buf = b.borrow_mut();
@@ -1731,7 +1738,7 @@ fn with_in_core<T>(
                 buf.line_breaks.in_uses += 1;
             }
             s.uses += 1;
-            refuse_use(s, handed_ok, unknown_ok)?;
+            refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
             f(s)
         }
         _ => unsupported("use of an InStream that was never created"),
@@ -1739,14 +1746,14 @@ fn with_in_core<T>(
 }
 
 /// The refusals of a use of the stream, after its use counts went up (`with_in_core`, [`read_fixed`]).
-fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Signal> {
+fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool, past_end_ok: bool) -> Result<(), Signal> {
     if s.handed_to_content && !handed_ok {
         return unsupported("use of an InStream after HttpContent.WriteFrom took it (only EOS is pinned)");
     }
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
-    crate::stream_live_view::refuse_read_past_end(s, handed_ok || unknown_ok)?;
+    crate::stream_live_view::refuse_read_past_end(s, past_end_ok)?;
     if !unknown_ok && s.after_line_break_call {
         return unsupported(
             "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",
@@ -1781,7 +1788,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     };
     // The end check.
     count_use(&mut live, &mut s.uses);
-    if let Err(e) = refuse_use(s, false, false) {
+    if let Err(e) = refuse_use(s, false, false, false) {
         return Some(Err(e));
     }
     let len = match (&live, &s.source) {
@@ -1951,7 +1958,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
         });
     }
     crate::stream_cleared::refuse_uncreated(r.as_deref(), "Position")?;
-    with_in(r, |s| {
+    with_in_core(r, false, false, true, |s| {
         if s.len0_over_mark && s.pos == 0 {
             return unsupported("InStream.Position after Read(Text, 0) at a UTF-8 byte order mark (not pinned)");
         }
@@ -2378,8 +2385,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
-        Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::OutStream(b, e, ..) => Ok((b.clone(), *e)),
+        Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
+            LibraryValue::OutStream(b, e, _, _, view) => {
+                crate::stream_live_view::follow_out(b, view)?;
+                Ok((b.clone(), *e))
+            }
             _ => unsupported("use of an OutStream that was never created"),
         },
         other => unsupported(format!("OutStream method on {}", other.describe())),

@@ -333,7 +333,12 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
-        LibraryValue::InStream(s) => Ok(s.drain()),
+        LibraryValue::InStream(s) => {
+            crate::stream_live_view::follow(s);
+            // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
+            // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
+            if s.view.moved() { Ok(s.rest()) } else { Ok(s.drain()) }
+        }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
 }
