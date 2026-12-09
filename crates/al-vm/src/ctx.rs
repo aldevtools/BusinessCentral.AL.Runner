@@ -1093,6 +1093,24 @@ impl Session {
                 culture,
             ));
         }
+        // The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): one
+        // `>` filter on a Decimal field is the one text GetView, GetFilters, CopyFilter and SetView serve.
+        if let Ok(table) = self.table(rec) {
+            let measured = match method {
+                RecordOp::GetView | RecordOp::GetFilters | RecordOp::CopyFilter => {
+                    crate::Session::culture_filters_measured(rec, &table)
+                }
+                RecordOp::SetView => args
+                    .first()
+                    .and_then(al_builtins::native::text_of)
+                    .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
+                _ => false,
+            };
+            if measured {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText);
+                return None;
+            }
+        }
         matches!(
             method,
             RecordOp::CopyFilter
