@@ -21,6 +21,11 @@ codeunit 50521 "NB Pub Log"
         Entries += Entry + ';';
     end;
 
+    procedure Text(): Text
+    begin
+        exit(Entries);
+    end;
+
     procedure Has(Entry: Text): Boolean
     begin
         exit(Entries.Contains(Entry + ';'));

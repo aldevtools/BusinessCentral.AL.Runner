@@ -11,3 +11,27 @@ table 50551 "NB Ms Other Row"
     fields { field(1; Code; Code[10]) { } }
     keys { key(PK; Code) { Clustered = true; } }
 }
+
+table 50552 "NB Ms Order Row"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+table 50553 "NB Ms Name Row"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+table 50554 "NB Ms Mixed Row"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+table 50555 "NB Ms Modify Row"
+{
+    fields { field(1; Code; Code[10]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}

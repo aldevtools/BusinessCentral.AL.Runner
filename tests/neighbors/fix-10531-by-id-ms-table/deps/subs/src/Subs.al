@@ -8,6 +8,14 @@ table 50530 "NB Dep Row"
 
 codeunit 50531 "NB Dep Ms Table"
 {
+    [EventSubscriber(ObjectType::Table, 50550, 'OnBeforeInsertEvent', '', false, false)]
+    local procedure DepMsBeforeInsert(var Rec: Record "NB Ms Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepBeforeInsert');
+    end;
+
     [EventSubscriber(ObjectType::Table, 50550, 'OnAfterInsertEvent', '', false, false)]
     local procedure DepMsInsert(var Rec: Record "NB Ms Row"; RunTrigger: Boolean)
     var
@@ -47,5 +55,38 @@ codeunit 50534 "NB Dep Partner Codeunit"
         L: Codeunit "NB Pub Log";
     begin
         L.Add('DepPing');
+    end;
+}
+
+// By id on table 50552 OnAfterModifyEvent (the order between the apps is not measured for this event) and on 50555 OnBeforeModifyEvent
+// with the Skip flags true, true (measured, SbiMsTableTests.al:546).
+codeunit 50535 "NB Dep Ms Order"
+{
+    [EventSubscriber(ObjectType::Table, 50552, 'OnAfterModifyEvent', '', false, false)]
+    local procedure DepOrderModify(var Rec: Record "NB Ms Order Row"; var xRec: Record "NB Ms Order Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepOrderModify');
+    end;
+
+    [EventSubscriber(ObjectType::Table, 50555, 'OnBeforeModifyEvent', '', true, true)]
+    local procedure DepBeforeModify(var Rec: Record "NB Ms Modify Row"; var xRec: Record "NB Ms Modify Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepBeforeModify');
+    end;
+}
+
+// By name on table 50553 OnAfterModifyEvent: the name form in both apps, main's answer.
+codeunit 50536 "NB Dep Ms Name"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB Ms Name Row", 'OnAfterModifyEvent', '', false, false)]
+    local procedure DepNameModify(var Rec: Record "NB Ms Name Row"; var xRec: Record "NB Ms Name Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepNameModify');
     end;
 }
