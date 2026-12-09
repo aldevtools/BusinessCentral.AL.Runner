@@ -1,16 +1,16 @@
 //! The `File` data type, on the host file system capability (ADR-006, `al-host::FileSystem`).
 //!
-//! The corpus pins none of this. Its only reach is Base Application report 91 "Export
-//! Consolidation" and the File Management codeunit behind it (corpus:"Precompiled Option Caption"
-//! and four more files run the report), which need the calls to lower. What runs is what Microsoft
-//! Learn's "File data type" page documents plainly, on a file system that is in memory unless the
-//! command line gives a directory; every assumption is a row in docs/probes-needed.md ("File").
-//! Everything else is refused when it runs, never guessed at:
+//! The corpus pins none of this except `Seek`'s positions and errors (below). Its only other reach is Base Application
+//! report 91 "Export Consolidation" and the File Management codeunit behind it (corpus:"Precompiled Option Caption"
+//! and four more files run the report), which need the calls to lower. What runs is what Microsoft Learn's "File data
+//! type" page documents plainly, on a file system that is in memory unless the command line gives a directory; every
+//! assumption is a row in docs/probes-needed.md ("File"). Everything else is refused when it runs, never guessed at:
 //!
 //! - Browser round trips (`Upload`, `Download`, `UploadIntoStream`, `DownloadFromStream`, `View`)
 //!   need a client. AL Runner v2 refuses `Upload` and `Download` the same way
 //!   (`AlRunner/Patches/FilePatches.cs`, docs/scope.md section 3.4).
-//! - Binary mode, reads of other types, `Seek`, `Trunc`, `Pos` and file stamps have no pinned form.
+//! - Binary mode, reads of other types, `Trunc`, `Pos` and file stamps have no pinned form. `Seek` runs for the shape
+//!   corpus:"LT P110 File Read Seek"/P110_Seek pins, and the write after it rests on assumption `file-seek-write-lands`.
 //!
 //! A file is a buffer ([`crate::stream::BlobRef`]), so `CreateInStream` and `CreateOutStream` are the
 //! stream types the corpus already pins for Blob fields. `Create` and `Open` fill it, `Close` writes
@@ -61,6 +61,9 @@ pub struct FileState {
     /// Whether writes are allowed (`Create` and temporary files, or `Open` with `WriteMode`).
     pub writable: bool,
     pub temp: bool,
+    /// A `Seek` set the position since `Create`, `Open` or `CreateTempFile`: the next `Write` runs only where it appends
+    /// at the end and rests on assumption `file-seek-write-lands`.
+    pub seeked: bool,
     /// The facts of the handle since its `Create` or `Open` (the two modes are filled in at the `Close`).
     pub handle: FileHandle,
 }
@@ -76,6 +79,7 @@ impl Default for FileState {
             open: false,
             writable: false,
             temp: false,
+            seeked: false,
             handle: FileHandle::default(),
         }
     }
@@ -183,6 +187,7 @@ fn create(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = true;
         s.temp = false;
         s.handle = handle;
+        s.seeked = false;
         Ok(())
     })?;
     c.fs_opened(&name);
@@ -228,6 +233,7 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = s.write_mode;
         s.temp = false;
         s.handle = handle;
+        s.seeked = false;
         Ok(s.blob.clone())
     })
     .map(|blob| c.fs_opened_buffer(&name, &blob))?;
@@ -254,6 +260,7 @@ fn create_temp(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = true;
         s.temp = true;
         s.handle = FileHandle::default();
+        s.seeked = false;
         Ok(())
     })?;
     Ok(Value::Boolean(true))
@@ -324,6 +331,21 @@ fn write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         if !s.text_mode {
             return unsupported("File.Write in binary mode (the binary form of the value is not pinned)");
         }
+        // The one write after a seek that evidence measures is the append a test framework's log makes: `Seek(File.Len())`,
+        // then the line (al-runner issue 10455, assumption `file-seek-write-lands`). Any other position a seek set (over
+        // content, or past the end) has no measured write.
+        let (write_pos, len) = {
+            let b = s.blob.borrow();
+            (b.write_pos, b.bytes.len())
+        };
+        if s.seeked && write_pos != len {
+            return unsupported(
+                "File.Write after File.Seek to a position that is not the end (what BC writes there is not pinned)",
+            );
+        }
+        if s.seeked {
+            crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
+        }
         let Some(mut text) = a.first().and_then(crate::native::text_of) else {
             return unsupported(format!(
                 "File.Write of {} (only a text is documented plainly)",
@@ -347,6 +369,32 @@ fn len(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
         }
         buf.observe()?;
         Ok(Value::Integer(buf.bytes.len() as i32))
+    })
+}
+
+/// `Seek(Position)`: moves the byte position from the start, which a later `Write` uses. The position may be the length or
+/// beyond it, and the length does not change then (corpus:"LT P110 File Read Seek"/P110_Seek `pos_seek_len`,
+/// `pos_seek_beyond`, `len_after_seek_beyond`). A negative position raises `StreamIO:IO` with the text the same cell pins
+/// only up to its first quote, so the text is raised as unpinned (`seek_negative`). On a file that is not open it raises
+/// the error corpus:"LT P110 File Errors"/P110_ClosedFileUse and P110_NeverOpenedUse pin.
+fn seek(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+    let pos = match a.first() {
+        Some(Value::Integer(p)) => i64::from(*p),
+        other => return unsupported(format!("File.Seek with {}", other.describe())),
+    };
+    with_file(r, |s| {
+        if !s.open {
+            return crate::native::raise("The file is not open.", "FileNotOpened");
+        }
+        if pos < 0 {
+            return Err(Signal::Error(Box::new(crate::native::unpinned_text_error(
+                "StreamIO:IO",
+                "the rest of the text of File.Seek's negative-position error (corpus:\"LT P110 File Read Seek\"/P110_Seek `seek_negative` pins it up to its first quote)",
+            ))));
+        }
+        s.blob.borrow_mut().write_pos = pos as usize;
+        s.seeked = true;
+        Ok(Value::Null)
     })
 }
 
@@ -529,6 +577,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         "Close" => close,
         "Write" => write,
         "Len" => len,
+        "Seek" => seek,
         "Name" => name,
         "CreateOutStream" => create_out_stream,
         "CreateInStream" => create_in_stream,
