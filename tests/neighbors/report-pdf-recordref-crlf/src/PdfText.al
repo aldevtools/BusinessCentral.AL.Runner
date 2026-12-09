@@ -1,5 +1,3 @@
-using System.Utilities;
-
 table 69660 "RNR Pdf Text Row"
 {
     DataClassification = SystemMetadata;
@@ -9,6 +7,7 @@ table 69660 "RNR Pdf Text Row"
         field(1; Id; Integer) { }
         field(2; Mode; Text[30]) { }
         field(3; StoredText; Text[100]) { }
+        field(4; "Report Blob"; Blob) { }
     }
 
     keys
@@ -69,11 +68,11 @@ codeunit 69662 "RNR Pdf Text Fixture"
     procedure WithRecordRef(Mode: Text[30])
     var
         Source: RecordRef;
-        Buffer: Codeunit "Temp Blob";
+        Buffer: Record "RNR Pdf Text Row" temporary;
         Output: OutStream;
     begin
         PrepareSource(Mode, '', Source);
-        Buffer.CreateOutStream(Output);
+        Buffer."Report Blob".CreateOutStream(Output);
         if not Report.SaveAs(Report::"RNR Pdf Text Report", '', ReportFormat::Pdf, Output, Source) then
             Error('The PDF save returned false.');
         Source.Close();
@@ -84,13 +83,13 @@ codeunit 69662 "RNR Pdf Text Fixture"
     var
         CrLf: Text[2];
         Source: RecordRef;
-        Buffer: Codeunit "Temp Blob";
+        Buffer: Record "RNR Pdf Text Row" temporary;
         Output: OutStream;
     begin
         CrLf[1] := 13;
         CrLf[2] := 10;
         PrepareSource('plain', 'Red' + CrLf + 'Blue', Source);
-        Buffer.CreateOutStream(Output);
+        Buffer."Report Blob".CreateOutStream(Output);
         if not Report.SaveAs(Report::"RNR Pdf Text Report", '', ReportFormat::Pdf, Output, Source) then
             Error('The PDF save returned false.');
         Source.Close();
@@ -100,12 +99,12 @@ codeunit 69662 "RNR Pdf Text Fixture"
     procedure WithoutRecordRef()
     var
         Source: RecordRef;
-        Buffer: Codeunit "Temp Blob";
+        Buffer: Record "RNR Pdf Text Row" temporary;
         Output: OutStream;
     begin
         PrepareSource('pair', '', Source);
         Source.Close();
-        Buffer.CreateOutStream(Output);
+        Buffer."Report Blob".CreateOutStream(Output);
         if not Report.SaveAs(Report::"RNR Pdf Text Report", '', ReportFormat::Pdf, Output) then
             Error('The PDF save returned false.');
         AssertPdf(Buffer);
@@ -114,15 +113,15 @@ codeunit 69662 "RNR Pdf Text Fixture"
     procedure AsXml()
     var
         Source: RecordRef;
-        Buffer: Codeunit "Temp Blob";
+        Buffer: Record "RNR Pdf Text Row" temporary;
         Output: OutStream;
     begin
         PrepareSource('pair', '', Source);
-        Buffer.CreateOutStream(Output);
+        Buffer."Report Blob".CreateOutStream(Output);
         if not Report.SaveAs(Report::"RNR Pdf Text Report", '', ReportFormat::Xml, Output, Source) then
             Error('The XML save returned false.');
         Source.Close();
-        if not Buffer.HasValue() then
+        if not Buffer."Report Blob".HasValue() then
             Error('The XML stream was empty.');
     end;
 
@@ -139,12 +138,12 @@ codeunit 69662 "RNR Pdf Text Fixture"
         Source.GetTable(Row);
     end;
 
-    local procedure AssertPdf(var Buffer: Codeunit "Temp Blob")
+    local procedure AssertPdf(var Buffer: Record "RNR Pdf Text Row" temporary)
     var
         Input: InStream;
         Signature: Text[5];
     begin
-        Buffer.CreateInStream(Input, TextEncoding::Windows);
+        Buffer."Report Blob".CreateInStream(Input, TextEncoding::Windows);
         Input.ReadText(Signature, 5);
         if Signature <> '%PDF-' then
             Error('The stream did not contain a PDF signature.');
