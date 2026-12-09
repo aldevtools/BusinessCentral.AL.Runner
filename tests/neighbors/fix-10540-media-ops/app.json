@@ -1,0 +1,27 @@
+{
+  "id": "6f0b6d2e-1c55-4f0e-9a43-3b7c2c710540",
+  "name": "Neighbors Media Zero Guid And Tenant Media",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 69160,
+      "to": 69163
+    },
+    {
+      "from": 75845,
+      "to": 75899
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}
