@@ -247,7 +247,9 @@ impl Members {
         let stmts = Self::stmts(&program.objects[schema.object].routines[r]);
         let root = schema.node(top);
         match stmts[..] {
-            [Stmt::Assign(Place::Global(g), e)] if matches!(unconverted(e), Expr::Const(ir::Const::Text(_))) => has_text_slot(schema, top, *g).then_some(()),
+            [Stmt::Assign(Place::Global(g), e)] if matches!(unconverted(e), Expr::Const(ir::Const::Text(_))) => {
+                has_text_slot(schema, top, *g).then_some(())
+            }
             [
                 Stmt::Expr(Expr::Builtin {
                     id,
