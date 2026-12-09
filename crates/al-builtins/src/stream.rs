@@ -1256,7 +1256,10 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             buf.refetch = false;
             crate::stream_self_copy::open(&mut buf);
             drop(buf);
-            set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()))?;
+            set_stream(
+                &a[0],
+                LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()),
+            )?;
             return Ok(Value::Null);
         }
         // That case writes over content the record holds. Another unloaded Blob (a temporary record's, a copy of an unloaded
@@ -1280,7 +1283,10 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         crate::stream_self_copy::open(&mut buf);
         edits
     };
-    set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()))?;
+    set_stream(
+        &a[0],
+        LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()),
+    )?;
     Ok(Value::Null)
 }
 

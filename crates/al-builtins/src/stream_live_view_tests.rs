@@ -36,7 +36,9 @@ fn a_stream_follows_a_clear_of_the_temp_blob_to_an_empty_buffer() {
     follow(&mut s);
     assert!(!same(s.live_blob().unwrap(), &old));
     assert_eq!(s.len(), 0);
-    assert!(s.view.replaced);
+    // Detached, not replaced: every position reads an empty buffer, so no past-end refusal.
+    assert!(s.view.moved());
+    assert!(!s.view.replaced);
 }
 
 #[test]

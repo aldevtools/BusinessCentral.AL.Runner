@@ -52,7 +52,11 @@ impl LiveView {
     pub(crate) fn same_as(&self, other: &LiveView) -> bool {
         self.reloads == other.reloads
             && self.successors.len() == other.successors.len()
-            && self.successors.iter().zip(&other.successors).all(|(a, b)| Arc::ptr_eq(a, b))
+            && self
+                .successors
+                .iter()
+                .zip(&other.successors)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
             && match (&self.detached, &other.detached) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
