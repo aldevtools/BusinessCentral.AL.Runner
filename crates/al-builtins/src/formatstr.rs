@@ -236,7 +236,7 @@ pub fn format_with_field_places(
         /// The measured de-DE Decimal format-string family: `[<Precision,a:b>]<Sign><Integer,n><Filler Character,0><Decimals>`
         /// (2026-12-09: `3.05167` gives `03,052`, `13.5671` gives `0013,5671`). Any other code or order returns `None`; a
         /// negative value is not measured.
-        fn de_decimal_codes_cell(v: &Value, template: &str) -> Option<String> {
+        fn de_decimal_codes_cell(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<String> {
             let Value::Decimal(d) = v else { return None };
             if d.is_sign_negative() && !d.is_zero() {
                 return None;
@@ -267,6 +267,15 @@ pub fn format_with_field_places(
                 }
                 None => (None, rest),
             };
+            // TestFormatPrecision (measured 2026-12-10): `<Precision,0:0><Standard Format,0>` writes the value
+            // rounded to zero places in the standard-0 text (`1.9` gives `2`); any other pairing refuses.
+            if rest == "<Standard Format,0>" {
+                if prec != Some(0) {
+                    return None;
+                }
+                let rounded = d.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+                return format_value(&Value::Decimal(rounded), 0, 0, ctx).ok();
+            }
             let rest = rest.strip_prefix("<Sign>").unwrap_or(rest);
             let (pad, bare, rest) = match rest.strip_prefix("<Integer,") {
                 Some(r) => {
@@ -320,7 +329,7 @@ pub fn format_with_field_places(
         };
         // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
         // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
-        if let Some(text) = de_decimal_codes_cell(v, template) {
+        if let Some(text) = de_decimal_codes_cell(v, template, ctx) {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
             return Ok(text);
         }
