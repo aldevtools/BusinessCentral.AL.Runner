@@ -93,9 +93,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
-- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: which field a condition names, and the MetadataNotFound and FieldNotFound texts. Entries: `field`, `unknown_table`, `field_not_found`.
+- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names and its error texts. Entries: `field`, `unknown_table`, `field_not_found`.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value as stored, by field type, or BC's error text. Entry: `table_filter_value`.
-- `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
+- `evaluate/translated_caption.rs`: `Evaluate` into an Option field with a translated OptionCaption. Entry: `translated_member_text`.
 - `metadata_not_found.rs`: The MetadataNotFound error text of a table number no table has. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -127,7 +127,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
-- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions; Format marks variant-of-option-field-caption. Entry: `format`, `read`.
+- `conv/option_field_variant.rs`: A Variant holding an Option field with captions: read and Format. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
 - `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
@@ -144,8 +144,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
-- `stream_live_view.rs`: An InStream follows the buffer that replaced the one it reads (assumption `instream-live-view`). Entry: `follow`.
-- `stream_unicode_switch.rs`: Refuses ReadText through the other of UTF-8 and UTF-16 on a written Blob. Entry: `refuse_unicode_switch`.
+- `stream_live_view.rs`: InStream follows a replaced Blob buffer. Entry: `follow`.
+- `stream_unicode_switch.rs`: ReadText UTF-8/UTF-16 switch refusal. Entry: `refuse_unicode_switch`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
@@ -385,7 +385,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which, with and without implied dependencies; the objects and routines an implied compile answer reaches. Entry: `AppGraph::answer`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor (al-runner issue 10062). Entry: `module_dependencies`.
+- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
@@ -448,7 +448,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `Session::system_flowfield_reads_unchecked`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `Session::system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `Session::license_verdict`.
-- `lock_table_wait.rs`: The errors LockTable raises before it locks (Wait = FALSE, TryFunctionWrite in a used TryFunction), Record and RecordRef. Entry: `Session::lock_table_wait_check`.
+- `lock_table_wait.rs`: The errors LockTable raises before it locks, Record and RecordRef. Entry: `Session::lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (19 files): Platform system table rows. Entry: `Providers`. Files: see the directory.
