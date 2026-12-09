@@ -2240,6 +2240,18 @@ mod tests {
         );
         assert!(crate::formatstr::format_with_string(&feb, 0, "<Day,2> x", &de).is_err());
         // The customer file's FormatVariant cells (StringInterpolation.Codeunit.al, Tests 14-24).
+        // `<@,0@>` expands to a bare `<Integer>` (Tests 31 and 32): `2.5` and `2.5116` give `3`.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("2.5"), 0, "<Precision,0:0><Sign><Integer><Decimals>", &de),
+            Ok("3".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("2.5116"), 0, "<Precision,0:0><Sign><Integer><Decimals>", &de),
+            Ok("3".to_string())
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("2.5"), 0, "<Sign><Integer><Filler Character,0>", &de).is_err()
+        );
         for (v, template, want) in [
             (dec("3.5"), "<Sign><Integer,5><Filler Character,0>", "00003"),
             (dec("3.05167"), "<Precision,3:3><Decimals>", ",052"),

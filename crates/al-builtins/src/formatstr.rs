@@ -265,26 +265,34 @@ pub fn format_with_field_places(
                 None => (None, rest),
             };
             let rest = rest.strip_prefix("<Sign>").unwrap_or(rest);
-            let (pad, rest) = match rest.strip_prefix("<Integer,") {
+            let (pad, bare, rest) = match rest.strip_prefix("<Integer,") {
                 Some(r) => {
                     let (n, rest) = r.split_once('>')?;
                     let n: usize = n.parse().ok()?;
-                    (Some(n), rest.strip_prefix("<Filler Character,0>")?)
+                    (Some(n), false, rest.strip_prefix("<Filler Character,0>")?)
                 }
-                None => (None, rest),
+                None => match rest.strip_prefix("<Integer>") {
+                    Some(r) => (None, true, r),
+                    None => (None, false, rest),
+                },
             };
             let decimals = rest == "<Decimals>";
-            if !decimals && !rest.is_empty() {
+            if (!decimals && !rest.is_empty()) || (bare && !decimals) {
                 return None;
             }
             let (int, frac) = match (prec, decimals) {
                 (Some(b), true) => {
-                    let rounded = d.round_dp(b);
+                    let rounded = d.round_dp_with_strategy(b, RoundingStrategy::MidpointAwayFromZero);
                     let text = rounded.to_string();
                     let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
                     (int.to_string(), format!("{frac:0>width$}", width = b as usize))
                 }
-                (Some(_), false) => (d.round_dp(0).trunc().to_string(), String::new()),
+                (Some(_), false) => (
+                    d.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                        .trunc()
+                        .to_string(),
+                    String::new(),
+                ),
                 (None, true) => {
                     let text = d.to_string();
                     let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
@@ -292,9 +300,10 @@ pub fn format_with_field_places(
                 }
                 (None, false) => (d.trunc().to_string(), String::new()),
             };
-            let int = match pad {
-                Some(n) => format!("{int:0>width$}", width = n),
-                None => String::new(),
+            let int = match (pad, bare) {
+                (Some(n), _) => format!("{int:0>width$}", width = n),
+                (None, true) => int,
+                (None, false) => String::new(),
             };
             let comma = if decimals && !frac.is_empty() { "," } else { "" };
             Some(format!("{int}{comma}{frac}"))
