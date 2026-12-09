@@ -228,6 +228,31 @@ codeunit 50848 "TFR Unmeasured Tests"
         Error('OBS %1', P.Filter.GetFilter(Flag));
     end;
 
+    // The probe measures only a SetRange to one value on a temporary List (TemporaryList_FiltersBySource).
+    [Test]
+    procedure Unmeasured_TempListHandedNe()
+    var
+        R: Record "TFR Row";
+        P: TestPage "TFR Temp List";
+    begin
+        R.SetFilter(Flag, '<>%1', false);
+        P.Trap();
+        Page.Run(Page::"TFR Temp List", R);
+        Error('OBS %1', P.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Unmeasured_TempListHandedRange()
+    var
+        R: Record "TFR Row";
+        P: TestPage "TFR Temp List";
+    begin
+        R.SetRange(Opt, R.Opt::Quote, R.Opt::"Order");
+        P.Trap();
+        Page.Run(Page::"TFR Temp List", R);
+        Error('OBS %1', P.Filter.GetFilter(Opt));
+    end;
+
     [Test]
     procedure Unmeasured_OpenNew()
     var
