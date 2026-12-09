@@ -1134,6 +1134,7 @@ impl Session {
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
         }
+        self.refuse_part_on_row_left_by_onopenpage(st)?;
         self.page_first_row(st)
     }
 

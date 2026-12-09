@@ -1,4 +1,6 @@
-//! Which row an unlinked list part over a temporary source opens on when the host's code left the part's Rec on a row.
+//! Which row a part opens on when its Rec stands on a row other than the first of its view as its host opens: the host's
+//! code left it there (`part_rec_left_by_host`, pinned for one shape), or the part's OnOpenPage did
+//! (`refuse_part_on_row_left_by_onopenpage`, refused: al-runner issue 10534).
 
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -43,13 +45,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let key = self.row_key(&rec)?;
-        let table = self.table(&rec)?;
-        let blank: Vec<Value> = table.keys[0]
-            .iter()
-            .map(|&f| self.default_value(&table.fields[f].ty))
-            .collect();
-        if Self::same_key(&key, &blank) {
+        if self.on_blank_key(&rec)? {
             return Ok(false);
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -61,6 +57,51 @@ impl Session {
             return Ok(false);
         }
         Ok(!self.on_first_row_of_view(&rec)?)
+    }
+
+    /// A part without OnFindRecord, read as its host opens, whose OnOpenPage (its own or an extension's) left Rec on a row with a
+    /// key that is not blank and is not the first row of its view: refused (al-runner issue 10534). The runner read such a part
+    /// from its first row; BC opens the plain ListPart of corpus probe PR 2071 on the row its OnOpenPage got (pages/parts/
+    /// PartOpenReadsTwiceOpenPage.al:806 OpenEdit_ListPlus_PlainPartGetDay2 `2|O2;U(G);P2;...;P21;P2;P1;...`, its OnOpenPage
+    /// ending with `Rec.Get` on day 2, :453), but that cell measures only a host whose OnAfterGetRecord asks the part's
+    /// `CurrPage.Update(false)`, after which the part reads a second time; no other shape is measured. A part whose rows come from
+    /// OnFindRecord opens on what that trigger finds, not on Rec (`page_first_row`), and keeps its path.
+    pub(super) fn refuse_part_on_row_left_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().host.is_none()
+            || !self.part_open_running
+            || !self.has_source(st)
+            || !self.declares_or_ext_declares(st, "onopenpage")
+            || self.declares(st, "onfindrecord")
+        {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if self.on_blank_key(&rec)? {
+            return Ok(());
+        }
+        let first = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::FindFirst, &first, &mut [])?,
+            Value::Boolean(true)
+        ) || Self::same_key(&self.row_key(&first)?, &self.row_key(&rec)?)
+        {
+            return Ok(());
+        }
+        unsupported(
+            "the open read of a part whose OnOpenPage left Rec on a row other than the first of its view (which row it opens on is not pinned; corpus probe PR 2071 measures one host only)",
+        )
+    }
+
+    /// Whether `rec` stands on the blank primary key of its table.
+    fn on_blank_key(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let key = self.row_key(rec)?;
+        let table = self.table(rec)?;
+        let blank: Vec<Value> = table.keys[0]
+            .iter()
+            .map(|&f| self.default_value(&table.fields[f].ty))
+            .collect();
+        Ok(Self::same_key(&key, &blank))
     }
 
     /// Opens the part on the row the host's code left its Rec on (`part_rec_left_by_host`), as a list opens on the row its

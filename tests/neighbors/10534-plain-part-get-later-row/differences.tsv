@@ -1,0 +1,11 @@
+# key	entry
+# Phase 1 (main has no second read of a part, runner PR 10509): every part without OnFindRecord whose OnOpenPage leaves Rec
+# on a row other than the first of its view is refused at its open read, the probe's shape included. Main read it from its first row.
+NB534 Refused Tests::OpenEdit_AskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenView_AskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_AskTrueHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_QuietHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_CardAskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_CardPartHost_CardPartGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_StoredHost_LinkedPartGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
