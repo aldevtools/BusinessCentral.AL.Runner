@@ -440,6 +440,9 @@ impl Session {
         if let (Dir::Import, Some(why)) = (dir, schema.xp().import_unsupported.first()) {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
+        if dir == Dir::Export && !static_form {
+            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+        }
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
         }

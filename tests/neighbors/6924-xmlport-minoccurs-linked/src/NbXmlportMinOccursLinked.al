@@ -4,7 +4,7 @@
 //   that has a linked line table element below it (corpus PR 2069, ROZL_*, texts copied from its asserts), and of the explicit
 //   MinOccurs = Once on a linked table element of an export (XpNestedMinOnceExport.al NMO_LinkedMin_Export). The tests of the shapes
 //   no cell measures only run the port: main and head refuse them alike.
-// Fixtures used: tables 88300-88301, xmlports 88300-88319, helper codeunit 88300, test codeunits 88310-88312.
+// Fixtures used: tables 88300-88301, xmlports 88300-88337, helper codeunit 88300, test codeunits 88310-88313.
 // BC versions: 27, 28, 29
 
 table 88300 "NB ML Head"
@@ -1030,6 +1030,20 @@ codeunit 88300 "NB ML Helper"
         Buf.Insert();
     end;
 
+    procedure ExportInstance(PortId: Integer; var Head: Record "NB ML Head"; var Buf: Record "NB ML Blob")
+    var
+        Port: XmlPort "NB ML Utf16 MinOnce";
+        OutS: OutStream;
+    begin
+        Buf.DeleteAll();
+        Buf.Code := 'X';
+        Buf.Data.CreateOutStream(OutS);
+        Port.SetTableView(Head);
+        Port.SetDestination(OutS);
+        Port.Export();
+        Buf.Insert();
+    end;
+
     procedure ExportPlain(PortId: Integer; var Buf: Record "NB ML Blob")
     var
         OutS: OutStream;
@@ -1454,5 +1468,1137 @@ codeunit 88312 "NB ML Gate1"
         Line.DeleteAll();
         Helper.ExportPlain(Xmlport::"NB ML Gate1 Linked Min", Buf);
         Helper.Check(Buf, true, '<?xml version="1.0" encoding="UTF-16" standalone="no"?>|<Root>|  <Head No="">|    <Line LineNo="0">|      <Qty>0</Qty>|    </Line>|  </Head>|</Root>');
+    end;
+}
+
+xmlport 88320 "NB ML Root Declared Line Bare"
+{
+    // local object: root texts declared, line and line texts bare
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88321 "NB ML Root Bare Line Declared"
+{
+    // local object: root texts bare, line with MinOccurs = Once and MaxOccurs = Unbounded
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88322 "NB ML Line Min Only"
+{
+    // local object: root texts bare, line with MinOccurs = Once only
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88323 "NB ML Line Max Only"
+{
+    // local object: root texts bare, line with MaxOccurs = Unbounded only
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88324 "NB ML Root Text Min Only"
+{
+    // local object: root texts with MinOccurs = Once only, line bare
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88325 "NB ML Line Text Min"
+{
+    // local object: root texts and line bare, line texts with MinOccurs = Once
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                    MinOccurs = Once;
+                }
+                textelement(Status)
+                {
+                    MinOccurs = Once;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88326 "NB ML Line Text Min Declared"
+{
+    // local object: all declared as the cells, line texts with MinOccurs = Once
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                    MinOccurs = Once;
+                }
+                textelement(Status)
+                {
+                    MinOccurs = Once;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88327 "NB ML Line No Trigger"
+{
+    // local object: all declared as the cells, the line without OnAfterGetRecord
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88328 "NB ML Line No Trigger Bare"
+{
+    // local object: nothing declared as the control, the line without OnAfterGetRecord
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88329 "NB ML Root Sets Line Text"
+{
+    // local object: as the cells, the root trigger assigns the text element of the line
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                Reference := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88330 "NB ML Line Sets Root Text"
+{
+    // local object: as the cells, the line trigger assigns a text element of the root
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    DocumentNumber := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88331 "NB ML Both Set Same"
+{
+    // local object: as the cells, both triggers assign the same root text element
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    DocumentNumber := Format(Line."Line No.");
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88332 "NB ML Port Pre"
+{
+    // local object: as the cells, with an OnPreXmlPort
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+
+    trigger OnPreXmlPort()
+    begin
+    end;
+}
+
+xmlport 88333 "NB ML Port Init"
+{
+    // local object: as the cells, with an OnInitXmlPort
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+
+    trigger OnInitXmlPort()
+    begin
+    end;
+}
+
+xmlport 88334 "NB ML Port Procedure"
+{
+    // local object: as the cells, with a procedure
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+
+    procedure Unused()
+    begin
+    end;
+}
+
+xmlport 88335 "NB ML Port Request Page"
+{
+    // local object: as the cells, with a request page that has content
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB ML Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB ML Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                }
+                textelement(Status)
+                {
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(Flag; Flag)
+                {
+                    ApplicationArea = All;
+                }
+            }
+        }
+    }
+
+    var
+        Flag: Boolean;
+}
+
+xmlport 88336 "NB ML Gate1 Temp Linked Min"
+{
+    // NMO_LinkedMin_Export with a temporary line: not measured.
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB ML Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB ML Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    UseTemporary = true;
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    fieldelement(Qty; Line.Qty) { }
+                }
+            }
+        }
+    }
+}
+
+xmlport 88337 "NB ML Gate1 View Linked Min"
+{
+    // NMO_LinkedMin_Export with a SourceTableView on the line: not measured.
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB ML Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB ML Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    SourceTableView = where(Qty = const(5));
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    fieldelement(Qty; Line.Qty) { }
+                }
+            }
+        }
+    }
+}
+
+codeunit 88313 "NB ML Neighbors R1"
+{
+    Subtype = Test;
+
+    var
+        Helper: Codeunit "NB ML Helper";
+
+    [Test]
+    procedure Refused_RootDeclaredLineBare()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Root Declared Line Bare", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_RootBareLineDeclared()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Root Bare Line Declared", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineMinOnly()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line Min Only", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineMaxOnly()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line Max Only", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_RootTextMinOnly()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Root Text Min Only", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineTextMin()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line Text Min", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineTextMinDeclared()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line Text Min Declared", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineNoTrigger()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line No Trigger", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineNoTriggerBare()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line No Trigger Bare", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_RootSetsLineText()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Root Sets Line Text", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_LineSetsRootText()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Line Sets Root Text", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_BothSetSame()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Both Set Same", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_PortPre()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Port Pre", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_PortInit()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Port Init", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_PortProcedure()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Port Procedure", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_PortRequestPage()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportHead(Xmlport::"NB ML Port Request Page", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_Gate1TempLinkedMin()
+    var
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.SeedNmo(true);
+        Helper.ExportPlain(Xmlport::"NB ML Gate1 Temp Linked Min", Buf);
+    end;
+
+    [Test]
+    procedure Refused_Gate1ViewLinkedMin()
+    var
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.SeedNmo(true);
+        Helper.ExportPlain(Xmlport::"NB ML Gate1 View Linked Min", Buf);
+    end;
+
+    [Test]
+    procedure Refused_InstanceForm()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetFilter("No.", 'H1');
+        Helper.ExportInstance(Xmlport::"NB ML Utf16 MinOnce", Head, Buf);
+    end;
+
+    [Test]
+    procedure Refused_StaticWithoutRecord()
+    var
+        Buf: Record "NB ML Blob";
+        Head: Record "NB ML Head";
+    begin
+        Helper.Seed();
+        Head.DeleteAll();
+        Helper.ExportPlain(Xmlport::"NB ML Utf16 MinOnce", Buf);
+    end;
+
+    [Test]
+    procedure Refused_TwoHeadsNoFilter()
+    var
+        Head: Record "NB ML Head";
+        Buf: Record "NB ML Blob";
+    begin
+        Helper.Seed();
+        Head.SetRange("No.", 'H3');
+        Head.DeleteAll();
+        Head.Reset();
+        Helper.ExportHead(Xmlport::"NB ML Utf16 MinOnce", Head, Buf);
     end;
 }

@@ -190,6 +190,7 @@ impl Session {
                 }
                 let encoding = if xp.xml_utf8 { "UTF-8" } else { "UTF-16" };
                 let text = al_builtins::xmlport::serialize_roots(&rows, encoding);
+                // The UTF-16 bytes (byte order mark, little endian): corpus:"LT NP4 XmlPort Tests"/Y9_XmlPort_Export_LineFeed_Utf16_RawStream.
                 let bytes = if xp.xml_utf8 {
                     text.into_bytes()
                 } else {
