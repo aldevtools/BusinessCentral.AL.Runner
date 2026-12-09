@@ -517,6 +517,23 @@ fn session_culture_format(
 /// other value, standard and length refuses through the culture owner.
 fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     use crate::culture::CultureBuiltin as B;
+    // A Text, a Code, a Char, a Guid, an Integer, a BigInteger, an Enum and an Option keep their path: their text no
+    // culture changes (the Enum and Option captions follow the language). Checked before the builtin list, so the
+    // early `measured` refusal does not swallow them.
+    if matches!(
+        v,
+        Value::Text(_)
+            | Value::Code(_)
+            | Value::Char(_)
+            | Value::Guid(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Enum(..)
+            | Value::Option(..)
+    ) {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
     let builtin = match v {
         Value::Decimal(_) => B::FormatDecimal,
         Value::Date(_, true) => B::FormatClosingDate,
@@ -648,6 +665,20 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
                 )),
                 other => other,
             })
+        }
+        // The culture-free types keep their en-US text (measured in a de-DE session on 2026-12-09: `abc`, `1234`,
+        // `1234` in format 9, a Guid in its canonical form). An Enum or Option caption follows the language, which the
+        // culture set to its LCID; the language path serves only the languages the corpus pins and refuses the rest.
+        Value::Text(_)
+        | Value::Code(_)
+        | Value::Char(_)
+        | Value::Guid(_)
+        | Value::Integer(_)
+        | Value::BigInteger(_)
+        | Value::Enum(..)
+        | Value::Option(..) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+            format_value(v, length, standard, &WithoutRegion(ctx))
         }
         _ => Err(refuse(format!(
             "Format of {} in session culture {culture} (not measured)",
@@ -1130,6 +1161,7 @@ fn type_phrase(v: &Value) -> String {
         Value::TestPage(_) => "a TestPage",
         Value::TestControl(_) => "a TestPage control",
         Value::Query(_) => "a Query",
+        Value::Duration(_) => "a Duration",
         Value::DotNet(_) => "a DotNet value",
         Value::Library(name, _) => return format!("a {name}"),
         // The remaining types have a text form, so this is only reached when one is added
@@ -2162,19 +2194,25 @@ mod tests {
         assert_eq!(try_format(&Value::Boolean(false), 0, 0, &de), Ok("Nein".to_string()));
         let closing = Value::Date(day_from_civil(2024, 3, 5), true);
         assert_eq!(try_format(&closing, 0, 0, &de), Ok("U05.03.24".to_string()));
-        // The values the review named keep the en-US path no longer: each refuses through the culture owner.
-        for v in [
-            Value::Integer(1234),
-            Value::Text("x".into()),
-            Value::Guid([1; 16]),
-            Value::Duration(2),
-        ] {
-            assert!(
-                matches!(try_format(&v, 0, 0, &de), Err(e) if e.contains("session culture de-DE")),
-                "{}",
-                type_phrase(&v)
-            );
-        }
+        // The culture-free types are served by the full `format_value` path, early `measured` check included.
+        assert_eq!(
+            format_value(&Value::Text("abc".into()), 0, 0, &de).ok(),
+            Some("abc".to_string())
+        );
+        assert_eq!(
+            format_value(&Value::Integer(1234), 0, 0, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert_eq!(
+            format_value(&Value::Integer(1234), 0, 9, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert!(format_value(&Value::Guid([0x11; 16]), 0, 0, &de).is_ok());
+        // A Duration still refuses through the culture owner, and the reason names the type.
+        assert!(matches!(
+            format_value(&Value::Duration(2), 0, 0, &de),
+            Err(FormatFail::Unsupported(ref why)) if why.contains("a Duration")
+        ));
         // A format string refuses too.
         assert!(crate::formatstr::format_with_string(&dec("1.5"), 0, "<Integer>", &de).is_err());
         // Unmeasured cells of the measured types refuse.
