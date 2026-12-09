@@ -4,9 +4,10 @@
 // of the part and at Visible(), Editable(), Value() and AsInteger() of a column, on a ListPlus, a Card and a Document host
 // whose pages have no code and whose part is a plain ListPart in the content area; on a ListPlus host also with page triggers
 // that log; for Visible() of the part also with page triggers that log (Document), a CardPart (Card), a SubPageView, two
-// parts, OnModifyRecord or OnQueryClosePage (ListPlus), no insert for a part in the FactBoxes (Card), nothing stored for an
-// OnInsertRecord that answers false or an Error() in OnInsert, and the row an OnInsert gives the part shown. Each test below changes one fact the rule reads, or makes a call it does
-// not serve. Every test asserts the measured result (the host table's OnInsert ran, 1 host row right after the call; no row
+// parts, OnModifyRecord or OnQueryClosePage (ListPlus), no insert for a part in the FactBoxes (Card) or for a row New()
+// started after OpenView, nothing stored for an OnInsertRecord that answers false or an Error() of OnInsert, of OnInsertRecord
+// or of an OnBeforeInsertEvent subscriber, and the row an OnInsert gives the part shown. Each test below changes one fact the
+// rule reads, or makes a call it does not serve. Every test asserts the measured result (the host table's OnInsert ran, 1 host row right after the call; no row
 // for a FactBox); a shape the evidence does not measure fails on main and is refused on the head, or gives main's result on
 // both.
 
@@ -565,8 +566,12 @@ codeunit 79629 "NB NU Library"
         ErrorHost: Record "NB NU Error Host";
         SeedHost: Record "NB NU Seed Host";
         TestFieldHost: Record "NB NU TestField Host";
+        SubHost: Record "NB NU Sub Host";
+        AfterSubHost: Record "NB NU After Sub Host";
         Line: Record "NB NU Line";
     begin
+        SubHost.DeleteAll();
+        AfterSubHost.DeleteAll();
         Host.DeleteAll();
         ErrorHost.DeleteAll();
         SeedHost.DeleteAll();
@@ -2136,5 +2141,288 @@ codeunit 79697 "NB NUT OpenEditEmpty"
         Lib.CheckNotInserted();
         P.Close();
         Lib.CheckNotInserted();
+    end;
+}
+
+table 79609 "NB NU Sub Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+    end;
+}
+
+codeunit 79628 "NB NU Sub Host Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB NU Sub Host", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Fail(var Rec: Record "NB NU Sub Host"; RunTrigger: Boolean)
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('S.OnBeforeInsertEvent');
+        Error('NB NU subscriber failed');
+    end;
+}
+
+table 79630 "NB NU After Sub Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+    end;
+}
+
+codeunit 79675 "NB NU After Sub Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB NU After Sub Host", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Fail(var Rec: Record "NB NU After Sub Host"; RunTrigger: Boolean)
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('S.OnAfterInsertEvent');
+        Error('NB NU subscriber failed');
+    end;
+}
+
+page 79673 "NB NU Page Error ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Add('P.OnInsertRecord');
+        Error('NB NU page insert failed');
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79674 "NB NU Sub Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Sub Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79676 "NB NU After Sub ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU After Sub Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+// A row New() started after OpenView: Visible() of the part inserts nothing (corpus PR 2062 Route_ListPlus_OpenView_HostRow_New_PartVisible); Editable() of the part is not measured there.
+codeunit 79677 "NB NUT OpenViewNew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenViewNew_PartVisible()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenView();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+    end;
+
+    [Test]
+    procedure OpenViewNew_PartEditable()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenView();
+        P.New();
+        Log.Take();
+        P.Lines.Editable();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+}
+
+// A row New() started after OpenView on an empty host table: Visible() of the part inserts nothing (corpus PR 2062 Route_Card_OpenView_Empty_New_PartVisible).
+codeunit 79678 "NB NUT OpenViewEmptyNew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenViewEmptyNew_PartVisible()
+    var
+        P: TestPage "NB NU Card";
+    begin
+        Lib.Initialize();
+        P.OpenView();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckNotInserted();
+        P.Close();
+        Lib.CheckNotInserted();
+    end;
+}
+
+// An Error() of the host page's OnInsertRecord: Visible() answers, nothing is stored (corpus PR 2062 PageError_ListPlus_PartVisible).
+codeunit 79679 "NB NUT PageErrorVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure PageError_PartVisible()
+    var
+        P: TestPage "NB NU Page Error ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[P.OnInsertRecord;]');
+        Lib.CheckHosts(0);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(0);
+    end;
+}
+
+// An Error() of an OnBeforeInsertEvent subscriber of the host table: Visible() answers, nothing is stored (corpus PR 2062 SubscriberError_Card_PartVisible).
+codeunit 79698 "NB NUT SubscriberErrorVisible"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SubscriberError_PartVisible()
+    var
+        P: TestPage "NB NU Sub Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[S.OnBeforeInsertEvent;]');
+        P.Close();
+        Lib.CheckLog('[]');
+    end;
+}
+
+// An Error() of an OnAfterInsertEvent subscriber of the host table (only OnBeforeInsertEvent is measured).
+codeunit 79699 "NB NUT AfterSubscriberError"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure AfterSubscriberError_PartVisible()
+    var
+        P: TestPage "NB NU After Sub ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;S.OnAfterInsertEvent;]');
+        P.Close();
     end;
 }

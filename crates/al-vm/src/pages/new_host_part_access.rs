@@ -9,8 +9,10 @@
 //!   one of its columns, on a ListPlus, a Card or a Document host, and nothing at `Visible()` of a part in the FactBoxes
 //!   (corpus PR 2042, pages/parts/NewHostUnlinkedPartRead.al; corpus PR 2048, pages/parts/NewHostUnlinkedPartShapes.al;
 //!   corpus PR 2062, pages/parts/NewHostUnlinkedPartRoutes.al; `unlinked_insert_call`, `unlinked_first_call_measured`).
-//!   At `Visible()` of the part, a vetoed insert and an Error() of the table's OnInsert store nothing, and a part row the
-//!   OnInsert inserted is shown (`insert_new_host_for_part`, `show_seeded_part_row`). The same calls on other pages refuse;
+//!   At `Visible()` of the part, a vetoed insert and an Error() of the table's OnInsert, the page's OnInsertRecord or an
+//!   OnBeforeInsertEvent subscriber store nothing, and a part row the OnInsert inserted is shown (`insert_new_host_for_part`,
+//!   `show_seeded_part_row`). A row New() started after OpenView is not inserted at `Visible()` of the part
+//!   (`new_row_route`). The same calls on other pages refuse;
 //!   any other first call keeps main's behavior (no insert). It runs through assumption `new-host-unlinked-part-read` until
 //!   a corpus bump pins the probes.
 //!
@@ -125,10 +127,17 @@ impl Session {
                 self.swallow_part_prop_insert(host, m, &e, writes, &fields, "TestField")?;
                 return Ok(true);
             }
-            // So is one that Visible() of a part without a link tried and that an Error() of the table's OnInsert failed
-            // (corpus PR 2062 Error_{ListPlus,Card,Document}_PartVisible: `read` = `true`, `read_log` = `[H.OnInsert:/;]`, 0 hosts
-            // after the call and after Close, `close_log` = `[]`).
+            // So is one that Visible() of a part without a link tried and that an Error() failed, raised by the host table's
+            // OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table (corpus PR 2062
+            // Error_{ListPlus,Card,Document}_PartVisible, PageError_{ListPlus,Document}_PartVisible,
+            // SubscriberError_{ListPlus,Card,Document}_PartVisible: `read` = `true`, the log up to the error, 0 hosts after the
+            // call and after Close, `close_log` = `[]`). A host table with a subscriber to any other event is not measured.
             Err(Signal::Error(e)) if !field_linked && part_visible => {
+                if !self.host_table_listens_before_insert_only(host)? {
+                    return unsupported(format!(
+                        "a failed insert of a new host that {m}() of a part without a link tried, whose table has a subscriber to an event other than OnBeforeInsertEvent (not pinned)"
+                    ));
+                }
                 self.swallow_part_prop_insert(host, m, &e, writes, &fields, "Dialog")?;
                 return Ok(true);
             }
@@ -158,6 +167,19 @@ impl Session {
         let stored = !host.borrow().draft;
         host.borrow_mut().host_stored_blank_key = stored;
         Ok(true)
+    }
+
+    /// Whether the events of the host's table that have a subscriber are OnBeforeInsertEvent at most.
+    fn host_table_listens_before_insert_only(&self, host: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?.object as usize;
+        let events = &self.engine.events;
+        let other = |o: usize, e: &str| o == table && e != "onbeforeinsertevent";
+        Ok(!events
+            .subscribers
+            .iter()
+            .any(|((o, e), v)| other(*o, e) && !v.is_empty())
+            && !events.missing.keys().any(|(o, e)| other(*o, e)))
     }
 
     /// Whether `m` (on the part itself when `target` is `None`, else on its control `target`) is a first call on a part without
@@ -193,34 +215,55 @@ impl Session {
         m: PageMethod,
         on_part: bool,
     ) -> Result<bool, Signal> {
-        // The row OpenNew started, and a row New() started after OpenEdit (with a stored host or on an empty table) or after
-        // OpenNew: the same insert (corpus PR 2062 NewHostUnlinkedPartRoutes.al Route_{ListPlus,Card,Document}_OpenEdit_HostRow_New,
-        // _OpenEdit_Empty_New and _OpenNew_New_PartVisible: `read_log` = `[H.OnInsert:/;]`, one more host row). OpenEdit on an
-        // empty table inserts nothing (Route_*_OpenEdit_Empty_PartVisible: `[]`, 0 rows): its page stands on no row and never
-        // gets here. Any other new row (a filter's) is refused.
-        let route = host.borrow().draft_from_open || host.borrow().draft_from_new;
-        if !route {
+        let part_visible = on_part && m == PageMethod::Visible;
+        let Some(route) = Self::new_row_route(&host.borrow()) else {
             return unsupported(format!(
-                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row neither OpenNew nor New() started (not pinned)"
+                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row neither OpenNew nor New() after the test's own OpenNew, OpenEdit or OpenView started (not pinned)"
+            ));
+        };
+        // After OpenView only Visible() of the part on the plain pages is measured.
+        let view_route = route == NewRowRoute::OpenViewNew;
+        if view_route && !part_visible {
+            return unsupported(format!(
+                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started after OpenView (only Visible() of the part is pinned)"
             ));
         }
-        let measured = self.unlinked_first_call_measured(host, child, on_part && m == PageMethod::Visible)?;
+        let measured = self.unlinked_first_call_measured(host, child, part_visible, view_route)?;
         if measured == UnlinkedFirstCall::Unmeasured {
             return unsupported(format!(
                 "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)"
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewHostUnlinkedPartRead);
-        if measured == UnlinkedFirstCall::InsertsNothing {
+        if measured == UnlinkedFirstCall::InsertsNothing || view_route {
             return Ok(false);
         }
-        let part_visible = on_part && m == PageMethod::Visible;
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         self.insert_new_host_for_part(host, m, false, part_visible)?;
         if no_row && !host.borrow().draft && !self.part_view_is_empty(child)? {
             return self.show_seeded_part_row(host, child, part_visible);
         }
         Ok(true)
+    }
+
+    /// How the new row the host stands on was started, for a page the test opened itself (not modal, not a part, its mode
+    /// not switched since): `None` for any other row.
+    /// - The row OpenNew opened, and a row New() started after OpenEdit (with a stored host or on an empty table) or after
+    ///   OpenNew: the first call inserts it (corpus PR 2062 NewHostUnlinkedPartRoutes.al
+    ///   Route_{ListPlus,Card,Document}_OpenEdit_HostRow_New, _OpenEdit_Empty_New and _OpenNew_New_PartVisible: `read_log` =
+    ///   `[H.OnInsert:/;]`, one more host row). OpenEdit on an empty table inserts nothing (Route_*_OpenEdit_Empty_PartVisible:
+    ///   `[]`, 0 rows): its page stands on no row and never gets here.
+    /// - A row New() started after OpenView: Visible() of the part inserts nothing (Route_*_OpenView_HostRow_New_PartVisible,
+    ///   _OpenView_Empty_New_PartVisible: `read_log` = `[]`, the host rows as before, `[]` at Close).
+    fn new_row_route(h: &PageState) -> Option<NewRowRoute> {
+        if h.draft_from_open {
+            return Some(NewRowRoute::Inserts);
+        }
+        let own = h.draft_from_new && h.opened_by_test && !h.modal && h.host.is_none() && !h.mode_switched_since_open;
+        own.then_some(match h.mode {
+            PageMode::Edit | PageMode::New => NewRowRoute::Inserts,
+            PageMode::View => NewRowRoute::OpenViewNew,
+        })
     }
 
     /// The host's OnInsert gave part `child`, which showed no row, rows of its view: after `Visible()` of the part, the part
@@ -289,6 +332,7 @@ impl Session {
         host: &St,
         child: &St,
         visible_of_part: bool,
+        only_plain: bool,
     ) -> Result<UnlinkedFirstCall, Signal> {
         let o = host.borrow().object as usize;
         let host_type = self.engine.object_facts[o].page_type.clone();
@@ -314,6 +358,10 @@ impl Session {
         if view && !(visible_of_part && list_plus && no_row && !factbox) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
+        // `only_plain`: the plain pages alone, a ListPart that shows no row (the OpenView cells of corpus PR 2062).
+        if only_plain && (view || factbox || !no_row) {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
         let shape_ok = if factbox {
             visible_of_part && card && no_row
         } else {
@@ -334,16 +382,16 @@ impl Session {
             && controls.iter().enumerate().all(|(i, c)| {
                 Some(i) == idx || c.kind != ir::ControlKind::Part || plain_unlinked_part(c) == Some((false, false))
             });
-        if siblings && !siblings_ok {
+        if siblings && (!siblings_ok || only_plain) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
         // The page triggers the host and its part may declare: none, or one measured set (with other parts, none).
         let traced = no_row && !view && !card && (list_plus || visible_of_part) && !siblings;
         let mut trigger_sets: Vec<(&[&str], &[&str])> = vec![(&[], &[])];
-        if traced {
+        if traced && !only_plain {
             trigger_sets.push((&TRACED_HOST_TRIGGERS, &TRACED_PART_TRIGGERS));
         }
-        if list_plus_visible && !siblings {
+        if list_plus_visible && !siblings && !only_plain {
             trigger_sets.extend([(&ONE_HOST_TRIGGER[..1], &[][..]), (&ONE_HOST_TRIGGER[1..], &[][..])]);
         }
         drop(engine);
@@ -358,7 +406,7 @@ impl Session {
                 part_field_validate_update: false,
                 part_expression_controls: false,
                 unlinked: true,
-                card_part: visible_of_part && card,
+                card_part: visible_of_part && card && !only_plain,
                 view_filter: view,
                 sibling_parts: siblings,
                 user_filter: false,
@@ -436,6 +484,15 @@ const TRACED_PART_TRIGGERS: [&str; 4] = ["onopenpage", "onnewrecord", "onafterge
 /// The ListPlus hosts of corpus PR 2062 that declare one page trigger, each on its own ("LT NHR Modify Trigger ListPlus":
 /// `read_log` = `[H.OnInsert:/;]`; "LT NHR Close Trigger ListPlus": the same, and `close_log` = `[P.OnQueryClosePage;]`).
 const ONE_HOST_TRIGGER: [&str; 2] = ["onmodifyrecord", "onqueryclosepage"];
+
+/// How the new row of a host was started (`Session::new_row_route`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NewRowRoute {
+    /// OpenNew, or New() after OpenEdit or OpenNew: the first call inserts it.
+    Inserts,
+    /// New() after OpenView: Visible() of the part inserts nothing.
+    OpenViewNew,
+}
 
 /// What BC does at the first call on a part without a link of a new host (`unlinked_first_call_measured`).
 #[derive(Clone, Copy, PartialEq, Eq)]

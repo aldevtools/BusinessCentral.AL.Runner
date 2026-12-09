@@ -29,8 +29,14 @@ NB NUT OpenEditEmptyNew::OpenEditEmptyNew_PartVisible	ASSUMED new-host-unlinked-
 NB NUT VetoVisible::Veto_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Veto_ListPlus_PartVisible)
 NB NUT ErrorVisible::Error_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Error_ListPlus_PartVisible)
 NB NUT SeedVisible::Seed_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Seed_ListPlus_PartVisible)
+NB NUT PageErrorVisible::PageError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: PageError_ListPlus_PartVisible)
+NB NUT SubscriberErrorVisible::SubscriberError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: SubscriberError_Card_PartVisible)
 # Measured: BC inserts nothing for a part in the FactBoxes; main and the head both insert nothing, the head through the assumption.
 NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedFactBox_Card_PartVisible)
+# Measured: BC inserts nothing for a row New() started after OpenView; main and the head both insert nothing, the head
+# through the assumption.
+NB NUT OpenViewNew::OpenViewNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenView_HostRow_New_PartVisible)
+NB NUT OpenViewEmptyNew::OpenViewEmptyNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_Card_OpenView_Empty_New_PartVisible)
 # One fact outside the measured shape, or a first call the probes do not measure: main inserts nothing, the head refuses.
 NB NUT ListHost::ListHost_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT CardLineExists::CardLineExists	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
@@ -51,3 +57,6 @@ NB NUT ErrorColumnValue::Error_ColumnValue	REFUSED a failed insert of a new host
 NB NUT TestFieldVisible::TestField_PartVisible	REFUSED an error other than Dialog in the insert of a new host that Visible of its part tried (only Dialog is pinned)
 NB NUT SeedFirst::Seed_PartFirst	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
 NB NUT SeedTracedPart::SeedTracedPart_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
+NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose table has a subscriber to an event other than OnBeforeInsertEvent
+# After OpenView only Visible() of the part is measured: main inserts nothing, the head refuses.
+NB NUT OpenViewNew::OpenViewNew_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started after OpenView (only Visible() of the part is pinned)

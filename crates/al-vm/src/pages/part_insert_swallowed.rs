@@ -15,10 +15,11 @@
 //! parts other than Close and Visible() or Editable() of a part, is refused. What GetLastErrorText reads after the swallowed
 //! error is not pinned.
 //!
-//! For a part without a link the same holds at `Visible()` of the part for an `Error()` of the host table's OnInsert (code
-//! Dialog; corpus PR 2062 pages/parts/NewHostUnlinkedPartRoutes.al Error_{ListPlus,Card,Document}_PartVisible: `read` =
-//! `true`, `read_log` = `[H.OnInsert:/;]`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false
-//! (Veto_*, `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
+//! For a part without a link the same holds at `Visible()` of the part for an `Error()` (code Dialog) of the host table's
+//! OnInsert, of the host page's OnInsertRecord or of an OnBeforeInsertEvent subscriber of the host table (corpus PR 2062
+//! pages/parts/NewHostUnlinkedPartRoutes.al Error_{ListPlus,Card,Document}_PartVisible, PageError_*, SubscriberError_*:
+//! `read` = `true`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false (Veto_*,
+//! `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
 
 use super::*;
 use al_builtins::native::AlError;
