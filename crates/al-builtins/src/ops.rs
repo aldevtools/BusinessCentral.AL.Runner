@@ -205,14 +205,9 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
                 "a Variant holding the XmlNode that AsXmlNode of an unassigned XmlElement returned, into an XmlElement (not measured)",
             );
         }
-        // What FieldRef.Value reads from a Media or MediaSet field goes into a Guid, Media or MediaSet as its GUID (`media::read_back_guid`).
-        (
-            Value::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, cell),
-            T::Guid | T::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
-        ) if crate::media::read_back_guid(&cell.borrow()).is_some() => {
-            Value::Guid(crate::media::read_back_guid(&cell.borrow()).expect("matched above"))
+        (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => {
+            crate::media::read_back_into(v, t)
         }
-        (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
         // A query handed on keeps its state: the callee works on the caller's query.
         (v @ Value::Query(_), T::Query(_)) => v,
@@ -718,6 +713,13 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Record(_), RtType::Library(crate::library_kind::LibraryKind::RecordRef)) => {
             crate::record_into_recordref::record_into_recordref(&v)
         }
+        // What FieldRef.Value reads from a Media or MediaSet field is its GUID in a Guid (`media::read_back_guid`).
+        (
+            Value::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, cell),
+            RtType::Guid,
+        ) if crate::media::read_back_guid(&cell.borrow()).is_some() => Ok(Value::Guid(
+            crate::media::read_back_guid(&cell.borrow()).expect("matched above"),
+        )),
         // A Text assigned to a Media or MediaSet field (`media::guid_of_text`).
         (
             Value::Text(s) | Value::Code(s),

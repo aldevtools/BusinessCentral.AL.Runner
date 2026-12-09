@@ -605,6 +605,19 @@ pub fn read_back_guid(v: &LibraryValue) -> Option<Id> {
     }
 }
 
+/// A Library value handed to a Library type: that read-back handed to a Media or MediaSet is its GUID (assumption
+/// `media-text-guid-and-tenant-media`); every other pair is kept as it is.
+pub fn read_back_into(v: Value, t: &crate::value::RtType) -> Value {
+    use crate::library_kind::LibraryKind::{Media, MediaSet};
+    let guid = match (&v, t) {
+        (Value::Library(Media | MediaSet, cell), crate::value::RtType::Library(Media | MediaSet)) => {
+            read_back_guid(&cell.borrow())
+        }
+        _ => None,
+    };
+    guid.map_or(v, Value::Guid)
+}
+
 /// Two such reads compare by their GUID text (corpus:"LT Y49 Blob Compare"/MediaCmp_FieldRef, `media 1-3` and `mediaset 1-3`: equal and
 /// unequal ids; the order of two ids is not measured).
 pub fn cmp_read_backs(a: &LibraryValue, b: &LibraryValue) -> Option<std::cmp::Ordering> {
