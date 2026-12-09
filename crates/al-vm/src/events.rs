@@ -600,7 +600,8 @@ fn by_id_measured(
         };
         return (of_app_under_test && own_table)
             || (!is_manual(o)
-                && ((microsoft && microsoft_flags_measured) || (!of_app_under_test && own_table && flags == (false, false))));
+                && ((microsoft && microsoft_flags_measured)
+                    || (!of_app_under_test && own_table && flags == (false, false))));
     }
     if !of_app_under_test || p.app != o.app {
         return false;
