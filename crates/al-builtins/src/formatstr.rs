@@ -205,6 +205,15 @@ pub fn format_with_field_places(
     // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
     // other format string refuses.
     if let Some(culture) = ctx.session_culture() {
+        // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
+        // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
+        if template == "<Standard Format,0>" {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatStandardZero);
+            return crate::format::format_value(v, length, 0, ctx).map_err(|f| match f {
+                crate::format::FormatFail::Unsupported(s) => s,
+                crate::format::FormatFail::Error { message, .. } => message,
+            });
+        }
         let undefined_date =
             matches!(v, Value::Date(0, _)) && template == "<day,2><month,2><year4>" && matches!(length, 0 | 8);
         let decimal = matches!(v, Value::Decimal(_))
