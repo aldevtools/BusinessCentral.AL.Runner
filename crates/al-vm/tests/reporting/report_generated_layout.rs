@@ -1,6 +1,6 @@
 //! `Report.WordLayout` as a statement for the one Word layout of a report whose file the app does not hold. An app built from
 //! source: the AL compiler generates the missing file, BC fills the stream without an error
-//! (reports/layouts-saveas/UserDefinedWordExcelLayoutRows.al:60, UserDefinedLayoutAppIdAndNames.al:146-157), and the runner
+//! (corpus:"LT UDL Tests"/UDL_UserDefinedWordLayout_ReportLayoutListRow, corpus:"LT UDA Tests"/LayoutBytes), and the runner
 //! carries it unread: any look at its bytes is refused. An app read from a package holds its layout files in the package; a file
 //! the runner does not hold there is not generated, and the call is refused as before.
 

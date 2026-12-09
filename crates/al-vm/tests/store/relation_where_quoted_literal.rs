@@ -91,7 +91,7 @@ fn another_quoted_literal_filter_is_refused() {
 }
 
 // `filter('=''''')` is pinned on Date, Time, DateTime, Code, Text, Duration and DateFormula fields only
-// (record/table-relation/RelationWhereEmptyValueFilter.al:47-79); on an Option with a blank first member it stays refused.
+// (corpus:table:"REC WhEmpty Response"); on an Option with a blank first member it stays refused.
 #[test]
 fn an_equal_empty_quoted_filter_on_an_option_field_is_refused() {
     let r = run(SRC, "EqOnOption");

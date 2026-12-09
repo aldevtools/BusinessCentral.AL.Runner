@@ -137,8 +137,6 @@ fn stop_reason(r: &UnitResult) -> String {
                 let (t, steps) = done.5.after_refused.first()?;
                 Some(format!("{t}: ran after {}", steps.first()?.text()))
             })
-            // Its last test left an unfollowed effect and passed (`Scratch::unfollowed`): no test ran after it.
-            .or_else(|| Some(done.5.unfollowed.as_ref()?.text().to_string()))
             .unwrap_or_else(|| "a test panicked".into()),
     }
 }
@@ -378,25 +376,5 @@ mod tests {
             super::stop_reason(&r),
             "T1: ran after refused OnRun (Evaluate into a Date)"
         );
-    }
-
-    /// Review round 3 of PR 10360 (HIGH-1): a codeunit whose last test passed after a value of an assumed read decided
-    /// one of its jumps stopped the session; the codeunits after it name that test's unfollowed effect, not a panic.
-    #[test]
-    fn a_codeunit_stopped_by_the_unfollowed_effect_of_its_last_test_names_it() {
-        use super::super::after_refused::Step;
-        use crate::Outcome;
-        let mut s = scratch(true, true, false);
-        s.unfollowed = Some(Step::new("unfollowed effect of test T1", "a jump decided"));
-        let r = super::super::UnitResult {
-            si: 0,
-            oi: 0,
-            id: 50100,
-            result: Ok((vec![("T1".into(), Outcome::Pass)], vec![], vec![], vec![], vec![], s)),
-            took: std::time::Duration::ZERO,
-            sidecar_start: std::time::Duration::ZERO,
-        };
-        assert!(super::stops_session(&r));
-        assert_eq!(super::stop_reason(&r), "unfollowed effect of test T1 (a jump decided)");
     }
 }

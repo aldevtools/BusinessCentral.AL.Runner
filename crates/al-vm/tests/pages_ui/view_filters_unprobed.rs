@@ -1,4 +1,4 @@
-//! Page view forms next to the pinned ones of pages/view-filters/ViewConstBlankCode.al (al-runner issue 7371) that no test pins
+//! Page view forms next to the pinned ones of corpus:"PG VwBlank Tests" (al-runner issue 7371) that no test pins
 //! keep the behavior they had before: a SourceTableView member filter read after the test set its own filter on the field, or on
 //! a page run with a record, and an Option `const` written as a number, reads the member's name as before.
 
@@ -83,7 +83,7 @@ codeunit 69936 C
 }
 "#;
 
-/// pages/view-filters/ViewConstBlankCode.al:490 (an Option `const` of the view, read right after OpenView): the member's number.
+/// corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters (an Option `const` of the view, read right after OpenView): the member's number.
 #[test]
 fn a_view_member_read_after_open_view_is_its_number() {
     assert_eq!(text(run_in(SRC, "C", "OptConstOpen")), "1");

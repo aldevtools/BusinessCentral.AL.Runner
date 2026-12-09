@@ -205,17 +205,6 @@ impl Session {
         self.control_format_for(st, idx, ControlRead::Other)
     }
 
-    /// [`Session::control_format`] for a `SetValue` text: with the work date (its login marks reach the test only where the
-    /// text takes it, `pagefmt::parse_typed`) and today.
-    pub(super) fn set_value_format(&mut self, st: &St, idx: usize) -> Result<ControlFormat, Signal> {
-        Ok(ControlFormat {
-            work_date: self.work_date_unmarked(),
-            work_date_marks: self.login_marks.work_date,
-            today: Some(self.today_day_number()),
-            ..self.control_format(st, idx)?
-        })
-    }
-
     /// [`Session::control_format`] for the read `read`.
     pub(super) fn control_format_for(
         &mut self,

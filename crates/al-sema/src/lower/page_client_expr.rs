@@ -70,7 +70,7 @@ impl Lowerer<'_> {
                 if !routine.is_some_and(|r| self.qualified_values_pinned(owner, r)) {
                     unsupported.push(format!("property {name} of control {control}: {why}"));
                 } else if self.ws.objects[owner].kind == ObjKind::PageExtension {
-                    // Only a page's own controls are pinned (testpage/CcPageLeads.al:1051, :1118, :1185, :1386). A control an
+                    // Only a page's own controls are pinned (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue). A control an
                     // extension declares or changes, through the extension's own global, takes the same rule: an outside
                     // reporter's tests run it on real BC (al-runner issue 6924); the probe wins.
                     let mut a = assumes.borrow_mut();
@@ -85,7 +85,7 @@ impl Lowerer<'_> {
 
     /// Whether every qualified value through a member in synthetic routine `routine` of `owner` is the form BC compiles and
     /// runs: an Enum value through an Enum field of a global Record variable of `owner`, `E.Mode::Beta` and
-    /// `E."Mode Two"::"Gamma Delta"` (testpage/CcPageLeads.al:1051 VisibleExpr_V1, :1118 V2, :1185 V3, :1386 V6). BC replaces the
+    /// `E."Mode Two"::"Gamma Delta"` (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue VisibleExpr_V1, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue V2, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue V3, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue V6). BC replaces the
     /// value by its constant before the client compile; the lowering does too (a `Res::EnumValue` lowers to a constant), so
     /// the record is never read. Not pinned, so refused: an Option field (`Res::OptionValue`), a namespace-qualified enum
     /// (`Ns."Kind"::Beta`, its base is no variable), a table procedure named without parentheses that returns the Enum
@@ -103,7 +103,7 @@ impl Lowerer<'_> {
                     return false;
                 };
                 if qualifier.kind() != SyntaxKind::MemberExpr {
-                    // `"Enum"::Value`, `EnumVar::Value`: accepted by the text scan already (CcPageLeads.al:1252, :1319).
+                    // `"Enum"::Value`, `EnumVar::Value`: accepted by the text scan already (corpus:"LT CC Page Leads"/VisibleExpr_V4_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V5_MemberEnumValue).
                     return true;
                 }
                 let Some(base) = qualifier.first_child() else {

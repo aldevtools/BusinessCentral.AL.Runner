@@ -101,7 +101,7 @@ codeunit 69900 TN
 }
 "#;
 
-// corpus types/TestTernaryContracts.al:236-280 (BN_Ternary_IntegerAndDecimalBranches).
+// corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches, corpus:"Test Ternary Contracts"/TryIntTrue (BN_Ternary_IntegerAndDecimalBranches).
 #[test]
 fn an_integer_true_branch_converts_a_decimal_false_branch_to_integer() {
     assert_eq!(
@@ -112,7 +112,7 @@ fn an_integer_true_branch_converts_a_decimal_false_branch_to_integer() {
     assert_eq!(text(run_in(TERNARY, "TN", "DecTrue")), "ok|0.25");
 }
 
-// corpus types/TestTernaryContracts.al:289-337 (BN_Ternary_Code20TrueBranch).
+// corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch, corpus:"Test Ternary Contracts"/TryCodeTrue, corpus:"Test Ternary Contracts"/TryTextTrue (BN_Ternary_Code20TrueBranch).
 #[test]
 fn a_code20_true_branch_checks_the_length_of_a_text_false_branch() {
     assert_eq!(
@@ -122,7 +122,7 @@ fn a_code20_true_branch_checks_the_length_of_a_text_false_branch() {
     assert_eq!(text(run_in(TERNARY, "TN", "TextTrue")), "ok|SHORTCODE");
 }
 
-// corpus types/TestTernaryContracts.al:173-233 (BN_Ternary_VariantBranch).
+// corpus:"Test Ternary Contracts"/BN_Ternary_VariantBranch, corpus:"Test Ternary Contracts"/GetVariant, corpus:"Test Ternary Contracts"/VariantKind, corpus:"Test Ternary Contracts"/TryVariantTrueText, corpus:"Test Ternary Contracts"/TryVariantTrueVariant (BN_Ternary_VariantBranch).
 #[test]
 fn a_text_true_branch_converts_a_variant_false_branch_and_a_variant_true_branch_keeps_text() {
     assert_eq!(
@@ -132,7 +132,7 @@ fn a_text_true_branch_converts_a_variant_false_branch_and_a_variant_true_branch_
     assert_eq!(text(run_in(TERNARY, "TN", "VariantTrue")), "ok|Bar|Text");
 }
 
-// corpus types/TestTernaryContracts.al:13-26: a text literal true branch does not bound the length of the false branch.
+// corpus:"Test Ternary Contracts"/Ternary_TrueCondition_ReturnsFirstBranch, corpus:"Test Ternary Contracts"/Ternary_FalseCondition_ReturnsSecondBranch: a text literal true branch does not bound the length of the false branch.
 #[test]
 fn a_text_literal_true_branch_does_not_cut_the_false_branch() {
     assert_eq!(text(run_in(TERNARY, "TN", "LiteralTrue")), "smaller");
@@ -163,7 +163,7 @@ codeunit 69901 TA
 }
 "#;
 
-// corpus text/text-methods/TextAssign.Codeunit.al:240-281 (LT_BU_TextAssign_LongTextToCode20Parameter): the conversion of a
+// corpus:"LT TxB TextAssign"/LT_BU_TextAssign_LongTextToCode20Parameter (LT_BU_TextAssign_LongTextToCode20Parameter): the conversion of a
 // by-value argument runs inside the TryFunction, so its error is caught.
 #[test]
 fn a_by_value_argument_of_a_try_function_is_converted_inside_the_try() {
@@ -226,7 +226,7 @@ codeunit 69905 CA
 }
 "#;
 
-// corpus reports/runtime/BvReportCharArg.al:93-116 (PlainReport_CharVariableToInteger) and :160-170 (the local control).
+// corpus:"LT BV Report Char Arg"/PlainReport_CharVariableToInteger, corpus:"LT BV Report Char Arg"/TryBumpCodeunit (PlainReport_CharVariableToInteger) and corpus:"LT BV Report Char Arg"/PYC_Step, corpus:"LT BV Report Char Arg"/PYC_CuBig (the local control).
 #[test]
 fn a_char_variable_into_an_integer_parameter_of_a_report_fails_with_conversion() {
     assert_eq!(
@@ -236,7 +236,7 @@ fn a_char_variable_into_an_integer_parameter_of_a_report_fails_with_conversion()
     assert_eq!(text(run_in(CHAR_ARG, "CA", "LocalCall")), "local integer 113");
 }
 
-// corpus reports/runtime/BvReportCharArg.al:125-143 (OtherCodeunit_CharVariableToInteger) was measured on the Linux
+// corpus:"LT BV Report Char Arg"/OtherCodeunit_CharVariableToInteger (OtherCodeunit_CharVariableToInteger) was measured on the Linux
 // tiers only (a Linux suspect): the call is refused until the Windows check.
 #[test]
 fn a_char_variable_into_an_integer_parameter_of_another_codeunit_is_refused() {
@@ -312,7 +312,7 @@ codeunit 69901 TS
 }
 "#;
 
-// types/operators-expressions/QxTernarySized.al:142-144, :152-155: `T80 := Cond ? T80 : T100` takes the false branch as it is when
+// corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget: `T80 := Cond ? T80 : T100` takes the false branch as it is when
 // it fits and fails StringLengthExceeded when it does not.
 #[test]
 fn a_longer_text_false_branch_into_the_true_branch_type_fits_or_fails_its_length() {

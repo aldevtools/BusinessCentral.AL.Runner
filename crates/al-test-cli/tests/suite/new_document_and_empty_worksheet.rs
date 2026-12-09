@@ -1,5 +1,5 @@
 //! Neighbor shapes of four pinned page cases (AL Runner issues 7770, 7788, 7789, 7771):
-//! - testpage/TestPageBlankKeyInsert.al:256 and :272: SetValue on a variable control of an OpenNew Document inserts the
+//! - corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument, corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocumentWithPart: SetValue on a variable control of an OpenNew Document inserts the
 //!   header first (no part, or one empty linked ListPart);
 //! - pages/currpage/SelectionFilterNoRow.al:372: Update(false) after an action fills an empty edit-mode Worksheet;
 //! - pages/currpage/SelectionFilterNoRow.al:346: SetSelectionFilter on an empty modal Worksheet.
@@ -221,11 +221,11 @@ codeunit 69512 T {{ Subtype = Test;
     )
 }
 
-/// The table extension of "ALT Universal" in the corpus (_fixtures/tables/ALTUniversalValidated.TableExt.al:5): one field
+/// The table extension of "ALT Universal" in the corpus (corpus:tableextension:"ALT Universal Validated Ext"): one field
 /// with an OnValidate.
 const REFRESH_TABLE_EXTENSION: &str = r#"tableextension 69516 RowValidated extends Row { fields { field(69516; "Ext Validated"; Text[50]) { trigger OnValidate() begin end; } } }"#;
 
-/// The subscriber of "ALT Universal" in the corpus (_fixtures/events/ALTManualTableEventSubscriber.al:28): OnAfterInsertEvent
+/// The subscriber of "ALT Universal" in the corpus (corpus:"ALT Manual Table Event Sub"/OnAfterInsertALTUniversal): OnAfterInsertEvent
 /// in a codeunit with manual binding, which no test binds.
 const REFRESH_TABLE_SUBSCRIBER: &str = r#"codeunit 69517 ManualSub { EventSubscriberInstance = Manual;
     [EventSubscriber(ObjectType::Table, Database::Row, 'OnAfterInsertEvent', '', false, false)]
@@ -443,7 +443,7 @@ fn new_document_without_the_validating_focus_move_keeps_mains_outcome() {
 }
 
 /// The header's primary key of two fields without a part, and rows stored before OpenNew: the pinned table has the one key
-/// field "No." (TpbkRow.Table.al:16) and no row (TestPageBlankKeyInsert.al:40 `Row.DeleteAll()`). Main fails there; the
+/// field "No." (corpus:table:"TPBK Row") and no row (corpus:"TPBK Tests"/Initialize `Row.DeleteAll()`). Main fails there; the
 /// focus move refuses.
 #[test]
 fn new_document_key_and_rows_outside_the_pin_refuse() {
@@ -544,7 +544,7 @@ fn new_document_calls_and_controls_outside_the_pin_refuse() {
     }
 }
 
-/// The pinned Worksheet refresh with First before the selection (SelectionFilterNoRow.al:385) passes. A SetValue or a second
+/// The pinned Worksheet refresh with First before the selection (corpus:"LT SSN Tests"/TestPage_First_AfterWorksheetUpdate_FindsImportedRow) passes. A SetValue or a second
 /// action after the refresh refuses (main fails or refuses there: the page shows no row). A range value with a wildcard
 /// character, a table extension field without its OnValidate, a subscriber with automatic binding and a bound manual one
 /// keep main's refusal of SetSelectionFilter on no row.

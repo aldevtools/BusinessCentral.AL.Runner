@@ -39,7 +39,7 @@ fn the_other_number_types_and_an_empty_text() {
 }
 
 /// A text of letters into a Boolean, Date, Guid or Option field through FieldRef.Value raises and keeps the field
-/// (recordref-fieldref/fieldref/TestFieldRefValue.al:282 FieldRef_Value_TextIntoBooleanDateGuidOption).
+/// (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption FieldRef_Value_TextIntoBooleanDateGuidOption).
 #[test]
 fn letters_into_boolean_date_guid_and_option() {
     let src = "table 50713 Kinds { fields { field(1; K; Integer) { } field(2; B; Boolean) { } field(3; D; Date) { }

@@ -7,17 +7,17 @@ use ir::XmlNodeKind as K;
 /// A text element with child elements whose nodes are only text attributes, leaf text elements, text elements of only text
 /// attributes, and text elements of this same shape: no table, field element or field attribute below it. Its triggers run,
 /// with `currXMLport.Skip()` in OnBeforePassVariable leaving out the element and all below it (xmlports/shapes-properties/
-/// Y60XpContainerSkip.al: `Period` and `Billing > InvDoc` below the root, `Ext` two levels below a table element; import of
+/// corpus:"LT Y60 CS Tests": `Period` and `Billing > InvDoc` below the root, `Ext` two levels below a table element; import of
 /// `Billing > InvDoc` below the root; the same test as al-vm xmlports `container_tree`). The root's own triggers are not pinned.
 /// Also a text element of only text attributes whose ancestors are all text elements, no table element
-/// (`attributed_outside_table`, xmlports/shapes-properties/Y67XpTextAttrSkip.al:298-374).
+/// (`attributed_outside_table`, corpus:"LT Y67 TA Tests").
 pub(super) fn container_tree_shape(layout: &Layout, i: usize) -> bool {
     layout.nodes[i].parent.is_some() && (tree(layout, i) || attributed_outside_table(layout, i))
 }
 
 /// A text element with text attributes only below it, every ancestor a text element (an e-document `EndpointID` below
 /// containers). Its OnBeforePassVariable runs before its attributes'; Skip there leaves out the element with its attributes
-/// (Y67XpTextAttrSkip.al:298 Export_NoSkip_And_SkipInElement; the same shape as al-vm xmlports `attributed_outside_table`).
+/// (corpus:"LT Y67 TA Tests"/Export_NoSkip_And_SkipInElement Export_NoSkip_And_SkipInElement; the same shape as al-vm xmlports `attributed_outside_table`).
 fn attributed_outside_table(layout: &Layout, i: usize) -> bool {
     let mut up = layout.nodes[i].parent;
     while let Some(p) = up {
@@ -68,7 +68,7 @@ fn table_wrap(layout: &Layout, i: usize) -> bool {
 
 /// A text element right below a table element whose nodes are field elements (with only attributes below them, at least one),
 /// `table_wrap` text elements, text elements of only text attributes and table elements without LinkTable (the last two:
-/// xmlports/shapes-properties/Y67XpWrapperInTable.al:533-604 `membership`).
+/// corpus:"LT Y67 WT Tests" `membership`).
 fn field_wrap(layout: &Layout, i: usize) -> bool {
     let k = kids(layout, i);
     layout.nodes[i].kind == K::Text
@@ -98,7 +98,7 @@ fn attributed_leaves(layout: &Layout, i: usize) -> bool {
             .all(|&c| layout.nodes[c].kind == K::TextAttr || leaf(c) || attributed(c))
 }
 
-/// The triggers of a text element inside a table element in the shapes xmlports/shapes-properties/Y60XpTextInTable.al
+/// The triggers of a text element inside a table element in the shapes corpus:"LT Y60 TT Tests"
 /// pins: a text element of field elements and wrapped table elements (`Info`, export), a wrapped table element inside it (`Sub`),
 /// a text element of attributes, leaves and attributed leaves (`Ticket`, import). The same shapes as al-vm xmlports `wraps.rs`.
 pub(super) fn wrap_shape(layout: &Layout, i: usize) -> bool {
@@ -110,7 +110,7 @@ pub(super) fn wrap_shape(layout: &Layout, i: usize) -> bool {
 
 /// A text element whose nodes are only text attributes, inside a container (`tree` or `table_container_shape`) that stands, through
 /// text elements, below a table element, on an export port (the PEPPOL EndpointID and CompanyID leaves,
-/// streams/Y72XpEInvoiceShapes.al; the same test as al-vm xmlports einvoice_shapes.rs `attributed_leaf`).
+/// corpus:"LT Y72 XP EInvoice Shapes"; the same test as al-vm xmlports einvoice_shapes.rs `attributed_leaf`).
 pub(super) fn attributed_leaf_shape(layout: &Layout, i: usize) -> bool {
     let Some(p) = layout.nodes[i].parent else {
         return false;
@@ -138,7 +138,7 @@ fn below_table(layout: &Layout, i: usize) -> bool {
 
 /// A text element right below a table element, with a trigger, on an export port, whose nodes are leaf text elements, text
 /// elements of only text attributes, container trees and table elements without LinkTable, at least one table element and one other
-/// node (the PEPPOL TaxTotal, Item and Price, Y72XpEInvoiceShapes.al; the same test as al-vm einvoice_shapes.rs `table_container`).
+/// node (the PEPPOL TaxTotal, Item and Price, corpus:"LT Y72 XP EInvoice Shapes"; the same test as al-vm einvoice_shapes.rs `table_container`).
 pub(super) fn table_container_shape(layout: &Layout, i: usize) -> bool {
     let k = kids(layout, i);
     let table = |c: usize| layout.nodes[c].kind == K::Table && layout.property(c, "LinkTable").is_none();
@@ -160,7 +160,7 @@ fn has_trigger(layout: &Layout, i: usize) -> bool {
 }
 
 /// The root text element with triggers whose nodes are table elements without LinkTable (at least one) and text elements that are
-/// leaves, hold only text attributes or are container trees (xmlports/shapes-properties/Y83XpMiscTests.al ContainerTriggers_Nested:
+/// leaves, hold only text attributes or are container trees (corpus:"LT Y83 Misc Tests" ContainerTriggers_Nested:
 /// `Root` with a table element and `Hdr`; its OnBeforePassVariable runs before everything, its OnAfterAssignVariable after
 /// everything; the same test as al-vm xmlports `container_tree::root_with_table`). Only Format = Xml without InlineSchema is pinned;
 /// the runtime refuses the rest.

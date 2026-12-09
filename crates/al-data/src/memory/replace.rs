@@ -23,11 +23,7 @@ impl MemStore {
         bump();
         self.unknown_read(cx, t, &[], &[])?;
         Self::code_storage_read(t, &[], &[])?;
-        let had = self.table(cx, t).is_some_and(|m| {
-            // The DeleteAll meets every row (`delete_all` adds their install assumptions).
-            self.note_all_assumed(&m);
-            !m.is_empty()
-        });
+        let had = self.table(cx, t).is_some_and(|m| !m.is_empty());
         let sl = slot(cx, t);
         if had {
             self.touch_shape(cx, t);
@@ -44,12 +40,7 @@ impl MemStore {
         keyed.sort_by(|a, b| a.0.cmp(&b.0));
         keyed.dedup_by(|later, first| later.0 == first.0);
         let inserted = keyed.len();
-        // Each Insert carries what an Insert carries (`row_writes::carried_set`).
-        let set = super::row_writes::carried_set();
-        let table: Table = (keyed.into_iter())
-            .map(|(k, row)| (k, super::row_writes::Stored::with_assumed(row, set)))
-            .collect();
-        self.note_has_assumed(set);
+        let table = Table::of_rows(keyed);
         self.tables.insert(sl, table);
         if inserted > 0 {
             self.touch_shape(cx, t);

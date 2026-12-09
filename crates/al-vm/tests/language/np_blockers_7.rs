@@ -8,7 +8,7 @@ fn text(vars: &str, body: &str) -> String {
     }
 }
 
-// types/text-code-char/AfCharLiteralArithmetic.al:22-58: a one-character literal next to a Char is a Char; the
+// corpus:"LT AF Char Literal Arithmetic"/AF_Char_Literal_Arithmetic: a one-character literal next to a Char is a Char; the
 // sum or difference is an Integer.
 #[test]
 fn a_char_plus_or_minus_a_one_character_literal_is_an_integer() {
@@ -99,7 +99,7 @@ fn evaluate_into_a_fieldref_as_a_statement_raises_and_keeps_the_field() {
         table_text(vars, &body(3, "abc")),
         "The format of the Date 'abc' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'.|Evaluate|"
     );
-    // A DateTime field: N582EvalFieldRefUnused.al:312 `datetime abc` (the refusal is gone).
+    // A DateTime field: corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_MoreTypes `datetime abc` (the refusal is gone).
     assert_eq!(
         table_text(vars, &body(9, "abc")),
         "The value \"abc\" can't be evaluated into type DateTime.|Evaluate|"
