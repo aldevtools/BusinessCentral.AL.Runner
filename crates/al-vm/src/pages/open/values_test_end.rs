@@ -115,7 +115,7 @@ impl Session {
         let mut any = false;
         for object in stored {
             let at_checkpoint = cp.0.get(&object);
-            if !self.test_end_measured(object, at_checkpoint, runner, end) {
+            if !self.test_end_measured(object, at_checkpoint, runner) {
                 continue;
             }
             let changed = match at_checkpoint {
@@ -150,14 +150,15 @@ impl Session {
     /// - under al-runner's own runner, the request page of a report without a report extension's variable that stored
     ///   Text variables only, held nothing at the checkpoint and keeps its values outside the Object Options rows
     ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since,
-    ///   and the test passed ("LT SD SV Request Page" measures passed tests only; the failed-test boundary is measured on
-    ///   Cards, `SdSaveValuesFailed.Codeunit.al`; a codeunit with a handler does not run through the hub).
+    ///   at a test end [`test_end_served`] serves ("LT SD SV Request Page": passed; "LT SD SV Failed Request" FQ0..FQ6,
+    ///   `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289: after a failed test too, committed or not, every open is blank;
+    ///   under the hub FQR0..FQR6 the values survive, so `runner == Own` only). Report.RunModal and report extensions are
+    ///   not measured.
     fn test_end_measured(
         &self,
         object: u32,
         at_checkpoint: Option<&Stored>,
         runner: FunctionRunner,
-        end: TestEnd,
     ) -> bool {
         let o = &self.engine.program.objects[object as usize];
         let all = |measured: &dyn Fn(&StoredValue) -> bool| {
@@ -172,7 +173,6 @@ impl Session {
         };
         if o.report.is_some() {
             return runner == FunctionRunner::Own
-                && end == TestEnd::Passed
                 && at_checkpoint.is_none()
                 && self
                     .pages

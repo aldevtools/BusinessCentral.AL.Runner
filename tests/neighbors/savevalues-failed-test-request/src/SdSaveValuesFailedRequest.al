@@ -1,8 +1,7 @@
 // Request page of a report with SaveValues after a test that ended with an error, under al-runner's own runner with
-// TestIsolation = Function (issue 10477, fix round 1 of PR 10528). The cells follow the reading plan of "LT SD SV Failed
-// Request" (corpus PR 2030): 0 stores without Commit and fails; 1 stores, commits and fails; 2 opens; 3 stores without
-// Commit and fails; 4 opens; 5 opens and stores, passes; 6 opens. The expectations are main's result (the values stay),
-// which head keeps until the cells are measured; a test that differs would show a request page served unmeasured.
+// TestIsolation = Function (issue 10477, PR 10528 fix round 2). The cells are FQ0..FQ6 of "LT SD SV Failed Request"
+// (corpus PR 2030 commit 1041a6289): every open is blank, also after the failed test that committed
+// and the one that did not. R0, R1 and R3 fail on purpose.
 report 55912 "NB SVFR Report"
 {
     ProcessingOnly = true;
@@ -69,7 +68,7 @@ codeunit 55901 "NB SVFR Tests"
     [HandlerFunctions('Hd')]
     procedure R1_StoresCommitsAndFails()
     begin
-        Expect('R1', Visit('va'), 'E=[v0]');
+        Expect('R1', Visit('va'), 'E=[]');
         Commit();
         Error('fails on purpose');
     end;
@@ -78,14 +77,14 @@ codeunit 55901 "NB SVFR Tests"
     [HandlerFunctions('Hd')]
     procedure R2_AfterFailedCommittedTest()
     begin
-        Expect('R2', Visit(''), 'E=[va]');
+        Expect('R2', Visit(''), 'E=[]');
     end;
 
     [Test]
     [HandlerFunctions('Hd')]
     procedure R3_StoresWithoutCommitAndFails()
     begin
-        Expect('R3', Visit('vb'), 'E=[va]');
+        Expect('R3', Visit('vb'), 'E=[]');
         Error('fails on purpose');
     end;
 
@@ -93,14 +92,14 @@ codeunit 55901 "NB SVFR Tests"
     [HandlerFunctions('Hd')]
     procedure R4_AfterFailedUncommittedTest()
     begin
-        Expect('R4', Visit(''), 'E=[vb]');
+        Expect('R4', Visit(''), 'E=[]');
     end;
 
     [Test]
     [HandlerFunctions('Hd')]
     procedure R5_OpensAndStoresAndPasses()
     begin
-        Expect('R5', Visit('vz'), 'E=[vb]');
+        Expect('R5', Visit('vz'), 'E=[]');
     end;
 
     [Test]
