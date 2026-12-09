@@ -417,45 +417,41 @@ fn an_own_table_subscriber_written_with_the_bare_id_runs_flagged() {
     assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
 }
 
-/// The same subscriber in an app that depends on the table's app (the test app's publisher is empty, which counts as
-/// Microsoft's, `al_ir::is_microsoft_publisher`): the Skip flags `false, false` are measured on every served event
-/// (SbiMsTableTests.al:308, :342), so the insert runs flagged.
+/// The same subscriber in an app that depends on the table's app: a publisher of another app is not measured (a Microsoft
+/// table such as 483 is one), so the insert refuses.
 #[test]
-fn a_bare_id_subscriber_to_a_table_of_another_app_with_default_skip_flags_runs_flagged() {
+fn a_bare_id_subscriber_to_a_table_of_another_app_refuses_the_raise() {
+    let (table, rest) = OWN_TABLE.split_at(OWN_TABLE.find("codeunit 50301").unwrap());
+    let m = refused(run_with_dependency(table, &format!("{rest}{INSERT}"), "C", "Go"));
+    assert!(m.contains("by the id 50300"), "{m}");
+}
+
+/// A dependency app's subscriber to a table of its own app, raised from the app under test: the Skip flags `false, false` are
+/// measured on every served event (SbiMsTableTests.al:380, :416), so the insert runs flagged.
+#[test]
+fn a_dependency_subscriber_to_its_own_table_with_default_skip_flags_runs_flagged() {
     use al_builtins::assumptions::{Assumption, take_hits};
     let _ = take_hits();
-    let (table, rest) = OWN_TABLE.split_at(OWN_TABLE.find("codeunit 50301").unwrap());
-    assert_eq!(
-        text(run_with_dependency(table, &format!("{rest}{INSERT}"), "C", "Go")),
-        "ins;"
-    );
+    assert_eq!(text(run_with_dependency(OWN_TABLE, INSERT, "C", "Go")), "ins;");
     assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
 }
 
 /// Skip flags `true, true` are measured on OnBeforeModifyEvent only (SbiMsTableTests.al:546, :558): on OnAfterInsertEvent the
-/// raise refuses, and the reason names the flags and the event.
+/// raise refuses, and the reason names the flags and the event. Mixed flags refuse on every event.
 #[test]
-fn skip_flags_true_true_on_an_event_other_than_before_modify_refuse_the_raise() {
-    let (table, rest) = OWN_TABLE.split_at(OWN_TABLE.find("codeunit 50301").unwrap());
-    let rest = rest.replace(
-        "'OnAfterInsertEvent', '', false, false",
-        "'OnAfterInsertEvent', '', true, true",
-    );
-    let m = refused(run_with_dependency(table, &format!("{rest}{INSERT}"), "C", "Go"));
-    assert!(m.contains("by the id 50300 with the Skip flags true, true"), "{m}");
-    assert!(m.contains("event onafterinsertevent"), "{m}");
-}
-
-/// Mixed Skip flags are not measured on any event.
-#[test]
-fn mixed_skip_flags_on_a_table_of_another_app_refuse_the_raise() {
-    let (table, rest) = OWN_TABLE.split_at(OWN_TABLE.find("codeunit 50301").unwrap());
-    let rest = rest.replace(
-        "'OnAfterInsertEvent', '', false, false",
-        "'OnAfterInsertEvent', '', true, false",
-    );
-    let m = refused(run_with_dependency(table, &format!("{rest}{INSERT}"), "C", "Go"));
-    assert!(m.contains("with the Skip flags true, false"), "{m}");
+fn skip_flags_true_true_on_after_insert_and_mixed_flags_refuse_the_raise() {
+    for (flags, named) in [("true, true", "true, true"), ("true, false", "true, false")] {
+        let dep = OWN_TABLE.replace(
+            "'OnAfterInsertEvent', '', false, false",
+            &format!("'OnAfterInsertEvent', '', {flags}"),
+        );
+        let m = refused(run_with_dependency(&dep, INSERT, "C", "Go"));
+        assert!(
+            m.contains(&format!("by the id 50300 with the Skip flags {named}")),
+            "{m}"
+        );
+        assert!(m.contains("event onafterinsertevent"), "{m}");
+    }
 }
 
 /// A table event the probe did not measure (OnAfterRenameEvent) by the bare id: refused.
