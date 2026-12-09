@@ -542,7 +542,7 @@ fn bare_id(written: &str) -> Option<&str> {
 ///
 /// For a subscriber of the app under test or of a dependency app (corpus PR 2079):
 /// - a subscriber of a codeunit that is not `EventSubscriberInstance = Manual` whose two Skip flags are equal
-///   (`skip_flags_equal`; SbiMsTableTests.al :546, :558 measured `true, true`, the other cells `false, false`), to the
+///   (`skip_flags_equal`), to the
 ///   [`TABLE_BY_ID_EVENTS`] and OnBeforeModifyEvent of a table of Microsoft's (table 259 "Transport Method" measured, a
 ///   temporary record :308, :325 and a stored one :342, :361), or, for a dependency app's subscriber, to the
 ///   [`TABLE_BY_ID_EVENTS`] of a table of its own app (:380, :416). The order of the apps on one event is the registry's sort
@@ -554,9 +554,10 @@ fn by_id_measured(
     kind: ObjKind,
     id: &str,
     event: &str,
-    found: Option<usize>,
-    skip_flags_equal: bool,
+    (found, args): (Option<usize>, &[String]),
 ) -> bool {
+    // The two Skip flags of the attribute (SbiMsTableTests.al :546, :558 measured `true, true`, the other cells `false, false`).
+    let skip_flags_equal = flag(args, 4) == flag(args, 5);
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
     if platform_by_id_events(kind, id).contains(&event) {
@@ -718,15 +719,7 @@ impl Registry {
                                 continue;
                             };
                             let measured = by_id.is_some_and(|id| {
-                                by_id_measured(
-                                    (heads, &program.apps),
-                                    o,
-                                    kind,
-                                    id,
-                                    &event,
-                                    found,
-                                    flag(&args, 4) == flag(&args, 5),
-                                )
+                                by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
                             });
                             if reg.list_dependency_platform_by_id(&program.apps, (o, &r.name), (kind, by_id), &event) {
                                 continue;
