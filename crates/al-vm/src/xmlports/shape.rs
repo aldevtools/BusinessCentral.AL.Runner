@@ -378,8 +378,9 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
 }
 
 /// The root table element of `zero_once_table_root` with a linked line table element below it, with or without Encoding = UTF8
-/// (xmlports/shapes-properties/XpRootTableOnceZeroExport.al, ROZL_* of corpus PR 2069, assumption `xmlport-root-once-zero-lines`:
-/// the children are `root_lines::measured_children`). Anything else about the port keeps main's answer.
+/// (xmlports/shapes-properties/XpRootTableOnceZeroExport.al, ROZL_* of corpus PR 2069, and XpRootLineShapes.al, ROZM_* of corpus
+/// PR 2076, assumption `xmlport-root-once-zero-lines`: the gate is `root_lines::measured`). Anything else about the port keeps
+/// main's answer.
 pub(super) fn zero_once_root_with_lines(schema: &Schema, top: usize) -> bool {
     once_zero_root_frame(schema, top) && super::root_lines::measured(schema, top)
 }

@@ -2187,6 +2187,168 @@ xmlport 88450 "NB RL Utf8 MinOnce"
     }
 }
 
+codeunit 88413 "NB RL Pre Filters"
+{
+    Subtype = Test;
+
+    var
+        Observer: Codeunit "NB RL Observer";
+
+    local procedure SeedPre()
+    var
+        Head: Record "NB RL Head";
+        Line: Record "NB RL Line";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Head."No." := 'H1';
+        Head.Name := 'A';
+        Head.Insert();
+        Head."No." := 'H2';
+        Head.Name := 'B';
+        Head.Insert();
+        Head."No." := 'H3';
+        Head.Name := 'A';
+        Head.Insert();
+        Line."Head No." := 'H1';
+        Line."Line No." := 10;
+        Line.Qty := 5;
+        Line.Insert();
+        Line."Head No." := 'H1';
+        Line."Line No." := 20;
+        Line.Qty := 7;
+        Line.Insert();
+        Line."Head No." := 'H3';
+        Line."Line No." := 10;
+        Line.Qty := 9;
+        Line.Insert();
+    end;
+
+    local procedure ObserveBlob(var TempBlob: Codeunit "NB RL Temp Blob"; Name: Text)
+    var
+        InS: InStream;
+        Part: Text;
+        Result: Text;
+    begin
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+        while not InS.EOS() do begin
+            InS.ReadText(Part);
+            if Result <> '' then
+                Result += '|';
+            Result += Part;
+        end;
+        Observer.Observe(Name, Result);
+    end;
+
+    local procedure ExportStatic(var Head: Record "NB RL Head"; Name: Text)
+    var
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutS);
+        if not Xmlport.Export(Xmlport::"NB RL PreFiltersHead", OutS, Head) then begin
+            Observer.ObserveError(Name + ' error');
+            exit;
+        end;
+        ObserveBlob(TempBlob, Name);
+    end;
+
+    [Test]
+    procedure ROZM_PreFiltersHead_NameA()
+    // NB RL PreFiltersHead (OnPreXmlPort sets "No." = H3 on the root) with a passed filter on another field: Name = A (heads H1 and H3).
+    var
+        Head: Record "NB RL Head";
+    begin
+        SeedPre();
+        Head.SetRange(Name, 'A');
+        ExportStatic(Head, 'name a');
+        Observer.Expect('name a', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Document>|  <SenderID />|  <DocumentNumber>H1</DocumentNumber>|  <Line>|    <Reference>10/5</Reference>|    <Status />|  </Line>|  <Line>|    <Reference>20/7</Reference>|    <Status />|  </Line>|</Document>');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ROZM_PreFiltersHead_NameB()
+    // NB RL PreFiltersHead with a passed filter Name = B (head H2 only).
+    var
+        Head: Record "NB RL Head";
+    begin
+        SeedPre();
+        Head.SetRange(Name, 'B');
+        ExportStatic(Head, 'name b');
+        Observer.Expect('name b', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Document>|  <SenderID />|  <DocumentNumber>H2</DocumentNumber>|  <Line>|    <Reference />|    <Status />|  </Line>|</Document>');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ROZM_PreFiltersHead_FilterGroupTwo()
+    // NB RL PreFiltersHead with the passed filter "No." = H1 set in FilterGroup(2).
+    var
+        Head: Record "NB RL Head";
+    begin
+        SeedPre();
+        Head.FilterGroup(2);
+        Head.SetRange("No.", 'H1');
+        Head.FilterGroup(0);
+        ExportStatic(Head, 'group two');
+        Observer.Expect('group two', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Document>|  <SenderID />|  <DocumentNumber>H1</DocumentNumber>|  <Line>|    <Reference>10/5</Reference>|    <Status />|  </Line>|  <Line>|    <Reference>20/7</Reference>|    <Status />|  </Line>|</Document>');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ROZM_PreFiltersHead_InstanceView()
+    // NB RL PreFiltersHead as an instance (SetTableView with "No." = H1, SetDestination, Export).
+    var
+        Head: Record "NB RL Head";
+        Xp: XmlPort "NB RL PreFiltersHead";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        SeedPre();
+        Head.SetRange("No.", 'H1');
+        TempBlob.CreateOutStream(OutS);
+        Xp.SetTableView(Head);
+        Xp.SetDestination(OutS);
+        Xp.Export();
+        ObserveBlob(TempBlob, 'instance view');
+        Observer.Expect('instance view', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Document>|  <SenderID />|  <DocumentNumber>H1</DocumentNumber>|  <Line>|    <Reference>10/5</Reference>|    <Status />|  </Line>|  <Line>|    <Reference>20/7</Reference>|    <Status />|  </Line>|</Document>');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ROZM_NmoTempLineTextTrigger()
+    // NB RL Nmo Temp Trig: Root > Head > linked temporary line with MinOccurs = Once, a field attribute, a text element and a line OnAfterGetRecord; head H1.
+    var
+        Head: Record "NB RL Head";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        SeedPre();
+        Head.SetRange("No.", 'H1');
+        TempBlob.CreateOutStream(OutS);
+        Xmlport.Export(Xmlport::"NB RL Nmo Temp Trig", OutS, Head);
+        ObserveBlob(TempBlob, 'temp trigger');
+        Observer.Expect('temp trigger', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Root>|  <Head No="H1">|    <Line LineNo="0">|      <Reference />|    </Line>|  </Head>|</Root>');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ROZM_NmoViewLineTextTrigger()
+    // NB RL Nmo View Trig: as Nmo Temp Trig with SourceTableView = where("Line No." = filter(20)); head H1.
+    var
+        Head: Record "NB RL Head";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        SeedPre();
+        Head.SetRange("No.", 'H1');
+        TempBlob.CreateOutStream(OutS);
+        Xmlport.Export(Xmlport::"NB RL Nmo View Trig", OutS, Head);
+        ObserveBlob(TempBlob, 'view trigger');
+        Observer.Expect('view trigger', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Root>|  <Head No="H1">|    <Line LineNo="20">|      <Reference>trig 20</Reference>|    </Line>|  </Head>|</Root>');
+        Observer.Verify();
+    end;
+}
+
 codeunit 88412 "NB RL Refused"
 {
     Subtype = Test;
@@ -2214,6 +2376,8 @@ codeunit 88412 "NB RL Refused"
         Head."No." := 'H1';
         Head.Insert();
         Head."No." := 'H2';
+        Head.Insert();
+        Head."No." := 'H3';
         Head.Insert();
         Line."Head No." := 'H1';
         Line."Line No." := 10;
@@ -2290,6 +2454,108 @@ codeunit 88412 "NB RL Refused"
         Seed();
         TempBlob.CreateOutStream(OutS);
         Xmlport.Export(Xmlport::"NB RL Pre Filter Unfiltered", OutS);
+    end;
+
+    [Test]
+    procedure Refused_PostXmlPort()
+    begin
+        Run(Xmlport::"NB RL Post Trigger");
+    end;
+
+    [Test]
+    procedure Refused_U16Instance()
+    var
+        Head: Record "NB RL Head";
+        Xp: XmlPort "NB RL U16 Pinned";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        TempBlob.CreateOutStream(OutS);
+        Xp.SetTableView(Head);
+        Xp.SetDestination(OutS);
+        Xp.Export();
+    end;
+
+    [Test]
+    procedure Refused_U16Unfiltered()
+    var
+        Head: Record "NB RL Head";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        Seed();
+        TempBlob.CreateOutStream(OutS);
+        Xmlport.Export(Xmlport::"NB RL U16 Pinned", OutS, Head);
+    end;
+
+    [Test]
+    procedure Refused_U16ThreeHeads()
+    var
+        Head: Record "NB RL Head";
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        Seed();
+        Head.SetFilter("No.", 'H1|H2|H3');
+        TempBlob.CreateOutStream(OutS);
+        Xmlport.Export(Xmlport::"NB RL U16 Pinned", OutS, Head);
+    end;
+
+    [Test]
+    procedure Refused_PreFilterTwoFilters()
+    var
+        Head: Record "NB RL Head";
+    begin
+        Seed();
+        Head.SetRange(Name, 'A');
+        Head.SetRange("No.", 'H1');
+        RunWith(Xmlport::"NB RL PreFiltersHead", Head);
+    end;
+
+    [Test]
+    procedure Refused_PreFilterGroupThree()
+    var
+        Head: Record "NB RL Head";
+    begin
+        Seed();
+        Head.FilterGroup(3);
+        Head.SetRange("No.", 'H1');
+        Head.FilterGroup(0);
+        RunWith(Xmlport::"NB RL PreFiltersHead", Head);
+    end;
+
+    [Test]
+    procedure Refused_PreFilterOrExpression()
+    var
+        Head: Record "NB RL Head";
+    begin
+        Seed();
+        Head.SetFilter("No.", 'H1|H2');
+        RunWith(Xmlport::"NB RL PreFiltersHead", Head);
+    end;
+
+    local procedure RunWith(PortId: Integer; var Head: Record "NB RL Head")
+    var
+        TempBlob: Codeunit "NB RL Temp Blob";
+        OutS: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutS);
+        Xmlport.Export(PortId, OutS, Head);
+    end;
+
+    [Test]
+    procedure Refused_NmoTempConstTrigger()
+    begin
+        Run(Xmlport::"NB RL Nmo Temp Const Trig");
+    end;
+
+    [Test]
+    procedure Refused_NmoTempTwoFields()
+    begin
+        Run(Xmlport::"NB RL Nmo Temp Two Fields");
     end;
 }
 
@@ -2876,6 +3142,255 @@ xmlport 88470 "NB RL Nmo Temp Max Unb"
                     MaxOccurs = Unbounded;
                     fieldattribute(LineNo; Line."Line No.") { }
                     fieldelement(Qty; Line.Qty) { }
+                }
+            }
+        }
+    }
+}
+
+xmlport 88471 "NB RL Post Trigger"
+{
+    // local object: as Utf8 MinOnce with an OnPostXmlPort trigger.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB RL Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB RL Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+
+    trigger OnPostXmlPort()
+    begin
+        SenderID := 'post';
+    end;
+}
+
+xmlport 88472 "NB RL U16 Pinned"
+{
+    // local object: as Utf8 MinOnce without Encoding = UTF8 (UTF-16): the port of ROZL_*.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB RL Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB RL Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88473 "NB RL Nmo Temp Trig"
+{
+    // local object: as NmoTempLine with a text element and a line trigger.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB RL Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB RL Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    UseTemporary = true;
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    textelement(Reference)
+                    {
+                        TextType = Text;
+                    }
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        Reference := 'trig ' + Format(Line."Line No.");
+                    end;
+                }
+            }
+        }
+    }
+}
+
+xmlport 88474 "NB RL Nmo View Trig"
+{
+    // local object: as NmoViewLine with a text element and a line trigger.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB RL Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB RL Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    SourceTableView = where("Line No." = filter(20));
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    textelement(Reference)
+                    {
+                        TextType = Text;
+                    }
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        Reference := 'trig ' + Format(Line."Line No.");
+                    end;
+                }
+            }
+        }
+    }
+}
+
+xmlport 88475 "NB RL Nmo Temp Const Trig"
+{
+    // local object: as Nmo Temp Trig with a constant alone assigned.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB RL Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB RL Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    UseTemporary = true;
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    textelement(Reference)
+                    {
+                        TextType = Text;
+                    }
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        Reference := 'trig';
+                    end;
+                }
+            }
+        }
+    }
+}
+
+xmlport 88476 "NB RL Nmo Temp Two Fields"
+{
+    // local object: as NmoTempLine with a second field element.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Head; "NB RL Head")
+            {
+                fieldattribute(No; Head."No.") { }
+                tableelement(Line; "NB RL Line")
+                {
+                    LinkTable = Head;
+                    LinkFields = "Head No." = field("No.");
+                    MinOccurs = Once;
+                    UseTemporary = true;
+                    fieldattribute(LineNo; Line."Line No.") { }
+                    fieldelement(Qty; Line.Qty) { }
+                    fieldelement(Qty2; Line.Qty) { }
                 }
             }
         }

@@ -14,7 +14,8 @@
 //!   _BothSetRootText, _BothSetLineText). The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
 //! - Port members: OnInitXmlPort and OnPreXmlPort, each one assignment of a constant to a root text element, or in OnPreXmlPort
 //!   one `SetRange` of a key field of the root record with a constant (ROZM_InitSetsSender, _PreSetsSender, _PreFiltersHead); a request
-//!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort.
+//!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort. The `SetRange` of OnPreXmlPort has no
+//!   effect on a passed filter of the form `pre_filter_measured` names (ROZM_PreFiltersHead, ROZM_PreFiltersHead_*).
 //! - The line: UseTemporary = true, or a SourceTableView with a filter and no sorting (ROZM_RozTempLine, ROZM_RozViewLine).
 //! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*).
 //!
@@ -366,10 +367,32 @@ fn request_page_measured(schema: &Schema) -> bool {
             .any(|(k, v)| k.eq_ignore_ascii_case("UseRequestPage") && v.trim().eq_ignore_ascii_case("false"))
 }
 
+/// The passed filter set of ROZM_PreFilters*: one filter in filter group 0 or 2 that is one text or code value (SetRange(F, X),
+/// SetRecFilter) on a Code or Text field (ROZM_PreFiltersHead: "No." = H1, H2, NONE; ROZM_PreFiltersHead_NameA, _NameB: Name = A, B;
+/// ROZM_PreFiltersHead_FilterGroupTwo: "No." = H1 in FilterGroup(2)). Two filters, a filter of another form, group or field type
+/// are not measured.
+fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
+    use al_builtins::filter::FilterExpr;
+    let one_value = |v: &Value| matches!(v, Value::Text(_) | Value::Code(_));
+    let [f] = passed else {
+        return false;
+    };
+    (f.group == 0 || f.group == 2)
+        && match &f.expr {
+            FilterExpr::Eq(v) => one_value(v),
+            FilterExpr::Range(Some(a), Some(b)) => one_value(a) && a.identical(b),
+            _ => false,
+        }
+}
+
 impl Session {
     /// Runs OnPreXmlPort `r`. In a measured root-with-lines port the filter of the record the export was given wins over a
-    /// `SetRange` the trigger sets on the root record (ROZM_PreFiltersHead: `Document.SetRange("No.", 'H3')` with the head H1
-    /// passed exports H1 and H2 as without it); with no filter passed the effect of that `SetRange` is not measured and refuses.
+    /// `SetRange` the trigger sets on the root record: the passed filter is the view, whatever field it is on and whether the
+    /// trigger's `SetRange` is on that field (ROZM_PreFiltersHead: `Document.SetRange("No.", 'H3')` with the head H1 passed exports
+    /// H1 and H2 as without it; ROZM_PreFiltersHead_NameA: the passed Name = A (H1 and H3) exports H1, _NameB H2, _FilterGroupTwo
+    /// the "No." = H1 of FilterGroup(2) H1, _InstanceView the SetTableView of "No." = H1 H1: corpus PR 2076, assumption
+    /// `xmlport-root-once-zero-lines`). With no filter passed, or a passed filter set `pre_filter_measured` does not name, the effect
+    /// of that `SetRange` is not measured and refuses.
     pub(super) fn xp_run_pre_trigger(&mut self, inst: &Inst, schema: &Schema, r: usize) -> Result<(), Signal> {
         let top = schema.xp().nodes.iter().position(|n| n.parent.is_none());
         let root = top
@@ -388,9 +411,9 @@ impl Session {
             now.filters.len() == passed.len() && now.filters.iter().zip(&passed).all(|(a, b)| a.identical(b))
         };
         if !unchanged {
-            if passed.is_empty() {
+            if !pre_filter_measured(&passed) {
                 return unsupported(
-                    "OnPreXmlPort filter on the root of a port with lines, with no filter passed (not pinned)",
+                    "OnPreXmlPort filter on the root of a port with lines, with no filter passed or a passed filter other than one text or code value in filter group 0 or 2 (not pinned)",
                 );
             }
             rec.borrow_mut().filters = passed;
@@ -400,8 +423,9 @@ impl Session {
 }
 
 /// A linked table element with an explicit MinOccurs = Once and no MaxOccurs (MaxOccurs = Once is Y9_XmlPort_LinkedOnceOnce_*, not this) on an export port that is a temporary table or has a SourceTableView
-/// (ROZM_NmoTempLine, ROZM_NmoViewLine: the shape of XpNestedMinOnceExport.al NMO_LinkedMin_Export with that line): marks the
-/// assumption. A view that is no filter, both a view and UseTemporary, and an explicit MaxOccurs = Unbounded (the cells set no MaxOccurs) are not measured and refuse.
+/// of the shape of ROZM_NmoTempLine, ROZM_NmoViewLine and ROZM_NmoTempLineTextTrigger, ROZM_NmoViewLineTextTrigger (`nmo_line_measured`; the shape of XpNestedMinOnceExport.al
+/// NMO_LinkedMin_Export with that line): marks the assumption. A view that is no filter, both a view and UseTemporary, an explicit
+/// MaxOccurs = Unbounded (the cells set no MaxOccurs) and any other port shape are not measured and refuse.
 pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Result<(), Signal> {
     let n = schema.node(node);
     let source = n.use_temporary || n.source_view.is_some();
@@ -420,6 +444,7 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     if n.max_unbounded == Some(true)
         || (n.use_temporary && view.is_some())
         || view.is_some_and(|c| !c.filters || c.sorting || c.order)
+        || !nmo_line_measured(schema, node)
     {
         return unsupported(
             "XmlPort export of a linked MinOccurs = Once element with UseTemporary or a SourceTableView that is not the measured shape (not pinned)",
@@ -427,4 +452,50 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     }
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
     Ok(())
+}
+
+/// The port of ROZM_Nmo*: Root (a text element with the one table element Head) > Head (a field attribute and the line) > the line
+/// with a field attribute and either a field element and no routine (ROZM_NmoTempLine, ROZM_NmoViewLine), or a text element set by
+/// the line's OnAfterGetRecord, the port's only routine, in one assignment of constants and `Format` of a field of the line
+/// (ROZM_NmoTempLineTextTrigger: `Reference := 'trig ' + Format(Line."Line No.")`, ROZM_NmoViewLineTextTrigger).
+fn nmo_line_measured(schema: &Schema, line: usize) -> bool {
+    use ir::XmlNodeKind::{Field, FieldAttr, Table, Text};
+    let kinds =
+        |n: usize| -> Vec<ir::XmlNodeKind> { schema.children(n).iter().map(|&k| schema.node(k).kind).collect() };
+    let plain = |k: usize| {
+        let m = schema.node(k);
+        m.triggers.is_empty() && !m.min_zero && m.max_unbounded.is_none()
+    };
+    let Some(head) = schema.node(line).parent else {
+        return false;
+    };
+    let Some(root) = schema.node(head).parent else {
+        return false;
+    };
+    let frame = schema.node(root).kind == Text
+        && schema.children(root) == [head]
+        && schema.node(head).kind == Table
+        && kinds(head) == [FieldAttr, Table]
+        && plain(schema.children(head)[0]);
+    let routines = &schema.engine.program.objects[schema.object].routines;
+    let kids = schema.children(line);
+    let line_node = schema.node(line);
+    let body = match (
+        kinds(line).as_slice(),
+        line_node.trigger("onaftergetrecord"),
+        line_node.slot,
+    ) {
+        ([FieldAttr, Field], None, _) => routines.is_empty(),
+        ([FieldAttr, Text], Some(r), Some(slot)) => {
+            let text = kids[1];
+            let assigns_text = matches!(
+                Members::stmts(&routines[r])[..],
+                [Stmt::Assign(Place::Global(g), e)]
+                    if schema.node(text).slot == Some(*g) && value(e, slot, true) && reads_field(e)
+            );
+            routines.len() == 1 && line_node.triggers.len() == 1 && text_element(schema, text, &[None]) && assigns_text
+        }
+        _ => false,
+    };
+    frame && plain(kids[0]) && (kinds(line) != [FieldAttr, Field] || plain(kids[1])) && body
 }
