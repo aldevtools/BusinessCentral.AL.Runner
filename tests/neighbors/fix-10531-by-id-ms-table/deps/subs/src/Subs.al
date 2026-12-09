@@ -90,3 +90,24 @@ codeunit 50536 "NB Dep Ms Name"
         L.Add('DepNameModify');
     end;
 }
+
+// Cells added in round 2 (corpus PR 2079, 30ac21666): OnBeforeDeleteEvent with Skip flags true, true (:849, :866) and OnBeforeModifyEvent
+// with mixed flags (:902, :914), both by id on a table of Microsoft's.
+codeunit 50537 "NB Dep Ms Round2"
+{
+    [EventSubscriber(ObjectType::Table, 50557, 'OnBeforeDeleteEvent', '', true, true)]
+    local procedure DepBeforeDelete(var Rec: Record "NB Ms Del Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepBeforeDelete');
+    end;
+
+    [EventSubscriber(ObjectType::Table, 50558, 'OnBeforeModifyEvent', '', false, true)]
+    local procedure DepMixModify(var Rec: Record "NB Ms MixMod Row"; var xRec: Record "NB Ms MixMod Row"; RunTrigger: Boolean)
+    var
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Add('DepMixModify');
+    end;
+}

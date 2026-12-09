@@ -540,14 +540,15 @@ fn bare_id(written: &str) -> Option<&str> {
 /// - the System Application's codeunit 45 "Auto Format" (`al_ir::is_system_application_codeunit`) OnResolveAutoFormat and
 ///   OnAfterResolveAutoFormat (:201).
 ///
-/// For a subscriber of the app under test or of a dependency app (corpus PR 2079):
-/// - a subscriber of a codeunit that is not `EventSubscriberInstance = Manual` whose two Skip flags are `false, false`, or
-///   `true, true` on OnBeforeModifyEvent (`skip_flags_measured`), to the
-///   [`TABLE_BY_ID_EVENTS`] and OnBeforeModifyEvent of a table of Microsoft's (table 259 "Transport Method" measured, a
-///   temporary record :308, :325 and a stored one :342, :361), or, for a dependency app's subscriber, to the
-///   [`TABLE_BY_ID_EVENTS`] of a table of its own app (:380, :416). The order of the apps on one event is the registry's sort
-///   (below), measured for OnBeforeInsertEvent, OnAfterInsertEvent (:488, :507) and OnBeforeModifyEvent (:546, :558) with the
-///   name form as the control; the other events take the order of the name form, by the measured form independence.
+/// For a subscriber of the app under test or of a dependency app (corpus PR 2079, commit 30ac21666, SbiMsTableTests.al):
+/// - a subscriber of a codeunit that is not `EventSubscriberInstance = Manual` to the [`TABLE_BY_ID_EVENTS`] and
+///   OnBeforeModifyEvent of a table of Microsoft's (table 259 "Transport Method" measured, a temporary record :559, :576 and a
+///   stored one :593, :612) with Skip flags `false, false`; with `true, true` on those and on OnBeforeDeleteEvent (:849, :866,
+///   its only cells); with mixed flags on OnBeforeModifyEvent (:902, :914); or, for a dependency app's subscriber with
+///   `false, false`, to the [`TABLE_BY_ID_EVENTS`] of a table of its own app (:631, :667). The order of the apps on one event is the registry's sort (below): the dependency app first, then
+///   the app under test, whatever the form and the codeunit ids, measured on a table of Microsoft's for OnBeforeInsertEvent,
+///   OnAfterInsertEvent (:739, :758), OnBeforeModifyEvent (:797, :809; also :849, :866 for the other five events and OnBeforeDeleteEvent) and OnAfterValidateEvent,
+///   OnAfterModifyEvent, OnAfterDeleteEvent (:970, :1007).
 fn by_id_measured(
     (heads, apps): (&[ir::ObjectHead], &[ir::AppInfo]),
     o: &ir::ObjectHead,
@@ -556,13 +557,6 @@ fn by_id_measured(
     event: &str,
     (found, args): (Option<usize>, &[String]),
 ) -> bool {
-    // The two Skip flags of the attribute (SbiMsTableTests.al :546, :558 measured `true, true`, the other cells `false, false`).
-    // `true, true` only on OnBeforeModifyEvent; `false, false` on every served event; mixed flags are not measured.
-    let skip_flags_measured = match (flag(args, 4), flag(args, 5)) {
-        (false, false) => true,
-        (true, true) => event == "onbeforemodifyevent",
-        _ => false,
-    };
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
     if platform_by_id_events(kind, id).contains(&event) {
@@ -585,9 +579,10 @@ fn by_id_measured(
         return false;
     };
     if kind == ObjKind::Table && other_app_table_event(event) {
-        // The app under test's own table (SbiSubscriberByIdTests.al:78). The measured rows of SbiMsTableTests.al, for a subscriber
-        // of a codeunit that is not `EventSubscriberInstance = Manual` whose Skip flags are equal: a table of Microsoft's (:308,
-        // :325, :342, :361, :546, :558), or a dependency app's subscriber to a table of its own app (:380, :416, the five events).
+        // The app under test's own table (SbiSubscriberByIdTests.al:78). The measured rows of SbiMsTableTests.al (corpus PR 2079,
+        // commit 30ac21666), for a subscriber of a codeunit that is not `EventSubscriberInstance = Manual`: a table of Microsoft's
+        // (:559, :576, :593, :612, Skip flags `true, true` :849, :866, mixed on OnBeforeModifyEvent :902, :914), or a dependency
+        // app's subscriber to a table of its own app with Skip flags `false, false` (:631, :667, the five events).
         // A manifest that names no publisher is no Microsoft app here (`is_microsoft_publisher` counts it as one; the pin is the
         // publisher `Microsoft`, and the test `a_bare_id_subscriber_to_a_table_of_another_app_refuses_the_raise` keeps it refused).
         let microsoft = apps.get(p.app as usize).is_some_and(|a| {
@@ -595,8 +590,17 @@ fn by_id_measured(
             !publisher.is_empty() && al_ir::is_microsoft_publisher(publisher)
         });
         let own_table = p.app == o.app && TABLE_BY_ID_EVENTS.contains(&event);
+        let flags = (flag(args, 4), flag(args, 5));
+        // A table of Microsoft's: equal flags on the events measured with them, mixed flags on OnBeforeModifyEvent only;
+        // OnBeforeDeleteEvent only with `true, true` (:849, :866 are its only cells).
+        let microsoft_flags_measured = match flags {
+            (false, false) => event != "onbeforedeleteevent",
+            (true, true) => true,
+            _ => event == "onbeforemodifyevent",
+        };
         return (of_app_under_test && own_table)
-            || (skip_flags_measured && !is_manual(o) && (microsoft || (!of_app_under_test && own_table)));
+            || (!is_manual(o)
+                && ((microsoft && microsoft_flags_measured) || (!of_app_under_test && own_table && flags == (false, false))));
     }
     if !of_app_under_test || p.app != o.app {
         return false;
@@ -615,7 +619,7 @@ fn by_id_measured(
     }
 }
 
-/// The events of a table a bare-id subscriber is measured for (SbiSubscriberByIdTests.al:78, SbiMsTableTests.al:308-:416).
+/// The events of a table a bare-id subscriber is measured for (SbiSubscriberByIdTests.al:78, SbiMsTableTests.al:559-:667).
 const TABLE_BY_ID_EVENTS: [&str; 5] = [
     "onbeforeinsertevent",
     "onafterinsertevent",
@@ -629,10 +633,11 @@ fn with_skip_flags(id: &str, args: &[String]) -> String {
     format!("{id} with the Skip flags {}, {}", flag(args, 4), flag(args, 5))
 }
 
-/// Whether a bare-id subscriber is measured for the event `event` of a table of Microsoft's (SbiMsTableTests.al:308-:361, :546,
-/// :558): [`TABLE_BY_ID_EVENTS`] and OnBeforeModifyEvent. A dependency app's own table: [`TABLE_BY_ID_EVENTS`] only.
+/// Whether a bare-id subscriber is measured for the event `event` of a table of Microsoft's with some Skip flags (SbiMsTableTests.al
+/// :559-:612, :797, :809, :849, :866): [`TABLE_BY_ID_EVENTS`], OnBeforeModifyEvent and OnBeforeDeleteEvent. A dependency app's own
+/// table: [`TABLE_BY_ID_EVENTS`] only.
 fn other_app_table_event(event: &str) -> bool {
-    TABLE_BY_ID_EVENTS.contains(&event) || event == "onbeforemodifyevent"
+    TABLE_BY_ID_EVENTS.contains(&event) || ["onbeforemodifyevent", "onbeforedeleteevent"].contains(&event)
 }
 
 /// The events of the platform codeunit written as the bare id `id` (kind `kind`) that corpus PR 1466 measured a bare-id
@@ -894,8 +899,8 @@ impl Registry {
         // Zeta, Alpha and Mid run as Alpha, Mid, Zeta; ManualSubscribers_BoundHighThenLow_OrderOfCalls,
         // the manual codeunits run in the order of their ids whatever the order of the binds). Across apps the codeunit
         // object index puts a dependency's subscribers first (corpus PR 1812 XRecSameDepSubTests.al header: "Subscribers
-        // run in the order XApp A, XApp B, the main app"; open, not yet pinned; corpus PR 2079 SbiMsTableTests.al:488, :507, :546
-        // measured it for the app under test and a dependency app on three events of a Microsoft table, whatever the form).
+        // run in the order XApp A, XApp B, the main app"; open, not yet pinned; corpus PR 2079 SbiMsTableTests.al:739, :758, :797, :809,
+        // :970, :1007 measured it for the app under test and a dependency app on six events of a Microsoft table, whatever the form).
         for list in reg.subscribers.values_mut() {
             list.sort_by_cached_key(|s| {
                 (

@@ -427,7 +427,7 @@ fn a_bare_id_subscriber_to_a_table_of_another_app_refuses_the_raise() {
 }
 
 /// A dependency app's subscriber to a table of its own app, raised from the app under test: the Skip flags `false, false` are
-/// measured on every served event (SbiMsTableTests.al:380, :416), so the insert runs flagged.
+/// measured on every served event (SbiMsTableTests.al:631, :667), so the insert runs flagged.
 #[test]
 fn a_dependency_subscriber_to_its_own_table_with_default_skip_flags_runs_flagged() {
     use al_builtins::assumptions::{Assumption, take_hits};
@@ -436,8 +436,9 @@ fn a_dependency_subscriber_to_its_own_table_with_default_skip_flags_runs_flagged
     assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
 }
 
-/// Skip flags `true, true` are measured on OnBeforeModifyEvent only (SbiMsTableTests.al:546, :558): on OnAfterInsertEvent the
-/// raise refuses, and the reason names the flags and the event. Mixed flags refuse on every event.
+/// On a table of the dependency app's own, only the Skip flags `false, false` are measured (SbiMsTableTests.al:631, :667; the
+/// `true, true` and mixed cells :849-:914 are on a table of Microsoft's): the raise refuses, and the reason names the flags and
+/// the event.
 #[test]
 fn skip_flags_true_true_on_after_insert_and_mixed_flags_refuse_the_raise() {
     for (flags, named) in [("true, true", "true, true"), ("true, false", "true, false")] {

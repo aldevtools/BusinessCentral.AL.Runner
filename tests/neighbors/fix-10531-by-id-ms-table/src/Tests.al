@@ -63,7 +63,7 @@ codeunit 50510 "NB By Id Tests"
             Error('the dependency app did not receive OnAfterInsertEvent of its own table');
     end;
 
-    // Stored records (SbiMsTableTests.al:342, :361): the same events as for a temporary record.
+    // Stored records (SbiMsTableTests.al:593, :612): the same events as for a temporary record.
     [Test]
     procedure AutMs_Stored_FiveEvents()
     var
@@ -113,7 +113,7 @@ codeunit 50510 "NB By Id Tests"
             Error('the dependency app did not receive OnAfterInsertEvent of its own table');
     end;
 
-    // One event, both apps (SbiMsTableTests.al:488, :507): the dependency app's subscribers first, then the app under test's,
+    // One event, both apps (SbiMsTableTests.al:739, :758): the dependency app's subscribers first, then the app under test's,
     // Before then After; the app under test's codeunits 50500 and 50501 are below the dependency's (50531), 50560 above.
     [Test]
     procedure AutAndDep_SameEvent_Order()
@@ -143,7 +143,7 @@ codeunit 50510 "NB By Id Tests"
         T.Delete(false);
     end;
 
-    // OnBeforeModifyEvent with the Skip flags true, true in both apps (SbiMsTableTests.al:546, :558).
+    // OnBeforeModifyEvent with the Skip flags true, true in both apps (SbiMsTableTests.al:797, :809).
     [Test]
     procedure AutAndDep_BeforeModify_SkipFlagsTrue_Order()
     var
@@ -158,8 +158,7 @@ codeunit 50510 "NB By Id Tests"
             Error('order: %1', L.Text());
     end;
 
-    // OnAfterModifyEvent in both apps by id: the order between the apps is not measured for this event (SbiMsTableTests.al:488,
-    // :507, :546 measured three others, the forms alike); it is the registry's sort, the name form's order.
+    // OnAfterModifyEvent in both apps by id (SbiMsTableTests.al:970, :1007): the dependency app first.
     [Test]
     procedure AutAndDep_AfterModify_Order_ById()
     var
@@ -174,7 +173,51 @@ codeunit 50510 "NB By Id Tests"
             Error('order: %1', L.Text());
     end;
 
-    // Refused: the Skip flags differ (true, false); only equal flags are measured.
+    // Served: Skip flags true, true on OnAfterInsertEvent (SbiMsTableTests.al:849, :866).
+    [Test]
+    procedure AutMs_SkipFlagsTrue_Insert()
+    var
+        T: Record "NB Ms Skip Row" temporary;
+        L: Codeunit "NB Pub Log";
+    begin
+        L.Clear();
+        T.Code := 'NB1';
+        T.Insert(true);
+        if L.Text() <> 'AutSkip;' then
+            Error('log: %1', L.Text());
+    end;
+
+    // Served: OnBeforeDeleteEvent with Skip flags true, true, both apps (SbiMsTableTests.al:849, :866).
+    [Test]
+    procedure AutAndDep_BeforeDelete_SkipFlagsTrue_Order()
+    var
+        T: Record "NB Ms Del Row" temporary;
+        L: Codeunit "NB Pub Log";
+    begin
+        T.Code := 'NB1';
+        T.Insert(false);
+        L.Clear();
+        T.Delete(true);
+        if L.Text() <> 'DepBeforeDelete;AutBeforeDelete;' then
+            Error('order: %1', L.Text());
+    end;
+
+    // Served: mixed Skip flags on OnBeforeModifyEvent, both apps (SbiMsTableTests.al:902, :914).
+    [Test]
+    procedure AutAndDep_BeforeModify_SkipFlagsMixed_Order()
+    var
+        T: Record "NB Ms MixMod Row" temporary;
+        L: Codeunit "NB Pub Log";
+    begin
+        T.Code := 'NB1';
+        T.Insert(false);
+        L.Clear();
+        T.Modify(true);
+        if L.Text() <> 'DepMixModify;AutMixModify;' then
+            Error('order: %1', L.Text());
+    end;
+
+    // Refused: the Skip flags differ (true, false) on OnAfterInsertEvent; mixed flags are measured on OnBeforeModifyEvent only.
     [Test]
     procedure AutMs_SkipFlagsMixed_Insert()
     var
@@ -184,18 +227,7 @@ codeunit 50510 "NB By Id Tests"
         T.Insert(true);
     end;
 
-    // Refused: the Skip flags are true, true on OnAfterInsertEvent; SbiMsTableTests.al:546, :558 measured them on
-    // OnBeforeModifyEvent only (the cells for the other events are a probe writer's task on corpus PR 2079).
-    [Test]
-    procedure AutMs_SkipFlagsTrue_Insert()
-    var
-        T: Record "NB Ms Skip Row" temporary;
-    begin
-        T.Code := 'NB1';
-        T.Insert(true);
-    end;
-
-    // Refused as on main: another event of the Microsoft table (OnBeforeDeleteEvent).
+    // Refused as on main: OnBeforeDeleteEvent with the Skip flags false, false; its only cells have true, true (SbiMsTableTests.al:849, :866).
     [Test]
     procedure AutMs_OtherEvent_BeforeDelete()
     var
