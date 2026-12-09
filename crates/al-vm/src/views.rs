@@ -424,6 +424,7 @@ impl Session {
                 | RtType::BigInteger
                 | RtType::Enum(_)
                 | RtType::Decimal
+                | RtType::Boolean
         )
     }
 
@@ -450,6 +451,7 @@ impl Session {
                 | RtType::Enum(_)
                 | RtType::Decimal
                 | RtType::Date
+                | RtType::Boolean
         )
     }
 
@@ -1551,7 +1553,7 @@ mod tests {
     /// text (`>20,5`, `Dec: >20,5`), and a filter text reads the culture's number form (`SetFilter('>20,5')` is 20.5).
     /// The customer's path (`RecordRef.GetTable` of the record handed over as a Variant, `Field(n).SetFilter('>20,5')`,
     /// `GetView`, `SetView` of that text, `GetFilter`) is the round-trip case; a view text whose Decimal value is the
-    /// culture's comma, and a view of a Boolean filter, refuse.
+    /// culture's comma, and a view of a DateTime filter, refuse.
     #[test]
     fn a_session_culture_serves_the_view_text_of_a_decimal_filter() {
         use crate::Session;
@@ -1565,6 +1567,7 @@ mod tests {
                      field(3; Dec; Decimal) { }
                      field(4; Dec2; Decimal) { }
                      field(5; Flag; Boolean) { }
+                     field(6; Changed; DateTime) { }
                  }
                  keys { key(PK; Cell) { } }
              }
@@ -1640,10 +1643,10 @@ mod tests {
                      R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20,5))');
                      exit(R.GetView());
                  end;
-                 procedure BooleanView(): Text
+                 procedure DateTimeView(): Text
                  var R: Record DecView;
                  begin
-                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Flag=FILTER(true))');
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Changed=FILTER(2024-01-01T12:00:00Z))');
                      exit(R.GetView());
                  end;
              }",
@@ -1756,6 +1759,103 @@ mod tests {
                     r.reason()
                 );
             }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The measured Boolean filter cells of a real de-DE session on 2026-12-09 (assumption
+    /// `session-culture-de-boolean-filters`): the filter text is the session language's word (`Ja`/`Nein`), also in
+    /// `GetFilters`, a view and a copy; a word the language does not accept keeps the pinned invalid-Boolean error.
+    #[test]
+    fn a_session_culture_serves_the_boolean_filter_word() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 BoolFilter {
+                 fields { field(1; K; Integer) { } field(2; Ok; Boolean) { } }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure FilterWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure RangeWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetRange(Ok, true);
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure NeinWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Nein');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure ListWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetFilters());
+                 end;
+                 procedure ViewWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetView());
+                 end;
+                 procedure ViewRoundTrip(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetView('VERSION(1) SORTING(K) WHERE(Ok=FILTER(true))');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure CopiedWord(): Text
+                 var R: Record BoolFilter;
+                     T: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(Ok));
+                 end;
+                 procedure ForeignWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Yes');
+                     exit(R.GetFilter(Ok));
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "Ja");
+        assert_eq!(text(&mut s, 1), "Ja");
+        assert_eq!(text(&mut s, 2), "Nein");
+        assert_eq!(text(&mut s, 3), "Ok: Ja");
+        assert_eq!(text(&mut s, 4), "VERSION(1) SORTING(K) WHERE(Ok=FILTER(true))");
+        assert_eq!(text(&mut s, 5), "Ja");
+        assert_eq!(text(&mut s, 6), "Ja");
+        match call(&mut s, 7) {
+            Err(Signal::Error(e)) => assert!(
+                e.message.contains("kann nicht in Typ Boolean ausgewertet werden"),
+                "{}",
+                e.message
+            ),
             other => panic!("{other:?}"),
         }
     }

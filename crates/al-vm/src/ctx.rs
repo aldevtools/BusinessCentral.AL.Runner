@@ -1070,6 +1070,18 @@ impl Session {
                 None => None,
             }
         {
+            // A Boolean filter text is the session language's word (`Ja`/`Nein` in German, measured 2026-12-09); the
+            // words of every other language the corpus does not pin refuse.
+            if matches!(field.ty, al_builtins::value::RtType::Boolean) {
+                if !al_builtins::filter_boolean_words::words_pinned(Some(self.global_language())) {
+                    return Some(al_builtins::culture::refusal_named(
+                        &format!("a filter on a Boolean field in language {}", self.global_language()),
+                        culture,
+                    ));
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeBooleanFilters);
+                return None;
+            }
             if matches!(
                 field.ty,
                 al_builtins::value::RtType::Text(_)
