@@ -472,7 +472,7 @@ page 79610 "NB OFR Linked Host"
     end;
 }
 
-// The measured Card host without a row: its OnOpenPage inserts none.
+// The measured Card host without a trigger and without a row.
 page 79611 "NB OFR NoRow Host"
 {
     PageType = Card;
@@ -489,13 +489,9 @@ page 79611 "NB OFR NoRow Host"
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
         }
     }
-
-    trigger OnOpenPage()
-    begin
-    end;
 }
 
-// The measured Card host with an empty OnAfterGetRecord.
+// The measured Card host with an empty OnAfterGetRecord (corpus PR 2072 HostEmptyAfterGetRecord_OpenView_PartFirstRow).
 page 79612 "NB OFR Agr Host"
 {
     PageType = Card;

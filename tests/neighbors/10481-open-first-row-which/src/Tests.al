@@ -306,34 +306,36 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    // Review of runner PR 10506 (H1): Rec on the first row without a read onto it, or in a view of one row. Not measured:
-    // main's `=><`.
+    // Review of runner PR 10506 (H1): Rec on the first row by Insert alone, or in a view of one row: measured (corpus PR 2072
+    // List_OpenView_OneRow, List_OpenView_OneRowFirstRow, List_OpenView_ReverseInsertFirstRow).
     [Test]
-    procedure List_OpenView_OneRowNoFind()
+    procedure List_OpenView_OneRowNoFind_Measured()
     begin
         Initialize(Mode::OneRowNoFind);
         OpenListView(Mode::OneRowNoFind);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
-    procedure List_OpenView_OneRowFindFirst()
+    procedure List_OpenView_OneRowFindFirst_Measured()
     begin
         Initialize(Mode::OneRowFindFirst);
         OpenListView(Mode::OneRowFindFirst);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
-    procedure List_OpenView_ReverseInsertNoFind()
+    procedure List_OpenView_ReverseInsertNoFind_Measured()
     begin
         Initialize(Mode::ReverseNoFind);
         OpenListView(Mode::ReverseNoFind);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
-    // Review of runner PR 10506 (H2): a host other than the measured one (one trigger, an OnOpenPage that inserts its row).
-    // Not measured: main's answer.
+    // Review of runner PR 10506 (H2): other hosts of the part (corpus PR 2072). BC fills the part of a host with no row
+    // (HostNoRow_OpenView_PartFirstRow); the runner, main and head alike, reads nothing there: a gap of its own, not the
+    // Which. A host OnAfterGetRecord with code keeps main's answer and log (BC: HostUpdatesPart_OpenView_PartFirstRow reads
+    // twice, each `=>`), or is refused (HostMovesPartToSecond_OpenView_PartFirstRow).
     [Test]
     procedure NoRowHost_OpenView_PartFirstRow()
     var
@@ -350,7 +352,7 @@ codeunit 79620 "NB OFR Tests"
     end;
 
     [Test]
-    procedure AgrHost_OpenView_PartFirstRow()
+    procedure AgrHost_OpenView_PartFirstRow_Measured()
     var
         H: TestPage "NB OFR Agr Host";
     begin
@@ -360,7 +362,7 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
         H.OpenView();
         H.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]

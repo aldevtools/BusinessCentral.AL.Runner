@@ -12,3 +12,8 @@ NB OFR Tests::RealList_OpenView_FirstRow_Measured	ASSUMED onopenpage-first-row-f
 NB OFR Tests::List_OpenView_FirstRow_NoWarmOpen	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FirstRow_NoWarmOpen)
 # The checked landing (a filter after the open) keeps main's `=><`; the flag comes from the open before it, the measured shape.
 NB OFR Tests::List_FilterAfterOpen_FirstRow	ASSUMED onopenpage-first-row-find-forward (the open before the checked landing is corpus PR 2044 List_OpenView_FirstRow)
+# Review of runner PR 10506: the cells of corpus PR 2072 (BC 28.5 so far: `=>`); main asks `=><`.
+NB OFR Tests::List_OpenView_OneRowNoFind_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_OneRow)
+NB OFR Tests::List_OpenView_OneRowFindFirst_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_OneRowFirstRow)
+NB OFR Tests::List_OpenView_ReverseInsertNoFind_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_ReverseInsertFirstRow)
+NB OFR Tests::AgrHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 HostEmptyAfterGetRecord_OpenView_PartFirstRow)
