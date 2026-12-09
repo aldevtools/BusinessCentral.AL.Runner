@@ -859,6 +859,19 @@ fn table_object(cx: &Context, name: &str) -> Option<usize> {
     }
 }
 
+/// What node `i` declares of MinOccurs and MaxOccurs: `MinOccurs = Zero`, an explicit `MinOccurs = Once`, and `MaxOccurs`
+/// (`Some(true)` for Unbounded, `Some(false)` for Once, `None` for none).
+fn declared_occurs(layout: &Layout, i: usize) -> (bool, bool, Option<bool>) {
+    let min = layout.property(i, "MinOccurs").map(|v| v.trim().to_ascii_lowercase());
+    (
+        min.as_deref() == Some("zero"),
+        min.as_deref() == Some("once"),
+        layout
+            .property(i, "MaxOccurs")
+            .map(|v| v.trim().eq_ignore_ascii_case("unbounded")),
+    )
+}
+
 /// The IR of xmlport `cx.oi`. `reasons` are what the schema walk and the lowering of the
 /// element variables already found.
 /// The `MinOccurs` and `MaxOccurs` values the corpus pins, per kind of node; any other value, or either property on another kind of node,
@@ -950,13 +963,26 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 && (layout.direction == ir::XmlDirection::Export || import_default_min)
                 && matches!(min_occurs.as_deref(), Some("once") | None)
                 && occurs("MaxOccurs").as_deref() == Some("once");
+            // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
+            // default: the same text as without it (corpus:"XP NMO Tests" XpNestedMinOnceExport.al:232
+            // NMO_LinkedMin_Export, :241 NMO_LinkedMinMax_Export against :259 NMO_LinkedDefault_Export; BC 27, 28 and 29).
+            // A temporary line, or one with a SourceTableView, runs the same way (corpus PR 2076 ROZM_NmoTempLine, ROZM_NmoViewLine, assumption
+            // `xmlport-root-once-zero-lines`); the VM refuses a view that is not a filter and both together.
+            let linked_min_once = linked
+                && layout.property(i, "LinkFields").is_some()
+                && layout.direction == ir::XmlDirection::Export
+                && matches!(occurs("MaxOccurs").as_deref(), None | Some("unbounded"));
             if linked_once_once {
                 (&["once"][..], &["once"][..])
             } else if layout.direction == ir::XmlDirection::Export || saves {
                 match unlinked_pair {
                     Some(pair) if !linked => pair,
                     _ => (
-                        &["zero"][..],
+                        if linked_min_once {
+                            &["zero", "once"][..]
+                        } else {
+                            &["zero"][..]
+                        },
                         match (linked, once_ok) {
                             (true, true) => &["unbounded", "once"][..],
                             (true, false) => &["unbounded"][..],
@@ -1088,6 +1114,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     .map(|r| (t.name().to_ascii_lowercase(), r))
             })
             .collect();
+        let (min_zero, min_once, max_unbounded) = declared_occurs(layout, i);
         let mut node = ir::XmlNode {
             name: raw.name.clone(),
             xml_name: raw.xml_name.clone(),
@@ -1103,12 +1130,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
             auto_update: flag("AutoUpdate", false),
             auto_replace: flag("AutoReplace", false),
             use_temporary: flag("UseTemporary", false),
-            min_zero: layout
-                .property(i, "MinOccurs")
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("zero")),
-            max_unbounded: layout
-                .property(i, "MaxOccurs")
-                .map(|v| v.trim().eq_ignore_ascii_case("unbounded")),
+            min_zero,
+            min_once,
+            max_unbounded,
             width: layout.property(i, "Width").and_then(|v| v.trim().parse().ok()),
             ns_prefix: layout
                 .property(i, "NamespacePrefix")
