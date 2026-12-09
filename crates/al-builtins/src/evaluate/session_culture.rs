@@ -126,13 +126,14 @@ fn de_date(culture: &str, text: &str) -> Result<Parsed, Signal> {
     let Some((y, m, d)) = valid(y, m, d) else {
         // The measured de-DE Date error text (2026-12-09, not corpus-pinned).
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateErrorTexts);
-        return Err(crate::native::Signal::Error(Box::new(crate::native::AlError {
-            message: format!(
+        // With the result used, Evaluate answers false and leaves this text as the last error; as a statement it
+        // raises (the same semantics as the en-US Date error).
+        return Ok(Parsed::RejectedLastError(
+            format!(
                 "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
             ),
-            code: "Evaluate".into(),
-            ..Default::default()
-        })));
+            "Evaluate",
+        ));
     };
     Ok(Parsed::Value(Value::Date(
         crate::format::day_from_civil(y, m, d),
@@ -239,11 +240,10 @@ fn de_datetime(culture: &str, text: &str) -> Result<Parsed, Signal> {
         // (2026-12-09, not corpus-pinned); anything outside the grammar refuses.
         if date_parts(d).is_some() && time_parts(t).is_some() {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateErrorTexts);
-            return Err(crate::native::Signal::Error(Box::new(crate::native::AlError {
-                message: format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ DateTime ausgewertet werden."),
-                code: "Evaluate".into(),
-                ..Default::default()
-            })));
+            return Ok(Parsed::RejectedLastError(
+                format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ DateTime ausgewertet werden."),
+                "Evaluate",
+            ));
         }
         return Err(refuse());
     };
