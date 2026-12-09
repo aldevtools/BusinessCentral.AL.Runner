@@ -10,7 +10,7 @@ TFR Tests::Handed_Group2_False	ASSUMED testfilter-view-filter-number (corpus PR 
 TFR Tests::TestPageSetFilter_YesThenTrue_AfterOpen	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Tests::TestPageSetFilter_YesReplaced	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Tests::TestPageSetFilter_LowerYes	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
-# Round 2 (corpus PR 2058 at fa3b55c6): the Card lands on the next row that passes (HandedFilterPageFacts.al:2713).
+# Round 2 (corpus PR 2058 at 096da62d1): the Card lands on the next row that passes (HandedFilterPageFacts.al:2713).
 TFR Refused Tests::Refused_CardActionFiltersRowAway	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 # Round 2: page facts do not change the reading (HandedFilterPageFacts.al:1251 P1, :1993 P12), the Option forms (:2740), OpenNew (:2657).
 TFR Unmeasured Tests::Unmeasured_HandedOptionSetFilterValue	ASSUMED testfilter-view-filter-number (corpus PR 2058)

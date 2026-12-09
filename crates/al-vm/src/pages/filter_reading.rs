@@ -1,5 +1,5 @@
 //! `TestFilter.GetFilter` of a filter on a Boolean, Option or Enum field: the stored number or the text `Record.GetFilter`
-//! writes. Measured by corpus PR 2058 at fa3b55c6 (tests/al-language/testpage/filters/HandedFilterSources.al, codeunit
+//! writes. Measured by corpus PR 2058 at 096da62d1 (tests/al-language/testpage/filters/HandedFilterSources.al, codeunit
 //! "TP Handed Source Tests"; HandedFilterPageFacts.al, codeunit "TP PF Tests"; the `Handed_*` tests of
 //! TempListOffPageBooleanFilter.al), not yet in the pinned corpus. What decides the reading is where the filter came from, not
 //! the page: none of the nineteen page facts of HandedFilterPageFacts.al (SourceTableView, OnOpenPage code, an event and its
@@ -7,7 +7,8 @@
 //! Editable, a temporary source) changes it (fact 1 of that file's header).
 //! - A filter the page got from a record (the record handed to Page.Run or RunModal, SetTableView, OnOpenPage or its
 //!   subscriber, an action) reads, for one token (a value, `a..b`, `<>a`), as the number: Boolean `1`/`0`, the Option index
-//!   (with or without OptionCaption), the Enum ordinal. An OR of tokens and every other type read as `Record.GetFilter`
+//!   (with or without OptionCaption), the Enum ordinal. An OR of tokens (HandedFilterCardLanding.al:1164 `b4b` reads the
+//!   member names `Order|Invoice`) and every other type read as `Record.GetFilter`
 //!   (assumption testfilter-view-filter-number).
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
 //!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
@@ -164,12 +165,12 @@ impl Session {
             // The test's OpenView, OpenEdit and OpenNew (HFS:1312-:1335, :1390; HPF:2608, :2657).
             let test_open = s.opened_by_test && !s.modal;
             // Page.RunModal(Id, Rec) as a statement, under a ModalPageHandler (TempListOffPageBooleanFilter.al:705, HPF:2588), and
-            // a Page variable's SetTableView and RunModal (HPF:2572).
+            // a Page variable's SetTableView, once or more, and RunModal (HPF:2572; `set_table_view_then`).
             let modal = s.static_run_modal_with_record()
                 || (s.modal
                     && !s.caught_by_trap
                     && s.modal_run == ModalRun::Variable
-                    && s.code_calls.as_slice() == [PageMethod::SetTableView, PageMethod::RunModal]);
+                    && super::page_run_close::PageRunCall::set_table_view_then(&s.code_calls, PageMethod::RunModal));
             let handed_run = s.trapped_static_run_with_record();
             // The starts of the step cells without a handed record: Page.Run(Id) under Trap with what the page's own view,
             // OnOpenPage and its subscriber set (the `fresh` cells of every *_Reads test of HPF), OpenView (HFS:1724, :1843-:1953)
@@ -265,6 +266,8 @@ impl Session {
         if !self.serves_steps(st) {
             return Some(false);
         }
+        // HFS:1668 measures `yes` on a field with no filter in any group: a filter in another group (a handed group 2 to 4
+        // filter) is not that cell, and takes the last arm (main's reads).
         let has_filter = rec.borrow().filters.iter().any(|f| f.field == pos);
         // HFS:1668, :1695, :1724-:1953, :1227-:1278 (the texts `Format` writes in an English session).
         match text {

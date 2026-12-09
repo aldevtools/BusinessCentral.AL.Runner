@@ -646,19 +646,14 @@ impl Session {
         self.page_table_has_rows_in(st, false)
     }
 
-    /// A copy of the page's Rec with its view, over the database table when `stored`.
-    pub(in crate::pages) fn page_rec_probe(&self, st: &St, stored: bool) -> Rec {
+    /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
+    pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
         let mut rec = self.page_rec(st).borrow().clone();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;
         }
-        Rc::new(RefCell::new(rec))
-    }
-
-    /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
-    pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let probe = self.page_rec_probe(st, stored);
+        let probe = Rc::new(RefCell::new(rec));
         self.ret_used = true;
         self.record_op(RecordOp::Reset, &probe, &mut []).ok()?;
         self.ret_used = true;

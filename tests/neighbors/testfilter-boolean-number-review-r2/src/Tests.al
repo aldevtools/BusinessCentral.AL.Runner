@@ -1,4 +1,4 @@
-// TestPage.Filter.GetFilter after the second review of al-runner PR 10503 (corpus PR 2058 at fa3b55c6,
+// TestPage.Filter.GetFilter after the second review of al-runner PR 10503 (corpus PR 2058 at 096da62d1,
 // HandedFilterPageFacts.al). A test that checks a value asserts what BC 29 read in the probe; one that ends in
 // Error('OBS ...') is a shape the probe does not measure and shows what the runner reads, so a changed answer shows as a
 // difference. Each codeunit holds one kind of row, so a refusal in one does not flag the tests of another.
@@ -239,7 +239,8 @@ codeunit 50872 "TF2 Tests"
     end;
 }
 
-// Shapes the probe does not measure: the runner keeps main's answer.
+// Shapes round 2 of the probe did not measure: the runner keeps main's answer. Round 3 (HandedFilterCardLanding.al) measures
+// the Card landing after OpenEdit and on a Card with row triggers; those two rows land now (differences.tsv).
 codeunit 50873 "TF2 Main Tests"
 {
     Subtype = Test;
@@ -391,7 +392,8 @@ codeunit 50873 "TF2 Main Tests"
     end;
 }
 
-// The new refusal, alone in its codeunit.
+// A temporary page handed a database record: BC shows the stored rows (HandedFilterPageFacts.al:2377 PT_Reads); the runner
+// keeps main's moves (al-runner issue 10166). Alone in its codeunit.
 codeunit 50874 "TF2 Refused Tests"
 {
     Subtype = Test;

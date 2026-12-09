@@ -91,8 +91,8 @@ pub(crate) enum PageRunCall {
     /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
     /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
     VariableAfterSetTableViewAndSetRecord,
-    /// `SetTableView(Row)`, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:887 of corpus PR 2058,
-    /// `filter_reading.rs`).
+    /// `SetTableView(Row)` once or more, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:887 of
+    /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).
     VariableAfterSetTableView,
     /// Any other run.
     Other,
@@ -114,12 +114,19 @@ impl PageRunCall {
         match st.borrow().code_calls.as_slice() {
             [PageMethod::SetRecord, PageMethod::Run] => Self::VariableAfterSetRecord,
             [PageMethod::Run] => Self::VariableRunOnly,
-            [PageMethod::SetTableView, PageMethod::Run] => Self::VariableAfterSetTableView,
             [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
                 Self::VariableAfterSetTableViewAndSetRecord
             }
+            calls if Self::set_table_view_then(calls, PageMethod::Run) => Self::VariableAfterSetTableView,
             _ => Self::Other,
         }
+    }
+
+    /// `calls` are one or more `SetTableView`, then `last`, and nothing else: the page runs with the view of the last
+    /// SetTableView, which replaces the one before (a repeat of the same call is a hop count, not another source).
+    pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
+        matches!(calls.split_last(), Some((l, rest))
+            if *l == last && !rest.is_empty() && rest.iter().all(|c| *c == PageMethod::SetTableView))
     }
 }
 

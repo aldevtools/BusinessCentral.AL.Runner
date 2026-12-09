@@ -43,6 +43,22 @@ page 50144 "Bool Rec Card"
         }
     }
 }
+page 50146 "Bool Rec Events Card"
+{
+    PageType = Card; SourceTable = "Bool Rec Entry";
+    layout { area(Content) { group(G) { field("Entry No."; Rec."Entry No.") { } } } }
+    actions { area(Processing) { action(SetOpen) { trigger OnAction() begin Rec.SetRange(Open, true); end; } } }
+    var L: Codeunit "Bool Rec Log";
+    trigger OnAfterGetRecord() begin L.Add('R' + Format(Rec."Entry No.")); end;
+    trigger OnAfterGetCurrRecord() begin L.Add('C' + Format(Rec."Entry No.")); end;
+}
+codeunit 50147 "Bool Rec Log"
+{
+    SingleInstance = true;
+    var Entries: Text;
+    procedure Add(E: Text) begin Entries += E + ' '; end;
+    procedure Take(): Text var R: Text; begin R := Entries; Clear(Entries); exit(R); end;
+}
 page 50145 "Bool Rec Temp List"
 {
     PageType = List; SourceTable = "Bool Rec Entry"; SourceTableTemporary = true; Editable = false;
@@ -69,6 +85,27 @@ codeunit 50142 T
         P.SetPositive.Invoke();
         P.SetOpen.Invoke();
         exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionOpenEdit(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        P.OpenEdit();
+        P.SetOpen.Invoke();
+        exit(P."Entry No.".Value());
+    end;
+
+    procedure CardActionRowTriggers(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Events Card"; L: Codeunit "Bool Rec Log";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        P.OpenView();
+        L.Take();
+        P.SetOpen.Invoke();
+        exit(P."Entry No.".Value() + ': ' + L.Take());
     end;
 
     procedure CardActionLeavesNoRow(): Text
@@ -112,14 +149,17 @@ codeunit 50142 T
         exit(Format(P.GoToKey(1)));
     end;
 
-    procedure TempListHandedDatabaseRecordNoRowInView(): Text
-    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Temp List";
+    procedure TwoSetTableViewsThenRun(): Text
+    var E: Record "Bool Rec Entry"; L: Page "Bool Rec List"; P: TestPage "Bool Rec List";
     begin
-        E."Entry No." := 1; E.Open := false; E.Insert();
+        E.SetRange(Positive, true);
+        L.SetTableView(E);
+        E.Reset();
         E.SetRange(Open, true);
+        L.SetTableView(E);
         P.Trap();
-        Page.Run(Page::"Bool Rec Temp List", E);
-        exit(Format(P.First()));
+        L.Run();
+        exit(P.Filter.GetFilter(Open) + '|' + P.Filter.GetFilter(Positive));
     end;
 
     procedure OptionCaptionSteps(): Text
@@ -249,22 +289,13 @@ fn an_editable_list_reads_the_number_as_every_page_does() {
 }
 
 #[test]
-fn a_temporary_page_handed_a_database_record_reads_the_number_and_refuses_a_walk_over_stored_rows() {
+fn a_temporary_page_handed_a_database_record_reads_the_number_and_its_moves_keep_mains_answer() {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecord")), "1");
     assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
-    let r = run_in(SRC, "T", "TempListHandedDatabaseRecordWalk");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("al-runner issue 10166")),
-        "{r:?}"
-    );
-    let r = run_in(SRC, "T", "TempListHandedDatabaseRecordGoToKey");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("al-runner issue 10166")),
-        "{r:?}"
-    );
-    // With no stored row in the view the walk keeps main's answer.
-    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordNoRowInView")), "No");
+    // BC shows the stored rows of the view (HandedFilterPageFacts.al:2377); the runner keeps main's answer (al-runner issue 10166).
+    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordWalk")), "No");
+    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordGoToKey")), "No");
 }
 
 #[test]
@@ -286,6 +317,27 @@ fn a_card_action_on_a_view_that_already_had_a_filter_keeps_mains_row() {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "CardActionAfterAFilter")), "1");
     assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_page_variable_whose_view_was_set_twice_reads_the_last_view_as_numbers() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "TwoSetTableViewsThenRun")), "1|");
+    assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn a_card_opened_with_open_edit_lands_the_same() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionOpenEdit")), "2");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+}
+
+#[test]
+fn a_card_with_row_triggers_lands_and_reads_the_end_row_once_then_the_landed_row() {
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "CardActionRowTriggers")), "2: R1 R2 R2 C2 ");
+    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]

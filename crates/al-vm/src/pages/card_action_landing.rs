@@ -1,36 +1,47 @@
-//! Where a Card stands after one of its actions set filters the row it showed does not pass: on the row `Find('=><')` finds
-//! from there (the next matching row, else the one before), and with no matching row the Card closes and the TestPage is not
-//! open any more (corpus PR 2058 at fa3b55c6, tests/al-language/testpage/filters/HandedFilterPageFacts.al:2713
-//! Card_ActionFiltersItsOwnRowAway: rows 1 and 2 land on 2, rows 3 and 4 on 4, `SetRange(Id, 3)` lands on 3 from row 1 and
-//! from row 4, the action's own FindFirst and CurrPage.Update(false) change nothing, `SetRange(Id, 9)` closes the Card with
-//! "The TestPage is not open." on the next read, Next and Close; HandedFilterSources.al:1529 Card_FiltersBySource `action`
-//! `id=2`). Assumption card-action-filtered-row-lands.
+//! Where a Card stands after one of its actions set filters the row Rec stands on at the action's end does not pass: on the
+//! row `Find('=><')` finds from there (the next matching row, else the one before), and with no matching row the Card closes
+//! and the TestPage is not open any more. Measured by corpus PR 2058 at 096da62d1 (`HCL`:
+//! tests/al-language/testpage/filters/HandedFilterCardLanding.al, `HPF`: HandedFilterPageFacts.al):
+//! - Rec's position at the action's end decides, not the start row (HCL fact 1 and 2): SetRange alone :820 and with
+//!   CurrPage.Update(false) :868 land rows 1/2/3/4 on 2/2/4/4; FindFirst :836 on 2, FindLast :852 on 4, Get(2) and Get(1)
+//!   :916 on 2 from every row; Next :940 on 2/4/4/4; Modify of another field :884 shows the passing row with its new value and
+//!   lands a failing one on the next match; a Modify that makes the row pass :900 stays on it.
+//! - No row after it: the one before (HPF:2713 `row 4, IdThree` lands on 3); no row at all closes the Card ("The TestPage is
+//!   not open." on the next read, Next and Close, HPF:2713 `row 2, IdNine`).
+//! - The Cards of the cells: plain fields (HCL:820-:940, HPF:2713), OnOpenPage (HandedFilterSources.al:1529 `action`), a
+//!   ListPart linked by SubPageLink :972 (the part follows the landed row), field triggers :988 (none runs), Editable = false
+//!   :1004 and :1036, OnAfterGetRecord and OnAfterGetCurrRecord :1020 (log `R<end row> R<landed> R<landed> C<landed>`, measured
+//!   for an action that sets the filter and leaves Rec's row as it was), opened with OpenView or OpenEdit :956.
 //!
-//! Measured on a Card over a stored table the test opened with OpenView, at the top level, with no trigger but OnOpenPage, no
-//! page extension trigger and no subscriber, whose Rec had no filter, no MarkedOnly and the primary key ascending when the
-//! action started (what an OnOpenPage left counts there, not its name), and whose row the action left unchanged. Every other
-//! page and route keeps main's row. Entry points: `card_view_plain` and `card_lands_after_action` (by `run_action_body`).
+//! Every cell starts the action on Rec with no filter, no MarkedOnly and the primary key ascending, on a stored row with no
+//! unsaved edit, and ends it with Rec equal to its stored row. Every other page, route and state keeps main's row: a page
+//! extension trigger, a subscriber, another page trigger, the row triggers after an action that moved or changed Rec or
+//! called CurrPage.Update. Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and
+//! `card_lands_after_action` (by `run_action_body`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// Before the body of an action on page `st`: its Rec has the view of every cell (no filter, no MarkedOnly, the primary
-    /// key ascending: HandedFilterPageFacts.al:2713 `start ... id filter=`, HandedFilterSources.al:1529 `start=-`).
-    pub(super) fn card_view_plain(&self, st: &St) -> bool {
+    /// Before the body of an action on page `st`: Rec's fields when it has the view of every cell (no filter, no MarkedOnly,
+    /// the primary key ascending: HCL:820 `start ... flag filter=`, HandedFilterSources.al:1529 `start=-`), else `None`.
+    pub(super) fn card_action_start(&self, st: &St) -> Option<Vec<Value>> {
         if !self.has_source(st) {
-            return false;
+            return None;
         }
         let rec = self.page_rec(st);
         let r = rec.borrow();
-        r.filters.is_empty() && !r.marked_only && r.key == 0 && r.ascending
+        (r.filters.is_empty() && !r.marked_only && r.key == 0 && r.ascending).then(|| r.fields.to_vec())
     }
 
     /// After the body of an action on page `st`: a measured Card whose Rec no longer passes its own filters moves to the row
-    /// `Find('=><')` finds, or closes when there is none (module header). `plain_view`: `card_view_plain` before the body.
-    pub(super) fn card_lands_after_action(&mut self, st: &St, plain_view: bool) -> Result<(), Signal> {
-        if !plain_view || !self.card_landing_page(st) {
+    /// `Find('=><')` finds, or closes when there is none (module header). `start`: `card_action_start` before the body.
+    pub(super) fn card_lands_after_action(&mut self, st: &St, start: Option<Vec<Value>>) -> Result<(), Signal> {
+        let Some(start) = start else {
+            return Ok(());
+        };
+        if !self.card_landing_page(st, &start) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -60,24 +71,31 @@ impl Session {
         Ok(())
     }
 
-    /// The Card of the cells: PageType Card over a stored table, opened by the test's OpenView, at the top level, still as it
-    /// opened, showing a stored row with no edit, no trigger but OnOpenPage, no page extension trigger, no subscriber
-    /// (HandedFilterPageFacts.al:893, HandedFilterSources.al:181).
-    fn card_landing_page(&self, st: &St) -> bool {
+    /// The Card of the cells (module header): PageType Card over a stored table, opened by the test's OpenView or OpenEdit,
+    /// at the top level, still as it opened, on a stored row with no edit, no page extension trigger, no subscriber. Its page
+    /// triggers are the measured frames, by presence: OnOpenPage, and OnAfterGetRecord / OnAfterGetCurrRecord only when the
+    /// action left Rec's row as it was (`start`) and did not call CurrPage.Update (HCL:1020).
+    fn card_landing_page(&self, st: &St, start: &[Value]) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let s = st.borrow();
+        let rec = self.page_rec(st);
+        let row_as_it_was = Self::same_values(&rec.borrow().fields, start) && !s.refresh.asked_by_update();
         engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
-            && s.test_open_view()
+            && s.opened_by_test
+            && matches!(s.mode, PageMode::View | PageMode::Edit)
+            && !s.modal
+            && s.host.is_none()
             && s.still_as_opened()
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
-            && page.triggers.iter().all(|(n, _)| n == "onopenpage")
+            && page.triggers.iter().all(|(n, _)| {
+                n == "onopenpage" || (row_as_it_was && (n == "onaftergetrecord" || n == "onaftergetcurrrecord"))
+            })
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
-            && self.has_source(st)
-            && !self.page_rec(st).borrow().temporary
+            && !rec.borrow().temporary
     }
 }

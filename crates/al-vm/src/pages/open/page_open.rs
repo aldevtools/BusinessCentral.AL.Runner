@@ -260,7 +260,6 @@ impl Session {
     fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
         crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
         self.filter_reading_opened(st, record);
-        self.note_temp_source_handed(st, has_source, record);
     }
 
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
@@ -777,7 +776,8 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
-            // A List caught by Trap from Page.Run(Id, Rec) keeps it for an Option (corpus PR 2058 at fa3b55c6,
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to a Boolean, an
+            // Integer or a Code filter (corpus PR 2058 at 096da62d1, HandedFilterCardLanding.al:1146 `b1a`-`b2b`, :1164 `b3`;
             // HandedFilterPageFacts.al:2313 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run RunModal in lookup mode.
             if typed_single && matches!(t.fields[f.field].ty, RtType::Option(_)) && self.trapped_list_run(st) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
