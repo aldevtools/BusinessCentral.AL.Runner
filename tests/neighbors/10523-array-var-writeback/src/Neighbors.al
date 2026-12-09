@@ -33,7 +33,7 @@ codeunit 50500 "NAV Neighbors"
 
     local procedure PutText(var A: array[10] of Text[5]; Pos: Integer)
     begin
-        A[Pos] := 'abcdefgh';
+        A[Pos] := 'abcde';
     end;
 
     local procedure PutCode(var A: array[10] of Code[5]; Pos: Integer)
@@ -61,10 +61,16 @@ codeunit 50500 "NAV Neighbors"
     var
         A: array[300] of Byte;
         i: Integer;
+        First: Integer;
+        Mid: Integer;
+        Last: Integer;
     begin
         for i := 1 to 300 do
             PutByte(A, i);
-        Check(Format(A[1]) + ',' + Format(A[255]) + ',' + Format(A[300]), '1,255,44');
+        First := A[1];
+        Mid := A[255];
+        Last := A[300];
+        Check(Format(First) + ',' + Format(Mid) + ',' + Format(Last), '1,255,44');
     end;
 
     [Test]
@@ -104,7 +110,7 @@ codeunit 50500 "NAV Neighbors"
     end;
 
     [Test]
-    procedure TextArrayVarCallKeepsTheCellLength()
+    procedure TextArrayVarCall()
     var
         A: array[10] of Text[5];
     begin

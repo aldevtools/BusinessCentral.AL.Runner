@@ -2405,7 +2405,10 @@ impl Session {
     }
 
     /// Whether `ty` is an array whose element type is a number, a Boolean, a Char, a date or a time type or a Guid: no cell of it
-    /// holds a Text or a Code value.
+    /// holds a Text or a Code value in code BC compiles. The two ways a text reaches a cell of such an array, `CopyArray` from an
+    /// array of Text or Variant and a `var` argument of an array of Text or Variant, do not compile (corpus must-not-compile
+    /// 4020, 4021 and 4022: AL0193 and AL0133; the same errors for another rank are 1162, 3962 and 4018). The runner still accepts
+    /// both (al-runner issue 10538): that is a missing refusal, and this skip does not make it worse than main.
     fn array_of_no_text(ty: &RtType) -> bool {
         let RtType::Array(_, el) = ty else { return false };
         matches!(
