@@ -28,9 +28,11 @@
 //! OnAfterGetRecord and whose only part is that ListPart, open on a stored row; the part's `Update` asked from the host's
 //! first OnAfterGetRecord of the open read, nothing else asking a part's Update before the open ends, the host asking no
 //! Update of its own and none waiting before the read. A part of `refill_part_shape` (OnFindRecord, OnNextRecord and
-//! OnAfterGetRecord over a temporary table) without OnOpenPage, with one `Update(false)`, one `Update(true)` or two
-//! `Update(false)` (`asks_measured`); a plain part whose OnOpenPage ends with `Rec.FindFirst()`, on a ListPlus host, with
-//! one `Update(false)`. Every other shape keeps main's path (one read).
+//! OnAfterGetRecord over a temporary table), with or without an OnOpenPage of its own (probe PR 2071), with one
+//! `Update(false)`, one `Update(true)` or two `Update(false)` (`asks_measured`); a plain part whose OnOpenPage ends with
+//! `Rec.FindFirst()`, on a ListPlus host, with one `Update(false)`. With the host's own `Update`, BC reads the find part
+//! again, then the host, then the part a second time (probe PR 2071): refused. Every other shape keeps main's path (one
+//! read).
 //!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
@@ -77,7 +79,7 @@ impl Session {
     /// the asks and the part are a measured shape (see the module); `waiting`: the parts whose refresh was asked before the
     /// open read. Any other shape keeps main's path.
     pub(super) fn refill_part_asked_at_open(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
-        let Some(asks) = st.borrow_mut().open_read_asks.take_from_host_read() else {
+        let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
             return Ok(());
         };
         let part_idx = asks[0].0;
@@ -93,11 +95,22 @@ impl Session {
         if !waiting.is_empty() || !part.borrow().refresh.asked() || !self.open_host_measured(st) {
             return Ok(());
         }
-        // The measured find parts declare no OnOpenPage (review of runner PR 10509, H1).
-        if Self::asks_measured(&saves)
-            && !self.declares(&part, "onopenpage")
-            && self.refill_part_shape(st, part_idx, &part)
-        {
+        // A find part reads the same second time with an OnOpenPage of its own, empty or leaving Rec on a row (probe PR 2071
+        // `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`
+        // `R30;F(=>)=Y:30;...`); which Which its first read asks is `open/first_row_which.rs`'s (runner PR 10506).
+        let find_part = Self::asks_measured(&saves) && self.refill_part_shape(st, part_idx, &part);
+        if host_own {
+            if find_part {
+                // The host's own Update (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`, `..BeforePart`): BC reads the
+                // part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then reads the part
+                // the second time without OnAfterGetRecord first. The runner does not serve that sequence.
+                return unsupported(
+                    "TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's (BC reads the part again, then the host, then the part a second time; not served)",
+                );
+            }
+            return Ok(());
+        }
+        if find_part {
             assume(Assumption::OpenEditPartSecondRead);
             // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
@@ -128,7 +141,8 @@ impl Session {
     }
 
     /// The part's OnOpenPage ends with `Rec.FindFirst();`, so it leaves Rec on the first row of its view, as `PAG OR Plain
-    /// Part`'s does (review of runner PR 10509, H1: no cell measures an OnOpenPage that leaves Rec on another row).
+    /// Part`'s does (review of runner PR 10509, H1). On another row the open read differs already: BC reads from it (probe PR
+    /// 2071 `OpenEdit_ListPlus_PlainPartGetDay2` `O2;U(G);P2;...;P21;P2;P1;`), main from the first row.
     fn open_page_ends_on_find_first(&self, part: &St) -> bool {
         let engine = self.engine();
         let program = &engine.program;

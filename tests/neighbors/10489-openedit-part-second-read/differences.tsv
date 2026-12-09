@@ -14,3 +14,9 @@ NB10489 Tests::OpenEdit_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,pa
 # A plain ListPart (rows from its OnOpenPage, no OnFindRecord) on a ListPlus host reads again as it opened, from its first row
 # (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow U(G);P1;...;P20;P1; twice).
 NB10489 Tests::OpenEdit_PlainPart_ReadsTwice	ASSUMED openedit-part-second-read (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow)
+# Review of runner PR 10509, H1: a find part with an OnOpenPage of its own reads the same second time (probe PR 2071).
+NB10489 Tests::OpenEdit_PartWithEmptyOnOpenPage_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage)
+# H2: a host that asks its own CurrPage.Update with its part's at the open: BC reads the part again, the host again, then the
+# part a second time (probe PR 2071); main read the part once, the head refuses.
+NB10489 Tests::OpenEdit_HostUpdateAfterPart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's
+NB10489 Tests::OpenEdit_HostUpdateBeforePart_Refused	REFUSED TestPage open of a host whose OnAfterGetRecord asks its own CurrPage.Update and its part's

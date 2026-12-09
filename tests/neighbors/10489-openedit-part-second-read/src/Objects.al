@@ -520,7 +520,7 @@ page 51464 "NB10489 Plain Card Host"
     end;
 }
 
-// The find part with an OnOpenPage of its own, empty (review of runner PR 10509, H1): no cell measures it.
+// The find part with an OnOpenPage of its own, empty (review of runner PR 10509, H1; probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage).
 page 51465 "NB10489 Open Page Part"
 {
     PageType = ListPart;
@@ -600,7 +600,7 @@ page 51466 "NB10489 Open Page Part Host"
     end;
 }
 
-// The host asks its own CurrPage.Update(false) after the part's (review of runner PR 10509, H2): no cell measures it.
+// The host asks its own CurrPage.Update(false) after the part's (review of runner PR 10509, H2; probe PR 2071 OpenEdit_HostOwnUpdateAfterPart): refused.
 page 51467 "NB10489 Self After Host"
 {
     PageType = ListPlus;
