@@ -966,12 +966,11 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
             // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
             // default: the same text as without it (corpus:"XP NMO Tests" XpNestedMinOnceExport.al:232
             // NMO_LinkedMin_Export, :241 NMO_LinkedMinMax_Export against :259 NMO_LinkedDefault_Export; BC 27, 28 and 29).
-            // The cells' line is a real table without SourceTableView; a temporary one or one with a view keeps the refusal.
+            // A temporary line, or one with a SourceTableView, runs the same way (corpus PR 2076 ROZM_NmoTempLine, ROZM_NmoViewLine, assumption
+            // `xmlport-root-once-zero-lines`); the VM refuses a view that is not a filter and both together.
             let linked_min_once = linked
                 && layout.property(i, "LinkFields").is_some()
                 && layout.direction == ir::XmlDirection::Export
-                && layout.property(i, "UseTemporary").is_none()
-                && layout.property(i, "SourceTableView").is_none()
                 && matches!(occurs("MaxOccurs").as_deref(), None | Some("unbounded"));
             if linked_once_once {
                 (&["once"][..], &["once"][..])

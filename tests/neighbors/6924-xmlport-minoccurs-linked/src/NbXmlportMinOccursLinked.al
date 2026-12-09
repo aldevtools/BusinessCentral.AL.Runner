@@ -2550,7 +2550,7 @@ codeunit 88313 "NB ML Neighbors R1"
     end;
 
     [Test]
-    procedure Refused_Gate1TempLinkedMin()
+    procedure Gate1_TempLinkedMin()
     var
         Buf: Record "NB ML Blob";
     begin
@@ -2559,7 +2559,7 @@ codeunit 88313 "NB ML Neighbors R1"
     end;
 
     [Test]
-    procedure Refused_Gate1ViewLinkedMin()
+    procedure Gate1_ViewLinkedMin()
     var
         Buf: Record "NB ML Blob";
     begin

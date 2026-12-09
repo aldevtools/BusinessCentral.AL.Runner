@@ -365,6 +365,7 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
     let kids = schema.children(top);
     schema.xp().xml_utf8
         && once_zero_root_frame(schema, top)
+        && super::root_body::measured(schema, top)
         && !kids.is_empty()
         && kids.iter().all(|&k| {
             let m = schema.node(k);
@@ -404,7 +405,6 @@ fn once_zero_root_frame(schema: &Schema, top: usize) -> bool {
         && n.source_view.is_none()
         && n.calc_fields.is_empty()
         && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
-        && super::root_body::measured(schema, top)
 }
 
 /// Either of the two roots above: a table element root that an export writes for its first row only.

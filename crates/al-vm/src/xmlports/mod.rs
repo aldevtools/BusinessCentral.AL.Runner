@@ -545,7 +545,7 @@ impl Session {
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
         if let Some(r) = pre {
             mark(inst);
-            self.xp_run_object_trigger(inst, r)?;
+            self.xp_run_pre_trigger(inst, &schema, r)?;
             unmark(inst);
             // Break, BreakUnbound and Quit in OnPreXmlPort end an import there: nothing is read, OnPostXmlPort does not run and
             // the import succeeds (corpus:"LT AY Flow Trigger Tests"/Import_pre_Break, corpus:"LT AY Flow Trigger Tests"/Import_pre_BreakUnbound, corpus:"LT AY Flow Trigger Tests"/Import_pre_Quit, Import_pre_*: `pre1;`, no rows).
