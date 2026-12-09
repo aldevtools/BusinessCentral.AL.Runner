@@ -34,8 +34,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterTyped#1", r, a)
     }),
+    ("FieldRef.SetFilterLabel#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterLabel#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
+    }),
+    ("FieldRef.SetFilterFieldRefValue#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterFieldRefValue#1", r, a)
     }),
     ("FieldRef.SetRangeFieldRefValue#1", |c, r, a| {
         c.ref_op("FieldRef.SetRangeFieldRefValue#1", r, a)
@@ -48,6 +54,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setrange_variant_fieldref_value(r, a)
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
+    ("Record.SetRangeText#1", |c, r, a| c.record_setrange_text(r, a)),
+    ("Record.SetFilterText#1", |c, r, a| c.record_setfilter_text(r, a)),
+    ("Record.SetFilterFieldRefValue#1", |c, r, a| {
+        c.record_setfilter_fieldref_value(r, a)
+    }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
     // `FieldRef.Value(X)` and `FieldRef.Value := X` as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
     // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).

@@ -3,15 +3,15 @@
 //!
 //! Pinned by the OnPrem corpus app (al-language-onprem session-system/database-and-blob-operations), BC 27.5, 28.5 and 29.0:
 //! - A user with no User Property row (an unknown User Security ID, the null GUID): the NothingInsideFilter error of User
-//!   Property, also inside a TryFunction (ODatabaseOps.al:73-80; SetUserPasswordStatement.al UnknownUser, NullGuid).
+//!   Property, also inside a TryFunction (corpus:"LT O Database Ops"/O_Database_ChangeUserPassword_SetUserPassword_Errors; corpus:"LT SUP SetUserPassword Stmt" UnknownUser, NullGuid).
 //! - Inside a TryFunction whose result is used, a user who has the row: the TryFunction write error for MODIFY, whatever the
-//!   password and the user (SetUserPasswordExistingUser.al:91-178), so that check comes after the row is found and before
+//!   password and the user (corpus:"LT SUP SetUserPassword"), so that check comes after the row is found and before
 //!   the check of the user name.
-//! - As a statement, a user with a blank User Name: the TestField error of User Name (SetUserPasswordStatement.al
+//! - As a statement, a user with a blank User Name: the TestField error of User Name (corpus:"LT SUP SetUserPassword Stmt"
 //!   UserWithBlankName).
 //! - As a statement, any other user, enabled or disabled, and any password (blank, short, without digits or symbols, 300
 //!   characters, the user name): no error; Password then holds 27 characters that are not the plain text, a different
-//!   password changes them and the same password again does not (SetUserPasswordStatement.al ExistingUser_*, DisabledUser).
+//!   password changes them and the same password again does not (corpus:"LT SUP SetUserPassword Stmt" ExistingUser_*, DisabledUser).
 //!
 //! - `NavUserAccountHelper.IsPasswordSet` reads the same Password field (`user_password_is_set`).
 //!
@@ -79,7 +79,7 @@ impl Session {
 
     /// `NavUserAccountHelper.IsPasswordSet(UserSecurityId)`, which Base Application's "Identity Management".IsUserPasswordSet
     /// asks and the User Card reaches (AL Runner issue 7447). Measured on BC 27.5, 28.5 and 29.0 (corpus PR 1330,
-    /// al-language-onprem session-system/database-and-blob-operations/SetUserPasswordStatement.al:284): No for a user row AL
+    /// al-language-onprem corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_IsUserPasswordSet): No for a user row AL
     /// inserted (its User Property row has a blank Password), Yes after `SetUserPassword` with a strong and with a blank
     /// password (Password then holds the stored text), and for an unknown user the NothingInsideFilter error of User Property,
     /// the same error `SetUserPassword` raises.
@@ -100,8 +100,8 @@ impl Session {
         }
     }
 
-    /// The NothingInsideFilter error of User Property for a User Security ID that has no row (ODatabaseOps.al:73-80;
-    /// SetUserPasswordStatement.al UnknownUser, NullGuid, IsUserPasswordSet).
+    /// The NothingInsideFilter error of User Property for a User Security ID that has no row (corpus:"LT O Database Ops"/O_Database_ChangeUserPassword_SetUserPassword_Errors;
+    /// corpus:"LT SUP SetUserPassword Stmt" UnknownUser, NullGuid, IsUserPasswordSet).
     fn no_user_property<T>(&self, up: &al_data::TableDef, sid: [u8; 16]) -> Result<T, Signal> {
         let shown = self.message_value(&Value::Guid(sid))?;
         raise(

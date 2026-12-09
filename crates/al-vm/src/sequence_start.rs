@@ -13,6 +13,7 @@
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
+use crate::storage_checkpoint::runner_rollback::Committed;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
@@ -186,7 +187,7 @@ impl SequenceStart {
 }
 
 /// The sequences of `start` that `now` (with its restart and delete flags `flags`) holds restarted, deleted or otherwise
-/// changed, sorted. Numbers taken by `Next` count as kept (SeqCarry.al:26-27).
+/// changed, sorted. Numbers taken by `Next` count as kept (the file header of corpus:"LT Y56 D1 Deletes").
 fn unkept(start: &SequenceStart, now: &HashMap<Key, Sequence>, flags: &HashMap<Key, (bool, bool)>) -> Vec<Key> {
     let mut unkept: Vec<Key> = start
         .sequences
@@ -549,11 +550,24 @@ impl Session {
     }
 
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
-    /// event's subscriber).
+    /// event's subscriber, or the end of a transaction world an unguarded run began). Every commit AL code reaches comes
+    /// here or to [`Session::commit_world`]: the runner log counts each one (`Session::runner_log_commit`).
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
-        if by == CommitBy::Statement {
-            self.runner_log_commit();
-        }
+        let committed = match by {
+            CommitBy::Statement => Committed::Statement,
+            _ => Committed::Run,
+        };
+        self.commit_logged(by, committed);
+    }
+
+    /// Commits the open transaction at the end of a transaction world a report run, an XMLport import or a TestPage
+    /// operation began (`CommitBy::Other`); the runner log counts it apart ([`Committed::World`]).
+    pub(crate) fn commit_world(&mut self) {
+        self.commit_logged(CommitBy::Other, Committed::World);
+    }
+
+    fn commit_logged(&mut self, by: CommitBy, committed: Committed) {
+        self.runner_log_commit(committed);
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
     }
@@ -595,12 +609,12 @@ impl Session {
 
     /// A test of a codeunit under TestIsolation = Codeunit failed: every sequence that `start` did not hold is gone,
     /// as its `NumberSequence.Insert` is rolled back with the failed test, also when an earlier test that passed made it
-    /// (tests/al-language-isolation-probe/src/IsolProbeAfterRollback.Codeunit.al:58-69 S3 inserts, S4 fails at :77-78,
-    /// and S8 :117-123, S9 :125-132 find the sequence gone: oracle/28/xunit-isolation-codeunit.xml, BC 28.4, runner
+    /// (corpus:"LT DJ Isol After Rollback"/S3_NextOnNumberSequence S3 inserts, S4 fails at corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack,
+    /// and S8 corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists, S9 corpus:"LT DJ Isol After Rollback"/S9_NumberSequenceNotReset find the sequence gone: oracle/28/xunit-isolation-codeunit.xml, BC 28.4, runner
     /// 61301). Without a failed test in between, a later test of the codeunit sees the new sequence
-    /// (codeunits/run-onrun/SeqCarry.al:20-21, under 130450).
+    /// (the file header of corpus:"LT Y56 D1 Deletes", under 130450).
     /// Numbers taken by `Next` from a sequence of `start` are kept, as they are when the codeunit's writes are rolled
-    /// back at its end (SeqCarry.al:26-27). `None`: no sequence was new. `Some(true)`: the new ones were removed.
+    /// back at its end (the file header of corpus:"LT Y56 D1 Deletes"). `None`: no sequence was new. `Some(true)`: the new ones were removed.
     /// `Some(false)`: a sequence of `start` was restarted, deleted or otherwise changed since, which no probe measures;
     /// the new ones are removed, `start`'s are left as they are.
     pub fn drop_sequences_inserted_since(&mut self, start: &SequenceStart) -> Option<bool> {
@@ -616,7 +630,7 @@ impl Session {
     }
 
     /// The sequences `start` did not hold, sorted. A failed test under TestIsolation = Codeunit is undone back to its
-    /// last `Commit()` (tests/al-language-isolation-probe/src/SdIsolCommitError.Codeunit.al:26-27 under runner 61301,
+    /// last `Commit()` (the file header of corpus:"LT SD Isol Commit Error" under runner 61301,
     /// measured for rows); what that leaves of a new sequence after a `Commit()` is not measured. Call before
     /// [`Session::drop_sequences_inserted_since`].
     pub fn sequences_inserted_since(&self, start: &SequenceStart) -> Vec<Key> {
@@ -632,7 +646,7 @@ impl Session {
 
     /// The sequences of `start` that were restarted, deleted or otherwise changed since, sorted: what a failed test's
     /// rollback leaves of them under TestIsolation = Codeunit is not measured. Numbers taken by `Next` count as kept
-    /// (SeqCarry.al:26-27).
+    /// (the file header of corpus:"LT Y56 D1 Deletes").
     pub fn unkept_sequences_since(&self, start: &SequenceStart) -> Vec<Key> {
         unkept(start, &self.sequences, &self.change_flags())
     }
