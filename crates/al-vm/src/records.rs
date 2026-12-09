@@ -50,15 +50,15 @@ mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
-mod validate_event_xrec;
+pub(crate) mod validate_event_xrec;
+pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
-pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
+pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
-pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
@@ -1199,7 +1199,7 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
@@ -2059,6 +2059,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
@@ -2096,7 +2097,7 @@ impl Session {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            (Some(base), true) => src.bytes != *base && src.bytes != buf.bytes,
+                            (Some(_), true) => al_builtins::stream_self_copy::write_is_gone(&src, &buf),
                             (None, true) => false,
                         }
                     }
@@ -2162,6 +2163,8 @@ impl Session {
             b.render_pending = pending;
             b.loaded = true;
             b.refetch = false;
+            drop(b);
+            al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())
     }

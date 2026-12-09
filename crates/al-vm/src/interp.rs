@@ -2056,13 +2056,18 @@ impl Session {
                             .borrow()
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
+                        let write = match how {
+                            Store::Assign | Store::AssignRecordOfVariant => {
+                                crate::records::whole_write_cells::WholeWrite::Assign {
+                                    same_table: dst.borrow().table == src.borrow().table,
+                                    source: crate::records::whole_write_cells::AssignSource::of(&src.borrow()),
+                                    from_variant: how == Store::AssignRecordOfVariant,
+                                }
+                            }
+                            _ => crate::records::whole_write_cells::WholeWrite::WriteBack,
+                        };
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(
-                            &dst,
-                            &mut d,
-                            fields.into(),
-                            crate::records::WholeWriter::Assignment,
-                        );
+                        self.replace_record_fields(&dst, &mut d, fields.into(), write);
                         d.row_origin = row_origin;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
