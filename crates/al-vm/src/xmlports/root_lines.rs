@@ -18,8 +18,8 @@
 //! - The line: UseTemporary = true, or a SourceTableView with a filter and no sorting (ROZM_RozTempLine, ROZM_RozViewLine).
 //! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*).
 //!
-//! Only the shapes of ROZL_* run with no Encoding = UTF8: the ports with all declarations or none, one assignment in each trigger,
-//! and no other member. Every other shape was measured with Encoding = UTF8 only.
+//! Only the shapes of ROZL_* run with no Encoding = UTF8: the ports with all declarations or none, the one assignment of each trigger as they
+//! have it (`rozl_assignment`), and no other member. Every other shape was measured with Encoding = UTF8 only.
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -130,6 +130,8 @@ struct Members {
     line: Vec<Owner>,
     /// Any routine beyond the one OnAfterGetRecord of each table element that assigns one text element of its own.
     extras: bool,
+    /// Each OnAfterGetRecord is the one assignment of ROZL_* (see [`rozl_assignment`]).
+    rozl: bool,
 }
 
 impl Members {
@@ -145,9 +147,14 @@ impl Members {
         }
         used.extend(proc);
         let mut lines = Vec::new();
+        let mut rozl = false;
         if let Some(r) = schema.node(line).trigger("onaftergetrecord") {
             used.push(r);
             lines = Self::assignments(schema, top, line, r, Owner::Line)?;
+            let root_r = schema.node(top).trigger("onaftergetrecord");
+            rozl = [(root_r, Owner::Root), (Some(r), Owner::Line)]
+                .into_iter()
+                .all(|(t, o)| t.is_some_and(|t| rozl_assignment(schema, top, line, t, o)));
         }
         let mut extras = proc.is_some();
         for (name, filter_ok) in [("OnInitXmlPort", false), ("OnPreXmlPort", true)] {
@@ -159,12 +166,13 @@ impl Members {
         }
         used.sort_unstable();
         used.dedup();
-        (used.len() == routines.len()).then_some(Members { root, line: lines, extras })
+        (used.len() == routines.len()).then_some(Members { root, line: lines, extras, rozl })
     }
 
-    /// The UTF-16 ports of ROZL_*: a trigger of one assignment to a text element of its own table element in each table element.
+    /// The UTF-16 ports of ROZL_*: a trigger of one assignment to a text element of its own table element in each table element,
+    /// of the value and at the position the cells have.
     fn pinned_for_utf16(&self) -> bool {
-        self.root == [Owner::Root] && self.line == [Owner::Line]
+        self.root == [Owner::Root] && self.line == [Owner::Line] && self.rozl
     }
 
     /// The root's OnAfterGetRecord `r`: assignments, or one call of a procedure of the port that holds them.
@@ -284,6 +292,37 @@ fn value(e: &Expr, slot: usize, formatted: bool) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether routine `r` of the table element of `from` is the one assignment of the UTF-16 cells (ROZL_*, XpRootTableOnceZeroExport.al
+/// xmlports 75207-75209): the root's sets its second text element (`DocumentNumber`) to a field of the root record, the line's sets
+/// its first (`Reference`) to `Format(Line."Line No.") + '/' + Format(Line.Qty)`; each port has two text elements in the root and two
+/// in the line.
+fn rozl_assignment(schema: &Schema, top: usize, line: usize, r: usize, from: Owner) -> bool {
+    let (node, expected) = if from == Owner::Root { (top, 1) } else { (line, 0) };
+    let texts: Vec<usize> = schema
+        .children(node)
+        .iter()
+        .copied()
+        .filter(|&k| schema.node(k).kind == ir::XmlNodeKind::Text)
+        .collect();
+    let routine = &schema.engine.program.objects[schema.object].routines[r];
+    let [Stmt::Assign(Place::Global(g), e)] = Members::stmts(routine)[..] else {
+        return false;
+    };
+    let own_field = |e: &Expr| matches!(unconverted(e), Expr::Load(Place::Field(b, _)) if matches!(**b, Place::Global(s) if Some(s) == schema.node(node).slot));
+    let formatted = |e: &Expr| {
+        matches!(unconverted(e), Expr::Builtin { id, receiver: None, args, .. }
+            if *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [Arg::Value(v)] if own_field(v)))
+    };
+    let shape = if from == Owner::Root {
+        own_field(e)
+    } else {
+        matches!(unconverted(e), Expr::Binary(BinOp::Add, ab, b)
+            if formatted(b) && matches!(unconverted(ab), Expr::Binary(BinOp::Add, a, sep)
+                if formatted(a) && matches!(unconverted(sep), Expr::Const(ir::Const::Text(t)) if &**t == "/")))
+    };
+    texts.len() == 2 && texts.get(expected).is_some_and(|&k| schema.node(k).slot == Some(*g)) && shape
 }
 
 /// The measured request page needs UseRequestPage = false (ROZM_RequestPageDefined); a port with none declares nothing about it.

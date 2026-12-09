@@ -1,5 +1,5 @@
 # Corpus PR 2076 (XpRootLineShapes.al, ROZM_*, draft, not pinned) measures these ports on BC 27.5, 28.5 and 29.0; main refused every one.
-# The refused tests of the codeunit NB RL Refused (UTF-16 variants, temporary line with a view, sorted view, request page without UseRequestPage = false, OnPreXmlPort filter with no record) run on neither side.
+# The refused tests of the codeunit NB RL Refused (UTF-16 variants including a root value of a constant and a field and the other text element set, temporary line with a view, sorted view, request page without UseRequestPage = false, OnPreXmlPort filter with no record) run on neither side.
 NB RL Shapes::ROZM_RootDecLineBare	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2076 (ROZM_RootDecLineBare)
 NB RL Shapes::ROZM_RootBareLineMinMax	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2076 (ROZM_RootBareLineMinMax)
 NB RL Shapes::ROZM_RootBareLineMin	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2076 (ROZM_RootBareLineMin)

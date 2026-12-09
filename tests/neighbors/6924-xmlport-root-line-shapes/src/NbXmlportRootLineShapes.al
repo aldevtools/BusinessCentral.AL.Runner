@@ -2234,6 +2234,24 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
+    procedure Refused_U16RootConstField()
+    begin
+        Run(Xmlport::"NB RL U16 Root Const Field");
+    end;
+
+    [Test]
+    procedure Refused_U16RootSetsSender()
+    begin
+        Run(Xmlport::"NB RL U16 Root Sets Sender");
+    end;
+
+    [Test]
+    procedure Refused_U16LineSetsStatus()
+    begin
+        Run(Xmlport::"NB RL U16 Line Sets Status");
+    end;
+
+    [Test]
     procedure Refused_TempAndView()
     begin
         Run(Xmlport::"NB RL Temp And View");
@@ -2660,4 +2678,169 @@ xmlport 88466 "NB RL Pre Filter Unfiltered"
     begin
         Document.SetRange("No.", 'H3');
     end;
+}
+
+xmlport 88467 "NB RL U16 Root Const Field"
+{
+    // local object: the UTF-16 port of ROZL_Utf16MinOnce (no Encoding) with a root value of a constant and a field.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB RL Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB RL Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                    TextType = Text;
+                }
+                textelement(Status)
+                {
+                    TextType = Text;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := 'root ' + Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88468 "NB RL U16 Root Sets Sender"
+{
+    // local object: the UTF-16 port of ROZL_Utf16MinOnce (no Encoding) with the root trigger setting the first text element.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB RL Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB RL Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                    TextType = Text;
+                }
+                textelement(Status)
+                {
+                    TextType = Text;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Reference := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                SenderID := Document."No.";
+            end;
+        }
+    }
+}
+
+xmlport 88469 "NB RL U16 Line Sets Status"
+{
+    // local object: the UTF-16 port of ROZL_Utf16MinOnce (no Encoding) with the line trigger setting the second text element.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+
+    schema
+    {
+        tableelement(Document; "NB RL Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            textelement(DocumentNumber)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "NB RL Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference)
+                {
+                    TextType = Text;
+                }
+                textelement(Status)
+                {
+                    TextType = Text;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Status := Format(Line."Line No.") + '/' + Format(Line.Qty);
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                DocumentNumber := Document."No.";
+            end;
+        }
+    }
 }
