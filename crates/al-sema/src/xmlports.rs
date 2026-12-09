@@ -859,6 +859,19 @@ fn table_object(cx: &Context, name: &str) -> Option<usize> {
     }
 }
 
+/// What node `i` declares of MinOccurs and MaxOccurs: `MinOccurs = Zero`, an explicit `MinOccurs = Once`, and `MaxOccurs`
+/// (`Some(true)` for Unbounded, `Some(false)` for Once, `None` for none).
+fn declared_occurs(layout: &Layout, i: usize) -> (bool, bool, Option<bool>) {
+    let min = layout.property(i, "MinOccurs").map(|v| v.trim().to_ascii_lowercase());
+    (
+        min.as_deref() == Some("zero"),
+        min.as_deref() == Some("once"),
+        layout
+            .property(i, "MaxOccurs")
+            .map(|v| v.trim().eq_ignore_ascii_case("unbounded")),
+    )
+}
+
 /// The IR of xmlport `cx.oi`. `reasons` are what the schema walk and the lowering of the
 /// element variables already found.
 /// The `MinOccurs` and `MaxOccurs` values the corpus pins, per kind of node; any other value, or either property on another kind of node,
@@ -1102,6 +1115,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     .map(|r| (t.name().to_ascii_lowercase(), r))
             })
             .collect();
+        let (min_zero, min_once, max_unbounded) = declared_occurs(&layout, i);
         let mut node = ir::XmlNode {
             name: raw.name.clone(),
             xml_name: raw.xml_name.clone(),
@@ -1117,15 +1131,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
             auto_update: flag("AutoUpdate", false),
             auto_replace: flag("AutoReplace", false),
             use_temporary: flag("UseTemporary", false),
-            min_zero: layout
-                .property(i, "MinOccurs")
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("zero")),
-            min_once: layout
-                .property(i, "MinOccurs")
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("once")),
-            max_unbounded: layout
-                .property(i, "MaxOccurs")
-                .map(|v| v.trim().eq_ignore_ascii_case("unbounded")),
+            min_zero,
+            min_once,
+            max_unbounded,
             width: layout.property(i, "Width").and_then(|v| v.trim().parse().ok()),
             ns_prefix: layout
                 .property(i, "NamespacePrefix")
