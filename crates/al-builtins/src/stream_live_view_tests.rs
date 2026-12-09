@@ -67,6 +67,17 @@ fn a_reload_in_place_marks_the_stream_and_a_read_past_the_new_end_refuses() {
 }
 
 #[test]
+fn a_consumer_refuses_where_a_read_does_and_follows_otherwise() {
+    let buf = blob(b"abcdefgh");
+    let mut s = InState::live(buf.clone(), Encoding::default());
+    s.pos = 7;
+    load_bytes(&mut buf.borrow_mut(), b"hello".to_vec());
+    assert!(matches!(follow_for_read(&mut s), Err(Signal::Unsupported(_))));
+    let mut unread = InState::live(buf, Encoding::default());
+    assert!(follow_for_read(&mut unread).is_ok());
+}
+
+#[test]
 fn a_reload_with_the_same_bytes_marks_nothing() {
     let buf = blob(b"abc");
     let mut s = InState::live(buf.clone(), Encoding::default());

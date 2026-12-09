@@ -1371,7 +1371,7 @@ impl Session {
                 }
                 let bytes = match &mut *h.borrow_mut() {
                     LibraryValue::InStream(st) => {
-                        al_builtins::stream_live_view::follow(st);
+                        al_builtins::stream_live_view::follow_for_read(st)?;
                         st.rest()
                     }
                     other => return unsupported(format!("CopyStream from {} into a DotNet stream", other.describe())),

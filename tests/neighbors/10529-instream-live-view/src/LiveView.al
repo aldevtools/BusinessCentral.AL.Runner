@@ -7,6 +7,7 @@ table 50100 "N LV Rec"
         field(1; Id; Integer) { }
         field(2; Data; Blob) { }
         field(3; Data2; Blob) { }
+        field(4; Pic; Media) { }
     }
 
     keys

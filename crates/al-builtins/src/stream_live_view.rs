@@ -18,7 +18,7 @@
 //! ResetPosition and `Position :=` answer (every cell of Cells.al:865-2300 asserts them). The mark is the stream's own
 //! ([`View::replaced`]): a stream made after the replace never refuses.
 //!
-//! Entry points: [`follow`], [`follow_out`], [`refuse_read_past_end`], [`assigned_over`], [`detached`], [`load_bytes`],
+//! Entry points: [`follow`], [`follow_for_read`], [`follow_out`], [`refuse_read_past_end`], [`assigned_over`], [`detached`], [`load_bytes`],
 //! [`View`], [`LiveView`].
 
 use crate::assumptions::{Assumption, assume};
@@ -204,6 +204,13 @@ pub fn follow(s: &mut InState) {
         s.source = Source::Live(next);
         s.on_blob_field = false;
     }
+}
+
+/// [`follow`] for a consumer that reads the rest of the stream (`XmlDocument.ReadFrom`, `Media.ImportStream`, an XMLport import,
+/// `CopyStream` into a .NET stream): a read like `ReadText`, so it refuses where `ReadText` does ([`refuse_read_past_end`]).
+pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
+    follow(s);
+    refuse_read_past_end(s, false)
 }
 
 /// Before a write through an `OutStream` on `b`: moves it to the buffer that replaced `b`, at the position it stood at. The write
