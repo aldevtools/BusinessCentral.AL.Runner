@@ -128,7 +128,7 @@ fn field_prop(f: &FieldInfo, name: &str) -> Option<String> {
 
 /// A normal field table `t` declares itself, whose caption no tableextension changes and that states no CaptionML: the
 /// field facts every cell of DataItemNamesDottedQualifier.al shares (:30-37, :348-359 at cf6884b9), and of the field of
-/// reports/dataset/ReportColumnFormatsHeaderRest.al:25.
+/// corpus:table:"LT RCF Row".
 fn plain_own_field(f: &FieldInfo, t: usize) -> bool {
     f.class == crate::members::FieldClass::Normal
         && f.declared_in == Some(t)

@@ -1,6 +1,6 @@
 //! A BigInteger expression assigned to an Integer converts to Integer (al-runner issue 6660): the Variant it is passed
 //! as then holds an Integer, not a BigInteger. `:=` of a BigInteger into an Integer converts
-//! (types/operators-expressions/Y31ConvCv.al:962-971 `BigInteger_To_Integer`).
+//! (corpus:"LT Y31 Cv BigInteger"/BigInteger_To_Integer `BigInteger_To_Integer`).
 
 use al_testkit::{run, text};
 
@@ -51,7 +51,7 @@ fn bigint_mod_into_integer_is_an_integer() {
 
 #[test]
 fn bigint_div_stays_a_bigint_in_a_variant() {
-    // PBinaryUnaryExpressions.al:141, :180: `Big div 2` is a BigInteger.
+    // corpus:"LT P Binary Unary Expressions"/PBinary_ResultTypes: `Big div 2` is a BigInteger.
     let s = src("procedure F(): Text begin exit(Kind(Ms() div 2)); end;");
     assert_eq!(text(run(&s, "F")), "No/Yes");
 }

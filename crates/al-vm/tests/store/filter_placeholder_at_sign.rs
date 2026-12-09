@@ -1,6 +1,6 @@
 //! A placeholder value that starts with `@` is the case-insensitive operator, as when it is written in the filter (al-runner issue
 //! 7034): `SetFilter(Printer, '<>%1', '@NO PRINT')` leaves out `NO PRINT` and `no print` and keeps `@NO PRINT`
-//! (record/filters/PlaceholderAtSignValue.al, staging r6980).
+//! (corpus:"LT R6 Placeholder At Sign", staging r6980).
 
 use al_testkit::text;
 

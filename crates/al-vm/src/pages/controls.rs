@@ -240,9 +240,11 @@ impl Session {
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
+        let part_updates = Self::part_updates_in_validate(st);
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
+            self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -405,7 +407,11 @@ impl Session {
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
         // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
         let caption = self.control_caption(st, idx)?;
-        let fmt = self.set_value_format(st, idx)?;
+        let fmt = al_builtins::pagefmt::ControlFormat {
+            work_date: self.work_date_day(),
+            today: Some(self.today_day_number()),
+            ..self.control_format(st, idx)?
+        };
         let mut arg = args.first().cloned().unwrap_or(Value::Null);
         self.table_values_allowed_entry(st, idx, &ty, &mut arg, &current, from_variant)?;
         if self.request_record_choice_type(st, idx).is_some() {

@@ -37,7 +37,7 @@ fn run_with_base(base: &str, objects: &str) -> Vec<(String, Outcome)> {
 }
 
 // An enum field added by a table extension of another app: its value is an enum value, so a Variant
-// reports IsOption. Corpus types/TestVariantExtended.al:261 pins IsOption for an enum in a Variant.
+// reports IsOption. corpus:"Test Variant Extended"/Variant_IsOption_ReturnsTrue_WhenAssignedEnum pins IsOption for an enum in a Variant.
 #[test]
 fn enum_field_of_extension_in_another_app_reads_as_enum() {
     let base = "table 69400 \"NB5 Base\" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }";
@@ -55,8 +55,8 @@ codeunit 69402 T { Subtype = Test;
     }
 }
 
-// ErrorInfo.SystemId is assignable and reads back: errors/errorinfo/EnTErrorInfoProps.al:106-115 (a row's
-// SystemId round-trips) and :259-262 (a null Guid reads as null); :42 (a fresh ErrorInfo holds a null Guid).
+// ErrorInfo.SystemId is assignable and reads back: corpus:"LT EnT ErrorInfo Props"/Create_FullOverload (a row's
+// SystemId round-trips) and corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId (a null Guid reads as null); corpus:"LT EnT ErrorInfo Props"/Create_Defaults (a fresh ErrorInfo holds a null Guid).
 #[test]
 fn error_info_system_id_assigns_and_reads_back() {
     let main = "

@@ -1,7 +1,7 @@
 //! A second Import on the same XmlPort instance whose schema has no table element reads the new source again and keeps the
 //! instance's globals (al-runner issue 6657): real BC values from corpus writer Y66
-//! (xmlports/shapes-properties/Y66XmlPortVarMembers.al:235-277 `got = a;a;`, not on corpus master yet). With a table
-//! element the second Import reads nothing (xmlport_export_again.rs, QrXpContainerOccurs.al TT_ImportTwice_*).
+//! (corpus:"LT Y66 XmlPort Var Members"/Y66_XmlPortVar_Twice `got = a;a;`, not on corpus master yet). With a table
+//! element the second Import reads nothing (xmlport_export_again.rs, corpus:"LT QR XP Container Tests" TT_ImportTwice_*).
 
 use al_testkit::text;
 

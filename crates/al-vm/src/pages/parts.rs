@@ -52,6 +52,7 @@ impl Session {
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
+        st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
@@ -911,7 +912,9 @@ impl Session {
                 // before (crates/al-test-cli/tests/suite/list_read_order.rs, Microsoft's ERM Base Calendar 134233).
                 if skipped_unlinked && !hidden && !linked {
                     child.borrow_mut().refresh.cancel();
-                    self.sync_part(st, i, &child)?;
+                    if !self.refill_part_after_host_next(st, i, &child)? {
+                        self.sync_part(st, i, &child)?;
+                    }
                 }
                 continue;
             }
