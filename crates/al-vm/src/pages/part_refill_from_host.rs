@@ -270,7 +270,9 @@ impl Session {
     /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
     /// `R51;`; corpus PR 1823 testpage/PnF06FindListMoves.al WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
     /// after the open read). Before the host's OnQueryClosePage and OnClosePage
-    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
+    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`). The parts the second read at the open refilled
+    /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
+    /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {

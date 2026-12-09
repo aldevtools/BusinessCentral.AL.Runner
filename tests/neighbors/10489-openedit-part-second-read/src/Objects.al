@@ -519,3 +519,209 @@ page 51464 "NB10489 Plain Card Host"
         CurrPage.Lines.Page.Ask();
     end;
 }
+
+// The find part with an OnOpenPage of its own, empty (review of runner PR 10509, H1): no cell measures it.
+page 51465 "NB10489 Open Page Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10489 Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Pos: Date;
+
+    procedure Ask()
+    var
+        i: Integer;
+    begin
+        Walker.Add('U');
+        Rec.DeleteAll();
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+// Its ListPlus host.
+page 51466 "NB10489 Open Page Part Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Open Page Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask();
+    end;
+}
+
+// The host asks its own CurrPage.Update(false) after the part's (review of runner PR 10509, H2): no cell measures it.
+page 51467 "NB10489 Self After Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask();
+        CurrPage.Update(false);
+    end;
+}
+
+// The host asks its own CurrPage.Update(false) before the part's.
+page 51468 "NB10489 Self Before Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Update(false);
+        CurrPage.Lines.Page.Ask();
+    end;
+}
+
+// The plain part whose OnOpenPage leaves Rec on day 2 (review of runner PR 10509, H1): no cell measures it.
+page 51469 "NB10489 Plain Day Two Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10489 Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 30 do begin
+            Rec.Init();
+            Rec.Day := DMY2Date(1, 1, 2030) + No - 1;
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.Get(DMY2Date(2, 1, 2030));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('P' + Format(Rec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB10489 Walker";
+
+    procedure Ask()
+    var
+        i: Integer;
+    begin
+        Walker.Add('U');
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+// Its ListPlus host.
+page 51470 "NB10489 Plain Day Two Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Plain Day Two Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask();
+    end;
+}

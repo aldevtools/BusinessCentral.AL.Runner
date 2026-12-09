@@ -10,6 +10,8 @@ pub struct OpenReadAsks {
     from_host_read: Vec<(usize, bool)>,
     /// After the first of them, a part of the host asked its `Update` from other code before the open ended.
     other: bool,
+    /// The host asked its own `CurrPage.Update` during the open.
+    own: bool,
 }
 
 impl OpenReadAsks {
@@ -25,11 +27,16 @@ impl OpenReadAsks {
         }
     }
 
-    /// The asks of the host's read, when no other code asked a part's `Update` after them; `None` when nothing was noted
-    /// or other code asked too. Leaves the record empty.
+    /// The host asked its own `CurrPage.Update`: before or after the asks of its read, it drops them.
+    pub fn host_asked_its_own(&mut self) {
+        self.own = true;
+    }
+
+    /// The asks of the host's read, when no other code asked a part's `Update` after them and the host asked no `Update`
+    /// of its own; `None` when nothing was noted, other code asked too or the host asked its own. Leaves the record empty.
     pub fn take_from_host_read(&mut self) -> Option<Vec<(usize, bool)>> {
         let taken = std::mem::take(self);
-        (!taken.from_host_read.is_empty() && !taken.other).then_some(taken.from_host_read)
+        (!taken.from_host_read.is_empty() && !taken.other && !taken.own).then_some(taken.from_host_read)
     }
 
     /// The page closed: nothing it noted carries over to a later open.
@@ -56,6 +63,18 @@ mod tests {
         let mut a = OpenReadAsks::default();
         a.host_read_asked(3, false);
         a.other_asked();
+        assert_eq!(a.take_from_host_read(), None);
+        assert_eq!(a, OpenReadAsks::default());
+    }
+
+    #[test]
+    fn the_hosts_own_update_drops_the_asks_before_or_after_them() {
+        let mut a = OpenReadAsks::default();
+        a.host_asked_its_own();
+        a.host_read_asked(3, false);
+        assert_eq!(a.take_from_host_read(), None);
+        a.host_read_asked(3, false);
+        a.host_asked_its_own();
         assert_eq!(a.take_from_host_read(), None);
         assert_eq!(a, OpenReadAsks::default());
     }

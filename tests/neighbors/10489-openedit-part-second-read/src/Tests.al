@@ -308,4 +308,52 @@ codeunit 51461 "NB10489 Tests"
         Check('open', Walker.Take(), 'U;' + PlainRead());
         Host.Close();
     end;
+
+    [Test]
+    procedure OpenEdit_PartWithOnOpenPage_KeepsMainsOneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Open Page Part Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_HostUpdateAfterPart_KeepsMainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Self After Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_HostUpdateBeforePart_KeepsMainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Self Before Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure OpenEdit_PlainPartOnDayTwo_KeepsMainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Day Two Host";
+    begin
+        Seed(false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Host.Close();
+    end;
 }

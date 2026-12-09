@@ -26,10 +26,11 @@
 //! Served for those shapes only, under assumption `openedit-part-second-read` until the probes are pinned: the test's own
 //! OpenEdit or OpenView of a top-level ListPlus or Card page with no extension or subscriber, whose only page trigger is
 //! OnAfterGetRecord and whose only part is that ListPart, open on a stored row; the part's `Update` asked from the host's
-//! first OnAfterGetRecord of the open read, nothing else asking a part's Update before the open ends and none waiting before
-//! the read. A part of `refill_part_shape` (OnFindRecord, OnNextRecord and OnAfterGetRecord over a temporary table) with
-//! one `Update(false)`, one `Update(true)` or two `Update(false)` (`asks_measured`); a plain part on a ListPlus host with one
-//! `Update(false)`. Every other shape keeps main's path (one read).
+//! first OnAfterGetRecord of the open read, nothing else asking a part's Update before the open ends, the host asking no
+//! Update of its own and none waiting before the read. A part of `refill_part_shape` (OnFindRecord, OnNextRecord and
+//! OnAfterGetRecord over a temporary table) without OnOpenPage, with one `Update(false)`, one `Update(true)` or two
+//! `Update(false)` (`asks_measured`); a plain part whose OnOpenPage ends with `Rec.FindFirst()`, on a ListPlus host, with
+//! one `Update(false)`. Every other shape keeps main's path (one read).
 //!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
@@ -37,6 +38,7 @@
 use super::code_close_veto::TriggerKind;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::builtin_id::ids;
 
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`. When its host is a top-level page reading its first row at the open and
@@ -49,6 +51,9 @@ impl Session {
             .as_ref()
             .and_then(|(h, i)| h.upgrade().map(|h| (h, *i)))
         else {
+            // The page has no host: its own `Update` (review of runner PR 10509, H2: no cell measures a host that asks its own
+            // Update at the open).
+            st.borrow_mut().open_read_asks.host_asked_its_own();
             return;
         };
         let from_host_read = {
@@ -88,7 +93,11 @@ impl Session {
         if !waiting.is_empty() || !part.borrow().refresh.asked() || !self.open_host_measured(st) {
             return Ok(());
         }
-        if Self::asks_measured(&saves) && self.refill_part_shape(st, part_idx, &part) {
+        // The measured find parts declare no OnOpenPage (review of runner PR 10509, H1).
+        if Self::asks_measured(&saves)
+            && !self.declares(&part, "onopenpage")
+            && self.refill_part_shape(st, part_idx, &part)
+        {
             assume(Assumption::OpenEditPartSecondRead);
             // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
@@ -114,7 +123,31 @@ impl Session {
             && ["onfindrecord", "onnextrecord", "onaftergetcurrrecord"]
                 .iter()
                 .all(|t| !self.declares(part, t))
+            && self.open_page_ends_on_find_first(part)
             && self.unlinked_temp_list_part(host, part_idx, part)
+    }
+
+    /// The part's OnOpenPage ends with `Rec.FindFirst();`, so it leaves Rec on the first row of its view, as `PAG OR Plain
+    /// Part`'s does (review of runner PR 10509, H1: no cell measures an OnOpenPage that leaves Rec on another row).
+    fn open_page_ends_on_find_first(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let program = &engine.program;
+        let object = part.borrow().object as usize;
+        let o = &program.objects[object];
+        let (Some(rec), Some(page)) = (o.rec_slot, o.page.as_ref()) else {
+            return false;
+        };
+        let on_rec = |a: &ir::Arg| matches!(a, ir::Arg::Value(ir::Expr::Load(ir::Place::Global(g))) | ir::Arg::Ref(ir::Place::Global(g)) if *g == rec);
+        let find_first = |s: &ir::Stmt| {
+            matches!(s, ir::Stmt::Expr(ir::Expr::Builtin { id, receiver: Some(r), args, .. })
+                if *id == ids::RECORD_FINDFIRST_1 && args.is_empty() && on_rec(r))
+        };
+        page.triggers.iter().any(|(name, r)| {
+            name == "onopenpage"
+                && super::pinned_shape::code_stmts(program, object, *r)
+                    .last()
+                    .is_some_and(|s| find_first(s))
+        })
     }
 
     /// The hosts of the cells: opened by the test's own OpenEdit or OpenView and still as opened, a ListPlus or Card page with
