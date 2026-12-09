@@ -444,6 +444,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         rollback_unpinned,
         rollback_kind,
         last_commit_wrote: _,
+        last_commit: _,
         open,
         failed_sql_rename,
         insert_from_al,
