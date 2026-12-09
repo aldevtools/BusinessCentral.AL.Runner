@@ -95,7 +95,7 @@ impl Session {
             // The row's fields as main's snapshot gives them (`delete_all.rs` `row_record`): the whole row, read back.
             cr.ran.push(t.primary_key(&row));
             crate::sqltime::read_back(&mut row);
-            self.cursor_reads(&cr.cursor, row, &load)?;
+            self.cursor_reads(&cr, row, &load)?;
             let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
             let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
@@ -137,10 +137,15 @@ impl Session {
         Ok(())
     }
 
-    /// Puts `row`, read by the cursor, into `cursor` as `load` says: as the caller's record (the buffer as it was),
-    /// under the load fields a row's code set (a fresh partial fetch, as `partial.rs` `Session::note_partial_fetch`
-    /// reads one: the list, the current key, the filters' fields and the system fields) or whole.
-    fn cursor_reads(&mut self, cursor: &Rec, row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
+    /// Puts `row`, read by the cursor of `cr`, into the cursor as `load` says: as the caller's record (the buffer as it
+    /// was), under the load fields a row's code set (a fresh partial fetch, as `partial.rs` `Session::note_partial_fetch`
+    /// reads one: the list, the current key, the filters' fields and the system fields) or whole. The row starts with the
+    /// whole-write marks the cursor started with (`RecordState::fields_from_other`, `whole_write_unmeasured`), as a row
+    /// of main's snapshot does (`delete_all.rs` `row_record`, a copy of the statement's record): a whole write an
+    /// earlier row's code made into the cursor (`Rec := Other`) stays with that row, since the next row is read from the
+    /// table.
+    fn cursor_reads(&mut self, cr: &CursorRun, row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
+        let cursor = &cr.cursor;
         match load {
             RowLoad::Callers => {}
             RowLoad::Under(_) => {
@@ -149,7 +154,10 @@ impl Session {
             }
             RowLoad::Whole => crate::partial::note_full_fetch(&mut cursor.borrow_mut()),
         }
-        cursor.borrow_mut().fields = row.into();
+        let mut c = cursor.borrow_mut();
+        c.fields = row.into();
+        c.fields_from_other = cr.at_start.fields_from_other;
+        c.whole_write_unmeasured = cr.at_start.whole_write_unmeasured;
         Ok(())
     }
 

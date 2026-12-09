@@ -53,3 +53,73 @@ fn a_row_the_cursor_ran_runs_once() {
     let seen = text(al_testkit::run_in(SRC, "C", "LoadFieldsAndGet"));
     assert_eq!(seen.matches('1').count(), 1, "{seen}");
 }
+
+const WHOLE_WRITE_SRC: &str = r#"
+table 69973 "DAC2 Whole"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Note; Text[30]) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate() var Log: Codeunit "DAC2 WLog"; begin Log.Add('V' + Format(Id) + ' x=' + xRec.Note); end;
+        }
+    }
+    keys { key(PK; Id) { } }
+    trigger OnDelete()
+    var Other: Record "DAC2 Whole";
+    begin
+        Note := 'TRIG';
+        Validate(Aux, 9);
+        if Id = 1 then begin Other := Rec; Rec := Other; end;
+    end;
+}
+tableextension 69974 "DAC2 Whole E1" extends "DAC2 Whole"
+{
+    fields { field(69974; E1; Text[30]) { } }
+    trigger OnBeforeInsert()
+    var Log: Codeunit "DAC2 WLog";
+    begin
+        Log.Add('E.BI x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+    trigger OnBeforeDelete()
+    var Log: Codeunit "DAC2 WLog";
+    begin
+        Log.Add('E.BD x=' + xRec.Note + '/' + Format(xRec.Aux));
+    end;
+}
+codeunit 69975 "DAC2 WLog"
+{
+    SingleInstance = true;
+    var Lines: List of [Text];
+    procedure Add(Line: Text)
+    begin
+        Lines.Add(Line);
+    end;
+    procedure Text(): Text var L: Text; T: Text; begin foreach L in Lines do if L.StartsWith('V') then T += L + ';'; exit(T); end;
+}
+codeunit 69971 C
+{
+    Subtype = Test;
+    [Test]
+    procedure Rows()
+    var R: Record "DAC2 Whole"; Log: Codeunit "DAC2 WLog"; i: Integer;
+    begin
+        for i := 1 to 2 do begin R.Id := i; R.Note := 'ROW' + Format(i); R.Insert(false); end;
+        R.SetRange(Id, 1, 2);
+        R.DeleteAll(true);
+        Error(Log.Text());
+    end;
+}
+"#;
+
+/// Row 1's OnDelete writes a whole record into Rec (`Rec := Other`). The cursor reads row 2 from the table, so row 2
+/// starts without that whole-write mark, as a row of main's snapshot does, and the Validate in its OnDelete gets the
+/// copy of the row as read (the T1D layout, corpus PR 2010 at a4033236 XRecOwnValidateTests.al `T1D_DeleteAll_Range`
+/// :857), not Rec before the Validate.
+#[test]
+fn a_row_the_cursor_reads_starts_without_an_earlier_rows_whole_write() {
+    let seen = al_testkit::error_message(al_testkit::run_in(WHOLE_WRITE_SRC, "C", "Rows"));
+    assert_eq!(seen, "V1 x=ROW1;V2 x=ROW2;");
+}
