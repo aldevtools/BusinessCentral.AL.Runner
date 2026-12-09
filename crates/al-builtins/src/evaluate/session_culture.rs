@@ -75,13 +75,25 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
             "Evaluate",
         ))
     };
+    match de_decimal_value(text) {
+        Some(Ok(d)) => Ok(Parsed::Value(Value::Decimal(d))),
+        // `1,5.5`: the measured error, raised with the corpus-pinned German Decimal text by the caller.
+        Some(Err(())) => Ok(Parsed::Rejected),
+        None => invalid(),
+    }
+}
+
+/// The de-DE Decimal number text of the measured `Evaluate` cells (2026-12-08), which a filter text reads alike: an
+/// optional sign, digit groups joined by the point as the group separator, the comma as the decimal separator and an
+/// optional exponent. `None` for a text that is no such number, `Some(Err(()))` for `1,5.5`, the measured error.
+pub(crate) fn de_decimal_value(text: &str) -> Option<Result<Decimal, ()>> {
     let (mantissa, exp) = match text.find(['e', 'E']) {
         Some(i) => {
             let (m, e) = text.split_at(i);
             let e = &e[1..];
             let digits = e.strip_prefix(['+', '-']).unwrap_or(e);
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return invalid();
+                return None;
             }
             (m, Some(e))
         }
@@ -95,18 +107,18 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
         Some((i, f)) => (i, Some(f)),
         None => (body, None),
     };
-    // `1,5.5`: the measured error, raised with the corpus-pinned German Decimal text by the caller.
+    // `1,5.5`: the measured error.
     if frac.is_some_and(|f| f.contains('.')) {
-        return Ok(Parsed::Rejected);
+        return Some(Err(()));
     }
     if let Some(f) = frac
         && (f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
     {
-        return invalid();
+        return None;
     }
     let int: String = int.chars().filter(|c| *c != '.').collect();
     if int.is_empty() || !int.bytes().all(|b| b.is_ascii_digit()) {
-        return invalid();
+        return None;
     }
     let mut s = format!("{sign}{int}");
     if let Some(f) = frac {
@@ -117,10 +129,7 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
         s.push('e');
         s.push_str(e);
     }
-    match s.parse::<Decimal>() {
-        Ok(d) => Ok(Parsed::Value(Value::Decimal(d))),
-        Err(_) => invalid(),
-    }
+    s.parse::<Decimal>().ok().map(Ok)
 }
 
 /// The measured de-DE Date texts: `31.12.2024`, `31-12-2024`, `2024-12-31`, `12/31/2024` and `31/12/2024` for
