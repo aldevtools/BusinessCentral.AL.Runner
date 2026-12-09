@@ -951,7 +951,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 && matches!(min_occurs.as_deref(), Some("once") | None)
                 && occurs("MaxOccurs").as_deref() == Some("once");
             // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
-            // default: the same text as without it (corpus:"LT NMO Nested Min Once Export" XpNestedMinOnceExport.al:232
+            // default: the same text as without it (corpus:"XP NMO Tests" XpNestedMinOnceExport.al:232
             // NMO_LinkedMin_Export, :241 NMO_LinkedMinMax_Export against :259 NMO_LinkedDefault_Export; BC 27, 28 and 29).
             let linked_min_once = linked
                 && layout.property(i, "LinkFields").is_some()
