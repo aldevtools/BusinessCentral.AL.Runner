@@ -78,7 +78,7 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
 /// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
 /// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
 /// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
-/// TestRunnerHub with RequiredTestIsolation = Function, which BC 27 does not honor. Another major inherits the nearest
+/// TestRunnerHub with RequiredTestIsolation = Function, which the test route does not use on BC 27 (`TestRunnerHubRequiredIsolationFrom28`). Another major inherits the nearest
 /// one ([`measured_on`]); no target is `None` (assumption `page-save-values-function-isolation`, al-vm
 /// `pages/open/values_test_end.rs`).
 pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) -> Option<Resolved<()>> {

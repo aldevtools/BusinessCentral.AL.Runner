@@ -352,6 +352,8 @@ enum CallPath {
     Plain,
     /// The measured call of this module ([`LiveCall`]).
     Measured,
+    /// The measured call of a record a whole write went into ([`LiveCall::after_whole_write`]).
+    AfterWholeWrite,
 }
 
 /// One measured call: Rec at the call, and what may end the measured shape.
@@ -370,6 +372,10 @@ pub(crate) struct LiveCall {
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
     app_table: bool,
+    /// Another record's fields went into Rec before the call (`RecordState::fields_from_other`, in the writes of
+    /// `whole_write_cells.rs`): the table of those cells declares no `OnInsert` or `OnDelete`, no procedure and no subscriber
+    /// that calls one, so the table's own code keeps main's xRec as on a Microsoft table ([`LiveCall::table_code_measured`]).
+    after_whole_write: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
@@ -388,6 +394,12 @@ impl LiveCall {
         if self.xrec_named {
             assume(Assumption::XRecInsertDeleteCall);
         }
+    }
+
+    /// Whether the table's own `OnInsert`/`OnDelete` and the procedure a subscriber of the call's events calls on Rec get
+    /// the call's xRec: on a table outside Microsoft's apps, on a record no whole write went into.
+    fn table_code_measured(&self) -> bool {
+        (self.app_table, self.after_whole_write) == (true, false)
     }
 
     /// A new xRec of the call for `rec`: the fields and xRec's filters at the call, Rec's other state.
@@ -434,7 +446,7 @@ impl<'a> ByStatement<'a> {
 pub(crate) type InsertDeleteCall = (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>);
 
 /// The call of `write_call_xrec.rs` an insert or delete runs as, if any: the `plain` one, or the measured call's.
-pub(crate) fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
+fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
     (call.1.as_ref().map(WriteCallGuard::call)).or_else(|| call.0.as_ref().ok().map(|c| c.write.call()))
 }
 
@@ -624,18 +636,20 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 }
 
 /// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
-/// `Page.GetRecord`, `Page.SetSelectionFilter` and no `Copy` into it since the last `Clear`), no
-/// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
+/// `Page.GetRecord`, `Page.SetSelectionFilter` since the last `Clear`; `write_call_xrec.rs` `Session::write_call_miss`
+/// also admits the whole writes of `whole_write_cells.rs` and hands that answer in as `fields_own`), no `Copy` into it
+/// since the last `Clear`, no `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
-    record_miss(r, delete_all).is_ok()
+    record_miss(r, delete_all, !r.fields_from_other).is_ok()
 }
 
-/// [`record_as_measured`], with the first fact that does not hold.
-pub(super) fn record_miss(r: &RecordState, delete_all: bool) -> Result<(), ExtXrecMiss> {
+/// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
+/// into the record.
+pub(super) fn record_miss(r: &RecordState, delete_all: bool, fields_own: bool) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
-        (!r.fields_from_other, ExtXrecMiss::FieldsFromOther),
+        (fields_own, ExtXrecMiss::FieldsFromOther),
         (!r.copied_in, ExtXrecMiss::CopiedIn),
         (
             r.load.list.request().is_none() && !r.load.partial,
@@ -668,7 +682,7 @@ impl Session {
     /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an XmlPort);
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
     /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
-    /// before `assign_system_id`). The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
+    /// before `assign_system_id`). `run_trigger`: the statement's RunTrigger argument. The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
     pub(crate) fn insert_delete_call(
         &mut self,
         t: &TableDef,
@@ -676,10 +690,11 @@ impl Session {
         of_al: bool,
         rec: &Rec,
         delete_all: Option<RowOf>,
+        run_trigger: bool,
     ) -> InsertDeleteCall {
         let table = t.object as usize;
         let caller = delete_all.map_or(rec, RowOf::caller);
-        if let Err(miss) = self.write_call_miss(kind, of_al, table, caller, delete_all.is_some()) {
+        if let Err(miss) = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some()) {
             return (Err(miss), None);
         }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
@@ -733,13 +748,19 @@ impl Session {
             xview,
             xfilters,
             app_table: !microsoft,
+            after_whole_write: rec.borrow().fields_from_other,
             touched,
             changed: Cell::new(false),
             xrec_named,
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Measured, &scope);
+        let path = if live.after_whole_write {
+            CallPath::AfterWholeWrite
+        } else {
+            CallPath::Measured
+        };
+        let own_trigger = self.own_trigger_readers(table, kind, temporary, path, &scope);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
@@ -748,6 +769,20 @@ impl Session {
             watch: self.ext_before_watch.clone(),
         };
         (Ok(call), None)
+    }
+
+    /// Raises the `OnBeforeDeleteEvent` of the delete of `rec`, whose call is `call`, and closes the window of the row's
+    /// subscribers when they return (`WriteCall::subscribers_returned`), before the delete's triggers run.
+    pub(crate) fn before_delete_event(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        call: &InsertDeleteCall,
+    ) -> Result<(), Signal> {
+        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
+        write_call_of(call).inspect(|w| w.subscribers_returned(rec));
+        Ok(())
     }
 
     /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
@@ -895,7 +930,7 @@ impl Session {
         main: Option<Rec>,
     ) -> Option<Rec> {
         let measured = by.call.filter(|c| Self::call_measured_now(&c.live, rec));
-        if let Some(c) = measured.filter(|c| c.live.app_table) {
+        if let Some(c) = measured.filter(|c| c.live.table_code_measured()) {
             let live = &c.live;
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
@@ -924,7 +959,10 @@ impl Session {
     /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
-    ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call.
+    ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call;
+    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of `whole_write_cells.rs` run no code
+    ///   of the table ([`LiveCall::after_whole_write`]) and the cells above no whole write, so the table's own code keeps
+    ///   main's xRec ([`LiveCall::table_code_measured`]).
     fn own_trigger_readers(
         &self,
         table: usize,
@@ -934,6 +972,7 @@ impl Session {
         scope: &CallScope,
     ) -> XrecReaders {
         let row = match scope {
+            _ if path == CallPath::AfterWholeWrite => return XrecReaders::Kept,
             CallScope::Statement if path == CallPath::Plain => return XrecReaders::Every,
             CallScope::Statement => None,
             CallScope::Row(r) => Some(r),
@@ -1245,7 +1284,9 @@ impl Session {
     /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
     /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
     pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.app_table && Self::call_measured_now(live, rc) && (!direct || self.user_fields_as_at_call(live, rc))
+        live.table_code_measured()
+            && Self::call_measured_now(live, rc)
+            && (!direct || self.user_fields_as_at_call(live, rc))
     }
 
     /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert

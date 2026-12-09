@@ -35,9 +35,6 @@ pub(crate) struct TestEndValues {
     /// A put-back ran on a BC version that inherits the measured ones (al-version
     /// `page_save_values_function_measured`): the open takes that mark too.
     inherited: bool,
-    /// Under al-runner's own runner a test of this codeunit ended with an error: BC keeps the values of the tests after it
-    /// (`SdSaveValuesFailed.Codeunit.al` FC5-FC7), so no later test end puts anything back.
-    halted: bool,
 }
 
 impl TestEndValues {
@@ -46,9 +43,8 @@ impl TestEndValues {
             stored,
             put_back,
             inherited,
-            halted,
         } = self;
-        stored.is_empty() && put_back.is_empty() && !inherited && !halted
+        stored.is_empty() && put_back.is_empty() && !inherited
     }
 
     pub(in crate::pages) fn note_stored(&mut self, object: u32) {
@@ -83,6 +79,17 @@ fn measured_page_value(v: &Value) -> bool {
     )
 }
 
+/// How the test ended, by equality with the cells of corpus PR 2030 (`SdSaveValuesFailed.Codeunit.al`: a Card that a test
+/// stored, a test that stored it, committed and ended with an unhandled error, `Error()` after `Commit()`, and the tests
+/// after it, local BC 27.5, 28.5 and 29.0 under a runner codeunit with TestIsolation = Function and 28.5 and 29.0 under
+/// the hub): under either runner a passed test and a test that ended with an error its body raised (trusted) put the
+/// checkpoint's values back, so every later test opens blank, also after a `Commit()` of the failed test. A test that ended
+/// any other way (refused, or an error the runner does not trust) puts nothing back at its own end; the tests after it are
+/// served by their own end.
+fn test_end_served(end: TestEnd) -> bool {
+    matches!(end, TestEnd::Passed | TestEnd::FailedTrusted)
+}
+
 impl Session {
     /// The tests of a codeunit begin: the marks and notes of an earlier codeunit end. `checkpoint`: the codeunit runs under
     /// TestIsolation = Function and is no scratch run; gives what the pages have stored now.
@@ -92,12 +99,12 @@ impl Session {
     }
 
     /// A test ended under TestIsolation = Function: every measured page that stored values during it goes back to what
-    /// `cp` held (nothing, or under the hub what the codeunit's OnRun stored), for the endings [`Self::test_end_served`]
+    /// `cp` held (nothing, or under the hub what the codeunit's OnRun stored), for the endings [`test_end_served`]
     /// serves. On a BC version no cell ran on, the nearest measured one decides (al-version
     /// `page_save_values_function_measured`); a run with no BC version keeps main's result.
     pub fn put_back_page_values(&mut self, cp: &PageValuesCheckpoint, runner: FunctionRunner, end: TestEnd) {
         let stored = std::mem::take(&mut self.pages.test_end_values.stored);
-        if !self.test_end_served(runner, end) {
+        if !test_end_served(end) {
             return;
         }
         let target = self.engine.target.clone();
@@ -134,25 +141,6 @@ impl Session {
         }
     }
 
-    /// How the test ended, by equality with the cells of corpus PR 2030 (`SdSaveValuesFailed.Codeunit.al`: a Card that a test
-    /// stored, a test that stored it, committed and ended with an unhandled error, `Error()` after `Commit()`, and the tests
-    /// after it): a passed test under either runner; under the hub also a test that ended with an error its body raised,
-    /// which puts the checkpoint's values back. Under al-runner's own runner BC keeps what a failed test committed (main's
-    /// rollback to the last commit) and the values of every test after it (FC5-FC7: a passed test that stored 'vz' leaves
-    /// 'vz'), so the first test of the codeunit that ends with an error halts the put-back for the rest of the codeunit.
-    fn test_end_served(&mut self, runner: FunctionRunner, end: TestEnd) -> bool {
-        let marks = &mut self.pages.test_end_values;
-        match (runner, end) {
-            (FunctionRunner::Own, TestEnd::Passed) => !marks.halted,
-            (FunctionRunner::Own, _) => {
-                marks.halted = true;
-                false
-            }
-            (FunctionRunner::Hub, TestEnd::Passed | TestEnd::FailedTrusted) => true,
-            (FunctionRunner::Hub, TestEnd::Other) => false,
-        }
-    }
-
     /// Whether the cells of corpus PR 2030 measure what a test end leaves of the values `object` stored, every fact by
     /// equality with a cell:
     /// - a page of a measured type ([`MEASURED_PAGE_TYPES`], declared), with or without a source table, a ListPart or a
@@ -161,8 +149,11 @@ impl Session {
     ///   ("LT SD SV OnRun Req": under a runner codeunit BC gives no result for such a codeunit);
     /// - under al-runner's own runner, the request page of a report without a report extension's variable that stored
     ///   Text variables only, held nothing at the checkpoint and keeps its values outside the Object Options rows
-    ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since
-    ///   ("LT SD SV Request Page"; a codeunit with a handler does not run through the hub).
+    ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since,
+    ///   at a test end [`test_end_served`] serves ("LT SD SV Request Page": passed; "LT SD SV Failed Request" FQ0..FQ6,
+    ///   `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289: after a failed test too, committed or not, every open is blank;
+    ///   under the hub FQR0..FQR6 the values survive, so `runner == Own` only). Report.RunModal and report extensions are
+    ///   not measured.
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Stored>, runner: FunctionRunner) -> bool {
         let o = &self.engine.program.objects[object as usize];
         let all = |measured: &dyn Fn(&StoredValue) -> bool| {
