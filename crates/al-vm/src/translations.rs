@@ -773,6 +773,9 @@ impl Session {
         {
             return Err(why);
         }
+        if allow_own_app_extension && self.extended(object) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffOwnAppExtensionCaption);
+        }
         let xliff = format!(
             "{} - {}",
             al_ir::xliff_part("Table", &o.name),
