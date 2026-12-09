@@ -119,17 +119,6 @@ codeunit 50832 "TFB Tests"
     end;
 
     [Test]
-    procedure Option_SetRange()
-    var
-        R: Record "TFB Row";
-        TP: TestPage "TFB Rows";
-    begin
-        R.SetRange(Kind, R.Kind::Second);
-        Handed(R, TP);
-        Error('OBS %1', TP.Filter.GetFilter(Kind));
-    end;
-
-    [Test]
     procedure Code_SetRange()
     var
         R: Record "TFB Row";
@@ -138,5 +127,23 @@ codeunit 50832 "TFB Tests"
         R.SetRange(Code, 'BLUE');
         Handed(R, TP);
         Check(TP.Filter.GetFilter(Code), 'BLUE');
+    end;
+}
+
+// The Option row alone in its codeunit: main refuses its read, which flags the tests run after it.
+codeunit 50833 "TFB Option Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Option_SetRange()
+    var
+        R: Record "TFB Row";
+        TP: TestPage "TFB Rows";
+    begin
+        R.SetRange(Kind, R.Kind::Second);
+        TP.Trap();
+        Page.Run(Page::"TFB Rows", R);
+        Error('OBS %1', TP.Filter.GetFilter(Kind));
     end;
 }

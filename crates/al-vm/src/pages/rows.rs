@@ -1224,6 +1224,7 @@ impl Session {
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
         }
+        self.refuse_unheld_stored_rows(st)?;
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -2070,6 +2071,7 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
+        self.refuse_unheld_stored_rows(st)?;
         let result_used = self.ret_used;
         // A TestPart raises when the key has the wrong number of fields, and when the key is
         // missing and the result is not used (corpus:"Test TestPart":

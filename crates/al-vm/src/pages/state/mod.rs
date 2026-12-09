@@ -567,6 +567,9 @@ pub struct PageState {
     /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
     /// the close.
     pub filter_reading: crate::pages::filter_reading::FilterReading,
+    /// A page with SourceTableTemporary that AL code handed a database record (`temp_source_stored_rows.rs`). Set at the end of
+    /// the open, cleared at the next open and at the close.
+    pub temp_source_handed_stored: bool,
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
@@ -1457,6 +1460,7 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
+        self.temp_source_handed_stored = false;
         self.open_editable = OpenEditable::Unset;
         self.provider_no_row_landed = false;
         self.empty_selection_given = false;

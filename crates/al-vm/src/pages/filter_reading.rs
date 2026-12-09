@@ -1,31 +1,36 @@
 //! `TestFilter.GetFilter` of a filter on a Boolean, Option or Enum field: the stored number or the text `Record.GetFilter`
-//! writes. Measured by corpus PR 2058 at 432786a6 (tests/al-language/testpage/filters/HandedFilterSources.al, codeunit
-//! "TP Handed Source Tests", and the `Handed_*` tests of TempListOffPageBooleanFilter.al), not yet in the pinned corpus:
-//! - A filter the page got from a record (the record handed to Page.Run or RunModal, SetTableView, OnOpenPage, an action)
-//!   reads, for one token (a value, `a..b`, `<>a`), as the number: Boolean `1`/`0`, the Option index, the Enum ordinal. An OR
-//!   of tokens and every other type read as `Record.GetFilter` (assumption testfilter-view-filter-number).
+//! writes. Measured by corpus PR 2058 at fa3b55c6 (tests/al-language/testpage/filters/HandedFilterSources.al, codeunit
+//! "TP Handed Source Tests"; HandedFilterPageFacts.al, codeunit "TP PF Tests"; the `Handed_*` tests of
+//! TempListOffPageBooleanFilter.al), not yet in the pinned corpus. What decides the reading is where the filter came from, not
+//! the page: none of the nineteen page facts of HandedFilterPageFacts.al (SourceTableView, OnOpenPage code, an event and its
+//! subscriber, field triggers, actions, systemparts, data caption, controls, Visible, row triggers, page extensions,
+//! Editable, a temporary source) changes it (fact 1 of that file's header).
+//! - A filter the page got from a record (the record handed to Page.Run or RunModal, SetTableView, OnOpenPage or its
+//!   subscriber, an action) reads, for one token (a value, `a..b`, `<>a`), as the number: Boolean `1`/`0`, the Option index
+//!   (with or without OptionCaption), the Enum ordinal. An OR of tokens and every other type read as `Record.GetFilter`
+//!   (assumption testfilter-view-filter-number).
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
-//!   `Record.GetFilter` (`Yes`, `Order`, `Alpha`) until the page reads its view again: at a SetFilter that replaces a field's
-//!   filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
+//!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
+//!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
 //!   testfilter-test-set-filter-reread).
 //!
 //! The state is `PageState::filter_reading`: [`FilterReading::Main`] (main's text) at the open's start and at the close; the
-//! open's end (`Session::filter_reading_opened`) moves a measured page and route to `PageSources`; the test's SetFilter
+//! open's end (`Session::filter_reading_opened`) moves a measured route to `PageSources`; the test's SetFilter
 //! (`Session::filter_reading_test_set`) moves it to `TestSet` while every step is a measured one; anything else goes back
 //! to `Main` until the page closes. Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
-//! `filter_reading_bool_text` and `filter_reading_test_set` (filter.rs), `FilterReading::action_ran` (action_body.rs).
-//! Line numbers without a file are HandedFilterSources.al's.
+//! `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set` (filter.rs),
+//! `FilterReading::action_ran` (action_body.rs). `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::record_op::RecordOp;
+use al_builtins::page_op::PageMethod;
 use al_data::TableDef;
 
 /// How the TestPage reads the filters of its page (module header).
 #[derive(Debug, Clone, Default)]
 pub enum FilterReading {
-    /// Not a measured page, route or step: every read keeps main's text.
+    /// Not a measured route or step: every read keeps main's text.
     #[default]
     Main,
     /// The page's filters came from the record it got, OnOpenPage or an action. `test_set`: a TestPage SetFilter may follow
@@ -44,8 +49,16 @@ pub(super) enum TestSetStep<'a> {
     Set { replaced: bool, expr: &'a FilterExpr },
 }
 
+/// What a `TestFilter.SetFilter` on an Option field with an OptionCaption does (`filter_reading_option_text`).
+pub(super) enum OptionText {
+    /// The text names a member by its name, not its caption: nothing applies, no error (HPF:2789 `Second`).
+    NotApplied,
+    /// The filter the text names by captions or the index.
+    Filter(FilterExpr),
+}
+
 impl FilterReading {
-    /// An action ran on the page (:1390, :1529, :1611): after a TestPage SetFilter that is not measured, and no SetFilter
+    /// An action ran on the page (HFS:1390, :1529, :1611): after a TestPage SetFilter that is not measured, and no SetFilter
     /// after it is.
     pub(super) fn action_ran(&mut self) {
         *self = match std::mem::take(self) {
@@ -58,17 +71,6 @@ impl FilterReading {
     }
 }
 
-/// The page properties the probe pages declare (:75-:395, TempListOffPageBooleanFilter.al:143-:170).
-const PAGE_PROPERTIES: [&str; 7] = [
-    "pagetype",
-    "sourcetable",
-    "applicationarea",
-    "usagecategory",
-    "caption",
-    "editable",
-    "sourcetabletemporary",
-];
-
 /// The number of a Boolean, Option or Enum value.
 fn number(v: &Value) -> Option<i64> {
     match v {
@@ -79,7 +81,7 @@ fn number(v: &Value) -> Option<i64> {
     }
 }
 
-/// The number text of one token: `1`, `0..1`, `<>10` (:955-:1278).
+/// The number text of one token: `1`, `0..1`, `<>10` (HFS:955-:1278, HPF:1183, :2740).
 fn number_text(expr: &FilterExpr) -> Option<String> {
     match expr {
         FilterExpr::Eq(v) => number(v).map(|n| n.to_string()),
@@ -92,7 +94,7 @@ fn number_text(expr: &FilterExpr) -> Option<String> {
     }
 }
 
-/// The field classes of the probe's table (:39-:73).
+/// The field classes of the probes' tables (HFS:39-:73, HPF:52-:78).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Boolean,
@@ -106,15 +108,16 @@ enum Kind {
 }
 
 impl Session {
-    /// The class of field `pos` of `table`; an Option or Enum with captions and a field the table does not store are `Other`.
+    /// The class of field `pos` of `table`; an Option with OptionCaptionML, an Enum with captions and a field the table does
+    /// not store are `Other`.
     fn reading_kind(&self, table: &TableDef, pos: usize) -> Kind {
         let field = &table.fields[pos];
         if !field.stored {
             return Kind::Other;
         }
         match &field.ty {
+            RtType::Option(_) if self.field_property(table, pos, "OptionCaptionML").is_none() => Kind::Option,
             RtType::Boolean => Kind::Boolean,
-            RtType::Option(_) if self.option_without_captions(table, pos) => Kind::Option,
             RtType::Enum(id) => {
                 let o = &self.engine.program.objects[*id as usize];
                 if o.enum_captions.is_empty() && o.enum_captions_ml.is_empty() {
@@ -131,39 +134,6 @@ impl Session {
         }
     }
 
-    /// The probe pages: a List over a stored or a temporary table with `Editable = false` or a Card over a stored table, no
-    /// SourceTableView, no trigger but OnOpenPage, controls bound to Rec fields and actions whose only trigger is OnAction, no
-    /// page extension, no subscriber, at the top level (:75-:395, TempListOffPageBooleanFilter.al:143-:170).
-    fn filter_reading_page(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let props = &engine.program.objects[object].properties;
-        let editable: Vec<String> = props
-            .iter()
-            .filter(|(k, _)| k.eq_ignore_ascii_case("editable"))
-            .map(|(_, v)| v.trim().to_ascii_lowercase())
-            .collect();
-        let temporary = self.page_property_true(st, "SourceTableTemporary");
-        let rec_temporary = self.page_rec(st).borrow().temporary;
-        // The lists declare `Editable = false`, the Card declares no Editable (:75, :181, :286).
-        let kind = match engine.object_facts[object].page_type {
-            Some(al_ir::PageType::List) => rec_temporary == temporary && editable == ["false"],
-            Some(al_ir::PageType::Card) => !temporary && !rec_temporary && editable.is_empty(),
-            _ => false,
-        };
-        kind && !engine.object_facts[object].has_source_table_view
-            && page.triggers.iter().all(|(n, _)| n == "onopenpage")
-            && page.extensions.is_empty()
-            && page.ext_triggers.is_empty()
-            && !engine.events.any_subscriber_of(object)
-            && props
-                .iter()
-                .all(|(k, _)| PAGE_PROPERTIES.contains(&k.to_ascii_lowercase().as_str()))
-            && self.controls_are_rec_fields(st, true)
-            && st.borrow().host.is_none()
-    }
-
     /// The open of page `st` ended (after OnOpenPage and its event); `record`, the record AL code handed to it.
     pub(super) fn filter_reading_opened(&mut self, st: &St, record: Option<&Rec>) {
         let reading = self.filter_reading_at_open(st, record);
@@ -172,29 +142,41 @@ impl Session {
 
     fn filter_reading_at_open(&self, st: &St, record: Option<&Rec>) -> FilterReading {
         use super::page_run_close::PageRunCall::{StaticWithRecord, StaticWithoutRecord, VariableAfterSetTableView};
-        if !self.has_source(st) || !self.filter_reading_page(st) {
+        // A List or a Card with a source table at the top level (HFS:75-:395, HPF:108-:970); a part is not measured.
+        let object = st.borrow().object as usize;
+        let page_type = &self.engine.object_facts[object].page_type;
+        let list = *page_type == Some(al_ir::PageType::List);
+        let typed = list || *page_type == Some(al_ir::PageType::Card);
+        if !typed || !self.has_source(st) || st.borrow().host.is_some() {
             return FilterReading::Main;
         }
-        let (route, handed_run, open_view) = {
+        let (route, handed_run, fresh) = {
             let s = st.borrow();
             let not_lookup = !s.lookup && s.lookup_kind == LookupKind::None && !s.lookup_page_from_table;
-            // Trap with Page.Run(Id, Rec), Page.Run(Id), a Page variable's SetTableView and Run (:887-:940, :1297-:1335).
+            // Trap with Page.Run(Id, Rec), Page.Run(Id), a Page variable's SetTableView and Run (HFS:887-:940, :1297-:1335;
+            // HPF:1183, :2531 from a Card action through a table procedure).
             let trapped = s.caught_by_trap
                 && !s.modal
                 && matches!(
                     s.trapped_run,
                     Some(StaticWithRecord | StaticWithoutRecord | VariableAfterSetTableView)
                 );
-            // The test's OpenView and OpenEdit (:1312-:1335, :1390).
-            let test_open = s.opened_by_test && matches!(s.mode, PageMode::View | PageMode::Edit) && !s.modal;
-            // Page.RunModal(Id, Rec) as a statement, under a ModalPageHandler (TempListOffPageBooleanFilter.al:705).
-            let modal = s.modal && !s.caught_by_trap && s.static_run_record_only && s.modal_run == ModalRun::Static;
-            let handed_run = s.caught_by_trap && s.trapped_run == Some(StaticWithRecord);
-            (
-                not_lookup && (trapped || test_open || modal),
-                handed_run,
-                s.test_open_view(),
-            )
+            // The test's OpenView, OpenEdit and OpenNew (HFS:1312-:1335, :1390; HPF:2608, :2657).
+            let test_open = s.opened_by_test && !s.modal;
+            // Page.RunModal(Id, Rec) as a statement, under a ModalPageHandler (TempListOffPageBooleanFilter.al:705, HPF:2588), and
+            // a Page variable's SetTableView and RunModal (HPF:2572).
+            let modal = s.static_run_modal_with_record()
+                || (s.modal
+                    && !s.caught_by_trap
+                    && s.modal_run == ModalRun::Variable
+                    && s.code_calls.as_slice() == [PageMethod::SetTableView, PageMethod::RunModal]);
+            let handed_run = s.trapped_static_run_with_record();
+            // The starts of the step cells without a handed record: Page.Run(Id) under Trap with what the page's own view,
+            // OnOpenPage and its subscriber set (the `fresh` cells of every *_Reads test of HPF), OpenView (HFS:1724, :1843-:1953)
+            // and OpenNew (HPF:2608, :2657).
+            let fresh = (s.caught_by_trap && !s.modal && s.trapped_run == Some(StaticWithoutRecord))
+                || (test_open && matches!(s.mode, PageMode::View | PageMode::New));
+            (not_lookup && (trapped || test_open || modal), handed_run, fresh)
         };
         if !route {
             return FilterReading::Main;
@@ -214,10 +196,8 @@ impl Session {
         let Ok(table) = self.table(&rec) else {
             return FilterReading::Main;
         };
-        // A TestPage SetFilter follows the starts the step cells measured: OpenView without a filter (:1724, :1843-:1953), or
-        // a List handed a SetRange on a Boolean or an Integer field (TempListOffPageBooleanFilter.al:670; :1642, :1758, :1791,
-        // :1953).
-        let list = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::List);
+        // A TestPage SetFilter after a handed record is measured on a List over a stored table handed a SetRange on a Boolean
+        // or an Integer field (TempListOffPageBooleanFilter.al:670; HFS:1642, :1758, :1791, :1953).
         let handed_start = handed_run
             && list
             && !rec.borrow().temporary
@@ -229,32 +209,10 @@ impl Session {
                         (Kind::Boolean | Kind::Integer, FilterExpr::Range(Some(_), Some(_)))
                     )
             });
-        let test_set = (open_view && now.is_empty()) || handed_start;
-        FilterReading::PageSources { test_set, handed }
-    }
-
-    /// An action ran on a Card of these pages and left Rec with filters its row does not pass: BC shows the first row of the
-    /// new view (Card_FiltersBySource :1529 `action`, `id=2`), the test client keeps the row. Where the Card lands is not
-    /// measured beyond that one cell, so the action is refused.
-    pub(super) fn filter_reading_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        let card = matches!(st.borrow().filter_reading, FilterReading::PageSources { .. })
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        if !card || !self.has_source(st) {
-            return Ok(());
+        FilterReading::PageSources {
+            test_set: fresh || handed_start,
+            handed,
         }
-        let rec = self.page_rec(st);
-        if self.stored_row(&rec)?.is_none() {
-            return Ok(());
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".to_string().into())])?;
-        if matches!(found, Value::Boolean(false)) {
-            return unsupported(
-                "an action that filtered away the row a Card shows (where the Card lands is not measured)",
-            );
-        }
-        Ok(())
     }
 
     /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
@@ -271,21 +229,12 @@ impl Session {
                     || handed
                         .iter()
                         .any(|h| h.field == first.field && h.group == first.group && h.expr.identical(&first.expr));
-                // Boolean: every single token; Option: SetRange and `<>` (:955-:1278, :1998, the Handed_* tests). On a
-                // temporary List only a SetRange to one value is measured (:1611). An Enum reads as main reads it there
-                // (filter_enum.rs gives the same numbers).
-                let form = if self.page_rec(st).borrow().temporary {
-                    matches!(
-                        (kind, &first.expr),
-                        (Kind::Boolean | Kind::Option, FilterExpr::Range(Some(a), Some(b))) if a.identical(b)
-                    )
-                } else {
-                    matches!(
-                        (kind, &first.expr),
-                        (Kind::Boolean, _) | (Kind::Option, FilterExpr::Range(..) | FilterExpr::Ne(_))
-                    )
-                };
-                let text = (source && form).then(|| number_text(&first.expr)).flatten()?;
+                // Boolean and Option: every one-token form, a temporary source too (HFS:955-:1278, :1998, the Handed_* tests;
+                // HPF:1183, :2377 `<>1` and `0..1`, :2740 `%1`, the name, the index, the caption). An Enum reads as main
+                // reads it there (filter_enum.rs gives the same numbers).
+                let text = (source && matches!(kind, Kind::Boolean | Kind::Option))
+                    .then(|| number_text(&first.expr))
+                    .flatten()?;
                 assume(Assumption::TestFilterViewFilterNumber);
                 Some(text)
             }
@@ -294,30 +243,30 @@ impl Session {
                     return None;
                 }
                 assume(Assumption::TestFilterTestSetFilterReread);
-                if rec_text
+                let as_record = rec_text
                     .iter()
-                    .any(|(f, e)| *f == first.field && e.identical(&first.expr))
-                {
-                    return None;
-                }
-                number_text(&first.expr)
+                    .any(|(f, e)| *f == first.field && e.identical(&first.expr));
+                let number = (!as_record).then(|| number_text(&first.expr)).flatten();
+                // What reads as Record.GetFilter shows an OptionCaption's captions (HPF:2788 `Beta`, :2791 `Alpha|Beta`).
+                number.or_else(|| {
+                    self.measured_option_captions(table, first.field).and_then(|_| {
+                        self.filter_text(&self.with_option_captions(table, first.field, &first.expr))
+                            .ok()
+                    })
+                })
             }
         }
     }
 
     /// Whether the TestPage SetFilter of `text` on Boolean field `pos` applies, in a state that serves the steps: `Some(true)`
-    /// BC does not apply it (`yes` on a field without a filter, :1668); `None` the text is not measured, and the page keeps
+    /// BC does not apply it (`yes` on a field without a filter, HFS:1668); `None` the text is not measured, and the page keeps
     /// main's reads from now on; `Some(false)` otherwise.
     pub(super) fn filter_reading_bool_text(&self, st: &St, rec: &Rec, pos: usize, text: &str) -> Option<bool> {
-        let serving = matches!(
-            st.borrow().filter_reading,
-            FilterReading::PageSources { test_set: true, .. } | FilterReading::TestSet { .. }
-        );
-        if !serving {
+        if !self.serves_steps(st) {
             return Some(false);
         }
         let has_filter = rec.borrow().filters.iter().any(|f| f.field == pos);
-        // :1668, :1695, :1724-:1953, :1227-:1278 (the texts `Format` writes in an English session).
+        // HFS:1668, :1695, :1724-:1953, :1227-:1278 (the texts `Format` writes in an English session).
         match text {
             "yes" if !has_filter => {
                 assume(Assumption::TestFilterTestSetFilterReread);
@@ -330,6 +279,56 @@ impl Session {
                 None
             }
         }
+    }
+
+    /// The TestPage SetFilter of `text` on Option field `pos` with an OptionCaption, in a state that serves the steps, under
+    /// GlobalLanguage 1033: a caption, the index, `a|b`, `<>a` and `a..b` of captions name the members by their captions; the
+    /// name of a member applies nothing (HPF:2778-:2793). `None`: every other field, state and text parses as main parses it.
+    pub(super) fn filter_reading_option_text(
+        &self,
+        st: &St,
+        table: &TableDef,
+        pos: usize,
+        text: &str,
+    ) -> Option<OptionText> {
+        let RtType::Option(names) = &table.fields[pos].ty else {
+            return None;
+        };
+        if !self.serves_steps(st) || al_builtins::filter::filter_language() != 1033 {
+            return None;
+        }
+        let (captions, false) = self.measured_option_captions(table, pos)? else {
+            return None;
+        };
+        let caption = |t: &str| captions.iter().any(|c| c == t);
+        let index =
+            |t: &str| t.parse::<usize>().is_ok_and(|i| i < names.len()) && t.bytes().all(|b| b.is_ascii_digit());
+        if names.iter().any(|n| n == text) && !caption(text) {
+            assume(Assumption::TestFilterTestSetFilterReread);
+            return Some(OptionText::NotApplied);
+        }
+        let measured = caption(text)
+            || index(text)
+            || text.strip_prefix("<>").is_some_and(caption)
+            || text.split_once('|').is_some_and(|(a, b)| caption(a) && caption(b))
+            || text.split_once("..").is_some_and(|(a, b)| caption(a) && caption(b));
+        if !measured {
+            return None;
+        }
+        let ty = table.fields[pos].ty.clone();
+        let (parsed, _) =
+            al_builtins::filter_option_caption::with_captions(captions, || self.parse_filter_text(text, &ty));
+        let expr = parsed.ok()?;
+        assume(Assumption::TestFilterTestSetFilterReread);
+        Some(OptionText::Filter(expr))
+    }
+
+    /// The page is in a state whose TestPage SetFilter steps the cells measure.
+    fn serves_steps(&self, st: &St) -> bool {
+        matches!(
+            st.borrow().filter_reading,
+            FilterReading::PageSources { test_set: true, .. } | FilterReading::TestSet { .. }
+        )
     }
 
     /// The test's `TestFilter.SetFilter` on field `pos` took `step`: the next reading state (module header).
@@ -360,29 +359,31 @@ fn next_rec_text(
     use Kind::*;
     let quiet = rec_text.is_empty();
     match step {
-        // A clear re-reads nothing (:1899 `Flag cleared`, :1922 `Id cleared`, :1724).
+        // A clear re-reads nothing (HFS:1899 `Flag cleared`, :1922 `Id cleared`, :1724).
         TestSetStep::Clear => {
             rec_text.retain(|(f, _)| *f != pos);
             Some(rec_text)
         }
-        // A replaced filter re-reads every filter (:1899-:1921, :1724-:1816, :1953, TempListOffPageBooleanFilter.al:670).
+        // A replaced filter re-reads every filter (HFS:1899-:1921, :1724-:1816, :1953, TempListOffPageBooleanFilter.al:670;
+        // HPF:1526 a filter the subscriber set, `fresh Shown <yes>` reads 1).
         TestSetStep::Set { replaced: true, .. } => {
             (quiet || matches!(kind, Boolean | Option | Enum | Integer | Text)).then(Vec::new)
         }
         TestSetStep::Set { replaced: false, expr } => match (kind, expr) {
-            // A single value on a Boolean, Option or Enum field reads as Rec.GetFilter (:1227, :1724, :1922, :1953).
+            // A single value on a Boolean, Option or Enum field reads as Rec.GetFilter (HFS:1227, :1724, :1922, :1953;
+            // HPF:1183, :2788).
             (Boolean | Option | Enum, FilterExpr::Eq(_)) => {
                 rec_text.push((pos, expr.clone()));
                 Some(rec_text)
             }
-            // No re-read: a value on a Text or Code field (:1724), an OR on a Boolean, Option or Enum field (:1922), a range
-            // on an Integer or Decimal field (:1724, :1922).
+            // No re-read: a value on a Text or Code field (HFS:1724), an OR on a Boolean, Option or Enum field (HFS:1922,
+            // HPF:2791), a range on an Integer or Decimal field (HFS:1724, :1922).
             (Text | Code, FilterExpr::Eq(_))
             | (Boolean | Option | Enum, FilterExpr::Or(_))
             | (Integer | Decimal, FilterExpr::Range(Some(_), Some(_))) => Some(rec_text),
-            // A `<>` on a Boolean or Enum field re-reads every filter (:1922, :1953).
+            // A `<>` on a Boolean or Enum field re-reads every filter (HFS:1922, :1953).
             (Boolean | Enum, FilterExpr::Ne(_)) => Some(Vec::new()),
-            // Nothing to re-read: the step's own reading is the matrix's (:1227-:1278).
+            // Nothing to re-read: the step's own reading is the matrix's (HFS:1227-:1278, HPF:2792, :2793).
             _ if quiet && kind != Other => Some(Vec::new()),
             _ => None,
         },

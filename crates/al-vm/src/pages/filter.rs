@@ -45,7 +45,7 @@ impl Session {
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
                 }
-                // A filter on a Boolean, Option or Enum field of the measured pages reads as its number (`filter_reading.rs`).
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
                 if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
                     return Ok(Value::Text(t.into()));
                 }
@@ -153,6 +153,12 @@ impl Session {
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
                 let ty = table.fields[pos].ty.clone();
+                // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
+                // nothing (`filter_reading.rs`).
+                let option_text = self.filter_reading_option_text(st, &table, pos, &text);
+                if matches!(option_text, Some(super::filter_reading::OptionText::NotApplied)) {
+                    return Ok(Value::Null);
+                }
                 // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
                 if matches!(ty, al_builtins::value::RtType::Boolean)
                     && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
@@ -187,9 +193,12 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
-                let expr = self
-                    .parse_filter_text(&text, &ty)
-                    .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
+                let expr = match option_text {
+                    Some(super::filter_reading::OptionText::Filter(expr)) => expr,
+                    _ => self
+                        .parse_filter_text(&text, &ty)
+                        .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?,
+                };
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);

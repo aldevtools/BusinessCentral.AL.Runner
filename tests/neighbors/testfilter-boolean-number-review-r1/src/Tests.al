@@ -153,7 +153,9 @@ codeunit 50847 "TFR Tests"
     end;
 }
 
-// Shapes the probe does not measure: the runner keeps main's text.
+// Shapes round 1 of the probe did not measure. Round 2 (corpus PR 2058 at fa3b55c6, HandedFilterPageFacts.al) measures the page
+// facts (SourceTableView, row triggers), OpenNew and the Option forms: those rows now read as numbers (differences.tsv); the
+// others keep main's text.
 codeunit 50848 "TFR Unmeasured Tests"
 {
     Subtype = Test;
@@ -228,31 +230,6 @@ codeunit 50848 "TFR Unmeasured Tests"
         Error('OBS %1', P.Filter.GetFilter(Flag));
     end;
 
-    // The probe measures only a SetRange to one value on a temporary List (TemporaryList_FiltersBySource).
-    [Test]
-    procedure Unmeasured_TempListHandedNe()
-    var
-        R: Record "TFR Row";
-        P: TestPage "TFR Temp List";
-    begin
-        R.SetFilter(Flag, '<>%1', false);
-        P.Trap();
-        Page.Run(Page::"TFR Temp List", R);
-        Error('OBS %1', P.Filter.GetFilter(Flag));
-    end;
-
-    [Test]
-    procedure Unmeasured_TempListHandedRange()
-    var
-        R: Record "TFR Row";
-        P: TestPage "TFR Temp List";
-    begin
-        R.SetRange(Opt, R.Opt::Quote, R.Opt::"Order");
-        P.Trap();
-        Page.Run(Page::"TFR Temp List", R);
-        Error('OBS %1', P.Filter.GetFilter(Opt));
-    end;
-
     [Test]
     procedure Unmeasured_OpenNew()
     var
@@ -325,5 +302,36 @@ codeunit 50850 "TFR Refused Tests"
         // BC shows row 2 (corpus PR 2058, Card_FiltersBySource `action`).
         if P.IdCtl.Value() <> '2' then
             Error('got %1, want 2', P.IdCtl.Value());
+    end;
+}
+
+// A temporary List handed a database record: round 2 measures `<>` and a range on it (HandedFilterPageFacts.al:2377 PT_Reads).
+// Alone in its codeunit: main refuses the range, which flags the tests run after it.
+codeunit 50851 "TFR Temp Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Unmeasured_TempListHandedNe()
+    var
+        R: Record "TFR Row";
+        P: TestPage "TFR Temp List";
+    begin
+        R.SetFilter(Flag, '<>%1', false);
+        P.Trap();
+        Page.Run(Page::"TFR Temp List", R);
+        Error('OBS %1', P.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Unmeasured_TempListHandedRange()
+    var
+        R: Record "TFR Row";
+        P: TestPage "TFR Temp List";
+    begin
+        R.SetRange(Opt, R.Opt::Quote, R.Opt::"Order");
+        P.Trap();
+        Page.Run(Page::"TFR Temp List", R);
+        Error('OBS %1', P.Filter.GetFilter(Opt));
     end;
 }

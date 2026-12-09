@@ -260,6 +260,7 @@ impl Session {
     fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
         crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
         self.filter_reading_opened(st, record);
+        self.note_temp_source_handed(st, has_source, record);
     }
 
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
@@ -776,6 +777,12 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it for an Option (corpus PR 2058 at fa3b55c6,
+            // HandedFilterPageFacts.al:2313 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run RunModal in lookup mode.
+            if typed_single && matches!(t.fields[f.field].ty, RtType::Option(_)) && self.trapped_list_run(st) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
+                continue;
+            }
             if typed_single && matches!(t.fields[f.field].ty, RtType::Enum(_) | RtType::Option(_)) {
                 hidden = true;
                 continue;
@@ -786,6 +793,13 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.
+    fn trapped_list_run(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && st.borrow().trapped_static_run_with_record()
     }
 
     /// Whether the page has code that runs after OnOpenPage and could read its `Rec`: another trigger, a control or action
