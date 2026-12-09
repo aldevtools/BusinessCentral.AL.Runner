@@ -28,21 +28,23 @@ fn root_body_measured(schema: &Schema, top: usize) -> bool {
     let (Some(slot), Some(r)) = (schema.node(top).slot, schema.node(top).trigger("onaftergetrecord")) else {
         return false;
     };
-    let program = &schema.engine.program;
-    let routine = &program.objects[schema.object].routines[r];
-    let stmts: Vec<&ir::Stmt> = routine
-        .body
-        .stmts()
-        .iter()
-        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
-        .collect();
-    let [ir::Stmt::Assign(Place::Global(g), e)] = stmts.as_slice() else {
+    let Some((g, e)) = single_global_assign(schema, r) else {
         return false;
     };
     // The lowering converts the field's value to the variable's type.
     let e = if let Expr::Convert(_, inner) = e { &**inner } else { e };
     matches!(e, Expr::Load(Place::Field(base, _)) if matches!(**base, Place::Global(b) if b == slot))
-        && text_global(schema, *g)
+        && text_global(schema, g)
+}
+
+/// The one statement of trigger routine `r` when it is an assignment to a global variable: its slot and the value.
+fn single_global_assign(schema: &Schema, r: usize) -> Option<(usize, &Expr)> {
+    let routine = &schema.engine.program.objects[schema.object].routines[r];
+    let mut stmts = routine.body.stmts().iter().filter(|s| !matches!(s, ir::Stmt::Pos(_)));
+    match (stmts.next(), stmts.next()) {
+        (Some(ir::Stmt::Assign(Place::Global(g), e)), None) => Some((*g, e)),
+        _ => None,
+    }
 }
 
 fn text_global(schema: &Schema, g: usize) -> bool {
@@ -109,18 +111,10 @@ fn body_measured(schema: &Schema, line: usize, r: usize) -> bool {
     let Some(slot) = schema.node(line).slot else {
         return false;
     };
-    let program = &schema.engine.program;
-    let routine = &program.objects[schema.object].routines[r];
-    let stmts: Vec<&ir::Stmt> = routine
-        .body
-        .stmts()
-        .iter()
-        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
-        .collect();
-    let [ir::Stmt::Assign(Place::Global(g), e)] = stmts.as_slice() else {
+    let Some((g, e)) = single_global_assign(schema, r) else {
         return false;
     };
-    text_global(schema, *g) && concatenation(e, slot)
+    text_global(schema, g) && concatenation(e, slot)
 }
 
 fn concatenation(e: &Expr, slot: usize) -> bool {
