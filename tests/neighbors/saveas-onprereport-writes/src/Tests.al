@@ -50,6 +50,88 @@ codeunit 97520 "NW Tests"
         Expect(Cells.Cell(Report::"NW Word Rpt", 106, ReportFormat::Pdf, 1), 'false Dialog/E6 caller=Yes report=Yes');
     end;
 
+    // ---- served by the entry: the caller's state at the call and a Commit in the run (corpus PR 2083, "SOW Caller Cells") ----
+
+    [Test]
+    procedure Multi_S6_Bool_NoWrite()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 1, 1), 'false Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S6_Try_NoWrite()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 3, 1), 'No Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S6_Assert_NoWrite()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 4, 1), 'raised Dialog/E6 caller=No report=No later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S6_Bool_Committed()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 1, 2), 'false Dialog/E6 caller=Yes report=Yes later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S6_Assert_Committed()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 4, 2), 'raised Dialog/E6 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Word_S6_Bool_NoWrite()
+    begin
+        Expect(Cells.StateCell(Report::"NW Word Rpt", 106, ReportFormat::Pdf, 1, 1), 'false Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S1_Bool_NoWrite()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf, 1, 1), 'false Dialog/E1 caller=No report=No later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S1_Try_Committed()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf, 3, 2), 'No Dialog/E1 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S7_Bool_Pending()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1, 3), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S7_Assert_Pending()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 4, 3), 'raised Dialog/E14 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S8_Bool_Pending()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 117, ReportFormat::Pdf, 1, 3), 'false Dialog/E17 caller=Yes report=Yes later caller=Yes report=Yes');
+    end;
+
+    [Test]
+    procedure Multi_S8_Assert_Pending()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 117, ReportFormat::Pdf, 4, 3), 'raised Dialog/E17 caller=Yes report=Yes later caller=Yes report=Yes');
+    end;
+
+    // The caller's row is in another table than the trigger's: not a state of the cells (their one table), and the rule does not
+    // depend on the caller's state. Served by the same entry.
+    [Test]
+    procedure Multi_S1_Bool_CallerRowOfOtherTable()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf, 1, 5), 'false Dialog/E1 caller=No report=No later caller=No report=No');
+    end;
+
     local procedure Expect(Got: Text; Want: Text)
     begin
         if Got <> Want then
@@ -109,31 +191,89 @@ codeunit 97521 "NW Refused Tests"
         Expect(Cells.Cell(Report::"NW Multi Rpt", 113, ReportFormat::Pdf, 5), 'raised Dialog/E13 caller=Yes report=No');
     end;
 
-    // ---- not served: the caller's state at the call (cells exist only with one uncommitted caller Insert) ----
+    // ---- not served: the caller's state at the call and a Commit in the run ----
 
+    // A Commit with nothing pending is the cells' NoWrite at site 7 and their unmeasured Committed state; the log cannot tell
+    // them apart.
     [Test]
-    procedure Multi_S6_Bool_CallerCommittedRowBefore_Refused()
+    procedure Multi_S7_Bool_NoWrite_Refused()
     begin
-        Expect(Cells.CommittedCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf), 'false Dialog/E6 caller=Yes report=Yes old=Yes');
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1, 1), 'false Dialog/E14 caller=No report=No later caller=No report=No');
     end;
 
     [Test]
-    procedure Multi_S6_Bool_NoCallerWrite_Refused()
+    procedure Multi_S7_Bool_Committed_Refused()
     begin
-        Expect(Cells.NoWriteCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf), 'false Dialog/E6');
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1, 2), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
     end;
 
     [Test]
-    procedure Multi_S1_Bool_NoCallerWrite_Refused()
+    procedure Multi_S8_Bool_NoWrite_Refused()
     begin
-        Expect(Cells.NoWriteCell(Report::"NW Multi Rpt", 101, ReportFormat::Pdf), 'false Dialog/E1');
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 117, ReportFormat::Pdf, 1, 1), 'false Dialog/E17 caller=No report=Yes later caller=No report=Yes');
     end;
 
     [Test]
-    procedure Multi_CommitInTrigger_Bool_Refused()
+    procedure Multi_S7_Try_Pending_Refused()
     begin
-        Expect(Cells.Cell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1), 'false Dialog/E14 caller=Yes report=No');
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 3, 3), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
     end;
+
+    [Test]
+    procedure Multi_S8_Try_Pending_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 117, ReportFormat::Pdf, 3, 3), 'false Dialog/E17 caller=Yes report=Yes later caller=Yes report=Yes');
+    end;
+
+    [Test]
+    procedure Word_S8_Bool_Pending_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Word Rpt", 117, ReportFormat::Pdf, 1, 3), 'false Dialog/E17 caller=Yes report=Yes later caller=Yes report=Yes');
+    end;
+
+    [Test]
+    procedure Multi_S7_Bool_Xml_Pending_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Xml, 1, 3), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Ext_S7_Bool_Pending_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Ext Rpt", 114, ReportFormat::Pdf, 1, 3), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S7_Bool_TwoCallerInserts_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 114, ReportFormat::Pdf, 1, 4), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    [Test]
+    procedure Multi_S6_Bool_TwoCallerInserts_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Pdf, 1, 4), 'false Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Multi_S7_IsolatedEventCommit_Bool_Committed_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 118, ReportFormat::Pdf, 1, 2), 'false Dialog/E18 caller=Yes report=No later caller=Yes report=No');
+    end;
+
+    // The caller's state with nothing pending is measured for Word and Multi as Pdf only.
+    [Test]
+    procedure Multi_S6_Bool_Word_NoWrite_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Multi Rpt", 106, ReportFormat::Word, 1, 1), 'false Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
+    [Test]
+    procedure Ext_S6_Bool_NoWrite_Refused()
+    begin
+        Expect(Cells.StateCell(Report::"NW Ext Rpt", 106, ReportFormat::Pdf, 1, 1), 'false Dialog/E6 caller=No report=Yes later caller=No report=No');
+    end;
+
 
     [Test]
     procedure Multi_InsertInOtherCompany_Bool_Refused()
@@ -226,6 +366,13 @@ codeunit 97523 "NW Kept Tests"
     procedure Word_S16_UsedTryFunction_Bool_Pdf()
     begin
         Expect(Cells.Cell(Report::"NW Word Rpt", 116, ReportFormat::Pdf, 1), 'false Dialog/E16 caller=Yes report=No');
+    end;
+
+    // A Commit in the trigger of the Word set with the caller's Insert pending: the older entry's shape, main answers.
+    [Test]
+    procedure Word_S7_Bool_Pending()
+    begin
+        Expect(Cells.StateCell(Report::"NW Word Rpt", 114, ReportFormat::Pdf, 1, 3), 'false Dialog/E14 caller=Yes report=No later caller=Yes report=No');
     end;
 
     // BC stops the transaction fatally when Codeunit.Run starts with an uncommitted write of the caller (corpus pull request

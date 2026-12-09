@@ -570,6 +570,9 @@ impl Session {
         self.runner_log_commit(committed);
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
+        if let Some(c) = &mut self.tx.last_commit {
+            c.statement = by == CommitBy::Statement;
+        }
     }
 
     /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.

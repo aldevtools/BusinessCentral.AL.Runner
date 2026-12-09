@@ -56,6 +56,23 @@ codeunit 97519 "NW Iso Pub"
     end;
 }
 
+// An Isolated event whose subscriber succeeds: it commits the transaction of the call.
+codeunit 97525 "NW Iso Ok Pub"
+{
+    [IntegrationEvent(false, false, true)]
+    procedure OnIsoOk()
+    begin
+    end;
+}
+
+codeunit 97526 "NW Iso Ok Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NW Iso Ok Pub", 'OnIsoOk', '', false, false)]
+    local procedure Nothing()
+    begin
+    end;
+}
+
 // A subscriber of the Isolated event that writes a row and fails: its write is rolled back and its error swallowed.
 codeunit 97522 "NW Iso Sub"
 {
@@ -72,7 +89,7 @@ codeunit 97522 "NW Iso Sub"
 
 // Carries the error site into the report triggers. Site = trigger * 100 + case; trigger 1 OnPreReport, 2 OnPostReport,
 // 3 OnPreDataItem. Cases: 1 Error, 6 Insert then Error, 7 Modify then Error, 8 Delete then Error, 9 Insert(true) into a table
-// with a trigger then Error, 10 two Inserts then Error, 11 Insert then TestField of an empty field, 12 Insert then a Get that fails, 13 an Isolated subscriber writes a row and fails (rolled back), then Error.
+// with a trigger then Error, 10 two Inserts then Error, 11 Insert then TestField of an empty field, 12 Insert then a Get that fails, 13 an Isolated subscriber writes a row and fails (rolled back), then Error, 14 a Commit then Error, 17 an Insert, a Commit, then Error, 18 a succeeding Isolated subscriber (it commits) then Error.
 codeunit 97502 "NW Mode"
 {
     SingleInstance = true;
@@ -104,6 +121,7 @@ codeunit 97502 "NW Mode"
         Row: Record "NW Row";
         Trig: Record "NW Trig Row";
         IsoPub: Codeunit "NW Iso Pub";
+        IsoOk: Codeunit "NW Iso Ok Pub";
         Failing: Codeunit "NW Failing";
     begin
         if Site div 100 <> Where then
@@ -183,6 +201,19 @@ codeunit 97502 "NW Mode"
                 begin
                     if not Failing.Fail() then;
                     Error('E16');
+                end;
+            17:
+                begin
+                    Row.Init();
+                    Row.Code := 'REPORT';
+                    Row.Insert();
+                    Commit();
+                    Error('E17');
+                end;
+            18:
+                begin
+                    IsoOk.OnIsoOk();
+                    Error('E18');
                 end;
         end;
     end;
@@ -661,46 +692,58 @@ codeunit 97515 "NW Cells"
         exit(Cell(Rep, 115, Fmt, 1));
     end;
 
-    // The Boolean form with no write of the caller before the call.
-    procedure NoWriteCell(Rep: Integer; Site: Integer; Fmt: ReportFormat): Text
+    // One call of a form (1 Boolean, 3 TryFunction, 4 asserterror) in a state of the caller's transaction (1 nothing written: DeleteAll,
+    // Commit; 2 a row inserted and committed; 3 a row inserted and not committed; 4 two rows inserted and not committed; 5 one
+    // row of another table inserted and not committed), then a later error in the test. The text holds the answer, the last error,
+    // the rows after the call and the rows after the later error.
+    procedure StateCell(Rep: Integer; Site: Integer; Fmt: ReportFormat; Form: Integer; State: Integer) Result: Text
     var
         Mode: Codeunit "NW Mode";
-        TempB: Record "NW Row" temporary;
-        OutS: OutStream;
-        Answer: Text;
-    begin
-        Mode.Set(Rep, Site, Fmt);
-        ClearLastError();
-        TempB.Data.CreateOutStream(OutS);
-        if Report.SaveAs(Rep, '', Fmt, OutS) then
-            Answer := 'true'
-        else
-            Answer := 'false';
-        exit(Answer + ' ' + GetLastErrorCode() + '/' + GetLastErrorText());
-    end;
-
-    // The caller commits a row of its own before the Boolean form.
-    procedure CommittedCell(Rep: Integer; Site: Integer; Fmt: ReportFormat): Text
-    var
-        Mode: Codeunit "NW Mode";
-        TempB: Record "NW Row" temporary;
+        Try: Codeunit "NW Try";
         Row: Record "NW Row";
+        Trig: Record "NW Trig Row";
+        TempB: Record "NW Row" temporary;
         OutS: OutStream;
-        Answer: Text;
     begin
-        Start();
-        Row.Init();
-        Row.Code := 'OLD';
-        Row.Insert();
+        Row.DeleteAll();
         Commit();
+        if State > 1 then begin
+            if State = 5 then begin
+                Trig.Init();
+                Trig.Code := 'CALLER';
+                Trig.Insert();
+            end else begin
+                Row.Init();
+                Row.Code := 'CALLER';
+                Row.Insert();
+            end;
+            if State = 2 then
+                Commit();
+            if State = 4 then begin
+                Row.Code := 'CALLER2';
+                Row.Insert();
+            end;
+        end;
         Mode.Set(Rep, Site, Fmt);
         ClearLastError();
         TempB.Data.CreateOutStream(OutS);
-        if Report.SaveAs(Rep, '', Fmt, OutS) then
-            Answer := 'true'
-        else
-            Answer := 'false';
-        exit(Answer + ' ' + GetLastErrorCode() + '/' + GetLastErrorText() + ' ' + Rows() + ' old=' + Format(Row.Get('OLD')));
+        case Form of
+            1:
+                if Report.SaveAs(Rep, '', Fmt, OutS) then
+                    Result := 'true'
+                else
+                    Result := 'false';
+            3:
+                Result := Format(Try.Save(Rep, Fmt));
+            4:
+                begin
+                    asserterror Report.SaveAs(Rep, '', Fmt, OutS);
+                    Result := 'raised';
+                end;
+        end;
+        Result += ' ' + GetLastErrorCode() + '/' + GetLastErrorText() + ' ' + Rows();
+        asserterror Error('LATER');
+        exit(Result + ' later ' + Rows());
     end;
 
     local procedure Start()

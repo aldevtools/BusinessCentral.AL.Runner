@@ -2,8 +2,8 @@
 //! answers false, and what the last error holds then. One rule (corpus pull request 1579, issue 8486): SaveAs never swallows
 //! the error. The statement form raises it; the Boolean form answers false and holds it as the last error. Each shape it
 //! runs for is pinned or under the assumption `saveas-trigger-error-reaches-caller` (one write-free run) or
-//! `saveas-onprereport-error-writes` (the cells of corpus pull request 2083: a run that wrote nothing or one Insert, more
-//! layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
+//! `saveas-onprereport-error-writes` (the cells of corpus pull request 2083: a run that wrote nothing or one Insert, the
+//! caller's transaction state at the call, a Commit in the trigger, more layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
 
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
@@ -95,6 +95,45 @@ enum RunWrites {
     /// cells of corpus pull request 2083 (`SOW Mode.Fire`, site 6).
     OneInsert,
     Other,
+}
+
+/// The write log split at the call ([`Session::write_split`]).
+struct WriteSplit<'a> {
+    caller: &'a [TxWrite],
+    run: &'a [TxWrite],
+    /// An AL `Commit()` ran in the run: `caller` and `run` are the writes that Commit made durable.
+    committed: bool,
+}
+
+/// The transaction state of the cells of `saveas-onprereport-error-writes` ([`Session::cells_tx`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellsTx {
+    /// No write of the caller pending and no Commit in the run: the cells' NoWrite (DeleteAll, Commit) and Committed (the
+    /// caller's row inserted and committed), which the log cannot tell apart, and a guarded `Codeunit.Run` after a Commit.
+    Clear,
+    /// The caller's own Insert pending, no Commit in the run.
+    Pending,
+    /// The caller's own Insert pending, and an AL `Commit()` in the run (sites 7 and 8 of the cells).
+    PendingCommitted,
+}
+
+/// The layout set of the report in the cells ([`Session::measured_onprereport_error_writes`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellsSet {
+    Word,
+    Rdlc,
+    Excel,
+    Multi,
+    Tri,
+    Ext,
+}
+
+/// How a SaveAs is called ([`Session::call_form`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CallForm {
+    Bool,
+    Try,
+    Assert,
 }
 
 /// One Record Insert into the session company's tables with RunTrigger false (the writes of the cells of
@@ -535,33 +574,69 @@ impl Session {
             return RunWrites::Nothing;
         }
         let one = (now.crm == start.crm && now.reports == start.reports && now.store == start.store + 1)
-            && start
-                .log
-                .and_then(|m| self.tx.writes_since(m))
-                .is_some_and(|w| matches!(w, [t] if cells_insert(t) && t.after == self.store.change_counter()));
+            && self
+                .write_split(start)
+                .is_some_and(|w| matches!(w.run, [t] if cells_insert(t) && t.after == self.store.change_counter()));
         if one { RunWrites::OneInsert } else { RunWrites::Other }
     }
 
-    /// The caller's state at the call as the cells of `saveas-onprereport-error-writes` have it: no Commit ran since the run
-    /// started, and the caller's pending writes are exactly one Record Insert (RunTrigger false) of its own when the call
-    /// is not inside a guarded Codeunit.Run (`Start` of the Boolean, Try and asserterror cells, probe :441-450), none when it
-    /// is (form 5 commits first), and for a run that inserted a row that is a row of the same table.
-    fn caller_state_of_cells(&self, start: &WriteMark, wrote: RunWrites) -> bool {
-        let Some((ended, pending)) = start.log.map(WriteLogMark::parts) else {
-            return false;
+    /// The Record writes of the open transaction at the call (`caller`: the log up to the run's start mark) and of the run
+    /// (`run`). With an AL `Commit()` in the run (exactly one, `TxState::last_commit`, and nothing written after it) the
+    /// writes are the log of the transaction that Commit ended, split at the same position. `None` when anything else ended
+    /// a transaction since the start (a rollback, an isolated event's or a guarded run's commit, a second Commit).
+    fn write_split(&self, start: &WriteMark) -> Option<WriteSplit<'_>> {
+        let (ended, pending) = start.log.map(WriteLogMark::parts)?;
+        let tx = &self.tx;
+        let (log, committed) = match (&tx.last_commit, tx.ended == ended) {
+            (_, true) => (tx.writes_since(WriteLogMark::new(ended, 0))?, false),
+            (Some(c), false)
+                if c.statement && c.ended == tx.ended && tx.ended == ended + 1 && tx.open.writes.is_empty() =>
+            {
+                (c.writes.as_slice(), true)
+            }
+            _ => return None,
         };
-        let Some(log) = self.tx.writes_since(WriteLogMark::new(ended, 0)) else {
-            return false;
+        let (caller, run) = log.split_at_checked(pending)?;
+        Some(WriteSplit { caller, run, committed })
+    }
+
+    /// The transaction state the cells of `saveas-onprereport-error-writes` have at the call and in the run (`write_split`):
+    /// `Clear`, `Pending` or `PendingCommitted` (the variants say which). A run that inserted a row inserted it into the
+    /// table of the caller's row, and `wrote` agrees with the log. Anything else (a pending write that is not one Insert of
+    /// the caller's own, a Commit with nothing pending, a Commit in a guarded run) is not the cells' state.
+    fn cells_tx(&self, start: &WriteMark, wrote: RunWrites) -> Option<CellsTx> {
+        let w = self.write_split(start)?;
+        let guarded = !self.tx.guarded_runs.is_empty();
+        let same_table = |c: &TxWrite| w.run.iter().all(|r| r.table == c.table);
+        let tx = match (guarded, w.caller, w.committed) {
+            (_, [], false) => CellsTx::Clear,
+            (false, [c], committed) if cells_insert(c) && same_table(c) => {
+                if committed {
+                    CellsTx::PendingCommitted
+                } else {
+                    CellsTx::Pending
+                }
+            }
+            _ => return None,
         };
-        let Some((caller, run)) = (pending <= log.len()).then(|| log.split_at(pending)) else {
-            return false;
-        };
-        let caller_ok = match (self.tx.guarded_runs.is_empty(), caller) {
-            (true, [t]) => cells_insert(t) && run.first().is_none_or(|r| r.table == t.table),
-            (false, []) => true,
-            _ => false,
-        };
-        caller_ok && (wrote == RunWrites::OneInsert) == (run.len() == 1)
+        ((wrote == RunWrites::OneInsert) == (w.run.len() == 1)).then_some(tx)
+    }
+
+    /// The form of the call the cells have, read from the catchers the SaveAs runs under: the result used with no catcher
+    /// (Boolean), a used TryFunction as the only catcher (Try), an `asserterror` as the only catcher (Assert).
+    fn call_form(&self, call: &FailedSave) -> Option<CallForm> {
+        let tx = &self.tx;
+        match (
+            call.result_used,
+            tx.used_tries.len(),
+            tx.assert_frames.len(),
+            tx.guarded_runs.len(),
+        ) {
+            (true, 0, 0, 0) => Some(CallForm::Bool),
+            (false, 1, 0, 0) => Some(CallForm::Try),
+            (false, 0, 1, 0) => Some(CallForm::Assert),
+            _ => None,
+        }
     }
 
     /// Where a report trigger call ended (`report_trigger_call`): the first trigger an error leaves is its origin, and the
@@ -655,7 +730,7 @@ impl Session {
     /// - the error and its trigger as the cells pair them (`Mode.Fire` :113-130, called from each trigger): `Error('literal')`
     ///   (E1, E2, E3) in OnPreReport, OnAfterGetRecord or OnPostReport, and the TestField of an empty field in OnPreDataItem;
     ///   the same error raised in the trigger body itself, not through a procedure, is not measured and taken as the same;
-    /// - the run wrote no row to the database before the error (`RunWrites::Nothing`; the cells of pull request 2083 also have one Insert, `measured_onprereport_error_writes`), and no other report ran during the run;
+    /// - the run wrote no row to the database before the error (`RunWrites::Nothing`; the cells of pull request 2083 also have one Insert and a Commit, `measured_onprereport_error_writes`), and no other report ran during the run;
     /// - the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml, as a statement or in the Boolean form
     ///   ("SAE Cells" :377-424), not the company build and not an allow-listed report, and for Pdf and Word with no layout
     ///   selection row and no custom or stored layout;
@@ -761,16 +836,22 @@ impl Session {
         }
     }
 
-    /// The cells of corpus pull request 2083 (reports/layouts-saveas/SaveAsOnPreReportErrorWrites.al at 889262239e, codeunit
-    /// 74087; assumption `saveas-onprereport-error-writes`): `Error('E1')` (site 1) or one Insert and then `Error('E6')` (site 6)
-    /// in the report's own OnPreReport, raised through `SOW Mode.Fire` :51-93. Each fact by equality with them:
+    /// The cells of corpus pull request 2083 (reports/layouts-saveas/SaveAsOnPreReportErrorWrites.al at d0586ab217, codeunit
+    /// 74087; assumption `saveas-onprereport-error-writes`): in the report's own OnPreReport, `Error('E1')` (site 1), one Insert
+    /// and then `Error('E6')` (site 6), a `Commit()` and then `Error('E7')` (site 7), or one Insert, a `Commit()` and then
+    /// `Error('E8')` (site 8), raised through `SOW Mode.Fire` :51-93. Each fact by equality with them:
     /// - the error: a literal Dialog error, from the OnPreReport of the report itself, none of a RunRequestPage (`literal`,
-    ///   `kind == Pre`, `!from_extension`, `page` none), and what the run wrote: nothing, or one Record Insert with RunTrigger
-    ///   false, in the session company, and no error caught or Commit inside the run (`RunWrites`, `caller_state_of_cells`);
-    /// - the caller's state: one uncommitted Insert of its own, none inside a Codeunit.Run (`caller_state_of_cells`; a call with
-    ///   nothing pending, a committed row or a Commit in the trigger are not measured);
+    ///   `kind == Pre`, `!from_extension`, `page` none), no error caught inside the run, and what the run wrote: nothing, or one
+    ///   Record Insert with RunTrigger false in the session company (`RunWrites`);
+    /// - the transaction (`cells_tx`): with the caller's own Insert pending (`Start` of "SOW Cells" :441-450 and state 3 of "SOW
+    ///   Caller Cells") no Commit in the run, in every set and format below (sites 1 and 6), or one AL Commit in the run (sites 7
+    ///   and 8, Word and Multi as Pdf, the Boolean and asserterror forms, :2588-2705; site 8 Multi only); with nothing pending (the
+    ///   cells' states NoWrite and Committed, which the log cannot tell apart; sites 1 and 6, Word and Multi as Pdf, :2276-2575)
+    ///   no Commit in the run, or a guarded Codeunit.Run after a Commit (form 5, any set and format below). A Commit with nothing
+    ///   pending is the cells' NoWrite at sites 7 and 8 and their unmeasured Committed state: refused;
     /// - the call: the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml (`measured_session`; `SOW Cells`
-    ///   :400-458), in any form: Boolean, TryFunction, asserterror, Codeunit.Run after a Commit;
+    ///   :400-458), in any form (Boolean, TryFunction, asserterror, Codeunit.Run after a Commit), except that a Commit in the run
+    ///   is measured for the Boolean and asserterror forms only (`call_form`);
     /// - the report (`SOW * Rpt`, :95-372): not processing-only, no OnInitReport or request page trigger, `DefaultRenderingLayout`
     ///   naming the default layout, no layout property, and one of the layout sets Word (one Word layout, one data item; the
     ///   Pdf block starts :467), RDLC (one RDLC; :755), Excel as Xml (one Excel; :1235, as Pdf and Word the platform's error
@@ -789,13 +870,17 @@ impl Session {
         let own = r.decl == save::Decl::Rendering && report.layout_properties.is_empty();
         let added: Vec<&str> = report.extension_layouts.iter().map(String::as_str).collect();
         let set = match (layouts.as_slice(), r.kind, added.as_slice()) {
-            (["word"], Kind::Word, []) | (["rdlc"], Kind::Rdlc, []) => r.data_items == DataItems::One,
-            (["excel"], Kind::Excel, []) => r.data_items == DataItems::One && call.format == "Xml",
-            (["word", "rdlc"], Kind::Word, []) | (["word", "rdlc", "excel"], Kind::Rdlc, []) => {
-                parent_child_and_top(report)
+            (["word"], Kind::Word, []) if r.data_items == DataItems::One => Some(CellsSet::Word),
+            (["rdlc"], Kind::Rdlc, []) if r.data_items == DataItems::One => Some(CellsSet::Rdlc),
+            (["excel"], Kind::Excel, []) if r.data_items == DataItems::One && call.format == "Xml" => {
+                Some(CellsSet::Excel)
             }
-            (["word"], Kind::Word, ["rdlc", "excel"]) => r.layouts_only_extension && r.data_items == DataItems::One,
-            _ => false,
+            (["word", "rdlc"], Kind::Word, []) if parent_child_and_top(report) => Some(CellsSet::Multi),
+            (["word", "rdlc", "excel"], Kind::Rdlc, []) if parent_child_and_top(report) => Some(CellsSet::Tri),
+            (["word"], Kind::Word, ["rdlc", "excel"]) if r.layouts_only_extension && r.data_items == DataItems::One => {
+                Some(CellsSet::Ext)
+            }
+            _ => None,
         };
         // No extension but the one the Ext set has: a second one adds its own layouts and is not measured.
         let extensions = if added.is_empty() {
@@ -803,21 +888,34 @@ impl Session {
         } else {
             r.layouts_only_extension
         };
+        let (Some(set), Some(tx)) = (set, self.cells_tx(&call.changes, wrote)) else {
+            return false;
+        };
+        // The cells with nothing pending and with a Commit in the run exist for Word and Multi as Pdf only.
+        let word_or_multi_pdf = matches!(set, CellsSet::Word | CellsSet::Multi) && call.format == "Pdf";
+        let transaction = match tx {
+            CellsTx::Pending => true,
+            CellsTx::Clear => !self.tx.guarded_runs.is_empty() || word_or_multi_pdf,
+            CellsTx::PendingCommitted => {
+                word_or_multi_pdf
+                    && matches!(self.call_form(call), Some(CallForm::Bool | CallForm::Assert))
+                    // Site 8 (an Insert, then the Commit) is measured for Multi.
+                    && (wrote == RunWrites::Nothing || set == CellsSet::Multi)
+            }
+        };
         literal
             && kind == TrigKind::Pre
             && !from_extension
             && call.page.is_none()
             && !call.by_variable
-            && matches!(wrote, RunWrites::Nothing | RunWrites::OneInsert)
             // No error caught inside the run (an Isolated subscriber's, a used TryFunction's): a state the cells do not have.
             && self.caught_errors() == call.changes.caught
-            && self.caller_state_of_cells(&call.changes, wrote)
+            && transaction
             && self.measured_session(schema, call, false)
             && !r.processing_only
             && !r.init_triggers
             && own
             && extensions
-            && set
     }
 
     /// The call, session and report facts of the assumed cells (see [`Session::trigger_error_cover`]).
