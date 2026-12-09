@@ -1073,6 +1073,9 @@ impl Session {
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let Some(signal) = self.recordref_culture_refusal(method, lib, args) {
+            return Err(signal);
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1150,9 +1153,6 @@ impl Session {
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        if let Some(signal) = self.recordref_culture_refusal(method, lib, args) {
-            return Err(signal);
-        }
         match method {
             "Open" => return self.rr_open(lib, args),
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
