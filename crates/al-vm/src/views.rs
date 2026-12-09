@@ -12,6 +12,8 @@
 //! `view_clauses`. `get_filters_order`: the order of a FlowField filter and a FlowFilter filter in
 //! GetFilters, RecordRef.GetFilters and a Find error text (the one shape
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
+//! `culture_filters_measured`, `culture_view_text_measured`: the one `>` filter on a Decimal field a session culture
+//! serves in GetView, GetFilters, CopyFilter and SetView (assumption `session-culture-de-view-text`).
 
 use crate::Session;
 use al_builtins::describe::Describe;
@@ -234,6 +236,16 @@ impl Session {
                 self.global_language()
             ));
         }
+        // A view in a session culture writes a Decimal with a point, while `GetFilter` and `GetFilters` read the
+        // culture text (`FILTER(>20.5)` in the view, `>20,5` in `GetFilter`; measured 2026-12-09, assumption
+        // `session-culture-de-view-text`).
+        if iso
+            && self.session_culture.is_some()
+            && let Value::Decimal(d) = v
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText);
+            return Ok(d.to_string());
+        }
         let text = self.message_value(v)?;
         // A value that is only blank space is shown in single quotes (corpus
         // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
@@ -395,6 +407,72 @@ impl Session {
             .collect();
         v.sort_by_key(|f| f.field);
         v
+    }
+
+    /// A filter on a Decimal field written `>` one value: the one filter text a session culture serves (assumption
+    /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09). The view writes the value with a point
+    /// (`FILTER(>20.5)`) and `GetFilter`/`GetFilters` read the culture text (`>20,5`).
+    fn decimal_greater(t: &TableDef, f: &FieldFilter) -> bool {
+        matches!(t.fields[f.field].ty, RtType::Decimal) && matches!(&f.expr, FilterExpr::Gt(Value::Decimal(_)))
+    }
+
+    /// Whether the current filter group holds exactly the one filter [`Self::decimal_greater`] measures, and no other:
+    /// the shape `GetView`, `GetFilters` and `CopyFilter` serve in a session culture.
+    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef) -> bool {
+        let filters = Self::filters_in_field_order(rec);
+        matches!(filters.as_slice(), [f] if Self::decimal_greater(t, f))
+    }
+
+    /// Whether `view` is the one view text a session culture serves (assumption `session-culture-de-view-text`): an
+    /// optional `VERSION(n)`, the primary key's fields in `SORTING(...)` and one `WHERE(<Decimal field>=FILTER(> <value>))`
+    /// whose value is the point text the view writes. Every other view refuses.
+    pub(crate) fn culture_view_text_measured(&self, t: &TableDef, view: &str) -> bool {
+        let Some(parts) = view_parts(view) else { return false };
+        let parts = match parts.first() {
+            Some((word, _)) if word == "VERSION" => &parts[1..],
+            _ => &parts[..],
+        };
+        let [(sorting, fields), (where_word, condition)] = parts else {
+            return false;
+        };
+        if sorting != "SORTING" || where_word != "WHERE" {
+            return false;
+        }
+        let sorting_fields = split_top(fields, ',')
+            .into_iter()
+            .map(|name| self.view_field(t, name.trim()).ok())
+            .collect::<Option<Vec<_>>>();
+        if sorting_fields.as_deref() != Some(&t.keys[0][..]) {
+            return false;
+        }
+        let [item] = split_top(condition, ',')[..] else {
+            return false;
+        };
+        let Some((field, cond)) = item.split_once('=') else {
+            return false;
+        };
+        let Ok(pos) = self.view_field(t, field.trim()) else {
+            return false;
+        };
+        if !matches!(t.fields[pos].ty, RtType::Decimal) {
+            return false;
+        }
+        let Some(open) = cond.find('(') else { return false };
+        if !cond[..open].trim().eq_ignore_ascii_case("FILTER") {
+            return false;
+        }
+        let Some((value, tail)) = balanced(&cond[open..]) else {
+            return false;
+        };
+        if !tail.trim().is_empty() {
+            return false;
+        }
+        let Some(number) = value.trim().strip_prefix('>') else {
+            return false;
+        };
+        number
+            .parse::<rust_decimal::Decimal>()
+            .is_ok_and(|d| d.to_string() == number)
     }
 
     /// The end of `CopyFilter(FromField, Target.ToField)`: `copied` (already moved to the target's group) replace the target field's
@@ -1426,5 +1504,105 @@ mod tests {
             property_view("sorting(\"No.\") order(descending)"),
             "sorting(\"No.\") order(descending)"
         );
+    }
+
+    /// The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): the view
+    /// writes the Decimal with a point (`WHERE(Dec=FILTER(>20.5))`) while `GetFilter` and `GetFilters` write the culture
+    /// text (`>20,5`, `Dec: >20,5`); `SetView` accepts that view text and stores the filter, `CopyFilter` copies it, and
+    /// every view text or filter outside the shape refuses.
+    #[test]
+    fn a_session_culture_serves_the_one_measured_view_text_of_a_decimal_filter() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 DecView {
+                 fields { field(1; Cell; Integer) { } field(2; Dec; Decimal) { } field(3; Dec2; Decimal) { } }
+                 keys { key(PK; Cell) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure View(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure FilterText(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure FilterList(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetFilters());
+                 end;
+                 procedure Copied(): Text
+                 var R: Record DecView;
+                     T: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     R.CopyFilter(Dec, T.Dec2);
+                     exit(T.GetFilter(Dec2));
+                 end;
+                 procedure RefView(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::DecView);
+                     RR.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(RR.GetView());
+                 end;
+                 procedure NoOperator(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure WithOrder(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) ORDER(Descending) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure RangeView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetFilter(Dec, '20.5..30');
+                     exit(R.GetView());
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        let refused = |s: &mut Session, routine: usize| match call(s, routine).expect_err("refused") {
+            Signal::Unsupported(r) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(text(&mut s, 1), ">20,5");
+        assert_eq!(text(&mut s, 2), "Dec: >20,5");
+        assert_eq!(text(&mut s, 3), ">20,5");
+        assert_eq!(text(&mut s, 4), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        for routine in 5..8 {
+            let reason = refused(&mut s, routine);
+            assert!(
+                reason.contains("a filter text in session culture de-DE"),
+                "routine {routine}: {reason}"
+            );
+        }
     }
 }
