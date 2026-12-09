@@ -268,7 +268,7 @@ impl Members {
                 && id.written_base() == ids::RECORD_SETRANGE_1
                 && matches!(&**receiver, Arg::Ref(Place::Global(g)) | Arg::Value(Expr::Load(Place::Global(g))) if Some(*g) == root.slot) =>
             {
-                let table = program.objects[root.table? as usize].table.as_ref()?;
+                let table = program.objects[root.table?].table.as_ref()?;
                 match args.as_slice() {
                     [
                         Arg::Value(Expr::Const(ir::Const::FieldPos(p))),
