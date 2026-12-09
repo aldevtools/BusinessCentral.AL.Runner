@@ -1,7 +1,8 @@
 // The cells of corpus PR 2046 (tests/al-language/testpage/CrCloseReadAfterOpen.al:22-67, codeunit 89350) on a copy of its day
 // list, asserted with the values its CI measured on BC 27.5, 28.5 and 29.0: TestPage.Close() reads the row the cursor stands on
 // after an open that stepped back over the rows above it, with no move and after Next, Previous and both; a list opened on its
-// first row reads nothing. Then the moves the head serves beyond the cells (more Next and Previous over the rows held).
+// first row reads nothing. Then the moves the head serves beyond the cells (more Next and Previous over the rows held), and the
+// cells of corpus PR 2070 (open): the top row held, the list made editable and the list its OnOpenPage positions.
 codeunit 98130 "NB10494 Probe Tests"
 {
     Subtype = Test;
@@ -84,6 +85,66 @@ codeunit 98130 "NB10494 Probe Tests"
         VerifyClose(21, 'P', '20|R20;');
     end;
 
+    // The cells of corpus PR 2070 (open): on the top row held Close reads nothing, whether the step back stopped above the first
+    // row of the view (day 30) or reached it (day 21 with a full window, day 15 before one). Main and head agree.
+    [Test]
+    procedure CR_DayList_OpensOnDayThirty_TwentyPrevious_Close()
+    begin
+        VerifyClose(30, PadStr('', 20, 'P'), '10|');
+    end;
+
+    [Test]
+    procedure CR_DayList_OpensOnDayTwentyOne_TwentyPrevious_Close()
+    begin
+        VerifyClose(21, PadStr('', 20, 'P'), '1|');
+    end;
+
+    [Test]
+    procedure CR_DayList_OpensOnDayThirty_TwentyPrevious_NextAndPrevious_Close()
+    begin
+        VerifyClose(30, PadStr('', 20, 'P') + 'NP', '10|');
+    end;
+
+    [Test]
+    procedure CR_DayList_OpensOnDayFifteen_FourteenPrevious_Close()
+    begin
+        VerifyClose(15, PadStr('', 14, 'P'), '1|');
+    end;
+
+    // Corpus PR 2070: the day list made editable, opened by OpenView, reads the cursor row at Close.
+    [Test]
+    procedure CR_EditableDayList_OpensOnDayThirty_NoMove_Close()
+    var
+        List: TestPage "NB10494 Day List Edit";
+        Observed: Text;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        Observed := List."Day No.".Value();
+        List.Close();
+        Observed += '|' + Log.Take();
+        if Observed <> '30|R30;' then
+            Error('expected 30|R30;, observed %1', Observed);
+    end;
+
+    // Corpus PR 2070: the day list its OnOpenPage positions on day 30 reads the cursor row at Close.
+    [Test]
+    procedure CR_OpenPageDayList_OpensOnDayThirty_NoMove_Close()
+    var
+        List: TestPage "NB10494 Day List Open";
+        Observed: Text;
+    begin
+        Walker.SetDays(60, 1);
+        List.OpenView();
+        Log.Take();
+        Observed := List."Day No.".Value();
+        List.Close();
+        Observed += '|' + Log.Take();
+        if Observed <> '30|R30;' then
+            Error('expected 30|R30;, observed %1', Observed);
+    end;
+
     local procedure VerifyClose(StartDayNo: Integer; Moves: Text; Expected: Text)
     var
         List: TestPage "NB10494 Day List";
@@ -112,33 +173,6 @@ codeunit 98130 "NB10494 Probe Tests"
     end;
 }
 
-// The top row held after a step back that stopped above the first row of the view: what Close reads there is not measured. Main
-// read nothing; the head refuses. A codeunit of its own, so no other test runs after the refusal.
-codeunit 98131 "NB10494 Top Row Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    var
-        Log: Codeunit "NB10494 Log";
-        Walker: Codeunit "NB10494 Day Walker";
-
-    [Test]
-    procedure OpensOnDayThirty_TwentyPrevious_Close()
-    var
-        List: TestPage "NB10494 Day List";
-        i: Integer;
-    begin
-        Walker.SetDays(60, 30);
-        List.OpenView();
-        for i := 1 to 20 do
-            List.Previous();
-        Log.Take();
-        List.Close();
-        Error('observed: %1', Log.Take());
-    end;
-}
-
 // The shapes next to the probe's that keep main's behavior. Each test fails with what it observed (`observed: ...`), so the
 // neighbor check compares the observations of main and head.
 codeunit 98132 "NB10494 Neighbor Tests"
@@ -149,22 +183,6 @@ codeunit 98132 "NB10494 Neighbor Tests"
     var
         Log: Codeunit "NB10494 Log";
         Walker: Codeunit "NB10494 Day Walker";
-
-    // The first row of the view after a step back that reached it (opened on day 15, 14 Previous).
-    [Test]
-    procedure OpensOnDayFifteen_FourteenPrevious_Close()
-    var
-        List: TestPage "NB10494 Day List";
-        i: Integer;
-    begin
-        Walker.SetDays(60, 15);
-        List.OpenView();
-        for i := 1 to 14 do
-            List.Previous();
-        Log.Take();
-        List.Close();
-        Error('observed: %1', Log.Take());
-    end;
 
     // A read-on since the open (19 Next from day 30 onto the last row held).
     [Test]

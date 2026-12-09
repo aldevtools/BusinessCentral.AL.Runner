@@ -823,3 +823,50 @@ page 98125 "NB10494 Day List Desc"
         Walker: Codeunit "NB10494 Day Walker";
         Pos: Date;
 }
+
+// Positioned by its OnOpenPage on day 30 (corpus PR 2070 page 89356; the test sets the walker's start day to 1).
+page 98126 "NB10494 Day List Open"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Pos := 20300130D;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Pos: Date;
+}

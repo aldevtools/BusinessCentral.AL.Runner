@@ -5,9 +5,9 @@
 //! list-close-reads-cursor-row-after-open). The objects are those of `find_list_first_above_held_rows`, the probe's day list
 //! over days 1 to 60.
 //!
-//! Close reads the row the cursor stands on, unless it stands on the first row of the view. A list opened on its first row
-//! holds no rows above and reads nothing. Every other shape keeps main's behavior (another route, close code, a part, OK), and
-//! the top row held after a step back that stopped at a window of rows above refuses.
+//! Close reads the row the cursor stands on, unless it stands on the top row held (corpus PR 2070, open). A list opened on its
+//! first row holds no rows above and reads nothing. Every other shape keeps main's behavior (another route, close code, a
+//! part, OK).
 
 use super::find_list_first_above_held_rows::SRC;
 use al_builtins::assumptions::{self, Assumption};
@@ -253,19 +253,24 @@ fn close_reads_the_cursor_row_after_more_moves_over_the_rows_held() {
     }
 }
 
-// On the first row of the view, after a step back that reached it, Close reads nothing, as main
-// (corpus-pr1969:"LT PnF Find List Moves"/WD_DayList_OpensOnDayFifteen_FourteenPrevious_ThenPrevious_StepBackReachedDayOne
-// `close` empty). On the top row held after a step back that stopped at a window of rows above, what Close reads is not
-// measured: refused.
+// On the top row held Close reads nothing: after a step back that reached the first row of the view (day 15, 14 Previous) and
+// after one that stopped at a window of rows above (day 30 and day 21, 20 Previous; day 30, 20 Previous, Next and Previous)
+// (corpus-pr2070:"LT CR Close Read After Open"/CR_DayList_OpensOnDayThirty_TwentyPrevious_Close, and its
+// _OpensOnDayTwentyOne_TwentyPrevious_Close, _OpensOnDayThirty_TwentyPrevious_NextAndPrevious_Close and
+// _OpensOnDayFifteen_FourteenPrevious_Close: `close` empty).
 #[test]
-fn close_on_the_top_row_held() {
+fn close_on_the_top_row_held_reads_nothing() {
     let mut b = built();
-    assert_eq!(close(&mut b, 15, &"P".repeat(14)), ("1|".to_string(), false));
-    for start in [30, 21] {
-        let r = try_close(&mut b, start, &"P".repeat(20));
-        assert!(
-            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("on the top row a list holds after its open read stepped back")),
-            "day {start}: {r:?}"
+    for (start, steps, want) in [
+        (15, "P".repeat(14), "1|"),
+        (30, "P".repeat(20), "10|"),
+        (21, "P".repeat(20), "1|"),
+        (30, format!("{}NP", "P".repeat(20)), "10|"),
+    ] {
+        assert_eq!(
+            close(&mut b, start, &steps),
+            (want.to_string(), true),
+            "day {start} {steps}"
         );
     }
 }
