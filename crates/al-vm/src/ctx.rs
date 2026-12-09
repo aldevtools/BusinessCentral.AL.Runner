@@ -1055,14 +1055,16 @@ impl Session {
     ) -> Option<al_builtins::native::Signal> {
         use al_builtins::record_op::RecordOp;
         let culture = self.session_culture?;
-        // A Text, Code or Guid field's filter text has no culture effect (measured in a de-DE session on 2026-12-09):
-        // SetFilter `ABC|DE` and SetRange `ABC` read back as written, a Guid filter as its canonical `{...}` text.
+        // A Text, Code, Guid or Option field's filter text has no culture effect (measured in a de-DE session on
+        // 2026-12-09): SetFilter `ABC|DE` and SetRange `ABC` read back as written, a Guid filter as its canonical
+        // `{...}` text and an Option filter as the option name.
         // Every other field type's filter text is culture-dependent and unmeasured, and so is every filter operation
         // that lists several fields.
         if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
             && let Ok(table) = self.table(rec)
             && let Some(field) = match args.first() {
-                Some(Value::Integer(n)) => table.fields.iter().find(|f| f.id == *n as u32),
+                // The first argument is the field's position in the table's schema (`setrange_convert`), not its id.
+                Some(Value::Integer(n)) => usize::try_from(*n).ok().and_then(|p| table.fields.get(p)),
                 Some(value) => al_builtins::native::text_of(value)
                     .and_then(|t| table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(t.as_str()))),
                 None => None,
@@ -1073,6 +1075,7 @@ impl Session {
                 al_builtins::value::RtType::Text(_)
                     | al_builtins::value::RtType::Code(_)
                     | al_builtins::value::RtType::Guid
+                    | al_builtins::value::RtType::Option(_)
             ) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
                 return None;
