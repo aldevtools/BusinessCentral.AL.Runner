@@ -1059,16 +1059,7 @@ impl Session {
         let Value::Guid(id) = rec.borrow().fields[key].clone() else {
             return unsupported("Delete of a Tenant Media row whose key is not a Guid");
         };
-        // The row of an item a MediaSet holds is deleted like any other (corpus PR 2085 FieldRefValueMediaZeroGuid.al:238 CleanOld in
-        // MediaSet_Stored_Imported_OwnAndRandomKinds, assumption `media-text-guid-and-tenant-media`); the set then refuses its reads
-        // (`media::live_set_items`). One of Media Resources is not measured.
-        if self.media.outside_tenant.borrow().contains(&id) {
-            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
-        }
-        if self.media.sets.borrow().values().any(|items| items.contains(&id)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-            self.media.row_deleted.borrow_mut().insert(id);
-        }
+        self.note_media_row_delete(id)?;
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {
             Some(obj) => {

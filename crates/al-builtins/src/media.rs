@@ -596,6 +596,44 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     Ok(Value::Boolean(true))
 }
 
+/// What `FieldRef.Value` reads from a Media or MediaSet field is a Library holding the braced GUID text (`refs.rs fieldref_value_get`); this is
+/// the GUID of such a read (assumption `media-text-guid-and-tenant-media`).
+pub fn read_back_guid(v: &LibraryValue) -> Option<Id> {
+    match v {
+        LibraryValue::Text(s) => crate::ops::parse_guid(s),
+        _ => None,
+    }
+}
+
+/// Two such reads compare by their GUID text (corpus:"LT Y49 Blob Compare"/MediaCmp_FieldRef, `media 1-3` and `mediaset 1-3`: equal and
+/// unequal ids; the order of two ids is not measured).
+pub fn cmp_read_backs(a: &LibraryValue, b: &LibraryValue) -> Option<std::cmp::Ordering> {
+    match (a, b) {
+        (LibraryValue::Text(a), LibraryValue::Text(b)) => Some(a.cmp(b)),
+        _ => None,
+    }
+}
+
+/// A Text assigned to a Media or MediaSet field (`FieldRef.Value`, `Validate`): a GUID with hyphens, with or without braces, is that GUID;
+/// an empty text and a text that is no GUID raise InvalidGuidFormat, also for a MediaSet (corpus PR 2085 FieldRefValueMediaZeroGuid.al:374-445
+/// `text braces zero`, `text plain zero`, `text empty`, `text garbage`, `text braces random`, `text plain random`; assumption
+/// `media-text-guid-and-tenant-media`). The text of 32 digits without hyphens is not measured and is refused.
+pub fn guid_of_text(text: &str, t: &crate::value::RtType) -> Out {
+    use crate::assumptions::{Assumption, assume};
+    if let Some(g) = crate::ops::parse_guid(text) {
+        assume(Assumption::MediaTextGuidAndTenantMedia);
+        return Ok(Value::Guid(g));
+    }
+    if crate::ops::parse_guid_without_hyphens(text).is_some() {
+        return unsupported(format!(
+            "conversion of a Text of 32 digits without hyphens to {} (not pinned)",
+            t.describe()
+        ));
+    }
+    assume(Assumption::MediaTextGuidAndTenantMedia);
+    crate::native::invalid_guid_format()
+}
+
 /// The items of MediaSet `id`; refused when a Delete of the Tenant Media row of one of them took the item out of Tenant Media
 /// (what the set then holds is not measured: corpus PR 2085 TenantMediaInsertAndSetReads.al only deletes such a row, `media-text-guid-and-tenant-media`).
 fn live_set_items(c: &mut dyn Ctx, id: Id) -> Result<Vec<Id>, Signal> {

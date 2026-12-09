@@ -24,6 +24,20 @@ impl Session {
         }
     }
 
+    /// A Delete of the Tenant Media row `id`. The row of an item a MediaSet holds is deleted like any other (corpus PR 2085
+    /// FieldRefValueMediaZeroGuid.al:238 CleanOld in MediaSet_Stored_Imported_OwnAndRandomKinds, assumption `media-text-guid-and-tenant-media`);
+    /// the set then refuses its reads (`media::live_set_items`). One of Media Resources is not measured.
+    pub(crate) fn note_media_row_delete(&self, id: [u8; 16]) -> Result<(), Signal> {
+        if self.media.outside_tenant.borrow().contains(&id) {
+            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
+        }
+        if self.media.sets.borrow().values().any(|items| items.contains(&id)) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+            self.media.row_deleted.borrow_mut().insert(id);
+        }
+        Ok(())
+    }
+
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
     /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {

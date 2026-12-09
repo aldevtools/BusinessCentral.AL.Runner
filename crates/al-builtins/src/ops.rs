@@ -205,16 +205,12 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
                 "a Variant holding the XmlNode that AsXmlNode of an unassigned XmlElement returned, into an XmlElement (not measured)",
             );
         }
-        // What FieldRef.Value reads from a Media or MediaSet field (a Library holding the braced GUID text, `refs.rs fieldref_value_get`)
-        // goes into a Guid, a Media or a MediaSet as that GUID (assumption `media-text-guid-and-tenant-media`).
+        // What FieldRef.Value reads from a Media or MediaSet field goes into a Guid, Media or MediaSet as its GUID (`media::read_back_guid`).
         (
             Value::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, cell),
             T::Guid | T::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
-        ) if matches!(&*cell.borrow(), LibraryValue::Text(s) if parse_guid(s).is_some()) => {
-            let LibraryValue::Text(s) = &*cell.borrow() else {
-                unreachable!("matched above")
-            };
-            Value::Guid(parse_guid(s).expect("matched above"))
+        ) if crate::media::read_back_guid(&cell.borrow()).is_some() => {
+            Value::Guid(crate::media::read_back_guid(&cell.borrow()).expect("matched above"))
         }
         (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
@@ -722,28 +718,11 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Record(_), RtType::Library(crate::library_kind::LibraryKind::RecordRef)) => {
             crate::record_into_recordref::record_into_recordref(&v)
         }
-        // A Text (a FieldRef.Value or Validate of a Media or MediaSet field) holding a GUID with hyphens, with or without braces, is
-        // that GUID; an empty text and a text that is no GUID raise InvalidGuidFormat, also for a MediaSet (assumption
-        // `media-text-guid-and-tenant-media`, corpus PR 2085 FieldRefValueMediaZeroGuid.al:374-445 `text braces zero`, `text plain
-        // zero`, `text empty`, `text garbage`, `text braces random`, `text plain random`). The text of 32 digits without hyphens is
-        // not measured and is refused.
+        // A Text assigned to a Media or MediaSet field (`media::guid_of_text`).
         (
             Value::Text(s) | Value::Code(s),
             RtType::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
-        ) => match parse_guid(s) {
-            Some(g) => {
-                crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-                Ok(Value::Guid(g))
-            }
-            None if parse_guid_without_hyphens(s).is_some() => unsupported(format!(
-                "conversion of a Text of 32 digits without hyphens to {t} (not pinned)",
-                t = t.describe()
-            )),
-            None => {
-                crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-                crate::native::invalid_guid_format()
-            }
-        },
+        ) => crate::media::guid_of_text(s, t),
         // A Variant holding true assigned to a Decimal is 1 (corpus:"LT Variant Time Enum":
         // Variant_CodeAndOtherTypes_ToDecimal `boolean`); false is not pinned.
         (Value::Boolean(true), RtType::Decimal) => Ok(Value::Decimal(Decimal::ONE)),
@@ -1802,20 +1781,12 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
             let (a, b) = (state(&a.borrow()), state(&b.borrow()));
             if a == b { Ordering::Equal } else { Ordering::Less }
         }
-        // What FieldRef.Value reads from two Media or MediaSet fields compares by the GUID text (corpus:"LT Y49 Blob Compare"/MediaCmp_FieldRef,
-        // `media 1-3` and `mediaset 1-3`: equal and unequal ids; the order of two ids is not measured).
+        // What FieldRef.Value reads from two Media or MediaSet fields (`media::cmp_read_backs`).
         (
             V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, a),
             V::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet, b),
-        ) if matches!(
-            (&*a.borrow(), &*b.borrow()),
-            (LibraryValue::Text(_), LibraryValue::Text(_))
-        ) =>
-        {
-            match (&*a.borrow(), &*b.borrow()) {
-                (LibraryValue::Text(a), LibraryValue::Text(b)) => a.cmp(b),
-                _ => unreachable!("matched above"),
-            }
+        ) if crate::media::cmp_read_backs(&a.borrow(), &b.borrow()).is_some() => {
+            crate::media::cmp_read_backs(&a.borrow(), &b.borrow()).expect("matched above")
         }
         (V::Library(_, a), V::Library(_, b)) => {
             use crate::value::LibraryValue as L;
