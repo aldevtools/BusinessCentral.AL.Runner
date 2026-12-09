@@ -1678,7 +1678,12 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
+        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
+            same_table: src_table == t.object as usize,
+            args: args.len(),
+            source_temporary: src.borrow().temporary,
+        };
+        self.note_fields_from_other_record(rec, &mut r, write);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
