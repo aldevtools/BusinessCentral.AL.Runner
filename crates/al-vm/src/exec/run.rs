@@ -134,6 +134,15 @@ impl Session {
         self.write_as(&chunk.places[p as usize], v, f, how)
     }
 
+    /// `Op::StoreVarSectionValue` and `Op::StoreRecordOfVariant`: the two stores below, one arm of `run_range`.
+    fn store_pair(&mut self, chunk: &Chunk, op: Op, f: &mut Frame) -> Result<(), Signal> {
+        match op {
+            Op::StoreRecordOfVariant { p, a } => self.store_record_of_variant(chunk, p, take(f, a, chunk.nlocals), f),
+            Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, chunk.nlocals), f),
+            _ => unreachable!("run_range sends only the two store ops here"),
+        }
+    }
+
     /// `Op::StoreVarSectionValue`: `v`, a variable of the running routine's `var` section, into element place `p` of an
     /// array of memberless Options (`var_option::Store::AssignVarSection`).
     fn store_var_section(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
@@ -272,8 +281,7 @@ impl Session {
                     }
                 }
                 Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
-                Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
-                Op::StoreRecordOfVariant { p, a } => self.store_record_of_variant(chunk, p, take(f, a, nl), f)?,
+                Op::StoreVarSectionValue { .. } | Op::StoreRecordOfVariant { .. } => self.store_pair(chunk, op, f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
                     let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
