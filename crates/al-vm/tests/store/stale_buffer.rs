@@ -1,5 +1,5 @@
 //! A Modify of a buffer that still holds what its own last Modify wrote, after a rollback undid that write
-//! (corpus record/StaleBuffer.al).
+//! (corpus:"LT P98 StaleBuffer").
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -53,11 +53,11 @@ codeunit 69998 C
 }
 "#;
 
-// StaleBuffer.al:76-86: the buffer keeps 11, the Modify answers true and the row keeps the value the rollback restored.
+// corpus:"LT P98 StaleBuffer"/P98_Stale_BufferNotReassigned: the buffer keeps 11, the Modify answers true and the row keeps the value the rollback restored.
 #[test]
 fn modify_of_the_buffer_its_own_rolled_back_write_left_writes_nothing() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "NotReassigned")), "11|Yes|10|orig");
-    // StaleBuffer.al:167-168: a buffer changed after the rollback writes the whole row.
+    // corpus:"LT P98 StaleBuffer"/P98_Stale_CommitThenErrorThenModify_Rec: a buffer changed after the rollback writes the whole row.
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ChangedAfter")), "3|late");
 }
 
@@ -103,7 +103,7 @@ codeunit 69989 M
 }
 "#;
 
-// streams/ArRecordProbes.al:141-143: the Modify that stores the field's new media removes the Tenant Media row of
+// corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: the Modify that stores the field's new media removes the Tenant Media row of
 // the old one.
 #[test]
 fn modify_that_replaces_a_media_removes_the_old_media() {
@@ -111,7 +111,7 @@ fn modify_that_replaces_a_media_removes_the_old_media() {
 }
 
 // AL Runner issue 5805: a buffer made stale before a Commit, written after the Commit, depending on what the new
-// transaction did to the row first (corpus record/TestRecordStaleBufferWrite.al:395-690, writer RU).
+// transaction did to the row first (corpus:"Test Record Stale Buffer Write"/RuInsertRow, corpus:"Test Record Stale Buffer Write"/RuChangeAndCommit, corpus:"Test Record Stale Buffer Write"/RuModifyStale, corpus:"Test Record Stale Buffer Write"/RuModifyRefused, corpus:"Test Record Stale Buffer Write"/RuDeleteStale, corpus:"Test Record Stale Buffer Write"/RuDeleteRefused, corpus:"Test Record Stale Buffer Write"/RuObserveStored, corpus:"Test Record Stale Buffer Write"/RuCleanup, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged, writer RU).
 const RU: &str = r#"
 table 69995 "RU Row"
 {
@@ -262,11 +262,11 @@ codeunit 69996 RU
 #[test]
 fn a_stale_insert_buffer_is_written_once_the_new_transaction_modified_or_locked_the_row() {
     let run = |p: &str| text(al_testkit::run_in(RU, "RU", p));
-    // TestRecordStaleBufferWrite.al:481, :551, :586: refused, the row keeps the committed change.
+    // corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit: refused, the row keeps the committed change.
     assert_eq!(run("InsertNothing"), "DB:RecordChanged|other|0");
     assert_eq!(run("InsertGetOnly"), "DB:RecordChanged|other|0");
     assert_eq!(run("InsertUnchangedThenCommit"), "DB:RecordChanged|other|0");
-    // :495, :513, :533, :567: accepted, the stale buffer wins.
+    // corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify: accepted, the stale buffer wins.
     assert_eq!(run("InsertLaterUnchanged"), "ok|start|5");
     assert_eq!(run("InsertWriterAgain"), "ok|start|5");
     assert_eq!(run("InsertLockTableGet"), "ok|start|5");
@@ -276,7 +276,7 @@ fn a_stale_insert_buffer_is_written_once_the_new_transaction_modified_or_locked_
 #[test]
 fn a_stale_get_buffer_stays_refused_whatever_the_new_transaction_did() {
     let run = |p: &str| text(al_testkit::run_in(RU, "RU", p));
-    // TestRecordStaleBufferWrite.al:604, :623, :642.
+    // corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify.
     assert_eq!(run("GetBufferUnchanged"), "DB:RecordChanged|other|0");
     assert_eq!(run("GetBufferLockTableGet"), "DB:RecordChanged|other|0");
     assert_eq!(run("GetBufferChange"), "DB:RecordChanged|other|0");
@@ -285,12 +285,12 @@ fn a_stale_get_buffer_stays_refused_whatever_the_new_transaction_did() {
 #[test]
 fn a_stale_delete_follows_the_same_rule() {
     let run = |p: &str| text(al_testkit::run_in(RU, "RU", p));
-    // TestRecordStaleBufferWrite.al:662, :676.
+    // corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged.
     assert_eq!(run("DeleteNothing"), "DB:RecordChanged|Yes");
     assert_eq!(run("DeleteAfterUnchanged"), "ok|No");
 }
 
-// A buffer read by FindFirst is stale like one read by Get (Y76StaleBuffers.al, find/*): the assumption
+// A buffer read by FindFirst is stale like one read by Get (corpus:"LT Y76 Stale Buffers", find/*): the assumption
 // stale-buffer-other-origin-written now covers only the origins no test pins (Next).
 #[test]
 fn a_stale_find_buffer_is_refused_like_a_get_buffer() {
@@ -308,14 +308,14 @@ fn a_stale_insert_buffer_after_an_insert_of_another_row_is_written() {
 }
 
 // Two Commits, the row written in the closed transaction, then modified again in the open one: row contact writes
-// (record/crud/StaleRuleMatrix.al RowContact_History `own_tx_empty`, `rm C C rm`).
+// (corpus:"REC StaleMx Probe" RowContact_History `own_tx_empty`, `rm C C rm`).
 #[test]
 fn a_stale_insert_buffer_two_commits_back_is_written_after_row_contact() {
     assert_eq!(text(al_testkit::run_in(RU, "RU", "InsertTwoCommits")), "ok");
 }
 
 // al-runner issue 5823: the variable's own writes after its own Insert or Get, in the transaction the last Commit closed
-// (record/crud/SbStaleOwnModify.al).
+// (corpus:"LT SB Stale Own Modify").
 const OWN: &str = r#"
 table 50110 "Repro Stale Row"
 {
@@ -609,7 +609,7 @@ codeunit 50121 T
 
 #[test]
 fn a_stale_buffer_read_by_get_in_the_writing_transaction_follows_the_insert_rule() {
-    // Pinned by record/crud/SbStaleOwnModify.al:467-640 (the SF_ tests).
+    // Pinned by corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_OtherWriteCommit_OtherChangedWrite, corpus:"LT SB Stale Own Modify"/SF_OwnModifyThenGet_OtherWriteCommit_OtherChangedWrite, corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_OtherWriteCommit_LockTableGet, corpus:"LT SB Stale Own Modify"/SF_OwnModifyThenGetBySystemId_OtherWriteCommit_LockTableGet, corpus:"LT SB Stale Own Modify"/SF_OwnModifyThenGetBySystemId_OtherWriteCommit_OtherChangedWrite, corpus:"LT SB Stale Own Modify"/SF_FindFirstInInsertTx_OtherWriteCommit_OtherChangedWrite, corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_OtherWriteCommit_UnchangedWrite, corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_OtherWriteCommit_NothingAfter, corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_OtherWriteCommit_PlainGet, corpus:"LT SB Stale Own Modify"/SF_GetInInsertTx_Delete_OtherWriteCommit_OtherChangedWrite (the SF_ tests).
     let run = |p: &str| text(al_testkit::run_in(GET_TX, "T", p));
     for p in [
         "GetOtherWrite",

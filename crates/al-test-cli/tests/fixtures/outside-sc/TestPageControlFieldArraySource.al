@@ -12,7 +12,7 @@
 //   capital letter ("True" for an array element or another record's field, "False" for an expression).
 //   A row of another control of the same page (HiddenQuantity, Visible = false) is read as well.
 // BC versions: all (CI)
-// Neighbours: record/TestPageControlFieldControlTree.al pins variable-bound and field-bound rows.
+// Neighbours: corpus:"Test Page Control Field Tree" pins variable-bound and field-bound rows.
 
 table 89000 "LT SC Cost Line"
 {
