@@ -352,6 +352,8 @@ enum CallPath {
     Plain,
     /// The measured call of this module ([`LiveCall`]).
     Measured,
+    /// The measured call of a record a whole write went into ([`LiveCall::after_whole_write`]).
+    AfterWholeWrite,
 }
 
 /// One measured call: Rec at the call, and what may end the measured shape.
@@ -698,7 +700,12 @@ impl Session {
             placement_pinned,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
-        let own_trigger = self.own_trigger_readers(table, kind, temporary, CallPath::Measured, &scope);
+        let path = if live.after_whole_write {
+            CallPath::AfterWholeWrite
+        } else {
+            CallPath::Measured
+        };
+        let own_trigger = self.own_trigger_readers(table, kind, temporary, path, &scope);
         let write = self.push_write_call(kind, rec, live.fields.clone(), Some(live.clone()), scope, own_trigger);
         let call = CallXRec {
             write,
@@ -883,7 +890,10 @@ impl Session {
     /// - the Validate only, with its [`OwnValidateCell::acts`], in an [`OwnValidateCell`] (Base Application's own table,
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
-    ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call.
+    ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call;
+    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of `whole_write_cells.rs` run no code
+    ///   of the table ([`LiveCall::after_whole_write`]) and the cells above no whole write, so the table's own code keeps
+    ///   main's xRec ([`LiveCall::table_code_measured`]).
     fn own_trigger_readers(
         &self,
         table: usize,
@@ -893,6 +903,7 @@ impl Session {
         scope: &CallScope,
     ) -> XrecReaders {
         let row = match scope {
+            _ if path == CallPath::AfterWholeWrite => return XrecReaders::Kept,
             CallScope::Statement if path == CallPath::Plain => return XrecReaders::Every,
             CallScope::Statement => None,
             CallScope::Row(r) => Some(r),

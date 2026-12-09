@@ -59,6 +59,30 @@ codeunit 70407 "NXT Tests"
         Expect('OWN.AUX', 'CALL');
     end;
 
+    // A whole write before the call (R := Other in the test method, one of the writes of corpus PR 1949 that
+    // al-vm records/whole_write_cells.rs admits): no cell measures the table's own code after such a write, so the
+    // Validate in its own OnInsert keeps main's xRec, Rec before the Validate. The test asserts that kept answer, not
+    // BC's, so that a change serving it shows here.
+    [Test]
+    procedure Own_Insert_AfterWholeWrite()
+    var
+        R: Record "NXT Own";
+        Other: Record "NXT Own";
+    begin
+        R.DeleteAll(false);
+        R.Init();
+        R."Entry No." := 1;
+        R.Note := 'ROW1';
+        R.Insert(true);
+        Other.Get(1);
+        R := Other;
+        R."Entry No." := 2;
+        R.Note := 'CALL';
+        Log.Reset();
+        R.Insert(true);
+        Expect('OWN.AUX', 'TRIG');
+    end;
+
     // The row as DeleteAll read it, with no filters: a row of a DeleteAll(true) on a temporary record of a table without
     // extensions, a chain of XRecOwnValidateTests.al T0_DeleteAll_Range_Temporary :1012 (the row with no filters on a
     // temporary record) and TP_DeleteAll_Range_Direct :1158 (a Validate called straight from the own OnDelete).
