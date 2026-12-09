@@ -6,7 +6,8 @@
 //! record holds then) the next row after the record's current key value in its current filters, key and order, from the
 //! table as it is then. The caller keeps its own view. The shapes measured, and in another company and after load
 //! fields the rows that stay in the cursor, are `delete_all_shape.rs`'s. Where a row leaves them, the rows the cursor
-//! would still read run as main's snapshot runs its rows ([`Session::rest_as_main`]).
+//! would still read run as main's snapshot runs its rows ([`Session::rest_as_main`]). A row read after row code wrote a whole
+//! record into the record refuses where the table's code names xRec ([`Session::whole_write_row_refused`]).
 //!
 //! The assumption is marked where the run differs from main's snapshot, which read every row first and ran each without
 //! the caller's filters: a read of the record's view while it holds the caller's filters
@@ -24,6 +25,10 @@ use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identic
 use super::same_dep_cell::BulkRow;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+
+/// The refusal of [`Session::whole_write_row_refused`].
+const WHOLE_WRITE_ROW: &str =
+    "a DeleteAll row after row code wrote a whole record into Rec, on a table whose code names xRec: not measured";
 
 /// One `DeleteAll` statement running through the cursor.
 struct CursorRun<'a> {
@@ -96,6 +101,7 @@ impl Session {
             cr.ran.push(t.primary_key(&row));
             crate::sqltime::read_back(&mut row);
             self.cursor_reads(&cr.cursor, row, &load)?;
+            self.whole_write_row_refused(&cr)?;
             let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
             let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
@@ -133,6 +139,21 @@ impl Session {
         }
         if in_scan_order {
             assume(Assumption::DeleteAllRowCodeScanOrder);
+        }
+        Ok(())
+    }
+
+    /// Refuses the row the cursor read after earlier row code wrote a whole record into the record (`Rec := Other`,
+    /// `TransferFields`, `RecordRef.SetTable`: `RecordState::fields_from_other`, kept until a `Clear`; the caller carries
+    /// none, else the row's call keeps main's answer, `whole_write_cells.rs` `fields_as_measured`), where the table's code
+    /// names xRec. No cell measures the xRec of such a row: the row cells of corpus PR 2010 at a4033236
+    /// (XRecOwnValidateTests.al `T0_DeleteAll_Range` :783, `T1D_DeleteAll_Range` :857) and of corpus PR 2032 write no
+    /// whole record in a row, and corpus PRs 1949 and 2047 write one before a single statement only. Where no code of the
+    /// table names xRec nothing reads it, and the row runs.
+    fn whole_write_row_refused(&self, cr: &CursorRun) -> Result<(), Signal> {
+        let carried = cr.cursor.borrow().fields_from_other && !cr.rec.borrow().fields_from_other;
+        if carried && self.table_code_names_xrec(cr.t.object as usize) {
+            return unsupported(WHOLE_WRITE_ROW);
         }
         Ok(())
     }
