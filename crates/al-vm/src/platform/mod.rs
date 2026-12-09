@@ -605,6 +605,8 @@ impl Providers {
         cx: &AccessContext,
         t: &TableDef,
     ) -> Result<Listed, StoreError> {
+        // A read of an unused set ID finds nothing (probe S1 TMS_UnusedId_Reads); the read itself is the assumed shape, so it marks even with no row.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
         let mut entries = self.tenant_media_set_rows(t);
         entries.extend(
             store

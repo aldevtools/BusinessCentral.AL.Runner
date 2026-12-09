@@ -1,1 +1,33 @@
 # key	entry
+LT FieldRef Media Zero Guid::MediaSet_Stored_Imported_OwnAndRandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_Stored_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_Stored_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_Stored_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_TempTable_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_TempTable_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_TempVar_Imported_OwnKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_TempVar_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::MediaSet_TempVar_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_Stored_Imported_OwnAndRandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_Stored_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_Stored_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_Stored_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempTable_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempTable_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempVar_Imported_OwnKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempVar_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempVar_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Zero Guid::Media_TempVar_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Neighbor Shapes::TMS_DeleteAllOfAnImportedSetRow_IsRefused	REFUSED DeleteAll on virtual table 'Tenant Media Set' that matches r
+LT MN Neighbor Shapes::TMS_FilterTextOnMediaId_IsRefused	REFUSED FieldRef.SetFilter with these arguments on the Media ID of T
+LT MN Neighbor Shapes::TMS_ModifyOfAStoredRow_IsRefused	REFUSED Modify on virtual table 'Tenant Media Set': its rows are com
+LT MN Neighbor Shapes::TMS_RenameOfAStoredRow_IsRefused	REFUSED Rename on virtual table 'Tenant Media Set': its rows are com
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetCount_IsRefused	REFUSED a MediaSet one of whose Tenant Media rows was deleted by a D
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetRows_IsRefused	REFUSED Tenant Media Set: a Tenant Media Set row of a MediaSet one o
+LT Tenant Media Set Reads::TMS_ImportIntoTempRecord	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT Tenant Media Set Reads::TMS_ImportedSet_Filters	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT Tenant Media Set Reads::TMS_ImportedSet_FindSetLoop	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT Tenant Media Set Reads::TMS_InsertAndDeleteRowFromCode	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT Tenant Media Set Reads::TMS_NoFilter_BeforeAndAfterImport	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT Tenant Media Set Reads::TMS_OwnerRowDelete_RemoveAndInsertItem	REFUSED MediaSet.Insert into a set that already holds other media (n
+LT Tenant Media Set Reads::TMS_UnusedId_Reads	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
