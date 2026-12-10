@@ -1,5 +1,5 @@
 //! Behavior that differs between BC versions in an open corpus probe, before a corpus bump pins it. Not a [`crate::Gate`]: a gate
-//! needs its `#if BCnnPLUS` guard in the pinned corpus (`tests/gate_completeness.rs`). When the bump pins the probe's file, that
+//! needs its `#if BCnnPLUS` guard in the pinned corpus (al-test-cli `tests/gate_completeness.rs`). When the bump pins the probe's file, that
 //! test fails until the function here becomes a gate. A version the probe did not measure inherits the nearest measured one
 //! ([`resolve_for`], owner decision 2026-12-01). No target means the newest behavior, as [`crate::has`] does; a probe measured
 //! on some versions alone gives `None` there, as main refused it ([`measured_on`]).

@@ -365,10 +365,12 @@ impl Lowerer<'_> {
             .then_some("System.FormatRecordId#1")
     }
 
-    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant.
-    fn typed_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
+    /// value of `FieldRef.Value(X)` with its `receiver` ([`Self::fieldref_value_written_id`]).
+    fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
+            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -391,6 +393,43 @@ impl Lowerer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
+    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
+    ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
+    ///   FvcIntegerIntoDateRecordStates.al:39-47),
+    /// - and the value is an Integer named alone that is a local variable or a by-value parameter of the routine (the
+    ///   parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of FvcIntegerIntoDateAssertError.al:40).
+    ///
+    /// It tells al-builtins `fieldref_variant_cells::integer_into_date_field` that the value was written as a typed
+    /// Integer, which the run-time value does not show. It writes as `FieldRef.Value#1` does. Every other receiver (a
+    /// global, an array element, a call such as `RR.Field(2)`, a by-value FieldRef parameter) and every other operand
+    /// keeps `FieldRef.Value#1`: a literal, an expression, a global, a `var` parameter, a field, a call, and a Variant.
+    /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
+    /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
+    /// Variant (LTP89IsMisc.al:187, :208), and the constant formats as its member name (TestCodeCoverageTable.al:100).
+    pub(super) fn fieldref_value_written_id(
+        &self,
+        receiver: Option<&SyntaxNode>,
+        value: Option<&SyntaxNode>,
+    ) -> Option<&'static str> {
+        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let param = |n: &String, by_var: bool| {
+            self.locals
+                .get(n)
+                .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
+        };
+        let named = |n: &SyntaxNode| n.kind() == SyntaxKind::NameRef;
+        let fieldref = receiver.is_some_and(|r| {
+            named(r)
+                && matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
+                && matches!(self.res(r), Some(Res::Local(n)) if declared(n) || param(n, true))
+        });
+        let value = value?;
+        let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
+        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some("FieldRef.ValueInteger#1")
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {
@@ -429,6 +468,7 @@ impl Lowerer<'_> {
             }
             Some(Res::Proc { object, offset }) => {
                 self.proc_call_refusal(node, object, offset)?;
+                self.mark_return_namespace(node, object, offset);
                 let routine = self.routine_at.get(&(object, offset)).ok_or("procedure not found")?;
                 let sig = self.request_proc_refusal(object, offset)?;
                 let instance = match &receiver_node {
@@ -708,7 +748,7 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
-                } else if let Some(typed_id) = self.typed_argument_id(&id, args) {
+                } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
@@ -1176,6 +1216,21 @@ impl Lowerer<'_> {
         match self.checked.diagnostic_at(app, path, at, &["AR1006"]) {
             Some(d) => Err(d.message.clone()),
             None => Ok(()),
+        }
+    }
+
+    /// The checker named the returned record in the declaring object's namespace (`Checker::qualify_ret`): the call
+    /// runs on the assumption `return-type-declaring-namespace` when that name differs from the declared one.
+    fn mark_return_namespace(&mut self, node: &SyntaxNode, object: usize, offset: usize) {
+        let declared = self.members[object]
+            .procedures
+            .iter()
+            .find(|p| p.offset == offset)
+            .and_then(|p| p.ret.as_ref());
+        if let (Some(Ty::Record { table: declared, .. }), Ty::Record { table, .. }) = (declared, self.ty_of(node)) {
+            if *declared != table {
+                self.assume(al_builtins::assumptions::Assumption::ReturnTypeDeclaringNamespace);
+            }
         }
     }
 

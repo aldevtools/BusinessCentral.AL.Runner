@@ -213,6 +213,8 @@ pub struct SqlCount {
     /// The type of the slot that holds it: a read is a BigInteger, and an Integer or a Decimal keeps it tainted (al-runner
     /// issue 6924, corpus:"LT BL Sql Counters" P6924 tests).
     pub ty: SqlType,
+    /// The assumptions its number rests on, marked by a use that reads it (`crate::sqlcount::SqlAssumed`).
+    pub assumed: crate::sqlcount::SqlAssumed,
 }
 
 /// The number type a counter value (`SqlCount::ty`) or a placeholder's size (`Value::PlaceholderSize`) has: the type of the
@@ -246,6 +248,11 @@ pub enum SqlForm {
     /// neither its size nor its sign is known. It may be stored, passed on, formatted and logged; every use that reads it
     /// is refused (`al_builtins::sqlcount`).
     Unknown,
+    /// The difference of two reads of one chain across record methods whose cost an assumption gives
+    /// ([`SqlCount::assumed`] not empty): arithmetic and a comparison read it as the plain number and mark them;
+    /// it may be stored, passed on and formatted to the marked text like the rest, and every other use is refused
+    /// (`al_builtins::sqlcount`).
+    Exact,
 }
 
 /// Which counter.
