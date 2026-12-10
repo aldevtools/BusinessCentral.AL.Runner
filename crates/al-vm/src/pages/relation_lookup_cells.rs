@@ -357,6 +357,11 @@ pub(super) enum CloseError {
 }
 
 impl Cell {
+    /// The page runs no code at its open (the plain page and the page without trigger), so its open is the earlier path's.
+    pub(super) fn opens_as_earlier(&self) -> bool {
+        matches!(self.page, CodePage::Plain | CodePage::Bare)
+    }
+
     /// An error the handler raises before it asks for a close (`asked_close` false: the handler made no call, or a GoToKey to a
     /// missing key), or after OK, Cancel or Close(), is measured for `mode`.
     pub(super) fn serves_handler_error(&self, mode: Modes, asked_close: bool) -> bool {

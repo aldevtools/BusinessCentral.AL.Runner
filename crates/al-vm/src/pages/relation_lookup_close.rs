@@ -527,8 +527,17 @@ impl Session {
         } else {
             self.relation_errors_served(related)?
         };
-        // An AL error of the handler, or an error out of the close, that the row does not have.
-        if !served && Self::open_is_the_cells(related) && matches!(&e, Signal::Error(_)) {
+        // An error that the row does not have: an AL error of the handler or out of the close, and for a page that opens the cells'
+        // way (OnOpenPage once, deferred reads) every error, its open being no longer the earlier path's.
+        let refusable = match &e {
+            Signal::Error(x) => {
+                close_error
+                    || x.code == "Dialog"
+                    || related.borrow().relation_cell.is_some_and(|c| !c.opens_as_earlier())
+            }
+            _ => false,
+        };
+        if !served && refusable && Self::open_is_the_cells(related) {
             return unsupported(
                 "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
             );
