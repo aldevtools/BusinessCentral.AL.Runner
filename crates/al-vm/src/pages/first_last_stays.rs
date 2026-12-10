@@ -693,7 +693,11 @@ impl Session {
         // The probe's host triggers change no value a link reads and ask for no refresh; a stay whose triggers did is not
         // measured. Host code that refreshes a part leaves it waiting for its refresh, caught above (neighbor
         // HostUpdatesPart_FirstStays).
-        if !self.link_values(st).is_ok_and(|now| Self::same_values(&now, &before.links)) || st.borrow().refresh.asked() {
+        if !self
+            .link_values(st)
+            .is_ok_and(|now| Self::same_values(&now, &before.links))
+            || st.borrow().refresh.asked()
+        {
             return true;
         }
         let engine = self.engine();
