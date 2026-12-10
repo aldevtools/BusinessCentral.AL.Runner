@@ -1481,6 +1481,13 @@ impl PageState {
         self.coded_typed_save_at = None;
     }
 
+    /// The page opens: the marks of what an earlier open did to its row are gone.
+    pub(crate) fn forget_row_marks_at_open(&mut self) {
+        self.opened_on_moved_rec = false;
+        self.onopenpage_kept_rec = false;
+        self.opening_row.forget();
+    }
+
     /// The page opens: the captions its controls and fields resolved on the last run are gone.
     pub(crate) fn forget_captions_at_open(&mut self) {
         self.control_captions = Vec::new();

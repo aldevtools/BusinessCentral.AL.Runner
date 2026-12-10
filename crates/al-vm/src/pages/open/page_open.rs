@@ -340,9 +340,7 @@ impl Session {
             s.window_from_start = false;
             s.window_eof = false;
             s.window_whole = false;
-            s.opened_on_moved_rec = false;
-            s.onopenpage_kept_rec = false;
-            s.opening_row.forget();
+            s.forget_row_marks_at_open();
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
