@@ -1242,37 +1242,7 @@ impl Session {
                     self.save_row(st)?;
                 }
             }
-            // An action that put another row (another primary key) into Rec on a list: the client saves nothing, now, on Next or
-            // on Close (no OnModifyRecord, no OnModify), reads the list again from that row with its stored values, and the next
-            // OnAfterGetCurrRecord sees the row shown before as xRec (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose
-            // QL_RecAssign_OtherChanged_ThenClose, corpus:"LT PnG Refresh"/QL_RecAssign_OtherChangedUpdate_ThenClose _OtherChangedUpdate_ThenClose with CurrPage.Update(false), corpus:"LT PnG Refresh"/QL_RecAssign_TempChanged_ThenClose
-            // _TempChanged_ThenClose from a temporary record, corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_StaysOpen_Next _OtherChanged_StaysOpen_Next, corpus:"LT PnG Refresh"/QL_RecAssign_TempChanged_StaysOpen_Next _TempChanged_StaysOpen_Next).
-            // Pinned for a top-level list with OnAfterGetRecord and OnAfterGetCurrRecord and without OnFindRecord/OnNextRecord;
-            // another page keeps the refusal below.
-            let moved_other = match &before {
-                Some(before) if st.borrow().cursor == Cursor::Row && !st.borrow().draft && st.borrow().open => {
-                    let rec = self.page_rec(st);
-                    let table = self.table(&rec)?;
-                    !Self::same_key(&table.primary_key(&rec.borrow().fields), &table.primary_key(before))
-                }
-                _ => false,
-            };
-            let moved_pinned = moved_other
-                && self.is_list(st)
-                && st.borrow().host.is_none()
-                && self.declares(st, "onaftergetrecord")
-                && self.declares(st, "onaftergetcurrrecord")
-                && !self.declares(st, "onfindrecord")
-                && !self.declares(st, "onnextrecord");
-            if moved_pinned {
-                st.borrow_mut().rec_moved_other = true;
-            }
-            // Rec left by CurrPage.Update(false) on a key no row has (page 5510 Post): see `rec_moved_other` below.
-            let moved_to_unstored_by_update_false =
-                moved_pinned && st.borrow().refresh.asked() && st.borrow().refresh.update_false() && {
-                    let rec = self.page_rec(st);
-                    self.stored_row(&rec)?.is_none()
-                };
+            let moved = self.moved_other_row(st, before.as_deref())?;
             // What the action left in Rec is saved when the client leaves the row (corpus
             // corpus:"PW Table Globals Probe"/PageModify_AfterActionChangedRec_NoValidation, PageModify_AfterActionChangedRec_NoValidation).
             if let Some(before) = before
@@ -1286,19 +1256,15 @@ impl Session {
                     .as_ref()
                     .is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));
                 // A deleted row and Blobs no stream wrote: `rec_changed_by_action` (pages/action_blob_change.rs).
-                let deleted_by_action = stored_before && !moved_other && stored_now.is_none();
+                let deleted_by_action = stored_before && !moved.moved && stored_now.is_none();
                 if self.rec_changed_by_action(st, &before, deleted_by_action, was_dirty)?
                     && !saved_by_action
                     && !deleted_by_action
                 {
                     // Another row in Rec saves nothing on the pinned list (above; Tests-ERM 134918 Apply Customer Entries' Post
                     // Application `Rec := TempApplyingCustLedgEntry`). On another page that is not pinned.
-                    if moved_other {
-                        if !moved_pinned {
-                            return unsupported(
-                                "an action left another row (another primary key) in Rec with changes to save (not pinned)",
-                            );
-                        }
+                    if moved.moved {
+                        self.refuse_moved_other_unpinned(&moved)?;
                     } else if reads_rows
                         && self.is_list(st)
                         && st.borrow().host.is_none()
@@ -1392,24 +1358,7 @@ impl Session {
                     "an action changed the shown row of a list that is not read again from that row (not pinned)",
                 );
             }
-            if std::mem::take(&mut st.borrow_mut().rec_moved_other) {
-                // An action that emptied the view and left Rec on a key no row has (`post_left_new_line.rs` says what is pinned).
-                let settled = match moved_to_unstored_by_update_false {
-                    true => self.post_left_other_key_settled(st, held_before.as_deref(), new_line_start)?,
-                    false => None,
-                };
-                let Some(more) = settled else {
-                    return unsupported(
-                        "an action left another row (another primary key) in Rec on a list that is not read again from that row (not pinned)",
-                    );
-                };
-                for _ in 0..more {
-                    self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-                    self.page_event(st, "onnewrecordevent", None, Some(true))?;
-                    self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-                    self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-                }
-            }
+            self.settle_moved_other(st, &moved, held_before.as_deref(), new_line_start)?;
             // A card without a source table runs OnAfterGetCurrRecord once after each action, also after one that called
             // CurrPage.Update(false) (corpus:"LT P146 Page Expr SetValue"/P146_NoSourceTable_SetValue_And_Action
             // P146_NoSourceTable_SetValue_And_Action `log after bump`, corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenEdit_StepLog `qg action;qg agcr;`,
