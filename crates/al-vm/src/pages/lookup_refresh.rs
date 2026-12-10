@@ -8,6 +8,7 @@
 use super::shown::{Effect, shown_root, shown_tree};
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp};
+use al_builtins::record_op::RecordOp;
 
 /// How a TestPage call on a host starts with respect to the refresh a Lookup left for its move (`Session::lookup_move_start`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -385,6 +386,19 @@ impl Session {
         unsupported(
             "an error closed the TestPage in a host move that carried the refresh TestField.Lookup left, outside the measured cells (whether the refresh still runs is not pinned)",
         )
+    }
+
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::FindLast, &probe, &mut [])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(false);
+        }
+        Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
     }
 
     /// After a host move that carried the refresh a Lookup left (`LookupLeft::move_refresh`): the refresh runs on the row the host moved

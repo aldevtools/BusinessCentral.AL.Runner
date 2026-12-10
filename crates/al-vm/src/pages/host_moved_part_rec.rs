@@ -14,9 +14,10 @@
 //! `host-moves-part-rec-before-first-read` until the probe is in the corpus pin. The Which of the part's first
 //! OnFindRecord (`=>`) is not this module's: `open/landing.rs` `page_first_row` asks it.
 //!
-//! Only that shape is served (`host_move_measured`); every other move of the part's Rec before its first read keeps
-//! main's path, which reads from where Rec stands. Entry points: `note_part_open_row` (by `parts.rs` `open_parts`),
-//! `part_rec_back_to_open_row` (by `parts.rs` `sync_part`).
+//! Only that shape is served (`host_move_measured`): a part view of three rows, its OnOpenPage on the first, the
+//! procedure's `Rec.Get` on the second. Every other move of the part's Rec before its first read (a view of four rows,
+//! a Get onto the third row or back onto the first) keeps main's path, which reads from where Rec stands. Entry points:
+//! `note_part_open_row` (by `parts.rs` `open_parts`), `part_rec_back_to_open_row` (by `parts.rs` `sync_part`).
 
 use super::pinned_body::{self, Names};
 use super::*;
@@ -64,10 +65,10 @@ impl Session {
     }
 
     /// The facts of OpenFirstRowWhich.al:1027, each by equality: the pages and code of `host_and_part_measured`; the part's
-    /// view its primary key, ascending, with no filter and no mark; the row its OnOpenPage left (`open_row`) the first row of
-    /// that view and as stored (`Mode::FirstRow`, `Rec.FindFirst()` after inserting R1, R2, R3); and Rec now on another stored
-    /// row, as stored, that is not the last row of the view either (the procedure's `Rec.Get('R2')` that found R2 between R1
-    /// and R3, `P:R2=Yes`). A move onto the last row is not measured.
+    /// view its primary key, ascending, with no filter and no mark, of three rows (R1, R2, R3); the row its OnOpenPage left
+    /// (`open_row`) the first of them, as stored (`Mode::FirstRow`, `Rec.FindFirst()`); and Rec now on the second, as stored
+    /// (the procedure's `Rec.Get('R2')`, `P:R2=Yes`). Another number of rows, or a move onto another position, is not
+    /// measured and keeps main's path.
     fn host_move_measured(
         &mut self,
         host: &St,
@@ -86,20 +87,12 @@ impl Session {
         if !view_measured {
             return Ok(false);
         }
-        let Some(stored_now) = self.stored_row(&rec)? else {
+        let rows = self.view_rows(&rec, 4)?;
+        let [first, second, _] = rows.as_slice() else {
             return Ok(false);
         };
-        let open_probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        open_probe.borrow_mut().fields = open_row.to_vec().into();
-        let Some(stored_open) = self.stored_row(&open_probe)? else {
-            return Ok(false);
-        };
-        let moved = !Self::same_key(&self.row_key(&rec)?, &self.row_key(&open_probe)?);
-        Ok(moved
-            && Self::same_values(&stored_now, &rec.borrow().fields)
-            && Self::same_values(&stored_open, open_row)
-            && self.on_first_row_of_view(&open_probe)?
-            && !self.on_last_row_of_view(&rec)?)
+        let rec_fields = rec.borrow().fields.to_vec();
+        Ok(Self::same_values(first, open_row) && Self::same_values(second, &rec_fields))
     }
 
     /// The pages of the cell: the part an unextended ListPart over a temporary source, with no subscriber, that declares

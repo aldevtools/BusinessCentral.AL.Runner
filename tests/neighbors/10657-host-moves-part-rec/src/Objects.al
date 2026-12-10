@@ -21,9 +21,9 @@ codeunit 79751 "NB HMP Log"
 
     var
         Entries: Text;
-        Mode: Option FirstRow,SecondRow,FourRowsSecondRow;
+        Mode: Option FirstRow,SecondRow,FourRowsSecondRow,FourRowsFirstRow;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,FourRowsSecondRow)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,FourRowsSecondRow,FourRowsFirstRow)
     begin
         Mode := NewMode;
     end;
@@ -54,7 +54,7 @@ codeunit 79751 "NB HMP Log"
         Insert(Row, 'R1', 'alpha');
         Insert(Row, 'R2', 'bravo');
         Insert(Row, 'R3', 'charlie');
-        if Mode = Mode::FourRowsSecondRow then
+        if Mode in [Mode::FourRowsSecondRow, Mode::FourRowsFirstRow] then
             Insert(Row, 'R4', 'delta');
     end;
 
@@ -147,6 +147,13 @@ page 79752 "NB HMP Part"
         Log: Codeunit "NB HMP Log";
     begin
         Log.Add('P:R3=' + Format(Rec.Get('R3')));
+    end;
+
+    procedure MoveToFirst()
+    var
+        Log: Codeunit "NB HMP Log";
+    begin
+        Log.Add('P:R1=' + Format(Rec.Get('R1')));
     end;
 
     procedure MoveByNext()
@@ -567,5 +574,36 @@ page 79764 "NB HMP Db Host"
     trigger OnAfterGetRecord()
     begin
         CurrPage.Lines.Page.MoveToSecond();
+    end;
+}
+
+// The host whose OnAfterGetRecord gets the part's Rec back onto R1, the row its OnOpenPage left.
+page 79765 "NB HMP Host First"
+{
+    PageType = Card;
+    SourceTable = "NB HMP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB HMP Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.MoveToFirst();
     end;
 }
