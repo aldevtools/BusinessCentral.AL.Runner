@@ -283,9 +283,10 @@ pub fn png_size(b: &[u8]) -> Option<(i32, i32)> {
     Some((i32::try_from(w).ok()?, i32::try_from(h).ok()?))
 }
 
-/// The session's media: objects by id. The items of a MediaSet are the stored rows of Tenant Media Set (`Ctx::media_set_items`).
+/// The session's media: the Tenant Media rows by id (`TenantMedia`, one owner). The items of a MediaSet are the stored rows of
+/// Tenant Media Set (`Ctx::media_set_items`).
 ///
-/// The maps are shared handles: the `Tenant Media` table of the session reads the same objects.
+/// The fields are shared handles: the `Tenant Media` table of the session reads the same rows.
 #[derive(Debug, Default, Clone)]
 pub struct MediaStore {
     /// The Tenant Media rows, and the ids a holder names without one (`media_tenant.rs`).

@@ -1702,7 +1702,7 @@ impl Session {
     }
 
     /// A Media field of `rec` that FieldRef.Value or Validate set to an ID no Tenant Media row holds has no value (HasValue No, though the field
-    /// keeps the ID): the ID joins the media a holder names without a value (`MediaStore::removed`), where `Media.HasValue` reads it
+    /// keeps the ID): the ID joins the media a holder names without a value (`TenantMedia::named_without_row`), where `Media.HasValue` reads it
     /// (corpus PR 2085 FieldRefValueMediaZeroGuid.al:391 `text braces random`, assumption `media-text-guid-and-tenant-media`).
     fn media_id_assigned(&self, rec: &Rec, ty: &RtType, pos: usize) {
         if !matches!(ty, RtType::Library(LibraryKind::Media)) {
