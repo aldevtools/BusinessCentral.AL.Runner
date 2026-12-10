@@ -12,6 +12,7 @@ table 51960 "NLC Row"
     {
         field(1; "Code"; Code[10]) { }
         field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
     }
 
     keys
@@ -27,7 +28,7 @@ table 51960 "NLC Row"
 
     trigger OnModify()
     begin
-        if Rec.Name = 'FAILMOD' then
+        if (Rec.Name = 'FAILMOD') or (Rec.Note = 'FAILNOTE') then
             Error('Table modify refused for %1.', Rec."Code");
     end;
 }
@@ -81,6 +82,7 @@ page 51963 "NLC List"
             {
                 field("Code"; Rec."Code") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
             }
         }
     }
@@ -1014,40 +1016,6 @@ codeunit 51961 "NLC Tests"
     end;
 
     [Test]
-    procedure Confirm_NoSaveAtClose()
-    var
-        Steps: Codeunit "NLC Steps";
-        P: TestPage "NLC Confirm";
-        Row: Record "NLC Row";
-        Value: Text;
-    begin
-        Steps.Seed();
-        Row.Get('R1');
-        P.OpenEdit();
-        P.GoToRecord(Row);
-        P.Name.SetValue('FAILMOD');
-        P.Close();
-        Steps.Check('stored', Steps.StoredName(), 'start');
-    end;
-
-    [Test]
-    procedure Api_NoSaveAtClose()
-    var
-        Steps: Codeunit "NLC Steps";
-        P: TestPage "NLC Api";
-        Row: Record "NLC Row";
-        Value: Text;
-    begin
-        Steps.Seed();
-        Row.Get('R1');
-        P.OpenEdit();
-        P.GoToRecord(Row);
-        P.Name.SetValue('FAILMOD');
-        P.Close();
-        Steps.Check('stored', Steps.StoredName(), 'start');
-    end;
-
-    [Test]
     procedure Prompt_TableModifyError()
     var
         Steps: Codeunit "NLC Steps";
@@ -1158,6 +1126,25 @@ codeunit 51961 "NLC Tests"
         P.GoToRecord(Row);
         P.Edit().Invoke();
         P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+    [Test]
+    procedure List_OtherField_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Note.SetValue('FAILNOTE');
         asserterror P.Close();
         Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
         P.Close();
@@ -1285,6 +1272,46 @@ codeunit 51973 "NLC Kept Tests"
         P.OpenView();
         P.GoToRecord(Row);
         P.Edit().Invoke();
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        P.Name.SetValue('fixed');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'fixed');
+    end;
+
+    [Test]
+    procedure Confirm_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC Confirm";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        P.Name.SetValue('fixed');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'fixed');
+    end;
+
+    [Test]
+    procedure Api_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC Api";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
         P.Name.SetValue('FAILMOD');
         asserterror P.Close();
         Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');

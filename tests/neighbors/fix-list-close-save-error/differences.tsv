@@ -1,8 +1,6 @@
 # key	entry
 NLC Global Tests::A_FailedCloseLeavesTheGlobalPage	ASSUMED close-save-error-page-types (corpus PR 2066 D_List_FailedClose_GlobalPage; main gave the code Dialog)
 NLC Global Tests::B_LaterTestReadsSetsAndCloses	ASSUMED close-save-error-page-types (corpus PR 2066 D_List_FailedClose_GlobalPage_Later; main saved the value set in the later test)
-NLC Tests::Api_NoSaveAtClose	ASSUMED close-save-error-page-types (corpus PR 2066 A_Api_TableModifyError_SecondClose; main raised the error of the save)
-NLC Tests::Confirm_NoSaveAtClose	ASSUMED close-save-error-page-types (corpus PR 2066 A_ConfirmDlg_TableModifyError_SecondClose; main raised the error of the save)
 NLC Tests::CardPart_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066 CardPart_TableModifyError_SecondClose; main gave the code Dialog)
 NLC Tests::ConfigDlg_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066 A_ConfigDlg_TableModifyError_SecondClose; main gave the code Dialog)
 NLC Tests::Document_EditAction_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066 C_Document_EditAction_TableModifyError_SecondClose; main gave the code Dialog)
@@ -24,3 +22,4 @@ NLC Tests::NoType_TextOnly	ASSUMED close-save-error-page-types (corpus PR 2066 A
 NLC Tests::Headline_TextOnly	ASSUMED close-save-error-page-types (corpus PR 2066 A_Headline_TableModifyError_SecondClose; a test of the error text alone passes on main and on the head, the head's pass is flagged)
 NLC Tests::ConfigDlg_TextOnly	ASSUMED close-save-error-page-types (corpus PR 2066 A_ConfigDlg_TableModifyError_SecondClose; a test of the error text alone passes on main and on the head, the head's pass is flagged)
 NLC Tests::Prompt_TextOnly	ASSUMED close-save-error-page-types (corpus PR 2066 A_Prompt_TableModifyError_SecondClose; a test of the error text alone passes on main and on the head, the head's pass is flagged)
+NLC Tests::List_OtherField_TableModifyError	ASSUMED close-save-error-page-types (corpus PR 2066 List_TableModifyError_SecondClose, a field of the probe other than the one it wrote; main gave the code Dialog)
