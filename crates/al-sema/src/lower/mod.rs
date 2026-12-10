@@ -644,6 +644,7 @@ mod conv_matrix;
 mod convert;
 mod copy_array;
 mod coverage_ids;
+mod decimal_div_variant;
 mod dotnet;
 mod dotnet_arg;
 mod enum_lists_both;
