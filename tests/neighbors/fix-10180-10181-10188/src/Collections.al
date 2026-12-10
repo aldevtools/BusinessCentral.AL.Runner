@@ -75,7 +75,7 @@ codeunit 71880 "NSR Collections"
         L: List of [Text];
     begin
         L.Add('a');
-        Check(Format(L.Set(0, 'b')) + GetLastErrorCode(), 'No');
+        Check(Format(L.Set(0, 'b')) + GetLastErrorCode(), 'NoArgumentOutOfRange');
     end;
 
     [Test]
