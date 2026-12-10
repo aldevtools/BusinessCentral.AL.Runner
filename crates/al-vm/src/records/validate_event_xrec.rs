@@ -102,7 +102,7 @@ struct MeasuredShape {
 }
 
 macro_rules! s {
-    ($kind:ident, $form:ident, $caller:ident, $state:ident, $with_value:expr, $after:expr, $via:ident) => {
+    ($kind:ident, $form:ident, $caller:ident, $state:ident, $with_value:expr, $after:expr, $via:expr) => {
         (
             MeasuredShape {
                 kind: FieldKind::$kind,
@@ -112,7 +112,7 @@ macro_rules! s {
                 with_value: $with_value,
                 after: $after,
             },
-            Assumption::$via,
+            $via,
         )
     };
 }
@@ -126,53 +126,53 @@ macro_rules! s {
 /// SingleInstance form on a table extension field beyond V:856, three parameters on a base field without a trigger.
 #[rustfmt::skip]
 const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, XrecValidateEventExtFieldNoTrigger), // K:314
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, XrecValidateEventExtFieldNoTrigger), // K:352
-    s!(ExtUntriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, XrecValidateEventExtFieldNoTrigger), // K:388
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, XrecValidateEventExtFieldNoTrigger), // K:424
-    s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, XrecValidateEventExtFieldNoTrigger), // K:457
-    s!(ExtUntriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventExtFieldNoTrigger), // K:490
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, XrecValidateEventExtFieldNoTrigger), // H:629
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, XrecValidateEventExtFieldNoTrigger), // K:556
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, XrecValidateEventExtFieldNoTrigger), // K:592
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, XrecValidateEventExtFieldNoTrigger), // K:631
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, XrecValidateEventExtFieldNoTrigger), // K:675, K:757
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventExtFieldNoTrigger), // K:714
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventExtFieldNoTrigger), // K:811
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventExtFieldNoTrigger), // K:853
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventExtFieldNoTrigger), // K:898
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:326
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, XrecValidateEventFieldKinds), // K:364
-    s!(ExtTriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:400
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, XrecValidateEventFieldKinds), // K:435
-    s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, XrecValidateEventFieldKinds), // K:468
-    s!(ExtTriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventFieldKinds), // K:502
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, XrecValidateEventFieldKinds), // K:528
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, XrecValidateEventFieldKinds), // K:568
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, XrecValidateEventFieldKinds), // K:605
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, XrecValidateEventFieldKinds), // K:645
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, XrecValidateEventFieldKinds), // K:688, K:774
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventFieldKinds), // K:728
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventFieldKinds), // K:825
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventFieldKinds), // K:868
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventFieldKinds), // K:913
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:338
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, false, true, XrecValidateEventFieldKinds), // K:376
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, FieldRef, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:412
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, PageRead, true, true, XrecValidateEventFieldKinds), // K:446
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, PageRead, true, true, XrecValidateEventFieldKinds), // K:479
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventFieldKinds), // K:514
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Get, true, true, XrecValidateEventFieldKinds), // K:542
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Fresh, true, true, XrecValidateEventFieldKinds), // K:580
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Temporary, true, true, XrecValidateEventFieldKinds), // K:618
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, XrecValidateEventFieldKinds), // K:659
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRename, true, true, XrecValidateEventFieldKinds), // K:701, K:791
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventFieldKinds), // K:742
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventFieldKinds), // K:839
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventFieldKinds), // K:883
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventFieldKinds), // K:928
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, XrecValidateEventExtFieldNoTrigger), // H:695
-    s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // V:856
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:314
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:352
+    s!(ExtUntriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:388
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:424
+    s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:457
+    s!(ExtUntriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:490
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // H:629
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:556
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:592
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:631
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:675, K:757
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:714
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:811
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:853
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:898
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:326
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:364
+    s!(ExtTriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:400
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:435
+    s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:468
+    s!(ExtTriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventFieldKinds), // K:502
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:528
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:568
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:605
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:645
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventFieldKinds), // K:688, K:774
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:728
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventFieldKinds), // K:825
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:868
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventFieldKinds), // K:913
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:338
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:376
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:412
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:446
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:479
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventFieldKinds), // K:514
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:542
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:580
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:618
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:659
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventFieldKinds), // K:701, K:791
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:742
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventFieldKinds), // K:839
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:883
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventFieldKinds), // K:928
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, Assumption::XrecValidateEventExtFieldNoTrigger), // H:695
+    s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // V:856
     // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
     // a base field) measure rows K:314 and K:556 again; H:711 measures row K:326 again; V:840 measures row K:338 again.
 ];
