@@ -1,15 +1,17 @@
 //! Which lookup pages of a TableRelation the lookup from a List serves with code of their own, and what the open reads
 //! there (assumption relation-lookup-close-list: corpus-pr2059:"CEM Lookup Trigger Tests" at c8978ca9, and
-//! corpus-pr2059:"CEM Lookup Page Code Tests"). Owner of: the shapes of lookup page code that cells measure (`relation_page_shape`), the
-//! start the lookup begins from (`LookupStart`: blank, the held value is the middle row of three, or no row), the reads of
-//! the row the page stands on that a lookup from a List leaves out at the open and does at the close instead
-//! (`LookupReads`, `relation_current_read_at_close`), and OnOpenPage code that moves Rec (`relation_open_ignores_moved_rec`).
+//! corpus-pr2059:"CEM Lookup Page Code Tests"). Owner of: the shape of a lookup page whose code cells measure
+//! (`relation_page_shape`: names, bodies and controls by equality with the fixtures), the start the lookup begins from
+//! (`LookupStart`: blank, the held value is the middle row of three, or no row), the reads of the row the page stands on that
+//! a lookup from a List leaves out at the open and does at the close instead (`LookupReads`,
+//! `relation_current_read_at_close`), and OnOpenPage code that moves Rec (`relation_open_ignores_moved_rec`).
+//! What a shape serves (origin, rows, start, handler modes, veto, errors) is the table `relation_lookup_cells.rs`.
 //! The close, the write-back and the errors are `relation_lookup_close.rs`.
 
-use super::pinned_shape::code_stmts;
+use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
+use super::relation_lookup_cells::CodePage;
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
-use al_builtins::builtin_id::ids;
 
 const AGCR: &str = "onaftergetcurrrecord";
 const AGR: &str = "onaftergetrecord";
@@ -20,9 +22,6 @@ const AGCR_EVENT: &str = "onaftergetcurrrecordevent";
 const AGR_EVENT: &str = "onaftergetrecordevent";
 const CLOSE_EVENT: &str = "onclosepageevent";
 const OPEN_EVENT: &str = "onopenpageevent";
-
-/// The related table of the lookup: three rows hold every cell of corpus-pr2059:"CEM Lookup Trigger Tests" that logs the reads of rows.
-const MEASURED_ROWS: usize = 3;
 
 /// What the field held when the lookup started, from a List (corpus-pr2059:"CEM Lookup Tests" `ListFieldHolds_*` C2 of three
 /// rows, `ListFieldHoldsNoRow_*` C9, CemLookupPageCodeTests.al `ListFieldActionOnOpenHolds_*` A2 of two rows,
@@ -53,105 +52,78 @@ pub enum LookupReads {
     Deferred(LookupStart),
 }
 
-/// Where the row triggers of the lookup page are declared (both or none: OnAfterGetRecord and OnAfterGetCurrRecord).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RowCode {
-    None,
-    Own,
-    Extension,
-    Subscribers,
+/// The text of the own triggers of a lookup page `shape` of the cells (`routine_text`, name slots as `Names` reads them: `«V»` the
+/// variable of the log codeunit, `«a»` the page's name in the log, `«z»` the action's text), corpus-pr2059 at c8978ca9
+/// CemLookupPageCodeFixtures.al pages A to K and CemLookupTests.al "CEM Codes".
+fn own_text(trigger: &str, shape: CodePage) -> Option<String> {
+    Some(match trigger {
+        QUERY => "begin exit(«V».Query('«a»', CloseAction)); exit(true); end".into(),
+        CLOSE => "begin «V».Closed('«a»'); end".into(),
+        OPEN => match shape {
+            CodePage::E => {
+                "begin «V».Add('O-«a»'); Rec.FilterGroup(2); Rec.SetFilter(field#0, 'E2..'); Rec.FilterGroup(0); end"
+                    .into()
+            }
+            CodePage::F => "begin «V».Add('O-«a»'); Rec.FindLast(); end".into(),
+            _ => "begin «V».Add('O-«a»'); end".into(),
+        },
+        AGR => "begin «V».Add(('R:' + Rec.\"Code\")); end".into(),
+        AGCR => "begin «V».Add(('C:' + Rec.\"Code\")); end".into(),
+        _ => return None,
+    })
 }
 
-/// The facts of a lookup page whose code cells measure.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct LookupPage {
-    pub(super) rows: RowCode,
-    /// The page's code is what a Card origin cell measures too (A and D of corpus-pr2059:"CEM Lookup Trigger Tests":499-643).
-    pub(super) card_ok: bool,
-    /// A held value is measured over this shape (plain, A, D).
-    held_ok: bool,
-}
-
-/// The body of an OnOpenPage the cells measure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OpenBody {
-    /// Calls of a codeunit variable's procedure only (the log).
-    Log,
-    /// `FilterGroup(2); SetFilter(..); FilterGroup(0)` after the log (corpus-pr2059:"CEM Lookup Trigger Tests" page CEM Codes E).
-    Filter,
-    /// `FindLast()` after the log (page "CEM Codes F").
-    FindLast,
-}
-
-/// `e` calls a procedure of a codeunit variable (global of `object` or local of routine `r`), not as a try call.
-fn codeunit_call(program: &ir::Program, object: usize, r: usize, e: &ir::Expr) -> bool {
-    let ir::Expr::Call {
-        instance: Some(inst),
-        try_call: false,
-        ..
-    } = e.unconverted()
-    else {
-        return false;
+/// The text of a trigger of an extension or a subscriber (`subscriber`: the routine of a subscriber codeunit, which declares the
+/// log codeunit as a local) whose log line carries the name `«slot»` (CemLookupPageCodeFixtures.al "CEM Codes B Ext", "CEM Codes G
+/// Ext", "CEM Codes I Ext One", the subscriber codeunits).
+fn added_text(trigger: &str, slot: char, subscriber: bool) -> Option<String> {
+    let body = match trigger {
+        OPEN | OPEN_EVENT => format!("begin «V».Add('O-«{slot}»'); end"),
+        CLOSE | CLOSE_EVENT => format!("begin «V».Closed('«{slot}»'); end"),
+        AGR | AGR_EVENT => format!("begin «V».Add(('R-«{slot}»:' + Rec.\"Code\")); end"),
+        AGCR | AGCR_EVENT => format!("begin «V».Add(('C-«{slot}»:' + Rec.\"Code\")); end"),
+        _ => return None,
     };
-    let o = &program.objects[object];
-    match &**inst {
-        ir::Expr::Load(ir::Place::Global(g)) => o.globals.get(*g).is_some_and(|s| matches!(s.ty, RtType::Codeunit(_))),
-        ir::Expr::Load(ir::Place::Local(l)) => o.routines[r]
-            .locals
-            .get(*l)
-            .is_some_and(|s| matches!(s.ty, RtType::Codeunit(_))),
-        _ => false,
-    }
+    Some(if subscriber {
+        format!("var «V»: Codeunit \"«L»\"; {body}")
+    } else {
+        body
+    })
 }
 
-/// Routine `r` of `object` is calls of a codeunit variable's procedures and nothing else (the log of the cells).
-fn log_only(program: &ir::Program, object: usize, r: usize) -> bool {
-    let stmts = code_stmts(program, object, r);
-    !stmts.is_empty()
-        && stmts
-            .iter()
-            .all(|s| matches!(s, ir::Stmt::Expr(e) if codeunit_call(program, object, r, e)))
-}
+/// The procedures of the log codeunit the cells' triggers call (CemFixtures.al codeunit "CEM Cfg": Add, Active, Query, Closed).
+const LOG_PROCEDURES: [&str; 4] = [
+    "\"«L»\".Add: begin Lines := (Lines + (Line + '; ')); end",
+    "\"«L»\".Active: begin exit(((Source = What) and (Scope = Where))); end",
+    "\"«L»\".Query: begin Add(((('Q-' + Where) + ' ') + Format(CloseAction))); if Active(Where, 'query') then begin Error('CEM query close error'); end; if Active(Where, 'veto') then begin exit(false); end; if (Active(Where, 'vetoonce') and (not VetoUsed)) then begin VetoUsed := true; exit(false); end; exit(true); end",
+    "\"«L»\".Closed: var Answer: Boolean; begin Add(('C-' + Where)); if Active(Where, 'close') then begin Error('CEM close page error'); end; if Active(Where, 'confirm') then begin Answer := Confirm('CEM close confirm?'); Add(((('C-' + Where) + ' confirm=') + Format(Answer))); end; end",
+];
 
-/// The OnOpenPage of page `object` (routine `r`) as one of the bodies of `OpenBody`.
-fn open_body(program: &ir::Program, object: usize, r: usize) -> Option<OpenBody> {
-    let rec = program.objects[object].rec_slot?;
-    let on_rec = |e: &ir::Expr, want| {
-        matches!(e.unconverted(), ir::Expr::Builtin { id, receiver: Some(receiver), .. } if id.written_base() == want
-            && matches!(&**receiver, ir::Arg::Value(ir::Expr::Load(ir::Place::Global(g))) | ir::Arg::Ref(ir::Place::Global(g))
-                if *g == rec))
-    };
-    let group = |s: &ir::Stmt, n: i32| {
-        matches!(s, ir::Stmt::Expr(e) if on_rec(e, ids::RECORD_FILTERGROUP_1)
-            && matches!(e.unconverted(), ir::Expr::Builtin { args, .. }
-                if matches!(args.as_slice(), [ir::Arg::Value(a)] if matches!(a.unconverted(), ir::Expr::Const(ir::Const::Integer(m)) if *m == n))))
-    };
-    let call = |s: &ir::Stmt, want| matches!(s, ir::Stmt::Expr(e) if on_rec(e, want));
-    let log = |s: &ir::Stmt| matches!(s, ir::Stmt::Expr(e) if codeunit_call(program, object, r, e));
-    match code_stmts(program, object, r).as_slice() {
-        [first, ..] if !log(first) => None,
-        stmts if stmts.iter().all(|s| log(s)) => Some(OpenBody::Log),
-        [_, g2, filter, g0] if group(g2, 2) && call(filter, ids::RECORD_SETFILTER_1) && group(g0, 0) => {
-            Some(OpenBody::Filter)
-        }
-        [_, find_last] if call(find_last, ids::RECORD_FINDLAST_1) => Some(OpenBody::FindLast),
-        _ => None,
-    }
+/// The action of page A: the one trigger of its one action logs through the log codeunit (CemLookupPageCodeFixtures.al CemPing).
+const ACTION_TEXT: &str = "begin «V».Add('«z»'); end";
+
+/// Whether the routines `want` (object, routine, text) read as their texts, with the one name binding, and the procedures they
+/// call are the log codeunit's.
+fn bodies_are(engine: &Engine, want: &[(usize, usize, String)]) -> bool {
+    let mut names = Names::default();
+    let mut called: Callees = Vec::new();
+    want.iter().all(|(o, r, text)| {
+        routine_text(&engine.program, *o, *r, &mut called).is_some_and(|have| names.line_is(&have, text))
+    }) && callees_with_calls_are(engine, &called, &LOG_PROCEDURES, &mut names)
 }
 
 impl Session {
-    /// The shape of the lookup page `related` of a List, when every fact of a cell with page code holds; `None` for every other
-    /// page (the lookup keeps the path it had). Each fact by equality with the cells of corpus-pr2059:"CEM Lookup Trigger Tests":
-    /// - the page's own triggers, its extensions' triggers (the same app as the page, each extension's names exactly) and the
-    ///   events it has subscribers for are exactly one of: none, OnQueryClosePage and OnClosePage (CemLookupTests.al: CEM Codes);
-    ///   OnOpenPage, OnQueryClosePage and OnClosePage (CemLookupPageCodeFixtures.al: A, with E: a filter in group 2 then
-    ///   group 0, and F: FindLast, as OnOpenPage bodies); with OnAfterGetRecord and OnAfterGetCurrRecord (D); or those two
-    ///   in one page extension (G) or as the events of one subscriber (H); one extension with OnOpenPage and OnClosePage (B);
-    ///   OnOpenPageEvent and OnClosePageEvent (C); two extensions with OnOpenPage and OnClosePage (I);
-    /// - every trigger of an extension or subscriber is calls of a codeunit variable's procedures (the log);
-    /// - the page declares no property but the plain ones, `Editable` and `CardPageID` (K), has no part, no trigger on a control
-    ///   but an action's, and no OnQueryClosePage of an extension or subscriber, and every subscriber was compiled.
-    pub(super) fn relation_page_shape(&self, related: &St) -> Option<LookupPage> {
+    /// The shape of the lookup page `related` of a List or a Card, when every fact of a cell holds; `None` for every other page (the
+    /// lookup keeps the path it had). Each fact by equality with the fixtures of corpus-pr2059 at c8978ca9
+    /// (CemLookupPageCodeFixtures.al, CemLookupTests.al "CEM Codes"):
+    /// - the page's own triggers, its extensions' triggers (each extension in the page's app, its names exactly) and the events
+    ///   it has subscribers for (one compiled static subscriber each) are exactly those of one shape (`CodePage`), and each trigger
+    ///   reads as the fixture's body (`own_text`, `added_text`, `routine_text`), calling the procedures of the log codeunit as
+    ///   the fixture's do (`LOG_PROCEDURES`);
+    /// - the page declares no property but the plain ones, `Editable` and `CardPageID` (page K, and a page without trigger), has
+    ///   no part, a field of Rec without trigger for every control, and the one action of page A reads as the fixture's;
+    /// - nothing subscribes to OnQueryClosePageEvent, and the related table runs no code.
+    pub(super) fn relation_page_shape(&self, related: &St) -> Option<CodePage> {
         let engine = self.engine();
         let object = related.borrow().object as usize;
         let program = &engine.program;
@@ -186,63 +158,76 @@ impl Session {
             .collect();
         events.sort_unstable_by_key(|(ev, _)| *ev);
         let event_names: Vec<&str> = events.iter().map(|(ev, _)| *ev).collect();
-        let subscribers_log = events
-            .iter()
-            .all(|(_, subs)| subs.len() == 1 && log_only(program, subs[0].object, subs[0].routine));
         let app = program.objects[object].app;
-        let ext_ok = page.extensions.len() == ext_objects.len()
-            && ext_objects.iter().all(|e| {
-                program.objects[*e].app == app
-                    && page
-                        .ext_triggers
-                        .iter()
-                        .filter(|(_, o, _)| o == e)
-                        .all(|(_, o, r)| log_only(program, *o, *r))
-            });
-        let open = page
-            .triggers
+        let actions: Vec<&ir::Control> = page
+            .controls
             .iter()
-            .find(|(n, _)| n == OPEN)
-            .and_then(|(_, r)| open_body(program, object, *r));
+            .filter(|c| c.kind == ir::ControlKind::Action)
+            .collect();
         let card_page = program.objects[object]
             .properties
             .iter()
             .any(|(k, _)| k.eq_ignore_ascii_case("cardpageid"));
+        let open_text = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n == OPEN)
+            .and_then(|(_, r)| routine_text(program, object, *r, &mut Vec::new()));
+        let shape = match (own.as_slice(), exts.as_slice(), event_names.as_slice(), actions.len()) {
+            ([], [], [], 0) => CodePage::Bare,
+            ([CLOSE, QUERY], [], [], 0) if !card_page => CodePage::Plain,
+            ([CLOSE, OPEN, QUERY], [], [], 1) if !card_page => CodePage::A,
+            ([CLOSE, OPEN, QUERY], [], [], 0) if card_page => CodePage::K,
+            ([CLOSE, OPEN, QUERY], [], [], 0) if open_text.as_deref().is_some_and(|t| t.contains("FilterGroup")) => {
+                CodePage::E
+            }
+            ([CLOSE, OPEN, QUERY], [], [], 0) if open_text.as_deref().is_some_and(|t| t.contains("FindLast")) => {
+                CodePage::F
+            }
+            ([AGCR, AGR, CLOSE, OPEN, QUERY], [], [], 0) if !card_page => CodePage::D,
+            ([CLOSE, QUERY], [[CLOSE, OPEN]], [], 0) if !card_page => CodePage::B,
+            ([CLOSE, QUERY], [], [CLOSE_EVENT, OPEN_EVENT], 0) if !card_page => CodePage::C,
+            ([CLOSE, OPEN, QUERY], [[AGCR, AGR]], [], 0) if !card_page => CodePage::G,
+            ([CLOSE, OPEN, QUERY], [], [AGCR_EVENT, AGR_EVENT], 0) if !card_page => CodePage::H,
+            ([CLOSE, OPEN, QUERY], [[CLOSE, OPEN], [CLOSE, OPEN]], [], 0) if !card_page => CodePage::I,
+            _ => return None,
+        };
         let facts_ok = super::pinned_shape::properties_within(&engine, object, &["editable", "cardpageid"])
-            && page.controls.iter().all(|c| {
-                c.kind != ir::ControlKind::Part
-                    && (c.kind == ir::ControlKind::Action || (c.triggers.is_empty() && c.ext_triggers.is_empty()))
-            })
+            && self.controls_are_rec_fields(related, true)
+            && page
+                .controls
+                .iter()
+                .all(|c| c.owner.is_none() && c.ext_triggers.is_empty())
             && page.ext_triggers.iter().all(|(n, _, _)| n != QUERY)
             && !engine.events.is_subscribed(object, "onqueryclosepageevent")
             && !engine.events.any_missing_of(object)
-            && ext_ok
-            && subscribers_log;
-        if !facts_ok {
+            && page.extensions.len() == ext_objects.len()
+            && ext_objects.iter().all(|e| program.objects[*e].app == app)
+            && events
+                .iter()
+                .all(|(_, subs)| subs.len() == 1 && !subs[0].manual && subs[0].element.is_empty());
+        let table = self.table(&self.page_rec(related)).ok()?.object as usize;
+        if !facts_ok || !self.table_code_is(table, &[]) {
             return None;
         }
-        let (rows, held_ok, card_ok) = match (own.as_slice(), exts.as_slice(), event_names.as_slice()) {
-            ([], [], []) | ([CLOSE, QUERY], [], []) => (RowCode::None, true, false),
-            ([CLOSE, OPEN, QUERY], [], []) if open.is_some() => {
-                let log = open == Some(OpenBody::Log);
-                (RowCode::None, log && !card_page, log && !card_page)
+        let mut want: Vec<(usize, usize, String)> = Vec::new();
+        for (name, r) in &page.triggers {
+            want.push((object, *r, own_text(name, shape)?));
+        }
+        for c in &actions {
+            let (_, r) = c.triggers.first()?;
+            want.push((object, *r, ACTION_TEXT.to_string()));
+        }
+        for (i, e) in ext_objects.iter().enumerate() {
+            let slot = char::from(b'b' + u8::try_from(i).ok()?);
+            for (name, o, r) in page.ext_triggers.iter().filter(|(_, o, _)| o == e) {
+                want.push((*o, *r, added_text(name, slot, false)?));
             }
-            ([AGCR, AGR, CLOSE, OPEN, QUERY], [], []) if open == Some(OpenBody::Log) => (RowCode::Own, true, true),
-            ([CLOSE, QUERY], [[CLOSE, OPEN]], []) | ([CLOSE, OPEN, QUERY], [[CLOSE, OPEN], [CLOSE, OPEN]], [])
-                if open.is_none_or(|b| b == OpenBody::Log) =>
-            {
-                (RowCode::None, false, false)
-            }
-            ([CLOSE, QUERY], [], [CLOSE_EVENT, OPEN_EVENT]) => (RowCode::None, false, false),
-            ([CLOSE, OPEN, QUERY], [[AGCR, AGR]], []) if open == Some(OpenBody::Log) => {
-                (RowCode::Extension, false, false)
-            }
-            ([CLOSE, OPEN, QUERY], [], [AGCR_EVENT, AGR_EVENT]) if open == Some(OpenBody::Log) => {
-                (RowCode::Subscribers, false, false)
-            }
-            _ => return None,
-        };
-        Some(LookupPage { rows, card_ok, held_ok })
+        }
+        for (ev, subs) in &events {
+            want.push((subs[0].object, subs[0].routine, added_text(ev, 'b', true)?));
+        }
+        bodies_are(&engine, &want).then_some(shape)
     }
 
     /// The start of the lookup from a List: what the field held, against the related rows of the cells (`rows`: the rows of the
@@ -260,24 +245,13 @@ impl Session {
         }
     }
 
-    /// How the open of lookup page `page` reads, from a List that started as `start`: `None` when the shape is not measured.
-    /// A held value is measured over the plain page, A and D (corpus-pr2059:"CEM Lookup Tests" `ListFieldHolds_*`,
-    /// CemLookupPageCodeTests.al `ListFieldActionOnOpenHolds_*`, CemLookupPageTriggerTests.al `ListFieldGetRecord_Lookup_Holds*`);
-    /// a page with row triggers is measured over three related rows.
-    pub(super) fn relation_reads_for(page: LookupPage, start: LookupStart, rows: usize) -> Option<LookupReads> {
-        let measured = match (page.rows, start) {
-            (_, LookupStart::Blank) => page.rows == RowCode::None || rows == MEASURED_ROWS,
-            (RowCode::None, LookupStart::HeldRow { index: 1, of: 2 | 3 } | LookupStart::HeldNoRow { of: 3 }) => {
-                page.held_ok
-            }
-            (_, LookupStart::HeldRow { index: 1, of: 3 } | LookupStart::HeldNoRow { of: 3 }) => page.held_ok,
-            _ => false,
-        };
-        (measured).then_some(if page.rows == RowCode::None {
-            LookupReads::Main
-        } else {
-            LookupReads::Deferred(start)
-        })
+    /// How the open of a lookup page of shape `page` reads, from a List that started as `start`: the pages with row triggers
+    /// (D, G, H) defer them (`LookupReads::Deferred`), the others read as the page always did.
+    pub(super) fn reads_of(page: CodePage, start: LookupStart) -> LookupReads {
+        match page {
+            CodePage::D | CodePage::G | CodePage::H => LookupReads::Deferred(start),
+            _ => LookupReads::Main,
+        }
     }
 
     /// The read of the held row between the window and the rows above it (`again`) is kept; the reads of the row before
@@ -308,13 +282,19 @@ impl Session {
     /// Keeps the fields of Rec before OnOpenPage runs, for `relation_open_ignores_moved_rec`, when the page is the lookup page
     /// of a List.
     pub(super) fn relation_rec_before_open(&self, st: &St) {
-        let from_list = matches!(
-            st.borrow().relation_origin,
-            Some(RelationOrigin::List | RelationOrigin::ListCode)
-        );
+        let from_list = st.borrow().relation_origin == Some(RelationOrigin::List);
         if from_list {
             let fields = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().relation_rec_before_open = Some(fields);
+        }
+    }
+
+    /// GoToKey to `want` on a relation lookup page with a row of the table of cells: the window position of the row the handler
+    /// moved to is part of its mode (`relation_lookup_cells::mode_of`); none when the row is not in the window.
+    pub(super) fn relation_note_go_to_key(st: &St, want: &[Value]) {
+        if st.borrow().relation_cell.is_some() {
+            let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
+            st.borrow_mut().relation_goto = at;
         }
     }
 
@@ -345,26 +325,13 @@ impl Session {
     /// The close of a relation lookup page whose open deferred its reads: the row the page stands on is read once before
     /// OnQueryClosePage unless the last row read is that row (`R:D1;` after the window, none after GoToKey to the row read last);
     /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
-    /// cells do not make, a Cancel or Close() over a held value, and GoToKey with OK over a value that is no row, refuse.
+    /// table of cells does not list for the page refuses (the open already left out its reads).
     pub(super) fn relation_current_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
-        let LookupReads::Deferred(start) = st.borrow().relation_reads else {
+        let LookupReads::Deferred(_) = st.borrow().relation_reads else {
             return Ok(());
         };
         let how = st.borrow().relation_close;
-        let held = start != LookupStart::Blank;
-        let no_row = matches!(start, LookupStart::HeldNoRow { .. });
-        let moved_then_ok = how == Some(RelationClose::Ok)
-            && matches!(
-                Self::test_calls(st).as_deref(),
-                Some([
-                    super::pinned_shape::TestCall::Page(al_builtins::page_op::PageMethod::GoToKey),
-                    ..
-                ])
-            );
-        if Self::pinned_origin(st).is_none()
-            || (held && matches!(how, Some(RelationClose::Cancel | RelationClose::TestClose)))
-            || (no_row && moved_then_ok)
-        {
+        if Self::pinned_origin(st).is_none() {
             return unsupported(
                 "a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make (not measured)",
             );

@@ -1,106 +1,244 @@
-//! A TableRelation lookup from a field of a List the test opened, whose lookup page is a List with `Editable = false`
-//! (assumption relation-lookup-close-list, corpus PR 2059): the page reports LookupOK at every close and only OK writes. A
-//! lookup page with code of its own (an action and OnOpenPage) runs OnOpenPage once; an error out of it is served only after
-//! the handler returned or invoked OK, and only an AL error of OnQueryClosePage or OnClosePage. From a List opened with
-//! OpenView an error out of the close is refused (no cell measures one). OK on a new row of the List is refused.
+//! A TableRelation lookup from a field of a List the test opened (assumption relation-lookup-close-list, corpus PR 2059 at
+//! c8978ca9): served only in the combinations of the table `relation_lookup_cells.rs`, for pages that read as the corpus
+//! fixtures (`relation_page_shape`: names, bodies, controls). The pages here are the fixtures under other names ("L Cfg" is
+//! CemFixtures.al "CEM Cfg", page P is "CEM Codes", page D is "CEM Codes D"). A page that differs in one body keeps the earlier
+//! path; the combinations that refuse (a veto in a handler mode no cell measures, a page with row triggers closed in a mode no
+//! cell measures, an error after a veto, OK on a new row) are named in the tests below.
 
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
-table 50450 "L Code" { LookupPageId = "L Codes"; fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } } }
-table 50456 "L CodeC" { LookupPageId = "L CodesC"; fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } } }
-table 50451 "L Row"
-{
-    fields { field(1; No; Code[10]) { } field(2; Ref; Code[10]) { TableRelation = "L Code"; } field(3; RefC; Code[10]) { TableRelation = "L CodeC"; } }
-    keys { key(PK; No) { } }
-}
 codeunit 50452 "L Cfg"
 {
     SingleInstance = true;
-    var M: Integer; Fail: Integer; Log: Text;
-    procedure Set(NewM: Integer; NewFail: Integer) begin M := NewM; Fail := NewFail; Log := ''; end;
-    procedure Mode(): Integer begin exit(M); end;
-    procedure Opened() begin Log += 'O;'; end;
-    procedure Query(A: Action): Boolean begin Log += Format(A) + ';'; exit(true); end;
-    procedure Closed()
+
+    var
+        Source: Text;
+        Scope: Text;
+        HandlerMode: Integer;
+        Lines: Text;
+        VetoUsed: Boolean;
+
+    procedure Set(NewSource: Text; NewScope: Text; NewMode: Integer)
     begin
-        if Fail = 1 then Error('L close error');
-        if Fail = 2 then Log += Format(Confirm('L close?')) + ';';
+        Source := NewSource;
+        Scope := NewScope;
+        HandlerMode := NewMode;
+        Lines := '';
+        VetoUsed := false;
     end;
-    procedure Take(): Text begin exit(Log); end;
+
+    procedure Quiet()
+    begin
+        Source := 'none';
+    end;
+
+    procedure Mode(): Integer
+    begin
+        exit(HandlerMode);
+    end;
+
+    procedure Add(Line: Text)
+    begin
+        Lines += Line + '; ';
+    end;
+
+    procedure Peek(): Text
+    begin
+        exit(Lines);
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Lines;
+        Lines := '';
+    end;
+
+    local procedure Active(Where: Text; What: Text): Boolean
+    begin
+        exit((Source = What) and (Scope = Where));
+    end;
+
+    procedure Query(Where: Text; CloseAction: Action): Boolean
+    begin
+        Add('Q-' + Where + ' ' + Format(CloseAction));
+        if Active(Where, 'query') then
+            Error('CEM query close error');
+        if Active(Where, 'veto') then
+            exit(false);
+        if Active(Where, 'vetoonce') and not VetoUsed then begin
+            VetoUsed := true;
+            exit(false);
+        end;
+        exit(true);
+    end;
+
+    procedure Closed(Where: Text)
+    var
+        Answer: Boolean;
+    begin
+        Add('C-' + Where);
+        if Active(Where, 'close') then
+            Error('CEM close page error');
+        if Active(Where, 'confirm') then begin
+            Answer := Confirm('CEM close confirm?');
+            Add('C-' + Where + ' confirm=' + Format(Answer));
+        end;
+    end;
+
+    procedure ModRec(Where: Text; NameValue: Text)
+    begin
+        Add('M-' + Where + ' ' + NameValue);
+        if Active(Where, 'modrec') then
+            Error('CEM page modify error');
+    end;
+
+    procedure InsRec(Where: Text; NameValue: Text)
+    begin
+        Add('I-' + Where + ' ' + NameValue);
+        if Active(Where, 'insrec') then
+            Error('CEM page insert error');
+    end;
 }
-page 50453 "L Codes"
+
+table 50450 "L Code P" { LookupPageId = "L Codes P"; fields { field(1; "Code"; Code[10]) { } field(2; Description; Text[30]) { } } keys { key(PK; "Code") { } } }
+table 50451 "L Code D" { LookupPageId = "L Codes D"; fields { field(1; "Code"; Code[10]) { } field(2; Description; Text[30]) { } } keys { key(PK; "Code") { } } }
+table 50453 "L Code Q" { LookupPageId = "L Codes Q"; fields { field(1; "Code"; Code[10]) { } field(2; Description; Text[30]) { } } keys { key(PK; "Code") { } } }
+table 50461 "L Code B" { LookupPageId = "L Codes B"; fields { field(1; "Code"; Code[10]) { } field(2; Description; Text[30]) { } } keys { key(PK; "Code") { } } }
+table 50454 "L Row"
 {
-    PageType = List; SourceTable = "L Code"; ApplicationArea = All; UsageCategory = None; Editable = false;
-    layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } }
-    var Cfg: Codeunit "L Cfg";
-    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(Cfg.Query(CloseAction)); end;
-    trigger OnClosePage() begin Cfg.Closed(); end;
+    fields
+    {
+        field(1; No; Code[10]) { }
+        field(2; RefP; Code[10]) { TableRelation = "L Code P"; }
+        field(3; RefD; Code[10]) { TableRelation = "L Code D"; }
+        field(4; RefQ; Code[10]) { TableRelation = "L Code Q"; }
+        field(5; RefB; Code[10]) { TableRelation = "L Code B"; }
+    }
+    keys { key(PK; No) { } }
 }
-page 50457 "L CodesC"
+page 50455 "L Codes P"
 {
-    PageType = List; SourceTable = "L CodeC"; ApplicationArea = All; UsageCategory = None; Editable = false;
-    layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } }
-    actions { area(Processing) { action(Ping) { ApplicationArea = All; trigger OnAction() begin end; } } }
+    PageType = List; SourceTable = "L Code P"; ApplicationArea = All; UsageCategory = None; Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Description; Rec.Description) { ApplicationArea = All; } } } }
     var Cfg: Codeunit "L Cfg";
-    trigger OnOpenPage() begin Cfg.Opened(); end;
-    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(Cfg.Query(CloseAction)); end;
-    trigger OnClosePage() begin Cfg.Closed(); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(Cfg.Query('codesP', CloseAction)); end;
+    trigger OnClosePage() begin Cfg.Closed('codesP'); end;
 }
-page 50454 "L Rows"
+page 50456 "L Codes Q"
+{
+    PageType = List; SourceTable = "L Code Q"; ApplicationArea = All; UsageCategory = None; Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Description; Rec.Description) { ApplicationArea = All; } } } }
+    var Cfg: Codeunit "L Cfg";
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(Cfg.Query('codesP', CloseAction)); end;
+    trigger OnClosePage() begin Cfg.Closed('codesP'); Cfg.Add('one more statement'); end;
+}
+page 50457 "L Codes D"
+{
+    PageType = List; SourceTable = "L Code D"; ApplicationArea = All; UsageCategory = None; Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Description; Rec.Description) { ApplicationArea = All; } } } }
+    var Cfg: Codeunit "L Cfg";
+    trigger OnOpenPage() begin Cfg.Add('O-codesD'); end;
+    trigger OnAfterGetRecord() begin Cfg.Add('R:' + Rec."Code"); end;
+    trigger OnAfterGetCurrRecord() begin Cfg.Add('C:' + Rec."Code"); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(Cfg.Query('codesD', CloseAction)); end;
+    trigger OnClosePage() begin Cfg.Closed('codesD'); end;
+}
+page 50462 "L Codes B"
+{
+    PageType = List; SourceTable = "L Code B"; ApplicationArea = All; UsageCategory = None; Editable = false; CardPageID = "L Card";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Description; Rec.Description) { ApplicationArea = All; } } } }
+}
+page 50458 "L Rows"
 {
     PageType = List; SourceTable = "L Row"; ApplicationArea = All; UsageCategory = None;
-    layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Ref; Rec.Ref) { } field(RefC; Rec.RefC) { } } } }
+    layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(RefP; Rec.RefP) { } field(RefD; Rec.RefD) { } field(RefQ; Rec.RefQ) { } field(RefB; Rec.RefB) { } } } }
 }
-codeunit 50455 "L Tests"
+page 50459 "L Card"
+{
+    PageType = Card; SourceTable = "L Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(No; Rec.No) { } field(RefP; Rec.RefP) { } } }
+}
+codeunit 50460 "L Tests"
 {
     Subtype = Test;
     var Cfg: Codeunit "L Cfg";
-    local procedure Setup(M: Integer; Fail: Integer)
-    var C: Record "L Code"; CC: Record "L CodeC"; R: Record "L Row";
+    local procedure Setup(M: Integer; Source: Text; Scope: Text; Rows: Integer; Held: Text)
+    var P: Record "L Code P"; D: Record "L Code D"; Q: Record "L Code Q"; B: Record "L Code B"; R: Record "L Row"; i: Integer;
     begin
-        C.DeleteAll(); CC.DeleteAll(); R.DeleteAll();
-        C.Code := 'C1'; C.Insert(); C.Code := 'C2'; C.Insert();
-        CC.Code := 'C1'; CC.Insert();
-        R.No := 'R1'; R.Insert();
-        Cfg.Set(M, Fail);
+        P.DeleteAll(); D.DeleteAll(); Q.DeleteAll(); B.DeleteAll(); R.DeleteAll();
+        for i := 1 to Rows do begin
+            P."Code" := 'C' + Format(i); P.Insert();
+            D."Code" := 'C' + Format(i); D.Insert();
+            Q."Code" := 'C' + Format(i); Q.Insert();
+            B."Code" := 'C' + Format(i); B.Insert();
+        end;
+        R.No := 'R1'; R.RefP := CopyStr(Held, 1, 10); R.RefD := CopyStr(Held, 1, 10); R.RefB := CopyStr(Held, 1, 10); R.Insert();
+        Cfg.Set(Source, Scope, M);
     end;
     {TEST}
 
-    [ModalPageHandler] procedure CodesModal(var P: TestPage "L Codes")
+    [ModalPageHandler] procedure PModal(var P: TestPage "L Codes P")
     begin
         case Cfg.Mode() of
             1: P.OK().Invoke();
             2: P.Cancel().Invoke();
             3: P.Close();
-            4: begin P.GoToKey('C2'); P.Close(); end;
+            5: begin P.OK().Invoke(); Error('L handler error'); end;
+            8: begin P.GoToKey('C2'); P.OK().Invoke(); end;
         end;
     end;
 
-    [ModalPageHandler] procedure CodesCModal(var P: TestPage "L CodesC")
+    [ModalPageHandler] procedure BModal(var P: TestPage "L Codes B")
     begin
         case Cfg.Mode() of
             1: P.OK().Invoke();
             2: P.Cancel().Invoke();
-            5: begin P.OK().Invoke(); Error('L handler error'); end;
+            3: P.Close();
+            11: begin P.GoToKey('C2'); P.Close(); end;
+        end;
+    end;
+
+    [ModalPageHandler] procedure QModal(var P: TestPage "L Codes Q")
+    begin
+        case Cfg.Mode() of
+            1: P.OK().Invoke();
+        end;
+    end;
+
+    [ModalPageHandler] procedure DModal(var P: TestPage "L Codes D")
+    begin
+        case Cfg.Mode() of
+            1: P.OK().Invoke();
+            2: P.Cancel().Invoke();
+            3: P.Close();
         end;
     end;
 }
 "#;
 
-/// Runs one test that opens "L Rows" with `open` (`New` also starts a new row R9), looks up `field` (Ref: the plain lookup
-/// page, RefC: the page with code) with handler mode `mode` (`fail` 1: OnClosePage raises, 2: it asks a Confirm no handler
-/// takes) and fails with the field's value and the log of the lookup page.
-fn outcome(open: &str, field: &str, mode: u8, fail: u8) -> Outcome {
-    let handler = if field == "Ref" { "CodesModal" } else { "CodesCModal" };
-    let start = if open == "New" {
-        "P.New(); P.No.SetValue('R9');"
-    } else {
-        "P.First();"
+/// What one lookup observes: the value of the field and the log of the lookup page. `open` is the origin (`OpenEdit`, `OpenView`,
+/// `Card`), `field` the field (`RefP`: page P, `RefQ`: P with one more statement, `RefD`: page D), `mode` the handler's mode
+/// (0 returns, 1 OK, 2 Cancel, 3 Close(), 5 OK then raises, 8 GoToKey to the second row then OK), `source` what the log
+/// codeunit does (`veto`, `vetoonce`, `none`), `rows` the related rows, `held` the value the field holds, `new_row` starts a
+/// new row of the List first.
+fn outcome(open: &str, field: &str, mode: u8, source: &str, rows: u8, held: &str, new_row: bool) -> Outcome {
+    let (handler, scope) = match field {
+        "RefP" => ("PModal", "codesP"),
+        "RefQ" => ("QModal", "codesP"),
+        "RefB" => ("BModal", "codesB"),
+        _ => ("DModal", "codesD"),
     };
-    let open = if open == "New" { "OpenEdit" } else { open };
+    let (page, start) = if open == "Card" {
+        ("L Card", "")
+    } else if new_row {
+        ("L Rows", "P.New(); P.No.SetValue('R9');")
+    } else {
+        ("L Rows", "P.First();")
+    };
+    let open = if open == "Card" { "OpenEdit" } else { open };
     let test = format!(
-        "[Test] [HandlerFunctions('{handler}')] procedure T() var P: TestPage \"L Rows\"; begin Setup({mode}, {fail}); \
+        "[Test] [HandlerFunctions('{handler}')] procedure T() var P: TestPage \"{page}\"; begin Setup({mode}, '{source}', '{scope}', {rows}, '{held}'); \
          P.{open}(); {start} P.{field}.Lookup(); Error('OBS v=%1 q=%2', P.{field}.Value(), Cfg.Take()); end;"
     );
     let mut o = al_testkit::outcomes_in(&SRC.replace("{TEST}", &test), "L Tests");
@@ -108,77 +246,123 @@ fn outcome(open: &str, field: &str, mode: u8, fail: u8) -> Outcome {
     o.remove(0).1
 }
 
+fn fails_with(got: &Outcome, want: &str) -> bool {
+    matches!(got, Outcome::Fail(m) if m == want)
+}
+
+fn not_run_with(got: &Outcome, text: &str) -> bool {
+    matches!(got, Outcome::NotRun(m) if m.contains(text))
+}
+
 #[test]
-fn a_lookup_from_a_list_reports_lookup_ok_and_writes_only_on_ok() {
+fn a_fixture_page_from_a_list_reports_lookup_ok_and_writes_only_on_ok() {
+    // corpus-pr2059:"CEM Lookup Tests" `ListField_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}_NoError` (two rows).
     for (open, mode, want) in [
-        ("OpenEdit", 0, "OBS v= q=LookupOK;"),
-        ("OpenEdit", 1, "OBS v=C1 q=LookupOK;"),
-        ("OpenEdit", 2, "OBS v= q=LookupOK;"),
-        ("OpenEdit", 3, "OBS v= q=LookupOK;"),
-        ("OpenEdit", 4, "OBS v= q=LookupOK;"),
-        ("OpenView", 0, "OBS v= q=LookupOK;"),
-        ("OpenView", 1, "OBS v=C1 q=LookupOK;"),
-        ("OpenView", 2, "OBS v= q=LookupOK;"),
-        ("OpenView", 3, "OBS v= q=LookupOK;"),
+        ("OpenEdit", 0, "OBS v= q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenEdit", 1, "OBS v=C1 q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenEdit", 2, "OBS v= q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenEdit", 3, "OBS v= q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenEdit", 8, "OBS v=C2 q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenView", 0, "OBS v= q=Q-codesP LookupOK; C-codesP; "),
+        ("OpenView", 8, "OBS v=C2 q=Q-codesP LookupOK; C-codesP; "),
     ] {
-        let got = outcome(open, "Ref", mode, 0);
-        assert!(matches!(&got, Outcome::Fail(m) if m == want), "{open} {mode}: {got:?}");
+        let got = outcome(open, "RefP", mode, "none", 2, "", false);
+        assert!(fails_with(&got, want), "{open} {mode}: {got:?}");
     }
 }
 
 #[test]
-fn an_error_out_of_the_close_from_a_list_opened_with_open_view_is_refused() {
-    for mode in [0, 1, 3] {
-        let got = outcome("OpenView", "Ref", mode, 1);
+fn a_page_without_trigger_is_served_for_the_handlers_of_the_issue() {
+    // The reporter of issue 10499 measured Base App's Customer Lookup (no trigger, CardPageID): return, Cancel, Close() and
+    // GoToKey then Close() leave the field unchanged, OK writes the row. Over four related rows the earlier path answers
+    // (Close() is refused there as before).
+    for (mode, rows, want) in [
+        (0, 2, "OBS v= q="),
+        (1, 3, "OBS v=C1 q="),
+        (2, 2, "OBS v= q="),
+        (3, 2, "OBS v= q="),
+        (11, 3, "OBS v= q="),
+    ] {
+        let got = outcome("OpenEdit", "RefB", mode, "none", rows, "", false);
+        assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
+    }
+    let got = outcome("OpenEdit", "RefB", 3, "none", 4, "", false);
+    assert!(
+        not_run_with(&got, "a TestPage.Close() in a ModalPageHandler"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_page_whose_body_differs_from_the_fixture_keeps_the_earlier_path() {
+    // Page Q is page P with one more statement in OnClosePage: the platform's close reports LookupCancel to a return, as before.
+    let got = outcome("OpenEdit", "RefQ", 0, "none", 2, "", false);
+    assert!(
+        matches!(&got, Outcome::Fail(m) if m.contains("LookupCancel")),
+        "{got:?}"
+    );
+    // The same page and the same handler over the number of related rows of no cell (page P has cells for two and for three
+    // rows held): a return reports LookupCancel too.
+    for rows in [1, 4] {
+        let got = outcome("OpenEdit", "RefP", 0, "none", rows, "", false);
         assert!(
-            matches!(&got, Outcome::NotRun(m) if m.contains("opened with OpenView")),
+            matches!(&got, Outcome::Fail(m) if m.contains("LookupCancel")),
+            "{rows}: {got:?}"
+        );
+    }
+}
+
+#[test]
+fn a_veto_in_a_handler_mode_no_cell_measures_is_refused() {
+    // OpenView measures a veto after a return only (corpus-pr2059:"CEM Lookup Tests" `ListFieldOpenView_Lookup_HandlerReturns_Veto*`).
+    for (open, mode, source, held) in [
+        ("OpenView", 2, "veto", ""),
+        ("OpenView", 1, "vetoonce", ""),
+        ("OpenEdit", 1, "vetoonce", "C2"),
+    ] {
+        let rows = if held.is_empty() { 2 } else { 3 };
+        let got = outcome(open, "RefP", mode, source, rows, held, false);
+        assert!(
+            not_run_with(&got, "no cell measures with a veto"),
+            "{open} {mode} {source}: {got:?}"
+        );
+    }
+    // The measured modes: OpenEdit, OK, the first ask vetoed, the second allowed (`ListField_Lookup_HandlerOkFirstRow_VetoOnce`).
+    let got = outcome("OpenEdit", "RefP", 1, "vetoonce", 2, "", false);
+    assert!(
+        fails_with(&got, "OBS v=C1 q=Q-codesP LookupOK; Q-codesP LookupOK; C-codesP; "),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
+    // Held D2 with Cancel or Close(): the cells of page D measure a return, OK and GoToKey only (corpus-pr2059:"CEM Lookup
+    // Trigger Tests" `ListFieldGetRecord_Lookup_HoldsMiddle*`); the open already left out its reads.
+    for mode in [2, 3] {
+        let got = outcome("OpenEdit", "RefD", mode, "none", 3, "C2", false);
+        assert!(
+            not_run_with(&got, "whose lookup page has row triggers"),
             "{mode}: {got:?}"
         );
     }
 }
 
 #[test]
-fn a_lookup_page_with_code_from_a_list_runs_on_open_page_once() {
-    for (mode, want) in [
-        (0, "OBS v= q=O;LookupOK;"),
-        (1, "OBS v=C1 q=O;LookupOK;"),
-        (2, "OBS v= q=O;LookupOK;"),
-    ] {
-        let got = outcome("OpenEdit", "RefC", mode, 0);
-        assert!(matches!(&got, Outcome::Fail(m) if m == want), "{mode}: {got:?}");
-    }
+fn an_error_of_the_handler_after_a_veto_is_refused() {
+    // OK, the first ask vetoed, then the handler raises: no cell raises an error after a veto.
+    let got = outcome("OpenEdit", "RefP", 5, "vetoonce", 2, "", false);
+    assert!(not_run_with(&got, "refused the close (not measured)"), "{got:?}");
 }
 
 #[test]
-fn an_error_out_of_a_lookup_page_with_code_is_refused_where_no_cell_raises_one() {
-    // Cancel, then OnClosePage raises: a handler mode no cell measures. The platform's close, then a Confirm no handler
-    // takes: not an AL error.
-    for (mode, fail) in [(2, 1), (0, 2)] {
-        let got = outcome("OpenEdit", "RefC", mode, fail);
-        assert!(
-            matches!(&got, Outcome::NotRun(m) if m.contains("whose lookup page has code of its own")),
-            "{mode} {fail}: {got:?}"
-        );
-    }
-    // OK, then the handler raises: its error comes out (corpus-pr2059:"CEM Lookup Page Code Tests"
-    // `ListFieldActionOnOpen_Lookup_HandlerOkThenError`).
-    let got = outcome("OpenEdit", "RefC", 5, 0);
-    assert!(matches!(&got, Outcome::Fail(m) if m == "L handler error"), "{got:?}");
-    // The served shapes next to them: the platform's close and OK, then OnClosePage raises.
-    let got = outcome("OpenEdit", "RefC", 1, 1);
-    assert!(
-        matches!(&got, Outcome::Fail(m) if m.starts_with("One or more errors occurred while closing the page.")),
-        "{got:?}"
-    );
+fn a_veto_from_a_card_is_refused() {
+    let got = outcome("Card", "RefP", 1, "vetoonce", 2, "", false);
+    assert!(not_run_with(&got, "refused the close (not pinned)"), "{got:?}");
 }
 
 #[test]
 fn ok_on_a_new_row_of_a_list_is_refused() {
-    for field in ["Ref", "RefC"] {
-        let got = outcome("New", field, 1, 0);
-        assert!(
-            matches!(&got, Outcome::NotRun(m) if m.contains("on a new row of a List")),
-            "{field}: {got:?}"
-        );
-    }
+    let got = outcome("OpenEdit", "RefP", 1, "none", 2, "", true);
+    assert!(not_run_with(&got, "on a new row of a List"), "{got:?}");
 }

@@ -696,6 +696,13 @@ pub struct PageState {
     pub relation_close: Option<crate::pages::relation_lookup_close::RelationClose>,
     /// What the open of a relation lookup page from a List reads (`pages/relation_lookup_page.rs`).
     pub relation_reads: crate::pages::relation_lookup_page::LookupReads,
+    /// The measured combination the relation lookup page serves (`pages/relation_lookup_cells.rs`); `None`: the pinned places of
+    /// the earlier pins (a Card with the plain page, a ListPart on a Document) or no served place.
+    pub relation_cell: Option<&'static crate::pages::relation_lookup_cells::Cell>,
+    /// The window position of the row the last `GoToKey` on a relation lookup page with a cell moved to.
+    pub relation_goto: Option<usize>,
+    /// OnQueryClosePage refused the close, in a mode the cell measures with a veto.
+    pub relation_vetoed: bool,
     /// The fields of Rec before OnOpenPage ran, kept for a relation lookup page from a List until the open ends.
     pub relation_rec_before_open: Option<al_builtins::record_fields::Fields>,
     /// The `Action` the page closed with, once it has.

@@ -242,6 +242,7 @@ mod parts;
 mod qualified_name;
 mod read_backwards;
 mod relation_lookup;
+pub(crate) mod relation_lookup_cells;
 pub(crate) mod relation_lookup_close;
 pub(crate) mod relation_lookup_page;
 mod relation_text_entry;

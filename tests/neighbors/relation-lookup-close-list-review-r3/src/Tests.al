@@ -1,0 +1,1425 @@
+codeunit 52201 "NB3 T01"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52202 "NB3 T02"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Returns()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 0, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52203 "NB3 T03"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure K_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'K', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes K")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalK(P);
+    end;
+}
+
+codeunit 52204 "NB3 T04"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52205 "NB3 T05"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Ok_ThreeRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52206 "NB3 T06"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Returns()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 0, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52207 "NB3 T07"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Cancel()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 2, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52208 "NB3 T08"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Close()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 3, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52209 "NB3 T09"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_GoToSecondClose()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 11, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52210 "NB3 T10"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_GoToSecondOk()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 8, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52211 "NB3 T11"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_Ok_FourRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 1, 'none', '', 4));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52212 "NB3 T12"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52213 "NB3 T13"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52214 "NB3 T14"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_GoToSecondOk()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 8, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52215 "NB3 T15"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_Cancel_VetoAlways()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 2, 'veto', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52216 "NB3 T16"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_Close_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 3, 'vetoonce', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52217 "NB3 T17"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_Ok_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 1, 'vetoonce', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52218 "NB3 T18"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Cancel_VetoAlways()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 2, 'veto', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52219 "NB3 T19"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Close_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 3, 'vetoonce', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52220 "NB3 T20"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Returns_VetoAlways()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 0, 'veto', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52221 "NB3 T21"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Ok_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 1, 'vetoonce', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52222 "NB3 T22"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure G_Edit_Returns_VetoAlways()
+    begin
+        Error('OBS %1', Help.Look('edit', 'G', 0, 'veto', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes G")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalG(P);
+    end;
+}
+
+codeunit 52223 "NB3 T23"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Held_Ok_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'vetoonce', 'C2', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52224 "NB3 T24"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_GoToSecondOk_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 8, 'vetoonce', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52225 "NB3 T25"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure G_Edit_Cancel()
+    begin
+        Error('OBS %1', Help.Look('edit', 'G', 2, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes G")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalG(P);
+    end;
+}
+
+codeunit 52226 "NB3 T26"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure G_Edit_Close()
+    begin
+        Error('OBS %1', Help.Look('edit', 'G', 3, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes G")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalG(P);
+    end;
+}
+
+codeunit 52227 "NB3 T27"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure G_Edit_GoToSecond()
+    begin
+        Error('OBS %1', Help.Look('edit', 'G', 9, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes G")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalG(P);
+    end;
+}
+
+codeunit 52228 "NB3 T28"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Held_GoToSecondOk()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 8, 'none', 'C2', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52229 "NB3 T29"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Held_Cancel()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 2, 'none', 'C2', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52230 "NB3 T30"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure E_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'E', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes E")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalE(P);
+    end;
+}
+
+codeunit 52231 "NB3 T31"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure E_Edit_Cancel()
+    begin
+        Error('OBS %1', Help.Look('edit', 'E', 2, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes E")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalE(P);
+    end;
+}
+
+codeunit 52232 "NB3 T32"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure E_Edit_Close()
+    begin
+        Error('OBS %1', Help.Look('edit', 'E', 3, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes E")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalE(P);
+    end;
+}
+
+codeunit 52233 "NB3 T33"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Card_Close()
+    begin
+        Error('OBS %1', Help.Look('card', 'A', 3, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52234 "NB3 T34"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Card_GoToSecondOk()
+    begin
+        Error('OBS %1', Help.Look('card', 'D', 8, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52235 "NB3 T35"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure K_Edit_Cancel()
+    begin
+        Error('OBS %1', Help.Look('edit', 'K', 2, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes K")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalK(P);
+    end;
+}
+
+codeunit 52236 "NB3 T36"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Returns_QueryError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 0, 'query', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52237 "NB3 T37"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Ok_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 1, 'close', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52238 "NB3 T38"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure G_Edit_Ok_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'G', 1, 'close', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes G")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalG(P);
+    end;
+}
+
+codeunit 52239 "NB3 T39"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Cancel_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 2, 'close', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52240 "NB3 T40"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Returns_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 0, 'close', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52241 "NB3 T41"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Card_Ok_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('card', 'D', 1, 'close', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52242 "NB3 T42"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Cancel_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 2, 'close', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52243 "NB3 T43"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Returns_ClosePageError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 0, 'close', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52244 "NB3 T44"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Dmod_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Dmod', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Dmod")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalDmod(P);
+    end;
+}
+
+codeunit 52245 "NB3 T45"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Pother_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Pother', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Pother")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalPother(P);
+    end;
+}
+
+codeunit 52246 "NB3 T46"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Eother_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Eother', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Eother")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalEother(P);
+    end;
+}
+
+codeunit 52247 "NB3 T47"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Pvar_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Pvar', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Pvar")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalPvar(P);
+    end;
+}
+
+codeunit 52248 "NB3 T48"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Nolog_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Nolog', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Nolog")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalNolog(P);
+    end;
+}
+
+codeunit 52249 "NB3 T49"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_RecOrigin_Ok()
+    begin
+        Error('OBS %1', Help.Look('rec', 'P', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52250 "NB3 T50"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_HandlerError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 4, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52251 "NB3 T51"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_Edit_HandlerError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bare', 4, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}
+
+codeunit 52252 "NB3 T52"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure B_Edit_HandlerError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'B', 4, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes B")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalB(P);
+    end;
+}
+
+codeunit 52253 "NB3 T53"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_HandlerError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 4, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52254 "NB3 T54"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_HandlerError()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 4, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52255 "NB3 T55"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_OkThenError_Veto()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 5, 'veto', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52256 "NB3 T56"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_OkThenError_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 5, 'vetoonce', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52257 "NB3 T57"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Ok_OneRow()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'none', '', 1));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52258 "NB3 T58"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Ok_ThreeRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52259 "NB3 T59"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Ok_FourRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'none', '', 4));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52260 "NB3 T60"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_Ok_ZeroRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 1, 'none', '', 0));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52261 "NB3 T61"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Edit_Ok_ThreeRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'A', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52262 "NB3 T62"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_Ok_TwoRows()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}

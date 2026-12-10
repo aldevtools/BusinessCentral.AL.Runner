@@ -1,29 +1,25 @@
-//! How the list page a TableRelation lookup opened (`LookupKind::Relation`) closes, and what the lookup writes back, by
+//! How the list page a TableRelation lookup (`LookupKind::Relation`) opened closes, and what the lookup writes back, by
 //! where the looked-up control is (al-runner issue 7479; corpus:"CEM Lookup Tests", codeunit 99524). Pinned for a field of a
-//! top-level Card and of a ListPart on a Document; assumed for a field of a List the test opened with OpenEdit or OpenView
-//! (relation-lookup-close-list, corpus PR 2059), from OpenEdit also through a lookup page with code of its own
-//! (`relation_page_code_measured`); each in the exact shape of its cells (`relation_origin`, `pinned_origin`).
+//! top-level Card and of a ListPart on a Document; assumed for a field of a List the test opened with OpenEdit or OpenView, and
+//! for a Card over a lookup page with code (relation-lookup-close-list, corpus PR 2059), only in the combinations of the table
+//! `relation_lookup_cells.rs` (`relation_origin` finds the row, `pinned_origin` checks the handler's calls against it).
 //! Served there: the action the page reports (`relation_close_action`), `TestPage.Close()` in the handler, the write-back
 //! (`relation_pick_written`), the close after a handler error, the errors that come out wrapped or are swallowed after the
-//! platform close, and OnClosePage errors at a close by an action or the platform; the error paths only where cells measure
-//! errors (`relation_errors_served`). A veto of the close is refused. Every other place keeps the earlier closes (only
-//! `LookupOK` writes, `TestPage.Close()` in the handler is refused). Entry points: `relation_origin`, `note_relation_close`
-//! (by `close_with`), `relation_close_action` (by `close_action`), `relation_pick_written`, `relation_lookup_error` (by
-//! `lookup_through_page`), `relation_close_page_error` (by `close_with`), `relation_errors_served` (by `page_close` and
-//! `close_modal_after_handler_error`), `close_relation_lookup_after_handler_error`, `relation_open_runs_once` (by
-//! `lookup_pre_open`).
+//! platform close, and OnClosePage errors at a close by an action or the platform; the error paths and the veto only where the
+//! row has cells for them (`relation_errors_served`, `refuse_relation_close_veto`). Every other place and combination keeps
+//! the earlier closes (only `LookupOK` writes, `TestPage.Close()` in the handler is refused). Entry points: `relation_origin`,
+//! `note_relation_close` (by `close_with`), `relation_close_action` (by `close_action`), `relation_pick_written`,
+//! `relation_lookup_error` (by `lookup_through_page`), `relation_close_page_error` (by `close_with`), `relation_errors_served`
+//! (by `page_close` and `close_modal_after_handler_error`), `close_relation_lookup_after_handler_error`,
+//! `relation_open_runs_once` (by `lookup_pre_open`).
 
 use super::pinned_shape::{PinnedCode, TestCall};
-use super::relation_lookup_page::{LookupStart, RowCode};
+use super::relation_lookup_cells::{Cell, CellOrigin, Modes, cell_for, has, mode_of};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
 /// The start of the text of an error out of OnClosePage (`page_close`, corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
 pub(crate) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
-
-/// The refusal of an error out of a lookup from a List whose lookup page has code of its own, where its cells raise none
-/// (`relation_errors_served`, `relation_lookup_error`).
-const LIST_CODE_ERROR_REFUSED: &str = "an error out of a TableRelation lookup from a List whose lookup page has code of its own, other than an AL error of its OnQueryClosePage or OnClosePage after the handler returned or invoked OK (not pinned)";
 
 /// The error an error of OnClosePage with the text `message` comes out as: `CLOSING_ERRORS`, two line breaks (shown as two
 /// backslashes) and the text, with the code TestWrapped (corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
@@ -39,15 +35,10 @@ pub enum RelationOrigin {
     /// A field of a ListPart on a Document the test opened (corpus:"CEM Lookup Tests" `Doc.Lines.RefCode.Lookup()`, page CEM Doc).
     DocumentListPart,
     /// A field of a List the test opened with OpenEdit (assumption relation-lookup-close-list: corpus PR 2059,
-    /// CemLookupTests.al `ListField_*`, `ListFieldNewRow_*`, page CEM List), whose lookup page is the plain CEM Codes.
+    /// CemLookupTests.al `ListField_*`, `ListFieldNewRow_*`, page CEM List; its lookup pages are the shapes of
+    /// `relation_lookup_cells.rs`).
     List,
-    /// The same field whose lookup page has more code: an action and OnOpenPage, a page extension, event subscribers
-    /// (assumption relation-lookup-close-list: corpus PR 2059, CemLookupPageCodeTests.al `ListFieldActionOnOpen_*`,
-    /// `ListFieldPageExt_*`, `ListFieldSubscriber_*`; `relation_page_code_measured`). Its cells raise errors in two handler
-    /// modes only (`relation_errors_served`).
-    ListCode,
-    /// A field of a List the test opened with OpenView, the handler returning, invoking OK or Cancel, or calling Close(),
-    /// and no page raising an error (assumption relation-lookup-close-list: corpus PR 2059, CemLookupTests.al
+    /// A field of a List the test opened with OpenView (assumption relation-lookup-close-list: corpus PR 2059, CemLookupTests.al
     /// `ListFieldOpenView_*`).
     ListView,
 }
@@ -71,12 +62,15 @@ impl Session {
     /// CEM Doc with CEM Lines Part, lookup page CEM Codes; corpus:"CEM Lookup Tests" opens the card and the document with OpenEdit only):
     /// - the origin: a top-level Card or List, or a ListPart on a top-level Document, opened by the test with OpenEdit, or a
     ///   top-level List opened with OpenView (corpus PR 2059), neither modal nor in lookup mode, with no page extension and no
-    ///   subscriber;
+    ///   subscriber; a List's own triggers are OnModifyRecord, OnInsertRecord, OnQueryClosePage and OnClosePage at most, and its
+    ///   table's OnInsert and OnModify at most (CemFixtures.al "CEM List", "CEM Row");
     /// - the control: a field of Rec declared by the page, with no trigger; its table field has no OnValidate or OnLookup
     ///   trigger, and the table no extension and no subscriber;
-    /// - the lookup page: a List with `Editable = false` whose only code is its OnQueryClosePage and OnClosePage, whose controls
-    ///   are a repeater and fields of Rec without triggers (no action, no part), with no extension and no subscriber, over a
-    ///   table that runs no code (`page_code_is`).
+    /// - the lookup page: a List with `Editable = false`. From a Card or ListPart with the plain page: whose only code is its
+    ///   OnQueryClosePage and OnClosePage, whose controls are a repeater and fields of Rec without triggers (no action, no
+    ///   part), with no extension and no subscriber, over a table that runs no code (`page_code_is`). From a List, or a Card
+    ///   over a page with code: a shape of `relation_page_shape` with a row of the table of cells for the origin, the related
+    ///   rows (at most four are read) and the start of the lookup (`cell_for`).
     pub(super) fn relation_origin(
         &mut self,
         st: &St,
@@ -151,71 +145,72 @@ impl Session {
         if !field_ok || page_type(related) != Some(ir::PageType::List) || !editable_false {
             return Ok(None);
         }
-        let plain = self.page_code_is(
-            related,
-            &PinnedCode {
-                triggers: &["onqueryclosepage", "onclosepage"],
-                control_triggers: &[],
-                properties: &["editable"],
-                action_props: None,
-                part_props: None,
-                table_triggers: &[],
-                action_groups: false,
-            },
-        )?;
-        let shape = if matches!(
-            origin,
-            RelationOrigin::List | RelationOrigin::ListView | RelationOrigin::Card
-        ) {
-            self.relation_page_shape(related)
-        } else {
-            None
-        };
-        let served = match (origin, shape) {
-            (RelationOrigin::List | RelationOrigin::ListView, Some(shape)) => {
+        let from_list = matches!(origin, RelationOrigin::List | RelationOrigin::ListView);
+        if from_list && !self.list_origin_code_ok(st, table_object) {
+            return Ok(None);
+        }
+        let plain = !from_list
+            && self.page_code_is(
+                related,
+                &PinnedCode {
+                    triggers: &["onqueryclosepage", "onclosepage"],
+                    control_triggers: &[],
+                    properties: &["editable"],
+                    action_props: None,
+                    part_props: None,
+                    table_triggers: &[],
+                    action_groups: false,
+                },
+            )?;
+        let served = match origin {
+            RelationOrigin::DocumentListPart => plain.then_some(origin),
+            RelationOrigin::Card if plain => Some(origin),
+            _ => {
+                let cell_origin = match origin {
+                    RelationOrigin::List => CellOrigin::List,
+                    RelationOrigin::ListView => CellOrigin::View,
+                    _ => CellOrigin::Card,
+                };
+                let shape = self.relation_page_shape(related);
                 let rec = self.page_rec(related);
-                let rows = self.view_rows(&rec, usize::MAX)?;
+                // At most four rows: the cells have two or three, a larger table has no row.
+                let rows = self.view_rows(&rec, 4)?;
                 let start = Self::lookup_start_of(holds_value, start, &rows);
-                let reads = Self::relation_reads_for(shape, start, rows.len());
-                // A List opened with OpenView is measured over the plain page, blank or holding the middle row of three
-                // (corpus-pr2059:"CEM Lookup Tests" `ListFieldOpenView_*`, `ListFieldOpenViewHolds_*`).
-                let view_ok = plain && matches!(start, LookupStart::Blank | LookupStart::HeldRow { index: 1, of: 3 });
-                match (origin, reads) {
-                    (RelationOrigin::ListView, _) => view_ok.then_some(origin),
-                    (_, Some(reads)) => {
-                        related.borrow_mut().relation_reads = reads;
-                        Some(if plain { origin } else { RelationOrigin::ListCode })
-                    }
-                    (_, None) => None,
-                }
+                shape
+                    .and_then(|page| cell_for(page, cell_origin, rows.len(), start))
+                    .map(|cell| {
+                        let mut r = related.borrow_mut();
+                        // A Card reads the row again at the close (TT CardFieldGetRecord_*); only a List defers the reads.
+                        if cell_origin == CellOrigin::List {
+                            r.relation_reads = Self::reads_of(cell.page, start);
+                        }
+                        r.relation_cell = Some(cell);
+                        origin
+                    })
             }
-            // A Card whose lookup page has code: the cells with OnOpenPage and an action (A) and with OnAfterGetRecord and
-            // OnAfterGetCurrRecord (D) over three rows, blank or holding the middle row for D (corpus-pr2059:"CEM Lookup Trigger Tests"
-            // :499-643 `CardFieldGetRecord_*`, `CardFieldActionOnOpen_*`).
-            (RelationOrigin::Card, Some(shape)) if !plain => {
-                let rec = self.page_rec(related);
-                let rows = self.view_rows(&rec, usize::MAX)?;
-                let start = Self::lookup_start_of(holds_value, start, &rows);
-                let measured = rows.len() == 3
-                    && shape.card_ok
-                    && match start {
-                        LookupStart::Blank => true,
-                        LookupStart::HeldRow { index: 1, of: 3 } => shape.rows == RowCode::Own,
-                        _ => false,
-                    };
-                measured.then_some(origin)
-            }
-            _ if plain => Some(origin),
-            _ => None,
         };
-        if matches!(
-            served,
-            Some(RelationOrigin::List | RelationOrigin::ListCode | RelationOrigin::ListView)
-        ) || (served == Some(RelationOrigin::Card) && !plain)
-        {
+        if served.is_some() && related.borrow().relation_cell.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationLookupCloseList);
         }
         Ok(served)
+    }
+
+    /// The origin List's own code is only what the cells' List has: its triggers OnModifyRecord, OnInsertRecord,
+    /// OnQueryClosePage and OnClosePage, and its table's OnInsert and OnModify (CemFixtures.al "CEM List", "CEM Row"; the cells
+    /// of corpus PR 2059 never run them in a lookup).
+    fn list_origin_code_ok(&self, st: &St, table: usize) -> bool {
+        let engine = self.engine();
+        let page_ok = page_of(&engine, st).triggers.iter().all(|(n, _)| {
+            matches!(
+                n.as_str(),
+                "onmodifyrecord" | "oninsertrecord" | "onqueryclosepage" | "onclosepage"
+            )
+        });
+        let table_ok = engine.program.objects[table].routines.iter().all(|r| {
+            !r.is_trigger
+                || r.field.is_none() && matches!(r.name.to_ascii_lowercase().as_str(), "oninsert" | "onmodify")
+        });
+        page_ok && table_ok
     }
 
     /// Whether the lookup leaves out its own run of the lookup page's OnOpenPage before the open (`lookup_pre_open`): from a
@@ -223,65 +218,69 @@ impl Session {
     /// CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerReturns_NoError `O-codesA; Q-codesA LookupOK;`), from a
     /// Card twice (corpus:"LT Y80 LK Tests"/Y80_LK_Card_HoldsBlank `open();open();`).
     pub(super) fn relation_open_runs_once(related: &St) -> bool {
-        matches!(
-            related.borrow().relation_origin,
-            Some(RelationOrigin::List | RelationOrigin::ListCode)
-        )
+        related.borrow().relation_origin == Some(RelationOrigin::List)
     }
 
-    /// The pinned place of the relation's list page `st` while the handler stays inside the pinned calls: none, or `GoToKey`
-    /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (corpus:"CEM Lookup Tests" `CemCodesModal` modes 0, 1, 2,
-    /// 3, 11, 12, 13); from a List opened with OpenView without `GoToKey` (modes 0, 1, 2, 3 of corpus PR 2059
-    /// `ListFieldOpenView_*`). After any other call the lookup closes and writes as before.
+    /// The pinned place of the relation's list page `st` while the handler stays inside the pinned calls. A page with a row of the
+    /// table of cells (`relation_cell`): the handler's calls are a mode of the row (`mode_of`). The earlier pins (a Card, a ListPart): none, or `GoToKey`
+    /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (corpus:"CEM Lookup Tests" `CemCodesModal` modes 0,
+    /// 1, 2, 3, 11, 12, 13). After any other call the lookup closes and writes as before.
     pub(super) fn pinned_origin(st: &St) -> Option<RelationOrigin> {
+        Self::served_mode(st).map(|(origin, _)| origin)
+    }
+
+    /// `pinned_origin` and, for a page with a row of the table of cells, the handler's mode.
+    fn served_mode(st: &St) -> Option<(RelationOrigin, Option<(&'static Cell, Modes)>)> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
-        let origin = {
+        let (origin, cell, goto) = {
             let s = st.borrow();
             if s.lookup_kind != LookupKind::Relation {
                 return None;
             }
-            s.relation_origin?
+            (s.relation_origin?, s.relation_cell, s.relation_goto)
         };
         let calls = Self::test_calls(st)?;
-        let (moved, rest) = match calls.as_slice() {
-            [Page(GoToKey), rest @ ..] => (true, rest),
-            all => (false, all),
+        if let Some(cell) = cell {
+            let mode = mode_of(&calls, goto)?;
+            return has(cell.modes, mode).then_some((origin, Some((cell, mode))));
+        }
+        let rest = match calls.as_slice() {
+            [Page(GoToKey), rest @ ..] => rest,
+            all => all,
         };
-        let moved_measured = matches!(
-            (moved, origin),
-            (false, _)
-                | (
-                    true,
-                    RelationOrigin::Card
-                        | RelationOrigin::DocumentListPart
-                        | RelationOrigin::List
-                        | RelationOrigin::ListCode
-                )
-        );
-        (moved_measured
-            && matches!(
-                rest,
-                [] | [Page(Close)]
-                    | [Page(OK)]
-                    | [Page(OK), Other(Invoke)]
-                    | [Page(Cancel)]
-                    | [Page(Cancel), Other(Invoke)]
-            ))
-        .then_some(origin)
+        matches!(
+            rest,
+            [] | [Page(Close)]
+                | [Page(OK)]
+                | [Page(OK), Other(Invoke)]
+                | [Page(Cancel)]
+                | [Page(Cancel), Other(Invoke)]
+        )
+        .then_some((origin, None))
     }
 
-    /// OnQueryClosePage of the relation's list page `st` refused the close: the cells measure a veto from a List (OpenEdit or
-    /// OpenView) only (corpus-pr2059:"CEM Lookup Tests" `ListField_Lookup_Handler*_Veto*`, `ListFieldOpenView_Lookup_HandlerReturns_Veto*`), so
-    /// the lookup from a Card or a ListPart is refused.
+    /// OnQueryClosePage of the relation's list page `st` refused the close: the cells measure a veto in the modes of the row's
+    /// `veto` set (corpus-pr2059:"CEM Lookup Tests" `ListField_Lookup_Handler*_Veto*`, `ListFieldOpenView_Lookup_HandlerReturns_Veto*`,
+    /// CemLookupPageCodeTests.al `ListFieldActionOnOpen_Lookup_Handler*_Veto*`). In another mode of a row it is refused: the
+    /// first ask already reported LookupOK, as every cell does, so the earlier paths cannot answer the rest; a Card or a
+    /// ListPart is refused too (no cell).
     pub(super) fn refuse_relation_close_veto(&self, st: &St) -> Result<(), Signal> {
-        if !matches!(
-            Self::pinned_origin(st),
-            None | Some(RelationOrigin::List | RelationOrigin::ListCode | RelationOrigin::ListView)
-        ) {
-            return unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)");
+        match Self::served_mode(st) {
+            None => Ok(()),
+            Some((_, None)) => {
+                unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)")
+            }
+            Some((_, Some((cell, mode)))) => {
+                if !has(cell.veto, mode) {
+                    return unsupported(
+                        "OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto (not measured)",
+                    );
+                }
+                st.borrow_mut().relation_vetoed = true;
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     /// `close_with` asks the relation's list page `st` to close: notes what asked (`via_action`: an action the handler
@@ -316,62 +315,50 @@ impl Session {
     pub(super) fn relation_close_action(&self, st: &St) -> Option<&'static str> {
         matches!(
             Self::pinned_origin(st),
-            Some(
-                RelationOrigin::DocumentListPart
-                    | RelationOrigin::List
-                    | RelationOrigin::ListCode
-                    | RelationOrigin::ListView
-            )
+            Some(RelationOrigin::DocumentListPart | RelationOrigin::List | RelationOrigin::ListView)
         )
         .then_some("LookupOK")
     }
 
     /// Whether the error paths of this module serve an error the handler raised, out of the relation's list page `st`, from a
-    /// pinned place whose cells raise errors: a Card, a ListPart and a List opened with OpenEdit (corpus:"CEM Lookup Tests"
-    /// `*_HandlerError_*`; corpus-pr2059:"CEM Lookup Tests" `ListField_Lookup_Handler*_HandlerError_*`, `_Handler{Ok,Cancel,Close}ThenError`),
-    /// and a List opened with OpenView (`ListFieldOpenView_Lookup_HandlerError`, `_Handler{Ok,Cancel,Close}ThenError`: `CEM handler
-    /// error`, `TestWrapped:Dialog`, `Q-codes LookupOK; C-codes;`).
-    /// From a List whose lookup page has more code, cells raise the handler's error after OK, Cancel or Close() only
-    /// (CemLookupPageCodeTests.al `ListFieldActionOnOpen_Lookup_Handler{Ok,Cancel,Close}ThenError`); an error before the close was
-    /// asked or after the handler returned is refused.
+    /// pinned place whose cells raise errors: a Card and a ListPart with the plain page (corpus:"CEM Lookup Tests" `*_HandlerError_*`),
+    /// and a page with a row of the table of cells for the handler's mode (`Cell::serves_handler_error`: corpus-pr2059:"CEM
+    /// Lookup Tests" `ListField_Lookup_Handler*_HandlerError_*`, `_Handler{Ok,Cancel,Close}ThenError`, `ListFieldOpenView_*`,
+    /// CemLookupPageCodeTests.al `ListFieldActionOnOpen_Lookup_Handler{Ok,Cancel,Close}ThenError`). After a veto the error is
+    /// refused (no cell raises one there).
     pub(super) fn relation_errors_served(&self, st: &St) -> Result<bool, Signal> {
-        match Self::pinned_origin(st) {
-            Some(
-                RelationOrigin::Card
-                | RelationOrigin::DocumentListPart
-                | RelationOrigin::List
-                | RelationOrigin::ListView,
-            ) => Ok(true),
-            Some(RelationOrigin::ListCode) => match st.borrow().relation_close {
-                Some(RelationClose::Ok | RelationClose::Cancel | RelationClose::TestClose) => Ok(true),
-                Some(RelationClose::Platform) | None => unsupported(LIST_CODE_ERROR_REFUSED),
-            },
-            None => Ok(false),
+        let Some((_, cell)) = Self::served_mode(st) else {
+            return Ok(false);
+        };
+        let Some((cell, mode)) = cell else {
+            return Ok(true);
+        };
+        if st.borrow().relation_vetoed {
+            return unsupported(
+                "an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close (not measured)",
+            );
         }
+        let how = st.borrow().relation_close;
+        // The platform asks for the close after a handler that raised before any call too (`close_relation_lookup_after_handler_error`).
+        Ok(cell.serves_handler_error(
+            mode,
+            matches!(
+                how,
+                Some(RelationClose::Ok | RelationClose::Cancel | RelationClose::TestClose)
+            ),
+        ))
     }
 
     /// Whether the error paths serve an error out of the close itself (OnQueryClosePage, OnClosePage, an extension's or a
-    /// subscriber's): where `relation_errors_served` does, and from a List whose lookup page has more code only after the handler
-    /// returned or invoked OK (CemLookupPageCodeTests.al `*_Lookup_HandlerReturns_*Error`, `*_Lookup_HandlerOkFirstRow_*Error`).
-    /// From a List opened with OpenView no cell raises one (corpus-pr2059:"CEM Lookup Tests" `ListFieldOpenView_*`): refused, as the page already
-    /// reported its close action.
-    pub(super) fn relation_close_errors_served(&self, st: &St) -> Result<bool, Signal> {
-        match Self::pinned_origin(st) {
-            Some(RelationOrigin::ListCode) => {
-                use PageMethod::{Invoke, OK};
-                use TestCall::{Other, Page};
-                let how = st.borrow().relation_close;
-                let calls = Self::test_calls(st).unwrap_or_default();
-                match (how, calls.as_slice()) {
-                    (Some(RelationClose::Platform), [])
-                    | (Some(RelationClose::Ok), [Page(OK)] | [Page(OK), Other(Invoke)]) => Ok(true),
-                    _ => unsupported(LIST_CODE_ERROR_REFUSED),
-                }
-            }
-            Some(RelationOrigin::ListView) if st.borrow().relation_close.is_some() => unsupported(
-                "an error while a TableRelation lookup page closes, from a List opened with OpenView (not measured)",
-            ),
-            _ => self.relation_errors_served(st),
+    /// subscriber's; `confirm`: the Confirm of OnClosePage that no handler took): where `relation_errors_served` does for the
+    /// earlier pins, and for a row of the table of cells in the modes of its `close_error` and `confirm_error` sets
+    /// (CemLookupPageCodeTests.al `*_Lookup_HandlerReturns_*Error`, `*_Lookup_HandlerOkFirstRow_*Error`; corpus-pr2059:"CEM Lookup
+    /// Tests" `ListField_Lookup_Handler*_QueryCloseError`, `_ClosePageError`, `_ClosePageConfirmUnhandled`).
+    pub(super) fn relation_close_errors_served(&self, st: &St, confirm: bool) -> Result<bool, Signal> {
+        match Self::served_mode(st) {
+            None => Ok(false),
+            Some((_, None)) => Ok(true),
+            Some((_, Some((cell, mode)))) => Ok(!st.borrow().relation_vetoed && cell.serves_close_error(mode, confirm)),
         }
     }
 
@@ -380,10 +367,7 @@ impl Session {
     /// `ListField_Lookup_HandlerClose_VetoAlways`, `_VetoOnce` `value= | Q-codes LookupOK;`). The page counts as
     /// closed with the action None. `None`: another page (the caller raises as before).
     pub(super) fn relation_vetoed_test_close(&mut self, st: &St) -> Option<Value> {
-        if !matches!(
-            Self::pinned_origin(st),
-            Some(RelationOrigin::List | RelationOrigin::ListCode)
-        ) {
+        if Self::pinned_origin(st) != Some(RelationOrigin::List) {
             return None;
         }
         self.mark_closed(st);
@@ -437,12 +421,11 @@ impl Session {
         let written = closed
             && match origin {
                 RelationOrigin::Card => how != RelationClose::Cancel,
-                RelationOrigin::DocumentListPart
-                | RelationOrigin::List
-                | RelationOrigin::ListCode
-                | RelationOrigin::ListView => how == RelationClose::Ok,
+                RelationOrigin::DocumentListPart | RelationOrigin::List | RelationOrigin::ListView => {
+                    how == RelationClose::Ok
+                }
             };
-        if written && matches!(origin, RelationOrigin::List | RelationOrigin::ListCode) && origin_page.borrow().draft {
+        if written && origin == RelationOrigin::List && origin_page.borrow().draft {
             return unsupported(
                 "a TableRelation lookup picked with OK on a new row of a List: BC writes the value without storing the row (not served)",
             );
@@ -502,7 +485,9 @@ impl Session {
             if (x.code == "TestWrapped" && x.message.starts_with(CLOSING_ERRORS))
                 || (x.code == "MissingUIHandler" && related.borrow().close.error()));
         let served = if close_error {
-            self.relation_close_errors_served(related)?
+            let confirm =
+                matches!(&e, Signal::Error(x) if x.code == "MissingUIHandler") && !related.borrow().close.error();
+            self.relation_close_errors_served(related, confirm)?
         } else {
             self.relation_errors_served(related)?
         };
@@ -538,17 +523,14 @@ impl Session {
         let Err(Signal::Error(e)) = r else {
             return None;
         };
-        match self.relation_close_errors_served(st) {
+        let confirm = e.code == "MissingUIHandler";
+        match self.relation_close_errors_served(st, confirm) {
             Ok(true) => {}
             Ok(false) => return None,
             Err(refused) => return Some(refused),
         }
         if !matches!(e.code.as_str(), "Dialog" | "MissingUIHandler") {
             return None;
-        }
-        // A lookup page with more code: its cells raise an AL error only (CemLookupPageCodeTests.al `*_ClosePageError`).
-        if e.code != "Dialog" && Self::pinned_origin(st) == Some(RelationOrigin::ListCode) {
-            return Some(Signal::unsupported(LIST_CODE_ERROR_REFUSED));
         }
         self.mark_closed(st);
         Some(closing_error(&e.message))
