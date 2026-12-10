@@ -1,1 +1,4 @@
 # key	entry
+RSU Tests 2::Run_Entitlements_Direct	ASSUMED error-text-procedure-result (corpus PR 2075, ae_run: one set without Execute, a direct call raises DB:ExecuteObjDenied and OnPreReport does not run, 0 rows)
+RSU Tests 3::SaveAs_Entitlements_Direct	ASSUMED error-text-procedure-result (corpus PR 2075, ae_save: a direct used-result SaveAs answers false and OnPreReport does not run, 0 rows)
+RSU Tests 4::Run_Entitlements_FromSubscriber	ASSUMED error-text-procedure-result (a Run from an event subscriber raises the same denial as the direct Run, 0 rows; the subscriber SaveAs is refused on both binaries: RSU Tests 5)

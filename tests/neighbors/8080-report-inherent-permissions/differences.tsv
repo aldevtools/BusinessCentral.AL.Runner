@@ -15,3 +15,6 @@ RIP NC 05::Run_X_SetWithAllObjects	ASSUMED report-run-without-output
 # NC 04: the Execute check of the report refuses the start (permission_report_inherent_x.rs Run_X_Variable shows its text); the lowered
 # session it leaves makes the test runner codeunit 130450 refuse the test, and that text is what this app shows.
 RIP NC 04::Run_X_Variable	REFUSED the test runner codeunit 130450
+RIP NC 39::Run_Entitlements_TwoSets	REFUSED two assigned sets: the probe assigns one (the test runner codeunit 130450 refusal is what the lowered session shows after the gate refuses; permission_report_inherent_x.rs shows the gate text)
+RIP NC 40::RunModal_Entitlements_TwoSets	REFUSED two assigned sets: the probe assigns one (the test runner codeunit 130450 refusal is what the lowered session shows after the gate refuses; permission_report_inherent_x.rs shows the gate text)
+RIP NC 41::SaveAs_Entitlements_TwoSets	REFUSED two assigned sets: the probe assigns one (the test runner codeunit 130450 refusal is what the lowered session shows after the gate refuses; permission_report_inherent_x.rs shows the gate text)
