@@ -1056,6 +1056,20 @@ impl Lowerer<'_> {
                     "-" => ir::BinOp::Sub,
                     "*" => ir::BinOp::Mul,
                     "/" => ir::BinOp::Div,
+                    "div" | "mod"
+                        if crate::check::div_mod_type::typed_route(
+                            &op,
+                            self.ty_ref(&kids[0]),
+                            self.ty_ref(&kids[1]),
+                        ) =>
+                    {
+                        self.assume(al_builtins::assumptions::Assumption::DivModResultType);
+                        if op == "div" {
+                            ir::BinOp::IntDivTyped
+                        } else {
+                            ir::BinOp::ModTyped
+                        }
+                    }
                     "div" => ir::BinOp::IntDiv,
                     "mod" => ir::BinOp::Mod,
                     "and" => ir::BinOp::And,

@@ -647,6 +647,8 @@ impl Session {
             B::Div => ops::arith(ops::Arith::Div, l, r)?,
             B::IntDiv => ops::arith(ops::Arith::IntDiv, l, r)?,
             B::Mod => ops::arith(ops::Arith::Mod, l, r)?,
+            B::IntDivTyped => ops::div_mod_typed(ops::Arith::IntDiv, l, r)?,
+            B::ModTyped => ops::div_mod_typed(ops::Arith::Mod, l, r)?,
             B::And => Value::Boolean(ops::truthy(l)? & ops::truthy(r)?),
             B::Or => Value::Boolean(ops::truthy(l)? | ops::truthy(r)?),
             B::Xor => Value::Boolean(ops::truthy(l)? ^ ops::truthy(r)?),

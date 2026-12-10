@@ -1,4 +1,0 @@
-# key	entry
-NB10643 Div Neighbors::LocalDecimal_DivIntegerLiteral_LocalVariant	ASSUMED decimal-div-integer-type (corpus PR 2099)
-NB10643 Div Neighbors::LocalDecimal_DivIntegerLiteral_Fraction	ASSUMED decimal-div-integer-type (corpus PR 2099)
-NB10643 Div Neighbors::LocalDecimal_DivZero_Raises	ASSUMED decimal-div-integer-type (corpus PR 2099)

@@ -302,7 +302,7 @@ impl Walk<'_> {
                 | BinOp::Le
                 | BinOp::Gt
                 | BinOp::Ge => Ok(false),
-                BinOp::Div | BinOp::IntDiv | BinOp::Mod => Err("divides".into()),
+                BinOp::Div | BinOp::IntDiv | BinOp::Mod | BinOp::IntDivTyped | BinOp::ModTyped => Err("divides".into()),
                 BinOp::Sub | BinOp::Mul => Err("subtracts or multiplies (a number or date can go out of range)".into()),
                 _ => Err("uses an operator the check does not know".into()),
             },

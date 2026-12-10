@@ -121,7 +121,6 @@ impl Lowerer<'_> {
             _ => VariantPlace::Other,
         };
         let value = self.option_field_into_variant(place, target, node, value)?;
-        let value = self.decimal_div_into_variant(place, target, node, value);
         self.convert_assigned(target, self.ty_ref(node), value)
     }
 }

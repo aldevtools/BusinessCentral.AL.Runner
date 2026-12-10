@@ -2354,6 +2354,10 @@ pub enum BinOp {
     DotNetLe,
     DotNetGt,
     DotNetGe,
+    /// `div` and `mod` whose result type BC gives from the operand types where `IntDiv` and `Mod` answer another type or
+    /// refuse (al-sema `check::div_mod_type::typed_route`; al-builtins `ops::div_mod_typed`).
+    IntDivTyped,
+    ModTyped,
 }
 
 /// How a settled `DotNet` operand may be used (ADR-024).
