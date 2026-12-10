@@ -48,19 +48,37 @@ fn an_element_of_a_returned_array_is_read_off_the_call() {
 #[test]
 fn an_element_of_any_other_returned_array_is_refused() {
     for (members, body) in [
-        ("procedure G(): array[2, 3] of Integer begin end;", "exit(Format(S.G()[2]))"),
-        ("procedure G(): array[2, 3] of Integer begin end;", "exit(Format(S.G()[2][3]))"),
-        ("procedure G(): array[2, 3] of Integer begin end;", "exit(Format(S.G()[2, 3]))"),
+        (
+            "procedure G(): array[2, 3] of Integer begin end;",
+            "exit(Format(S.G()[2]))",
+        ),
+        (
+            "procedure G(): array[2, 3] of Integer begin end;",
+            "exit(Format(S.G()[2][3]))",
+        ),
+        (
+            "procedure G(): array[2, 3] of Integer begin end;",
+            "exit(Format(S.G()[2, 3]))",
+        ),
         ("procedure G(): array[2] of Text[10] begin end;", "exit(S.G()[1])"),
-        ("procedure G(): array[2] of Text[10] begin end;", "exit(S.G()[1].ToUpper())"),
-        ("procedure G(): array[2] of JsonObject begin end;", "S.G()[1].Add('a', 1); exit('')"),
+        (
+            "procedure G(): array[2] of Text[10] begin end;",
+            "exit(S.G()[1].ToUpper())",
+        ),
+        (
+            "procedure G(): array[2] of JsonObject begin end;",
+            "S.G()[1].Add('a', 1); exit('')",
+        ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
              codeunit 50102 C {{ var S: Codeunit Src; procedure F(): Text begin {body}; end; }}"
         );
         assert!(
-            matches!(al_testkit::run_in(&src, "C", "F"), Err(al_builtins::native::Signal::Unsupported(_))),
+            matches!(
+                al_testkit::run_in(&src, "C", "F"),
+                Err(al_builtins::native::Signal::Unsupported(_))
+            ),
             "`{body}` over `{members}` must stay refused"
         );
     }
@@ -71,7 +89,10 @@ fn an_element_of_any_other_returned_array_is_refused() {
 fn an_element_of_the_array_a_local_procedure_returns_is_refused() {
     let src = "codeunit 50102 C { procedure G(): array[2] of Integer begin end;
                  procedure F(): Integer begin exit(G()[1]); end; }";
-    assert!(matches!(al_testkit::run_in(src, "C", "F"), Err(al_builtins::native::Signal::Unsupported(_))));
+    assert!(matches!(
+        al_testkit::run_in(src, "C", "F"),
+        Err(al_builtins::native::Signal::Unsupported(_))
+    ));
 }
 
 // corpus:"LT P129 Array Index"/P129_Array_Integer_ReadAndWrite_OutOfBounds#'read 4': an index past the end raises the array error.
@@ -80,7 +101,9 @@ fn an_element_of_a_returned_array_past_the_end_raises_index_out_of_bounds() {
     let src = "codeunit 50101 Src { procedure Values(): array[2] of Integer begin end; }
                codeunit 50102 C { var S: Codeunit Src; procedure F(): Integer var I: Integer; begin I := 3; exit(S.Values()[I]); end; }";
     match al_testkit::run_in(src, "C", "F") {
-        Err(al_builtins::native::Signal::Error(e)) => assert!(format!("{e:?}").contains("Index out of bounds."), "{e:?}"),
+        Err(al_builtins::native::Signal::Error(e)) => {
+            assert!(format!("{e:?}").contains("Index out of bounds."), "{e:?}")
+        }
         other => panic!("expected the array error, got {other:?}"),
     }
 }
