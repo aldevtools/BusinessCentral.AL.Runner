@@ -77,9 +77,15 @@ impl Session {
         self.ret_used = true;
         let on_row = has_rows && matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true));
         if (tree_ws || flat_ws) && !on_row {
-            return unsupported(
-                "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)",
-            );
+            let why = "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)";
+            // Served (`opening-row-no-stored-row`, corpus PR 1902 WsTempKey_*): a flat Worksheet with rows, outside lookup mode,
+            // without a filter on Rec.
+            if flat_ws && has_rows && !st.borrow().lookup && rec.borrow().filters.is_empty() {
+                self.leave_opening_row_without_stored_row(st, why)?;
+                self.page_first_row(st)?;
+                return Ok(TempListKeyOpen::Opened);
+            }
+            return unsupported(why);
         }
         if !has_rows {
             let fields = self.initial_fields(rec.borrow().table as usize);

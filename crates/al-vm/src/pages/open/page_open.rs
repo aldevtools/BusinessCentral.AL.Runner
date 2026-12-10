@@ -1142,9 +1142,10 @@ impl Session {
     /// when the page opens on that row. Pinned by corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ModifyAndInsert_InOnOpenPage
     /// RS_RequestPageRec_ModifyAndInsert_InOnOpenPage (Rec inserted on `N/1`, the handler reads `docno = N`, `descr = inserted`) and
     /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers (FindFirst then Next, the handler reads `A` and `second`). A blank key or Rec on the
-    /// first row opens on the first row, as before. A temporary source, another key, a filter, Rec on a key no row has or holding
-    /// values its row does not, and the find and record triggers of the page are not pinned for a moved Rec: refused at the
-    /// open, as before (no cell measures them yet: probes-needed.md, row of al-runner issue 10012).
+    /// first row opens on the first row, as before. A temporary source, another key and the find and record triggers of
+    /// the page are not pinned for a moved Rec: refused at the open, as before. Rec on a key no row has, holding values its row
+    /// does not, or with a filter set on its stored row: the open goes on and only First and Last may leave the opening row
+    /// (assumption `opening-row-no-stored-row`, corpus PR 1902); another filtered start is refused as before.
     pub(super) fn request_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
@@ -1163,19 +1164,17 @@ impl Session {
                 return Ok(false);
             }
         }
-        let refuse = |what: &str| -> Result<bool, Signal> {
-            unsupported(format!(
+        let why = |what: &str| {
+            format!(
                 "a request page whose OnOpenPage left Rec on a row other than the first of its view, {what} (which row it opens on is not pinned)"
-            ))
+            )
         };
+        let refuse = |what: &str| -> Result<bool, Signal> { unsupported(why(what)) };
         if rec.borrow().temporary {
             return refuse("over a temporary source");
         }
         if rec.borrow().key != 0 {
             return refuse("in a key other than the primary key");
-        }
-        if !rec.borrow().filters.is_empty() {
-            return refuse("with a filter set");
         }
         if [
             "onfindrecord",
@@ -1188,12 +1187,26 @@ impl Session {
         {
             return refuse("with find or record triggers");
         }
-        match self.stored_row(&rec)? {
-            None => refuse("on a key no row has"),
-            Some(stored) if !Self::same_values(&stored, &rec.borrow().fields) => {
-                refuse("holding values its stored row does not")
-            }
-            Some(_) => Ok(true),
+        // Rec after OnOpenPage, against its stored row, with and without a filter. Served (`opening-row-no-stored-row`,
+        // corpus PR 1902 Req_NoRow_*, Req_Changed_*, Req_Filtered_*): no stored row, values its row does not hold, and a filter
+        // with the stored row unchanged. A stored row unchanged and unfiltered is pinned (above). The rest keeps the refusal.
+        let filtered = !rec.borrow().filters.is_empty();
+        let stored = self.stored_row(&rec)?;
+        let unchanged = stored
+            .as_ref()
+            .is_some_and(|row| Self::same_values(row, &rec.borrow().fields));
+        match (stored.is_some(), unchanged, filtered) {
+            (true, true, false) => Ok(true),
+            (false, _, false) => self
+                .leave_opening_row_without_stored_row(st, &why("on a key no row has"))
+                .map(|()| false),
+            (true, false, false) => self
+                .leave_opening_row_without_stored_row(st, &why("holding values its stored row does not"))
+                .map(|()| false),
+            (true, true, true) => self
+                .leave_opening_row_without_stored_row(st, &why("with a filter set"))
+                .map(|()| false),
+            _ => refuse("with a filter set"),
         }
     }
 
@@ -1240,7 +1253,7 @@ impl Session {
     /// (`"No." := 'C'` without a read opens on `C|bravo`: the stored row's Name is what the key finds from),
     /// QS_KeyWhere_Card_GetD `O:D;R:D;R:C;C:C;` (D is outside the view's WHERE, read all the same), QS_KeyWhere_Card_Run_GetD
     /// (Page.Run). A card run modally does not read first (QS_KeyDesc_Card_RunModal_FindLast `O:D;R:D;C:D;`); a list run modally
-    /// in such a key, and a key no row has, are not pinned (a Rec on a primary key no row has refuses at the open; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
+    /// in such a key, and a key no row has, are not pinned (a Rec on a primary key no row has: `leave_opening_row_without_stored_row` for a Card or List outside a modal run, else refused at the open; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
     /// (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`). True when the open left the opening row unmeasured: the page opens on its first row.
     pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1284,9 +1297,14 @@ impl Session {
         }
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
-            return unsupported(
-                "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)",
-            );
+            let why = "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)";
+            // Served (`opening-row-no-stored-row`, corpus PR 1902 CardDbKey_*, ListDbKey_*, CardDbSetKey_*, ListDbSetKey_*): a
+            // Card or List opened outside a modal run, without a filter on Rec.
+            if !worksheet && !st.borrow().modal && rec.borrow().filters.is_empty() {
+                self.leave_opening_row_without_stored_row(st, why)?;
+                return Ok(true);
+            }
+            return unsupported(why);
         }
         self.populate_current(st).map(|()| false)
     }
