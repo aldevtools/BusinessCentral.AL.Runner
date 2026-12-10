@@ -91,10 +91,6 @@ pub struct Registry {
     /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
     /// ([`by_id_measured`]): asking for their subscribers marks the assumption `subscriber-publisher-by-id`.
     by_id_assumed: std::collections::HashSet<(usize, String)>,
-    /// (twin table, lower-case event name) of each twin of a pick among twin tables (`ir::PublisherRef::Picked`), the picked one
-    /// and the ones the subscriber is not bound to: asking for their subscribers marks the assumption
-    /// `subscriber-publisher-table-twins`.
-    table_twin_assumed: std::collections::HashSet<(usize, String)>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
     by_id_install: std::collections::HashSet<(usize, usize)>,
     /// (subscriber, bare id) of each dependency app's subscriber to a platform codeunit event of [`platform_by_id_events`] written
@@ -266,7 +262,6 @@ impl Default for Registry {
             unavailable_global: Default::default(),
             missing: HashMap::new(),
             by_id_assumed: Default::default(),
-            table_twin_assumed: Default::default(),
             by_id_install: Default::default(),
             dependency_platform_by_id: Vec::new(),
             unraised: HashMap::new(),
@@ -1080,14 +1075,10 @@ impl Registry {
     }
 
     /// Marks the assumption `subscriber-publisher-by-id` when one of the subscribers of `event` of `object` is written with a bare
-    /// publisher id (`by_id_assumed`), and `subscriber-publisher-table-twins` when one is bound by a pick among twin tables
-    /// (`table_twin_assumed`).
+    /// publisher id (`by_id_assumed`).
     fn note_by_id_event(&self, object: usize, event: &str) {
         if !self.by_id_assumed.is_empty() && self.by_id_assumed.contains(&(object, event.to_string())) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherById);
-        }
-        if !self.table_twin_assumed.is_empty() && self.table_twin_assumed.contains(&(object, event.to_string())) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherTableTwins);
         }
     }
 
@@ -1188,14 +1179,8 @@ impl Registry {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
             // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
-            ir::PublisherRef::Picked { object, twins } => {
-                if kind == ObjKind::Table {
-                    for twin in twins {
-                        self.table_twin_assumed.insert((*twin as usize, event.to_string()));
-                    }
-                }
-                return Some(compiled(*object));
-            }
+            // Table twins: events/subscriber-namespace/SnUsingTests.al, SnOwnNamespaceTests.al (the TableSubscriber tests).
+            ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
             ir::PublisherRef::Unpicked(twins) => {
                 let w = written();
                 let name = w

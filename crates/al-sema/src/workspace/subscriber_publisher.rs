@@ -65,8 +65,9 @@ impl Workspace {
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
     /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
-    /// Table twins are picked by the same shapes on the assumption `subscriber-publisher-table-twins` (al-vm `events.rs` marks
-    /// it where the program asks for the subscribers of that event of any of the twins).
+    /// Table twins are picked by the same shapes except a file of a twin's namespace with a `using` of another twin's, which no
+    /// corpus case measures for tables (corpus:"LT SN Using Tests"/TableSubscriberViaUsing_PingAlpha,
+    /// corpus:"LT SN Own Ns Tests"/TableSubscriberViaOwnNamespace_PingAlpha).
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
@@ -107,7 +108,10 @@ impl Workspace {
         }
         let own = in_ns(&file_ns);
         if !own.is_empty() {
-            return only(own);
+            // Table twins: a file that has the namespace of one twin and a `using` of another twin's is not measured
+            // (corpus:"LT SN Own Ns Tests" has no `using`); codeunit twins are, by corpus:"LT SN Own Using Tests".
+            let using_a_twin = f.usings.iter().any(|u| !in_ns(&Some(u.clone())).is_empty());
+            return if kind == ObjKind::Table && using_a_twin { None } else { only(own) };
         }
         only(f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect())
     }
@@ -197,7 +201,6 @@ mod tests {
         for (header, parts, want_a) in [
             ("namespace S;\nusing B;", &["Pub"][..], false),
             ("namespace A;", &["Pub"][..], true),
-            ("namespace A;\nusing B;", &["Pub"][..], true),
             ("namespace S;\nusing B;", &["A", "Pub"][..], true),
             ("namespace S;\nusing B;", &["B", "Pub"][..], false),
         ] {
@@ -216,14 +219,12 @@ mod tests {
 
     const TABLES: (&str, &str) = ("namespace A;\ntable 10 Pub { }", "namespace B;\ntable 20 Pub { }");
 
-    /// Table twins `Pub` in namespaces A and B are picked by the shapes of codeunit twins (assumption
-    /// `subscriber-publisher-table-twins`).
+    /// Table twins `Pub` in namespaces A and B are picked by the shapes of codeunit twins, except a file of A with a `using` of B.
     #[test]
     fn table_twins_are_picked_by_the_codeunit_shapes() {
         for (header, parts, want_a) in [
             ("namespace S;\nusing B;", &["Pub"][..], false),
             ("namespace A;", &["Pub"][..], true),
-            ("namespace A;\nusing B;", &["Pub"][..], true),
             ("namespace S;\nusing B;", &["A", "Pub"][..], true),
             ("namespace S;\nusing B;", &["B", "Pub"][..], false),
         ] {
@@ -278,6 +279,7 @@ mod tests {
             (global, cu_b, ObjKind::Codeunit, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["A", "Pub"][..]),
+            (tab_a, tab_b, ObjKind::Table, "namespace A;\nusing B;", &["Pub"][..]),
             (
                 tab_a,
                 tab_b,

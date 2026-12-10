@@ -269,20 +269,20 @@ fn twin_kind(kind: &str, raised: &str) -> Vec<AppSource> {
     ]
 }
 
-/// Table twins are picked as codeunit twins are, on the assumption `subscriber-publisher-table-twins` (al-runner issue 9893,
-/// corpus PR 1791 SnUsingTests.al and SnOwnNamespaceTests.al, TableSubscriber tests): the subscriber runs on the insert of the
+/// Table twins are picked as codeunit twins are (al-runner issue 9893, corpus:"LT SN Using Tests" and corpus:"LT SN Own Ns Tests",
+/// TableSubscriber tests): the subscriber runs on the insert of the
 /// twin its `using` names, not on the other twin's.
 #[test]
-fn table_twins_are_picked_on_an_assumption() {
+fn table_twins_are_picked_as_codeunit_twins_are() {
     let (r, hits) = run(twin_kind("table", "Repro.Copy"), "Raise");
     assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
-    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
+    assert!(hits.is_empty(), "{hits:?}");
     let (r, hits) = run(twin_kind("table", "Repro.Base"), "Raise");
     assert!(
         !al_testkit::boolean(r),
         "51650's insert does not reach a subscriber of 51655"
     );
-    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 /// Page twins are not measured: a subscriber to a page name two namespaces have is bound to neither, also through a `using` of one
