@@ -320,7 +320,7 @@ fn run_modal_with_a_record_filtered_to_no_row() {
     );
 }
 
-/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree G617b_NavigatePage_SetRecord_RunModal_Agree: a NavigatePage shows the blank row like the Card, and
+/// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_NavigatePage_SetRecord_RunModal_Agree: a NavigatePage shows the blank row like the Card, and
 /// its Rec is the blank record (the Modify looks for `Code=''`).
 #[test]
 fn set_record_of_a_stored_row_opens_the_temporary_navigate_page_empty() {

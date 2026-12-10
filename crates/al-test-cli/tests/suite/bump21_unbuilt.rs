@@ -40,7 +40,7 @@ fn all_pass(tests: &str) {
     }
 }
 
-// corpus:"LT VRR Tests"/Variant_Reassign_ReadBack Variant_Reassign_ReadBack: a Variant that held a record of
+// corpus:"LT VRR Tests"/Variant_Reassign_ReadBack: a Variant that held a record of
 // another table cannot be read into a record variable of this table.
 #[test]
 fn variant_of_another_table_does_not_read_into_a_record() {

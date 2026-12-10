@@ -104,7 +104,7 @@ fn filters_on_the_user_name_flow_fields_filter_the_rows() {
     }
 }
 
-/// `Sleep := 1` is the call `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
+/// `Sleep := 1` is the call `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms).
 #[test]
 fn sleep_assignment_form_is_the_call() {
     let o = run("

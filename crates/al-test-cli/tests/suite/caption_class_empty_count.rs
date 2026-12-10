@@ -1,7 +1,7 @@
 //! How many times a page open runs the CaptionClass expressions of its source table with an empty record (al-runner issue
 //! 5870, assumption page-open-caption-class-empty-record-count). BC gives no stable number: the corpus saw 240, 480 and 492
 //! calls for the same Card open (corpus:"LT QD CaptionClass Areas"/QfSummarize) and asserts only that such runs
-//! happen and give the same count per field and per open (corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes SF_Count_CardOpenViewFiveTimes); the issue's reporter saw 8
+//! happen and give the same count per field and per open (corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes); the issue's reporter saw 8
 //! per open on one BC 29 container where al-runner ran 20. Writer SX pinned the count for a Card or List with one or two
 //! expression fields (the last test here). For any other shape the number can only matter when the expression leaves something
 //! behind (the tables here have three expression fields). A page open whose expression writes the database (also through an event subscriber) is refused. An expression

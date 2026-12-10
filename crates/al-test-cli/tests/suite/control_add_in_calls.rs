@@ -63,7 +63,7 @@ codeunit 63502 T
 "#;
 
 /// A call that does not run changes nothing; one that runs raises the not-instantiated error out of the action
-/// (corpus:"LT AO TestPage Probes"/AddinProcedureFromAction AddinProcedureFromAction, BC28PLUS).
+/// (corpus:"LT AO TestPage Probes"/AddinProcedureFromAction, BC28PLUS).
 #[test]
 fn a_control_add_in_call_raises_the_not_instantiated_error_only_when_it_runs() {
     let o = run(SRC, None);

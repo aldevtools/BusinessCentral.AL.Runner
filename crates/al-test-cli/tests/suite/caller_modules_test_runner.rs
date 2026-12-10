@@ -1,8 +1,8 @@
 //! al-runner issue 6248: while a `[Test]` procedure runs, `NavApp.GetCallerCallstackModuleInfos()` lists Microsoft's Test Runner
 //! app below the test's own apps, as `SessionInformation.Callstack` lists the Test Runner's frames below the test's
-//! (session-system/TestSessionInformationCallstackContracts.al:89-97). Pinned by collections/SsCallerModulesTestRunner.al (corpus
+//! (session-system/TestSessionInformationCallstackContracts.al:89-97). Pinned by corpus:"LT SS Caller Modules" (corpus
 //! branch al-runtime-rs-staging-ss1030 at c36d14ea, not yet on master): called in the test method the list is the Test Runner
-//! alone (:25-43); called in a helper of the test app it is the test app, then the Test Runner (:45-52). The probe is pinned
+//! alone (corpus:"LT SS Caller Modules"/CallerModules_InTest_ListsApps); called in a helper of the test app it is the test app, then the Test Runner (:45-52). The probe is pinned
 //! only for the corpus CI leg that runs tests through the Test Runner app; the newer legs run it through the server's test
 //! runner hub, which has no AL test runner on the stack (see docs/owner-review.md, al-runner issue 6248).
 

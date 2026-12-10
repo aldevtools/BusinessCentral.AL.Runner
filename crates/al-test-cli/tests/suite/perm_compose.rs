@@ -43,8 +43,8 @@ fn failed_with(o: &[(String, Outcome)], name: &str) -> String {
     }
 }
 
-/// corpus:"LT Y67 Perm Compose"/Compose_OwnAndIncluded Compose_OwnAndIncluded, corpus:"LT Y67 Perm Compose"/Compose_ExcludedSet Compose_ExcludedSet, corpus:"LT Y67 Perm Compose"/Compose_ExcludePermissionRow Compose_ExcludePermissionRow, corpus:"LT Y67 Perm Compose"/Compose_OverlapAndDiamond
-/// Compose_OverlapAndDiamond, corpus:"LT Y67 Perm Compose"/Compose_IncludedSetMissing_And_Cycle Compose_IncludedSetMissing_And_Cycle (Delete is Yes by its InitValue).
+/// corpus:"LT Y67 Perm Compose"/Compose_OwnAndIncluded, corpus:"LT Y67 Perm Compose"/Compose_ExcludedSet, corpus:"LT Y67 Perm Compose"/Compose_ExcludePermissionRow, corpus:"LT Y67 Perm Compose"/Compose_OverlapAndDiamond
+/// Compose_OverlapAndDiamond, corpus:"LT Y67 Perm Compose"/Compose_IncludedSetMissing_And_Cycle (Delete is Yes by its InitValue).
 #[test]
 fn tenant_sets_compose_includes_and_excludes() {
     let o = run(r#"

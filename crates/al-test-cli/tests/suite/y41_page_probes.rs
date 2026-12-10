@@ -11,8 +11,8 @@ fn passes(src: &str) {
 }
 
 // G4-02: `Page.RunModal(Id, Rec)` called as a statement leaves Rec as it was, whatever the page read or saved; the expression form
-// takes the stored row (corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok RMS_Card_StaleRec_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok_ExpressionForm _ExpressionForm, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_PageEdits_Ok RMS_Card_PageEdits_Ok,
-// corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok RMS_List_Next_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok_ExpressionForm RMS_List_Next_Ok_ExpressionForm).
+// takes the stored row (Y41RunModalStatementRec.al:200 RMS_Card_StaleRec_Ok, :222 _ExpressionForm, :286 RMS_Card_PageEdits_Ok,
+// corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok_ExpressionForm).
 const RMS: &str = r#"
 table 69400 "RS Row" { fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[50]) { } field(3; Counter; Integer) { } }
     keys { key(PK; "Code") { Clustered = true; } } }
@@ -195,7 +195,7 @@ fn a_page_variable_takes_the_marks_through_set_table_view_and_not_through_set_re
 // handler gave SetRecord (also after LookupCancel; Sel's filters, group 2 too, are replaced), `Id: 0` with count 0 without
 // SetRecord; a TestPage handler that moved with GoToKey(3) gives `Id: 3`. OpenNew on a list that is not editable opens on its first
 // row without OnNewRecord; on an editable list it runs OnNewRecord and the selection is `Id: 0` (Y41SelectionAfterClose.al:198
-// _HandlerSetRecord_LookupOK, :221 _FilterGroup2View, :251 _NoSetRecord, :272 _Cancel, :295 OpenNew_List_SourceTableView, :309
+// _HandlerSetRecord_LookupOK, :221 _FilterGroup2View, :251 _NoSetRecord, :272 _Cancel, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerOk_NoSetRecord OpenNew_List_SourceTableView, :309
 // _NoView, :323 _TestPageHandler_GoToKeyOk).
 const SEL: &str = r#"
 table 69430 "SL Row" { fields { field(1; Id; Integer) { } field(2; Grp; Code[10]) { } } keys { key(PK; Id) { Clustered = true; } } }
@@ -264,8 +264,8 @@ fn selection_filter_of_a_page_closed_by_a_typed_handler_and_of_open_new() {
 
 // G4-04: Rec in the OnOpenPage of a page an action opens through RunPageLink, for a ListPlus, Document and Worksheet target, an
 // Option, Date and filter('P1') link, a FlowFilter link (no field filled, CalcFields uses it) and a temporary List that inserts in
-// OnOpenPage (Y41RunPageLinkOnOpen.al:440 RPL_ListPlus_FieldLinks, :458 _List_FlowFilterLink, :476 _TempList_InsertInOpen, :499
-// _Card_OptionLink, :517 _Card_DateLink, :535 _Card_FilterEntry, :571 _Document_FieldLink, :589 _Worksheet_FieldLink).
+// OnOpenPage (Y41RunPageLinkOnOpen.al:440 RPL_ListPlus_FieldLinks, corpus:"LT Y41 RunPageLink Open"/RPL_List_FlowFilterLink, corpus:"LT Y41 RunPageLink Open"/RPL_TempList_InsertInOpen, corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink
+// _Card_OptionLink, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink, corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry, corpus:"LT Y41 RunPageLink Open"/RPL_Document_FieldLink, corpus:"LT Y41 RunPageLink Open"/RPL_Worksheet_FieldLink).
 fn rpl_target(id: u32, name: &str, page_type: &str, tag: &str, extra: &str) -> String {
     format!(
         r#"page {id} "{name}" {{ PageType = {page_type}; SourceTable = "RL Target"; {extra}
