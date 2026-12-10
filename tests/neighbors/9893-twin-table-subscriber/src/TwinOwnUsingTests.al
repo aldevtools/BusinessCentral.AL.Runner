@@ -3,7 +3,7 @@ namespace Neighbor.Alpha;
 using Neighbor.Beta;
 
 /// A file of one twin's namespace with a `using` of the other twin's namespace: not measured for tables, the insert stays refused as on main.
-codeunit 50153 "Twin Own Using Tests"
+codeunit 50154 "Twin Own Using Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
