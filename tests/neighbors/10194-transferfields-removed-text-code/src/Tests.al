@@ -111,10 +111,72 @@ codeunit 50480 "NRC Tests"
         Cont.TransferFields(Cust, false);
         Check(Cont."No." + Cont.Name + Cont."Prior No.", 'K1ProbeKEEP');
     end;
+
+    [Test]
+    procedure Code10_IntoCode5_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Src.DeleteAll(); Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode20_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C20";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Src.DeleteAll(); Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode10_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C10";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Src.DeleteAll(); Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoText30_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Text30";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Src.DeleteAll(); Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure ExtensionCode10_IntoCode20_OtherAppTables_Default()
+    var Cust: Record "NRC Cust2"; Cont: Record "NRC Cont2";
+    begin
+        Cust."No." := 'C1'; Cust.Name := 'Probe';
+        Cont."No." := 'K1'; Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'C1ProbeKEEP');
+    end;
+
+    [Test]
+    procedure ExtensionCode10_IntoCode20_OtherAppTables_FindFirst_InitPkFalse()
+    var Cust: Record "NRC Cust2"; Cont: Record "NRC Cont2";
+    begin
+        Cust."No." := 'C1'; Cust.Name := 'Probe'; Cust.DeleteAll(); Cust.Insert(); Clear(Cust);
+        Cust.SetRange("No.", 'C1'); Cust.FindFirst();
+        Cont."No." := 'K1'; Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust, false);
+        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'K1ProbeKEEP');
+    end;
 }
 
-// The same shape with one fact changed per test, each a shape the probe did not measure: the head refuses it as main does
-// (no row in differences.tsv). A separate codeunit: a test that runs after a refused one of its codeunit is flagged.
 codeunit 50481 "NRC Neighbors"
 {
     Subtype = Test;
@@ -160,16 +222,6 @@ codeunit 50481 "NRC Neighbors"
     var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5" temporary;
     begin
         Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
-        Tgt.F := 'KEEP';
-        Tgt.TransferFields(Src);
-        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
-    end;
-
-    [Test]
-    procedure Code10_IntoCode5_SourceReadByGet()
-    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
-    begin
-        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Src.Insert(); Clear(Src); Src.Get('A');
         Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
@@ -262,5 +314,16 @@ codeunit 50481 "NRC Neighbors"
         Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
         Check(Tgt.F, 'KEEP');
+    end;
+
+    [Test]
+    procedure Code20_IntoCode250_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T12 C250";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Src.DeleteAll(); Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 }

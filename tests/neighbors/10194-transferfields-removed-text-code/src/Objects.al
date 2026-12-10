@@ -27,6 +27,8 @@ table 50471 "NRC T15 C5" { fields { field(1; "No."; Code[20]) { } field(9; Keep;
 table 50472 "NRC T14 Text50" { fields { field(1; "No."; Code[20]) { } field(9; Keep; Integer) { } field(14; F; Text[50]) {  } } keys { key(PK; "No.") { } } }
 table 50473 "NRC T11 Date" { fields { field(1; "No."; Code[20]) { } field(9; Keep; Integer) { } field(11; F; Date) {  } } keys { key(PK; "No.") { } } }
 
+table 50474 "NRC T11 C10" { fields { field(1; "No."; Code[20]) { } field(9; Keep; Integer) { } field(11; F; Code[10]) { } } keys { key(PK; "No.") { } } }
+
 tableextension 50460 "NRC Cust Ext" extends "NRC Cust"
 {
     fields { field(50000; "Company No."; Code[20]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } }

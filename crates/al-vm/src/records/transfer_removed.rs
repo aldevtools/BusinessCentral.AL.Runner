@@ -87,27 +87,32 @@ pub(crate) struct MoveState {
     pub(crate) target_pending: bool,
 }
 
-/// The records of one field move: neither read or wrote a row (built in memory), a temporary source after Insert and a target
-/// built in memory, or any other state.
+/// The records of one field move, the target built in memory (never read, never written) in each but `Other`: the source
+/// built in memory, a temporary source after Insert, a source stored in the database and read back by Get or a Find, or any
+/// other state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Rows {
     InMemory,
     TemporarySource,
+    StoredSource,
     Other,
 }
 
 impl Rows {
     /// The state of the source and the target buffer of one TransferFields. `row_origin` is set by a Get, Find or Insert that
-    /// read or wrote a row; a temporary source after Insert holds one too, so only the target's must be unset there.
+    /// read or wrote a row; a temporary source after Insert holds one too, so only the target's must be unset there. A stored
+    /// source is one the variable read and did not write itself (not its own Insert or Modify).
     pub(crate) fn of(src: &RecordState, target: &RecordState) -> Rows {
         if target.temporary || target.row_origin.is_some() {
             Rows::Other
         } else if src.temporary {
             Rows::TemporarySource
-        } else if src.row_origin.is_none() {
-            Rows::InMemory
         } else {
-            Rows::Other
+            match src.row_origin {
+                None => Rows::InMemory,
+                Some(o) if (!o.own_write || o.read_in_write_tx) && !o.own_modified => Rows::StoredSource,
+                Some(_) => Rows::Other,
+            }
         }
     }
 }
@@ -213,35 +218,46 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
     }
 }
 
-/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at b3905ddd1, assumption
-/// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number, records
-/// built in memory in every argument form (per target table five tests, the first at :264, :504, :744 and :984), or a
-/// temporary source after Insert and the default form (:464, :704, :944, :1184). The arguments are not read for records
-/// built in memory.
+/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 68fa7748b, assumption
+/// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
+/// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
     use RtType as T;
     use layouts::{ONE_APP, ONE_APP_EXT_FIELDS};
-    let rows = match state.rows {
-        Rows::InMemory => true,
-        Rows::TemporarySource => args == (false, true),
-        Rows::Other => false,
-    };
-    if !rows {
-        return false;
-    }
+    let default = args == (false, true);
+    let (rows, pending) = (state.rows, state.target_pending);
     match (from, to) {
-        // Tables and fields of one app: each of six source fields into each of four target types. The Text[2048] target fields
-        // of the removed Code[10] and Text[30] sources are declared Pending (:114, :116), the others live.
+        // Tables and fields of one app, six source fields into each of four target types, built in memory in every form (per
+        // target table five tests, the first at :264, :504, :744 and :984) or a temporary source after Insert, default form
+        // (:464, :704, :944, :1184). The Text[2048] target fields of the removed Code[10] and Text[30] sources are declared
+        // Pending (:114, :116), the others live.
         (
             T::Code(Some(10 | 20 | 100)) | T::Text(Some(30 | 140 | 2048)),
             T::Code(Some(5 | 250)) | T::Text(Some(5 | 2048)),
-        ) => {
-            let pending = matches!(to, T::Text(Some(2048))) && matches!(from, T::Code(Some(10)) | T::Text(Some(30)));
-            state.target_pending == pending && (apps.layout)() == ONE_APP
+        ) if (rows == Rows::InMemory || (rows == Rows::TemporarySource && default))
+            && pending
+                == (matches!(to, T::Text(Some(2048))) && matches!(from, T::Code(Some(10)) | T::Text(Some(30)))) =>
+        {
+            (apps.layout)() == ONE_APP
         }
         // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (:1225-:1346).
         (T::Code(Some(20)), T::Code(Some(20))) => {
-            state.rows == Rows::InMemory && !state.target_pending && (apps.layout)() == ONE_APP_EXT_FIELDS
+            rows == Rows::InMemory && !pending && (apps.layout)() == ONE_APP_EXT_FIELDS
+        }
+        // A removed Code[10] field of an own table, read by Get from the database, into a live Code[20], Code[10], Code[5] or
+        // Text[30] field, every form (:1882-:2433).
+        (T::Code(Some(10)), T::Code(Some(5 | 10 | 20)) | T::Text(Some(30)))
+            if rows == Rows::StoredSource && !pending && (apps.layout)() == ONE_APP =>
+        {
+            true
+        }
+        // A removed Code[10] table extension field on Customer into the live Code[20] one on Contact (extension fields of one
+        // app on two tables of another): the Customer read by Get (:1572-:1684) or FindFirst (:1712-:1828), every form, or
+        // built in memory, default form (:1857).
+        (T::Code(Some(10)), T::Code(Some(20))) => {
+            (rows == Rows::StoredSource || (rows == Rows::InMemory && default))
+                && !pending
+                && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
         _ => false,
     }
