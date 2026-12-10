@@ -212,6 +212,8 @@ pub struct SqlCount {
     /// The type of the slot that holds it: a read is a BigInteger, and an Integer or a Decimal keeps it tainted (al-runner
     /// issue 6924, corpus:"LT BL Sql Counters" P6924 tests).
     pub ty: SqlType,
+    /// The assumptions its number rests on, marked by a use that reads it (`crate::sqlcount::SqlAssumed`).
+    pub assumed: crate::sqlcount::SqlAssumed,
 }
 
 /// The number type a counter value (`SqlCount::ty`) or a placeholder's size (`Value::PlaceholderSize`) has: the type of the
@@ -245,6 +247,11 @@ pub enum SqlForm {
     /// neither its size nor its sign is known. It may be stored, passed on, formatted and logged; every use that reads it
     /// is refused (`al_builtins::sqlcount`).
     Unknown,
+    /// The difference of two reads of one chain across record methods whose cost an assumption gives
+    /// ([`SqlCount::assumed`] not empty): arithmetic and a comparison read it as the plain number and mark them;
+    /// it may be stored, passed on and formatted to the marked text like the rest, and every other use is refused
+    /// (`al_builtins::sqlcount`).
+    Exact,
 }
 
 /// Which counter.
@@ -757,6 +764,8 @@ pub struct RecordState {
     pub rolled_read: RolledRead,
     /// The record is a source the Blob copy probes measured (see [`ProbedSource`]).
     pub probed_source: ProbedSource,
+    /// The by-value copy is one whose RecordRef members KeyIndex and Blob CalcField are measured (see [`ByValueRefSource`]).
+    pub by_value_ref_source: ByValueRefSource,
     /// The table's and its extensions' global variables of this record variable (ADR-021).
     pub globals: TableGlobals,
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
@@ -871,6 +880,22 @@ pub struct ProbedSource(pub u8, pub u64);
 impl Clone for ProbedSource {
     fn clone(&self) -> Self {
         ProbedSource(0, 0)
+    }
+}
+
+/// The record is a by-value copy, marked as one whose view is not pinned, that came from a source and through the steps
+/// the cells of assumption `by-value-ref-keyindex-blob-calcfield` measure for RecordRef.KeyIndex and the Blob
+/// FieldRef.CalcField. One owner writes it: al-vm `records/by_value_view/ref_source.rs` `Session::ref_source_step`.
+///
+/// `Clone` gives `false`: every copy of a record state (a parameter, `:=`, a Variant's record, an array element, GetTable)
+/// loses it, and only the owner gives it back, for a step a cell measures. A copy path that does not ask the owner keeps
+/// main's refusal.
+#[derive(Debug, Default)]
+pub struct ByValueRefSource(pub bool);
+
+impl Clone for ByValueRefSource {
+    fn clone(&self) -> Self {
+        ByValueRefSource(false)
     }
 }
 
@@ -2227,6 +2252,7 @@ pub enum LibraryValue {
         crate::stream::Encoding,
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
+        crate::stream_live_view::View,
     ),
 }
 
@@ -2244,7 +2270,7 @@ pub fn record_id_no_table(v: &Value) -> Option<u32> {
 impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
-        LibraryValue::OutStream(blob, enc, None, None)
+        LibraryValue::OutStream(blob, enc, None, None, Default::default())
     }
 }
 

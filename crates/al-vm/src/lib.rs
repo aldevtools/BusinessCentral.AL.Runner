@@ -191,6 +191,7 @@ mod stale_rename;
 mod state_facts;
 mod state_render;
 mod state_stamp;
+mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod tasks;
@@ -1251,6 +1252,11 @@ pub struct Session {
     pub(crate) variant_refs: recordref_variant::VariantRefs,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
+    /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
+    pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
+    /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_value_into::lone_write`): the
+    /// number of `asserterror` bodies running, that one included.
+    pub(crate) lone_assert: Option<usize>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1409,6 +1415,22 @@ fn restored_sequences(
     out
 }
 
+/// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
+/// that declares all of them, the companies the database knows.
+fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
+    let mut ident = platform::Ident::of(host);
+    let declared = declared_companies(engine, host, company);
+    let restored = match declared {
+        al_host::Companies::All => engine
+            .test_data
+            .as_ref()
+            .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
+        _ => None,
+    };
+    ident.resolve_companies(declared, restored);
+    ident
+}
+
 /// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
 /// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
 /// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
@@ -1449,16 +1471,7 @@ impl Session {
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
-        let mut ident = platform::Ident::of(&host);
-        let declared = declared_companies(&engine, &host, &company);
-        let restored = match declared {
-            al_host::Companies::All => engine
-                .test_data
-                .as_ref()
-                .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
-            _ => None,
-        };
-        ident.resolve_companies(declared, restored);
+        let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
@@ -1666,6 +1679,8 @@ impl Session {
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
+            written_arg: None,
+            lone_assert: None,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,
