@@ -895,7 +895,15 @@ fn run_codeunit_inner(
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
+                let ran = session.in_counted_runner_step(|s| {
+                    // The websocket runner's discovery run of this OnRun is what the local reading of a dialog in it measured
+                    // (assumption `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
+                    if scratch.driver == TestDriver::BcLinux && !scratch.hub {
+                        s.in_test_onrun(|s| s.call(object, on_run, instance.clone(), Vec::new()))
+                    } else {
+                        s.call(object, on_run, instance.clone(), Vec::new())
+                    }
+                });
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);

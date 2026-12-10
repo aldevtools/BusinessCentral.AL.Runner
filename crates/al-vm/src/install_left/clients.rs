@@ -33,6 +33,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
         // Set from the run's session flags before any code runs (`--no-client`), the same in every session of the run.
         clientless: _,
         clientless_login_skipped: _,
+        // Set only around a test codeunit's OnRun (`Session::in_test_onrun`), which install code never is.
+        in_test_onrun: _,
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;

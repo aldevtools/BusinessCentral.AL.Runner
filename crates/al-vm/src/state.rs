@@ -566,6 +566,8 @@ pub(crate) struct UiState {
     pub(crate) clientless: bool,
     /// The login code that sets WorkDate did not run because of `clientless` (`clientless.rs`).
     pub(crate) clientless_login_skipped: bool,
+    /// The OnRun trigger of a test codeunit the bc-linux websocket runner runs is executing (`Session::in_test_onrun`).
+    pub(crate) in_test_onrun: bool,
 }
 
 /// What the TestPage client keeps between calls.

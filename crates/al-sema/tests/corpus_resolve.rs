@@ -163,6 +163,11 @@ const KNOWN_GAP_FILES: &[(&str, &str)] = &[
          assignment as a call is its own package (corpus bump to 86dadd47)",
     ),
     (
+        "types/enum-option/EnumMemberFieldTypeShapes_Twin.al",
+        "the file finds another enum than the field's by the name `LT EMF GKind`, a shape of the field's enum no probe measured: \
+         checker note AR1010 refuses the routine (corpus bump to 600cb7324e)",
+    ),
+    (
         "format-evaluate/format-matrix/FMEnum.al",
         "the enum `Warehouse Activity Type` is a Base Application enum, outside the workspace this test resolves against (corpus bump e01709f4)",
     ),
