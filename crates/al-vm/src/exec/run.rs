@@ -1529,6 +1529,7 @@ impl Session {
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
+                    self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1613,6 +1614,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
         }
+        let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(
             native,
             site.id,
@@ -1629,6 +1631,7 @@ impl Session {
         }
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
+            self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;

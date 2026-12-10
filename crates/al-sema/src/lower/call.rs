@@ -474,6 +474,7 @@ impl Lowerer<'_> {
             }
             Some(Res::Proc { object, offset }) => {
                 self.proc_call_refusal(node, object, offset)?;
+                self.mark_return_namespace(node, object, offset);
                 let routine = self.routine_at.get(&(object, offset)).ok_or("procedure not found")?;
                 let sig = self.request_proc_refusal(object, offset)?;
                 let instance = match &receiver_node {
@@ -1265,6 +1266,21 @@ impl Lowerer<'_> {
         match self.checked.diagnostic_at(app, path, at, &["AR1006"]) {
             Some(d) => Err(d.message.clone()),
             None => Ok(()),
+        }
+    }
+
+    /// The checker named the returned record in the declaring object's namespace (`Checker::qualify_ret`): the call
+    /// runs on the assumption `return-type-declaring-namespace` when that name differs from the declared one.
+    fn mark_return_namespace(&mut self, node: &SyntaxNode, object: usize, offset: usize) {
+        let declared = self.members[object]
+            .procedures
+            .iter()
+            .find(|p| p.offset == offset)
+            .and_then(|p| p.ret.as_ref());
+        if let (Some(Ty::Record { table: declared, .. }), Ty::Record { table, .. }) = (declared, self.ty_of(node)) {
+            if *declared != table {
+                self.assume(al_builtins::assumptions::Assumption::ReturnTypeDeclaringNamespace);
+            }
         }
     }
 
