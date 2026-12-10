@@ -463,6 +463,23 @@ codeunit 98132 "NB10494 Neighbor Tests"
         Error('observed: closed, %1', StrLen(ShortLog.Take()));
     end;
 
+    // The close list whose page log is the namespace NB10494.Split log, the walker's the main app's log of the same name: the
+    // walker's log, then the page's, after the Close (review of runner PR 10507, round 4; the one shared log is
+    // WD_DayCloseList_NoMove_Close).
+    [Test]
+    procedure SplitLog_CloseList_Close()
+    var
+        List: TestPage "NB10494 Split Close List";
+        SplitLog: Codeunit NB10494.Split."NB10494 Log";
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        SplitLog.Take();
+        List.Close();
+        Error('observed: %1|%2', Log.Take(), SplitLog.Take());
+    end;
+
     // A control bound to an expression that logs X.
     [Test]
     procedure ExprList_Close()

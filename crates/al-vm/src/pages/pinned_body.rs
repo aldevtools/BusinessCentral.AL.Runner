@@ -554,17 +554,23 @@ pub(super) fn callees_with_calls_are(
 /// one of `signatures`, each written `"<object>".<signature>` (`signature_text`), and its object declares, line for line,
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
 /// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
-/// 10507, round 3).
+/// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
+/// procedures' objects and every object their declarations name (`one_object_per_name`).
 pub(super) fn callee_declarations_are(
     engine: &crate::Engine,
+    caller: usize,
     callees: &Callees,
     signatures: &[&str],
     objects: &[&[&str]],
     names: &mut Names,
 ) -> bool {
     let program = &engine.program;
-    let mut declared = |o: usize, r: usize, inner: &mut Callees| {
+    let mut named = vec![caller];
+    declared_objects(program, caller, None, &mut named);
+    let mut declared = |o: usize, r: usize, inner: &mut Callees, named: &mut Vec<usize>| {
         let name = &program.objects[o].name;
+        named.push(o);
+        declared_objects(program, o, Some(r), named);
         signature_text(program, o, r).is_some_and(|s| {
             let have = format!("\"{name}\".{s}");
             signatures.iter().any(|w| names.line_is(&have, w))
@@ -573,11 +579,46 @@ pub(super) fn callee_declarations_are(
     };
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
-        declared(o, r, &mut inner)
+        declared(o, r, &mut inner, &mut named)
             && inner.iter().all(|&(o, r)| {
                 let mut deeper = Vec::new();
-                declared(o, r, &mut deeper) && deeper.is_empty()
+                declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
             })
+    }) && one_object_per_name(program, &named)
+}
+
+/// The objects the globals of `object` name by type, and those the parameters of its routine `r` name: a record's table, a
+/// codeunit, inside an array or a dictionary too.
+fn declared_objects(program: &ir::Program, object: usize, r: Option<usize>, out: &mut Vec<usize>) {
+    fn of(ty: &RtType, out: &mut Vec<usize>) {
+        match ty {
+            RtType::Record(t, _) => out.push(*t as usize),
+            RtType::Codeunit(c) => out.push(*c as usize),
+            RtType::Array(_, t) => of(t, out),
+            RtType::Dictionary(k, v) => {
+                of(k, out);
+                of(v, out);
+            }
+            _ => {}
+        }
+    }
+    let o = &program.objects[object];
+    o.globals.iter().for_each(|g| of(&g.ty, out));
+    if let Some(routine) = r.and_then(|r| o.routines.get(r)) {
+        routine.locals.iter().take(routine.params).for_each(|p| of(&p.ty, out));
+    }
+}
+
+/// Whether no two of `objects` that are different objects share a name (case-insensitive): two SingleInstance codeunits of one
+/// name in two namespaces keep two states, so a pinned line that names one stands for one of them only (review of al-runner PR
+/// 10507, round 4: the page's log and the walker's must be the cells' one log).
+fn one_object_per_name(program: &ir::Program, objects: &[usize]) -> bool {
+    objects.iter().all(|&a| {
+        objects.iter().all(|&b| {
+            a == b
+                || program.objects[a].kind != program.objects[b].kind
+                || !program.objects[a].name.eq_ignore_ascii_case(&program.objects[b].name)
+        })
     })
 }
 

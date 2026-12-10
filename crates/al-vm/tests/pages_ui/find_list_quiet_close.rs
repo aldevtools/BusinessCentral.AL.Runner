@@ -446,6 +446,21 @@ codeunit 50125 T3
         exit(ShortLog.Take());
     end;
 
+    // The close list whose own log is the log of namespace Split, of the same name as the walker's (review of PR 10507, round
+    // 4): the walker's log, then the page's, after the close.
+    procedure SplitCloseListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day Split Close List";
+        PageLog: Codeunit Split."Wide Day Log";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        PageLog.Take();
+        List.Close();
+        exit(Log.Take() + '|' + PageLog.Take());
+    end;
+
     // A call on the list that is no move and no value read: Editable.
     procedure EditableClose(StartDayNo: Integer): Text
     var
@@ -481,7 +496,29 @@ codeunit 50125 T3
 "##;
 
 fn built() -> Built {
-    Built::from_source(&format!("{SRC}{MORE}{}", short_log_objects()))
+    let (split_log, split_list) = split_log_objects();
+    let split = al_testkit::AppSource {
+        id: "split".into(),
+        name: "split".into(),
+        dependencies: vec![],
+        files: vec![("split.al".into(), split_log)],
+    };
+    let mut main = al_testkit::app(&format!("{SRC}{MORE}{}{split_list}", short_log_objects()));
+    main.dependencies = vec!["split".into()];
+    Built::new(al_testkit::compile_apps(vec![split, main]))
+}
+
+/// A log of the same name as `SRC`'s in namespace Split of another app, and the close list over the walker of `SRC` whose own
+/// log is that one.
+fn split_log_objects() -> (String, String) {
+    let log = object_of("codeunit 50110 \"Wide Day Log\"").replace("50110 \"Wide Day Log\"", "50128 \"Wide Day Log\"");
+    let from = MORE.find("page 50119 \"Wide Day Close List\"").expect("close list");
+    let to = from + MORE[from..].find("\n}\n").expect("close list") + 3;
+    let list = MORE[from..to]
+        .replace("50119 \"Wide Day Close List\"", "50126 \"Wide Day Split Close List\"")
+        .replace("Log: Codeunit \"Wide Day Log\"", "Log: Codeunit Split.\"Wide Day Log\"");
+    assert!(list.contains("Split.\"Wide Day Log\""));
+    (format!("namespace Split;\n\n{log}"), format!("\n{list}"))
 }
 
 /// The object of `SRC` that starts with `head`, to its closing brace.
@@ -663,5 +700,16 @@ fn a_bounded_log_keeps_mains_close() {
         |b: &mut Built, full: bool| text(call(b, "ShortLogClose", vec![Value::Integer(30), Value::Boolean(full)]));
     assert_eq!(short(&mut b, false), "");
     assert_eq!(short(&mut b, true), "1024");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// The page's log and the walker's are two codeunits of one name in two namespaces, each its own SingleInstance: not the cells'
+// one shared log (corpus-pr2038:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close). Close keeps main's behavior: the
+// walker's log stays empty and the page's holds the close triggers (review of PR 10507, round 4).
+#[test]
+fn a_page_log_apart_from_the_walkers_keeps_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "SplitCloseListClose", 30), "|Q;C;");
     assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }

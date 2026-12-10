@@ -21,7 +21,8 @@
 //! The pages of those cells, line for line (`pinned_body.rs`, review of al-runner PR 10507, rounds 2 and 3): the page with
 //! its globals, its source table, and the bodies of the code Close runs or the page ran on its own (OnAfterGetRecord, the
 //! close triggers, OnOpenPage) with every procedure they call, each with its signature, in a walker and a log declared as the
-//! cells' (a `Text` log: one with a bound can raise where the cells' appends). OnFindRecord and OnNextRecord do not run at
+//! cells' (a `Text` log: one with a bound can raise where the cells' appends). Each name stands for one object: the page's log
+//! and the walker's are the one log of the cells, not two of one name in two namespaces (round 4). OnFindRecord and OnNextRecord do not run at
 //! Close (the cells' `close` logs hold no `F` or `N`): their lines are pinned, the walker's Find and Next they call are not.
 //! The test's calls since the open are only Next, Previous and value reads, each answered Yes, with no write by the test
 //! between two calls, for any number of calls (`Session::test_calls_since_open_only`); an action, a SetValue, a RunObject
@@ -249,6 +250,6 @@ impl Session {
             }
         }
         Ok(callees_with_calls_are(&engine, &callees, CALLEES, &mut names)
-            && callee_declarations_are(&engine, &callees, SIGNATURES, &[WALKER, LOG], &mut names))
+            && callee_declarations_are(&engine, object, &callees, SIGNATURES, &[WALKER, LOG], &mut names))
     }
 }

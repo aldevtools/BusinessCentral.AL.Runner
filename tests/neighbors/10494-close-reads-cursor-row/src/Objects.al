@@ -1332,3 +1332,58 @@ page 98140 "NB10494 Short Day List"
         Walker: Codeunit "NB10494 Short Walker";
         Pos: Date;
 }
+
+// The list with both close triggers whose own log is the dependency's log of the same name in namespace NB10494.Split
+// (review of runner PR 10507, round 4): the walker logs to the main app's log, the page to that one.
+page 98141 "NB10494 Split Close List"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('Q');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('C');
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Log: Codeunit NB10494.Split."NB10494 Log";
+        Pos: Date;
+}
