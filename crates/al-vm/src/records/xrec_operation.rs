@@ -39,13 +39,22 @@
 //! its xRec (a filter, a key) ends the slot: not measured, main's blank xRec after it.
 //!
 //! (3) One xRec per operation (corpus PR 2109, record/xrec-whole/XRecOwnWritesTests.al, `Insert_TI_*` :98 to `Delete_EAD_*`
-//! :11534; rules in its header): a write to xRec by the table's own `OnInsert` or `OnDelete` or by an extension trigger
-//! (a field of any type, several fields, the key field, `xRec := Rec`, `Init`, `Clear`, `TransferFields`, `Copy`, a callee
-//! with xRec by var) shows at every later xRec site of the same `Insert(true)` or `Delete(true)` statement and never at an
-//! earlier one; Rec and the stored row stay as they were. Served in `insert_delete_xrec.rs` `LiveCall::trigger_left`: the fields
-//! a trigger left in its xRec are the fields the next trigger's xRec gets, under `xrec-one-per-operation`. Not served yet (each
-//! keeps main's refusal or, where listed in `docs/probes-needed.md`, is open): a write in a table procedure, a filter or key set
-//! on xRec (stored records share them with Rec), a Blob or Media stream write.
+//! :11534; rules in its header). Served for a single `Insert(true)` or `Delete(true)` statement that `xrec-insert-delete-call`
+//! serves, and for a `Rename`, on normal and temporary records:
+//! - a write to xRec by the table's own `OnInsert`, `OnDelete` or `OnRename`, by an extension trigger or by a rename subscriber
+//!   (a field of any type, several fields, the key field, `xRec := Rec`, `Init`, `Clear`, `TransferFields`, `Copy`, a callee with
+//!   xRec by var) shows at every later xRec site of the operation and never at an earlier one; Rec and the stored row stay as
+//!   they were (rules 1 to 4). Insert and Delete: `insert_delete_xrec.rs` `LiveCall::trigger_left` hands the fields a trigger left
+//!   to the next trigger's xRec.
+//! - a table procedure that a trigger calls on Rec reads and writes that same xRec (rule 5; `running_call_xrec.rs`
+//!   `ProcXrec::Shared`, for a Rename `write_call_xrec.rs` `rename_trigger_xrec`, also for a Rename that opened no call).
+//! - on a stored record `SetRange`, `SetFilter`, `SetCurrentKey` and `Reset` on xRec also run on Rec, and the view carries to the
+//!   next trigger's xRec (rule 6; `insert_delete_xrec.rs` `xrec_view_write`).
+//!
+//! Refused (each is a test of `tests/neighbors/fix-10147-xrec-trigger-writes`): every other method that writes the view
+//! (`SetView`, `Mark`, `FilterGroup`, ...) on xRec of an Insert or Delete; every view write on the xRec of a temporary record, and
+//! on the xRec of a Rename; a stream write to a Blob or Media field of xRec (`xrec_blobs.rs`). The caller-filter shapes of Insert
+//! and Delete (the caller's record has a filter or a current key) keep main's refusal.
 //!
 //! Entry points: `refs.rs` `variant_record_into_ref` ([`Session::gettable_xrec_copy`]), `records/by_value_view.rs`
 //! `by_value_ref_runs` ([`ref_method_measured`]), `insert_delete_xrec.rs` `run_insert_delete_ext_trigger`

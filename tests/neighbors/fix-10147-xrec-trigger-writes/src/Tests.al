@@ -1,446 +1,880 @@
-// Neighbors of xrec-one-per-operation clause (3) (al-vm records/xrec_operation.rs): after the table's own OnInsert or
-// OnDelete wrote a field of xRec, the table extension's later insert or delete triggers read that xRec through a Variant and
-// RecordRef.GetTable. Expected values: the served shapes as corpus PR 1876 (XRecGapsTests.al) measures them; every other
-// test flips one fact and keeps main's answer (main refuses the GetTable there), so its expected text is only a guess.
-codeunit 51918 "NXW Tests"
+// Neighbor tests of xrec-one-per-operation: the tests of corpus PR 2109 (XRecOwnWritesTests.al, 'LT XW Tests') that name each served
+// shape, each refusal and each neighbor, and two tests of writers the probe does not have (Mark, SetView).
+codeunit 50464 "LT XW Tests"
 {
     Subtype = Test;
+    TestPermissions = Disabled;
 
     var
-        Log: Codeunit "NXW Log";
-        Subs: Codeunit "NXW Subs";
+        Log: Codeunit "LT XW Log";
+        Subs: Codeunit "LT XW Subs";
+        Bound: Boolean;
 
-    local procedure Start(Bind: Boolean)
+    local procedure Initialize()
     var
-        R: Record "NXW Row";
-        F: Record "NXW Few";
-        W: Record "NXW Whole";
+        Row: Record "LT XW Row";
     begin
-        UnbindSubscription(Subs);
-        if Bind then
-            BindSubscription(Subs);
-        R.DeleteAll(false);
-        F.DeleteAll(false);
-        W.DeleteAll(false);
+        if not Bound then
+            Bound := BindSubscription(Subs);
+        Row.DeleteAll(false);
         Log.Reset();
     end;
 
-    local procedure Seed(KeyValue: Code[10])
+    local procedure Flush(var Observer: Codeunit "Probe Observer")
     var
-        R: Record "NXW Row";
+        i: Integer;
     begin
-        R.K := KeyValue;
-        R.FldA := 'OA';
+        Observer.Observe('lines', Format(Log.Count()));
+        for i := 1 to Log.Count() do
+            Observer.Observe(Format(i), Log.Line(i));
+        Log.Reset();
+    end;
+
+    // The rows of the table after the test's reads.
+    local procedure Stored()
+    var
+        P: Record "LT XW Row";
+    begin
+        Log.AddText('DB count=' + Format(P.Count()));
+        if P.FindSet() then
+            repeat
+                Log.AddText('DB ' + Log.Fmt(P));
+            until P.Next() = 0;
+    end;
+
+    // The rows of the temporary table of R after the test's reads.
+    local procedure StoredTmp(var R: Record "LT XW Row" temporary)
+    var
+        P: Record "LT XW Row" temporary;
+    begin
+        P.Copy(R, true);
+        P.Reset();
+        Log.AddText('DB count=' + Format(P.Count()));
+        if P.FindSet() then
+            repeat
+                Log.AddText('DB ' + Log.Fmt(P));
+            until P.Next() = 0;
+    end;
+
+    local procedure Seed(var R: Record "LT XW Row")
+    begin
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
         R.FldB := 1;
-        R.FldC := 'OC';
+        R.FldC := 'NC';
         R.Insert(false);
     end;
 
-    local procedure InsertA(var R: Record "NXW Row")
+    [Test]
+    procedure Insert_TI_C()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('C');
         R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    local procedure Check(Expected: Text)
-    begin
-        if Log.Text() <> Expected then
-            Error('got %1, expected %2', Log.Text(), Expected);
-    end;
-
-    // Served (corpus PR 1876 Kept_Insert_ThenTriggerWrites :1630): the own OnInsert writes xRec.FldC; E.I and E.AI read it.
     [Test]
-    procedure Insert_WriteFldC()
+    procedure Insert_TI_Blob()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('C');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Blob');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|NC Blob=BLOBX');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|NC Blob=BLOBX');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|NC Blob=BLOBX');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Served (corpus PR 1876 Kept_Delete_ThenTriggerWrites :1688): the own OnDelete writes xRec.FldC; E.D and E.AD read it.
     [Test]
-    procedure Delete_WriteFldC()
+    procedure Insert_TI_Assign()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Seed('A');
+        Initialize();
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Assign');
+        R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|99|NC x=A|NA|99|NC');
+        Observer.Expect('5', 'E.I r=A|NA|99|NC x=A|NA|99|NC');
+        Observer.Expect('6', 'E.AI r=A|NA|99|NC x=A|NA|99|NC');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|99|NC');
+        Observer.Expect('8', 'REC A|NA|99|NC');
+        Observer.Expect('9', 'P.X r=A|NA|99|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|99|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Insert_TI_Filter()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Filter');
+        R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC f=FldA: FA');
+        Observer.Expect('8', 'REC A|NA|1|NC f=FldA: FA');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC f=FldA: FA x=||0| f=FldA: FA');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Insert_TI_CurKey()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('CurKey');
+        R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC ck=FldA');
+        Observer.Expect('8', 'REC A|NA|1|NC ck=FldA');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC ck=FldA x=||0| ck=FldA');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Insert_TI_Reset()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Reset');
+        R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Insert_TI_Proc()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Proc');
+        R.Insert(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Delete_TD_C()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
         R.Get('A');
         R.FldC := 'NC';
-        Log.SetWrite('C');
+        Log.Reset();
+        Log.SetWrite('T.D');
+        Log.SetAction('C');
         R.Delete(true);
-        Check('E.BD x=A/OA/1/NC;T.D x=A/OA/1/NC;E.D x=A/OA/1/TW;E.AD x=A/OA/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '9');
+        Observer.Expect('1', 'S.BD Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BD r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.D r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.D+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.D r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AD r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AD Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'DB count=0');
+        Observer.Verify();
     end;
 
-    // Control: no write; the served xRec of xrec-insert-delete-call, unchanged by this change.
     [Test]
-    procedure Insert_NoWrite()
+    procedure Delete_TD_Filter()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.D');
+        Log.SetAction('Filter');
+        R.Delete(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '9');
+        Observer.Expect('1', 'S.BD Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BD r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.D r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.D+ r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('5', 'E.D r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('6', 'E.AD r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('7', 'S.AD Yes r=A|NA|1|NC f=FldA: FA');
+        Observer.Expect('8', 'REC A|NA|1|NC f=FldA: FA');
+        Observer.Expect('9', 'DB count=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Delete_TD_Proc()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.D');
+        Log.SetAction('Proc');
+        R.Delete(true);
+        Log.AddText('REC ' + Log.Fmt(R));
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '9');
+        Observer.Expect('1', 'S.BD Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BD r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.D r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.D+ r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('5', 'E.D r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('6', 'E.AD r=A|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('7', 'S.AD Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'DB count=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_TR_C()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.R');
+        Log.SetAction('C');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_TR_Filter()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.R');
+        Log.SetAction('Filter');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_TR_CurKey()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.R');
+        Log.SetAction('CurKey');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC ck=FldA x=A|NA|1|TW ck=FldA');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_TR_Reset()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.R');
+        Log.SetAction('Reset');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_TR_Proc()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.R');
+        Log.SetAction('Proc');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.R+ r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure InsertTmp_TI_C()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row" temporary;
+    begin
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('C');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/NC;E.AI x=A/NA/1/NC');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        StoredTmp(R);
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: a temporary record (the cells use a normal one) -> main.
     [Test]
-    procedure Insert_Temporary()
+    procedure InsertTmp_TI_Filter()
     var
-        R: Record "NXW Row" temporary;
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row" temporary;
     begin
-        Start(true);
-        Log.SetWrite('C');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Filter');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        StoredTmp(R);
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0| f=FldA: FA');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: a SetRange on the record before the Insert (the cells have no filter) -> main.
     [Test]
-    procedure Insert_SetRange()
+    procedure InsertTmp_TI_Reset()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row" temporary;
     begin
-        Start(true);
-        Log.SetWrite('C');
-        R.SetRange(K, 'A', 'Z');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Reset');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        StoredTmp(R);
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: the Insert(true) stands in a local procedure the test calls (the cells call it in the test method) -> main.
     [Test]
-    procedure Insert_FromLocalProcedure()
+    procedure InsertCf_TI_C()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('C');
-        InsertA(R);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: no subscriber bound to the table events (the cells bind one) -> main.
-    [Test]
-    procedure Insert_NoSubscriberBound()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(false);
-        Log.SetWrite('C');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        R.SetFilter(FldA, '<>ZZ');
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('C');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|TW f=FldA: <>ZZ');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|TW f=FldA: <>ZZ');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|TW f=FldA: <>ZZ');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('8', 'REC A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC f=FldA: <>ZZ x=||0| f=FldA: <>ZZ');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: the own trigger writes two fields of xRec (the cells write one) -> main.
     [Test]
-    procedure Insert_WriteTwoFields()
+    procedure InsertCf_TI_Filter()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('AC');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        R.SetFilter(FldA, '<>ZZ');
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Filter');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/TW/1/TW;E.AI x=A/TW/1/TW');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC f=FldA: <>ZZ x=A|NA|1|NC f=FldA: <>ZZ');
+        Observer.Expect('4', 'T.I+ r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('5', 'E.I r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC f=FldA: FA x=A|NA|1|TW f=FldA: FA');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC f=FldA: FA');
+        Observer.Expect('8', 'REC A|NA|1|NC f=FldA: FA');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC f=FldA: FA x=||0| f=FldA: FA');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: the own trigger writes an Integer field of xRec (the cells write a Code field) -> main.
     [Test]
-    procedure Insert_WriteIntegerField()
+    procedure Insert_EI_C()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('B');
+        Initialize();
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';
         R.FldB := 1;
         R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('E.I');
+        Log.SetAction('C');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/99/NC;E.AI x=A/NA/99/NC');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BI Yes r=A|NA|1|NC');
+        Observer.Expect('2', 'E.BI r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'E.I r=A|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('5', 'E.I+ r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('6', 'E.AI r=A|NA|1|NC x=A|NA|1|TW');
+        Observer.Expect('7', 'S.AI Yes r=A|NA|1|NC');
+        Observer.Expect('8', 'REC A|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A|NA|1|NC x=||0|');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A|NA|1|NC');
+        Observer.Verify();
     end;
 
-    // Neighbor: the own trigger writes the primary key field of xRec -> main.
     [Test]
-    procedure Insert_WriteKeyField()
+    procedure Rename_ER_Proc()
     var
-        R: Record "NXW Row";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('K');
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('E.R');
+        Log.SetAction('Proc');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'E.BR r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('3', 'T.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('4', 'E.R r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('5', 'E.R+ r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Rename_SBR_Proc()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
+        Seed(R);
+        R.Get('A');
+        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('S.BR');
+        Log.SetAction('Proc');
+        R.Rename('A9');
+        Log.AddText('REC ' + Log.Fmt(R));
+        R.ReadX();
+        Stored();
+        Flush(Observer);
+        Observer.Expect('lines', '11');
+        Observer.Expect('1', 'S.BR Yes r=A9|NA|1|NC x=A|NA|1|NC');
+        Observer.Expect('2', 'S.BR+ r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('3', 'E.BR r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('4', 'T.R r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('5', 'E.R r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('6', 'E.AR r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('7', 'S.AR Yes r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('8', 'REC A9|NA|1|NC');
+        Observer.Expect('9', 'P.X r=A9|NA|1|NC x=A|NA|1|PMUT');
+        Observer.Expect('10', 'DB count=1');
+        Observer.Expect('11', 'DB A9|NA|1|NC');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Insert_TI_Mark()
+    var
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
+    begin
+        Initialize();
         R.Init();
         R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('Mark');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=TW/NA/1/NC;E.AI x=TW/NA/1/NC');
+        Observer.Expect('lines', Format(Log.Count()));
+        Observer.Verify();
     end;
 
-    // Neighbor: the own trigger can write xRec by a field assignment, in a trigger that also writes xRec in other ways (the cells' trigger names xRec only in field reads, field assignments and Variant arguments) -> main.
     [Test]
-    procedure Whole_C()
+    procedure Insert_TI_SetView()
     var
-        W: Record "NXW Whole";
+        Observer: Codeunit "Probe Observer";
+        R: Record "LT XW Row";
     begin
-        Start(true);
-        Log.SetWrite('C');
-        W.Init();
-        W.K := 'A';
-        W.FldA := 'NA';
-        W.FldB := 1;
-        W.FldC := 'NC';
-        W.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: the own trigger can write xRec by xRec := Rec (the cells' trigger names xRec only in field reads, field assignments and Variant arguments) -> main.
-    [Test]
-    procedure Whole_Assign()
-    var
-        W: Record "NXW Whole";
-    begin
-        Start(true);
-        Log.SetWrite('Assign');
-        W.Init();
-        W.K := 'A';
-        W.FldA := 'NA';
-        W.FldB := 1;
-        W.FldC := 'NC';
-        W.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: the own trigger can write xRec by xRec.Init() (the cells' trigger names xRec only in field reads, field assignments and Variant arguments) -> main.
-    [Test]
-    procedure Whole_Init()
-    var
-        W: Record "NXW Whole";
-    begin
-        Start(true);
-        Log.SetWrite('Init');
-        W.Init();
-        W.K := 'A';
-        W.FldA := 'NA';
-        W.FldB := 1;
-        W.FldC := 'NC';
-        W.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: the own trigger can write xRec by a var argument (the cells' trigger names xRec only in field reads, field assignments and Variant arguments) -> main.
-    [Test]
-    procedure Whole_Var()
-    var
-        W: Record "NXW Whole";
-    begin
-        Start(true);
-        Log.SetWrite('Var');
-        W.Init();
-        W.K := 'A';
-        W.FldA := 'NA';
-        W.FldB := 1;
-        W.FldC := 'NC';
-        W.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: the own trigger can write xRec by a table procedure (the cells' trigger names xRec only in field reads, field assignments and Variant arguments) -> main.
-    [Test]
-    procedure Whole_Proc()
-    var
-        W: Record "NXW Whole";
-    begin
-        Start(true);
-        Log.SetWrite('Proc');
-        W.Init();
-        W.K := 'A';
-        W.FldA := 'NA';
-        W.FldB := 1;
-        W.FldC := 'NC';
-        W.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Neighbor: the extension declares only OnInsert and OnAfterInsert (the cells' declares the six insert and delete triggers) -> main.
-    [Test]
-    procedure Few_WriteFldC()
-    var
-        F: Record "NXW Few";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        F.Init();
-        F.K := 'A';
-        F.FldA := 'NA';
-        F.FldB := 1;
-        F.FldC := 'NC';
-        F.Insert(true);
-        Check('T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: a field read of xRec in E.I after the write -> refused, as main.
-    [Test]
-    procedure Reader_Field()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Field');
+        Initialize();
         R.Init();
         R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
+        Log.Reset();
+        Log.SetWrite('T.I');
+        Log.SetAction('SetView');
         R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;f=TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: Format(xRec) in E.I after the write -> refused, as main.
-    [Test]
-    procedure Reader_Format()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Format');
-        R.Init();
-        R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
-        R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;A,NA,1,TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: a table procedure called on Rec in E.I after the write -> refused, as main.
-    [Test]
-    procedure Reader_Proc()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Proc');
-        R.Init();
-        R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
-        R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;P.X TW;E.AI x=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: RecordRef.Count on the RecordRef that took xRec in E.I after the write -> refused, as main.
-    [Test]
-    procedure Reader_Count()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Count');
-        R.Init();
-        R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
-        R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;n=0;E.AI x=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: a Variant keeps E.I's xRec and is read after the Insert (not measured) -> refused, as main.
-    [Test]
-    procedure Reader_KeptAfterOperation()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Keep');
-        R.Init();
-        R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
-        R.Insert(true);
-        Log.ReadKept();
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;k=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: a Variant keeps E.I's xRec and E.AI of the same operation reads it (the cells read a Variant in
-    // the trigger that got the xRec) -> refused, as main.
-    [Test]
-    procedure Reader_KeptInEI_ReadInEAI()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('KeepReadAfter');
-        R.Init();
-        R.K := 'A';
-        R.FldA := 'NA';
-        R.FldB := 1;
-        R.FldC := 'NC';
-        R.Insert(true);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;k=A/NA/1/TW');
-    end;
-
-    // Reader of the new mark: the Variant kept in the first operation is read in E.I of a later operation that has the same
-    // field values -> refused, as main.
-    [Test]
-    procedure Reader_KeptEarlier_ReadInLaterOperation()
-    var
-        R: Record "NXW Row";
-    begin
-        Start(true);
-        Log.SetWrite('C');
-        Log.SetRead('Keep');
-        InsertA(R);
-        R.Delete(false);
-        Log.SetRead('ReadKept');
-        InsertA(R);
-        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;k=A/NA/1/TW;E.AI x=A/NA/1/TW');
+        Observer.Expect('lines', Format(Log.Count()));
+        Observer.Verify();
     end;
 }

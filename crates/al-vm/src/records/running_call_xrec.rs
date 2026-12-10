@@ -209,6 +209,7 @@ impl Session {
             return ProcXrec::Shared(x);
         }
         if let Some(x) = self.rename_trigger_xrec(rc, f) {
+            assumptions::assume(Assumption::XrecOnePerOperation);
             return ProcXrec::Shared(x);
         }
         // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record, or from the subscriber chain
