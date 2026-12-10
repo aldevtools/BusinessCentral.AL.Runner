@@ -1077,15 +1077,14 @@ impl Session {
         }
     }
 
-    /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
-    /// when another row still holds the same set is not pinned: refused.
-    fn release_media_set(
+    /// Whether a stored row of `t` holds MediaSet `set` in field `pos` (after the write that let go of it: any hit is another row).
+    pub(super) fn media_set_held_by_a_row(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         pos: usize,
         set: [u8; 16],
-    ) -> Result<(), Signal> {
+    ) -> Result<bool, Signal> {
         let filters = [FieldFilter {
             typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
@@ -1099,16 +1098,33 @@ impl Session {
             ascending: true,
             after: None,
         };
-        let shared = self
+        Ok(self
             .store
             .next(cx, t, &scan)
             .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
-        if shared {
+            .is_some())
+    }
+
+    /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
+    /// when another row still holds the same set is not pinned: refused.
+    fn release_media_set(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        set: [u8; 16],
+    ) -> Result<(), Signal> {
+        if self.media_set_held_by_a_row(cx, t, pos, set)? {
             return unsupported(
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
+        self.release_media_set_items(set);
+        Ok(())
+    }
+
+    /// The Tenant Media rows of the items of `set` go.
+    pub(super) fn release_media_set_items(&mut self, set: [u8; 16]) {
         let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
         for id in items {
             if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
@@ -1116,7 +1132,6 @@ impl Session {
                 self.media_removed.0.push((id, obj));
             }
         }
-        Ok(())
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.

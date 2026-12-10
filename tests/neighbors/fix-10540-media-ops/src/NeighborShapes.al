@@ -159,4 +159,40 @@ codeunit 75860 "LT MN Neighbor Shapes"
         if not TM.Get(OldId) then
             Error('the Tenant Media row of a temporary record is kept');
     end;
+
+    // Two rows hold one set and one of them lets go of it: main wrote the row and kept the Tenant Media rows of the items.
+    [Test]
+    procedure MediaSet_ModifyClearWhileAnotherRowHoldsTheSet_WritesAndKeepsTheItems()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT MZ Row";
+        TM: Record "Tenant Media";
+        Item: Guid;
+    begin
+        Import(Row, 'pics');
+        Item := Row.Pics.Item(1);
+        Other.Init();
+        Other.Id := 2;
+        Other.Pics := Row.Pics;
+        Other.Insert();
+        Clear(Other.Pics);
+        Other.Modify();
+        if not TM.Get(Item) then
+            Error('the item of a set another row still holds is kept');
+    end;
+
+    // FieldRef.SetRange() without a value on the Media ID of a temporary Tenant Media Set record resets the filter, as on main.
+    [Test]
+    procedure TMS_FieldRefSetRangeResetOnATemporaryRecord_ResetsTheFilter()
+    var
+        TMS: Record "Tenant Media Set" temporary;
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        RecRef.GetTable(TMS);
+        FRef := RecRef.Field(2);
+        FRef.SetRange();
+        if RecRef.GetFilters() <> '' then
+            Error('filters: %1', RecRef.GetFilters());
+    end;
 }

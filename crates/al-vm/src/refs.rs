@@ -2019,8 +2019,11 @@ impl Session {
                 // SetRange(Guid) on the Media ID of Tenant Media Set filters (corpus PR 2085 TenantMediaInsertAndSetReads.al:728 CountByMediaId, :846
                 // TMS_ImportedSet_Filters, assumption `media-text-guid-and-tenant-media`), where it raises on a Media field of any other table
                 // (`media_fieldref_filter_argument`); any other argument or form there is refused.
-                if self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
-                    == Some(crate::permissions::TENANT_MEDIA_SET)
+                // A temporary record keeps main's path (the probe filters the stored table).
+                let stored = !rec.borrow().temporary;
+                if stored
+                    && self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
+                        == Some(crate::permissions::TENANT_MEDIA_SET)
                     && field.id == 2
                 {
                     let ("SetRange", [Value::Guid(_)]) = (method, &*args) else {

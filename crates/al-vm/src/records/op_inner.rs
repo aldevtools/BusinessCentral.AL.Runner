@@ -2334,7 +2334,12 @@ impl Session {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
                 }
                 match kind {
-                    LibraryKind::MediaSet => self.release_media_set(cx, t, i, *was)?,
+                    // The probe's set has one holder. A set another row still holds keeps main's result: the write, nothing released.
+                    LibraryKind::MediaSet => {
+                        if !self.media_set_held_by_a_row(cx, t, i, *was)? {
+                            self.release_media_set_items(*was);
+                        }
+                    }
                     _ => self.release_media(cx, t, i, *was)?,
                 }
             }

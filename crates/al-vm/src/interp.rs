@@ -634,8 +634,8 @@ impl Session {
     /// A binary operator on two evaluated operands.
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
-        use ir::BinOp as B;
         use al_builtins::conv::text_constant::is_held;
+        use ir::BinOp as B;
         if matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) || is_held(l) || is_held(r) {
             return Self::special_operand_op(op, l, r);
         }
