@@ -229,12 +229,14 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
                         .then(|| FEATURE_KEY_DESCRIPTIONS_291.iter().find(|(k, _)| *k == id))
                         .flatten();
                     r[pos(t, col)] = match (measured, texts, only_desc) {
-                        (Some((desc, link, eng)), _, _) => Value::Text(match col {
-                            3 => desc,
-                            4 => link,
-                            _ => eng,
-                        }
-                        .into()),
+                        (Some((desc, link, eng)), _, _) => Value::Text(
+                            match col {
+                                3 => desc,
+                                4 => link,
+                                _ => eng,
+                            }
+                            .into(),
+                        ),
                         (None, Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
                         (None, Some((_, _, link)), _) => Value::Text((*link).into()),
                         (None, None, Some((_, desc))) => Value::Text((*desc).into()),

@@ -1048,7 +1048,10 @@ impl Lowerer<'_> {
         // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
         // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
         let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
-            matches!(al_builtins::platform::virtual_table(id), Some(al_builtins::platform::Virtual::WindowsLanguage))
+            matches!(
+                al_builtins::platform::virtual_table(id),
+                Some(al_builtins::platform::Virtual::WindowsLanguage)
+            )
         });
         let per_company = !host_computed_for_all_companies
             && !obj.properties().any(|p| {

@@ -1058,7 +1058,15 @@ fn a_new_pin_adds_the_login_session_and_implied_app_suites_with_their_fixture_fo
             keys.sort();
             assert_eq!(
                 keys,
-                ["app", "artifact_id", "baseline", "extra_dirs", "name", "oracle", "workflow_run"],
+                [
+                    "app",
+                    "artifact_id",
+                    "baseline",
+                    "extra_dirs",
+                    "name",
+                    "oracle",
+                    "workflow_run"
+                ],
                 "{toml}"
             );
             assert!(root().join(format!("metrics/{major}/not-passing-{name}.txt")).is_file());

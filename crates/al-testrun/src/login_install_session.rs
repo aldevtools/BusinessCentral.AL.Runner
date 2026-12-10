@@ -45,9 +45,12 @@ fn is_true(e: &Expr) -> Option<bool> {
 
 /// The ordinal `ClientType::X` that `client` (`CurrentClientType()`) is compared with in `member`.
 fn client_member(client: &Expr, member: &Expr) -> Option<i32> {
-    let is_client = matches!(client.unconverted(), Expr::Builtin { id, .. } if id.name() == "Session.CurrentClientType#1");
+    let is_client =
+        matches!(client.unconverted(), Expr::Builtin { id, .. } if id.name() == "Session.CurrentClientType#1");
     match member.unconverted() {
-        Expr::Const(Const::Option(n, members)) if is_client && al_builtins::sysenum::is_client_type(members) => Some(*n),
+        Expr::Const(Const::Option(n, members)) if is_client && al_builtins::sysenum::is_client_type(members) => {
+            Some(*n)
+        }
         _ => None,
     }
 }

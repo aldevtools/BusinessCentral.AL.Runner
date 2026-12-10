@@ -468,7 +468,10 @@ fn feature_key_texts_of_every_key_follow_the_list() {
             passes(&o, t);
         }
         for (n, out) in &o {
-            assert!(pass.contains(&n.as_str()) || !matches!(out, Outcome::Pass), "{bc}: {n} must not pass");
+            assert!(
+                pass.contains(&n.as_str()) || !matches!(out, Outcome::Pass),
+                "{bc}: {n} must not pass"
+            );
         }
     }
 }
