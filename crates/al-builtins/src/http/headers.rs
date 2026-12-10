@@ -362,7 +362,7 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         let pinned_missing = matches!(kind, HeaderKind::Request | HeaderKind::Default) && !restricted && !c.ret_used();
         if kind != HeaderKind::Content && !pinned_missing {
             // On request, response and client headers a statement raises too, for a name that is not there, no token or a content
-            // header (http/AyHeaderAddResult.al `get=E` after every refused Add, :88 to :383). The text and code are
+            // header (corpus:"LT AY Header Add Result" `get=E` after every refused Add, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 through corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4). The text and code are
             // measured on content headers only: the error carries none, and any read of them is refused (probe
             // http-get-values-missing-error in docs/probes-needed.md). With the result used nothing about the last error is
             // measured there; it is left as it was.
@@ -487,7 +487,7 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
             return Ok(Value::Boolean(true));
         }
         // A known header is parsed here too, so its values read back as Add would have stored them; a value that does not parse is kept
-        // as written (lt-http-header-rules/P87Values.al:KnownHeaderLists_*, `raw=Yes;get2=...`).
+        // as written (corpus:"LT P87 Header Values" KnownHeaderLists_*, `raw=Yes;get2=...`).
         let stored = match stored_name(&b.items, &name) {
             Ok(n) => n,
             Err(e) => return Err(e),

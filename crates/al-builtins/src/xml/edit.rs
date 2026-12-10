@@ -57,7 +57,7 @@ pub(super) fn check_fits(
     let n_kind = kind(node);
     let ok = match (c_kind, n_kind) {
         ("XmlDocument", "XmlComment" | "XmlProcessingInstruction" | "XmlDeclaration") => true,
-        // One document type, before the root element (xml/xml/DocTypeInDoc.al:DocumentAdd_*).
+        // One document type, before the root element (corpus:"LT P83 DocType In Doc" DocumentAdd_*).
         ("XmlDocument", "XmlDocumentType") => {
             let kids: Vec<Handle> = children_of(container);
             let keep = |c: &&Handle| !removed.iter().any(|r| Rc::ptr_eq(r, c));
@@ -212,7 +212,7 @@ pub(super) fn detach(h: &Handle) {
 }
 
 /// A text, CDATA, comment, processing instruction or document type without a parent: every sibling operation and `Remove` on it
-/// raises `InvalidOperation` (xml/lt-xml-cdata-comment-pi-text/P90*Edit.al:AfterSelf_Detached_*, BeforeSelf_Detached_*,
+/// raises `InvalidOperation` (xml/lt-xml-cdata-comment-pi-text/P90*Edit.al AfterSelf_Detached_*, BeforeSelf_Detached_*,
 /// ReplaceWith_Detached_*, Remove_Detached_Twice; corpus:"LT P83 DocType Node"). Other kinds are not pinned.
 pub(super) fn detached_is_invalid(h: &Handle) -> bool {
     with(h, |d| {
@@ -288,7 +288,7 @@ pub(super) fn position_in_parent(h: &Handle, args: &[Value]) -> Result<(Handle, 
     let pos = children_of(&p).iter().position(|c| Rc::ptr_eq(c, h));
     match pos {
         Some(i) => Ok((p, i)),
-        // A declaration is no child of its document (xml/xml/P104TreeBDecl.al:P104_ReplaceWith_*).
+        // A declaration is no child of its document (corpus:"LT P104 Tree2 Decl" P104_ReplaceWith_*).
         None if with(h, |d| matches!(d, XData::Declaration { .. })) => Err(error(
             "The requested operation cannot be performed in this context.",
             "InvalidOperation",

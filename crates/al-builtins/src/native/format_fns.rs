@@ -2,7 +2,7 @@ use super::format_field_codes::covered_field_template;
 use super::*;
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
-/// (types/decimal-integer/ScT70050.al:FormatNumbers_*), though a Decimal variable has 3 and 4.
+/// (corpus:"LT ScT Fmt Decimal Nums" FormatNumbers_*), though a Decimal variable has 3 and 4.
 pub(super) fn format_variant(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let std = int_arg(args, 2).unwrap_or(0) as i32;
     if !matches!(std, 0..=2 | 9) && !matches!(&args[0], Value::Null) {

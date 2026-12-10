@@ -355,7 +355,7 @@ impl Writer {
                 args,
             } => {
                 if !*ready {
-                    // A type made without a subset (xml/xml/P104WriteDocType.al:146..157,
+                    // A type made without a subset (corpus:"LT P104 Write DocType"/P104_Text_Detached,
                     // corpus:"LT P104 DocType Create" `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
                     // with a public identifier. An empty public identifier with Create(Name, Public[, System]) is not pinned.
                     if *args == 1 {

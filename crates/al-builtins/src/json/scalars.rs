@@ -99,7 +99,7 @@ pub(super) fn as_integer(s: &Scalar) -> Result<Value, Signal> {
             Err(_) => return Err(conversion(NAV_JSON_VALUE, "System.Int32")),
         }
     }
-    // A Char is a number in JSON: its code (json/json/JsonTypedCharRead.al:48 `int` 65, :52 0, :55 65535).
+    // A Char is a number in JSON: its code (corpus:"LT JsonTyped Char Read"/P192_ArrayAdd_Char_Get0#'int' `int` is 65, corpus:"LT JsonTyped Char Read"/P192_ArrayAdd_Char_Get0 is 0, corpus:"LT JsonTyped Char Read"/P192_ArrayAdd_Char_Get0 is 65535).
     if let Scalar::Val(Value::Char(n)) = s {
         return Ok(Value::Integer(i32::from(*n)));
     }
@@ -321,8 +321,8 @@ pub(super) fn as_char(s: &Scalar) -> Result<Value, Signal> {
                 _ => unsupported(format!("reading text of length {} as Char", u.len())),
             }
         }
-        // A whole number is the character of that code (P101PathValues.al:162 `int_as_char` 8364 is €, :170 0, :202 5;
-        // json/json/P88ObjectGetCharValues.al:28 7). Codes from the surrogates up are not pinned.
+        // A whole number is the character of that code (corpus:"LT P101 Path Values"/P101_ObjectGetChar#'int_as_char' `int_as_char` 8364 is €, corpus:"LT P101 Path Values"/P101_ObjectGetChar is 0, corpus:"LT P101 Path Values"/P101_ArrayGetCharTime#'int_as_char' is 5;
+        // corpus:"LT P88 Object GetChar Values"/Object_GetChar gives 7). Codes from the surrogates up are not pinned.
         Scalar::Val(Value::Integer(n)) if (0..0xD800).contains(n) => Ok(Value::Char(*n as u16)),
         Scalar::Val(Value::BigInteger(n)) if (0..0xD800).contains(n) => Ok(Value::Char(*n as u16)),
         // corpus:"LT P101 Path Values"/P101_ObjectGetChar#'bool_as_char' `bool_as_char`.

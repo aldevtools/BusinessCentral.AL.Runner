@@ -150,13 +150,13 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The parts are checked in a fixed order, and the first one out of range is named: the month, then the year, then the day
     // (types/P133DateEvaluateFormat.al:608-629 P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange: 32.13.2024, 0.0.2024 and
     // 57.52.0 name the month, 31.2.0 the year; :588-605 57.52.2076 the month). The day's range is the length of its month
-    // (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid; P133DateEvaluateFormat.al:599 31.2.2024: 1 to 29).
+    // (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid; corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange for 31.2.2024: 1 to 29).
     if !(1..=12).contains(&m) {
         return range(2, m, 12);
     }
     // Year 0 is valid only as (1, 1, 0): a date with the parts 1, 1, 0 that formats as 0001-01-02, which is (2, 1, 1)
     // (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_LiteralArgs_AssertError, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_VariableArgs_Direct, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_TryFunction P133_DMY2Date_YearZero_*; corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_A, corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_B). Any other day and month in year 0
-    // is the year's error (P133DateEvaluateFormat.al:674 15.6.0, :623 31.2.0).
+    // is the year's error (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_LiteralArgs_AssertError for 15.6.0, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange for 31.2.0).
     if y == 0 && (d, m) == (1, 1) {
         return Ok(Value::Date(day_from_civil(1, 1, 2), false));
     }
@@ -986,7 +986,7 @@ pub fn evaluate_formula(text: &str) -> Result<Evaluated, Signal> {
     if let Some(message) = less_or_equal_date(text) {
         return Ok(Evaluated::Failed(message));
     }
-    // Evaluate with its result used answers false (types/date-time/P131CalcDate.al:147, 152); the statement
+    // Evaluate with its result used answers false (corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets); the statement
     // form is not pinned.
     // The statement form raises the missing-sign error (DateFormulaEdges.al:627-628, `<1D><1D>`).
     if let Some(shown) = bracketed_steps_without_sign(text) {
@@ -1975,7 +1975,7 @@ mod tests {
             super::evaluate_formula("<1D><1D>"),
             Ok(super::Evaluated::Rejected(Some(_)))
         ));
-        // A sign at the end (P131CalcDate.al:80-81, 116-117, 152; corpus:"LT P132 DateFormula"/P132_CalcDate_InnerBrackets `<+>`).
+        // A sign at the end (corpus:"LT P131 CalcDate"/P131_CalcDate_OneBracket, corpus:"LT P131 CalcDate"/P131_CalcDate_BracketsAroundAPart, corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets; corpus:"LT P132 DateFormula"/P132_CalcDate_InnerBrackets `<+>`).
         for (f, shown) in [
             ("<+", "<+"),
             ("<->", "-"),

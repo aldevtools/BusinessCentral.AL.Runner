@@ -2429,7 +2429,7 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
 /// (corpus:"LT BTW Tests"/Write_AfterWriteText_SameStream, WriteText_AfterBigTextWrite_SameStream;
 /// corpus:"LT StT BigText"/WriteToStreamAndRead, corpus:"LT StT BigText"/WriteReadLargeText). Pinned bytes: ASCII; for a default or MS-DOS stream
 /// `84 B1 3F` for a-umlaut, euro sign and the Cyrillic zhe, for Windows `E4 80 3F`, for UTF-8 and UTF-16 the plain encoding of
-/// the same three (BigTextWriteEdges.al:Write_NonAscii_*). A character beyond those and the characters the other stream writes
+/// the same three (corpus:"LT BTW Tests" Write_NonAscii_*). A character beyond those and the characters the other stream writes
 /// pin (`Encoding::encode_pinned`) is refused.
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).

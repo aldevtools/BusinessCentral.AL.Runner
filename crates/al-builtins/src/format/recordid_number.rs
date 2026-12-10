@@ -47,8 +47,8 @@ pub(super) fn bookmark_text(rid: &crate::value::LibraryValue, ctx: &dyn FormatCt
 /// `TableCaption` another text (corpus PR 1413, R7184BaseAppCaption.al:305-336); format 9 of a table in a namespace names it
 /// `[<namespace>.<name>]` (corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format, a name with spaces; corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format format 1 of the same table gives
 /// the plain name, which is its caption), a one-word name too, and a name with a dot is quoted inside the brackets
-/// (language/namespaces/R7003RecordIdFormat9.al:56-63; :103 `[Microsoft.CRM.Contact.Contact]`; a table outside a namespace
-/// gives the plain name, :87-88). Format 9 never shows the caption, so it asks only for the namespace (al-runner issue 8123).
+/// (corpus:"R7003 RecordId Format 9"/Format9_NamespacedOwnTables, corpus:"R7003 RecordId Format 9"/Format9_BaseAppContactAndItem `[Microsoft.CRM.Contact.Contact]`; a table outside a namespace
+/// gives the plain name, corpus:"R7003 RecordId Format 9"/Format9_TablesWithoutNamespace). Format 9 never shows the caption, so it asks only for the namespace (al-runner issue 8123).
 /// The other numbers give the plain name (corpus:"LT RcB Meta Test"/BT_RecordId_Format_CaptionedTable).
 pub(super) fn table_shown(standard: i32, table: u32, name: &str, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     let unknown =

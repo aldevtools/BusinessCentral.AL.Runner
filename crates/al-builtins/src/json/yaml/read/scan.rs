@@ -820,7 +820,7 @@ impl Scanner {
     }
 
     /// U+0085, U+2028 or U+2029 between two characters of a single-quoted text: U+0085 reads as a space, the others as
-    /// themselves (corpus PR 1549 JsonYamlFinalChars.al :220, :224, :236, the `s` form). Another place is not measured.
+    /// themselves (corpus PR 1549 JsonYamlFinalChars.al:220, :224, :236, the `s` form). Another place is not measured.
     fn unicode_break_in_quotes(&mut self, out: &mut String) -> Res<()> {
         let prev = out.chars().last().filter(|&p| !is_blank(p));
         let next = self.at(1);
@@ -837,7 +837,7 @@ impl Scanner {
     }
 
     /// U+0085, U+2028 or U+2029 right after a character of a plain text in a flow form, before another one: the YAML
-    /// error (corpus PR 1549 JsonYamlFinalChars.al :220, :224, :236, the `fs` and `fm` forms). After a blank or before a
+    /// error (corpus PR 1549 JsonYamlFinalChars.al:220, :224, :236, the `fs` and `fm` forms). After a blank or before a
     /// blank or a line break it is not measured.
     fn unicode_break_in_flow(&mut self, after_blank: bool) -> Res<()> {
         let next = self.at(1);
@@ -851,7 +851,7 @@ impl Scanner {
     }
 
     /// A comment up to its line break. U+0085, U+2028 or U+2029 right before LF or CR ends it like a line break
-    /// (corpus PR 1549 JsonYamlFinalChars.al :220, :224, :236, the `c` form).
+    /// (corpus PR 1549 JsonYamlFinalChars.al:220, :224, :236, the `c` form).
     fn comment(&mut self) {
         while !self.breakz() {
             self.adv();

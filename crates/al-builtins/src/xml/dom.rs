@@ -107,7 +107,7 @@ pub(super) fn xml_data_error(message: &str, line: usize, pos: usize) -> Signal {
 }
 
 /// `Microsoft.Dynamics.Nav.Runtime.NavXmlDocumentType variable not initialized.` (code NotInitialized): a variable nobody assigned,
-/// used where the type is known (xml/xml/DocTypeErrors.al:Uninitialised_*).
+/// used where the type is known (corpus:"LT P83 DocType Errors" Uninitialised_*).
 pub fn uninitialized(nav_type: &str) -> Signal {
     error(
         format!("Microsoft.Dynamics.Nav.Runtime.Nav{nav_type} variable not initialized."),

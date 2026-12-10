@@ -87,7 +87,7 @@ pub(crate) enum Fail {
 type Res<T> = Result<T, Fail>;
 
 /// The characters a text may hold: printable ASCII, tab, line breaks, U+00E9 (`literal-e-acute`), U+FEFF (`bt1`-`bt4`)
-/// and the characters of corpus PR 1515 (JsonYamlUtf8.al :25-34: U+00A7, U+00E9, U+00FC, U+00F8, U+20AC, U+1F600, U+0301,
+/// and the characters of corpus PR 1515 (JsonYamlUtf8.al:25-34: U+00A7, U+00E9, U+00FC, U+00F8, U+20AC, U+1F600, U+0301,
 /// U+00A0, U+0085, U+2028, U+2029, U+FEFF, U+0080). Anything else is not measured. U+0000 is dropped (`bt22`, `bt23`).
 fn measured_char(c: char) -> bool {
     matches!(
@@ -110,7 +110,7 @@ fn measured_char(c: char) -> bool {
     )
 }
 
-/// The characters corpus PR 1549 measured beyond `measured_char` (JsonYamlFinalChars.al :45-275, every one `ok` in all
+/// The characters corpus PR 1549 measured beyond `measured_char` (JsonYamlFinalChars.al:45-275, every one `ok` in all
 /// twelve forms but U+0085, U+2028 and U+2029): Latin-1 and Latin Extended letters, other scripts, typographic
 /// punctuation, characters outside the Basic Multilingual Plane, C0 and C1 controls, format characters, private use and
 /// noncharacters. U+FDD0 (`:263`) is this runtime's mark of untracked call stack frames (`native::CALL_STACK_MARK`) and

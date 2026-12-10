@@ -2222,7 +2222,7 @@ fn evaluate_with_max(
         }
         Value::Byte(_) if number == 0 => byte_or_char(&a[0], &text)?,
         // Every number but 9 reads a Date as the default does (corpus:"LT DtT Evaluate"/Date_Other_Formats `fmt 1` to `fmt 8`,
-        // `fmt 10`, `fmt -1`; types/P130EvaluateDate.al:P130_EvaluateDate_EveryFormat_*).
+        // `fmt 10`, `fmt -1`; corpus:"LT P130 Evaluate Date" P130_EvaluateDate_EveryFormat_*).
         // Evaluate reads a TAB, two TABs and one space as the empty date (corpus master, corpus PR 871:
         // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date). Pinned for
         // Evaluate only: `read_text` and the other readers of `date` do not take it.
@@ -2625,7 +2625,7 @@ mod tests {
         assert!(matches!(decimal("abc-", 0), Ok(Parsed::Rejected)));
     }
 
-    // format-evaluate/EvaluateDecimal.al:QR_Evaluate_Punctuation_*, QR_Evaluate_Signs_*, QR_Evaluate_WhiteSpace_*
+    // corpus:"LT Evaluate Decimal" QR_Evaluate_Punctuation_*, QR_Evaluate_Signs_*, QR_Evaluate_WhiteSpace_*
     #[test]
     fn decimals_reject_punctuation_and_no_break_spaces_and_read_the_currency_forms() {
         let dec = |s: &str, n: i64| match decimal(s, n) {
@@ -2716,7 +2716,7 @@ mod tests {
         assert_eq!(ms("2021-12-19", 9), Ok(None));
         assert!(ms("2099-12-19", 0).is_err());
     }
-    // types/date-time/Evaluate.al:380-447, 566-605, 640-670.
+    // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn evaluate_into_a_duration() {
         let ms = |t: &str, n: i64| match duration(t, n, 1033) {
