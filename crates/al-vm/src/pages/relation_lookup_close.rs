@@ -117,6 +117,9 @@ impl Session {
         let Some(origin) = origin else {
             return Ok(None);
         };
+        if origin == RelationOrigin::List && st.borrow().draft {
+            return Ok(None);
+        }
         let ctl = &page_of(&engine, st).controls[idx];
         if !matches!(ctl.binding, ir::Binding::Field(_))
             || ctl.kind != ir::ControlKind::Field
@@ -322,7 +325,7 @@ impl Session {
 
     /// Whether the error paths of this module serve an error the handler raised, out of the relation's list page `st`, from a
     /// pinned place whose cells raise errors: a Card and a ListPart with the plain page (corpus:"CEM Lookup Tests" `*_HandlerError_*`),
-    /// and a page with a row of the table of cells for the handler's mode (`Cell::serves_handler_error`: corpus-pr2059:"CEM
+    /// and a page with a row of the table of cells for the handler's mode (`Cell::serves_handler_error`: corpus PR 2059 "CEM
     /// Lookup Tests" `ListField_Lookup_Handler*_HandlerError_*`, `_Handler{Ok,Cancel,Close}ThenError`, `ListFieldOpenView_*`,
     /// CemLookupPageCodeTests.al `ListFieldActionOnOpen_Lookup_Handler{Ok,Cancel,Close}ThenError`). After a veto the error is
     /// refused (no cell raises one there).
@@ -352,7 +355,7 @@ impl Session {
     /// Whether the error paths serve an error out of the close itself (OnQueryClosePage, OnClosePage, an extension's or a
     /// subscriber's; `confirm`: the Confirm of OnClosePage that no handler took): where `relation_errors_served` does for the
     /// earlier pins, and for a row of the table of cells in the modes of its `close_error` and `confirm_error` sets
-    /// (CemLookupPageCodeTests.al `*_Lookup_HandlerReturns_*Error`, `*_Lookup_HandlerOkFirstRow_*Error`; corpus-pr2059:"CEM Lookup
+    /// (CemLookupPageCodeTests.al `*_Lookup_HandlerReturns_*Error`, `*_Lookup_HandlerOkFirstRow_*Error`; corpus PR 2059 "CEM Lookup
     /// Tests" `ListField_Lookup_Handler*_QueryCloseError`, `_ClosePageError`, `_ClosePageConfirmUnhandled`).
     pub(super) fn relation_close_errors_served(&self, st: &St, confirm: bool) -> Result<bool, Signal> {
         match Self::served_mode(st) {
@@ -398,15 +401,10 @@ impl Session {
     /// - From a ListPart or a List field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`,
     ///   _HandlerPicksC2Ok `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`; corpus PR 2059
     ///   ListField_Lookup_*, ListFieldOpenView_Lookup_* and CemLookupPageCodeTests.al `*_NoError` of the same names).
-    /// - OK on a new row of the List (`origin_page` not inserted yet) is refused: BC writes the value and stores no row
-    ///   (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerOkFirstRow_NoError `value=C1 ... (1 rows)`), the
-    ///   runner's write inserts the row.
-    pub(super) fn relation_pick_written(
-        &self,
-        origin_page: &St,
-        related: &St,
-        outcome: &Value,
-    ) -> Result<Option<bool>, Signal> {
+    /// - A lookup from a new row of a List is not served (`relation_origin`): BC assigns the value to the draft row and stores no
+    ///   row (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerOkFirstRow_NoError `value=C1 ... (1 rows)`), the
+    ///   runner's write inserts the row, so that lookup keeps the earlier path.
+    pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Result<Option<bool>, Signal> {
         let Some(origin) = Self::pinned_origin(related) else {
             return Ok(None);
         };
@@ -425,11 +423,6 @@ impl Session {
                     how == RelationClose::Ok
                 }
             };
-        if written && origin == RelationOrigin::List && origin_page.borrow().draft {
-            return unsupported(
-                "a TableRelation lookup picked with OK on a new row of a List: BC writes the value without storing the row (not served)",
-            );
-        }
         Ok(Some(written))
     }
 

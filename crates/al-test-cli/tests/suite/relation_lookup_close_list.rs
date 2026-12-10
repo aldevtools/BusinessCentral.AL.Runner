@@ -3,7 +3,7 @@
 //! fixtures (`relation_page_shape`: names, bodies, controls). The pages here are the fixtures under other names ("L Cfg" is
 //! CemFixtures.al "CEM Cfg", page P is "CEM Codes", page D is "CEM Codes D"). A page that differs in one body keeps the earlier
 //! path; the combinations that refuse (a veto in a handler mode no cell measures, a page with row triggers closed in a mode no
-//! cell measures, an error after a veto, OK on a new row) are named in the tests below.
+//! cell measures, an error after a veto) are named in the tests below.
 
 use al_testrun::Outcome;
 
@@ -337,7 +337,7 @@ fn a_veto_in_a_handler_mode_no_cell_measures_is_refused() {
 
 #[test]
 fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
-    // Held D2 with Cancel or Close(): the cells of page D measure a return, OK and GoToKey only (corpus-pr2059:"CEM Lookup
+    // Held D2 with Cancel or Close(): the cells of page D measure a return, OK and GoToKey only (corpus PR 2059 "CEM Lookup
     // Trigger Tests" `ListFieldGetRecord_Lookup_HoldsMiddle*`); the open already left out its reads.
     for mode in [2, 3] {
         let got = outcome("OpenEdit", "RefD", mode, "none", 3, "C2", false);
@@ -362,7 +362,8 @@ fn a_veto_from_a_card_is_refused() {
 }
 
 #[test]
-fn ok_on_a_new_row_of_a_list_is_refused() {
+fn a_lookup_from_a_new_row_of_a_list_keeps_the_earlier_path() {
     let got = outcome("OpenEdit", "RefP", 1, "none", 2, "", true);
-    assert!(not_run_with(&got, "on a new row of a List"), "{got:?}");
+    // Not served (the cell ListFieldNewRow_* stores no row, which this runner cannot do yet): the earlier path writes and inserts the row, as before.
+    assert!(fails_with(&got, "OBS v=C1 q=Q-codesP LookupOK; C-codesP; "), "{got:?}");
 }

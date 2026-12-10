@@ -1,6 +1,6 @@
 //! The one table of the combinations a TableRelation lookup from a List (or from a Card with a lookup page that has code)
 //! serves with the paths of assumption relation-lookup-close-list: each row is a measured (lookup page shape, origin, related
-//! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus-pr2059 at c8978ca9 show. A
+//! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus PR 2059 at c8978ca9 show. A
 //! combination is served only when its row says so, by equality; every other combination takes the path the runner had before
 //! (`cell_for` at the open, `Cell::serves*` at the close, the veto and the errors).
 //! Owner of: the row data and its readers. The page shape facts are `relation_lookup_page.rs` (`relation_page_shape`), the
@@ -9,7 +9,7 @@
 //! Handler modes (`mode_of`, from the calls the lookup page saw): the handler returns (`R`), invokes OK or Cancel, or calls
 //! Close(), or calls GoToKey first, to the first or the second row of the page's window, and then returns, invokes OK or calls
 //! Close(). A handler that raises an error is a column of the row (`handler_error`, `then_error`).
-//! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus-pr2059
+//! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus PR 2059
 //! c8978ca9.
 
 use super::pinned_shape::TestCall;

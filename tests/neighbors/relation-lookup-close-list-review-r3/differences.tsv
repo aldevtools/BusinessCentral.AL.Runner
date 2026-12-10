@@ -48,3 +48,11 @@ NB3 T53::P_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2059,
 NB3 T54::D_Edit_HandlerError	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
 NB3 T55::A_Edit_OkThenError_Veto	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
 NB3 T56::P_Edit_OkThenError_VetoOnce	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
+NB3 T63::P_View_Returns_QueryMessage	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T64::P_View_Returns_QueryMessageHandled	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T65::P_View_Ok_QueryMessage	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T66::P_View_Ok_QueryMessageHandled	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T70::D_Edit_GoToSecondOk_Changed	REFUSED GoToKey on a TableRelation lookup page from a List after the handler changed a related row
+NB3 T71::D_Edit_GoToSecondOk_Deleted	REFUSED GoToKey on a TableRelation lookup page from a List after the handler changed a related row
+NB3 T72::P_Edit_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T73::P_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)

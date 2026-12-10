@@ -4,6 +4,7 @@ codeunit 52201 "NB3 T01"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -27,6 +28,7 @@ codeunit 52202 "NB3 T02"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -50,6 +52,7 @@ codeunit 52203 "NB3 T03"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -73,6 +76,7 @@ codeunit 52204 "NB3 T04"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -96,6 +100,7 @@ codeunit 52205 "NB3 T05"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -119,6 +124,7 @@ codeunit 52206 "NB3 T06"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -142,6 +148,7 @@ codeunit 52207 "NB3 T07"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -165,6 +172,7 @@ codeunit 52208 "NB3 T08"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -188,6 +196,7 @@ codeunit 52209 "NB3 T09"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -211,6 +220,7 @@ codeunit 52210 "NB3 T10"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -234,6 +244,7 @@ codeunit 52211 "NB3 T11"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -257,6 +268,7 @@ codeunit 52212 "NB3 T12"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -280,6 +292,7 @@ codeunit 52213 "NB3 T13"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -303,6 +316,7 @@ codeunit 52214 "NB3 T14"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -326,6 +340,7 @@ codeunit 52215 "NB3 T15"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -349,6 +364,7 @@ codeunit 52216 "NB3 T16"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -372,6 +388,7 @@ codeunit 52217 "NB3 T17"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -395,6 +412,7 @@ codeunit 52218 "NB3 T18"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -418,6 +436,7 @@ codeunit 52219 "NB3 T19"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -441,6 +460,7 @@ codeunit 52220 "NB3 T20"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -464,6 +484,7 @@ codeunit 52221 "NB3 T21"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -487,6 +508,7 @@ codeunit 52222 "NB3 T22"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -510,6 +532,7 @@ codeunit 52223 "NB3 T23"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -533,6 +556,7 @@ codeunit 52224 "NB3 T24"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -556,6 +580,7 @@ codeunit 52225 "NB3 T25"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -579,6 +604,7 @@ codeunit 52226 "NB3 T26"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -602,6 +628,7 @@ codeunit 52227 "NB3 T27"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -625,6 +652,7 @@ codeunit 52228 "NB3 T28"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -648,6 +676,7 @@ codeunit 52229 "NB3 T29"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -671,6 +700,7 @@ codeunit 52230 "NB3 T30"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -694,6 +724,7 @@ codeunit 52231 "NB3 T31"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -717,6 +748,7 @@ codeunit 52232 "NB3 T32"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -740,6 +772,7 @@ codeunit 52233 "NB3 T33"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -763,6 +796,7 @@ codeunit 52234 "NB3 T34"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -786,6 +820,7 @@ codeunit 52235 "NB3 T35"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -809,6 +844,7 @@ codeunit 52236 "NB3 T36"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -832,6 +868,7 @@ codeunit 52237 "NB3 T37"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -855,6 +892,7 @@ codeunit 52238 "NB3 T38"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -878,6 +916,7 @@ codeunit 52239 "NB3 T39"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -901,6 +940,7 @@ codeunit 52240 "NB3 T40"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -924,6 +964,7 @@ codeunit 52241 "NB3 T41"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -947,6 +988,7 @@ codeunit 52242 "NB3 T42"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -970,6 +1012,7 @@ codeunit 52243 "NB3 T43"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -993,6 +1036,7 @@ codeunit 52244 "NB3 T44"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1016,6 +1060,7 @@ codeunit 52245 "NB3 T45"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1039,6 +1084,7 @@ codeunit 52246 "NB3 T46"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1062,6 +1108,7 @@ codeunit 52247 "NB3 T47"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1085,6 +1132,7 @@ codeunit 52248 "NB3 T48"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1108,6 +1156,7 @@ codeunit 52249 "NB3 T49"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1131,6 +1180,7 @@ codeunit 52250 "NB3 T50"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1154,6 +1204,7 @@ codeunit 52251 "NB3 T51"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1177,6 +1228,7 @@ codeunit 52252 "NB3 T52"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1200,6 +1252,7 @@ codeunit 52253 "NB3 T53"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1223,6 +1276,7 @@ codeunit 52254 "NB3 T54"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1246,6 +1300,7 @@ codeunit 52255 "NB3 T55"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1269,6 +1324,7 @@ codeunit 52256 "NB3 T56"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1292,6 +1348,7 @@ codeunit 52257 "NB3 T57"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1315,6 +1372,7 @@ codeunit 52258 "NB3 T58"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1338,6 +1396,7 @@ codeunit 52259 "NB3 T59"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1361,6 +1420,7 @@ codeunit 52260 "NB3 T60"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1384,6 +1444,7 @@ codeunit 52261 "NB3 T61"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1407,6 +1468,7 @@ codeunit 52262 "NB3 T62"
 
     var
         Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
 
     [Test]
     [HandlerFunctions('H')]
@@ -1421,5 +1483,377 @@ codeunit 52262 "NB3 T62"
         Handlers: Codeunit "NB3 Help";
     begin
         Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52263 "NB3 T63"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_Returns_QueryMessage()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 0, 'query', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52264 "NB3 T64"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H,M')]
+    procedure P_View_Returns_QueryMessageHandled()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 0, 'query', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+
+    [MessageHandler]
+    procedure M(Msg: Text[1024])
+    begin
+        Cfg.Add('M:' + Msg);
+    end;
+}
+
+codeunit 52265 "NB3 T65"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View_Ok_QueryMessage()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 1, 'query', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52266 "NB3 T66"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H,M')]
+    procedure P_View_Ok_QueryMessageHandled()
+    begin
+        Error('OBS %1', Help.Look('view', 'P', 1, 'query', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+
+    [MessageHandler]
+    procedure M(Msg: Text[1024])
+    begin
+        Cfg.Add('M:' + Msg);
+    end;
+}
+
+codeunit 52267 "NB3 T67"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_NewRow_Ok()
+    begin
+        Error('OBS %1', Help.Look('new', 'P', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52268 "NB3 T68"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_NewRow_Cancel()
+    begin
+        Error('OBS %1', Help.Look('new', 'P', 2, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52269 "NB3 T69"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_NewRow_Returns()
+    begin
+        Error('OBS %1', Help.Look('new', 'P', 0, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52270 "NB3 T70"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_GoToSecondOk_Changed()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 12, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52271 "NB3 T71"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_GoToSecondOk_Deleted()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 13, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52272 "NB3 T72"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_GoToSecondOk_Changed()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 12, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52273 "NB3 T73"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit_GoToSecondOk_Deleted()
+    begin
+        Error('OBS %1', Help.Look('edit', 'P', 13, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes P")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 52274 "NB3 T74"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Pext_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Pext', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Pext")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalPext(P);
+    end;
+}
+
+codeunit 52275 "NB3 T75"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Pext_Edit_Returns()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Pext', 0, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Pext")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalPext(P);
+    end;
+}
+
+codeunit 52276 "NB3 T76"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Dhelp_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Dhelp', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Dhelp")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalDhelp(P);
+    end;
+}
+
+codeunit 52277 "NB3 T77"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Dhelp_Edit_Returns()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Dhelp', 0, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Dhelp")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalDhelp(P);
     end;
 }

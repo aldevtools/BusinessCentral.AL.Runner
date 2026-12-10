@@ -53,7 +53,7 @@ pub enum LookupReads {
 }
 
 /// The text of the own triggers of a lookup page `shape` of the cells (`routine_text`, name slots as `Names` reads them: `«V»` the
-/// variable of the log codeunit, `«a»` the page's name in the log, `«z»` the action's text), corpus-pr2059 at c8978ca9
+/// variable of the log codeunit, `«a»` the page's name in the log, `«z»` the action's text), corpus PR 2059 at c8978ca9
 /// CemLookupPageCodeFixtures.al pages A to K and CemLookupTests.al "CEM Codes".
 fn own_text(trigger: &str, shape: CodePage) -> Option<String> {
     Some(match trigger {
@@ -114,7 +114,7 @@ fn bodies_are(engine: &Engine, want: &[(usize, usize, String)]) -> bool {
 
 impl Session {
     /// The shape of the lookup page `related` of a List or a Card, when every fact of a cell holds; `None` for every other page (the
-    /// lookup keeps the path it had). Each fact by equality with the fixtures of corpus-pr2059 at c8978ca9
+    /// lookup keeps the path it had). Each fact by equality with the fixtures of corpus PR 2059 at c8978ca9
     /// (CemLookupPageCodeFixtures.al, CemLookupTests.al "CEM Codes"):
     /// - the page's own triggers, its extensions' triggers (each extension in the page's app, its names exactly) and the events
     ///   it has subscribers for (one compiled static subscriber each) are exactly those of one shape (`CodePage`), and each trigger
@@ -316,7 +316,20 @@ impl Session {
                 "GoToKey on a TableRelation lookup page from a List to a row it did not read at its open (not measured)",
             );
         };
-        self.page_rec(st).borrow_mut().fields = row.shown.into();
+        // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before the
+        // GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
+        let rec = self.page_rec(st);
+        let view = self.view_rows(&rec, 5)?;
+        let unchanged = {
+            let s = st.borrow();
+            view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored))
+        };
+        if !unchanged {
+            return unsupported(
+                "GoToKey on a TableRelation lookup page from a List after the handler changed a related row (not measured)",
+            );
+        }
+        rec.borrow_mut().fields = row.shown.into();
         self.set_xrec_fields(st, row.stored);
         st.borrow_mut().cursor = Cursor::Row;
         Ok(Some(Value::Boolean(true)))

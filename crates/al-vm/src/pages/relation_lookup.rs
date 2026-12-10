@@ -212,7 +212,7 @@ impl Session {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
-        let confirmed = self.relation_pick_written(st, &related, &outcome)?.unwrap_or_else(|| {
+        let confirmed = self.relation_pick_written(&related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
         });
