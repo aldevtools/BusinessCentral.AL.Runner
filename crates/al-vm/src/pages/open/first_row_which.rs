@@ -57,10 +57,11 @@ impl Session {
         ))
     }
 
-    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff) and 2072
-    /// (open) measured, neither in the corpus pin yet. Lines of pages/onopenpage-moves-rec/OpenFirstRowWhich.al at 8d5ae2c4
-    /// (2072's assert round, which holds 2044's cells), the same on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets
-    /// `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the first row and whatever the route:
+    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff) and
+    /// 2072 (merged as e5f2752) measured, neither in the corpus pin yet. Lines of
+    /// pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752 on corpus master (2044's cells and 2072's), the same
+    /// on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the
+    /// first row and whatever the route:
     /// - routes: :814 List_OpenView_FirstRow, :844 List_OpenEdit_FirstRow, :861 List_Run_FirstRow (`Page.Run` behind
     ///   `TestPage.Trap`), :880 List_RunModal_FirstRow (static `Page.RunModal` under a ModalPageHandler), the hosts of
     ///   `first_row_route_measured`; the first open of the page in the session too (:782 List_OpenView_FirstRow_NoWarmOpen),
