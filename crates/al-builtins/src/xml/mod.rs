@@ -67,8 +67,8 @@ use select::*;
 use tree::*;
 use write::*;
 
+pub(crate) use dom::uninitialized;
 pub use dom::{XData, XMLNS_URI, XmlCell};
-pub(crate) use dom::{parent_of, uninitialized};
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
 pub(crate) use queries::variant_node_is_element;

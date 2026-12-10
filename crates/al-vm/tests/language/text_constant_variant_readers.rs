@@ -1,6 +1,6 @@
 //! A Label or TextConst that went into a Variant as a TextConstant (`Variant.FromTextConstant#1`): what each reader of the
-//! Variant then gets. The kind tests and `Format(V)` read the TextConstant (types/variant/VaTTextConst.al:283-289,
-//! types/variant/VariantIsMatrix.al:224-243); every other reader of a Label gets the Text it got before the TextConstant
+//! Variant then gets. The kind tests and `Format(V)` read the TextConstant (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests,
+//! corpus:"LT VaM Is Matrix"/Simple_Kinds); every other reader of a Label gets the Text it got before the TextConstant
 //! existed; every other reader of a TextConst is refused.
 
 use al_builtins::native::Signal;
@@ -84,7 +84,7 @@ fn a_label_text_constant_reads_as_its_text_outside_the_kind_tests() {
 
 #[test]
 fn a_textconst_text_constant_is_read_only_by_the_pinned_readers() {
-    // Pinned: the kind tests, Format, a Text and a Code variable (types/variant/VaTTextConst.al:144-151, :283-289).
+    // Pinned: the kind tests, Format, a Text and a Code variable (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests).
     for (body, want) in [
         ("if V.IsTextConstant() then Error('R=TC'); Error('R=other');", "R=TC"),
         ("Error('R=' + Format(V));", "R=abc"),
@@ -160,7 +160,7 @@ fn sites(subtype: &str, attrs: &str, decl: &str, body: &str) -> String {
 
 #[test]
 fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
-    // Pinned (types/variant/VaTTextConst.al:137-149, :274-289): in a [Test] procedure of a test codeunit, a plain Label or ENU
+    // Pinned (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests): in a [Test] procedure of a test codeunit, a plain Label or ENU
     // TextConst assigned to a local Variant, and a global TextConst handed to a bare `local procedure` with a by-value Variant
     // parameter, make the Variant a TextConstant. Every other site keeps the earlier answer: a Label is a Text there, a
     // TextConst is refused.

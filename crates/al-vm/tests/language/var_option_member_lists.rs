@@ -1,5 +1,5 @@
 //! A `var` Option argument whose declared member list differs from the parameter's (al-runner issues 7994 and 8291), pinned
-//! by tests/al-language/types/enum-option/OptionVarMemberLists.al and OptionVarMemberlessEvaluate.al: a parameter declared
+//! by corpus:"OVM Member Lists Tests" and corpus:"OVM Memberless Eval Tests": a parameter declared
 //! without members reads the caller's members, and the caller keeps its own after the call. The shapes the corpus does not
 //! pin refuse; the neighbors keep
 //! main's result.
@@ -765,7 +765,7 @@ fn refused(routine: &str, reason: &str) {
     }
 }
 
-// OptionVarMemberLists.al: MemberlessVar_EmptyBody_CallerFormat, MemberlessVar_Assign1_CallerFormat,
+// corpus:"OVM Member Lists Tests": MemberlessVar_EmptyBody_CallerFormat, MemberlessVar_Assign1_CallerFormat,
 // MemberlessVar_CalleeFormat_CallerLocal, MemberlessVar_EmptyBody_Global, MemberlessVar_CalleeFormat_RecordField,
 // MemberlessVar_ArrayElementCaller, MemberlessVar_TwoHops.
 #[test]
@@ -779,14 +779,14 @@ fn a_parameter_without_members_reads_the_caller_s_members_and_the_caller_keeps_t
     assert_eq!(plain("TwoHops"), "Second");
 }
 
-// OptionVarMemberLists.al: OtherMembersVar_EmptyBody, OtherMembersVar_CalleeFormatAndAssign, MemberlessCaller_MembersVar.
+// corpus:"OVM Member Lists Tests": OtherMembersVar_EmptyBody, OtherMembersVar_CalleeFormatAndAssign, MemberlessCaller_MembersVar.
 #[test]
 fn a_parameter_with_other_members_reads_its_own_and_the_caller_keeps_its_own() {
     assert_eq!(plain("OtherMembers"), "B|Second|Third");
     assert_eq!(plain("MemberlessCaller"), "Second|1");
 }
 
-// OptionVarMemberLists.al: MemberlessVarArray_Callee.
+// corpus:"OVM Member Lists Tests": MemberlessVarArray_Callee.
 #[test]
 fn a_var_array_and_an_event_subscriber_keep_the_caller_s_members() {
     assert_eq!(plain("VarArray"), "Second");
@@ -808,11 +808,11 @@ fn a_publisher_called_directly_refuses() {
     ] {
         refused(routine, "handed directly to an event publisher's");
     }
-    // An element of a global array is measured only handed to an interface method (OptionVarMemberlessCallers.al:573).
+    // An element of a global array is measured only handed to an interface method (corpus:"OVN Memberless Callers Tests"/Interface_GlobalArrayElement).
     refused("GlobalArrayElement", "caller the probe does not measure");
 }
 
-// OptionVarMemberlessEvaluate.al: MemberlessVar_EvaluateStatement_NameLowerCase, _Ordinal7, MemberlessVar_EvaluateResult_Others
+// corpus:"OVM Memberless Eval Tests": MemberlessVar_EvaluateStatement_NameLowerCase, _Ordinal7, MemberlessVar_EvaluateResult_Others
 // (Nope), MemberlessVar_EvaluateStatement_Unknown, MemberlessCaller_EvaluateStatement_Name, MemberlessVarArray_EvaluateResult.
 #[test]
 fn evaluate_into_a_parameter_without_members_reads_the_caller_s_members() {
@@ -828,7 +828,7 @@ fn evaluate_into_a_parameter_without_members_reads_the_caller_s_members() {
         "'Second' is not an option. The existing options are: "
     );
     assert_eq!(plain("EvaluateArrayElement"), "Yes|Second|Second");
-    // OptionVarMemberlessEvaluate.al:170.
+    // corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Empty.
     assert_eq!(
         plain("EvaluateBlankStatement"),
         "'' is not an option. The existing options are: First,Second,Third|InvalidOptionString|Third"
@@ -842,7 +842,7 @@ fn a_record_field_with_an_option_caption_refuses() {
     refused("InterfaceCaptionField", "OptionCaption");
 }
 
-// An interface method's `var` parameter is gated as a procedure's (OptionVarMemberlessCallers.al:511, :604).
+// An interface method's `var` parameter is gated as a procedure's (corpus:"OVN Memberless Callers Tests"/Interface_GlobalRecordField, corpus:"OVN Memberless Callers Tests"/Interface_MembersVarParam).
 #[test]
 fn an_interface_call_reads_the_caller_s_members_from_the_measured_callers_only() {
     assert_eq!(plain("InterfaceLocal"), "Second|1|Second");
@@ -851,7 +851,7 @@ fn an_interface_call_reads_the_caller_s_members_from_the_measured_callers_only()
 }
 
 // A store into the memberless `var` parameter keeps the caller's members, inside the routine and after it (
-// OptionVarMemberlessWrites.al:112, :130, :250, :269, :472).
+// corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenFormat_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenEvaluate_Result, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenHop_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_StoreOtherOption_Inside, corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption).
 #[test]
 fn a_name_read_after_the_routine_stored_into_the_parameter_reads_the_caller_s_members() {
     assert_eq!(plain("AssignThenFormatInside"), "Second");
@@ -862,8 +862,8 @@ fn a_name_read_after_the_routine_stored_into_the_parameter_reads_the_caller_s_me
     assert_eq!(plain("AssignThenOrdinal"), "1|Second");
 }
 
-// Clear keeps the caller's members (OptionVarMemberlessWrites.al:226, :496); an Option with other members stored into an
-// element of the array keeps them too (:472).
+// Clear keeps the caller's members (corpus:"OVN Memberless Writes Tests"/MemberlessVar_Clear_Inside, corpus:"OVN Memberless Writes Tests"/VarArray_ClearArray); an Option with other members stored into an
+// element of the array keeps them too (corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption).
 #[test]
 fn clear_and_other_stores_into_a_memberless_var_parameter_keep_the_caller_s_members() {
     assert_eq!(plain("ClearInside"), "First");
@@ -871,8 +871,8 @@ fn clear_and_other_stores_into_a_memberless_var_parameter_keep_the_caller_s_memb
     assert_eq!(plain("ArrayAssignOther"), "Second");
 }
 
-// A local array CopyArray filled and a by-value array parameter hold the caller's members too (OptionVarMemberlessWrites.al:551,
-// :568); the assignment of the whole array is not measured and refuses.
+// A local array CopyArray filled and a by-value array parameter hold the caller's members too (corpus:"OVN Memberless Writes Tests"/LocalArray_CopyToMemberless,
+// corpus:"OVN Memberless Writes Tests"/ByValueArray_Memberless); the assignment of the whole array is not measured and refuses.
 #[test]
 fn a_copied_array_and_a_by_value_array_hold_the_caller_s_members() {
     refused("LocalArrayCopy", "assignment of an array of Options with members");
@@ -880,12 +880,12 @@ fn a_copied_array_and_a_by_value_array_hold_the_caller_s_members() {
     assert_eq!(plain("ByValueArrayParameter"), "Second");
 }
 
-// A publisher with members whose subscriber is declared without members: measured for a local (OptionVarMemberLists.al:531)
-// and a global (OptionVarMemberlessCallers.al:249); a field whose captions differ from its members refuses
-// when such a subscriber binds (:290).
+// A publisher with members whose subscriber is declared without members: measured for a local (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber)
+// and a global (corpus:"OVN Memberless Callers Tests"/Event_Global_MembersPublisher); a field whose captions differ from its members refuses
+// when such a subscriber binds (corpus:"OVN Memberless Callers Tests"/Event_CaptionField_MembersPublisher).
 #[test]
 fn a_memberless_subscriber_under_a_publisher_called_directly_refuses() {
-    // The probes raise every event through a procedure (OptionVarMemberLists.al:531; OVMC:249); a direct call is not measured.
+    // The probes raise every event through a procedure (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; OVMC:249); a direct call is not measured.
     for routine in [
         "MembersPublisherLocal",
         "MembersPublisherGlobal",
@@ -895,8 +895,8 @@ fn a_memberless_subscriber_under_a_publisher_called_directly_refuses() {
     }
 }
 
-// Caller kinds the corpus pins handed to a procedure (OptionVarMemberlessCallers.al:117-215, :332, :353;
-// OptionVarMemberlessWrites.al:411, :447).
+// Caller kinds the corpus pins handed to a procedure (corpus:"OVN Memberless Callers Tests"/ByValueParam_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueParam_ToOtherMembersVar, corpus:"OVN Memberless Callers Tests"/ByValueArrayElement_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/NamedReturnValue_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueRecordField_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueParam_ToPublisher, corpus:"OVN Memberless Callers Tests"/ByValueMemberless_ToMembersVar, corpus:"OVN Memberless Callers Tests"/Event_GlobalRecordField_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Event_LocalArrayElement_MemberlessPublisher;
+// corpus:"OVN Memberless Writes Tests"/VarRecordParam_FieldToMemberless, corpus:"OVN Memberless Writes Tests"/RecField_OwnTableProcedure_ToMemberless).
 #[test]
 fn callers_corpus_pr_1439_measured_run() {
     for (routine, shown) in [
@@ -920,7 +920,7 @@ fn callers_the_probe_does_not_measure_refuse() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LocalArrayToPublisher")), "First");
     refused("VarParameterWithMembersCaller", "a `var` parameter with members");
     // A global with members to a procedure's parameter with other members keeps its own
-    // (OptionVarMemberlessUnheard.al:415, :423); a memberless global is not measured.
+    // (corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard); a memberless global is not measured.
     assert_eq!(plain("GlobalToOtherMembers"), "First");
     for routine in ["GlobalVarArray", "MemberlessGlobalToMembers", "VarArrayHandedOn"] {
         refused(routine, "another member list");

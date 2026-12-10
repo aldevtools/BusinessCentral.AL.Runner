@@ -1,8 +1,9 @@
-//! The VM speed budget (ADR-031): instructions per iteration of eight small programs that run in the interpreter.
+//! The VM speed budget (ADR-031): instructions per iteration of nine small programs that run in the interpreter.
 //!
 //! The programs are the test codeunits of `tests/vm-bench` (our own AL code): an Integer loop, a Decimal loop, a procedure
 //! call, text builtins, math builtins, record operations, `RecordRef.FieldIndex` on a table with FlowFields and a byte
-//! loop of `OutStream.Write` and `InStream.Read` on a temporary Blob. Each runs
+//! loop of `OutStream.Write` and `InStream.Read` on a temporary Blob, and a call that passes a 65536-cell Byte array as a `var`
+//! argument. Each runs
 //! on one thread; the test counts the user-space instructions that thread executes while the tests of the codeunit run
 //! (`perf_event_open`), subtracts what an empty test codeunit costs (the session and the engine), and divides by the
 //! iterations. Instructions, not seconds: they do not move
@@ -44,7 +45,9 @@ struct Bench {
 /// are older and lower than their value plus 10 %. FieldIndex was set on 2026-10-27 from 4331 (al-runner issue 5911: the
 /// order of a table's fields worked out once, not on every call; it was 38861 before). StreamByteLoop was set on 2026-11-22 from
 /// 4487 (one iteration is a Write and a Read of one byte): it guards the stream byte path of the GZip trailer codeunit 75290,
-/// whose wall budget in perf_budget.rs only catches a codeunit several times slower.
+/// whose wall budget in perf_budget.rs only catches a codeunit several times slower. ArrayVarLoop was set on 2026-12-09 from 6951
+/// (measured without LTO; it was 531192 before the write-back of a var argument skipped the cells of an array of numbers,
+/// al-runner issue 10523): it guards a call that passes a large array of numbers.
 const BENCHES: &[Bench] = &[
     Bench {
         name: "IntLoop",
@@ -101,6 +104,13 @@ const BENCHES: &[Bench] = &[
         iterations: 100_000,
         limit_instructions: 4936,
         limit_cpu_ns: 1100,
+    },
+    Bench {
+        name: "ArrayVarLoop",
+        codeunit: 70010,
+        iterations: 20_000,
+        limit_instructions: 7650,
+        limit_cpu_ns: 1300,
     },
 ];
 const EMPTY: u32 = 70001;

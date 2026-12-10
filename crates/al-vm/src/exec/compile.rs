@@ -45,7 +45,27 @@ fn compile_form(
             locals: r.locals.iter().map(|l| l.ty.clone()).collect(),
             lowered: al_ir::types::ExprTypes::new(r),
         },
-        chunk: Chunk::empty(nlocals, report_locals(program, r)),
+        chunk: Chunk {
+            code: Vec::new(),
+            cap_sites: Vec::new(),
+            consts: Vec::new(),
+            places: Vec::new(),
+            types: Vec::new(),
+            calls: Vec::new(),
+            builtins: Vec::new(),
+            fors: Vec::new(),
+            appends: Vec::new(),
+            dotnets: Vec::new(),
+            aux: Vec::new(),
+            foreachs: Vec::new(),
+            specials: Vec::new(),
+            faults: Vec::new(),
+            ifaces: Vec::new(),
+            variant_copies: Vec::new(),
+            nlocals,
+            temps: 0,
+            report_locals: report_locals(program, r),
+        },
         next: nlocals,
         max: nlocals,
         loops: Vec::new(),
@@ -1337,6 +1357,7 @@ impl<'a> Compiler<'a> {
                 let at = self.emit(Op::Assert {
                     end: 0,
                     from: self.next,
+                    lone: crate::fieldref_value_into::lone_write(body),
                 });
                 self.block(body)?;
                 let end = self.here();
@@ -1423,6 +1444,9 @@ impl<'a> Compiler<'a> {
         };
         if self.variant_copy(p, e, single)? {
             return Ok(());
+        }
+        if record_of_variant(e) {
+            return self.store_place(p, e, single);
         }
         match p {
             // `FieldRef.Value` into a local, parameter or named return value of type Date, Time or DateTime (al-builtins
@@ -1554,7 +1578,8 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// `p := e` through `Op::StorePlace`, which writes through `Session::write_as`.
+    /// `p := e` through `Op::StorePlace` (a Variant into a Record slot: `Op::StoreRecordOfVariant`), which write through
+    /// `Session::write_as`.
     fn store_place(&mut self, p: &'a ir::Place, e: &'a ir::Expr, single: Option<(u32, SingleWriteKind)>) -> R<()> {
         let a = if has_index(p) {
             self.expr_copy(e)?
@@ -1580,6 +1605,12 @@ impl<'a> Compiler<'a> {
             },
             _ => None,
         };
+        // `p := V`, `V` a Variant, into a Record slot: `Op::StoreRecordOfVariant` writes as `Op::StorePlace` does and names
+        // the Variant as the source.
+        if record_of_variant(e) {
+            self.emit(Op::StoreRecordOfVariant { p: pi, a });
+            return Ok(());
+        }
         self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
@@ -1763,6 +1794,18 @@ fn is_field_value_conversion(t: &RtType, inner: &ir::Expr) -> bool {
         || matches!(t, RtType::Library(n) if n.eq_ignore_ascii_case("Blob"))
         || al_builtins::fieldref_value_temporal::is_number_target(t))
         && is_fieldref_value(inner)
+}
+
+/// Whether `e`, the right side of an assignment, is a Variant going into a Record slot: the `Variant.Into#1` the lowering
+/// puts around it there (al-sema `variant_into_assigned`, al-builtins `conv::assigned_record_slot`).
+fn record_of_variant(e: &ir::Expr) -> bool {
+    matches!(
+        e.unconverted(),
+        ir::Expr::Builtin { id, args, .. }
+            if *id == ids::VARIANT_INTO_1
+                && matches!(args.get(1), Some(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(code))))
+                    if al_builtins::conv::assigned_record_slot(*code))
+    )
 }
 
 fn is_fieldref_value(e: &ir::Expr) -> bool {

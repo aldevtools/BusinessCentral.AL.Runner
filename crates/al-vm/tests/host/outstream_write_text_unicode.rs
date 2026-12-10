@@ -1,6 +1,6 @@
 //! `OutStream.Write(Text)` and `BigText.Write(OutStream)` of characters a code page lacks and of characters outside the Basic
-//! Multilingual Plane. Pinned by streams/P132OutStreamUnicode.al:67-112 (the default stream), streams/P129StreamWriteText.al:126-141
-//! (a surrogate pair on each encoding) and streams/AuEdgeTests.al:250-318 (BigText.Write on each encoding).
+//! Multilingual Plane. Pinned by corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin, corpus:"LT P132 OutStream Unicode"/P132_Write_Default_Emoji_Surrogates (the default stream), corpus:"LT P129 Stream Write"/P129_WriteText_Surrogate_PerEncoding
+//! (a surrogate pair on each encoding) and corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_MSDosAndUtf16Stream (BigText.Write on each encoding).
 
 const SRC: &str = r#"
 table 60009 "OWT Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
@@ -97,7 +97,7 @@ fn run(routine: &str) -> String {
 
 #[test]
 fn characters_the_ms_dos_code_page_lacks_take_their_best_fit_byte() {
-    // P132OutStreamUnicode.al:84-89: greek `61E13F00`, u0100 `416100`, oe_ligature `BCCC00`.
+    // corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin: greek `61E13F00`, u0100 `416100`, oe_ligature `BCCC00`.
     assert_eq!(run("Greek"), "4:97 225 63 0 ");
     assert_eq!(run("Macron"), "3:65 97 0 ");
     assert_eq!(run("Ligature"), "3:188 204 0 ");
@@ -105,7 +105,7 @@ fn characters_the_ms_dos_code_page_lacks_take_their_best_fit_byte() {
 
 #[test]
 fn a_surrogate_pair_is_two_question_marks_on_a_code_page_and_one_character_on_unicode() {
-    // P132OutStreamUnicode.al:109 `613F3F6200`; P129StreamWriteText.al:135-139 (base64 YT8/YgA=, YfCfmIBiAA==, YQA92ADeYgAAAA==).
+    // corpus:"LT P132 OutStream Unicode"/P132_Write_Default_Emoji_Surrogates `613F3F6200`; corpus:"LT P129 Stream Write"/P129_WriteText_Surrogate_PerEncoding (base64 YT8/YgA=, YfCfmIBiAA==, YQA92ADeYgAAAA==).
     assert_eq!(run("Emoji"), "5:97 63 63 98 0 ");
     assert_eq!(run("EmojiMsDos"), "5:97 63 63 98 0 ");
     assert_eq!(run("EmojiWindows"), "5:97 63 63 98 0 ");
@@ -115,7 +115,7 @@ fn a_surrogate_pair_is_two_question_marks_on_a_code_page_and_one_character_on_un
 
 #[test]
 fn big_text_write_of_characters_a_code_page_lacks() {
-    // AuEdgeTests.al:278-279 `82E1C34F3F3F3FFF`, :295 `E9DF934F3F3F3FA0`, :315-316.
+    // corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream `82E1C34F3F3F3FFF`, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream `E9DF934F3F3F3FA0`, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_MSDosAndUtf16Stream.
     assert_eq!(run("BigDefault"), "8:130 225 195 79 63 63 63 255 ");
     assert_eq!(run("BigMsDos"), "8:130 225 195 79 63 63 63 255 ");
     assert_eq!(run("BigWindows"), "8:233 223 147 79 63 63 63 160 ");
@@ -124,7 +124,7 @@ fn big_text_write_of_characters_a_code_page_lacks() {
 
 #[test]
 fn write_text_with_a_length_ignores_it_on_unicode_and_cuts_the_text_on_a_code_page() {
-    // streams/P130WriteText.al:54-110: UTF-8 and UTF-16 write the whole text whatever the length; Windows and MS-DOS write
+    // corpus:"LT P130 WriteText"/P130_WriteText_WithLength_Utf8, corpus:"LT P130 WriteText"/P130_WriteText_WithLength_NonAscii: UTF-8 and UTF-16 write the whole text whatever the length; Windows and MS-DOS write
     // `äöü` of `äöü€` for the length 3 (`ok bytes=3 read=äöü/`).
     assert_eq!(run("LenUtf8"), "97 98 99 100 101 102 /97 98 99 ");
     assert_eq!(run("LenUtf16"), "97 0 98 0 ");

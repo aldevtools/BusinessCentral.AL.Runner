@@ -3,7 +3,7 @@
 //! `OnAfterPostReport(..., this)` and its subscribers call procedures the Manufacturing report extension declares
 //! (`SetProdOrder`) on the report they receive; about 960 tests of the Tests-SCM buckets (BC 29) were refused at
 //! `this` ("passed by reference ... is not lowered"). The corpus pins `this` as the running object inside report and
-//! page extensions (types/PYThisExtensions.al:ReportExtension_ThisAndPublicProcedure_BeforeAndAfterRun,
+//! page extensions (corpus:"PY This Probe"/ReportExtension_ThisAndPublicProcedure_BeforeAndAfterRun,
 //! PageExtension_ThisInTrigger) and a public procedure of a reportextension called on a variable of the base report
 //! (the same file); it does not pin `this` of a report as an argument (docs/probes-needed.md).
 

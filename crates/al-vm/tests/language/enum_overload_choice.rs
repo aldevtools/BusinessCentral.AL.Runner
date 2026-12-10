@@ -1,6 +1,6 @@
 //! Which overload of a procedure AL code declares runs when an argument is an enum, or goes into an enum parameter
 //! (al-runner issue 7445). An enum converts to an enum of another type only when the TARGET states
-//! `AssignmentCompatibility = true` (must-not-compile 0074, 0406; types/enum-option/PnE13EnumConv.al:81-111), an Integer
+//! `AssignmentCompatibility = true` (must-not-compile 0074, 0406; corpus:"LT PnE Enum Convert"/Argument_And_Exit_TakeTheOrdinal), an Integer
 //! converts to an enum (PnE13EnumConv.al:70-73 `TakeDst(I)`), and an enum to an Integer (compile matrix, `check/conv.rs`).
 //! When exactly one overload takes every argument, BC calls it: the other ones do not compile. When two take every
 //! argument and one of them needs one of these conversions, the one that declares the argument's own type wins (Option
@@ -69,7 +69,7 @@ fn an_enum_goes_to_the_integer_overload_when_the_other_enum_lacks_assignment_com
     assert_eq!(text(al_testkit::run_in(&s, "C", "F")), "integer 1");
 }
 
-/// An Integer converts to an enum (PnE13EnumConv.al:70-73) but not to a Text: the enum overload takes it.
+/// An Integer converts to an enum (corpus:"LT PnE Enum Convert"/TakeDstFromInt) but not to a Text: the enum overload takes it.
 #[test]
 fn an_integer_goes_to_the_enum_overload_over_a_text_one() {
     let s = src(r#"
@@ -156,7 +156,7 @@ fn an_integer_and_an_enum_go_to_the_overload_of_their_own_type() {
     assert_eq!(text(al_testkit::run_in(&s, "C", "F")), "integer enum");
 }
 
-/// codeunits/CwInterfaceLeads.al:143-167 `CW_Overload_OptionVsEnum`, with the enum overload declared first: an Integer
+/// corpus:"LT CW Interface Leads"/CW_Overload_OptionVsEnum `CW_Overload_OptionVsEnum`, with the enum overload declared first: an Integer
 /// and an Option go to the Option overload, an enum to its own.
 #[test]
 fn option_against_enum_overloads_follow_the_pinned_choice() {

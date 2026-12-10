@@ -7,9 +7,9 @@ fn outcome(o: &[(String, al_testrun::Outcome)], n: &str) -> String {
     format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x))
 }
 
-// A read under ReadIsolation RepeatableRead starts the write transaction (format-evaluate/Np4Misc.al:219
+// A read under ReadIsolation RepeatableRead starts the write transaction (corpus:"LT NP4 Misc Tests"/Reads
 // NP4_ReadIsolation_RepeatableRead_Reads: `findset Yes|1|Yes` as the first read). The assignment alone opens it (corpus PR 896,
-// Np4Misc.al Y9_RepeatableRead_SetAfterCommit_FirstRead `before=Yes`).
+// corpus:"LT NP4 Misc Tests" Y9_RepeatableRead_SetAfterCommit_FirstRead `before=Yes`).
 const ISOLATION: &str = r#"
 table 50680 "N68 Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50681 T
@@ -150,7 +150,7 @@ fn an_empty_error_out_of_a_list_or_worksheet_control_validate_ends_set_value_qui
     let o = outcomes_in(EMPTY_ERROR, "T");
     assert_eq!(outcome(&o, "OnList"), "Some(Pass)");
     assert_eq!(outcome(&o, "OnWorksheet"), "Some(Pass)");
-    // A ListPart inside a Card is pinned too (corpus PR 896, Np4EmptyError.al Y9_EE_ControlValidate_ListPartInCard).
+    // A ListPart inside a Card is pinned too (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard).
     assert_eq!(outcome(&o, "OnListPartInCard"), "Some(Pass)");
 }
 

@@ -1,6 +1,6 @@
 //! What the parts of a host read when the host moves to another row (lane L3).
-//! Mirrors pages/parts/PartReadsOpen.al (Next_SixParts_ReadsPerPartAfterHostMove,
-//! LastPrevious_SixParts_ReadsPerPartAfterHostMove) and pages/parts/PartViewFilter.al:381.
+//! Mirrors corpus:"LT PartReads Open" (Next_SixParts_ReadsPerPartAfterHostMove,
+//! LastPrevious_SixParts_ReadsPerPartAfterHostMove) and corpus:"LT PartView Filter"/Next_GreaterThanTenView_ReadsAfterHostMove.
 
 use al_testkit::text;
 
@@ -89,7 +89,7 @@ codeunit 51408 "MV Test"
 }
 "#;
 
-/// PartReadsOpen.al:269-283 (Next: no Plain reads, linked parts read forward and put the first row back), :336-379
+/// corpus:"LT PartReads Open"/Next_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove (Next: no Plain reads, linked parts read forward and put the first row back), corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation
 /// (Last forward; Previous and First read the linked parts last to first, a one-row part once).
 #[test]
 fn a_host_move_reads_only_its_linked_parts() {
@@ -150,7 +150,7 @@ codeunit 51414 "UP Test"
 
 /// A part hidden by a Visible expression whose procedure, called from the host's OnAfterGetCurrRecord, runs
 /// `CurrPage.Update`: the part fills its rows again after the host's code (pages/parts/
-/// HiddenPartCurrPageUpdateFalse.al:196-198).
+/// corpus:"LT HP UpdateFalse Tests"/UpdateFalse_ExprInvisible_OpenEdit).
 #[test]
 fn a_part_update_asked_by_host_code_refills_the_part() {
     let r = al_testkit::run_in(UPDATE_SRC, "UP Test", "Run");
@@ -204,7 +204,7 @@ codeunit 51425 "CL Test"
 "#;
 
 /// A part hidden by a Visible expression is open, so it runs its close triggers with its host; a literal
-/// `Visible = false` part never opened and runs none (pages/W1Parts.al:408-411).
+/// `Visible = false` part never opened and runs none (corpus:"W1 Parts Tests"/Part_HiddenByExpressionOrStatically_OnInit).
 #[test]
 fn a_part_hidden_by_an_expression_closes_with_its_host() {
     let r = al_testkit::run_in(CLOSE_SRC, "CL Test", "Run");
@@ -281,7 +281,7 @@ fn a_part_of_an_unsaved_host_validates_a_blank_link() {
 
 /// A write into the part of a host row that is not stored saves the host first and links the line to it: the line's link
 /// is validated with the typed key (PartLineBeforeHostKey.al:406 `HP.OnInsertRecord:D2 | H.OnInsert:D2 |
-/// L.OnValidate(Document No.):D2 ...` for New(); testpage/TestPageOpenNewPartLink.al:100 for a write).
+/// L.OnValidate(Document No.):D2 ...` for New(); corpus:"ONPL Tests"/OpenNew_NumberTyped_PartWriteCarriesTheNumber for a write).
 #[test]
 fn a_part_write_saves_the_unsaved_host_first() {
     let r = text(al_testkit::run_in(UNSAVED_SRC, "UH Test", "Write"));
