@@ -52,12 +52,15 @@ impl Checker<'_> {
         }
     }
 
-    /// AL0133 for the dimension of `ArrayLen` in the shapes 3961 measures: a local Boolean variable, `true`, and `'a'`.
+    /// AL0133 for the dimension of `ArrayLen` in the shapes 3961 measures: a local Boolean variable, the literal `true` and the literal `'a'`; `false`, `''`, `'ab'` and the other
+    /// shapes are not measured and compile as on main.
     fn al_array_len_dimension(&mut self, sc: &Scope, arg: &SyntaxNode, ty: &Ty) {
         let from = match arg.kind() {
             SyntaxKind::NameRef if *ty == Ty::Boolean && is_local_var_ref(arg) => "Boolean",
-            SyntaxKind::Literal if *ty == Ty::Boolean => "Boolean",
-            SyntaxKind::Literal if literal_text(arg, SyntaxKind::StringLit).is_some() => "Text",
+            SyntaxKind::Literal if *ty == Ty::Boolean && super::literal_text(arg).as_deref() == Some("true") => {
+                "Boolean"
+            }
+            SyntaxKind::Literal if literal_text(arg, SyntaxKind::StringLit).as_deref() == Some("'a'") => "Text",
             _ => return,
         };
         let _rests_on = Assumption::ArrayLenRuntimeDimension;

@@ -1,0 +1,5 @@
+# key	entry
+NAC Folds::RuntimeDim_OneDimParam_SmallerCaller	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_OneDimParam_SmallerArgument; main refuses)
+NAC Held::LocalAssignedFromReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_LocalDim_Integer; a variable answers its declared shape; main refuses)
+NAC Held::GlobalAssignedFromReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_GlobalDim; main refuses)
+NAC Held::ResultOfReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Result2D; main refuses)

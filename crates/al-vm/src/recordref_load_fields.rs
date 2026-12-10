@@ -43,9 +43,9 @@ fn positions(args: &[Arg]) -> Vec<Value> {
 }
 
 impl Session {
-    /// A number no field has is an error that names it (record/TestRecordPartialLoad.al
+    /// A number no field has is an error that names it (corpus:"Test Record Partial Load"
     /// PartialLoad_SetLoadFields_UnknownFieldNo_Throws). `LoadFields` reads the fields of the row the ref holds as
-    /// `Record.LoadFields` does (recordref-fieldref/fieldref/RecordRefLoadFieldsList.al:13-50); its unknown number
+    /// `Record.LoadFields` does (corpus:"LT FRTF LoadFields"/LoadFields_OneAndSeveral); its unknown number
     /// is not pinned.
     ///
     /// Field number 0 (recordref-fieldref/recordref/Y71RecRefLoadFields.al:293-525): SetLoadFields and AddLoadFields skip it
@@ -106,11 +106,13 @@ impl Session {
                     )));
                 }
                 if zero && positions.is_empty() && method == "SetLoadFields" {
-                    rec.borrow_mut().load.request = Some(Vec::new());
+                    let mut r = rec.borrow_mut();
+                    r.load.list.replace(Some(Vec::new()));
+                    r.load.list.set_empty_served(false);
                     return Ok(Value::Null);
                 }
                 // AddLoadFields(0) adds nothing; it is not the call without fields, which goes back to the full load
-                // (recordref-fieldref/recordref/Y71RecRefLoadFields.al:180-184, :380-382 `add_zero|loaded`).
+                // (corpus:"LT Y71 RecRef LoadFields"/TryShape, corpus:"LT Y71 RecRef LoadFields"/AddLoadFields_ZeroAndUnknown `add_zero|loaded`).
                 if zero && positions.is_empty() {
                     return Ok(Value::Null);
                 }
@@ -124,9 +126,9 @@ impl Session {
         }
     }
 
-    /// `RecordRef.SetAutoCalcFields`: a read then calculates the fields as for a Record (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:
+    /// `RecordRef.SetAutoCalcFields`: a read then calculates the fields as for a Record (corpus:"Test SetAutoCalcFields On Get":
     /// 112-124 RecordRef_SetAutoCalcFields_ThenGet_Calculates pins Get with one FlowField; the other reads share the Record rule).
-    /// The numbers are checked in order (recordref-fieldref/recordref/Y71RecRefLoadFields.al:405-484): 0 names the timestamp field
+    /// The numbers are checked in order (corpus:"LT Y71 RecRef LoadFields"/SetAutoCalcFields_ZeroAndUnknown, corpus:"LT Y71 RecRef LoadFields"/TryAreLoaded, corpus:"LT Y71 RecRef LoadFields"/AreLoaded): 0 names the timestamp field
     /// and raises `The timestamp field in the <table> table must be a FlowField.` (DB:Ok), an unknown number raises FieldNotFound,
     /// and a normal field the FlowField error that names it.
     pub(crate) fn recordref_set_auto_calc_fields(

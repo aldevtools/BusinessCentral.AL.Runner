@@ -1,4 +1,4 @@
-//! The import of a text into a Guid field by a port without FormatEvaluate (Legacy), as xmlports/import/XpLegacyGuidImport.al
+//! The import of a text into a Guid field by a port without FormatEvaluate (Legacy), as corpus:"XP LGI Tests"
 //! measures it. Only the cells that file measures are answered; every other text keeps main's refusal (`xp_value`).
 
 use super::shape::{XmlGuid, xml_guid};
@@ -28,11 +28,11 @@ pub(super) enum LegacyGuidSite {
 
 impl LegacyGuidSite {
     /// The site of a text `written` for a node of kind `kind` in a port of format `format`, each fact as the probe's ports
-    /// have it (XpLegacyGuidImport.al):
-    /// - a field attribute of a Format = Xml port (port 75181, :32-51);
-    /// - a field element of that port written with a start and an end tag (:174 `<Ref2></Ref2>`);
+    /// have it (corpus:"XP LGI Tests"):
+    /// - a field attribute of a Format = Xml port (port 75181, corpus:xmlport:"XP LGI Xml");
+    /// - a field element of that port written with a start and an end tag (corpus:"XP LGI Tests"/ElemDoc `<Ref2></Ref2>`);
     /// - a field of a Format = VariableText port with the default delimiter and separators (`default_separators`, from
-    ///   `assigned::default_separators`; port 75182, :53-71), the value standing in the field delimiter (:263-267).
+    ///   `assigned::default_separators`; port 75182, corpus:xmlport:"XP LGI VarText"), the value standing in the field delimiter (corpus:"XP LGI Tests"/LGI_VarText_Forms).
     ///
     /// `None` for everything else: a self-closed element, a value outside the delimiter, other delimiters and separators,
     /// FixedText and other node kinds are not measured.
@@ -91,10 +91,10 @@ struct Form {
     spaced: bool,
 }
 
-/// What the import of `raw` (the text before the trim) at `site` gives, as measured by XpLegacyGuidImport.al. `Unpinned` for every text the file does not measure.
+/// What the import of `raw` (the text before the trim) at `site` gives, as measured by corpus:"XP LGI Tests". `Unpinned` for every text the file does not measure.
 pub(super) fn legacy_guid(site: LegacyGuidSite, raw: &str) -> XmlGuid {
     use LegacyGuidSite::*;
-    // An empty attribute is the null Guid (:211 `empty`); an empty element and an empty VariableText field fail (:243, :266).
+    // An empty attribute is the null Guid (corpus:"XP LGI Tests"/LGI_Xml_Attribute_Forms `empty`); an empty element and an empty VariableText field fail (corpus:"XP LGI Tests"/LGI_Xml_Element_Forms, corpus:"XP LGI Tests"/LGI_VarText_Forms).
     if raw.is_empty() {
         return if site == XmlAttribute {
             XmlGuid::Value([0; 16])

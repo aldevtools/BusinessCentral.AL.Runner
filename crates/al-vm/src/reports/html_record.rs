@@ -5,8 +5,8 @@ use super::*;
 impl Session {
     /// Whether a save to a file with a record argument has the one shape the corpus pins: the static Html save of a report
     /// with an RDLC layout (its file present, no custom layout), not processing-only, the answer used. It answers false with
-    /// `ReportUnsupportedFormat` and writes no file (al-language-onprem/reports/layouts-saveas/AMRdlcSaveAs.al:454-469
-    /// `static html filtered`, the call at :330). Every other shape is refused here, before anything runs, because what
+    /// `ReportUnsupportedFormat` and writes no file (corpus:"LT AM OP SaveAs Tests"/Static_SaveAsHtml_IsRefused
+    /// `static html filtered`, the call at corpus:"LT AM OP SaveAs Tests"/TryStatic). Every other shape is refused here, before anything runs, because what
     /// the record filters is not pinned.
     pub(super) fn html_record_save_is_pinned(
         &mut self,

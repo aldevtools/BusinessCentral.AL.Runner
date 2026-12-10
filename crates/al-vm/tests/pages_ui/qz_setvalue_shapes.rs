@@ -1,6 +1,6 @@
 //! SetValue shapes writer QZ pinned in corpus bump 54: a list control over an Enum field with NotBlank
-//! (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:4021), CharAllowed on a list (record/table-properties/XTablePropsTests.al:928)
-//! and expression controls of a card without a source table (testpage/P146PageExprSetValue.al:506).
+//! (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List), CharAllowed on a list (corpus:"LT X Table Props Tests"/QZ_CharAllowed_TestPage_List)
+//! and expression controls of a card without a source table (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls).
 
 fn text(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
     match r {

@@ -136,6 +136,33 @@ fn xmldocument_readfrom_neighbors_keep_compiling() {
     assert!(!got.iter().any(|d| d.starts_with("AL0133")), "{got:?}");
 }
 
+/// AL0133 for the dimension of `ArrayLen` only in the shapes must-not-compile 3961 measures: a local Boolean variable, `true`
+/// and `'a'`. `false`, `''` and `'ab'` are not measured and keep compiling.
+#[test]
+fn arraylen_dimension_is_al0133_only_for_the_measured_boolean_and_text() {
+    let one = |dim: &str| {
+        diags(&[&cu(&format!(
+            "procedure P() var A: array[3, 4] of Integer; B: Boolean; N: Integer; begin B := true; N := ArrayLen(A, {dim}); end;"
+        ))])
+    };
+    assert_eq!(
+        one("B"),
+        ["AL0133 Argument 2: cannot convert from 'Boolean' to 'Integer'"]
+    );
+    assert_eq!(
+        one("true"),
+        ["AL0133 Argument 2: cannot convert from 'Boolean' to 'Integer'"]
+    );
+    assert_eq!(
+        one("'a'"),
+        ["AL0133 Argument 2: cannot convert from 'Text' to 'Integer'"]
+    );
+    for neighbor in ["false", "''", "'ab'", "2"] {
+        let got = one(neighbor);
+        assert!(!got.iter().any(|d| d.starts_with("AL0133")), "{neighbor}: {got:?}");
+    }
+}
+
 const IFACE: &str = "interface \"MNC I3833\" { procedure Calc(): Integer; } \
     codeunit 50171 \"MNC C3833\" implements \"MNC I3833\" { procedure Calc(): Integer begin exit(1); end; } \
     codeunit 50173 \"Other\" { procedure Calc(): Integer begin exit(1); end; }";

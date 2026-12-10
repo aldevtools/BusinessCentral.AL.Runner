@@ -1,8 +1,8 @@
 //! An Option handed to a `var` parameter whose declared member list differs from the variable's (al-runner issues 7994 and
 //! 8291): which members the parameter reads while the call runs, and which the caller's variable has after it. Pinned by
-//! tests/al-language/types/enum-option/: OptionVarMemberLists.al, OptionVarMemberlessEvaluate.al (OVME),
-//! OptionVarMemberlessWrites.al (OVMW), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessUnheard.al (OVMU, an event
-//! publisher no subscriber hears) and OptionVarMemberlessDirectCallers.al. The callers the corpus does not pin are refused
+//! tests/al-language/types/enum-option/: corpus:"OVM Member Lists Tests", corpus:"OVM Memberless Eval Tests" (OVME),
+//! corpus:"OVN Memberless Writes Tests" (OVMW), corpus:"OVN Memberless Callers Tests" (OVMC), OptionVarMemberlessUnheard.al (OVMU, an event
+//! publisher no subscriber hears) and corpus:"OVN Direct Callers Tests". The callers the corpus does not pin are refused
 //! where the call is lowered (al-sema `lower/var_option_arg.rs`).
 //!
 //! An Option handed to a `var` parameter whose declared member list differs from the value's (al-
@@ -51,12 +51,12 @@ pub(crate) fn has_var_option_param(r: &al_ir::Routine, memberless_list: bool) ->
 
 /// The value a `var` parameter of type `ty` takes when it is handed `v`; `None`: the usual conversion.
 /// - Declared without members, it keeps the members of the value handed in: Format, StrSubstNo and Evaluate in the callee
-///   read the caller's members (OptionVarMemberLists.al:241, :364, :510, :531; OptionVarMemberlessEvaluate.al:77-244;
+///   read the caller's members (corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_CallerLocal, corpus:"OVM Member Lists Tests"/MemberlessVar_TwoHops, corpus:"OVM Member Lists Tests"/Event_MemberlessPublisher, corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Name, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_NameLowerCase, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_NameBlanks, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal1, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal7, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Unknown, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Empty, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Names, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Others, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateThenCalleeFormat;
 ///   OVMC:117-573).
-/// - An array declared of Options without members shares the caller's elements, which keep their members (OptionVarMemberLists.al:468;
+/// - An array declared of Options without members shares the caller's elements, which keep their members (corpus:"OVM Member Lists Tests"/MemberlessVarArray_Callee;
 ///   OVMW:472-513): the usual binding.
 /// - A subscriber's parameter with members, handed a value with another list: refused (not measured). A procedure's
-///   parameter with members reads its own (OptionVarMemberLists.al:398), the usual conversion; a publisher's takes it as on
+///   parameter with members reads its own (corpus:"OVM Member Lists Tests"/OtherMembersVar_CalleeFormatAndAssign), the usual conversion; a publisher's takes it as on
 ///   main (al-sema refuses the callers the probes do not measure).
 pub(crate) fn var_binding(v: &Value, ty: &RtType, subscriber: bool) -> Option<Result<Value, Signal>> {
     let (Value::Option(_, has), RtType::Option(declared)) = (v, ty) else {
@@ -78,10 +78,10 @@ pub(crate) fn var_binding(v: &Value, ty: &RtType, subscriber: bool) -> Option<Re
 
 /// The value a `var` argument's local or global Option variable of type `declared` takes back after the call, which left it
 /// `v`; `current` is the variable's value now. The variable has its own members again: a declared list, or, declared
-/// without members, the members it holds (a memberless caller stays memberless, OptionVarMemberLists.al:432; a memberless
-/// `var` parameter handed on keeps its caller's, :364). After an empty body, `Value := 1` (:224), a write to another list
-/// (`Value::C` gives Third, :398), a TryFunction and an error after the write (:552, :566), a store of any Option and Clear
-/// (OVMW:226, :269). An array is not touched: its elements are the caller's (OVMW:472). `None`: `v` as it is.
+/// without members, the members it holds (a memberless caller stays memberless, corpus:"OVM Member Lists Tests"/MemberlessCaller_MembersVar; a memberless
+/// `var` parameter handed on keeps its caller's, corpus:"OVM Member Lists Tests"/MemberlessVar_TwoHops). After an empty body, `Value := 1` (corpus:"OVM Member Lists Tests"/MemberlessVar_Assign1_CallerFormat), a write to another list
+/// (`Value::C` gives Third, corpus:"OVM Member Lists Tests"/OtherMembersVar_CalleeFormatAndAssign), a TryFunction and an error after the write (corpus:"OVM Member Lists Tests"/MemberlessVar_TryFunctionAssign, corpus:"OVM Member Lists Tests"/MemberlessVar_AssignThenError), a store of any Option and Clear
+/// (OVMW:226, corpus:"OVM Member Lists Tests"/MemberlessByValue_CalleeAssign_CallerLocal). An array is not touched: its elements are the caller's (OVMW:472). `None`: `v` as it is.
 pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() -> Option<Value>) -> Option<Value> {
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
@@ -100,8 +100,8 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
 /// The value a `var` parameter slot declared `declared` takes when the routine stores `v` into it while it holds `current`
 /// (`var_param`: the slot is a `var` parameter of the running routine). Declared without members and holding the caller's
 /// members, it keeps them and takes the ordinal of `v`, whatever `v`'s members: an Integer, an Option with other members,
-/// without members or with the same, Evaluate and Clear (OVMW:112, :130, :162, :212, :226, :269;
-/// OptionVarMemberlessEvaluate.al:244). Declared with members and holding a value that carries another list or none (only a
+/// without members or with the same, Evaluate and Clear (OVMW:112, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal1, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Unknown, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Names, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Others, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateFormatNumber9;
+/// corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateThenCalleeFormat). Declared with members and holding a value that carries another list or none (only a
 /// binding `carried::Session::carried_args` let through gives it one), it keeps that list: `:=` of an own member gives the
 /// value's member or the number (assumption var-option-carried-members, corpus PR 1569 OptionVarMembersCallee.al
 /// VarHop_Other_* `write inside` `|Third|2`, VarHop_Memberless_* `|2|2`; CalleeOps_VarHop_* Evaluate and `:= 1`), and Clear
@@ -203,6 +203,9 @@ pub(crate) enum Store {
     /// operator (`Op::StorePlace` `own`). The explicit `Rec.Field := Rec.Field op x` is `Assign`. It writes as `Assign` does; only the Decimal field range check
     /// (`Session::write_record_field`) tells them apart.
     AssignCompound(al_ir::BinOp),
+    /// `Target := V`, `V` a Variant, into a record variable, when the Variant holds a record (`Op::StoreRecordOfVariant`). It
+    /// writes as `Assign` does; only the whole write it notes tells them apart (`records/whole_write_cells.rs`).
+    AssignRecordOfVariant,
     /// `A[i] := x`, `x` a variable of the running routine's `var` section, into an element of an array of memberless Options
     /// (al-sema marks it: `ir::Expr::VarSectionValue`, `Session::store_var_section`).
     AssignVarSection,
@@ -259,7 +262,7 @@ pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: Bui
 /// The value an element of an array of Options declared without members (`el`) takes when `how` stores `v` into it, in
 /// `array`, while it holds `current` with members: a caller's members, of a `var` array parameter, of a by-value array
 /// parameter, or CopyArray filled. `v` comes unconverted from `A[i] := x` (al-sema `memberless_option_array_assign`).
-/// Pinned (OptionVarMemberlessWrites.al (OVMW), OptionVarMemberlessEvaluate.al (OVME)):
+/// Pinned (corpus:"OVN Memberless Writes Tests" (OVMW), OptionVarMemberlessEvaluate.al (OVME)):
 /// - an Integer assigned keeps the held members, with the ordinal: in a `var` array parameter (OVMW:790, :801), a by-value
 ///   array parameter (OVMW:833) and a local array CopyArray filled (OVMW:560, :813);
 /// - in a `var` array parameter only: Evaluate keeps them (OVME:552), and so does Clear of the element (OVMW:799); an Option
@@ -384,7 +387,7 @@ impl crate::Session {
     /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): whether the caller
     /// hands its `var` Option parameter declared with members a variable the probes measure handing on to an event publisher
     /// with a memberless subscriber (`var_option_subscriber_refusal`). Each measured cell has the caller's members equal to the
-    /// parameter's and a variable of the caller's `var` section (OptionVarMemberLists.al:531), a global (OVMC:249), a
+    /// parameter's and a variable of the caller's `var` section (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber), a global (OVMC:249), a
     /// parameter passed by value (OVMC:196) or a field without OptionCaption and OptionCaptionML of a record of the caller's
     /// `var` section (OVMC:311). A field whose captions differ shows its caption in the subscriber (OVMC:290), which the value
     /// does not carry.
@@ -433,7 +436,7 @@ impl crate::Session {
     ///   whose write-back the call skips (`Session::write_backs`).
     /// - a parameter with members that a subscriber declares without members: the subscriber reads the publisher's members
     ///   (`var_binding`). Measured only through a procedure's `var` parameter with the publisher's members that its caller
-    ///   handed a variable `option_hops_of` names (OptionVarMemberLists.al:531; OVMC:196, :249, :311). Every other argument
+    ///   handed a variable `option_hops_of` names (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; OVMC:196, corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_CallerLocal, corpus:"OVM Member Lists Tests"/MemberlessVar_EmptyBody_RecordField). Every other argument
     ///   refuses: a parameter handed on twice, a caller without members, a field whose captions differ (OVMC:290: BC shows
     ///   the caption).
     pub(crate) fn var_option_publisher_args(
@@ -501,9 +504,7 @@ impl crate::Session {
         let Some(Some(t)) = self.engine.tables.get(id as usize) else {
             return false;
         };
-        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_)))
-            && self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
+        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && self.option_without_captions(t, pos)
     }
 
     /// Whether place `p`, holding `value` and handed directly to `var` parameter `param` of event publisher `object` with

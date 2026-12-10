@@ -1,0 +1,2 @@
+# key	entry
+# BC's TestRunnerHub, RequiredTestIsolation = Function, tests after a test that failed (corpus PR 2030). Main equals head on every version. On BC 27 the run has no hub route (gate TestRunnerHubRequiredIsolationFrom28: the test route, runner 130450, runs the codeunit under Codeunit isolation), so no checkpoint is taken and nothing is put back on either binary.

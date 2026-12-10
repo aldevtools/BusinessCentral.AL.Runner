@@ -181,7 +181,12 @@ pub(super) fn group_thousands(n: i64) -> String {
 
 pub(super) fn strsubstno(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let template = text_arg(args, 0)?;
-    let values = super::messages::composite_args(ctx, &args[1..])?;
+    let mut values = super::messages::composite_args(ctx, &args[1..])?;
+    for v in &mut values {
+        if let Value::PlaceholderSize(mark, _) = v {
+            *v = crate::placeholder_output::size_text(mark, &template)?;
+        }
+    }
     Ok(Value::Text(substitute_fields(&template, &values, ctx)?.into()))
 }
 
@@ -277,16 +282,18 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// parameter takes the caller's array whatever size it was declared with (corpus:"W7 Var Array": a parameter declared
 /// `array[3]` called with `array[2]` and `array[5]` sees 2 and 5, BC 27.5 and 29.0).
 ///
-/// With a dimension (al-sema `lower/array_len.rs`), the dimension comes first, then either the declared length of each
-/// dimension (a variable or a procedure result, whose shape is its declaration), or the array and the declared length of
-/// each dimension of the parameter that holds it. A parameter holds the caller's array, and the array's own shape answers
-/// (collections/ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed, _Reshaped, ArrayLen_Param3D_Var_Reshaped: assumption
-/// `arraylen-runtime-dimension`). A dimension from 1 to the number of dimensions answers its length; any other raises
+/// With a dimension (al-sema `lower/array_len.rs`), the arguments are either the dimension and the declared length of each
+/// dimension (a variable or a procedure result, whose shape is its declaration), or, for a parameter, whether the dimension
+/// is a constant, the dimension, the array it holds and the declared length of each dimension. A parameter holds the
+/// caller's array, and the array's own shape answers where it is measured (`parameter_shape`). A dimension from 1 to the number of dimensions answers its length; any other raises
 /// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; ArrayLenShapes.al ArrayLen_Result1D `rt d2`).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let (dim, lengths) = match &*args {
         [Value::Array(_)] | [] => return array_len_of(args),
-        [dim, Value::Array(a), declared @ ..] => (dim, own_shape(&a.borrow(), &declared_lengths(declared)?)?),
+        [Value::Boolean(constant), dim, Value::Array(a), declared @ ..] => (
+            dim,
+            parameter_shape(&a.borrow(), declared_lengths(declared)?, *constant)?,
+        ),
         [dim, declared @ ..] => (dim, declared_lengths(declared)?),
     };
     let dim = dimension(dim)?;
@@ -306,20 +313,33 @@ pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
     }
 }
 
-/// The shape of the array a parameter holds. A shape other than the parameter's declared one answers through the
-/// assumption `arraylen-runtime-dimension`; an array of another number of dimensions does not compile in the measured
-/// shape (must-not-compile 3962 on corpus PR 1881) and is refused in every other.
-fn own_shape(cells: &crate::array_cells::ArrayCells, declared: &[u32]) -> Result<Vec<u32>, Signal> {
-    let Some(dims) = cells.dims() else {
-        return unsupported("ArrayLen of an array whose elements no longer fill its shape");
-    };
-    if dims.len() != declared.len() {
-        return unsupported("ArrayLen of an array held by a parameter of another number of dimensions");
+/// The shape `ArrayLen` of a parameter answers, for the array `cells` it holds. The caller's shape answers for a parameter of
+/// two or three dimensions that holds an array of the same number of dimensions and cells (`ArrayCells::measured_caller_shape`,
+/// ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed, _Reshaped, ArrayLen_Param3D_Var_Reshaped) and, with a dimension that
+/// is not a constant, for a one-dimensional parameter of any length (ArrayLen_OneDimParam_SmallerArgument: assumption
+/// `arraylen-runtime-dimension`, flagged; a constant dimension only when the shape differs from the declared one). Every other shape keeps main's
+/// result: a constant dimension folds the declared length, another dimension is refused.
+fn parameter_shape(
+    cells: &crate::array_cells::ArrayCells,
+    declared: Vec<u32>,
+    constant: bool,
+) -> Result<Vec<u32>, Signal> {
+    let own = cells.measured_caller_shape(&declared).or_else(|| {
+        let one_dimension = declared.len() == 1 && !constant;
+        cells.dims().filter(|d| one_dimension && d.len() == 1)
+    });
+    match own {
+        Some(own) => {
+            if !constant || own != declared.as_slice() {
+                crate::assumptions::assume(crate::assumptions::Assumption::ArrayLenRuntimeDimension);
+            }
+            Ok(own.to_vec())
+        }
+        None if constant => Ok(declared),
+        None => unsupported(
+            "ArrayLen with a dimension that is not a constant of a parameter that holds an array of a shape that is not measured",
+        ),
     }
-    if dims != declared {
-        crate::assumptions::assume(crate::assumptions::Assumption::ArrayLenRuntimeDimension);
-    }
-    Ok(dims.to_vec())
 }
 
 /// The declared length of each dimension, as the lowering passes them.

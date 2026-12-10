@@ -738,7 +738,7 @@ fn a_handle_held_outside_the_globals_refuses() {
 
 // The run's one login on the TestRunnerHub sets a group 1 filter in the corpus (al-testrun runtime/held_login.rs `thaw_held`): the image
 // carries it, and a later session reads it as the login's session does (here: the read another record's filter makes is
-// refused in both, FilterGroupOtherVariable.al measures no Count).
+// refused in both, corpus:"REC FG1 Other Variable" measures no Count).
 #[test]
 fn a_group_1_filter_the_login_set_comes_back() {
     let mut f = fx();
@@ -934,7 +934,7 @@ fn a_committed_row_blob_keeps_every_buffer_field() {
 }
 
 // What AL sees of a field the bytes form left out: a UTF-16 Read(Text) of bytes a Write of a Byte put through a UTF-16
-// OutStream is refused (`BlobBuf::utf16_binary`, stream_read_len.rs `utf16`; streams/PnE04Streams.al:162-183); a Get hands
+// OutStream is refused (`BlobBuf::utf16_binary`, stream_read_len.rs `utf16`; corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator); a Get hands
 // out the row's mark with the copy (`copy_blob`), so the twin refuses as the original does.
 #[test]
 fn a_committed_row_blob_mark_refuses_in_the_twin_as_in_the_original() {

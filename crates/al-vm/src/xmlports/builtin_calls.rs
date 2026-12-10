@@ -32,7 +32,7 @@ impl Session {
         Err(Signal::Exit(None))
     }
 
-    /// Filename(): empty until set, per instance (P94XpFilename.al: Fresh_Empty, Set_ReadBack, Set_TwoInstancesIndependent).
+    /// Filename(): empty until set, per instance (corpus:"LT P94 Xp Filename": Fresh_Empty, Set_ReadBack, Set_TwoInstancesIndependent).
     pub(super) fn xp_filename_builtin(
         &mut self,
         id: al_ir::BuiltinId,
@@ -64,7 +64,7 @@ impl Session {
         }
     }
 
-    /// TextEncoding(): MSDos until declared or set (UTF8 when declared so); the setter takes the member (P94XpEncoding.al:
+    /// TextEncoding(): MSDos until declared or set (UTF8 when declared so); the setter takes the member (corpus:"LT P94 Xp Encoding":
     /// Getter_Defaults, Setter_ReadBack). Which bytes an export then writes is separate.
     pub(super) fn xp_text_encoding_builtin(
         &mut self,
@@ -129,8 +129,11 @@ impl Session {
             }
             other => return unsupported(format!("{id} with the stream {}", other.describe())),
         }
+        if dir == Dir::Export {
+            root_lines::refuse_unmeasured_run_form(&schema, args.get(2))?;
+        }
         // The record only seeds the table view
-        // (xmlports/TestXmlPortObject.al:XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet,
+        // (corpus:"Test XmlPort Object"/XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet,
         // :XmlPort_Export_StaticWithRecord_RespectsFilters).
         if let Some(rec) = args.get(2) {
             self.xp_set_view(&inst, Some(rec))?;
@@ -139,7 +142,7 @@ impl Session {
     }
 
     /// The static `Xmlport.Run(Number, RequestWindow, Import, Record)`. Pinned: an id no xmlport declares raises the missing-object
-    /// error (metadata/session-system/P94XpPathFlow.al:RunStatic_UnknownNumbers; errors/W5MissingObject.al:
+    /// error (corpus:"LT P94 Xp Run"/RunStatic_UnknownNumbers; corpus:"W5 Missing Object Tests":
     /// MissingReport_Page_XmlPort), and an import of an export-only xmlport raises its direction error (same file:
     /// RunStatic_ImportWithoutSource). What a run that passes those checks reads or writes is in no corpus test and is refused.
     pub(super) fn xp_static_run(&mut self, id: al_ir::BuiltinId, args: &[Value]) -> Result<Value, Signal> {

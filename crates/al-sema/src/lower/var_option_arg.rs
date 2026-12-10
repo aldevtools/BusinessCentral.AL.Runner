@@ -1,8 +1,8 @@
 //! A `var` Option argument whose declared member list differs from the parameter's (al-runner issues 7994 and 8291). The run
 //! gives a parameter declared without members the caller's members, and the caller's variable its own back after the call
-//! (al-vm `var_option`; tests/al-language/types/enum-option/OptionVarMemberLists.al,
-//! OptionVarMemberlessEvaluate.al, OptionVarMemberlessCallers.al, OptionVarMemberlessWrites.al and
-//! OptionVarMemberlessDirectCallers.al). This module refuses each pair of call kind (procedure, interface method) and caller
+//! (al-vm `var_option`; corpus:"OVM Member Lists Tests",
+//! corpus:"OVM Memberless Eval Tests", corpus:"OVN Memberless Callers Tests", corpus:"OVN Memberless Writes Tests" and
+//! corpus:"OVN Direct Callers Tests"). This module refuses each pair of call kind (procedure, interface method) and caller
 //! the corpus does not pin, leaves an event publisher called directly to the run (al-vm
 //! `Session::var_option_publisher_args`), and routes `A[i] := x` into an array of memberless Options to the run, marking
 //! `x` when it is a variable of the routine's `var` section.
@@ -317,11 +317,11 @@ impl Lowerer<'_> {
     /// `A[i] := x` into an element of an array of Options declared without members, `x` an Integer or an Option: the value goes
     /// in unconverted, so that the run tells an Integer, an Option without members and an Option with its own members apart
     /// in an element that holds a caller's members (al-vm `var_option::element_store`,
-    /// OptionVarMemberlessWrites.al:472); in any other element the run converts it as the assignment would. An Option `x` that is
+    /// corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption); in any other element the run converts it as the assignment would. An Option `x` that is
     /// a variable of the routine's `var` section goes in as `ir::Expr::VarSectionValue`: the measured stores take their value
-    /// from one (OVMW:762, :771, :780); the value of another place may hold another list than its declared one. `A := B` of an
+    /// from one (OVMW:762, corpus:"OVN Memberless Writes Tests"/ArrayStoreMemberlessLocal, corpus:"OVN Memberless Writes Tests"/ArrayStoreSameMembers); the value of another place may hold another list than its declared one. `A := B` of an
     /// array of Options with members into one of Options without members refuses: the probe notes that BC does not compile
-    /// it (AL0145, OptionVarMemberlessWrites.al:31) and measures CopyArray instead (:530, :551). `None`: another statement.
+    /// it (AL0145, the file header of corpus:"OVN Memberless Writes Tests") and measures CopyArray instead (corpus:"OVN Memberless Writes Tests"/VarArray_CopyArray, corpus:"OVN Memberless Writes Tests"/LocalArray_CopyToMemberless). `None`: another statement.
     pub(super) fn memberless_option_array_assign(
         &mut self,
         n: &SyntaxNode,

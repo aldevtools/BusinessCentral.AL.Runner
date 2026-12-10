@@ -214,13 +214,7 @@ impl<'a> Checker<'a> {
             SyntaxKind::Literal => {
                 let tok = al_syntax::ast::significant_green_tokens(node).find(|t| !t.kind().is_trivia())?;
                 match tok.kind() {
-                    SyntaxKind::StringLit => {
-                        let text = tok.text();
-                        let inner = text.get(1..text.len().saturating_sub(1))?;
-                        // Each doubled quote is one character of the value (`replace` and `matches` both take the
-                        // pairs from the left).
-                        Shape::Str(inner.chars().count() - inner.matches("''").count())
-                    }
+                    SyntaxKind::StringLit => Shape::Str(al_syntax::ast::string_lit_text(tok.text()).chars().count()),
                     SyntaxKind::Integer => Shape::Int,
                     SyntaxKind::Decimal => Shape::Dec,
                     SyntaxKind::BigIntLit => {

@@ -125,6 +125,7 @@ fn every_filter_expression() -> Vec<FilterExpr> {
 fn every_filter_expression_reads_back_identical() {
     for (i, expr) in every_filter_expression().into_iter().enumerate() {
         let f = FieldFilter {
+            typed_equal_ends: false,
             lang: 1031,
             field: i,
             expr,

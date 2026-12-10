@@ -1,0 +1,12 @@
+# key	entry
+NTP Neighbors::CaptionMLTable_FieldNotFound_NamesEnuCaption	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al NoMatch_FieldAndKeep, the table caption from CaptionML)
+NTP Neighbors::Decimal_OneDigit_Kept	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al:348 Decimal Amount=5 stored as written; runs after Field_NumberNoField_KeepsMainRefusal, refused on main and head)
+NTP Neighbors::Decimal_TwoDigits_Kept	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolveR1.al Decimal_Digits, two digits before the point; runs after Field_NumberNoField_KeepsMainRefusal)
+NTP Neighbors::Field_CaptionPrefix	ASSUMED tablefilter-name-prefix (corpus PR 1890, TableFilterNameResolve.al FieldName_PrefixOrder Zeta Ca)
+NTP Neighbors::Field_NamePrefix_LowestNumber	ASSUMED tablefilter-name-prefix (corpus PR 1890, TableFilterNameResolve.al FieldName_PrefixOrder Ra)
+NTP Neighbors::German_FieldCaptionML_Stored	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al Language_Deu)
+NTP Neighbors::German_FieldNotFound_DeuCaption	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al Language_Deu unknown_field)
+NTP Neighbors::German_UnknownName	ASSUMED ran-after-refused-step,tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al Language_Deu deu_caption)
+NTP Neighbors::Table_Prefix_LowestId	ASSUMED tablefilter-name-prefix (corpus PR 1890, TableFilterNameResolve.al TableName_PrefixOrder, lowest id)
+NTP Neighbors::Table_ReporterShape_NamePrefix	ASSUMED tablefilter-name-prefix (corpus PR 1890, issue 10179 shape, TableFilterNameResolve.al TableName_PrefixOrder)
+NTP Neighbors::Table_UnknownNumber_NamesNumber	ASSUMED tablefilter-name-forms (corpus PR 1890, TableFilterNameResolve.al NoMatch_BareUnknownNumber)

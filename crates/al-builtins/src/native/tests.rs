@@ -50,10 +50,15 @@ pub(crate) struct TestCtx {
     /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
     /// `None` as for a codeunit that was not compiled.
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
+    /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
+    pub(crate) language: Option<i32>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
         format!("E{o}")
+    }
+    fn language(&self) -> i32 {
+        self.language.unwrap_or(1033)
     }
 }
 impl Ctx for TestCtx {
@@ -224,11 +229,16 @@ fn every_registered_id_is_in_the_catalog() {
         "FieldRef.SetRangeMixed#1",
         "FieldRef.SetFilterTyped#1",
         "FieldRef.SetFilterVariant#1",
+        "FieldRef.SetFilterLabel#1",
         "FieldRef.SetRangeFieldRefValue#1",
         "Record.SetRangeVariant#1",
         "Record.SetRangeFieldRefValue#1",
         "Record.SetRangeVariantFieldRefValue#1",
         "Record.SetFilterVariant#1",
+        "Record.SetRangeText#1",
+        "Record.SetFilterText#1",
+        "Record.SetFilterFieldRefValue#1",
+        "FieldRef.SetFilterFieldRefValue#1",
         "TestField.SetValueVariant#1",
         "Record.ValidateVariant#1",
         "System.FormatDecimalField#1",
@@ -484,6 +494,33 @@ fn last_error_round_trip() {
     assert_eq!(ctx.last_error().exception, ExceptionKind::Cleared);
 }
 
+/// The marks an error carries for its readers (`AlError::read_hits`) are set by each reader of the last error and by
+/// nothing else: a test that only holds the error stays clean (runner PR 10155 review round 1).
+#[test]
+fn last_error_readers_mark_read_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::EvaluateRecordIdTableNumber;
+    let mut ctx = TestCtx::default();
+    for reader in [
+        "System.GetLastErrorText#1",
+        "System.GetLastErrorText#2",
+        "System.GetLastErrorCode#1",
+        "System.GetLastErrorCallStack#1",
+        "System.GetLastErrorObject#1",
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "Evaluate".into(),
+            read_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert!(take_hit_bits().has(a), "{reader}: not marked");
+    }
+}
+
 #[test]
 fn abs() {
     let r = call("System.Abs#1", vec![Value::Decimal((-2).into())]);
@@ -619,39 +656,82 @@ fn array_len_takes_a_whole_decimal_dimension_and_raises_for_a_fraction_or_a_far_
     }
 }
 
-/// A parameter that holds an array of another shape answers the array's own shape (ArrayLenShapes.al
-/// ArrayLen_Param2D_Var_Transposed `const d1`: a parameter `array[3, 4]` holding an `array[4, 3]` gives 4).
-#[test]
-fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
-    let held = array_of_shape(&[4, 3]);
-    let r = call(
-        "System.ArrayLen#1",
-        vec![Value::Integer(1), held, Value::Integer(3), Value::Integer(4)],
-    );
-    assert!(matches!(r, Ok(Value::Integer(4))), "{r:?}");
-}
-
-/// A parameter that holds an array of another number of dimensions, or an array whose elements no longer fill its
-/// shape, refuses: no probe measures either (must-not-compile 3962 on corpus PR 1881 for the measured rank mismatch).
-#[test]
-fn array_len_of_a_parameter_refuses_another_rank_and_an_array_that_no_longer_fills_its_shape() {
-    let r = call(
+/// The arguments of `ArrayLen` of a parameter declared `array[3, 4]`: whether the dimension is a constant, the dimension, the
+/// array it holds and the declared lengths.
+fn parameter_call(constant: bool, dim: i32, held: Value) -> Result<Value, Signal> {
+    call(
         "System.ArrayLen#1",
         vec![
-            Value::Integer(1),
-            array_of_shape(&[12]),
+            Value::Boolean(constant),
+            Value::Integer(dim),
+            held,
             Value::Integer(3),
             Value::Integer(4),
         ],
-    );
-    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
-    let held = array_of_shape(&[4, 3]);
-    if let Value::Array(a) = &held {
+    )
+}
+
+/// A parameter that holds an array of the same number of dimensions and cells answers the array's own shape, for a constant
+/// dimension and for another (ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed `const d1`: a parameter `array[3, 4]` holding
+/// an `array[4, 3]` gives 4).
+#[test]
+fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
+    for constant in [true, false] {
+        let r = parameter_call(constant, 1, array_of_shape(&[4, 3]));
+        assert!(matches!(r, Ok(Value::Integer(4))), "{r:?}");
+    }
+}
+
+/// A parameter that holds an array of another number of dimensions, of another number of cells, or whose elements no longer
+/// fill its shape has no measured answer: a constant dimension folds the declared length as main does, and another
+/// dimension is refused as main refuses it (al-runner issue 10152 round 1 of the review).
+#[test]
+fn array_len_of_a_parameter_keeps_main_for_a_shape_that_is_not_measured() {
+    let mut unfilled = array_of_shape(&[4, 3]);
+    if let Value::Array(a) = &mut unfilled {
         a.borrow_mut().pop();
     }
+    for held in [
+        array_of_shape(&[12]),
+        array_of_shape(&[2, 3]),
+        array_of_shape(&[4, 4]),
+        unfilled,
+    ] {
+        let folded = parameter_call(true, 1, held.clone());
+        assert!(matches!(folded, Ok(Value::Integer(3))), "{folded:?}");
+        let refused = parameter_call(false, 1, held);
+        assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    }
+}
+
+/// A one-dimensional parameter holds the caller's length for a dimension that is not a constant (ArrayLenShapes.al
+/// ArrayLen_OneDimParam_SmallerArgument); a constant dimension folds the declared length, as on main.
+#[test]
+fn array_len_of_a_one_dimensional_parameter_answers_the_caller_length_for_a_runtime_dimension() {
+    let call_one = |constant: bool, held: Value| {
+        call(
+            "System.ArrayLen#1",
+            vec![Value::Boolean(constant), Value::Integer(1), held, Value::Integer(3)],
+        )
+    };
+    for len in [2, 5] {
+        let r = call_one(false, array_of_shape(&[len]));
+        assert!(matches!(r, Ok(Value::Integer(n)) if n == len as i32), "{r:?}");
+        let r = call_one(true, array_of_shape(&[len]));
+        assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+    }
+}
+
+/// A whole Decimal outside the Integer range as the dimension is not measured: refused.
+#[test]
+fn array_len_refuses_a_whole_decimal_dimension_beyond_integer() {
     let r = call(
         "System.ArrayLen#1",
-        vec![Value::Integer(1), held, Value::Integer(3), Value::Integer(4)],
+        vec![
+            Value::Decimal(3_000_000_000_i64.into()),
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
     );
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
@@ -661,4 +741,31 @@ fn array_of_shape(dims: &[u32]) -> Value {
         dims.to_vec(),
         Box::new(crate::value::RtType::Integer),
     ))
+}
+
+/// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
+/// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
+/// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
+fn label_cut(text: &str, max: usize) -> Vec<u16> {
+    super::registry::label_within_max_length(text.to_string(), max).units()
+}
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[test]
+fn label_cut_reads_the_first_max_length_units() {
+    assert_eq!(label_cut("Abcdef", 3), units("Abc"));
+    assert_eq!(label_cut("Abcdefgh", 6), units("Abcdef"));
+    // A pair split by the cut keeps its high half; a pair before the cut stays whole.
+    assert_eq!(label_cut("Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
+}
+
+#[test]
+fn label_cut_keeps_a_text_within_max_length() {
+    assert_eq!(label_cut("Abc", 3), units("Abc"));
+    assert_eq!(label_cut("Ab\u{1F600}", 4), units("Ab\u{1F600}"));
 }

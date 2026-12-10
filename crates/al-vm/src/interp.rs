@@ -209,7 +209,7 @@ impl Session {
     #[inline]
     fn fit_ref_number(&self, p: &ir::Place, v: Value, f: &Frame) -> Result<Value, Signal> {
         // A text a builtin stores in a bounded Text or Code variable is checked against its length, as an assignment is
-        // (json/JsonWriteTo.al:WriteToTextVariants `writeto_text10_overflow`).
+        // (corpus:"LT JsT WriteTo Streams"/WriteToTextVariants `writeto_text10_overflow`).
         if let Value::Text(t) = &v {
             if let Some(ty @ (RtType::Text(Some(_)) | RtType::Code(Some(_)))) = self.place_ty(p, f) {
                 if let RtType::Text(Some(m)) | RtType::Code(Some(m)) = ty {
@@ -239,7 +239,7 @@ impl Session {
     }
 
     /// What `InStream.Read` stores in a Text or Code variable: a Code takes the characters
-    /// upper-cased and cut to its length without an error (streams/ProbeJsonAndInStreamBytes.al:
+    /// upper-cased and cut to its length without an error (corpus:"Probe Json Stream Bytes":
     /// InStreamRead_Text_ReturnValueIsLength reads `toolongvalueforcode` into a Code[10] and gets
     /// `TOOLONGVAL`). A Text that is too short for the characters is not pinned.
     pub(crate) fn fit_stream_read(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<Value, Signal> {
@@ -256,7 +256,7 @@ impl Session {
                 }))
             }
             // A text longer than the variable, counted in UTF-16 units as AL counts, raises the length error of an assignment
-            // (streams/instream-outstream/StreamUtf8CharsRead.al:245-247: an emoji, 2 units, read into a Text[1], with and
+            // (corpus:"LT Stream Utf8 Chars"/Utf8_Emoji_ReadVariants: an emoji, 2 units, read into a Text[1], with and
             // without a length).
             (Value::Text(t), RtType::Text(Some(m))) if t.utf16_len() > m as usize => {
                 if t.has_lone() {
@@ -322,8 +322,8 @@ impl Session {
         let o = &engine.program.objects[object];
         let keep: Vec<usize> = match o.kind {
             al_ir::ObjKind::Codeunit | al_ir::ObjKind::Table => o.rec_slot.into_iter().collect(),
-            // A table extension keeps its record, fields and filters, as a table does (pages/extensions/CyClearAllExtensions.al:
-            // 137-162, record/ProbeClearAllSetKeyHyperlink.al:358-385); the base table's globals are reset below.
+            // A table extension keeps its record, fields and filters, as a table does (corpus:"LT CY ClearAll Extensions":
+            // 137-162, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InTableExtension_WhatIsCleared); the base table's globals are reset below.
             al_ir::ObjKind::TableExtension => o.rec_slot.into_iter().chain(o.xrec_slot).collect(),
             // A page extension keeps Rec, xRec and CurrPage, as a page does; the base page's globals are reset below
             // (`clear_all_base_page`, pages/extensions/CyClearAllExtensions.al:166-193).
@@ -342,7 +342,7 @@ impl Session {
             // plain codeunit variables; a SingleInstance codeunit keeps its state. Called in OnInitReport, OnPreReport,
             // OnPreDataItem, OnAfterGetRecord, OnPostReport or a procedure they call (corpus
             // report/lt-clearall-report/ClearAllReport{Init,Pre,Post}Report.al and ...Procedure.al,
-            // reports/runtime/P128ClearAllReport.al, reports/runtime/P135ClearAllReport.al).
+            // corpus:"LT P128 ClearAll Tests", corpus:"LT P135 ClearAll Report Tests").
             al_ir::ObjKind::Report => Vec::new(),
             _ => {
                 return Err(Signal::unsupported(format!("ClearAll in a {} (not pinned)", o.kind)));
@@ -390,7 +390,7 @@ impl Session {
         }
         // ClearAll in a page resets the globals of its page extensions too: a flag an extension set in its OnOpenPage reads
         // false in the extension's OnAfterGetRecord once the base page's OnAfterGetRecord called ClearAll, for a base page of the
-        // same app and of another (corpus pages/run-modal/CePageExt.al:27-41 ClearAll_InOwnBasePage_ExtensionGlobal, :43-69
+        // same app and of another (corpus:"LT CE Page Ext Tests"/ClearAll_InOwnBasePage_ExtensionGlobal, corpus:"LT CE Page Ext Tests"/ClearAll_InBaseAppPage_ExtensionGlobal
         // ClearAll_InBaseAppPage_ExtensionGlobal). The extension's Rec, xRec and CurrPage stay, as the page's own do.
         let engine = self.engine.clone();
         let o = &engine.program.objects[object];
@@ -435,10 +435,10 @@ impl Session {
 
     /// The globals (not in `keep`) that `ClearAll()` leaves pointing at their instance because the instance is bound by
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
-    /// globals (events/binding-senders/BindSubscriptionClearAll.al:7-10, ClearAll_HolderWithBoundGlobal_Binding :76-107 and
-    /// ClearAll_TestCodeunitWithBoundGlobal_Binding :148-171; al-runner issue 6974).
+    /// globals (the file header of corpus:"EVT BindSub ClearAll Tests", ClearAll_HolderWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding and
+    /// ClearAll_TestCodeunitWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_TestCodeunitWithBoundGlobal_Binding; al-runner issue 6974).
     /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
-    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, BindSubscriptionKinds.Objects.al:44-49).
+    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual").
     /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
     /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
     /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
@@ -493,8 +493,8 @@ impl Session {
 
     /// The rest of `ClearAll()` in a table or a table extension: the globals of the other instances of the record
     /// variable are reset as well, except their `Rec` and `xRec`. In a table extension the base table's globals go
-    /// (pages/extensions/CyClearAllExtensions.al:137-153 `in ext: base glob` 0); in the base table the extension's
-    /// globals go (CyClearAllExtensions.al:154-162 `in base: ext glob` 0, record/ProbeClearAllSetKeyHyperlink.al:373-384).
+    /// (corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InTableExtension_And_BaseTable `in ext: base glob` 0); in the base table the extension's
+    /// globals go (corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InTableExtension_And_BaseTable `in base: ext glob` 0, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InTableExtension_WhatIsCleared).
     /// Only one extension with globals is pinned: a second one, or a global temporary record there, is refused.
     fn clear_all_other_table_instances(&mut self, f: &Frame) -> Result<Value, Signal> {
         let own = f.instance.borrow().object as usize;
@@ -546,12 +546,12 @@ impl Session {
     }
 
     /// `ApplicationArea()` reads the session's areas, `ApplicationArea(Text)` sets them
-    /// (corpus pages/application-area/TestPageApplicationAreaControlRemoval.al).
+    /// (corpus:"PAA Area Control Tests").
     pub(crate) fn application_area(&mut self, set: Option<Value>) -> Result<Value, Signal> {
         match set {
             None => Ok(Value::Text(self.application_areas.clone().into())),
             Some(Value::Text(t) | Value::Code(t)) => {
-                // Tags are `#` and letters or digits, separated by commas (metadata/platform-tables/PlTSession.al:
+                // Tags are `#` and letters or digits, separated by commas (corpus:"LT PlT Session":
                 // ApplicationArea_SetTwiceAndInvalid); whether a well-formed tag exists is not pinned.
                 let well_formed = t.split(',').all(|tag| {
                     let tag = tag.trim();
@@ -589,8 +589,8 @@ impl Session {
     /// `Text[i]`: the UTF-16 code unit at position `i`.
     #[inline]
     pub(crate) fn char_at(t: &al_builtins::text::Txt, i: i64) -> Result<Value, Signal> {
-        // types/TestProbeScalarContracts.al:TextChar_AssignByIndex: position 0 and below raise, a position after
-        // the last character reads as the character 0, however far past it is (text/text-methods/Index1.Codeunit.al
+        // corpus:"PA Scalar Contracts"/TextChar_AssignByIndex: position 0 and below raise, a position after
+        // the last character reads as the character 0, however far past it is (corpus:"LT TxA Index 1"
         // Index_Read_Variable: `T[7]`, `T[100]`, `E[1]`).
         if i < 1 {
             return al_builtins::native::raise(
@@ -608,7 +608,7 @@ impl Session {
             };
         }
         // A lone half reads as itself (ADR-068; text/CrTextLeads.al:425-442 through the corpus's `Codes`,
-        // text/text-methods/Index1.Codeunit.al:359-373).
+        // corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs).
         let units: Vec<u16> = t.units();
         match units.get(i as usize - 1) {
             Some(u) => Ok(Value::Char(*u)),
@@ -621,11 +621,11 @@ impl Session {
         Ok(match coll {
             Value::List(l) => l.borrow().to_vec(),
             // A Text or Code visits its UTF-16 code units, one Char each, in order; the text is read once, so an assignment
-            // inside the loop changes nothing about the visits (text/text-methods/ForeachText.al:Foreach_Text_Char_Order,
+            // inside the loop changes nothing about the visits (corpus:"LT Foreach Text"/Foreach_Text_Char_Order,
             // Foreach_Text_Char_Sources, Foreach_Text_ModifyDuringLoop; a Text[1] variable: Foreach_Text_Text1_Variable).
-            // A lone half is visited as itself (ADR-068; ForeachText.al:Foreach_Text_SurrogatePair).
+            // A lone half is visited as itself (ADR-068; corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair).
             Value::Text(t) | Value::Code(t) if !t.has_marker() => t.units().into_iter().map(Value::Char).collect(),
-            // The nodes an XPath query found (corpus xml/TestReportFlowFieldColumnAutoCalc.al).
+            // The nodes an XPath query found (corpus:"Test Report FlowField Column").
             other => match al_builtins::json::array_items(&other).or_else(|| al_builtins::xml::node_list_items(&other))
             {
                 Some(items) => items,
@@ -789,7 +789,7 @@ impl Session {
         } else if let (Ok(o), RtType::Option(_) | RtType::Enum(_)) = (i32::try_from(i), slot_ty) {
             // An Option or Enum counter holds the ordinal of each round, a member the type lacks included (an enum with a gap
             // shows Red,Green,2,3,4,Blue), as variable or field, up or downto (types/date-time/
-            // ForLoopOptionVariable.al:31-54, :221-237; ForOptionEnum_risky.al:39-104).
+            // corpus:"LT ForOpt Option"/For_OptionField_AtoC, corpus:"LT ForOpt Option"/For_OptionVariable_Downto; corpus:"LT ForOpt Enum").
             Ok(match slot_ty {
                 RtType::Enum(id) => Value::Enum(*id, o),
                 _ => ops::convert(Value::Integer(o), slot_ty)?,
@@ -855,6 +855,8 @@ impl Session {
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
+                    let filled_from =
+                        matches!(proc_xrec, crate::records::ProcXrec::OfWriteCall(..)).then(|| rc.clone());
                     let (inst, saved) = self.enter_record(object, rc, caller_xrec.as_ref())?;
                     // A plain call: the procedure's xRec is the blank record `enter_record` made (`plain_proc_xrec`).
                     let plain = caller_xrec.is_none().then(|| {
@@ -870,6 +872,11 @@ impl Session {
                         }
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
+                        }
+                        (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
+                            if let Some(rc) = &filled_from {
+                                call.fill(x, rc, *place);
+                            }
                         }
                         _ => {}
                     }
@@ -952,7 +959,7 @@ impl Session {
             Self::forget_declared_reports(args, f);
         }
         // A publisher's `var` argument that is a global of the caller's instance is that variable itself for its subscribers
-        // (events/binding-senders/EventVarThroughSender.al): they alias it, see `Frame::aliases`.
+        // (corpus:"LT EvVar Tests"): they alias it, see `Frame::aliases`.
         let facts = self.engine.routine_facts(object, routine);
         // A memberless `var` Option parameter of the caller handed to one with members (`var_option::carried_args`).
         let carried_kept = if facts.option_hops {
@@ -961,7 +968,7 @@ impl Session {
             Vec::new()
         };
         // A `var` Option parameter with members of the caller handed to a memberless one (`var_option::hand_on_args`); a
-        // publisher's is `var_option_publisher_args`'s (OptionVarMemberlessUnheard.al:347, :387).
+        // publisher's is `var_option_publisher_args`'s (corpus:"OVU Unheard Callers Tests"/VarParameters_UnheardPublishers, corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard).
         if facts.option_carries && !facts.publisher {
             self.hand_on_args(object, routine, args, f)?;
         }
@@ -1037,8 +1044,8 @@ impl Session {
         if try_call {
             self.enter_used_try(object, routine);
         }
-        // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
-        // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.
+        // The take below writes back only what this call's routine left as it failed (corpus:"Test TryFunction Contracts"/TryFunction_VarParam_SetBeforeError_VisibleToCaller,
+        // corpus:"Test Scope Isolation Contracts"/Test03AssertErrorVarParamChangesVisibleToCaller): what an earlier error left, wherever it ended, is not this call's.
         self.error_finals = None;
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
@@ -1094,7 +1101,7 @@ impl Session {
             }
         }
         let (ret, finals) = match (result, try_call) {
-            // A write the try was not allowed to make is not trapped by it (errors/CuTryTests.al:83-150).
+            // A write the try was not allowed to make is not trapped by it (corpus:"LT CU Try Tests").
             (Err(Signal::Error(e)), true) if e.code == crate::transactions::TRY_FUNCTION_WRITE => {
                 return Err(Signal::Error(e));
             }
@@ -1115,7 +1122,7 @@ impl Session {
 
     /// Starts watching the scalar globals of the caller's instance that `args` pass by `var`; returns how many were added.
     /// To a procedure of the caller's own instance the parameter and the global are one variable
-    /// (codeunits/procedures/VarGlobalAlias.al:12-118, tests :120-170): the callee's frame aliases the global (`Frame::aliases`),
+    /// (corpus:"LT QP Alias Host"/GlobalChangedByName, corpus:"LT QP Alias Host"/ParamChanged, corpus:"LT QP Alias Host"/BothChanged, corpus:"LT QP Alias Host"/IntegerOnly, corpus:"LT QP Alias Host"/TextOnly, corpus:"LT QP Alias Host"/P_ReadAfterQ, corpus:"LT QP Alias Host"/P_ChangeThenQ, corpus:"LT QP Alias Host"/P_Both, corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Alias Host"/Q_ReadGlobals, tests corpus:"LT QP Var Global Alias"): the callee's frame aliases the global (`Frame::aliases`),
     /// also when the argument is a parameter of the caller that aliases it. To another instance only the copy is made, and
     /// reaching the global by its name while the call runs is refused (not pinned).
     fn watch_var_globals(
@@ -1279,7 +1286,7 @@ impl Session {
     }
 
     /// After a write of global `i` by its own name: in the frame of a procedure whose parameter aliases it, the parameter
-    /// takes the value (VarGlobalAlias.al:96-102).
+    /// takes the value (corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt).
     #[inline]
     pub(crate) fn alias_wrote(&self, i: usize, f: &mut Frame) {
         if self.var_alias_watch.is_empty() {
@@ -1401,7 +1408,7 @@ impl Session {
     /// its `CurrPage` (the open page holds every extension's instance).
     ///
     /// In a table extension: the instance of table extension `ext` for the record the frame runs on, created when that
-    /// extension has not run on the record yet (al-runner issue 6485; corpus writer Y20, Y20TableExtSiblingGlobals.al: one
+    /// extension has not run on the record yet (al-runner issue 6485; corpus writer Y20, corpus:"LT Y20 TableExt Sib Globals": one
     /// variable per record variable, shared by both extensions).
     pub(crate) fn sibling_instance(&mut self, f: &Frame, ext: usize) -> Result<Rc<RefCell<Instance>>, Signal> {
         let own = f.instance.borrow().object as usize;
@@ -1454,7 +1461,7 @@ impl Session {
 
     /// The instance of table or table extension `object` on the record in place `base` (`Other.<protected var>` in a table
     /// extension, al-runner issue 6984): the one the record's calls run on, made and kept in the record when it has none yet
-    /// (ADR-021 per-record instances; corpus PR 1126, table-objects/extensions/ProtectedVarCrossApp.al).
+    /// (ADR-021 per-record instances; corpus PR 1126, corpus:"TBL ProtVar Cross App").
     fn record_instance(
         &mut self,
         base: &ir::Place,
@@ -1606,7 +1613,7 @@ impl Session {
                     ir::Place::Global(i) => f.instance.borrow_mut().globals[*i] = Value::Null,
                     _ => unreachable!("a local or a global"),
                 }
-                // Halves that meet merge (ADR-068; text/text-methods/ForeachText.al:137-148).
+                // Halves that meet merge (ADR-068; corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair).
                 t.push_txt(x);
                 ops::convert(Value::Text(t), &RtType::Text(max))?
             }
@@ -1699,12 +1706,12 @@ impl Session {
                     return Err(Signal::Unsupported(why.into()));
                 }
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
-                // (QrXpContainerOccurs.al TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
-                // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+                // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
+                // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
                 let r = rc.borrow();
                 if !self.engine.unevaluable_init.is_empty() && !r.touched {
                     // The buffer of a record nothing has written is built by this read, which
-                    // evaluates the InitValues (record/TestDateTimeInitValue.Codeunit.al:
+                    // evaluates the InitValues (corpus:"Test DateTime InitValue":
                     // DateTimeInitValue_Table_UntouchedRecordRaisesOnReadNotOnInit).
                     if let Some(message) = self.engine.unevaluable_init.get(&(r.table, *pos)) {
                         return Err(Signal::Error(Box::new(AlError {
@@ -1737,9 +1744,10 @@ impl Session {
                     return Err(Signal::unsupported(why));
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
+                self.failed_insert_id_read(&r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
-                    // reads load nothing else (P81LoadFields.al:664-689 CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
+                    // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
                     let stored = self.engine.program.objects[r.table as usize]
                         .table
                         .as_ref()
@@ -1901,6 +1909,25 @@ impl Session {
         self.write_as_general(p, v, f, how)
     }
 
+    /// A text that stands for digits nobody pinned (a formatted SQL counter value while counters are active, the text of a
+    /// placeholder's size) in a record field would reach the database and every reader of the row.
+    fn refuse_marked_field_store(&self, p: &ir::Place, v: &Value) -> Result<(), Signal> {
+        if !matches!(p, ir::Place::Field(..)) {
+            return Ok(());
+        }
+        if self.sql.active && al_builtins::sqlcount::formatted(v) {
+            return Err(al_builtins::sqlcount::refusal(
+                "storing the formatted value in a record field",
+            ));
+        }
+        if al_builtins::placeholder_output::is_size_text(v) {
+            return Err(al_builtins::placeholder_output::size_text_refusal(
+                "storing in a record field",
+            ));
+        }
+        Ok(())
+    }
+
     /// [`Self::write_as`] of any value into any place.
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
@@ -1914,11 +1941,7 @@ impl Session {
         if let (Value::SqlCount(_), ir::Place::Field(..)) = (&v, p) {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
-        if self.sql.active && matches!(p, ir::Place::Field(..)) && al_builtins::sqlcount::formatted(&v) {
-            return Err(al_builtins::sqlcount::refusal(
-                "storing the formatted value in a record field",
-            ));
-        }
+        self.refuse_marked_field_store(p, &v)?;
         // `:=` between FilterPageBuilders copies the control collection and shares the records
         // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
         let v = match v {
@@ -1938,14 +1961,14 @@ impl Session {
             v => v,
         };
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
-        // (al-language/reports/runtime/ACAttributes.al:379-384).
+        // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
             // A Variant that holds a record takes the new value whole, whatever table it comes from: it is no record variable
             // (Library - Variable Storage.Dequeue into one `RecVar` that held a Contact, then a Segment Header; Tests-Marketing).
             // A Variant holding another record is replaced (by the by-value copy below), so it holds the new record whole, as a
             // Variant that held nothing would: a RecordRef.GetTable of it takes the new filters, also with a temporary record on
-            // either side (al-runner issue 6503; recordref-fieldref/recordref/Y23VariantRecordView.al, Y23_SecondRecordTemporary
-            // :289-303). A Variant given the very record it holds keeps it, and with it the table a Variant parameter was bound
+            // either side (al-runner issue 6503; corpus:"LT Y23 Variant Record View", Y23_SecondRecordTemporary
+            // corpus:"LT Y23 Variant Record View"/Y23_SecondRecordTemporary). A Variant given the very record it holds keeps it, and with it the table a Variant parameter was bound
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let replaces_variant = matches!(self.place_type(p, f), RtType::Variant)
@@ -1965,7 +1988,7 @@ impl Session {
                 };
                 if let Ok(Value::Record(dst)) = dst {
                     // A record variable takes no record of another table; that only happens through a Variant
-                    // (types/variant/VariantRecordReassign.al:130 Variant_Reassign_ReadBack).
+                    // (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack).
                     if dst.borrow().table != src.borrow().table && !matches!(self.place_type(p, f), RtType::Variant) {
                         return Err(Signal::Error(Box::new(AlError {
                             message: "The requested operation is not supported.".into(),
@@ -1985,7 +2008,7 @@ impl Session {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
                         }
                         // A copied record holds copies of its Blobs (value semantics). The corpus
-                        // does not tell a copy from a shared Blob (record/TestFormatRecordContracts.al
+                        // does not tell a copy from a shared Blob (corpus:"Probe Format Record"
                         // only formats the copy): docs/probes-needed.md.
                         let fields: Vec<Value> = src
                             .borrow()
@@ -1999,11 +2022,11 @@ impl Session {
                                             bytes: b.bytes.clone(),
                                             write_pos: 0,
                                             // A copy shows the bytes (and a stream over it reads them, streams/
-                                            // TestProbeStreamContracts.al:RecordAssign_CopiesBlobBytes), but CalcFields
-                                            // fetches the Blob from the stored row again (types/ProbeTypeFormsAndFilters.al:
+                                            // corpus:"PA Stream Contracts"/RecordAssign_CopiesBlobBytes), but CalcFields
+                                            // fetches the Blob from the stored row again (corpus:"Probe Type Forms":
                                             // FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
                                             // A source whose content was not fetched (a Get without CalcFields) gives a copy that reads
-                                            // empty (record/PnABlobAssignRename.al:Assign_Stored `copy-content-notloaded`).
+                                            // empty (corpus:"LT PnA Blob AssignRename"/Assign_Stored `copy-content-notloaded`).
                                             loaded: b.loaded,
                                             fetched: b.fetched,
                                             refetch: true,
@@ -2028,22 +2051,35 @@ impl Session {
                             })
                             .collect();
                         let load = src.borrow().load.clone();
-                        // `:=` copies what Record.IsDirty compares with (record/ACRecordIsDirty.al:63-64 `copy_dirty`).
+                        // `:=` copies what Record.IsDirty compares with (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle `copy_dirty`).
                         let dirty_base = src.borrow().is_dirty_base.copy();
                         // The row version comes over with the fields, and where it came from (record/crud/
-                        // Y76StaleBuffers.al Y76_Part1_FindSet_Assign, `assign/*`).
+                        // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
+                        let failed_insert_id = src.borrow().failed_insert_id;
                         let entry = src
                             .borrow()
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
+                        let write = match how {
+                            Store::Assign | Store::AssignRecordOfVariant => {
+                                crate::records::whole_write_cells::WholeWrite::Assign {
+                                    same_table: dst.borrow().table == src.borrow().table,
+                                    source: crate::records::whole_write_cells::AssignSource::of(&src.borrow()),
+                                    from_variant: how == Store::AssignRecordOfVariant,
+                                }
+                            }
+                            _ => crate::records::whole_write_cells::WholeWrite::WriteBack,
+                        };
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(&dst, &mut d, fields.into());
+                        self.replace_record_fields(&dst, &mut d, fields.into(), write);
                         d.row_origin = row_origin;
                         d.version_entry = entry;
+                        d.failed_insert_id = failed_insert_id;
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
+                        d.buffer_assumption = None;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
@@ -2078,7 +2114,7 @@ impl Session {
             };
         }
         // A record assigned to a Variant is a by-value copy: a temporary record's copy is an empty table of its own
-        // (recordref-fieldref/recordref/PWRecordMisc.al:TempRecord_AssignedToVariantVariable and :TempRecord_VariantModifiedAfterAssign).
+        // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         let v = match &v {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = self.record_by_value_unmeasured(rc);
@@ -2194,8 +2230,8 @@ impl Session {
     }
 
     /// `Text[i] := c`: sets one character of a text or code, at a position inside it or the next one within
-    /// the declared length (testpage/TestPageFieldFormats_Tests.al:58-66,
-    /// types/TestCharIndexAssignContracts.al:CharacterAssignedIntoAPosition); a position outside that and a value
+    /// the declared length (corpus:"TPF Tests"/Plain,
+    /// corpus:"Probe Char Index Assign"/CharacterAssignedIntoAPosition); a position outside that and a value
     /// that is not one UTF-16 character are refused.
     pub(crate) fn write_char(
         &mut self,
@@ -2204,7 +2240,7 @@ impl Session {
         v: Value,
         f: &mut Frame,
     ) -> Result<(), Signal> {
-        // A Code takes the character upper-cased (types/TestCharIndexAssignContracts.al:CharacterAssignedIntoAPosition:
+        // A Code takes the character upper-cased (corpus:"Probe Char Index Assign"/CharacterAssignedIntoAPosition:
         // `Letter[1] := 'a'` gives `A`, `Ten[3] := 'z'` gives `ABZDE`).
         let (max, is_code) = match self.place_type(base, f) {
             RtType::Text(m) => (m, false),
@@ -2216,8 +2252,8 @@ impl Session {
         };
         let i = int(&Self::index_value(e, f)?)?;
         // A Byte from 0x80 up goes in as the character Format shows for it: 128 is `Ç` (199), 239 is `Ù` (217)
-        // (al-language-onprem/types/ByteFormat.al:13-31 `_text1_code`, reports/dataset/
-        // ReportDatasetHeaderRaw.al:Lines_Window1, the byte order mark read byte by byte); a byte whose character is not
+        // (corpus:"LT Byte Format"/Show `_text1_code`, reports/dataset/
+        // corpus:"LT Hdr Lines"/Lines_Window1, the byte order mark read byte by byte); a byte whose character is not
         // pinned is refused.
         let unit = match &v {
             Value::Byte(b) if *b >= 0x80 => {
@@ -2229,7 +2265,7 @@ impl Session {
                 }
                 enc.decode(&[*b]).encode_utf16().next()
             }
-            // Half of a surrogate pair is stored as it is (ADR-068; types/text-code-char/TextCharIndexAssignEdges.al:100-118
+            // Half of a surrogate pair is stored as it is (ADR-068; corpus:"LT TextIdx Assign"/TextIndex_CharacterValues
             // `c55296_highSurrogate`, `c56320_lowSurrogate`, `c57343`).
             _ => match int(&v) {
                 Ok(c) => u16::try_from(c).ok(),
@@ -2264,7 +2300,7 @@ impl Session {
                 v = v.describe()
             )));
         };
-        // A position outside 1 to the length plus one raises (types/TestProbeScalarContracts.al:TextChar_AssignByIndex:
+        // A position outside 1 to the length plus one raises (corpus:"PA Scalar Contracts"/TextChar_AssignByIndex:
         // 5, 0 and -1 on 'abc'); the position after the last one appends, and past the declared length it raises the
         // length error of an assignment.
         if i < 1 || (i as usize) > units.len() + 1 {
@@ -2279,7 +2315,7 @@ impl Session {
         let i = i as usize - 1;
         if unit == 0 {
             // The character 0 ends the text there: `T[2] := 0` on 'abc' gives 'a' of length 1
-            // (types/text-code-char/TextCharIndexAssignEdges.al:92,108 `c0`). A Code is not pinned.
+            // (corpus:"LT TextIdx Assign"/TextIndex_CharacterValues, corpus:"LT TextIdx Assign"/TextIndex_CharacterValues#'c0' `c0`). A Code is not pinned.
             if is_code {
                 return Err(Signal::Unsupported(
                     "assigning the character 0 to a character of a Code (not pinned)".into(),
@@ -2315,7 +2351,7 @@ impl Session {
             }
             let text = text.audited_str();
             // A blank written at the last position is cut off like any trailing blank of a Code value: `C[3] := ' '` on 'abc'
-            // gives `AB` of length 2 (text/text-methods/Index1.Codeunit.al LT_BU_Index_Write_Code `code blank last`).
+            // gives `AB` of length 2 (corpus:"LT TxA Index 1" LT_BU_Index_Write_Code `code blank last`).
             let text = text.trim_end_matches(' ');
             return self.write(base, Value::Code(ops::upper_code_checked(text)?.into()), f);
         }
@@ -2361,6 +2397,9 @@ impl Session {
                 let ty = self.place_type(p, f);
                 ops::convert(v, &ty)
             }
+            // An array of a type no text fits (a Byte window passed to an inflate loop) holds no rendered content: the cells are
+            // not looked at, so a call costs nothing per cell (al-runner issue 10523).
+            Value::Array(_) if self.place_ty(p, f).is_some_and(Self::array_of_no_text) => Ok(v),
             Value::Array(cells) if cells.borrow().iter().any(rendered) => {
                 let RtType::Array(_, el) = self.place_type(p, f) else {
                     return Err(Signal::unsupported(
@@ -2376,10 +2415,33 @@ impl Session {
         }
     }
 
+    /// Whether `ty` is an array whose element type is a number, a Boolean, a Char, a date or a time type or a Guid: no cell of it
+    /// holds a Text or a Code value in code BC compiles. The two ways a text reaches a cell of such an array, `CopyArray` from an
+    /// array of Text or Variant and a `var` argument of an array of Text or Variant, do not compile (corpus must-not-compile
+    /// 4020, 4021 and 4022: AL0193 and AL0133; the same errors for another rank are 1162, 3962 and 4018). The runner still accepts
+    /// both (al-runner issue 10538): that is a missing refusal, and this skip does not make it worse than main.
+    fn array_of_no_text(ty: &RtType) -> bool {
+        let RtType::Array(_, el) = ty else { return false };
+        matches!(
+            **el,
+            RtType::Boolean
+                | RtType::Integer
+                | RtType::BigInteger
+                | RtType::Decimal
+                | RtType::Byte
+                | RtType::Char
+                | RtType::Date
+                | RtType::Time
+                | RtType::DateTime
+                | RtType::Duration
+                | RtType::Guid
+        )
+    }
+
     /// The cells of row `idx` of the two-dimensional array behind `base`, as a [`RowRange`]: `None` for an array of another
     /// number of dimensions or an index that is not one position. A row passed as an argument is a copy for a
     /// value parameter, and for a `var` parameter it is written back into the row when the call returns (corpus
-    /// permissions/P128ArrayRow.al:P128_ArrayRow_ByValue, P128_ArrayRow_ByVar, P128_ArrayRow_TextRowByVar). What
+    /// corpus:"LT P128 Array Row"/P128_ArrayRow_ByValue, P128_ArrayRow_ByVar, P128_ArrayRow_TextRowByVar). What
     /// BC does with a row assigned or cleared is not pinned here.
     pub(crate) fn row_range(
         &mut self,
@@ -2391,7 +2453,7 @@ impl Session {
             return Ok(None);
         };
         // A row is what is left of the array after fixing its first indexes: one of two (`A[2]` of `array[3, 4]`), or one or two of
-        // three (collections/multi-dimension-array-rows/ArrayRows.al:ThreeDim_Rows, ThreeDim_RowToShorterParameter). More dimensions are not pinned.
+        // three (corpus:"LT ARR Tests"/ThreeDim_Rows, ThreeDim_RowToShorterParameter). More dimensions are not pinned.
         if dims.len() < 2 || dims.len() > 3 || idx.is_empty() || idx.len() >= dims.len() {
             return Ok(None);
         }
@@ -2427,15 +2489,12 @@ impl Session {
             return None;
         };
         let parameter = *i < self.engine.program.objects[f.object].routines[f.routine].params;
-        if !(parameter && matches!(declared.len(), 2 | 3)) {
+        if !parameter {
             return None;
         }
-        // `dims()` answers only while its product is the number of elements, so the element count compares the shapes.
         let cells = arr.borrow();
-        let own = cells.dims()?;
-        let measured =
-            own.len() == declared.len() && cells.len() == declared.iter().map(|d| *d as usize).product::<usize>();
-        if !measured || own == declared {
+        let own = cells.measured_caller_shape(declared)?;
+        if own == declared {
             return None;
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ArrayParamCallerShapeIndex);
@@ -2498,8 +2557,8 @@ impl Session {
         let mut flat = 0usize;
         for (d, e) in dims.iter().zip(idx) {
             let at = Self::index_value(e, f)?;
-            // An element of a one-dimensional array read as a value (`R := A[D]`, collections/ListNonIntegerIndex.al:196-217 with
-            // :433-452) converts a Decimal or BigInteger index as a checked cast to System.Int32: a fraction or a value past the
+            // An element of a one-dimensional array read as a value (`R := A[D]`, corpus:"COL List Index Types"/TryArrayDec, corpus:"COL List Index Types"/TryArrayBig with
+            // corpus:"COL List Index Types"/Array_DecimalAndBigIntegerIndex) converts a Decimal or BigInteger index as a checked cast to System.Int32: a fraction or a value past the
             // Int32 range raises ConversionCast. A write, an element taken by reference and an array of more dimensions keep `int`.
             let i = match &at {
                 Value::Decimal(_) | Value::BigInteger(_) if value_read && dims.len() == 1 => {
@@ -2511,11 +2570,11 @@ impl Session {
                 _ => int(&at)?,
             };
             // A one-dimensional array is measured by the array the variable holds: a parameter declared `array[3]` takes the caller's
-            // array of any length and indexes within it (types/W7VarArray.al; Tests-Bank, Tests-Cash Flow and Tests-SCM-Manufacturing
+            // array of any length and indexes within it (corpus:"W7 Var Array"; Tests-Bank, Tests-Cash Flow and Tests-SCM-Manufacturing
             // index a parameter within the argument's length), so the check against the length follows below.
             if i < 1 || (dims.len() > 1 && i > i64::from(*d)) {
-                // Index out of bounds.: collections/multi-dimension-array-rows/ArrayRows.al, errors/error-texts/ErTRuntimeErrors.al:179-184
-                // (zero, negative and too high), errors/P129ArrayIndex.al.
+                // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
+                // (zero, negative and too high), corpus:"LT P129 Array Index".
                 return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
             }
             flat = flat * (*d as usize) + (i as usize - 1);
@@ -2524,7 +2583,7 @@ impl Session {
         // an `array[2]` to `var DimensionValue: array[9]`): the stored cells are the argument's. What BC does
         // is not pinned by the corpus, so it is refused rather than indexed out of range.
         // A one-dimensional array passed to a parameter declared with more elements: reading or writing past the argument's
-        // elements is an index error (types/arrays/PnE01Arrays.al:SmallerArray_VarParameter, SmallerArray_ByValue).
+        // elements is an index error (corpus:"LT PnE Array Arg"/SmallerArray_VarParameter, SmallerArray_ByValue).
         if flat >= arr.borrow().len() && dims.len() == 1 {
             // GetLastErrorText(true) leaves the text of a write past the end (errors/last-error/LastErrorFlagRuntimeCodes.al:
             // 188-189, :194) and of a read (IndexSites_ExcludeFlag `arrayread_true`; corpus pull request 1327).
@@ -2581,7 +2640,7 @@ fn compound_write(op: ir::BinOp) -> Option<ops::FieldWrite> {
     Some(ops::FieldWrite::Compound(arith))
 }
 
-/// The value of Decimal literal `s`: 18 significant digits (types/operators-expressions/ExpressionLiteralsRisky.al:
+/// The value of Decimal literal `s`: 18 significant digits (corpus:"LT Literals Risky":
 /// P195_Literal_DecimalTwentyDigits: `123456789012345.12345 * 2` is `246913578024690.246`), or `Err` with its digits for
 /// one whose 18-digit round-up passes the largest .NET Decimal.
 fn decimal_literal(s: &str) -> Result<rust_decimal::Decimal, rust_decimal::Decimal> {
@@ -2686,7 +2745,7 @@ fn is_alias_scalar(v: &Value) -> bool {
     )
 }
 
-/// The counter of a `for` loop over Dates (language/ControlFlow.al:607, QX_ForLoop_DateControlVariable): the
+/// The counter of a `for` loop over Dates (corpus:"LT SyT Control Flow"/QX_ForLoop_DateControlVariable, QX_ForLoop_DateControlVariable): the
 /// day number twice, plus one for a closing date, so that a closing date sorts after its day and before the next one
 /// (`to ClosingDate(31.12.2023)` visits 30.12 and 31.12).
 pub(crate) fn date_key(v: &Value) -> i64 {
@@ -2733,9 +2792,9 @@ fn stored_as_is(v: &Value) -> bool {
 /// temporary record, and each element of an array of temporary records the table of its old element (the elements share
 /// one table; `Session::clear_all_temp_arrays` names the arrays of an owner that keep theirs, and a store reset in place
 /// keeps its own, `Session::reset_keeping_rows`): a global temporary record keeps its rows, as Clear leaves them
-/// (types/ProbeTypeFormsAndFilters.al:Clear_TemporaryRecordWithRows_ThenCount); ClearAll does the same: real BC 29 keeps both
+/// (corpus:"Probe Type Forms"/Clear_TemporaryRecordWithRows_ThenCount); ClearAll does the same: real BC 29 keeps both
 /// rows of a codeunit's global temporary record and drops its filter, called directly and through Codeunit.Run
-/// (record/PriorityAssumptions.al:247-281, ClearAll_TemporaryGlobalRecord_*). Pinned for a codeunit's global temporary record;
+/// (corpus:"LT Priority Assumptions"/ClearAll_TemporaryGlobalRecord_DirectCall, corpus:"LT Priority Assumptions"/ClearAll_TemporaryGlobalRecord_ThroughCodeunitRun, ClearAll_TemporaryGlobalRecord_*). Pinned for a codeunit's global temporary record;
 /// the same for a report's or a page's is not. An array keeps its table only in the cells `Session::clear_all_temp_arrays`
 /// names (assumption clear-shared-codeunit).
 pub(crate) fn keep_temp_table(old: &Value, new: &Value) {
@@ -2779,5 +2838,21 @@ impl std::hash::Hasher for PtrHash {
     }
     fn write_usize(&mut self, n: usize) {
         self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+/// A value used as an integer (an array index, a for-loop bound).
+pub(crate) fn int(v: &Value) -> Result<i64, Signal> {
+    match v {
+        Value::Integer(i) => Ok(i64::from(*i)),
+        Value::BigInteger(i) => Ok(*i),
+        Value::Byte(b) => Ok(i64::from(*b)),
+        Value::Char(c) => Ok(i64::from(*c)),
+        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
+        Value::Option(n, _) => Ok(i64::from(*n)),
+        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
+        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
+            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
+        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
     }
 }

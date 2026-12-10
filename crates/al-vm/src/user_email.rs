@@ -10,10 +10,10 @@ pub(crate) enum EmailProblem {
 }
 
 /// The characters of an unquoted local part besides letters and digits (RFC 5322 atext and the dot), all kept as given
-/// (Y66AuthEmailLocalPart.al:45-63, '!#$%&''*+/=?^_`{|}~@example.com' = ok, and the braces of a formatted Guid).
+/// (corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_ReporterShape, corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_LocalParts, '!#$%&''*+/=?^_`{|}~@example.com' = ok, and the braces of a formatted Guid).
 const LOCAL_SIGNS: &str = "!#$%&'*+/=?^_`{|}~-.";
 
-/// A letter or digit, ASCII or not ('jürgen@example.com' and 'a@exämple.com' are kept, Y66AuthEmailLocalPart.al:107, :112).
+/// A letter or digit, ASCII or not ('jürgen@example.com' and 'a@exämple.com' are kept, corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_VersionDependent).
 fn letter_or_digit(c: char) -> bool {
     c.is_alphanumeric()
 }
@@ -21,10 +21,10 @@ fn letter_or_digit(c: char) -> bool {
 /// The platform's normaliser for "Authentication Email" (`doubled_dot_invalid` from BC 29 on, gate `ProbedValuesDifferFrom29`
 /// with the evidence Y66AuthEmailLocalPart.al:89, the BC29PLUS guards of Y66_AuthEmail_VersionDependent): surrounding whitespace goes, `Name <a@b.c>`
 /// becomes `a@b.c`, a comma separated list becomes its last address, white space alone becomes empty
-/// (TestUserAuthEmailTrigger.al:44-125). An address without `@` is invalid (:143-159).
+/// (corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_TrimsSurroundingWhitespace, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisplayNameFormReducesToTheAddress, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_PlainAddressIsStoredUnchanged, corpus:"Test User Auth Email Trigger"/AuthEmail_Validate_DoesNotNormalise, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ReducesAListToItsLastAddress). An address without `@` is invalid (corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_InvalidAddressIsRefused).
 ///
 /// The forms corpus writer Y66 measured on real BC 27.5, 28.5 and 29.0 (tests/al-language-onprem/permissions/access-control/
-/// lt-y66-auth-email-local-part/Y66AuthEmailLocalPart.al, al-runner issue 6662): a quoted local part is kept with its quotes; an unquoted one may hold letters, digits and
+/// corpus:"LT Y66 Auth Email Local Part", al-runner issue 6662): a quoted local part is kept with its quotes; an unquoted one may hold letters, digits and
 /// `!#$%&'*+/=?^_`{|}~-.` and end with a dot, but not start with one; a comment right before the `@` is dropped; a word and a
 /// space before the address drop the word (`a b@example.com` keeps `b@example.com`); the domain may be dotless, an IPv4
 /// literal in brackets, or hold `_` and a leading `-`; two `@`, an empty local part and an empty domain are invalid; a doubled
@@ -66,7 +66,7 @@ fn split_address(
     doubled_dot_invalid: bool,
     unpinned: &dyn Fn(&str) -> Result<String, EmailProblem>,
 ) -> Result<String, EmailProblem> {
-    // A quoted local part: kept with its quotes, an `@` or a space inside it included (Y66AuthEmailLocalPart.al:50-51).
+    // A quoted local part: kept with its quotes, an `@` or a space inside it included (corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_LocalParts).
     let (local, domain) = if let Some(rest) = address.strip_prefix('"') {
         let Some(close) = rest.find('"') else {
             return unpinned("an unclosed quote");
@@ -157,7 +157,7 @@ mod tests {
         normalise_email(s, newest) == Err(EmailProblem::Invalid)
     }
 
-    /// permissions/access-control/TestUserAuthEmailTrigger.al:44-125.
+    /// corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_TrimsSurroundingWhitespace, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisplayNameFormReducesToTheAddress, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_PlainAddressIsStoredUnchanged, corpus:"Test User Auth Email Trigger"/AuthEmail_Validate_DoesNotNormalise, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ReducesAListToItsLastAddress.
     #[test]
     fn the_pinned_forms_are_normalised() {
         assert_eq!(ok("   a@t.example.com    "), "a@t.example.com");
@@ -169,14 +169,14 @@ mod tests {
         assert_eq!(ok(""), "");
     }
 
-    /// permissions/access-control/TestUserAuthEmailTrigger.al:143-159.
+    /// corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_InvalidAddressIsRefused.
     #[test]
     fn an_address_without_an_at_sign_is_invalid() {
         assert!(invalid("Abc.example.com", true));
     }
 
-    /// permissions/access-control/Y66AuthEmailLocalPart.al (al-runner issue 6662): Y66_AuthEmail_LocalParts
-    /// :45-63, _Domains :66-86, _VersionDependent :89-125 and the reporter's shape :25-42.
+    /// corpus:"LT Y66 Auth Email Local Part" (al-runner issue 6662): Y66_AuthEmail_LocalParts
+    /// corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_ReporterShape, corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_LocalParts, _Domains corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_LocalParts, corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_Domains, _VersionDependent corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_VersionDependent and the reporter's shape corpus:"LT Y66 Auth Email Local Part"/Y66_AuthEmail_ReporterShape.
     #[test]
     fn the_forms_y66_measured_are_kept_as_given() {
         for s in [

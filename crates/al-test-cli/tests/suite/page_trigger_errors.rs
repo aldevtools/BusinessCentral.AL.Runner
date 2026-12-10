@@ -63,7 +63,7 @@ fn an_error_in_on_query_close_page_leaves_the_page_closed() {
     );
 }
 
-// With a MessageHandler, Close() returns (testpage/TestPageCloseVeto_Tests.al:170 and two more baseline cases pin it).
+// With a MessageHandler, Close() returns (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen and two more baseline cases pin it).
 #[test]
 fn close_after_a_handled_on_query_close_page_error_returns() {
     let outcomes = al_testkit::outcomes_in(SRC, "T");
