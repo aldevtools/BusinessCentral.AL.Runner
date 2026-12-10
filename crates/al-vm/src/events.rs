@@ -31,6 +31,8 @@ use al_ir as ir;
 use al_ir::ObjKind;
 use std::collections::HashMap;
 
+mod by_id_codeunit;
+
 /// One `[EventSubscriber(...)]` routine bound to a publisher in the workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscriber {
@@ -559,7 +561,12 @@ fn by_id_measured(
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
     if platform_by_id_events(kind, id).contains(&event) {
-        return of_app_under_test;
+        // A dependency app's subscriber to Company Triggers is measured (corpus PR 2092 SbiCodeunitTests.al:149), see `by_id_codeunit`.
+        return of_app_under_test
+            || (id == "2000000003"
+                && apps
+                    .get(o.app as usize)
+                    .is_some_and(|a| by_id_codeunit::dependency_company_triggers(o, a, event, args)));
     }
     if by_id_as_name(apps, o, (kind, id), event).is_some() {
         return true;
@@ -585,15 +592,15 @@ fn by_id_measured(
         // :1681) or a dependency app's table with the app under test's subscriber (the same cells of afff8fe04).
         // A manifest that names no publisher is no Microsoft app here (`is_microsoft_publisher` counts it as one; the pin is the
         // publisher `Microsoft`, and the test `a_bare_id_subscriber_to_a_table_of_another_app_refuses_the_raise` keeps it refused).
-        let microsoft = apps.get(p.app as usize).is_some_and(|a| {
-            let publisher = a.publisher.trim();
-            !publisher.is_empty() && al_ir::is_microsoft_publisher(publisher)
-        });
+        let microsoft = apps.get(p.app as usize).is_some_and(microsoft_app);
         let owner_dependency = apps.get(p.app as usize).is_some_and(|a| a.dependency);
         let measured_owner = microsoft || (owner_dependency && (p.app == o.app || of_app_under_test));
         let own_table = p.app == o.app && TABLE_BY_ID_EVENTS.contains(&event);
         return (of_app_under_test && own_table)
             || (!is_manual(o) && measured_owner && skip_flags_measured((flag(args, 4), flag(args, 5)), event));
+    }
+    if kind == ObjKind::Codeunit && by_id_codeunit::measured(|h| apps.get(h.app as usize), (o, p), event, args) {
+        return true;
     }
     if !of_app_under_test || p.app != o.app {
         return false;
@@ -610,6 +617,13 @@ fn by_id_measured(
         ObjKind::Page => ["onopenpageevent", "onaftervalidateevent"].contains(&event),
         _ => false,
     }
+}
+
+/// The app's manifest names the publisher Microsoft. A manifest that names no publisher is no Microsoft app here
+/// (`is_microsoft_publisher` counts it as one; the pins are the publisher `Microsoft`).
+fn microsoft_app(a: &ir::AppInfo) -> bool {
+    let publisher = a.publisher.trim();
+    !publisher.is_empty() && ir::is_microsoft_publisher(publisher)
 }
 
 /// The events of a table a bare-id subscriber is measured for (SbiSubscriberByIdTests.al:78, SbiMsTableTests.al:559-:667).
@@ -738,7 +752,14 @@ impl Registry {
                             let measured = by_id.is_some_and(|id| {
                                 by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
                             });
-                            if reg.list_dependency_platform_by_id(&program.apps, (o, &r.name), (kind, by_id), &event) {
+                            if !measured
+                                && reg.list_dependency_platform_by_id(
+                                    &program.apps,
+                                    (o, &r.name),
+                                    (kind, by_id),
+                                    &event,
+                                )
+                            {
                                 continue;
                             }
                             // The page client raises the caption class event under a key of its own,
