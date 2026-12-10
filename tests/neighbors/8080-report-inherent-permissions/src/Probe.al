@@ -444,3 +444,214 @@ reportextension 50834 "RIP EBX" extends "RIP EB"
         }
     }
 }
+
+// Round 4: shapes next to the probe's reports that the probe's reports do not have. Each is refused on the head where the Execute
+// decision of the report is raised, before a routine of the report runs.
+report 50853 "RIP IX"
+{
+    // InherentPermissions = X and an OnInitReport trigger.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+    trigger OnInitReport()
+    begin
+    end;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP IX';
+        Log.Insert();
+    end;
+}
+
+report 50854 "RIP EN"
+{
+    // InherentEntitlements = X and no trigger at all.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+}
+
+report 50855 "RIP XL"
+{
+    // InherentPermissions = X with InherentEntitlements = x.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = x;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP XL';
+        Log.Insert();
+    end;
+}
+
+report 50856 "RIP XR"
+{
+    // InherentPermissions = X with InherentEntitlements = R.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = R;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP XR';
+        Log.Insert();
+    end;
+}
+
+report 50857 "RIP PX"
+{
+    // InherentPermissions = X and an OnPostReport trigger.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+    trigger OnPostReport()
+    begin
+    end;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP PX';
+        Log.Insert();
+    end;
+}
+
+report 50858 "RIP IT"
+{
+    // InherentPermissions = X and a trigger on its data item.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+
+            trigger OnAfterGetRecord()
+            begin
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := 'RIP IT';
+        Log.Insert();
+    end;
+}
+

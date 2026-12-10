@@ -517,11 +517,9 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
 fn both_properties_with_x_are_served_and_entitlements_alone_keeps_the_denial_and_the_false() {
     served("Run_X_EntX");
     served("SaveAs_X_EntX");
-    for test in ["SaveAs_Entitlements_False"] {
-        let r = result(test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        assert!(!r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute), "{test}");
-    }
+    let r = result("SaveAs_Entitlements_False");
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert!(!r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
     match &result("RunModal_Entitlements_Denied").outcome {
         Outcome::Fail(m) => assert!(m.ends_with("|DB:ExecuteObjDenied"), "{m}"),
         o => panic!("{o:?}"),
@@ -587,7 +585,11 @@ codeunit 51692 "RX T92" { Subtype = Test; TestPermissions = Disabled; var Cell: 
 #[test]
 fn a_static_saveas_after_a_substitution_is_refused_for_a_report_with_the_property() {
     let rt = run_main(SUBSTITUTED, &RunOptions::default());
-    let r = rt.results().iter().find(|r| r.test == "SaveAs_Substituted_X").expect("ran");
+    let r = rt
+        .results()
+        .iter()
+        .find(|r| r.test == "SaveAs_Substituted_X")
+        .expect("ran");
     match &r.outcome {
         Outcome::NotRun(why) => assert!(why.contains("InherentEntitlements"), "{why}"),
         o => panic!("{o:?}"),

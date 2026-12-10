@@ -22,7 +22,12 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
     let Some(report) = o.report.as_ref() else {
         return false;
     };
-    let column_routines = report.items.iter().flat_map(|i| &i.columns).filter(|c| c.routine.is_some()).count();
+    let column_routines = report
+        .items
+        .iter()
+        .flat_map(|i| &i.columns)
+        .filter(|c| c.routine.is_some())
+        .count();
     report.layout == ir::ReportLayout::Rdlc
         && !report.processing_only
         && report.use_request_page == Some(false)
@@ -33,7 +38,10 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
         && report.on_post.is_none()
         && report.on_pre_rendering.is_none()
         && report.items.len() == 1
-        && report.items.iter().all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
+        && report
+            .items
+            .iter()
+            .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
         && o.routines.len() == 1 + column_routines
 }
 
@@ -61,13 +69,31 @@ pub(super) enum StartKind {
 
 /// How a start of a report was made: the facts `report_start_gate` compares with the probe's calls.
 #[derive(Clone, Copy)]
-pub(super) struct ReportStart {
+pub(super) struct ReportStart<'a> {
     pub kind: StartKind,
     /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone, or `Report.SaveAs(Id, '', Xml, OutStream)` with the
     /// result used.
     pub served: bool,
-    /// A SubstituteReport subscriber replaced the report of the SaveAs: the report that was asked for.
-    pub replaced: Option<usize>,
+    /// The report id argument of a static SaveAs: the started report is another one when a SubstituteReport subscriber replaced it.
+    pub asked: Option<&'a Value>,
+}
+
+impl<'a> ReportStart<'a> {
+    pub(super) fn run(served: bool) -> Self {
+        Self {
+            kind: StartKind::Run,
+            served,
+            asked: None,
+        }
+    }
+
+    pub(super) fn save(served: bool, asked: Option<&'a Value>) -> Self {
+        Self {
+            kind: StartKind::Save,
+            served,
+            asked,
+        }
+    }
 }
 
 impl Session {
@@ -106,6 +132,22 @@ impl Session {
         granted
     }
 
+    /// The start of a Run, RunModal, Execute or Print (`static_by_id`: `Report.Run(Id)` or `Report.RunModal(Id)`, the id alone).
+    pub(super) fn report_run_gate(&mut self, inst: &Inst, schema: &Schema, static_by_id: bool) -> Result<(), Signal> {
+        self.report_start_gate(inst, schema, ReportStart::run(static_by_id))
+    }
+
+    /// The start of a SaveAs (`served`: `Report.SaveAs(Id, '', Xml, OutStream)` with the result used; `id`: its first argument).
+    pub(super) fn report_save_gate(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        served: bool,
+        id: Option<&Value>,
+    ) -> Result<(), Signal> {
+        self.report_start_gate(inst, schema, ReportStart::save(served, id))
+    }
+
     /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
     /// decided at the start of every Run, RunModal, Execute, Print and SaveAs, before a routine of the report runs. Of a report
     /// that declares neither property it is main's: a Run raises the denial and a SaveAs goes on. Of a report that declares
@@ -117,32 +159,39 @@ impl Session {
     ///   SaveAs answers false: ae_run, ae_modal, ae_save);
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one.
-    pub(super) fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
+    fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         if self.permissions.is_none() || !inst.borrow().born.0 {
             return Ok(());
         }
         let object = schema.object;
         let inherent = self.report_inherent(object);
-        let replaced_declares = start.replaced.is_some_and(|o| self.report_inherent(o) != ReportInherent::Absent);
+        let asked = match start.asked {
+            Some(Value::Integer(n)) => report_numbered(&self.engine.program.objects, *n),
+            _ => None,
+        };
+        let replaced = asked.filter(|&asked| asked != object);
+        let replaced_declares = replaced.is_some_and(|o| self.report_inherent(o) != ReportInherent::Absent);
         if inherent == ReportInherent::Absent && !replaced_declares {
-            return match start.kind {
-                StartKind::Run => self.permission_gate_execute(object),
-                StartKind::Save => Ok(()),
-            };
+            return self.plain_start(start.kind, object);
         }
-        let served = start.served && start.replaced.is_none() && measured_report(&self.engine, object);
+        let served = start.served && replaced.is_none() && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
-            ReportInherent::Entitlements if served => match start.kind {
-                StartKind::Run => self.permission_gate_execute(object),
-                StartKind::Save => Ok(()),
-            },
+            ReportInherent::Entitlements if served => self.plain_start(start.kind, object),
             _ => {
-                if let Some(asked) = start.replaced {
+                if let Some(asked) = replaced {
                     self.permission_gate_execute_refusing(asked)?;
                 }
                 self.permission_gate_execute_refusing(object)
             }
+        }
+    }
+
+    /// Main's start of a report: a Run raises the Execute denial, a SaveAs goes on (its OnPreReport call is denied).
+    fn plain_start(&mut self, kind: StartKind, object: usize) -> Result<(), Signal> {
+        match kind {
+            StartKind::Run => self.permission_gate_execute(object),
+            StartKind::Save => Ok(()),
         }
     }
 

@@ -274,6 +274,7 @@ codeunit 50851 "RIP Cells X"
         Result: Boolean;
         RunReport: Report "RIP AP";
         BareReport: Report "RIP BX";
+        EntVar: Report "RIP EN";
     begin
         case Which of
             1:
@@ -311,6 +312,32 @@ codeunit 50851 "RIP Cells X"
                 Report.Run(Report::"RIP ED");
             29:
                 Report.Run(Report::"RIP EB");
+            30:
+                Report.Run(Report::"RIP IX");
+            31:
+                Report.RunModal(Report::"RIP IX");
+            32:
+                Result := Report.SaveAs(Report::"RIP IX", '', ReportFormat::Xml, OutS);
+            33:
+                Result := Report.SaveAs(Report::"RIP EN", '', ReportFormat::Xml, OutS);
+            34:
+                Report.SaveAs(Report::"RIP EN", '', ReportFormat::Xml, OutS);
+            35:
+                Result := EntVar.SaveAs('', ReportFormat::Xml, OutS);
+            36:
+                Report.Run(Report::"RIP EN");
+            37:
+                Report.Run(Report::"RIP XL");
+            38:
+                Report.Run(Report::"RIP XR");
+            39:
+                Result := Report.SaveAs(Report::"RIP XL", '', ReportFormat::Xml, OutS);
+            40:
+                Report.Run(Report::"RIP PX");
+            41:
+                Report.Run(Report::"RIP IT");
+            42:
+                Report.RunModal(Report::"RIP EN");
         end;
         Commit();
         Error('RIP no error %1', Result);
@@ -713,6 +740,214 @@ codeunit 50884 "RIP NC 25"
         Observed: Text;
     begin
         Observed := Cells.Observe('RIP A', '', 29);
+        Error(Observed);
+    end;
+}
+
+codeunit 50885 "RIP NC 26"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_InitReport()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 30);
+        Error(Observed);
+    end;
+}
+
+codeunit 50886 "RIP NC 27"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RunModal_X_InitReport()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 31);
+        Error(Observed);
+    end;
+}
+
+codeunit 50887 "RIP NC 28"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_X_InitReport()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 32);
+        Error(Observed);
+    end;
+}
+
+codeunit 50888 "RIP NC 29"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_NoTrigger()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 33);
+        Error(Observed);
+    end;
+}
+
+codeunit 50889 "RIP NC 30"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_NoTrigger_Dropped()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 34);
+        Error(Observed);
+    end;
+}
+
+codeunit 50890 "RIP NC 31"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_NoTrigger_Variable()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 35);
+        Error(Observed);
+    end;
+}
+
+codeunit 50891 "RIP NC 32"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Entitlements_NoTrigger()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 36);
+        Error(Observed);
+    end;
+}
+
+codeunit 50892 "RIP NC 33"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_EntitlementsLowerX()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 37);
+        Error(Observed);
+    end;
+}
+
+codeunit 50893 "RIP NC 34"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_EntitlementsR()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 38);
+        Error(Observed);
+    end;
+}
+
+codeunit 50894 "RIP NC 35"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_X_EntitlementsLowerX()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 39);
+        Error(Observed);
+    end;
+}
+
+codeunit 50895 "RIP NC 36"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_OnPostReport()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 40);
+        Error(Observed);
+    end;
+}
+
+codeunit 50896 "RIP NC 37"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_DataItemTrigger()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 41);
+        Error(Observed);
+    end;
+}
+
+codeunit 50897 "RIP NC 38"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RunModal_Entitlements_NoTrigger()
+    var
+        Cells: Codeunit "RIP Cells X";
+        Observed: Text;
+    begin
+        Observed := Cells.Observe('RIP A', '', 42);
         Error(Observed);
     end;
 }
