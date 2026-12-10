@@ -213,11 +213,9 @@ impl Lowerer<'_> {
             let mut ext_triggers = Vec::new();
             let mut caption_modifies = Vec::new();
             let mut ext_replaced = Vec::new();
-            let mut ext_modifies = Vec::new();
             let mut client_arithmetic = Self::take_client_arithmetic(&arithmetic, &raw.name);
             let props_before = (!raw.modifies.is_empty()).then(|| (props.clone(), client_arithmetic.clone()));
             for (e, msec) in &raw.modifies {
-                ext_modifies.push(*e);
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
                 let mut added = Vec::new();
@@ -526,7 +524,7 @@ impl Lowerer<'_> {
                 ext_triggers,
                 caption_modifies,
                 ext_replaced,
-                ext_modifies,
+                ext_modifies: raw.modifies.iter().map(|(e, _)| *e).collect(),
                 run_object,
                 action_ref,
                 prop_texts,
