@@ -4,7 +4,7 @@
 # not replace check.sh before a commit that is meant to merge.
 #
 #   1. cargo fmt --check over the workspace.
-#   2. al-version: no BC version literal outside the gates (no_version_literals), and every
+#   2. al-version: no BC version literal outside the gates (no_version_literals); al-test-cli: every
 #      `#if BCnnPLUS` corpus file cited by a gate (gate_completeness).
 #   3. al-builtins: the assumption registry tests, and builtin_ids.rs up to date.
 #   4. code ratchets: file_size_ratchet (metrics/file-sizes.toml), fn_length_ratchet
@@ -78,7 +78,8 @@ sel=$(changed_files | clippy_selection)
 
 cmds=(
     "cargo fmt --all --check"
-    "cargo test -p al-version --test no_version_literals --test gate_completeness -q"
+    "cargo test -p al-version --test no_version_literals -q"
+    "cargo test -p al-test-cli --test gate_completeness -q"
     "cargo test -p al-builtins --lib -q assumptions"
     "cargo test -p al-builtins --test builtin_ids_current -q"
     "cargo test -p al-test-cli --test file_size_ratchet --test fn_length_ratchet --test os_access_ratchet -q"

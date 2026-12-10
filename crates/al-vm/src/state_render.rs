@@ -935,6 +935,7 @@ mod tests {
             n: 7,
             form: SqlForm::Delta,
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         };
         let host = al_builtins::value::DotNetObject::host(5, "System.Object".into(), Rc::default());
         let opaque = [

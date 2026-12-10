@@ -68,6 +68,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         content_edits,
         shared_pos,
         line_breaks,
+        // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
+        live_view: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -183,6 +185,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
             _ => return None,
         },
         line_breaks: LineBreakHistory::read(r)?,
+        live_view: Default::default(),
     })
 }
 
@@ -254,6 +257,7 @@ impl BlobBuf {
             content_edits,
             shared_pos,
             line_breaks,
+            live_view,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -287,6 +291,7 @@ impl BlobBuf {
             ("content_edits", *content_edits == other.content_edits),
             ("shared_pos", *shared_pos == other.shared_pos),
             ("line_breaks", *line_breaks == other.line_breaks),
+            ("live_view", live_view.same_as(&other.live_view)),
         ];
         same.into_iter().filter(|(_, s)| !s).map(|(name, _)| name).collect()
     }
@@ -341,6 +346,8 @@ mod tests {
             content_edits: 7,
             shared_pos: SharedPos::from_parts(7, 3, 2, 1),
             line_breaks,
+            // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
+            live_view: Default::default(),
         }
     }
 
@@ -410,7 +417,7 @@ mod tests {
         assert_eq!(
             all.len(),
             28,
-            "every field of the set buffer is apart from a new one's: {all:?}"
+            "every field of the set buffer but `live_view` is apart from a new one's: {all:?}"
         );
     }
 }
