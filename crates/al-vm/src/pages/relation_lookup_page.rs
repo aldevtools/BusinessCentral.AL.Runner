@@ -344,11 +344,12 @@ impl Session {
     ///   `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`); the other plain page rows take
     ///   the earlier GoToKey (`Earlier`);
     /// - on every other page the view must still be the snapshot, else the move refuses (no cell measures it); a page whose open
-    ///   deferred its reads then moves to the row of the window and reads nothing and runs no trigger (corpus-pr2059:"CEM Lookup
-    ///   Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to
+    ///   deferred its reads then moves to the row of the window and reads nothing and runs no trigger
+    ///   (corpus-pr2059:"CEM Lookup Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to
     ///   the first), the others take the earlier GoToKey.
-    /// A key outside the window of a page whose open deferred its reads is the page's own miss, with no read (corpus-pr2114:"CEM
-    /// Lookup Bare More Tests" `ListFieldGetRecord_Lookup_HandlerGoToKeyMissing_Error` `R:D1; R:D2; R:D3; R:D1;` once, then the
+    ///
+    /// A key outside the window of a page whose open deferred its reads is the page's own miss, with no read
+    /// (corpus-pr2114:"CEM Lookup Bare More Tests" `ListFieldGetRecord_Lookup_HandlerGoToKeyMissing_Error` `R:D1; R:D2; R:D3; R:D1;` once, then the
     /// close). `None` for every other page.
     pub(super) fn relation_go_to_key(
         &mut self,

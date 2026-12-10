@@ -284,8 +284,8 @@ impl Session {
             Some((_, None)) => {
                 unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)")
             }
-            // A Card's first ask and close are the earlier path's: a veto stays the earlier path's too (corpus-pr2114:"CEM Lookup
-            // Bare More Tests" `CardFieldPageA_Lookup_Handler{Returns,OkFirstRow}_Veto{Always,Once}`, `CardFieldPageD_*`: the earlier
+            // A Card's first ask and close are the earlier path's: a veto stays the earlier path's too
+            // (corpus-pr2114:"CEM Lookup Bare More Tests" `CardFieldPageA_Lookup_Handler{Returns,OkFirstRow}_Veto{Always,Once}`, `CardFieldPageD_*`: the earlier
             // path answers them; a mode no cell has keeps it, as before the cells).
             Some((_, Some((cell, _)))) if cell.origin == CellOrigin::Card => Ok(()),
             Some((_, Some((cell, mode)))) => {
