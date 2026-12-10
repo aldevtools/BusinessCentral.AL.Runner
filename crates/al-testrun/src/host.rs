@@ -455,9 +455,12 @@ mod tests {
         assert_eq!(host_in_company(RunClock::At(0), None).identity.global_language(), 1033);
         CULTURE.with(|c| c.set(Some(Some(SessionCulture::DE_DE))));
         let host = host_in_company(RunClock::At(0), None);
-        // The culture sets the session language; the profile locale stays the identity's (1033).
+        // The culture sets the session language; the profile locale stays the identity's (1033). The session itself
+        // reports the culture's LCID as its locale (`Session::session_locale`, 1031/1031), which
+        // `session_settings_init_reports_the_measured_culture_locale` pins at the VM level.
         assert_eq!(host.identity.global_language(), 1031);
         assert_eq!(host.identity.locale_id(), al_host::LCID_EN_US);
+        assert_eq!(al_builtins::culture::locale_id("de-DE"), Some(1031));
         assert_eq!(culture_text(), Some("de-DE"));
         CULTURE.with(|c| c.set(Some(None)));
         assert_eq!(host_in_company(RunClock::At(0), None).identity.global_language(), 1033);
@@ -488,9 +491,15 @@ mod tests {
             let c = parse_culture(name).unwrap();
             assert_eq!((c.name(), c.language), (name, lcid), "{name}");
             let host = host_in_company(RunClock::At(0), None).with_culture(c);
-            // The culture sets the session language; the profile locale stays the identity's.
+            // The culture sets the session language; the profile locale stays the identity's. The session reports the
+            // culture's LCID as its locale where a probe measured it: de-DE only (1031/1031).
             assert_eq!(host.identity.global_language(), lcid, "{name}");
             assert_eq!(host.identity.locale_id(), al_host::LCID_EN_US, "{name}");
+            assert_eq!(
+                al_builtins::culture::locale_id(name),
+                (name == "de-DE").then_some(1031),
+                "{name}"
+            );
             // en-US is the default and sets no culture.
             let expected = (lcid != al_host::LCID_EN_US).then_some(c);
             assert_eq!(host.session_culture, expected, "{name}");

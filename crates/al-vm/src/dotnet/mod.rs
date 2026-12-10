@@ -542,6 +542,10 @@ impl Session {
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
         }
+        // The .NET sidecar takes the en-US path; no probe measured a DotNet call in a session culture (review round 2).
+        if let Some(culture) = self.session_culture {
+            return Err(al_builtins::culture::refusal_named("a DotNet call", culture));
+        }
         self.note_dotnet();
         self.dotnet.null_string = false;
         let declared = |i: usize| {

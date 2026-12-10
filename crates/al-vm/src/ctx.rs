@@ -475,11 +475,14 @@ impl al_builtins::native::Ctx for Session {
         self.personalization_of_session_user()
     }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
-        Some((
-            self.global_language(),
-            self.host.identity.locale_id(),
-            self.host.identity.time_zone(),
-        ))
+        // A measured session culture reports its LCID as the locale (de-DE: 1031/1031; review round 2, measured
+        // 2026-12-09). The identity's own profile locale stays untouched; a culture whose locale is not measured
+        // keeps the profile value here, and `SessionSettings.Init` refuses that culture.
+        let locale = self
+            .session_culture
+            .and_then(al_builtins::culture::locale_id)
+            .unwrap_or_else(|| self.host.identity.locale_id());
+        Some((self.global_language(), locale, self.host.identity.time_zone()))
     }
     fn module_at_frame(&self, depth: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let at = self.frames.len().checked_sub(1 + depth)?;

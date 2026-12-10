@@ -40,6 +40,10 @@ pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Op
     if !measured(builtin, culture) {
         return Some(culture::refuse(builtin, culture));
     }
+    // No probe measured a non-zero format number for a Date, a Time or a DateTime in the culture (review round 2).
+    if number != 0 && matches!(builtin, B::EvaluateDate | B::EvaluateTime | B::EvaluateDateTime) {
+        return Some(culture::refuse(builtin, culture));
+    }
     Some(match builtin {
         B::EvaluateDecimal => {
             // A number of ASCII digits with an optional sign is culture-free and reads as everywhere; the cell is not

@@ -530,12 +530,26 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
             | Value::Code(_)
             | Value::Char(_)
             | Value::Guid(_)
-            | Value::Integer(_)
-            | Value::BigInteger(_)
             | Value::Enum(..)
             | Value::Option(..)
             | Value::DateFormula(_)
     ) {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
+    // An Integer and a BigInteger have no culture text; the corpus pins `1234567` in every region
+    // (reports/runtime/YReportPropsTests.al:34-148). Only standard format 0 is measured under a session culture
+    // (review round 2: no probe measured format 9 there); another standard refuses.
+    if matches!(v, Value::Integer(_) | Value::BigInteger(_)) {
+        if standard != 0 {
+            return Err(FormatFail::Unsupported(
+                crate::culture::reason_named(
+                    &format!("Format of {} with standard format {standard}", type_phrase(v)),
+                    culture,
+                )
+                .to_string(),
+            ));
+        }
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
         return format_value(v, length, standard, &WithoutRegion(ctx));
     }
@@ -664,13 +678,6 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
                 ))),
             }
         }
-        // An Integer and a BigInteger have no culture text: the corpus pins `1234567` in every region
-        // (reports/runtime/YReportPropsTests.al:34-148) and the digits of format 9 (corpus:"LT P175 Eval Dec En").
-        // The test runner itself formats Integer ids with standard format 9 (TestOutput.GetUniqueTestName), so these
-        // two stay on their path; every other unmeasured type refuses below.
-        Value::Integer(_) | Value::BigInteger(_) if matches!(standard, 0 | 9) && length == 0 => {
-            format_value(v, 0, standard, &WithoutRegion(ctx))
-        }
         // The words follow the session language, which the culture set to German at start: `Ja` and `Nein`.
         Value::Boolean(_) if standard == 0 && length == 0 => {
             format_value(v, 0, 0, &WithoutRegion(ctx)).map_err(|f| match f {
@@ -684,14 +691,7 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
         // The culture-free types keep their en-US text (measured in a de-DE session on 2026-12-09: `abc`, `1234`,
         // `1234` in format 9, a Guid in its canonical form). An Enum or Option caption follows the language, which the
         // culture set to its LCID; the language path serves only the languages the corpus pins and refuses the rest.
-        Value::Text(_)
-        | Value::Code(_)
-        | Value::Char(_)
-        | Value::Guid(_)
-        | Value::Integer(_)
-        | Value::BigInteger(_)
-        | Value::Enum(..)
-        | Value::Option(..) => {
+        Value::Text(_) | Value::Code(_) | Value::Char(_) | Value::Guid(_) | Value::Enum(..) | Value::Option(..) => {
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
             format_value(v, length, standard, &WithoutRegion(ctx))
         }
@@ -2240,10 +2240,9 @@ mod tests {
             format_value(&Value::Integer(1234), 0, 0, &de).ok(),
             Some("1234".to_string())
         );
-        assert_eq!(
-            format_value(&Value::Integer(1234), 0, 9, &de).ok(),
-            Some("1234".to_string())
-        );
+        // Standard format 0 is the only measured one for an Integer and a BigInteger under a culture (review round 2).
+        assert!(format_value(&Value::Integer(1234), 0, 9, &de).is_err());
+        assert!(format_value(&Value::BigInteger(1234), 0, 9, &de).is_err());
         assert!(format_value(&Value::Guid([0x11; 16]), 0, 0, &de).is_ok());
         // A Duration still refuses through the culture owner, and the reason names the type.
         assert!(matches!(

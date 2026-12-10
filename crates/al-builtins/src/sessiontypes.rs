@@ -131,6 +131,13 @@ fn profile_system_scope(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
 /// leaves it (the same test, "MEASURED"). The profile properties are not pinned: they go back to
 /// "nobody set", which a read refuses.
 fn init(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
+    // A session culture whose locale no probe measured refuses the read (review round 2); de-DE's locale is 1031.
+    if let Some(culture) = c.session_culture() {
+        if crate::culture::locale_id(culture).is_none() {
+            return Err(crate::culture::refusal_named("SessionSettings.Init", culture));
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeSessionSettings);
+    }
     let Some((language, locale, zone)) = c.session_locale() else {
         return unsupported(
             "SessionSettings.Init reads the language, locale and time zone of the running session, which this context does not have (host value, ADR-013)",

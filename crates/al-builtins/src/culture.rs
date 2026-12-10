@@ -101,6 +101,15 @@ pub fn refusal(builtin: CultureBuiltin, culture: &str) -> Signal {
     Signal::unsupported(reason(builtin, culture))
 }
 
+/// The locale a session culture reports, where a probe measured it: de-DE's LCID is 1031 (`SessionSettings.Init`
+/// answered 1031/1031 in the real de-DE session, 2026-12-09). `None` for a culture whose locale no probe measured.
+pub fn locale_id(culture: &str) -> Option<i32> {
+    match culture {
+        "de-DE" => Some(1031),
+        _ => None,
+    }
+}
+
 /// The reason of [`refusal`], for a path whose error type is not `Signal` (`FormatFail::Unsupported`).
 pub fn reason(builtin: CultureBuiltin, culture: &str) -> crate::refusal::Refusal {
     reason_named(builtin.name(), culture)
