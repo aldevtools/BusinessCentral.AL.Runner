@@ -409,7 +409,7 @@ codeunit 51918 "NXW Tests"
     end;
 
     // Reader of the new mark: a Variant keeps E.I's xRec and E.AI of the same operation reads it (the cells read a Variant in
-    // the trigger that got the xRec) -> refused, as main. E.I keeps it, so the mode keeps in E.I and reads in E.AI.
+    // the trigger that got the xRec) -> refused, as main.
     [Test]
     procedure Reader_KeptInEI_ReadInEAI()
     var
@@ -417,7 +417,7 @@ codeunit 51918 "NXW Tests"
     begin
         Start(true);
         Log.SetWrite('C');
-        Log.SetRead('Keep');
+        Log.SetRead('KeepReadAfter');
         R.Init();
         R.K := 'A';
         R.FldA := 'NA';

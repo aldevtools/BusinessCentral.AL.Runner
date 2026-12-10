@@ -76,7 +76,7 @@ tableextension 51911 "NXW Row Ext" extends "NXW Row"
                 Rec.ReadX();
             'Count':
                 Log.SiteCount(xRec);
-            'Keep':
+            'Keep', 'KeepReadAfter':
                 Log.Keep(xRec);
             'ReadKept':
                 Log.ReadKept();
