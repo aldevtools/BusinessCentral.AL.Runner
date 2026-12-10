@@ -13,7 +13,7 @@
 // inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Corpus draft PR 2099
 // (FvcVariantIntegerSourcesIntoDate2.al at 0b6f2dcd, observe run 48511532335, assert run 48528383985) measured five more
 // the same way: a Variant copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Corpus draft
-// PR 2112 (FvcVariantIntegerSourcesIntoDate3.al at 40f13a22, observe run 48624570516) six more: Time - Time, Byte + 0,
+// PR 2112 (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, observe run 48624570516) six more: Time - Time, Byte + 0,
 // Byte * 1, Char + 0, a Variant returned by a procedure and one filled through a var parameter; DateTime - DateTime holds a
 // Duration there, whose write keeps main's answer (Same_VariantDateTimeDifference_TryFunction). Head gives
 // the error on BC 28 and 29, typed and in a Variant, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
@@ -2200,8 +2200,8 @@ codeunit 50331 "FND Tests"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Six more sources of the Integer 1 in the Variant, in the shape of corpus draft PR 2112 (FvcVariantIntegerSourcesIntoDate3.al
-    // at 40f13a22, observe run 48624570516): Time - Time one millisecond apart, Byte + 0, Byte * 1, Char + 0, a Variant
+    // Six more sources of the Integer 1 in the Variant, in the shape of corpus draft PR 2112
+    // (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, observe run 48624570516): Time - Time one millisecond apart, Byte + 0, Byte * 1, Char + 0, a Variant
     // returned by a procedure and a Variant filled through a var parameter. BC holds the Integer 1 for each and writes it as
     // the typed Integer; the runner holds the Integer 1 too, so head serves each. DateTime - DateTime holds a Duration:
     // Same_VariantDateTimeDifference_TryFunction in "FND Variant Same Tests".
@@ -3036,7 +3036,7 @@ codeunit 50335 "FND Variant Same Tests"
 
     // DateTime - DateTime one millisecond apart: BC's Variant holds a Duration (IsDuration Yes, Format '1 millisecond'), and
     // its write gives the date-format error of '1 millisecond' from BC 28, the NavDuration conversion error on BC 27, the
-    // TryFunction returning false and the field blank (corpus draft PR 2112, FvcVariantIntegerSourcesIntoDate3.al at
+    // TryFunction returning false and the field blank (corpus draft PR 2112, FvcVariantIntegerSourcesIntoDate3.al:267-381 at
     // 40f13a22, observe run 48624570516). The runner holds a Duration too; the entry reads only an Integer, so main's
     // answer, which is BC's, is kept.
     [Test]

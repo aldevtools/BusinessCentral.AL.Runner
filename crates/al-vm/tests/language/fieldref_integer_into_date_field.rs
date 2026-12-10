@@ -15,7 +15,7 @@
 //! Variant reassigned after an Option or in the TryFunction) with the same answer, and corpus PR 2099
 //! (FvcVariantIntegerSourcesIntoDate2.al:136-864 at 0b6f2dcd, open draft) five more (a Variant copied from a Variant,
 //! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Corpus PR 2112
-//! (FvcVariantIntegerSourcesIntoDate3.al at 40f13a22, open draft) measured six more with the same answer (`Time - Time`,
+//! (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, open draft) measured six more with the same answer (`Time - Time`,
 //! Byte and Char arithmetic, a procedure's Variant, a `var` parameter's Variant) and `DateTime - DateTime`, which holds a
 //! Duration and keeps main's answer. Every other operand, value, field,
 //! record kind, frame, major and session keeps main's answer.
@@ -2046,7 +2046,7 @@ fn a_variant_holding_no_integer_keeps_mains_answer() {
     }
 }
 
-/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al: `V := T2 - T1` of two
+/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al:152-266: `V := T2 - T1` of two
 /// Times one millisecond apart holds the Integer 1 (IsInteger Yes, Format 1) and its four writes give the typed Integer's
 /// answers: from BC 28 the date-format error of '1' (Evaluate:Conversion), flagged; on BC 27 main's NavInteger conversion
 /// error, unflagged; the TryFunction returns false and the field stays blank.
@@ -2085,7 +2085,7 @@ fn a_time_difference_in_a_variant_is_served_as_its_integer_in_both_frames() {
     }
 }
 
-/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al: `V := DT2 - DT1` of
+/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al:267-381: `V := DT2 - DT1` of
 /// two DateTimes one millisecond apart holds a Duration (IsInteger No, Format '1 millisecond'). The entry reads only an
 /// Integer, so its four writes keep main's Duration answer, unflagged, which is BC's: from BC 28 the date-format error of
 /// '1 millisecond' (Evaluate:Conversion), on BC 27 the NavDuration conversion error; the field stays blank.
