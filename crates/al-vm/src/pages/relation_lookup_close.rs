@@ -271,6 +271,19 @@ impl Session {
         .then_some(origin)
     }
 
+    /// OnQueryClosePage of the relation's list page `st` refused the close: the cells measure a veto from a List (OpenEdit or
+    /// OpenView) only (corpus-pr2059:"CEM Lookup Tests" `ListField_Lookup_Handler*_Veto*`, `ListFieldOpenView_Lookup_HandlerReturns_Veto*`), so
+    /// the lookup from a Card or a ListPart is refused.
+    pub(super) fn refuse_relation_close_veto(&self, st: &St) -> Result<(), Signal> {
+        if !matches!(
+            Self::pinned_origin(st),
+            None | Some(RelationOrigin::List | RelationOrigin::ListCode | RelationOrigin::ListView)
+        ) {
+            return unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)");
+        }
+        Ok(())
+    }
+
     /// `close_with` asks the relation's list page `st` to close: notes what asked (`via_action`: an action the handler
     /// invoked, `test_close`: `TestPage.Close()`, else the platform after the handler returned).
     pub(super) fn note_relation_close(&self, st: &St, requested: &str, test_close: bool, via_action: bool) {
