@@ -1,0 +1,2 @@
+PAG OpenNew Assist Tests::OpenNewAssistEditReceivesTheLinkedKey	ASSUMED opennew-document-linked-assist-edit (corpus PR 2105)
+PAG OpenNew Assist Tests::OpenNewTrackingAssistUsesReturnedDetail	ASSUMED opennew-document-linked-assist-edit (corpus PR 2105)

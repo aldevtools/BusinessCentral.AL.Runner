@@ -4,11 +4,22 @@
 //! with InsertAllowed = false, a stored source table keyed by one Code field, no OnAfterGetRecord or OnAfterGetCurrRecord, no
 //! page extension and no subscriber, on a Document the test opened with OpenEdit (:52) linked by one `field(...)` entry on
 //! that key; AssistEdit reads the filter's key in Rec before the row exists (:17-18). The part lands on the row
-//! the trigger inserted only when Rec equals that stored row. Other shapes keep main's result.
+//! the trigger inserted only when Rec equals that stored row.
+//!
+//! The local OpenNew extension uses the same seed after the Document host was stored and its link matches its current
+//! field. The part and its extensions may have OnAfterGetCurrRecord, the only other page trigger of the local probe.
+//! Its returned Rec can differ from the stored image; a shared non-null SystemId proves the trigger returned the row.
 
 use super::*;
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
+
+pub(super) struct LinkedAssistSeed {
+    field: usize,
+    key: Value,
+    blank: Value,
+    saved_open_new: bool,
+}
 
 impl Session {
     pub(super) fn seed_empty_card_part_assist_edit(
@@ -16,7 +27,7 @@ impl Session {
         st: &St,
         control: usize,
         method: PageMethod,
-    ) -> Result<Option<(usize, Value, Value)>, Signal> {
+    ) -> Result<Option<LinkedAssistSeed>, Signal> {
         if method != PageMethod::AssistEdit {
             return Ok(None);
         }
@@ -27,17 +38,39 @@ impl Session {
         let Some(host) = host.upgrade() else {
             return Ok(None);
         };
+        let host_open_edit = host.borrow().test_open_edit();
+        let host_saved_open_new = {
+            let state = host.borrow();
+            state.open
+                && state.opened_by_test
+                && state.mode == PageMode::New
+                && state.draft_from_open
+                && !state.modal
+                && state.host.is_none()
+                && state.cursor == Cursor::Row
+                && !state.draft
+        };
+        let page = page_of(&engine, st);
+        let object = st.borrow().object as usize;
+        let part_matches_open_new = host_saved_open_new
+            && !engine.events.any_subscriber_of(object)
+            && page.triggers.iter().all(|(name, _)| name == "onaftergetcurrrecord")
+            && page
+                .ext_triggers
+                .iter()
+                .all(|(name, _, _)| name == "onaftergetcurrrecord");
+        let matches_pin = host_open_edit
+            && self.unextended_unsubscribed(st)
+            && !self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord");
         if st.borrow().cursor != Cursor::None
             || st.borrow().draft
             || !self.has_source(st)
-            || !self.unextended_unsubscribed(st)
-            || self.declares(st, "onaftergetrecord")
-            || self.declares(st, "onaftergetcurrrecord")
+            || !(matches_pin || part_matches_open_new)
             || engine.object_facts[st.borrow().object as usize].page_type_lower() != "cardpart"
             || !effective_prop(&engine, st.borrow().object as usize, "InsertAllowed")?
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case("false"))
             || engine.object_facts[host.borrow().object as usize].page_type != Some(ir::PageType::Document)
-            || !host.borrow().test_open_edit()
         {
             return Ok(None);
         }
@@ -47,10 +80,10 @@ impl Session {
         let Some(link) = &page_of(&engine, &host).controls[part].part_link else {
             return Ok(None);
         };
-        if link.provider.is_some()
-            || link.view.is_some()
-            || !matches!(link.entries.as_slice(), [ir::LinkEntry::Field(target, _)] if *target == field)
-        {
+        let [ir::LinkEntry::Field(target, host_field)] = link.entries.as_slice() else {
+            return Ok(None);
+        };
+        if link.provider.is_some() || link.view.is_some() || *target != field {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -77,20 +110,41 @@ impl Session {
             };
             (key, Value::Code(blank.clone()))
         };
+        if part_matches_open_new {
+            let header = self.page_rec(&host);
+            if !Self::same_key(
+                &header.borrow().fields[*host_field..=*host_field],
+                std::slice::from_ref(&key),
+            ) {
+                return Ok(None);
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDocumentLinkedAssistEdit);
+        }
         rec.borrow_mut().fields[field] = key.clone();
-        Ok(Some((field, key, blank)))
+        Ok(Some(LinkedAssistSeed {
+            field,
+            key,
+            blank,
+            saved_open_new: part_matches_open_new,
+        }))
     }
 
     pub(super) fn finish_empty_card_part_assist_edit(
         &mut self,
         st: &St,
-        linked_key: Option<(usize, Value, Value)>,
+        linked_key: Option<LinkedAssistSeed>,
         completed: bool,
     ) -> Result<(), Signal> {
         if !completed {
             st.borrow_mut().refresh.cancel();
         }
-        let Some((field, key, blank)) = linked_key else {
+        let Some(LinkedAssistSeed {
+            field,
+            key,
+            blank,
+            saved_open_new,
+        }) = linked_key
+        else {
             return Ok(());
         };
         let rec = self.page_rec(st);
@@ -99,12 +153,13 @@ impl Session {
         {
             return Ok(());
         }
-        // The trigger inserted the row and returned it in Rec (the repro's `Rec := Detail`): Rec equals the stored row. A trigger
-        // that inserted the row and left Rec holding only the seeded key keeps main's blank key.
+        // The pin returns the stored image. On the local OpenNew path the stored SystemId also identifies the
+        // returned row when its buffer differs. A trigger that left only the seeded key has no such identity.
         if completed
             && self.view_row_count(st)? == 1
             && let Some(stored) = self.stored_row(&rec)?
-            && Self::same_but_unwritten_blobs(&rec.borrow().fields, &stored)
+            && (Self::same_but_unwritten_blobs(&rec.borrow().fields, &stored)
+                || (saved_open_new && self.linked_assist_returned_row(&rec, &stored)?))
         {
             st.borrow_mut().cursor = Cursor::Row;
             self.set_xrec_fields(st, stored);
@@ -112,5 +167,17 @@ impl Session {
             rec.borrow_mut().fields[field] = blank;
         }
         Ok(())
+    }
+}
+
+impl Session {
+    fn linked_assist_returned_row(&self, rec: &Rec, stored: &[Value]) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        let Some(id) = table.fields.iter().position(|f| f.id == 2_000_000_000) else {
+            return Ok(false);
+        };
+        let row = rec.borrow();
+        Ok(matches!((&row.fields[id], &stored[id]),
+            (Value::Guid(buffer), Value::Guid(saved)) if buffer == saved && *buffer != [0; 16]))
     }
 }
