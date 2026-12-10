@@ -432,6 +432,19 @@ impl<'a> Compiler<'a> {
 
     /// A builtin that writes a global in place (ADR-066 amendment 3, R1): emits `Op::SingleWrite` before the global is
     /// read as its receiver or argument, and returns the global, whose refill `op_builtin` notes after the call.
+    /// The declared arguments of a static `Page.Run` or `Page.RunModal` call site (`BuiltinSite::static_run`).
+    fn static_run_args(
+        &self,
+        id: al_builtins::builtin_id::BuiltinId,
+        args: &[ir::Arg],
+    ) -> Option<crate::pages::StaticRunArgs> {
+        crate::pages::StaticRunArgs::of_site(id, args, |p| match p {
+            ir::Place::Local(i) => self.locals_ty.get(*i),
+            ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
+            _ => None,
+        })
+    }
+
     fn single_write(
         &mut self,
         id: al_builtins::builtin_id::BuiltinId,
@@ -671,7 +684,8 @@ impl<'a> Compiler<'a> {
                 }
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
-                let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
+                let local_ty = |i| self.locals_ty.get(i);
+                let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), local_ty);
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -686,7 +700,7 @@ impl<'a> Compiler<'a> {
                     receiver_reg,
                     receiver_arg.as_ref(),
                     kept.len(),
-                    |i| self.locals_ty.get(i),
+                    local_ty,
                 ));
                 self.chunk.builtins.push(BuiltinSite {
                     id: *id,
@@ -702,11 +716,7 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
-                    static_run: crate::pages::StaticRunArgs::of_site(*id, args, |p| match p {
-                        ir::Place::Local(i) => self.locals_ty.get(*i),
-                        ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
-                        _ => None,
-                    }),
+                    static_run: self.static_run_args(*id, args),
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });
