@@ -1,5 +1,5 @@
 //! Init on a record that a SetLoadFields fetch filled partially, then a new key, Validate and Insert (al-runner issue 7000). Measured
-//! on BC 29 by corpus branch al-runtime-rs-staging-r6961, record/load-fields/R7000InitAfterLoadFields.al: after Init the fields the
+//! on BC 29 by corpus branch al-runtime-rs-staging-r6961, corpus:"LT R7000 Init After LoadFields": after Init the fields the
 //! fetch did not load hold their initial values, never the fetched row's, read directly or in OnValidate and OnInsert, with the key
 //! kept or changed, with or without SetLoadFields() before Init. AreFieldsLoaded after Init: No for such a field (also after a
 //! read), Yes for the key.
@@ -148,7 +148,7 @@ fn run(routine: &str) -> String {
 const OLD: &str = "Order/D1/10000 Type=Resource No=R1 Descr=old10 Qty=5 Amount=50 Note=n10;\
 Order/D1/20000 Type=Resource No=R1 Descr=old20 Qty=7 Amount=70 Note=n20;";
 
-// R7000InitAfterLoadFields.al Init_AfterLoadFieldsReset_NewKey_Validate_InsertTrue and Init_StillPartial_NewKey_Validate_InsertTrue.
+// corpus:"LT R7000 Init After LoadFields" Init_AfterLoadFieldsReset_NewKey_Validate_InsertTrue and Init_StillPartial_NewKey_Validate_InsertTrue.
 #[test]
 fn init_after_a_partial_fetch_then_a_new_key_validate_and_insert_uses_initial_values() {
     let log = "Type validate: No= Descr= Qty=1 Note=;No validate: Descr= Qty=1 Amount=0 Note=;\

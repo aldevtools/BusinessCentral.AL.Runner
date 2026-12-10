@@ -1,6 +1,6 @@
 //! `FieldRef.Value <> FieldRef.Value` of two Blob fields compares what each record variable holds: without CalcFields only
 //! whether the stored row has content, with CalcFields (or after a write) the bytes, and a loaded value against one that is not
-//! differs (recordref-fieldref/recordref/Y49BlobCompare.al:120-277, corpus master). An empty loaded Blob against a row without
+//! differs (corpus:"LT Y49 Blob Compare", corpus master). An empty loaded Blob against a row without
 //! content that is not loaded is not pinned and refused.
 
 const SRC: &str = r#"
@@ -94,7 +94,7 @@ fn blobs_not_loaded_compare_whether_they_have_content_and_loaded_ones_their_byte
     assert_eq!(run("Rows"), "No|Yes;Yes|No;No|Yes;Yes|No;No|Yes;Yes|No;");
 }
 
-/// Y49BlobCompare.al:152-187.
+/// corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored.
 #[test]
 fn a_temporary_copy_against_the_stored_row() {
     assert_eq!(run("TempAgainstStored"), "No|Yes;No|Yes;Yes|No;No|Yes;Yes|No;");

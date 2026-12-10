@@ -1,4 +1,4 @@
-//! Clear of an XmlNodeList (corpus branch al-runtime-rs-staging-pub-tp, xml/XmlNodes.al TP_NodeList_Clear): the list is empty
+//! Clear of an XmlNodeList (corpus branch al-runtime-rs-staging-pub-tp, corpus:"LT XmT Nodes" TP_NodeList_Clear): the list is empty
 //! after it, a copy taken before keeps its nodes, and the variable can be filled again by SelectNodes.
 
 use al_testkit::text;

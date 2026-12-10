@@ -2,8 +2,8 @@
 //! key, or a Date its SQL column cannot hold (records/sql_range.rs). A body left by exit, break or continue is refused where
 //! the leave runs (assert_error_leaves.rs).
 //! The statement-form Insert of an existing key into a table without a Blob or AutoIncrement field returns without an error,
-//! and the next access to the table or a Commit raises it (record/TestRecordRuntimeTextsAndViews.al:189-210;
-//! record/duplicate-insert/Y7407DuplicateInsertBuffer.al:98-123, the statement after the Insert inside the asserterror is
+//! and the next access to the table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess;
+//! corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Dup_2ndInsert_OfFirstRow, the statement after the Insert inside the asserterror is
 //! reached). Whether the end of an asserterror body that raised nothing sends the pending duplicate is not measured: refused.
 
 use al_testkit::{outcomes_alone_in, outcomes_in};
@@ -212,7 +212,7 @@ fn the_refusal_names_both_kinds_of_deferred_insert_error() {
 
 /// Main's result, kept for the duplicate kind (probe queued, docs/probes-needed.md): the error of the body is caught and the
 /// pending Insert error is dropped. Pinned for the other kind only: with a deferred SQL-range Insert error, a read of another
-/// table raises nothing and the following Error() is what the asserterror catches (record/filters/SqlDateFloor1753.al:1920-1935).
+/// table raises nothing and the following Error() is what the asserterror catches (corpus:"LT SD Floor 1753"/Insert_Date_NextAccess_1).
 #[test]
 fn a_body_that_raises_another_error_with_the_duplicate_pending_keeps_main_s_result() {
     let out = outcomes_in(NEIGHBORS, "Dup Neighbors");

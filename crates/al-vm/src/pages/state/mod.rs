@@ -756,6 +756,8 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
+    pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -788,6 +790,14 @@ pub struct PageState {
     pub test_calls: Vec<crate::pages::pinned_shape::TestCall>,
     /// The test made more calls than `test_calls` keeps.
     pub test_calls_overflow: bool,
+    /// Whether the last First or Last that `first_last_stays.rs` checked on this top-level host with parts landed on the row
+    /// the host stood on. Other calls leave it as it is: `host_before` reads it only when that First or Last was the test's
+    /// first call on the host before the running one.
+    pub first_last_stay: bool,
+    /// The running First or Last got BC's host answer from `first_last_stays.rs` `stay_answer`; `first_last_stayed` takes it.
+    pub stay_answered: bool,
+    /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
+    pub next_answered_no: bool,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -798,6 +808,8 @@ pub struct PageState {
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
     pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
+    /// The last of `tree_calls` runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`.
+    pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
@@ -808,6 +820,9 @@ pub struct PageState {
     /// The calls the test made on this part since its own `Filter.SetFilter` read its rows again while the refresh of its own
     /// `CurrPage.Update` waits (`part_update_left_view.rs`).
     pub left_view_test_filter: crate::pages::part_update_left_view::TestFilterReread,
+    /// The host step that ran when the part's own `CurrPage.Update` left its view (`RefreshRequest::update_left_view`;
+    /// `part_update_left_view.rs` `note_part_update_left_view`).
+    pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank
@@ -950,8 +965,8 @@ pub struct PageState {
     /// (corpus:page:"LT TC Curr List", corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage). A later action reads
     /// the page's own value again (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger).
     pub editable_set_later: Option<bool>,
-    /// An action's OnAction (`TestAction.Invoke`) is running.
-    pub in_action: bool,
+    /// The action control whose OnAction (`TestAction.Invoke`) is running, as invoked (an actionref is not resolved).
+    pub running_action: Option<usize>,
     /// Controls given a value by `SetValue` since the page opened (a Decimal FlowFilter control at zero shows '' only
     /// while it is unset).
     pub set_controls: Vec<usize>,
@@ -1248,6 +1263,13 @@ impl PageState {
             && self.trapped_run == Some(super::page_run_close::PageRunCall::VariableAfterSetTableViewAndSetRecord)
     }
 
+    /// The page is the static `Page.Run(Id, Rec)` caught by `TestPage.Trap` (`PageRunCall::StaticWithRecord`), not modal.
+    pub(crate) fn trapped_static_run_with_record(&self) -> bool {
+        self.caught_by_trap
+            && !self.modal
+            && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
+    }
+
     /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
     /// 1798 and 1799) and is still as it opened: the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught
     /// by `TestPage.Trap` (`PageRunCall::StaticWithRecord`) or answered by a PageHandler; the static
@@ -1259,9 +1281,12 @@ impl PageState {
         let trapped =
             self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
         let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
-        let modal =
-            self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
-        self.still_as_opened() && (test_open || trapped || run || modal)
+        self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
+    }
+
+    /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
+    pub(crate) fn static_run_modal_with_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static
     }
 
     /// The page is open as it opened: no Edit or View action switched its mode since the open, and it is not, and never was,
@@ -1281,10 +1306,18 @@ impl PageState {
     /// statement, answered by a ModalPageHandler (:821). Every route is still as it opened: no Edit or View action since, and the
     /// page is not, and never was, in lookup mode.
     pub(crate) fn opened_by_a_validate_cell_route(&self) -> bool {
-        let test_new = self.opened_by_test && self.mode == PageMode::New;
-        let modal_without_record =
-            self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static;
-        self.opened_by_a_cell_route() || (self.still_as_opened() && (test_new || modal_without_record))
+        self.opened_by_a_cell_route()
+            || (self.still_as_opened() && (self.opened_new_by_test() || self.static_modal_without_record()))
+    }
+
+    /// Whether the test's own OpenNew opened this page (its mode is still New).
+    pub(crate) fn opened_new_by_test(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New
+    }
+
+    /// Whether the static `Page.RunModal(Id)` without a record runs this page, not caught by a trap.
+    pub(crate) fn static_modal_without_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && !self.static_run_record && self.modal_run == ModalRun::Static
     }
 
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
@@ -1396,16 +1429,21 @@ impl PageState {
     pub(crate) fn forget_pinned_scenario(&mut self) {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.first_last_stay = false;
+        self.stay_answered = false;
+        self.next_answered_no = false;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;
+        self.tree_call_running = false;
         self.tree_gap = Default::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
+        self.left_view_asked_by = Default::default();
         self.part_kept_view = Default::default();
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;

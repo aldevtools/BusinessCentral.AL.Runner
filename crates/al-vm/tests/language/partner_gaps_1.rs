@@ -11,7 +11,7 @@ fn text(vars: &str, body: &str) -> String {
 
 #[test]
 fn foreach_over_a_never_used_json_array_runs_zero_times() {
-    // json/JsonArrayBasics.al:274-281 pins the cleared array; a never-used one is the same state.
+    // corpus:"LT JsT Array Basics"/ForeachAndPath pins the cleared array; a never-used one is the same state.
     let r = text(
         "A: JsonArray; T: JsonToken; R: Text;",
         "foreach T in A do R += 'x'; exit('[' + R + ']');",
@@ -30,7 +30,7 @@ fn foreach_over_a_json_array_copied_from_a_never_used_one() {
 
 #[test]
 fn text_builder_append_of_a_variant_number_raises_the_type_conversion() {
-    // format-evaluate/NumberToTextIsFormat.al:193-216 (TextBuilderAppend_VariantNumber_Result): Integer, BigInteger
+    // corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result (TextBuilderAppend_VariantNumber_Result): Integer, BigInteger
     // and Decimal field values appended through a Variant raise and leave the builder unchanged.
     for (ty, lit) in [("Integer", "4222"), ("BigInteger", "4222"), ("Decimal", "1.5")] {
         let r = text(
@@ -47,7 +47,7 @@ fn text_builder_append_of_a_variant_number_raises_the_type_conversion() {
 
 #[test]
 fn text_builder_append_of_a_variant_returning_call_stays_refused() {
-    // Only a Variant variable is pinned (NumberToTextIsFormat.al:193-216); a call result such as FieldRef.Value() is not
+    // Only a Variant variable is pinned (corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result); a call result such as FieldRef.Value() is not
     // (its case is pinned on the staging corpus branch and refused until that bump lands).
     let src = "codeunit 50100 C { procedure G(): Variant var N: Integer; begin N := 5; exit(N); end; procedure F(): Text var B: TextBuilder; begin B.Append(G()); exit(B.ToText()); end; }";
     let r = al_testkit::run_in(src, "C", "F");

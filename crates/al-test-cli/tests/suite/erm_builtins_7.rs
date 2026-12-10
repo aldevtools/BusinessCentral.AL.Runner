@@ -39,7 +39,7 @@ fn names_the_open_question(why: &str, words: &[&str]) {
     }
 }
 
-// The error is pinned on every version (record/filters/P68C_EmptyFinds.al:215-250), so the test fails with it.
+// The error is pinned on every version (corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast), so the test fails with it.
 #[test]
 fn find_first_on_an_empty_set_without_the_result_raises_the_table_is_empty_error() {
     let (l, oi) = compile("[Test] procedure T1() var R: Record \"B7 Row\"; begin R.FindFirst(); end;");
@@ -58,15 +58,15 @@ fn find_first_on_an_empty_set_without_the_result_raises_the_table_is_empty_error
 
 #[test]
 fn a_text_filter_on_a_date_formula_field_is_refused_with_its_reason() {
-    // The empty text is read as the empty formula (Y70Probes.al:218-262), and a formula without brackets with an upper-case unit
-    // as the stored formula (record/filters/DateFormulaOperatorFilterText.al:116-134); a lower-case unit stays open.
+    // The empty text is read as the empty formula (corpus:"LT Y70 Probes"/FilterDateFormula_EmptyText, corpus:"LT Y70 Probes"/GuidAsText_OtherFunctions), and a formula without brackets with an upper-case unit
+    // as the stored formula (corpus:"LT R6 Date Formula Filter"/SetFilter_DateFormula_OperatorAndFormula); a lower-case unit stays open.
     let why = why_not_run("[Test] procedure T2() var R: Record \"B7 Row\"; begin R.SetFilter(Calc, '1m'); end;");
     names_the_open_question(&why, &["SetFilter", "DateFormula"]);
 }
 
 // A Boolean `for` loop was refused here; it runs now (registry entry for-boolean, blocked_set_3.rs).
 
-// Pinned by recordref-fieldref/PnE08RecordMisc.al:TestField_Blob: an empty Blob fails with the usual error.
+// Pinned by corpus:"LT PnE Record Misc"/TestField_Blob: an empty Blob fails with the usual error.
 #[test]
 fn test_field_of_an_empty_blob_fails_with_the_usual_error() {
     let (l, oi) = compile("[Test] procedure T4() var R: Record \"B7 Row\"; begin R.TestField(Pic); end;");
@@ -100,7 +100,7 @@ fn test_field_of_a_blob_written_through_a_stream_passes() {
 }
 
 // A Blob with stored content read by Get without CalcFields passes TestField
-// (record/testfield/TestFieldBlobDecimal.al:TestField_Blob_StoredContent `after_get_without_calcfields`).
+// (corpus:"LT TF Blob Decimal"/TestField_Blob_StoredContent `after_get_without_calcfields`).
 #[test]
 fn test_field_of_a_stored_blob_not_fetched_with_calcfields_passes() {
     let (l, oi) = compile(

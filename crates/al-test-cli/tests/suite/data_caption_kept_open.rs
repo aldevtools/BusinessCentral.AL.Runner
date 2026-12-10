@@ -1,9 +1,9 @@
 //! The two Worksheet opens whose DataCaptionExpression run at the open main skips (`data_caption_kept_open.rs` in al-vm,
-//! pinned by al-language/pages/properties/DataCaptionKeptOpen.al): a temporary Worksheet without inserts whose
+//! pinned by corpus:"DKO Tests"): a temporary Worksheet without inserts whose
 //! expression is a page procedure that returns a StrSubstNo of a label and a Text field of Rec when that field is not empty, opened
 //! by a Page variable's `Run()` into a Trap; and one whose expression returns a Text variable of a codeunit variable of the page,
 //! opened by a Page variable's `SetTableView` and `RunModal()` for a ModalPageHandler. Every neighbor keeps main's result: a
-//! refusal at the open (`data_caption_open_neighbor`), or main's path for the read Y50ListCaptionExpr.al pins.
+//! refusal at the open (`data_caption_open_neighbor`), or main's path for the read corpus:"LT Y50 DC Tests" pins.
 
 use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
@@ -234,7 +234,7 @@ const NEIGHBOR: &str =
 #[test]
 fn the_two_pinned_opens_keep_mains_open_unflagged() {
     let out = run(SRC);
-    // DataCaptionKeptOpen.al:436-485 and :584-606; K17 is Y50ListCaptionExpr.al's read on main's path.
+    // corpus:"DKO Tests"/N_Pure_Trap_Empty, corpus:"DKO Tests"/N_Pure_Trap_OneRow, corpus:"DKO Tests"/O_Pure_Modal_Empty, corpus:"DKO Tests"/O_Pure_Modal_OneRow; K17 is corpus:"LT Y50 DC Tests"'s read on main's path.
     for t in ["K01_Nav_Trap_VarRun", "K11_Lines_Modal_View", "K17_Lines_Modal_Only"] {
         let (o, h) = get(&out, t);
         assert_eq!(o, "Pass", "{t}");
@@ -365,7 +365,7 @@ fn neighbor_src() -> String {
 #[test]
 fn the_page_facts_of_the_pinned_pages_keep_mains_open() {
     let out = run(&neighbor_src());
-    // The pinned page facts (DataCaptionKeptOpen.al:97-149): OnOpenPage is its only trigger.
+    // The pinned page facts (corpus:page:"DKO Nav Pure"): OnOpenPage is its only trigger.
     let (o, h) = get(&out, "X69910");
     assert_eq!(o, "Pass");
     assert!(h.is_empty(), "{h:?}");
@@ -395,7 +395,7 @@ fn a_page_outside_the_evidence_page_facts_keeps_the_refusal_at_the_open() {
     assert!(wrong.is_empty(), "not refused at the open: {wrong:?}");
 }
 
-/// The modal shape (DataCaptionKeptOpen.al:659-666: a temporary record filtered to `"Entry No." = 1` handed by SetTableView,
+/// The modal shape (corpus:"DKO Tests"/LinesPure: a temporary record filtered to `"Entry No." = 1` handed by SetTableView,
 /// `RunModal()` as a statement, the caption from a codeunit without properties) with one fact changed each, the four shapes the
 /// deleted assumption data-caption-two-microsoft-opens-skipped still wanted measured (review probe codeunit 50125 D1-D4).
 const MODAL_SRC: &str = r#"
@@ -646,7 +646,7 @@ fn a_cell_with_one_fact_changed_keeps_the_refusal_at_the_open() {
 
 #[test]
 fn a_currpage_caption_read_after_a_pinned_kept_open_keeps_mains_page_caption() {
-    // P82CurrPage.al:376-378: CurrPage.Caption is the page caption alone, without the data caption part; main's answer.
+    // corpus:"LT P82 CurrPage"/Caption_ReadAndAssign: CurrPage.Caption is the page caption alone, without the data caption part; main's answer.
     let out = run(CELLS_SRC);
     let (o, h) = get(&out, "R08_BaseOpen_CurrPageCaption");
     assert_eq!(o, "Pass");

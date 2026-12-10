@@ -1,0 +1,5 @@
+# key	entry
+NB THV Tests::Measured_ListPlus_PartVisible	ASSUMED typed-new-host-unlinked-part-visible-saves (corpus PR 2053, TypedHostPartReadSaves.al:195 TypedHost_ListPlus_PartVisible_SavesTheEdit)
+NB THV Tests::Measured_Document_PartVisible	ASSUMED typed-new-host-unlinked-part-visible-saves (corpus PR 2053, TypedHostPartReadSaves.al:215 TypedHost_Document_PartVisible_SavesTheEdit)
+NB THV Tests::Document_PartVisibleTwice	ASSUMED typed-new-host-unlinked-part-visible-saves (the first Visible() is the measured cell :215; the second finds nothing to save)
+NB THV Failing Tests::FailingSave_Document_PartVisible	REFUSED a failed save of a typed new host at the first Visible() of a part without a link

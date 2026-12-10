@@ -37,7 +37,7 @@ codeunit 69981 C
 }
 "#;
 
-// Pins: corpus recordref-fieldref/recordref/RfTFieldFilters.al:183, record/filters/P68B_RangeMinMax.al.
+// Pins: corpus:"LT RfT Field Filters"/GetRangeMinMax, corpus:"LT P68 Range MinMax".
 #[test]
 fn field_ref_range_bounds_follow_the_record_rules() {
     assert_eq!(text(al_testkit::run_in(T, "C", "F")), "20/40 20");
@@ -119,7 +119,7 @@ codeunit 69983 C
 }
 "#;
 
-// record/system-fields/QrSystemIdTests.al:56-63 (a table extension's OnBeforeInsert), :71-78 (its OnInsert),
+// corpus:"LT QR SystemId Events"/QR_TableExt_OnBeforeInsert (a table extension's OnBeforeInsert), corpus:"LT QR SystemId Events"/QR_TableExt_OnInsert (its OnInsert),
 // types/AtSystemIdOnInsert.al:135-150 (the table's OnInsert): the id is kept in the variable and the stored row.
 #[test]
 fn a_system_id_set_in_an_insert_trigger_is_kept() {
@@ -129,14 +129,14 @@ fn a_system_id_set_in_an_insert_trigger_is_kept() {
     }
 }
 
-// QrSystemIdTests.al:180-196: also on a temporary record.
+// corpus:"LT QR SystemId Events"/QR_Temporary_TableExtOnInsert: also on a temporary record.
 #[test]
 fn a_system_id_set_in_an_insert_trigger_of_a_temporary_record_is_kept() {
     assert_eq!(text(al_testkit::run_in(SID, "C", "KeptTemp")), "Yes");
 }
 
-// QrSystemIdTests.al:213-232 (Insert with a return value answers false, the caller does not hold the id, no row),
-// :251-273 (the statement form raises DB:RecordExists).
+// corpus:"LT QR SystemId Events"/InsertDuplicate, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow (Insert with a return value answers false, the caller does not hold the id, no row),
+// corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/InsertDuplicateStatement (the statement form raises DB:RecordExists).
 #[test]
 fn a_duplicate_system_id_set_in_on_insert_fails_the_insert() {
     let r =
@@ -163,7 +163,7 @@ codeunit 69984 C
 }
 "#;
 
-// session-system/isolated-storage/IsoStorageGuidKey.al: a Guid key is its Format text.
+// corpus:"LT P175 Iso Guid Key": a Guid key is its Format text.
 #[test]
 fn an_isolated_storage_guid_key_is_its_text() {
     assert_eq!(text(al_testkit::run_in(ISO, "C", "F")), "xYes");
