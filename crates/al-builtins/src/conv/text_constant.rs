@@ -54,11 +54,9 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
             if let Some(r) = crate::media_read_back::into_variant_target(&v, t) {
                 return r;
             }
-            return Ok(if matches!(t, RtType::Variant) {
-                v
-            } else {
-                Value::Guid(id)
-            });
+            if matches!(t, RtType::Variant) {
+                return Ok(v);
+            }
         }
         return Ok(Value::Guid(id));
     }
