@@ -515,7 +515,7 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
+                Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -563,11 +563,22 @@ impl Session {
     /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
-    fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
+    fn op_assert(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        stop: usize,
+        from: u16,
+        lone: bool,
+    ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
+        // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
+        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
         let body = self.run_range::<true>(chunk, f, pc, stop);
+        self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
@@ -1518,6 +1529,7 @@ impl Session {
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
+                    self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1602,6 +1614,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
         }
+        let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(
             native,
             site.id,
@@ -1618,6 +1631,7 @@ impl Session {
         }
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
+            self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;

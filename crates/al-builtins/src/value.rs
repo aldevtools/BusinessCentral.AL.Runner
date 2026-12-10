@@ -212,6 +212,8 @@ pub struct SqlCount {
     /// The type of the slot that holds it: a read is a BigInteger, and an Integer or a Decimal keeps it tainted (al-runner
     /// issue 6924, corpus:"LT BL Sql Counters" P6924 tests).
     pub ty: SqlType,
+    /// The assumptions its number rests on, marked by a use that reads it (`crate::sqlcount::SqlAssumed`).
+    pub assumed: crate::sqlcount::SqlAssumed,
 }
 
 /// The number type a counter value (`SqlCount::ty`) or a placeholder's size (`Value::PlaceholderSize`) has: the type of the
@@ -245,6 +247,11 @@ pub enum SqlForm {
     /// neither its size nor its sign is known. It may be stored, passed on, formatted and logged; every use that reads it
     /// is refused (`al_builtins::sqlcount`).
     Unknown,
+    /// The difference of two reads of one chain across record methods whose cost an assumption gives
+    /// ([`SqlCount::assumed`] not empty): arithmetic and a comparison read it as the plain number and mark them;
+    /// it may be stored, passed on and formatted to the marked text like the rest, and every other use is refused
+    /// (`al_builtins::sqlcount`).
+    Exact,
 }
 
 /// Which counter.
@@ -2227,6 +2234,7 @@ pub enum LibraryValue {
         crate::stream::Encoding,
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
+        crate::stream_live_view::View,
     ),
 }
 
@@ -2244,7 +2252,7 @@ pub fn record_id_no_table(v: &Value) -> Option<u32> {
 impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
-        LibraryValue::OutStream(blob, enc, None, None)
+        LibraryValue::OutStream(blob, enc, None, None, Default::default())
     }
 }
 
