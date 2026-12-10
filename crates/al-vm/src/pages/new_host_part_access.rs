@@ -166,19 +166,14 @@ impl Session {
             return Ok(true);
         }
         host.borrow_mut().new_host_part_rows = false;
+        // The stored host keeps the key it was stored with: a key typed afterwards is not kept (`host_stored_by_part_access`;
+        // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_* for a field-linked part, blank key; for a part without a link, corpus PR
+        // 2048 NewHostUnlinkedPart_{ListPlus,Card,Document}_PartVisible_ThenKeyTyped, blank key: `typed_rows` = `1|/`, `shown`
+        // = `/`; corpus PR 2062 KeyAssigned_{ListPlus,Card,Document}_PartVisible_ThenKeyTyped, the key 'K1' the table's
+        // OnInsert assigned: `typed_log` = `[]`, `typed_rows` = `1|K1/`, `typed_shown` = `K1/`; _ThenNameTyped: `typed_shown`
+        // = `K1/N1`, `close_log` = `[H.OnModify:K1/N1;]`).
         let stored = !host.borrow().draft;
-        // A host stored with its blank key: a key typed afterwards is not kept (`host_stored_blank_key`;
-        // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_* for a field-linked part; corpus PR 2048
-        // NewHostUnlinkedPart_{ListPlus,Card,Document}_PartVisible_ThenKeyTyped: `typed_rows` = `1|/`, `shown` = `/` for a
-        // part without a link). A host the table's OnInsert gave a key is not measured for a part without a link.
-        let rec = self.page_rec(host);
-        let t = self.table(&rec)?;
-        if stored && !field_linked && !self.key_is_blank(&rec, &t)? {
-            return unsupported(format!(
-                "the insert of a new host that {m}() of a part without a link made stored it with a key its triggers assigned (what the page does with that row is not pinned)"
-            ));
-        }
-        host.borrow_mut().host_stored_blank_key = stored;
+        host.borrow_mut().host_stored_by_part_access = stored;
         Ok(true)
     }
 
@@ -246,14 +241,8 @@ impl Session {
                 "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row neither OpenNew nor New() after the test's own OpenNew, OpenEdit or OpenView started (not pinned)"
             ));
         };
-        // On a row New() started, only Visible() of the part on the plain pages is measured (the Route_* cells); the other
-        // calls and pages are measured on the row OpenNew opened alone.
+        // On a row New() started, only the plain pages are measured (`unlinked_first_call_measured`, `only_plain`).
         let new_route = route != NewRowRoute::OpenNew;
-        if new_route && !part_visible {
-            return unsupported(format!(
-                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)"
-            ));
-        }
         let measured = self.unlinked_first_call_measured(host, child, part_visible, new_route)?;
         if measured == UnlinkedFirstCall::Unmeasured {
             return unsupported(format!(
@@ -331,10 +320,13 @@ impl Session {
     /// - The row OpenNew opened, and a row New() started after OpenEdit (with a stored host or on an empty table) or after
     ///   OpenNew: the first call inserts it (corpus PR 2062 NewHostUnlinkedPartRoutes.al
     ///   Route_{ListPlus,Card,Document}_OpenEdit_HostRow_New, _OpenEdit_Empty_New and _OpenNew_New_PartVisible: `read_log` =
-    ///   `[H.OnInsert:/;]`, one more host row). OpenEdit on an empty table inserts nothing (Route_*_OpenEdit_Empty_PartVisible:
+    ///   `[H.OnInsert:/;]`, one more host row), and so do the other inserting calls on the ListPlus host
+    ///   (RouteCall_ListPlus_{OpenNew_New,OpenEdit_HostRow_New,OpenEdit_Empty_New}_*: `read_log` = `[H.OnInsert:/;]`, the
+    ///   answers as on the row OpenNew opened). OpenEdit on an empty table inserts nothing (Route_*_OpenEdit_Empty_PartVisible:
     ///   `[]`, 0 rows): its page stands on no row and never gets here.
-    /// - A row New() started after OpenView: Visible() of the part inserts nothing (Route_*_OpenView_HostRow_New_PartVisible,
-    ///   _OpenView_Empty_New_PartVisible: `read_log` = `[]`, the host rows as before, `[]` at Close).
+    /// - A row New() started after OpenView: no first call inserts it (Route_*_OpenView_{HostRow,Empty}_New_PartVisible,
+    ///   RouteCall_ListPlus_OpenView_{HostRow,Empty}_New_*: `read_log` = `[]`, the host rows as before, `[]` at Close;
+    ///   Editable() of the part and of a column answer false on that view-mode page).
     fn new_row_route(h: &PageState) -> Option<NewRowRoute> {
         if h.draft_from_open {
             return Some(NewRowRoute::OpenNew);
@@ -428,8 +420,9 @@ impl Session {
         if view && !(visible_of_part && list_plus && no_row && !factbox) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
-        // `only_plain`: the plain pages alone, a ListPart that shows no row (the OpenView cells of corpus PR 2062).
-        if only_plain && (view || factbox || !no_row) {
+        // `only_plain`, a row New() started: the plain pages alone, a ListPart that shows no row; Visible() of the part on
+        // the three hosts (corpus PR 2062 Route_*), the other inserting calls on the ListPlus host (RouteCall_ListPlus_*).
+        if only_plain && (view || factbox || !no_row || !(visible_of_part || list_plus)) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
         let shape_ok = if factbox {

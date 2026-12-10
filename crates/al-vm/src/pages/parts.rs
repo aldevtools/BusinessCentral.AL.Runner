@@ -1643,7 +1643,7 @@ impl Session {
                 s.host.as_ref().and_then(|(h, _)| h.upgrade()),
             )
         };
-        shape && host.is_some_and(|h| h.borrow().host_stored_blank_key)
+        shape && host.is_some_and(|h| h.borrow().host_stored_by_part_access)
     }
 
     /// A key typed on a host row that a part access stored with its blank key: the key's OnValidate has run (it logged the
@@ -1655,7 +1655,7 @@ impl Session {
             let s = st.borrow();
             let stored = s.host.is_none() && !s.draft && s.cursor == Cursor::Row;
             (
-                s.host_stored_blank_key && stored,
+                s.host_stored_by_part_access && stored,
                 s.typed_before_key && stored && s.parts.len() == 1,
             )
         };
@@ -2173,7 +2173,7 @@ impl Session {
         host.borrow_mut().agr_xrec = Some(saved.into_vec());
         // The host row a part access stored with its blank key: after the save the parts read their rows again, three times as at
         // the insert (corpus:"LT Y80 NH Tests" Y80_NH_Card_NameThenLineOnly `line log` = `HM:|N1;LN:;LN:;LN:`).
-        if host.borrow().host_stored_blank_key {
+        if host.borrow().host_stored_by_part_access {
             self.sync_parts(&host)?;
         }
         Ok(())
@@ -2193,7 +2193,7 @@ impl Session {
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"
                     // Y80_NH_Card_LineOnlyThenNo `no log` = `LI:/10000|d1;HV:A1`).
-                    if !st.borrow().host_stored_blank_key {
+                    if !st.borrow().host_stored_by_part_access {
                         al_builtins::assumptions::assume(
                             al_builtins::assumptions::Assumption::PartRowSavedBeforeHostSetValue,
                         );

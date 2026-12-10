@@ -1015,9 +1015,10 @@ pub struct PageState {
     pub trapped_blank_part_edit: bool,
     /// New() on the request page of a report landed on a blank row that nothing stores (Y80_RX_New_*).
     pub request_new_blank: bool,
-    /// A new host card or document that a first part access stored with its blank key (corpus:"LT Y80 NH Tests"
-    /// Y80_NH_*): a key typed afterwards runs its OnValidate, then the page shows and stores the old key again.
-    pub host_stored_blank_key: bool,
+    /// A new host that a first part access stored (`new_host_part_access.rs`): a key typed afterwards runs its OnValidate,
+    /// then the page shows and stores the old key again (corpus:"LT Y80 NH Tests" Y80_NH_*, a card or document host stored
+    /// with its blank key; corpus PR 2048 and 2062 for a part without a link, a blank key or one the host's OnInsert assigned).
+    pub host_stored_by_part_access: bool,
     /// A new host whose insert, tried by the first Visible() or Editable() of a part, failed and was swallowed (pages/parts/
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
