@@ -11,8 +11,9 @@
 //! The other page types are served in the states the open probe measured (assumption `close-save-error-page-types`), each
 //! named by equality on what the test did since the page opened: the mode it opened in and the calls it made, the running
 //! Close last (`CloseCell`, `close_cell`). A page type and a cell the probe measured together answer as the Card
-//! (`close_save_measured`), and the steps after the failed Close run flagged. A ConfirmationDialog and an API page keep the earlier
-//! behavior: the probe measured a failing save only, and the save has not run when the Close starts. Any other cell or page type, a page run modally or by a handler, a page with a host or
+//! (`close_save_measured`), and the steps after the failed Close run flagged. A ConfirmationDialog and an API page do not save
+//! the changed row at the Close at all, clean or failing (`no_save_action`), and an API page denies `New()`
+//! (`api_new_denied`); the probe measured those cells (codeunit "LT Y67 CS Tests 3"). Any other cell or page type, a page run modally or by a handler, a page with a host or
 //! parts, a page opened with OpenNew, a DelayedInsert page whose insert fails and another error code keep the earlier
 //! behavior of `page_close`. Only the steps above are served: any other TestPage call on such a page is refused, and so is a
 //! SetValue of a control that runs a validate trigger.
@@ -98,11 +99,7 @@ impl Session {
     /// keeps the earlier behavior of `page_close`. A Card at the top level is pinned in every state it was not opened new in
     /// (testpage/lifecycle/Y67CloseSaveError.al:239-428); the other page types only in the cells the probe measured on them.
     fn close_save_measured(&self, st: &St) -> Option<Measured> {
-        let top = {
-            let s = st.borrow();
-            !s.modal && s.host.is_none() && s.parts.is_empty() && self.ui_state.page_handler_depth == 0
-        };
-        if !top {
+        if !self.top_level(st) {
             return None;
         }
         let object = st.borrow().object as usize;
@@ -130,6 +127,12 @@ impl Session {
     /// The cell the page is in at the `TestPage.Close()` that runs now (`CloseCell`), `None` when the test did anything else
     /// on the page since it opened.
     fn close_cell(&self, st: &St) -> Option<CloseCell> {
+        self.cell_of(st).filter(|(_, closing)| *closing).map(|(cell, _)| cell)
+    }
+
+    /// The cell the calls of the test make since the page opened, and whether the running call is the Close of it: a cell
+    /// without its Close is the state at the SetValue that runs now.
+    fn cell_of(&self, st: &St) -> Option<(CloseCell, bool)> {
         let (by_test, opened_in, mode) = {
             let s = st.borrow();
             (s.opened_by_test, s.opened_in, s.mode)
@@ -137,33 +140,132 @@ impl Session {
         if !by_test {
             return None;
         }
-        let calls = Self::test_calls_all_succeeded(st)?;
-        // The running call is the Close of every cell.
-        let (last, calls) = calls.split_last()?;
-        if *last != TestCall::Page(PageMethod::Close) {
-            return None;
-        }
+        let all = Self::test_calls_all_succeeded(st)?;
+        let (calls, closing) = match all.split_last() {
+            Some((last, rest)) if *last == TestCall::Page(PageMethod::Close) => (rest, true),
+            _ => (all.as_slice(), false),
+        };
         let outside = |c: &TestCall| matches!(c, TestCall::Write(i) if self.control_outside_key(st, *i));
         let in_key = |c: &TestCall| matches!(c, TestCall::Write(i) if self.control_in_key(st, *i));
         let page = |m: PageMethod| TestCall::Page(m);
         use PageMode::{Edit, View};
-        match (opened_in, mode, calls) {
-            (Edit, Edit, [g, w]) if *g == page(PageMethod::GoToRecord) && outside(w) => Some(CloseCell::Modify),
-            (View, View, [g, w]) if *g == page(PageMethod::GoToRecord) && outside(w) => Some(CloseCell::ViewModify),
+        let cell = match (opened_in, mode, calls) {
+            (Edit, Edit, [g, w]) if *g == page(PageMethod::GoToRecord) && outside(w) => CloseCell::Modify,
+            (View, View, [g, w]) if *g == page(PageMethod::GoToRecord) && outside(w) => CloseCell::ViewModify,
             (View, Edit, [g, e, i, w])
                 if *g == page(PageMethod::GoToRecord)
                     && *e == page(PageMethod::Edit)
                     && *i == TestCall::Other(PageMethod::Invoke)
                     && outside(w) =>
             {
-                Some(CloseCell::ViewEditModify)
+                CloseCell::ViewEditModify
             }
-            (Edit, Edit, [n, k]) if *n == page(PageMethod::New) && in_key(k) => Some(CloseCell::Insert),
+            (Edit, Edit, [n, k]) if *n == page(PageMethod::New) && in_key(k) => CloseCell::Insert,
             (Edit, Edit, [n, k, w]) if *n == page(PageMethod::New) && in_key(k) && outside(w) => {
-                Some(CloseCell::InsertThenModify)
+                CloseCell::InsertThenModify
             }
-            _ => None,
+            _ => return None,
+        };
+        Some((cell, closing))
+    }
+
+    /// The page is at the top level: not modal, not run by a handler, no host and no parts.
+    fn top_level(&self, st: &St) -> bool {
+        let s = st.borrow();
+        !s.modal && s.host.is_none() && s.parts.is_empty() && self.ui_state.page_handler_depth == 0
+    }
+
+    /// The close action the page asks OnQueryClosePage with when the client saves nothing of its changed row, in a state
+    /// where it saves none (corpus PR 2066, Y67CloseSaveError.al, codeunit "LT Y67 CS Tests 3" E_ConfirmDlg_CleanEdit_Close
+    /// `queryclose Cancel R1;close R1;`, E_ConfirmDlg_CleanInsert_Close `queryclose Cancel N1;close N1;`, E_Api_CleanEdit_Close
+    /// `queryclose OK R1;close R1;`, with and without OnModifyRecord, and the failing saves of codeunit "LT Y67 CS Tests 2"
+    /// A_ConfirmDlg_* and A_Api_*): on a ConfirmationDialog after OpenEdit, GoToRecord and a SetValue of a field outside the
+    /// key, or after New(), a SetValue of a field of the key and one outside it; on an API page that states DelayedInsert = true after OpenEdit, GoToRecord and
+    /// a SetValue of a field outside the key. The controls written are a field of the key or the first field outside it, with no
+    /// validate trigger, and a Close after the same value as the stored one keeps the earlier behavior. In these states the SetValue that
+    /// would insert the new row and the Close save nothing; an API page whose `New()` failed asks OnQueryClosePage with OK at
+    /// the Close that follows (E_Api_CleanInsert_Close, `queryclose OK R1;close R1;`). Any other state of these page types
+    /// keeps the earlier behavior. The answer is flagged.
+    pub(super) fn no_save_action(&self, st: &St) -> Option<&'static str> {
+        if !self.top_level(st) {
+            return None;
         }
+        let object = st.borrow().object as usize;
+        let page_type = self.engine.object_facts[object]
+            .page_type
+            .as_ref()
+            .map(al_ir::PageType::lower);
+        let cell = self.cell_of(st);
+        let action = match (page_type, cell) {
+            (Some("confirmationdialog"), Some((CloseCell::Modify | CloseCell::InsertThenModify, _))) => "Cancel",
+            (Some("api"), Some((CloseCell::Modify, _))) if self.delayed_insert_true(object) => "OK",
+            (Some("api"), None) if self.delayed_insert_true(object) && Self::new_denied_then_close(st) => "OK",
+            _ => return None,
+        };
+        // The writes are the ones the probe made: a field of the key, or the first field outside it, with no validate trigger.
+        let measured_write = |i: usize| {
+            self.control_runs_no_validate(st, i)
+                && (self.control_in_key(st, i) || self.control_first_outside_key(st, i))
+        };
+        let writes_measured = Self::test_calls_all_succeeded(st).is_none_or(|calls| {
+            calls
+                .iter()
+                .all(|c| !matches!(c, TestCall::Write(i) if !measured_write(*i)))
+        });
+        // A row that holds the values it was stored with is a change the probe did not make.
+        let changed = !matches!(cell, Some((CloseCell::Modify, _)))
+            || !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        (writes_measured && changed).then(|| {
+            assume(Assumption::CloseSaveErrorPageTypes);
+            action
+        })
+    }
+
+    /// The calls of the test since the page opened are a `New()` that failed and the Close that runs now, on a page opened by
+    /// the test with OpenEdit.
+    fn new_denied_then_close(st: &St) -> bool {
+        let s = st.borrow();
+        s.opened_by_test
+            && s.opened_in == PageMode::Edit
+            && s.mode == PageMode::Edit
+            && !s.tree_calls_unknown
+            && matches!(s.tree_calls.as_slice(), [n, c]
+                if n.call == TestCall::Page(PageMethod::New) && n.failed && c.call == TestCall::Page(PageMethod::Close))
+    }
+
+    /// `TestPage.New()` on an API page opened with OpenEdit, the first call the test made on it: it fails with the code
+    /// DB:ClientInsertDenied; the text is language dependent in the probe (Y67CloseSaveError.al:10040 E_Api_CleanInsert_Close,
+    /// :10082 E_ApiNoMod_CleanInsert_Close observe the code only), so it is not pinned.
+    pub(super) fn api_new_denied(&self, st: &St) -> Option<Signal> {
+        let object = st.borrow().object as usize;
+        let api = self.engine.object_facts[object]
+            .page_type
+            .as_ref()
+            .map(al_ir::PageType::lower)
+            == Some("api")
+            && self.delayed_insert_true(object);
+        let first_new = {
+            let s = st.borrow();
+            s.opened_by_test && s.opened_in == PageMode::Edit && s.mode == PageMode::Edit
+        } && matches!(
+            Self::test_calls_all_succeeded(st).as_deref(),
+            Some([TestCall::Page(PageMethod::New)])
+        );
+        (api && first_new && self.top_level(st)).then(|| {
+            assume(Assumption::CloseSaveErrorPageTypes);
+            Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+                "DB:ClientInsertDenied",
+                "the text of TestPage.New() on an API page (Y67CloseSaveError.al:10040, language dependent in the probe)",
+            )))
+        })
+    }
+
+    /// The page states `DelayedInsert = true` (the probe's API pages, Y67CloseSaveError.al:9568 codeunit "LT Y67 CS Tests 3").
+    fn delayed_insert_true(&self, object: usize) -> bool {
+        self.engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"))
     }
 
     /// The page states `DelayedInsert` (the probe's pages of the cells `Insert` state none: Y67CloseSaveError.al:7689-8327;
@@ -211,6 +313,15 @@ impl Session {
         Some(Ok(Value::Null))
     }
 
+    /// Whether a SetValue of control `idx` runs no validate trigger: the control has none, nor its field, nor an extension.
+    fn control_runs_no_validate(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls[idx].trigger("onvalidate").is_none()
+            && self.control_field(st, idx).is_some_and(|f| {
+                f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
+            })
+    }
+
     /// Refuses a TestPage call on a page whose save failed at Close (only a second Close is pinned).
     pub(super) fn refuse_after_failed_close_save(&self, st: &St) -> Result<(), Signal> {
         if st.borrow().close.save_failed() {
@@ -229,12 +340,8 @@ impl Session {
             let ControlTarget::Control(idx) = c.target else {
                 return self.refuse_after_failed_close_save(&c.page);
             };
-            let engine = self.engine();
-            let plain = page_of(&engine, &c.page).controls[idx].trigger("onvalidate").is_none()
-                && self.control_field(&c.page, idx).is_some_and(|f| {
-                    f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
-                });
-            let set_value_pinned = plain && !c.page.borrow().close.save_failed_at_set_value();
+            let set_value_pinned =
+                self.control_runs_no_validate(&c.page, idx) && !c.page.borrow().close.save_failed_at_set_value();
             if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && set_value_pinned) {
                 return unsupported(format!(
                     "TestField.{} on a page whose save failed at TestPage.Close() (not pinned)",
