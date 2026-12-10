@@ -322,7 +322,6 @@ impl Session {
             s.open_language = Some(language);
             s.ran = true;
             s.mode = mode;
-            s.opened_in = mode;
             s.cursor = Cursor::None;
             s.draft = false;
             s.new_row_inserted_by_trigger = false;
@@ -1621,6 +1620,7 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.opened_in = now.1;
         if first_run {
             return;
         }
