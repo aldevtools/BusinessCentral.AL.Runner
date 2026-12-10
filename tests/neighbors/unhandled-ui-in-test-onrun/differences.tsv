@@ -1,0 +1,4 @@
+# key	entry
+NU Host Msg::OnRunResult_Msg	ASSUMED test-codeunit-onrun-rows,unhandled-ui-in-test-onrun (Message in a guarded Run of the OnRun; local reading of corpus:"LT DO Msg" in DiscoveryOnRun.al:35-38)
+NU Host Confirm::OnRunResult_Confirm	ASSUMED test-codeunit-onrun-rows,unhandled-ui-in-test-onrun (Confirm in a guarded Run of the OnRun; corpus:"LT DO Confirm", same)
+NU Host MsgUnguarded::OnRunResult_MsgUnguarded	ASSUMED ran-after-refused-step (the unguarded Message stays refused; main reported it not run because the host before it was not run)
