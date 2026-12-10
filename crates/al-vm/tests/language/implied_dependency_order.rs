@@ -152,10 +152,7 @@ fn a_system_application_subscriber_does_not_stop_the_measured_base_application_o
             sub(61210, "C"),
         ),
     ];
-    let (log, hits) = raise_apps(
-        apps,
-        &[("1-floor-corpus", &[BASE_APPLICATION, SYSTEM_APPLICATION])],
-    );
+    let (log, hits) = raise_apps(apps, &[("1-floor-corpus", &[BASE_APPLICATION, SYSTEM_APPLICATION])]);
     assert_eq!(text(log), "P;B;C;");
     assert!(
         hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
