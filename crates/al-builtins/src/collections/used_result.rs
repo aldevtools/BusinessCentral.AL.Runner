@@ -73,7 +73,9 @@ pub(super) fn list_set(
     a: &mut [Value],
     old: Option<usize>,
 ) -> Result<Value, Signal> {
-    let Value::Integer(n) = a[0] else { unreachable!("`measured_value` gated the index") };
+    let Value::Integer(n) = a[0] else {
+        unreachable!("`measured_value` gated the index")
+    };
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let new = a[1].clone();
     let (replaced, len) = with_list(r, |l| {
@@ -99,7 +101,9 @@ pub(super) fn list_set(
 
 /// `List.GetRange(Index, Count, var Result)` with its result used.
 pub(super) fn list_get_range(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let (Value::Integer(i), Value::Integer(n)) = (&a[0], &a[1]) else { unreachable!("`get_range_measured` gated the Integers") };
+    let (Value::Integer(i), Value::Integer(n)) = (&a[0], &a[1]) else {
+        unreachable!("`get_range_measured` gated the Integers")
+    };
     let (i, n) = (i64::from(*i), i64::from(*n));
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let (items, len) = read_list(r, |l| {

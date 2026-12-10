@@ -64,7 +64,8 @@ fn lone(template: &str) -> Option<Result<String, String>> {
 /// The width of `<Number,N>`: plain digits, N 0 to 30 (FMBooleanCompose.al:60-72, :376).
 fn number_width(t: &str) -> Option<usize> {
     let digits = t.strip_prefix("Number,")?;
-    let plain = !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) && (digits == "0" || !digits.starts_with('0'));
+    let plain =
+        !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) && (digits == "0" || !digits.starts_with('0'));
     plain.then(|| digits.parse().ok()).flatten().filter(|w| *w <= 30)
 }
 
