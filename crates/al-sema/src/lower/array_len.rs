@@ -55,6 +55,17 @@ impl<'a> Lowerer<'a> {
             }
             self.runtime_dimension(d, &dims, max)?;
             self.assume(al_builtins::assumptions::Assumption::ArrayLenRuntimeDimension);
+            if arg.kind() == SyntaxKind::CallExpr {
+                // The call runs for its effects; the native answers the declared shape.
+                let result = ir::Arg::Value(self.expr(arg)?);
+                return builtin(
+                    id,
+                    [ir::Arg::Value(dim), result]
+                        .into_iter()
+                        .chain(lengths(&dims))
+                        .collect(),
+                );
+            }
             return builtin(id, dimension_and_lengths(dim, &dims));
         };
         match k

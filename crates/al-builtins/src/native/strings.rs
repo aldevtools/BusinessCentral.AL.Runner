@@ -283,7 +283,7 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 /// `array[3]` called with `array[2]` and `array[5]` sees 2 and 5, BC 27.5 and 29.0).
 ///
 /// With a dimension (al-sema `lower/array_len.rs`), the arguments are either the dimension and the declared length of each
-/// dimension (a variable or a procedure result, whose shape is its declaration), or, for a parameter, whether the dimension
+/// dimension (a variable, or a procedure result with the array it returned first after the dimension; the declaration gives the shape), or, for a parameter, whether the dimension
 /// is a constant, the dimension, the array it holds and the declared length of each dimension. A parameter holds the
 /// caller's array, and the array's own shape answers where it is measured (`parameter_shape`). A dimension from 1 to the number of dimensions answers its length; any other raises
 /// (collections/Arrays.al:ArrayLen_Values `dim 3 of 2d`, `dim 0`; ArrayLenShapes.al ArrayLen_Result1D `rt d2`).
@@ -294,7 +294,8 @@ pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
             dim,
             parameter_shape(&a.borrow(), declared_lengths(declared)?, *constant)?,
         ),
-        [dim, declared @ ..] => (dim, declared_lengths(declared)?),
+        // A procedure result: the call ran (its effects happen), and the declared shape answers.
+        [dim, Value::Array(_), declared @ ..] | [dim, declared @ ..] => (dim, declared_lengths(declared)?),
     };
     let dim = dimension(dim)?;
     match dim

@@ -723,6 +723,21 @@ fn array_len_of_a_one_dimensional_parameter_answers_the_caller_length_for_a_runt
     }
 }
 
+/// A procedure result: the array it returned is evaluated, and the declared shape answers (ArrayLenShapes.al ArrayLen_Result2D).
+#[test]
+fn array_len_of_a_procedure_result_answers_the_declared_shape() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![
+            Value::Integer(1),
+            array_of_shape(&[4, 3]),
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
+    );
+    assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+}
+
 /// A whole Decimal outside the Integer range as the dimension is not measured: refused.
 #[test]
 fn array_len_refuses_a_whole_decimal_dimension_beyond_integer() {
