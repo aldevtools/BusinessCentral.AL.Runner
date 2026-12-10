@@ -14,7 +14,9 @@
 //! `relation_open_runs_once` (by `lookup_pre_open`).
 
 use super::pinned_shape::{PinnedCode, TestCall};
-use super::relation_lookup_cells::{Cell, CellOrigin, CodePage, Modes, cell_for, has, mode_of};
+use super::relation_lookup_cells::{
+    Cell, CellOrigin, CloseError, CodePage, MAX_ROWS, MISS, Modes, cell_for, has, mode_of,
+};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -179,8 +181,8 @@ impl Session {
                     None => None,
                     Some(page) => {
                         let rec = self.page_rec(related);
-                        // At most four rows: the cells have two or three, a larger table has no row.
-                        let rows = self.view_rows(&rec, 4)?;
+                        // One row more than a cell has: a larger table has no row.
+                        let rows = self.view_rows(&rec, MAX_ROWS + 1)?;
                         let start = Self::lookup_start_of(holds_value, start, &rows);
                         cell_for(page, cell_origin, rows.len(), start).map(|cell| {
                             let mut r = related.borrow_mut();
@@ -249,6 +251,10 @@ impl Session {
         let calls = Self::test_calls(st)?;
         if let Some(cell) = cell {
             let mode = mode_of(&calls, goto)?;
+            // A GoToKey to a missing key is measured as the error the page raises, which ends the handler.
+            if mode == MISS && !st.borrow().relation_handler_error {
+                return None;
+            }
             return has(cell.modes, mode).then_some((origin, Some((cell, mode))));
         }
         let rest = match calls.as_slice() {
@@ -277,7 +283,9 @@ impl Session {
             Some((_, None)) => {
                 unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)")
             }
-            // A Card's first ask and close are the earlier path's: a veto stays the earlier path's too.
+            // A Card's first ask and close are the earlier path's: a veto stays the earlier path's too (corpus-pr2114:"CEM Lookup
+            // Bare More Tests" `CardFieldPageA_Lookup_Handler{Returns,OkFirstRow}_Veto{Always,Once}`, `CardFieldPageD_*`: the earlier
+            // path answers them; a mode no cell has keeps it, as before the cells).
             Some((_, Some((cell, _)))) if cell.origin == CellOrigin::Card => Ok(()),
             Some((_, Some((cell, mode)))) => {
                 if !has(cell.veto, mode) {
@@ -362,11 +370,11 @@ impl Session {
     /// earlier pins, and for a row of the table of cells in the modes of its `close_error` and `confirm_error` sets
     /// (CemLookupPageCodeTests.al `*_Lookup_HandlerReturns_*Error`, `*_Lookup_HandlerOkFirstRow_*Error`; corpus PR 2059 "CEM Lookup
     /// Tests" `ListField_Lookup_Handler*_QueryCloseError`, `_ClosePageError`, `_ClosePageConfirmUnhandled`).
-    pub(super) fn relation_close_errors_served(&self, st: &St, confirm: bool) -> Result<bool, Signal> {
+    pub(super) fn relation_close_errors_served(&self, st: &St, error: CloseError) -> Result<bool, Signal> {
         match Self::served_mode(st) {
             None => Ok(false),
             Some((_, None)) => Ok(true),
-            Some((_, Some((cell, mode)))) => Ok(!st.borrow().relation_vetoed && cell.serves_close_error(mode, confirm)),
+            Some((_, Some((cell, mode)))) => Ok(!st.borrow().relation_vetoed && cell.serves_close_error(mode, error)),
         }
     }
 
@@ -470,6 +478,22 @@ impl Session {
         }
     }
 
+    /// Whether `picked` is the value `held` the control holds, for a lookup from a List with a row of the cells.
+    pub(super) fn relation_pick_is_held(related: &St, held: &Value, picked: &Value) -> bool {
+        let from_list = matches!(
+            related.borrow().relation_origin,
+            Some(RelationOrigin::List | RelationOrigin::ListView)
+        ) && related.borrow().relation_cell.is_some();
+        from_list && Self::same_values(std::slice::from_ref(held), std::slice::from_ref(picked))
+    }
+
+    /// Whether the lookup writes the row of the relation's list page `st` although the handler raised an error after OK: the
+    /// row of the cells says so (`Cell::writes_before_error`).
+    pub(super) fn relation_writes_before_error(st: &St) -> bool {
+        let s = st.borrow();
+        s.relation_close == Some(RelationClose::Ok) && s.relation_cell.is_some_and(|c| c.writes_before_error)
+    }
+
     /// What an error out of the relation's list page does to the lookup, for a page from a pinned place; for every other page
     /// the error goes on as it was.
     /// - The platform's close after the handler returned, stopped by an OnQueryClosePage that shows an unhandled message, or
@@ -492,17 +516,18 @@ impl Session {
             if (x.code == "TestWrapped" && x.message.starts_with(CLOSING_ERRORS))
                 || (x.code == "MissingUIHandler" && related.borrow().close.error()));
         let served = if close_error {
-            let confirm =
-                matches!(&e, Signal::Error(x) if x.code == "MissingUIHandler") && !related.borrow().close.error();
-            self.relation_close_errors_served(related, confirm)?
+            // The message of an OnQueryClosePage error nobody handled, or the wrapped error of OnClosePage.
+            let kind = if matches!(&e, Signal::Error(x) if x.code == "MissingUIHandler") {
+                CloseError::Query
+            } else {
+                CloseError::ClosePage
+            };
+            self.relation_close_errors_served(related, kind)?
         } else {
             self.relation_errors_served(related)?
         };
         // An AL error of the handler, or an error out of the close, that the row does not have.
-        if !served
-            && Self::error_outside_row_refused(related)
-            && (close_error || matches!(&e, Signal::Error(x) if x.code == "Dialog"))
-        {
+        if !served && Self::error_outside_row_refused(related) && matches!(&e, Signal::Error(_)) {
             return unsupported(
                 "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
             );
@@ -510,6 +535,11 @@ impl Session {
         let (true, Signal::Error(mut e)) = (served, e.clone()) else {
             return Err(e);
         };
+        // The page's own miss of a GoToKey (corpus-pr2114:"CEM Lookup Bare More Tests"
+        // `ListFieldGetRecord_Lookup_HandlerGoToKeyMissing_Error` `TestRowNotFound`) comes out as it is.
+        if e.code == "TestRowNotFound" {
+            return Err(Signal::Error(e));
+        }
         let close_page_error = e.code == "TestWrapped" && e.message.starts_with(CLOSING_ERRORS);
         let query_message = e.code == "MissingUIHandler" && related.borrow().close.error();
         if how == Some(RelationClose::Platform) && (query_message || close_page_error) {
@@ -539,8 +569,12 @@ impl Session {
         let Err(Signal::Error(e)) = r else {
             return None;
         };
-        let confirm = e.code == "MissingUIHandler";
-        match self.relation_close_errors_served(st, confirm) {
+        let kind = if e.code == "MissingUIHandler" {
+            CloseError::Confirm
+        } else {
+            CloseError::ClosePage
+        };
+        match self.relation_close_errors_served(st, kind) {
             Ok(true) => {}
             Ok(false) if Self::error_outside_row_refused(st) => {
                 return unsupported::<bool>(

@@ -38,6 +38,7 @@ impl Session {
         e: &Signal,
         caught_before: u64,
     ) -> Result<(), Signal> {
+        st.borrow_mut().relation_handler_error = true;
         if self.relation_errors_served(st)? {
             return self.close_relation_lookup_after_handler_error(st);
         }

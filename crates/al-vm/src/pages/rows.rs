@@ -2148,7 +2148,7 @@ impl Session {
                 return Ok(Value::Boolean(true));
             }
         }
-        if let Some(found) = self.relation_go_to_key(st, &want)? {
+        if let Some(found) = self.relation_go_to_key(st, &want, result_used)? {
             return Ok(found);
         }
         if st.borrow().read_up_from_last != ReadUpFromLast::Off {

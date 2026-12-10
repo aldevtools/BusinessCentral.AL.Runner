@@ -703,6 +703,8 @@ pub struct PageState {
     pub relation_goto: Option<usize>,
     /// OnQueryClosePage refused the close, in a mode the cell measures with a veto.
     pub relation_vetoed: bool,
+    /// The handler raised an error and left the page open (`close_modal_after_handler_error`).
+    pub relation_handler_error: bool,
     /// The fields of Rec before OnOpenPage ran, kept for a relation lookup page from a List until the open ends.
     pub relation_rec_before_open: Option<al_builtins::record_fields::Fields>,
     /// The `Action` the page closed with, once it has.

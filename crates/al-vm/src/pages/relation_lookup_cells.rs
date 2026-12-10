@@ -1,6 +1,7 @@
 //! The one table of the combinations a TableRelation lookup from a List (or from a Card with a lookup page that has code)
 //! serves with the paths of assumption relation-lookup-close-list: each row is a measured (lookup page shape, origin, related
-//! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus PR 2059 at c8978ca9 show. A
+//! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus PR 2059 at c8978ca9 and of corpus
+//! PR 2114 at 20195c0215 show. A
 //! combination is served only when its row says so, by equality; every other combination takes the path the runner had before
 //! (`cell_for` at the open, `Cell::serves*` at the close, the veto and the errors).
 //! Owner of: the row data and its readers. The page shape facts are `relation_lookup_page.rs` (`relation_page_shape`), the
@@ -10,7 +11,7 @@
 //! Close(), or calls GoToKey first, to the first or the second row of the page's window, and then returns, invokes OK or calls
 //! Close(). A handler that raises an error is a column of the row (`handler_error`, `then_error`).
 //! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus PR 2059
-//! c8978ca9.
+//! c8978ca9; CemLookupBarePageTests.al = BT and BM at corpus PR 2114 (20195c0215).
 
 use super::pinned_shape::TestCall;
 use super::relation_lookup_page::LookupStart;
@@ -28,6 +29,8 @@ const GO0: Modes = 64;
 const GO1: Modes = 128;
 const GC0: Modes = 256;
 const GC1: Modes = 512;
+/// GoToKey to a key outside the page window (the page raises its own TestRowNotFound).
+pub(super) const MISS: Modes = 1024;
 const NONE: Modes = 0;
 /// The four modes without GoToKey.
 const BASIC: Modes = R | OK | CANCEL | CLOSE;
@@ -41,7 +44,7 @@ const GOTO_FIRST: Modes = GR0 | GO0 | GC0;
 pub(crate) enum CodePage {
     /// OnQueryClosePage and OnClosePage only ("CEM Codes").
     Plain,
-    /// No trigger at all (a page like Base App's Customer Lookup, issue 10499): the reporter's repro measures it, no corpus cell (row `Bare`).
+    /// No trigger, action or variable, with a CardPageID ("CEM Codes N": a page like Base App's Customer Lookup, issue 10499).
     Bare,
     /// An action and OnOpenPage ("CEM Codes A").
     A,
@@ -76,6 +79,9 @@ pub(crate) enum CellOrigin {
     Card,
 }
 
+/// The most related rows a cell has; a table with more has no row (`relation_origin` reads one more to see it).
+pub(super) const MAX_ROWS: usize = 4;
+
 /// One measured combination.
 #[derive(Debug)]
 pub(crate) struct Cell {
@@ -90,12 +96,20 @@ pub(crate) struct Cell {
     pub(super) veto: Modes,
     /// The modes (OK, Cancel, Close()) after which the handler raises an error.
     pub(super) then_error: Modes,
-    /// The modes with an AL error out of OnQueryClosePage, OnClosePage, an extension's or a subscriber's OnClosePage.
+    /// The modes with an AL error out of OnQueryClosePage (shown as a message).
+    pub(super) query_error: Modes,
+    /// The modes with an AL error out of OnClosePage, an extension's or a subscriber's OnClosePage.
     pub(super) close_error: Modes,
     /// The modes with a Confirm in OnClosePage that no handler took.
     pub(super) confirm_error: Modes,
-    /// The handler raises an error before it asks for any close.
-    pub(super) handler_error: bool,
+    /// The modes in which the handler raises an error before it asks for any close (no call, or a GoToKey to a missing key).
+    pub(super) handler_error: Modes,
+    /// A GoToKey to a row of the window moves to the row the window kept at the open, also when the handler changed the table
+    /// since (corpus-pr2114:"CEM Lookup Bare More Tests" `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_*`); every
+    /// other row refuses a GoToKey after a changed related row.
+    pub(super) goto_snapshot: bool,
+    /// An error of the handler after OK leaves the row in the field (BT `*HandlerOkThenError_Error` `fieldAfter`).
+    pub(super) writes_before_error: bool,
 }
 
 const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStart, modes: Modes) -> Cell {
@@ -107,9 +121,12 @@ const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStar
         modes,
         veto: NONE,
         then_error: NONE,
+        query_error: NONE,
         close_error: NONE,
         confirm_error: NONE,
-        handler_error: false,
+        handler_error: NONE,
+        goto_snapshot: false,
+        writes_before_error: false,
     }
 }
 
@@ -117,84 +134,155 @@ const BLANK: LookupStart = LookupStart::Blank;
 const MIDDLE_OF_3: LookupStart = LookupStart::HeldRow { index: 1, of: 3 };
 const NO_ROW_OF_3: LookupStart = LookupStart::HeldNoRow { of: 3 };
 const SECOND_OF_2: LookupStart = LookupStart::HeldRow { index: 1, of: 2 };
+/// The modes of the cells of a page with no trigger: the platform's reports do not depend on the related rows.
+const BARE: Modes = BASIC;
+/// The errors the handler raises after OK, Cancel or Close().
+const THEN_ERROR: Modes = OK | CANCEL | CLOSE;
 
 use CellOrigin::{Card, List, View};
 use CodePage::{A, B, Bare, C, D, E, F, G, H, I, K, Plain};
 
-/// The table. Rows not listed keep the path the runner had.
+/// The table. Rows not listed keep the path the runner had. Cells of corpus PR 2059 (c8978ca9): LT = CemLookupTests.al, PT =
+/// CemLookupPageCodeTests.al, TT = CemLookupPageTriggerTests.al; of corpus PR 2114 (20195c0215): BT = CemLookupBarePageTests.al
+/// codeunit 99735 "CEM Lookup Bare Tests", BM = codeunit 99736 "CEM Lookup Bare More Tests".
 const CELLS: &[Cell] = &[
     // LT ListField_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok,PicksC2Returns,PicksC2Close}_NoError, `_Error_NoError`,
     // `_Veto{Always,Once}` (Returns, OkFirstRow, Cancel, Close), `_{Ok,Cancel,Close}ThenError`, `_QueryCloseError` and
     // `_ClosePageError` (every mode), `_ClosePageConfirmUnhandled` (Returns, OkFirstRow, Close, PicksC2Ok).
     Cell {
         veto: BASIC,
-        then_error: OK | CANCEL | CLOSE,
+        then_error: THEN_ERROR,
+        query_error: BASIC | GOTO_SECOND,
         close_error: BASIC | GOTO_SECOND,
         confirm_error: R | OK | CLOSE | GO1,
-        handler_error: true,
+        handler_error: R,
         ..cell(Plain, List, 2, BLANK, BASIC | GOTO_SECOND)
     },
-    // LT ListFieldHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2*,PicksC1*}_NoError (C2 of three).
-    cell(Plain, List, 3, MIDDLE_OF_3, BASIC | GOTO_SECOND | GOTO_FIRST),
+    // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
+    // handler changes the code table, then GoToKey C2 and OK.
+    Cell {
+        goto_snapshot: true,
+        ..cell(Plain, List, 3, BLANK, GO1)
+    },
+    // LT ListFieldHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2*,PicksC1*}_NoError (C2 of three); BM
+    // ListFieldHolds_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}.
+    Cell {
+        goto_snapshot: true,
+        ..cell(Plain, List, 3, MIDDLE_OF_3, BASIC | GOTO_SECOND | GOTO_FIRST)
+    },
     // LT ListFieldHoldsNoRow_Lookup_Handler{OkFirstRow,Returns}_NoError (C9).
     cell(Plain, List, 3, NO_ROW_OF_3, R | OK),
     // LT ListFieldOpenView_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}, `_Error`, `_{Ok,Cancel,Close}ThenError`,
     // `_HandlerReturns_Veto{Always,Once}`.
     Cell {
         veto: R,
-        then_error: OK | CANCEL | CLOSE,
-        handler_error: true,
+        then_error: THEN_ERROR,
+        handler_error: R,
         ..cell(Plain, View, 2, BLANK, BASIC | GO1)
+    },
+    // BM ListFieldOpenView_Lookup_Handler{Returns,OkFirstRow}_{QueryCloseError (with and without a MessageHandler),
+    // ClosePageError,ClosePageConfirmUnhandled}: three rows (C3 added), blank.
+    Cell {
+        query_error: R | OK,
+        close_error: R | OK,
+        confirm_error: R | OK,
+        ..cell(Plain, View, 3, BLANK, R | OK)
     },
     // LT ListFieldOpenViewHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}.
     cell(Plain, View, 3, MIDDLE_OF_3, BASIC),
     // PT ListFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}_NoError (two rows), `_Veto*` (Returns,
-    // OkFirstRow), `_{Ok,Cancel,Close}ThenError`, `_QueryCloseError`, `_ClosePageError` (Returns, OkFirstRow).
+    // OkFirstRow), `_{Ok,Cancel,Close}ThenError`, `_QueryCloseError`, `_ClosePageError` (Returns, OkFirstRow); BM
+    // ListFieldPageA_Lookup_HandlerError_Error.
     Cell {
         veto: R | OK,
-        then_error: OK | CANCEL | CLOSE,
+        then_error: THEN_ERROR,
+        query_error: R | OK,
         close_error: R | OK,
+        handler_error: R,
         ..cell(A, List, 2, BLANK, BASIC | GO1)
     },
     // PT ListFieldActionOnOpenHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksA1Ok}_NoError (A2 of two).
     cell(A, List, 2, SECOND_OF_2, BASIC | GO0),
-    // PT ListFieldPageExt_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}_NoError, `_ExtClosePageError`, `_ClosePageError`.
+    // PT ListFieldPageExt_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}_NoError, `_ExtClosePageError`, `_ClosePageError`;
+    // BM ListFieldPageB_Lookup_HandlerError_Error.
     Cell {
         close_error: R | OK,
+        handler_error: R,
         ..cell(B, List, 2, BLANK, BASIC | GO1)
     },
     // PT ListFieldSubscriber_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}_NoError, `_SubscriberClosePageError`,
-    // `_ClosePageError`.
+    // `_ClosePageError`; BM ListFieldPageC_Lookup_HandlerError_Error.
     Cell {
         close_error: R | OK,
+        handler_error: R,
         ..cell(C, List, 2, BLANK, BASIC | GO1)
     },
-    // TT ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksSecond*,PicksFirstOk,PicksFirstReturns}_NoError.
-    cell(D, List, 3, BLANK, BASIC | GOTO_SECOND | GR0 | GO0),
-    // TT ListFieldGetRecord_Lookup_HoldsMiddleHandler{Returns,OkFirstRow,PicksSecondReturns,PicksFirstReturns,PicksFirstOk}_NoError.
-    cell(D, List, 3, MIDDLE_OF_3, R | OK | GR1 | GR0 | GO0),
+    // TT ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksSecond*,PicksFirstOk,PicksFirstReturns}_NoError;
+    // BM ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError, `_HandlerGoToKeyMissing{,Ok}_Error`.
+    Cell {
+        query_error: R | OK,
+        handler_error: MISS,
+        ..cell(D, List, 3, BLANK, BASIC | GOTO_SECOND | GR0 | GO0 | MISS)
+    },
+    // TT ListFieldGetRecord_Lookup_HoldsMiddleHandler{Returns,OkFirstRow,PicksSecondReturns,PicksFirstReturns,PicksFirstOk}_NoError;
+    // BT ListFieldGetRecord_Lookup_HoldsMiddleHandler{Cancel,Close,PicksSecondOk,PicksSecondClose}_NoError.
+    cell(D, List, 3, MIDDLE_OF_3, BASIC | GR1 | GO1 | GC1 | GR0 | GO0),
     // TT ListFieldGetRecord_Lookup_HoldsNoRowHandler{Returns,OkFirstRow,PicksSecondReturns}_NoError.
     cell(D, List, 3, NO_ROW_OF_3, R | OK | GR1),
-    // TT ListFieldOpenPageFilter_* and ListFieldOpenPageFindLast_*: Returns, OkFirstRow, PicksSecondOk.
-    // The filter leaves two rows in the window: the second row of the table is its position 0.
-    cell(E, List, 3, BLANK, R | OK | GO0),
-    cell(F, List, 3, BLANK, R | OK | GO1),
+    // TT ListFieldOpenPageFilter_* and ListFieldOpenPageFindLast_*: Returns, OkFirstRow, PicksSecondOk; BM
+    // ListFieldPage{E,F}_Lookup_Handler{Cancel,Close,Error}. The filter leaves two rows in the window: the second row of the
+    // table is its position 0.
+    Cell {
+        handler_error: R,
+        ..cell(E, List, 3, BLANK, BASIC | GO0)
+    },
+    Cell {
+        handler_error: R,
+        ..cell(F, List, 3, BLANK, BASIC | GO1)
+    },
     // TT ListFieldExtGetRecord_* and ListFieldSubscriberGetRecord_*: Returns, OkFirstRow, PicksSecondOk.
     cell(G, List, 3, BLANK, R | OK | GO1),
     cell(H, List, 3, BLANK, R | OK | GO1),
-    // TT ListFieldTwoExtensions_*: Returns, OkFirstRow.
-    cell(I, List, 3, BLANK, R | OK),
-    // TT ListFieldCardPageId_*: Returns, OkFirstRow, Close, PicksSecondOk.
-    cell(K, List, 3, BLANK, R | OK | CLOSE | GO1),
-    // No cell: a page without a trigger (issue 10499, Base App's Customer Lookup). The modes where the earlier path answers as the
-    // plain page's cells do (return, OK, Cancel) are served for two or three related rows; Close() and GoToKey then Close() (the
-    // earlier path refuses them) wait for the probe. Assumption, probe wanted.
-    cell(Bare, List, 2, BLANK, R | OK | CANCEL),
-    cell(Bare, List, 3, BLANK, R | OK | CANCEL),
-    // TT CardFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel}_NoError.
+    // TT ListFieldTwoExtensions_*: Returns, OkFirstRow; BM ListFieldPageI_Lookup_Handler{Cancel,Close,Error}.
+    Cell {
+        handler_error: R,
+        ..cell(I, List, 3, BLANK, BASIC)
+    },
+    // TT ListFieldCardPageId_*: Returns, OkFirstRow, Close, PicksSecondOk; BM ListFieldPageK_Lookup_Handler{Cancel,Error}.
+    Cell {
+        handler_error: R,
+        ..cell(K, List, 3, BLANK, BASIC | GO1)
+    },
+    // BT ListFieldBare_Lookup_Rows{0..4}Handler*: a page with no trigger and a CardPageID, the field blank. No row: returns,
+    // Cancel, Close() (OK and GoToKey raise the page's own TestActionNotFound and TestRowNotFound); one row: those and OK on the
+    // first row; two to four rows: GoToKey to the second row then OK; three rows: GoToKey to the second row then return or Close(),
+    // to the first row then OK, a handler error before any call and after OK, Cancel and Close().
+    cell(Bare, List, 0, BLANK, R | CANCEL | CLOSE),
+    cell(Bare, List, 1, BLANK, BARE),
+    cell(Bare, List, 2, BLANK, BARE | GO1),
+    Cell {
+        then_error: THEN_ERROR,
+        handler_error: R,
+        writes_before_error: true,
+        ..cell(Bare, List, 3, BLANK, BARE | GOTO_SECOND | GO0)
+    },
+    cell(Bare, List, 4, BLANK, BARE | GO1),
+    // BT ListFieldBare_Lookup_HoldsMiddle* (N2 of three: the same, GoToKey to the second row is the row held) and HoldsNoRow*
+    // (N9: Returns, OK, Cancel, Close(), GoToKey to the second row then OK).
+    Cell {
+        then_error: THEN_ERROR,
+        handler_error: R,
+        writes_before_error: true,
+        ..cell(Bare, List, 3, MIDDLE_OF_3, BARE | GO1 | GO0)
+    },
+    cell(Bare, List, 3, NO_ROW_OF_3, BARE | GO1),
+    // TT CardFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel}_NoError; BM CardFieldPageA_Lookup_Handler{Returns,
+    // OkFirstRow}_Veto{Always,Once} are answered as the earlier path does (`refuse_relation_close_veto`).
     cell(A, Card, 3, BLANK, R | OK | CANCEL),
+    // BM CardFieldPageA_Lookup_Handler{Returns,OkFirstRow}_Veto{Always,Once}: page A over two rows.
+    cell(A, Card, 2, BLANK, R | OK),
     // TT CardFieldGetRecord_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}_NoError and the HoldsMiddle ones (Returns, OkFirstRow,
-    // Cancel).
+    // Cancel); BM CardFieldPageD_Lookup_Handler{Returns,OkFirstRow}_Veto{Always,Once}, as the Card A.
     cell(D, Card, 3, BLANK, BASIC),
     cell(D, Card, 3, MIDDLE_OF_3, R | OK | CANCEL),
 ];
@@ -207,11 +295,13 @@ pub(super) fn cell_for(page: CodePage, origin: CellOrigin, rows: usize, start: L
 }
 
 /// The mode of the handler's calls `calls` on the lookup page, when `goto` is the window position of the row GoToKey moved to.
-/// `None` for every sequence no cell makes (GoToKey with Cancel, calls after Close(), a third row).
+/// `None` for every sequence no cell makes (GoToKey with Cancel, calls after Close(), a third row, a call after a GoToKey to a
+/// missing key).
 pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
     use TestCall::{Other, Page};
     let (row, rest) = match calls {
+        [Page(GoToKey)] if goto.is_none() => return Some(MISS),
         [Page(GoToKey), rest @ ..] => (Some(goto.filter(|i| *i < 2)?), rest),
         all => (None, all),
     };
@@ -236,20 +326,41 @@ pub(super) fn has(set: Modes, mode: Modes) -> bool {
     set & mode != 0
 }
 
+/// What an error out of the close is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CloseError {
+    /// OnQueryClosePage raised an AL error (shown as a message).
+    Query,
+    /// OnClosePage, an extension's or a subscriber's raised an AL error.
+    ClosePage,
+    /// OnClosePage asked a Confirm that no handler took.
+    Confirm,
+}
+
 impl Cell {
-    /// An error the handler raises before it asks for a close (`asked_close` false: the handler made no call before it), or
-    /// after OK, Cancel or Close(), is measured for `mode`.
+    /// An error the handler raises before it asks for a close (`asked_close` false: the handler made no call, or a GoToKey to a
+    /// missing key), or after OK, Cancel or Close(), is measured for `mode`.
     pub(super) fn serves_handler_error(&self, mode: Modes, asked_close: bool) -> bool {
-        if asked_close {
-            has(self.then_error, mode)
-        } else {
-            self.handler_error && mode == R
-        }
+        has(
+            if asked_close {
+                self.then_error
+            } else {
+                self.handler_error
+            },
+            mode,
+        )
     }
 
-    /// An error out of the close is measured for `mode` (`confirm`: the Confirm of OnClosePage that no handler took).
-    pub(super) fn serves_close_error(&self, mode: Modes, confirm: bool) -> bool {
-        has(if confirm { self.confirm_error } else { self.close_error }, mode)
+    /// An error out of the close is measured for `mode`.
+    pub(super) fn serves_close_error(&self, mode: Modes, error: CloseError) -> bool {
+        has(
+            match error {
+                CloseError::Query => self.query_error,
+                CloseError::ClosePage => self.close_error,
+                CloseError::Confirm => self.confirm_error,
+            },
+            mode,
+        )
     }
 }
 
@@ -269,5 +380,8 @@ mod tests {
         assert_eq!(mode_of(&[Page(GoToKey), Page(Ok)], Some(1)), Some(GR1));
         assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1)), Some(GO1));
         assert_eq!(mode_of(&[Page(GoToKey), Page(Cancel), Other(Invoke)], Some(1)), None);
+        // A GoToKey to a missing key is its own mode, and nothing may follow it.
+        assert_eq!(mode_of(&[Page(GoToKey)], None), Some(MISS));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], None), None);
     }
 }

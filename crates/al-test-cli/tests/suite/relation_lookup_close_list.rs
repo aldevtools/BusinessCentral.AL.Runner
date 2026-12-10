@@ -212,6 +212,7 @@ codeunit 50460 "L Tests"
             1: P.OK().Invoke();
             2: P.Cancel().Invoke();
             3: P.Close();
+            12: begin P.GoToKey('C1'); P.Close(); end;
         end;
     end;
 }
@@ -273,20 +274,25 @@ fn a_fixture_page_from_a_list_reports_lookup_ok_and_writes_only_on_ok() {
 
 #[test]
 fn a_page_without_trigger_is_served_for_the_handlers_of_the_issue() {
-    // Issue 10499 (Base App's Customer Lookup: no trigger, CardPageID): return and Cancel leave the field unchanged, OK writes the
-    // row. No corpus cell measures it (a probe is awaited), so only the modes where the earlier path answers as the plain
-    // page's cells do are served; Close() and GoToKey then Close() keep the earlier refusal, as does a count of rows of no row.
-    for (mode, rows, want) in [(0, 2, "OBS v= q="), (1, 3, "OBS v=C1 q="), (2, 2, "OBS v= q=")] {
+    // Issue 10499 (Base App's Customer Lookup: no trigger, CardPageID): return, Cancel and Close() leave the field unchanged, OK
+    // writes the row (corpus-pr2114:"CEM Lookup Bare Tests" `ListFieldBare_Lookup_Rows{2,3,4}Handler*_NoError`).
+    for (mode, rows, want) in [
+        (0, 2, "OBS v= q="),
+        (1, 3, "OBS v=C1 q="),
+        (2, 2, "OBS v= q="),
+        (3, 2, "OBS v= q="),
+        (11, 3, "OBS v= q="),
+        (3, 4, "OBS v= q="),
+    ] {
         let got = outcome("OpenEdit", "RefB", mode, "none", rows, "", false);
         assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
     }
-    for (mode, rows) in [(3, 2), (11, 3), (3, 4)] {
-        let got = outcome("OpenEdit", "RefB", mode, "none", rows, "", false);
-        assert!(
-            not_run_with(&got, "a TestPage.Close() in a ModalPageHandler"),
-            "{mode} {rows}: {got:?}"
-        );
-    }
+    // Five related rows are no row of the table: Close() keeps the earlier refusal.
+    let got = outcome("OpenEdit", "RefB", 3, "none", 5, "", false);
+    assert!(
+        not_run_with(&got, "a TestPage.Close() in a ModalPageHandler"),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -333,15 +339,27 @@ fn a_veto_in_a_handler_mode_no_cell_measures_is_refused() {
 
 #[test]
 fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
-    // Held D2 with Cancel or Close(): the cells of page D measure a return, OK and GoToKey only (corpus PR 2059 "CEM Lookup
-    // Trigger Tests" `ListFieldGetRecord_Lookup_HoldsMiddle*`); the open already left out its reads.
-    for mode in [2, 3] {
+    // Held D2: Cancel and Close() are measured (corpus-pr2114:"CEM Lookup Bare Tests"
+    // `ListFieldGetRecord_Lookup_HoldsMiddleHandler{Cancel,Close}_NoError`); GoToKey to the first row then Close() is not, and
+    // the open already left out its reads.
+    for (mode, want) in [
+        (
+            2,
+            "OBS v=C2 q=O-codesD; R:C2; R:C2; R:C3; R:C2; R:C1; R:C2; R:C2; C:C2; Q-codesD LookupOK; C-codesD; ",
+        ),
+        (
+            3,
+            "OBS v=C2 q=O-codesD; R:C2; R:C2; R:C3; R:C2; R:C1; R:C2; Q-codesD LookupOK; C-codesD; ",
+        ),
+    ] {
         let got = outcome("OpenEdit", "RefD", mode, "none", 3, "C2", false);
-        assert!(
-            not_run_with(&got, "closed after a call the cells do not make"),
-            "{mode}: {got:?}"
-        );
+        assert!(fails_with(&got, want), "{mode}: {got:?}");
     }
+    let got = outcome("OpenEdit", "RefD", 12, "none", 3, "C2", false);
+    assert!(
+        not_run_with(&got, "closed after a call the cells do not make"),
+        "{got:?}"
+    );
 }
 
 #[test]

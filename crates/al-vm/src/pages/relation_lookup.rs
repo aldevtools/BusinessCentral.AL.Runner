@@ -210,7 +210,15 @@ impl Session {
         self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
-            Err(e) => return self.relation_lookup_error(&related, e),
+            Err(e) => {
+                let r = self.relation_lookup_error(&related, e);
+                // OK was invoked before the handler raised: the field holds the row (corpus-pr2114:"CEM Lookup Bare Tests"
+                // `ListFieldBare_Lookup_Rows3HandlerOkThenError_Error` `fieldAfter` N1).
+                if r.is_err() && Self::relation_writes_before_error(&related) {
+                    self.write_relation_pick(st, idx, &related, pos)?;
+                }
+                return r;
+            }
         };
         let confirmed = self.relation_pick_written(&related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
@@ -219,10 +227,22 @@ impl Session {
         if !confirmed {
             return Ok(Value::Null);
         }
-        let picked = self.page_rec(&related);
+        self.write_relation_pick(st, idx, &related, pos)?;
+        Ok(Value::Null)
+    }
+
+    /// Writes the row the relation's lookup page `related` stands on into control `idx` of `st` (the related field `pos`, `None`:
+    /// the first primary key field).
+    fn write_relation_pick(&mut self, st: &St, idx: usize, related: &St, pos: Option<usize>) -> Result<(), Signal> {
+        let picked = self.page_rec(related);
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = picked.borrow().fields[pos].clone();
+        // A lookup from a List that picks the row the field holds writes nothing, so nothing validates it, also when the row is
+        // gone (corpus-pr2114:"CEM Lookup Bare More Tests" `ListFieldHolds_Lookup_HandlerPicksC2Ok_RowDeleted` `value=C2`).
+        if Self::relation_pick_is_held(related, &self.control_value(st, idx)?, &value) {
+            return Ok(());
+        }
         st.borrow_mut().refresh.cancel();
         // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
         // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
@@ -250,7 +270,7 @@ impl Session {
             }
         }
         self.control_set_value(st, idx, &mut [value])?;
-        Ok(Value::Null)
+        Ok(())
     }
 }
 

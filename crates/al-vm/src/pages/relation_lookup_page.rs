@@ -9,7 +9,7 @@
 //! The close, the write-back and the errors are `relation_lookup_close.rs`.
 
 use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
-use super::relation_lookup_cells::CodePage;
+use super::relation_lookup_cells::{CellOrigin, CodePage, MAX_ROWS};
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
 
@@ -184,7 +184,7 @@ impl Session {
             .find(|(n, _)| n == OPEN)
             .and_then(|(_, r)| routine_text(program, object, *r, &mut Vec::new()));
         let shape = match (own.as_slice(), exts.as_slice(), event_names.as_slice(), actions.len()) {
-            ([], [], [], 0) => CodePage::Bare,
+            ([], [], [], 0) if card_page => CodePage::Bare,
             ([CLOSE, QUERY], [], [], 0) if !card_page => CodePage::Plain,
             ([CLOSE, OPEN, QUERY], [], [], 1) if !card_page => CodePage::A,
             ([CLOSE, OPEN, QUERY], [], [], 0) if card_page => CodePage::K,
@@ -309,13 +309,26 @@ impl Session {
         }
     }
 
-    /// GoToKey on a relation lookup page whose open deferred its reads: the cursor moves to the row of the window, and the page
-    /// reads nothing and runs no trigger (corpus-pr2059:"CEM Lookup Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a
-    /// GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to the first). `None` for every other page.
-    pub(super) fn relation_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<Value>, Signal> {
-        if !Self::lookup_reads_deferred(st) {
+    /// GoToKey on a relation lookup page of a List with a row of the table of cells, to a row of its window:
+    /// - a row with `goto_snapshot` (the plain page over three rows) moves to the row the window kept at the open, also when the
+    ///   handler changed, inserted or deleted a related row since (corpus-pr2114:"CEM Lookup Bare More Tests"
+    ///   `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`);
+    /// - on every other page the view must still be the snapshot, else the move refuses (no cell measures it); a page whose open
+    ///   deferred its reads then moves to the row of the window and reads nothing and runs no trigger (corpus-pr2059:"CEM Lookup
+    ///   Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to
+    ///   the first), the others take the earlier GoToKey.
+    /// A key outside the window of a page whose open deferred its reads is the page's own miss, with no read (corpus-pr2114:"CEM
+    /// Lookup Bare More Tests" `ListFieldGetRecord_Lookup_HandlerGoToKeyMissing_Error` `R:D1; R:D2; R:D3; R:D1;` once, then the
+    /// close). `None` for every other page.
+    pub(super) fn relation_go_to_key(
+        &mut self,
+        st: &St,
+        want: &[Value],
+        result_used: bool,
+    ) -> Result<Option<Value>, Signal> {
+        let Some(cell) = st.borrow().relation_cell.filter(|c| c.origin != CellOrigin::Card) else {
             return Ok(None);
-        }
+        };
         let row = st
             .borrow()
             .window
@@ -323,20 +336,30 @@ impl Session {
             .find(|w| Self::same_key(&w.key, want))
             .cloned();
         let Some(row) = row else {
-            return Ok(None);
+            // A page whose open deferred its reads reads nothing for the miss (the earlier GoToKey walks the table).
+            return if Self::lookup_reads_deferred(st) {
+                self.go_to_key_miss(st, result_used).map(Some)
+            } else {
+                Ok(None)
+            };
         };
-        // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before the
-        // GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
         let rec = self.page_rec(st);
-        let view = self.view_rows(&rec, 5)?;
-        let unchanged = {
-            let s = st.borrow();
-            view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored))
-        };
-        if !unchanged {
-            return unsupported(
-                "GoToKey on a TableRelation lookup page from a List after the handler changed a related row (not measured)",
-            );
+        if !cell.goto_snapshot {
+            // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before
+            // the GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
+            let view = self.view_rows(&rec, MAX_ROWS + 1)?;
+            let unchanged = {
+                let s = st.borrow();
+                view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored))
+            };
+            if !unchanged {
+                return unsupported(
+                    "GoToKey on a TableRelation lookup page from a List after the handler changed a related row (not measured)",
+                );
+            }
+            if !Self::lookup_reads_deferred(st) {
+                return Ok(None);
+            }
         }
         rec.borrow_mut().fields = row.shown.into();
         self.set_xrec_fields(st, row.stored);
