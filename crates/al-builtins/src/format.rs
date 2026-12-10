@@ -538,10 +538,11 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
         return format_value(v, length, standard, &WithoutRegion(ctx));
     }
     // An Integer and a BigInteger have no culture text; the corpus pins `1234567` in every region
-    // (reports/runtime/YReportPropsTests.al:34-148). Only standard format 0 is measured under a session culture
-    // (review round 2: no probe measured format 9 there); another standard refuses.
+    // (reports/runtime/YReportPropsTests.al:34-148). Standards 0 and 9 stay its own path: the test framework's runner
+    // formats codeunit ids with `Format(id, 0, 9)`, and refusing that would refuse every test under a culture. Another
+    // standard refuses (review round 2).
     if matches!(v, Value::Integer(_) | Value::BigInteger(_)) {
-        if standard != 0 {
+        if !matches!(standard, 0 | 9) {
             return Err(FormatFail::Unsupported(
                 crate::culture::reason_named(
                     &format!("Format of {} with standard format {standard}", type_phrase(v)),
@@ -2240,9 +2241,18 @@ mod tests {
             format_value(&Value::Integer(1234), 0, 0, &de).ok(),
             Some("1234".to_string())
         );
-        // Standard format 0 is the only measured one for an Integer and a BigInteger under a culture (review round 2).
-        assert!(format_value(&Value::Integer(1234), 0, 9, &de).is_err());
-        assert!(format_value(&Value::BigInteger(1234), 0, 9, &de).is_err());
+        // Standards 0 and 9 stay culture-free for an Integer and a BigInteger under a culture (the test framework's
+        // own runner formats codeunit ids with `Format(id, 0, 9)`); another standard refuses (review round 2).
+        assert_eq!(
+            format_value(&Value::Integer(1234), 0, 9, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert_eq!(
+            format_value(&Value::BigInteger(1234), 0, 9, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert!(format_value(&Value::Integer(1234), 0, 2, &de).is_err());
+        assert!(format_value(&Value::BigInteger(1234), 0, 2, &de).is_err());
         assert!(format_value(&Value::Guid([0x11; 16]), 0, 0, &de).is_ok());
         // A Duration still refuses through the culture owner, and the reason names the type.
         assert!(matches!(
