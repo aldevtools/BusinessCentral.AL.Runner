@@ -25,7 +25,7 @@ pub(super) const TENANT_WEB_SERVICE: u32 = 2_000_000_168;
 pub(super) const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
 pub(super) const ODATA_EDM_TYPE: u32 = 2_000_000_179;
 
-/// The Tenant Report Layout Selection rows of a fresh tenant (metadata/platform-tables/PtCloudTables.al:378-424,
+/// The Tenant Report Layout Selection rows of a fresh tenant (corpus:"LT PT Cloud Tables"/QX_TenantReportLayoutSelection_RowsAndDemoShape,
 /// QX_TenantReportLayoutSelection_RowsAndDemoShape, 'rows'): (Report ID, Layout Name), blank Company Name and null User ID.
 /// The App ID is the Base Application's (`BASE_APPLICATION_APP_ID`).
 const TENANT_REPORT_LAYOUT_SELECTIONS: &[(i32, &str)] = &[
@@ -91,7 +91,7 @@ impl SeedRows {
 unsafe impl Send for SeedRows {}
 unsafe impl Sync for SeedRows {}
 
-/// The Web Service rows of a fresh tenant, every column (onprem metadata/PtWebServiceRows.al:39-73, WebService_Content:
+/// The Web Service rows of a fresh tenant, every column (onprem corpus:"LT PT Web Service Rows"/WebService_Content, WebService_Content:
 /// 17 rows): (Object Type ordinal, Service Name, Object ID). Published is Yes and both Exclude columns No on every row.
 /// They are rows of the database the service tier starts with, not written by AL of an app.
 const WEB_SERVICES: &[(i32, &str, i32)] = &[
@@ -114,8 +114,8 @@ const WEB_SERVICES: &[(i32, &str, i32)] = &[
     (9, "TopCustomerOverview", 100),
 ];
 
-/// The Tenant Web Service rows of a fresh tenant, every column (metadata/platform-tables/PlatformRowsWebService.al:66-199,
-/// 64 rows, count at :215): (Object Type ordinal, Service Name, Object ID). Published is Yes and both Exclude columns No on every
+/// The Tenant Web Service rows of a fresh tenant, every column (corpus:"LT AD Plat Rows WebSvc",
+/// 64 rows, count at corpus:"LT AD Plat Rows WebSvc"/Count_TenantWebService): (Object Type ordinal, Service Name, Object ID). Published is Yes and both Exclude columns No on every
 /// row. Microsoft's DemoTool calls CreateTenantWebService for rows that exist and changes nothing (onprem
 /// metadata/PtWebServiceRows.al:229, RD_CreateTenantWebService_DemoToolCalls).
 const TENANT_WEB_SERVICES: &[(i32, &str, i32)] = &[
@@ -186,7 +186,7 @@ const TENANT_WEB_SERVICES: &[(i32, &str, i32)] = &[
 ];
 
 /// The Full Name of the session user's User row. The corpus pins only that it is not blank and is not the user name
-/// (record/system-fields/W6SystemFieldStamps.al:240, `is_user_id=No` and `blank=No` for SystemCreatedByFullName, which holds it);
+/// (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord, `is_user_id=No` and `blank=No` for SystemCreatedByFullName, which holds it);
 /// the text itself is AL Runner's (docs/probes-needed.md, Identity).
 pub(crate) const SESSION_USER_FULL_NAME: &str = "Test User";
 
@@ -255,6 +255,38 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
         .collect()
 }
 
+/// The table of a web service row: Web Service (the system's) or Tenant Web Service (`Session::service_table_row`).
+#[derive(Clone, Copy)]
+pub(crate) enum ServiceTable {
+    WebService,
+    TenantWebService,
+}
+
+/// The first id of the system fields (SystemId, SystemCreatedAt, ...): a fresh tenant's row and an inserted row differ there.
+const SYSTEM_FIELDS: u32 = 2_000_000_000;
+
+/// What a web service table holds for one object ([`Session::service_table_row`]).
+pub(crate) enum ServiceRow {
+    /// No row names it.
+    None,
+    /// One row names it, with Object Type, Object ID, Service Name and Published = Yes set and every other column (both
+    /// Exclude columns included) as a blank row has it; `seeded`: a fresh tenant has this row (the same Service Name).
+    Plain { name: String, seeded: bool },
+    /// More than one row names it, or its one row has another column set (Published = No, an Exclude column).
+    Other,
+}
+
+/// The Service Name of the row of a fresh tenant (the rows above) that names the object, or `None`.
+fn seeded_service_name(which: ServiceTable, object_type: i32, object_id: i32) -> Option<&'static str> {
+    let seed = match which {
+        ServiceTable::WebService => WEB_SERVICES,
+        ServiceTable::TenantWebService => TENANT_WEB_SERVICES,
+    };
+    seed.iter()
+        .find(|&&(ty, _, id)| ty == object_type && id == object_id)
+        .map(|&(_, name, _)| name)
+}
+
 impl Session {
     /// Whether a Web Service or Tenant Web Service row names the object of `object_type` (the tables' Object Type ordinal:
     /// 5 Codeunit, 8 Page, 9 Query) and `object_id`: the store's rows when the program has the table, else the rows of a
@@ -264,37 +296,85 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
-        let heads = self.engine.program.objects.heads();
-        for (table, seed) in [(WEB_SERVICE, WEB_SERVICES), (TENANT_WEB_SERVICE, TENANT_WEB_SERVICES)] {
-            let loaded = heads
-                .iter()
-                .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
-                .and_then(|oi| self.engine.tables[oi].clone());
-            let Some(t) = loaded else {
-                if seed.iter().any(|&(ty, _, id)| ty == object_type && id == object_id) {
-                    return Ok(true);
-                }
-                continue;
-            };
-            let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
-                lang: al_builtins::filter::filter_language(),
-                field: pos(&t, id),
-                expr: al_builtins::filter::FilterExpr::Eq(v),
-                group: 0,
-            };
-            let filters = [
-                eq(3, super::option(&t, 3, object_type)),
-                eq(6, Value::Integer(object_id)),
-            ];
-            if self
-                .store
-                .exists(&self.cx, &t, &filters)
-                .map_err(|e| al_builtins::native::Signal::unsupported(format!("{e}")))?
-            {
+        for which in [ServiceTable::WebService, ServiceTable::TenantWebService] {
+            if !matches!(self.service_table_row(which, object_type, object_id)?, ServiceRow::None) {
                 return Ok(true);
             }
         }
         Ok(false)
+    }
+
+    /// The rows of the table `which` that name the object: the store's rows when the program has the table, else the rows of
+    /// a fresh tenant ([`ServiceRow`]).
+    pub(crate) fn service_table_row(
+        &self,
+        which: ServiceTable,
+        object_type: i32,
+        object_id: i32,
+    ) -> Result<ServiceRow, al_builtins::native::Signal> {
+        let table = match which {
+            ServiceTable::WebService => WEB_SERVICE,
+            ServiceTable::TenantWebService => TENANT_WEB_SERVICE,
+        };
+        let seeded = seeded_service_name(which, object_type, object_id);
+        let heads = self.engine.program.objects.heads();
+        let loaded = heads
+            .iter()
+            .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
+            .and_then(|oi| self.engine.tables[oi].clone());
+        let Some(t) = loaded else {
+            return Ok(seeded.map_or(ServiceRow::None, |name| ServiceRow::Plain {
+                name: name.to_string(),
+                seeded: true,
+            }));
+        };
+        let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: pos(&t, id),
+            expr: al_builtins::filter::FilterExpr::Eq(v),
+            group: 0,
+        };
+        let filters = [
+            eq(3, super::option(&t, 3, object_type)),
+            eq(6, Value::Integer(object_id)),
+        ];
+        let err = |e: al_data::StoreError| al_builtins::native::Signal::unsupported(format!("{e}"));
+        let scan = al_data::Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
+        let row = match self.store.count(&self.cx, &t, &filters).map_err(err)? {
+            0 => return Ok(ServiceRow::None),
+            1 => self.store.next(&self.cx, &t, &scan).map_err(err)?,
+            _ => return Ok(ServiceRow::Other),
+        };
+        let Some(row) = row else { return Ok(ServiceRow::None) };
+        // Object Type, Object ID, Service Name and Published = Yes set, every other column as a blank row has it: the
+        // columns of the rows of a fresh tenant (`web_service_rows`) and of a row inserted with only these set.
+        let blank = super::blank(&t);
+        let plain = t.fields.iter().enumerate().all(|(i, f)| match f.id {
+            3 | 6 | 9 => true,
+            12 => matches!(row[i], Value::Boolean(true)),
+            id if id >= SYSTEM_FIELDS => true,
+            _ => matches!(
+                al_builtins::ops::compare(&row[i], &blank[i]),
+                Ok(std::cmp::Ordering::Equal)
+            ),
+        });
+        let name = match &row[pos(&t, 9)] {
+            Value::Text(n) | Value::Code(n) => n.as_str().to_string(),
+            _ => return Ok(ServiceRow::Other),
+        };
+        Ok(match plain {
+            true => ServiceRow::Plain {
+                seeded: seeded == Some(name.as_str()),
+                name,
+            },
+            false => ServiceRow::Other,
+        })
     }
 
     /// The seed rows that depend on the program only (All Profile, Web Service, Tenant Web Service), without their
@@ -389,7 +469,7 @@ impl Session {
                         let mut r = super::blank(t);
                         r[pos(t, 1)] = Value::Integer(report);
                         r[pos(t, 2)] = text(t, 2, layout);
-                        // The Base Application's id on every row (metadata/platform-tables/PlatformRowsLayoutSelection.al:82-85,
+                        // The Base Application's id on every row (corpus:"LT AD Plat Rows Layout"/Rows_TenantReportLayoutSelection_01,
                         // BC 27, 28 and 29).
                         r[pos(t, 3)] =
                             Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid"));
@@ -422,9 +502,9 @@ impl Session {
                     // ADR-046 step 1 under the `--companies` opt-in: one row per declared company, in the order given.
                     // The session company's row is the row of the default mode. Another company's row has `Evaluation
                     // Company` No and `Display Name` empty, as "My Company" of the corpus database
-                    // (record/BfInstallTests.al:47-64, ADR-046 amendment 1, A6); its `Id` is a host
+                    // (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder, ADR-046 amendment 1, A6); its `Id` is a host
                     // value, as the session company's is (ADR-013 decision 9). The corpus database's session company is
-                    // an evaluation company (:61), but a run's own database need not be one, and Company-Initialize reads
+                    // an evaluation company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder), but a run's own database need not be one, and Company-Initialize reads
                     // the flag, so it is not set here (ADR-046 amendment 2).
                     for (k, name) in i.companies.iter().enumerate() {
                         let mut r = super::blank(t);
@@ -464,7 +544,7 @@ impl Session {
                 // The session user's row exists when a test runs: the runner's client session is the
                 // sign-in that creates it. One row, Scope Tenant, App ID Base Application, language
                 // and locale 1033, a profile id that is not blank; the profile, time zone and company
-                // are tenant data and not pinned (session-system/TestUserPersonalizationRowContracts.al:11-35).
+                // are tenant data and not pinned (corpus:"Probe User Personalization"/UserPersonalization_RowOfTheSessionUser_Exists).
                 // The profile is the default one, an assumption.
                 USER_PERSONALIZATION => {
                     let mut r = super::blank(t);
@@ -487,7 +567,7 @@ impl Session {
                     }
                     set(12, Value::Integer(1033));
                     set(27, Value::Integer(1033));
-                    // The row carries the session company and the host's time zone (session-system/W6UserPersonalization.al:
+                    // The row carries the session company and the host's time zone (corpus:"W6 User Personalization":
                     // row_company_blank and row_time_zone_blank are No, and SessionSettings.Init matches the row).
                     for (name, value) in [("Company", i.company.clone()), ("Time Zone", i.time_zone.clone())] {
                         if let Some(p) = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {

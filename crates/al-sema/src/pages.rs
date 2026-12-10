@@ -12,8 +12,10 @@
 use al_syntax::ast;
 use std::collections::BTreeSet;
 
+mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
@@ -54,7 +56,7 @@ const CONTROL_SECTIONS: &[&str] = &[
 /// The type a property evaluates to, when it is one the client evaluates.
 pub fn dynamic_type(prop: &str) -> Option<PropType> {
     match prop.to_ascii_lowercase().as_str() {
-        // HideValue may name a variable (pages/properties/P119LabelHideValue.al:74).
+        // HideValue may name a variable (corpus:"LT P119 HideValue Tests"/P119_HideValue).
         "visible" | "editable" | "enabled" | "hidevalue" => Some(PropType::Boolean),
         "autoformatexpression" | "captionclass" => Some(PropType::Text),
         _ => None,
@@ -71,21 +73,6 @@ pub fn is_literal(ty: PropType, value: &str) -> bool {
     }
 }
 
-/// Why BC cannot run a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`) the way the runtime
-/// would: BC compiles these on the client when the page opens ("dynamic control expression"), with a grammar of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ClientExpr {
-    /// The client compile fails on every measured BC version: the page is refused.
-    Refused(String),
-    /// A BigInteger literal (`0L`): the client compile fails on BC 27 (`Not a valid number`) and runs from BC 28
-    /// (testpage/CcPageLeads.al:801-808, Expr_BigIntegerLiteral_Enabled, `#if BC28PLUS`).
-    BigIntegerLiteral(String),
-    /// A qualified value through a member of a variable (`E.Mode::Beta`): BC replaces it by its constant before the client
-    /// compile when `E` is a global Record variable and `Mode` an Enum field (testpage/CcPageLeads.al:1051, :1118, :1185,
-    /// :1386). It runs only where the lowering confirms those types; the text is the refusal reason for when it cannot.
-    QualifiedThroughMember(String),
-}
-
 /// The name of the procedure when `value` is a call with no arguments and nothing else (`IsAllowed()`, `"Is Allowed"()`).
 pub fn bare_call_name(value: &str) -> Option<String> {
     let v = value.trim();
@@ -97,177 +84,6 @@ pub fn bare_call_name(value: &str) -> Option<String> {
             && head.chars().all(|c| c.is_alphanumeric() || c == '_')
     };
     ok.then(|| head.trim_matches('"').to_string())
-}
-
-/// What the client compile of Boolean control expression `value` does that the runtime cannot follow, or `None`.
-///
-/// Pinned failures (testpage/CcPageLeads.al): a member of a procedure's result (`GetRow().Flag`, :764,
-/// "The type of function 'GetRow' is unknown."), a date literal (`Rec.D = 0D`, :846, "Not a valid number."), a member of a
-/// global record (`GlobalRow.Grp = 2`, :880, "The identifier 'GlobalRow.Grp' could not be found."). The error texts carry an
-/// index and a rewritten expression whose rule is not pinned, so these are refused, not raised. A call, a time or datetime
-/// literal and a member of anything but `Rec`, `xRec` or `this` are refused with them: their client compile is not pinned
-/// (Base Application and the System Application use none of them).
-///
-/// One member of something else passes the scan: a qualified value through one member of a variable (`E.Mode::Beta`,
-/// `E."Mode Two"::"Gamma Delta"`), as [`ClientExpr::QualifiedThroughMember`]. BC compiles and runs it for an Enum field of
-/// a global Record variable (testpage/CcPageLeads.al:1051, :1118, :1185, :1386, VisibleExpr_V1 to V6); the lowering checks
-/// those types (`lower/page_client_expr.rs`) and refuses every other case.
-pub fn client_expression(value: &str) -> Option<ClientExpr> {
-    let b: Vec<char> = value.chars().collect();
-    let mut i = 0;
-    let mut prev_word: Option<String> = None;
-    let mut big = None;
-    let mut through_member = false;
-    let refuse = |what: &str| {
-        Some(ClientExpr::Refused(format!(
-            "{what} in the dynamic control expression `{}` (BC compiles it on the client when the page opens; not pinned)",
-            value.trim()
-        )))
-    };
-    while i < b.len() {
-        let c = b[i];
-        if c == '\'' {
-            i += 1;
-            while i < b.len() {
-                if b[i] == '\'' {
-                    if b.get(i + 1) == Some(&'\'') {
-                        i += 2;
-                        continue;
-                    }
-                    break;
-                }
-                i += 1;
-            }
-            i += 1;
-            prev_word = None;
-            continue;
-        }
-        let word = if c == '"' {
-            let start = i;
-            i += 1;
-            while i < b.len() && b[i] != '"' {
-                i += 1;
-            }
-            i += 1;
-            Some(b[start..i.min(b.len())].iter().collect::<String>())
-        } else if c.is_ascii_digit() {
-            let start = i;
-            while i < b.len()
-                && (b[i].is_ascii_alphanumeric() || b[i] == '.' && b.get(i + 1).is_some_and(|d| d.is_ascii_digit()))
-            {
-                i += 1;
-            }
-            let lit: String = b[start..i].iter().collect::<String>().to_ascii_lowercase();
-            if lit.ends_with('d') || lit.ends_with('t') {
-                return refuse("a date or time literal");
-            }
-            if lit.ends_with('l') {
-                big = Some(ClientExpr::BigIntegerLiteral(format!(
-                    "a BigInteger literal in the dynamic control expression `{}`: a BC version without gate BigIntegerLiteralInControlExpressionFrom28 fails to compile it when the page opens \
-                     (testpage/CcPageLeads.al:801-808; the error text's index rule is not pinned)",
-                    value.trim()
-                )));
-            }
-            prev_word = None;
-            continue;
-        } else if c.is_alphabetic() || c == '_' {
-            let start = i;
-            while i < b.len() && (b[i].is_alphanumeric() || b[i] == '_') {
-                i += 1;
-            }
-            Some(b[start..i].iter().collect::<String>())
-        } else {
-            None
-        };
-        if let Some(w) = word {
-            prev_word = Some(w);
-            continue;
-        }
-        if c.is_whitespace() {
-            i += 1;
-            continue;
-        }
-        match c {
-            '(' => {
-                if let Some(w) = &prev_word {
-                    if !["and", "or", "not", "xor", "div", "mod", "in"].contains(&w.to_ascii_lowercase().as_str()) {
-                        return refuse("a call");
-                    }
-                }
-            }
-            '.' if b.get(i + 1) != Some(&'.') => match &prev_word {
-                Some(w) if ["rec", "xrec", "this"].contains(&w.trim_matches('"').to_ascii_lowercase().as_str()) => {}
-                Some(_) if member_then_scope(&b, i + 1) => through_member = true,
-                _ => return refuse("a member access"),
-            },
-            ':' if b.get(i + 1) == Some(&':') => {
-                // `Rec.Status::Open`, `"Enum"::Value`: the value name is a word, not a member.
-                i += 2;
-                while i < b.len() && b[i].is_whitespace() {
-                    i += 1;
-                }
-                if i < b.len() && b[i] == '"' {
-                    i += 1;
-                    while i < b.len() && b[i] != '"' {
-                        i += 1;
-                    }
-                    i += 1;
-                } else {
-                    while i < b.len() && (b[i].is_alphanumeric() || b[i] == '_') {
-                        i += 1;
-                    }
-                }
-                prev_word = None;
-                continue;
-            }
-            _ => {}
-        }
-        prev_word = None;
-        i += 1;
-    }
-    match (big, through_member) {
-        // A BigInteger literal together with a qualified value through a member: the mix is not pinned.
-        (Some(_), true) => refuse("a BigInteger literal with a qualified value through a member"),
-        (Some(big), false) => Some(big),
-        (None, true) => Some(ClientExpr::QualifiedThroughMember(format!(
-            "a qualified value through a member that is not an Enum field of a global Record variable in the dynamic control \
-             expression `{}` (BC compiles it on the client when the page opens; pinned only for an Enum field of a global Record \
-             variable, testpage/CcPageLeads.al:1051)",
-            value.trim()
-        ))),
-        (None, false) => None,
-    }
-}
-
-/// Whether `b[i..]` is one name (plain or quoted) and then `::`, spaces allowed around both: the `Mode::` of `E.Mode::Beta`.
-fn member_then_scope(b: &[char], mut i: usize) -> bool {
-    let skip_spaces = |mut i: usize| {
-        while i < b.len() && b[i].is_whitespace() {
-            i += 1;
-        }
-        i
-    };
-    i = skip_spaces(i);
-    let start = i;
-    if b.get(i) == Some(&'"') {
-        i += 1;
-        while i < b.len() && b[i] != '"' {
-            i += 1;
-        }
-        if i >= b.len() || i == start + 1 {
-            return false;
-        }
-        i += 1;
-    } else {
-        while i < b.len() && (b[i].is_alphanumeric() || b[i] == '_') {
-            i += 1;
-        }
-        if i == start || b[start].is_ascii_digit() {
-            return false;
-        }
-    }
-    i = skip_spaces(i);
-    b.get(i) == Some(&':') && b.get(i + 1) == Some(&':')
 }
 
 /// Name of the synthetic routine for property `prop` of the node at `offset`
@@ -389,7 +205,7 @@ pub fn plain_name(text: &str) -> Option<String> {
 }
 
 /// `Name[1]`, a plain name and a number index with no space, as (name, the text as written); `None` for any other text
-/// (record/TestPageControlFieldArraySource.al pins this one form).
+/// (corpus:"LT SC Control Field Arr Tests" pins this one form).
 pub fn array_element(text: &str) -> Option<(String, String)> {
     let t = text.trim();
     let (name, rest) = t.split_once('[')?;
@@ -417,7 +233,7 @@ pub fn array_element_and_field(text: &str) -> Option<(String, String)> {
 
 /// Text that is a single call of a member, written as plain names joined by dots and one argument list that closes at the
 /// end (`Rec.DisplayCode()`, `Names.NameOf(Rec."No.")`, `Names.Fixed()`): a control bound to it has no source field
-/// (record/X3PageControlCalls.al:142-147, al-runner issue 6368). A member access with no argument list
+/// (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows, al-runner issue 6368). A member access with no argument list
 /// (`Rec.Name`) is not one.
 pub fn member_call_shape(text: &str) -> bool {
     let t = text.trim();
@@ -459,7 +275,7 @@ pub fn call_source_pinned(text: &str) -> bool {
 
 /// Text that is a single call written as a plain name, with or without one argument list that closes at the end
 /// (`CompanyName`, `CompanyName()`, `Format(Costs[1])`): a control bound to it has no source field (record/
-/// WbPageControlBuiltIn.al, al-runner issue 6284). A member access (`Rec.Name`), an operator or a second call is not one.
+/// corpus:"LT WB PX Tests", al-runner issue 6284). A member access (`Rec.Name`), an operator or a second call is not one.
 pub fn call_shape(text: &str) -> bool {
     let t = text.trim();
     let head = t
@@ -500,20 +316,20 @@ pub fn plain_spacing(text: &str) -> bool {
 
 /// Source text of an expression-bound control that its Page Control Field row names as written: plain text with single spaces
 /// (`plain_spacing`), and for a field of a record variable also double quotes around names, kept as written (`Contact."Phone No."`,
-/// `Contact."Plain"`: record/Y72PageActionControlRows.al PageControl_RecVarQuotedSpacedField).
+/// `Contact."Plain"`: corpus:"LT Y72 Action Control Rows" PageControl_RecVarQuotedSpacedField).
 pub fn source_text_pinned(text: &str, var_field: bool) -> bool {
     let t = text.trim();
     plain_spacing(t) || (var_field && !t.contains(['\'', '\t', '\n', '\r']) && !t.contains("  "))
 }
 
 /// Source text of an expression-bound control whose Page Control Field row names it as written (quotes included) with an undeclared
-/// Editable `False`: one of the expression shapes pages/controls/PageControlFieldExpressionShapes.al:211-301 pins (al-runner issue
+/// Editable `False`: one of the expression shapes corpus:"PG PcfExpr Tests" pins (al-runner issue
 /// 7442), written with single spaces. `names` are the owner's variable names (lower case). The shapes, each operand checked:
-/// - a text or number literal (`'fixed'`, `42`: :69-70) or a call written as a plain name with an argument list (`IsNullGuid(Rec.Link)`,
-///   `UpperCase(CopyStr(Rec.Name, 1, 5))`: :59, :67-68);
+/// - a text or number literal (`'fixed'`, `42`: corpus:page:"PG PcfExpr Card") or a call written as a plain name with an argument list (`IsNullGuid(Rec.Link)`,
+///   `UpperCase(CopyStr(Rec.Name, 1, 5))`: corpus:page:"PG PcfExpr Card");
 /// - `not` before one call, field of `Rec` or variable of the owner (`not IsNullGuid(Rec.Link)`, `not Rec.Flag`, `not GlobalFlag`:
-///   :52-53, :72, :93);
-/// - a unary minus before one field of `Rec` (`-Rec.Qty`: :63);
+///   corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext");
+/// - a unary minus before one field of `Rec` (`-Rec.Qty`: corpus:page:"PG PcfExpr Card");
 /// - parentheses around a field of `Rec`, a `not` shape or a binary shape (`(Rec.Qty)`, `(not IsNullGuid(Rec.Link))`,
 ///   `(Rec.Qty <> 0)`: :51, :55, :60);
 /// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (:54-57, :61-66, :73,
@@ -521,7 +337,7 @@ pub fn source_text_pinned(text: &str, var_field: bool) -> bool {
 ///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (:58).
 ///
 /// Any other text keeps the behavior it had before: a bare name, an array element (`Costs[I]`: Editable `True`,
-/// record/PageControlFieldSourceFormsSM.al:79), a field or call of a record variable, a quoted name, a built-in name used as an
+/// corpus:"LT SM PCF Source Forms"/SourceForms_Rows), a field or call of a record variable, a quoted name, a built-in name used as an
 /// operand (`CompanyName = ''`), a set list, mixed operators, and the operators the corpus does not show (`-` between operands, `/`,
 /// `<`, `<=`, `>=`, `xor`).
 pub fn expression_source_pinned(text: &str, names: &BTreeSet<String>) -> bool {
@@ -544,7 +360,7 @@ fn expression_shape(t: &str, names: &BTreeSet<String>) -> bool {
 }
 
 /// `not` before one call, field of `Rec` or variable of the owner (`not IsNullGuid(Rec.Link)`, `not Rec.Flag`, `not GlobalFlag`:
-/// pages/controls/PageControlFieldExpressionShapes.al:52-53, :72, :93).
+/// corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext").
 fn negated_shape(t: &str, names: &BTreeSet<String>) -> bool {
     t.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("not ")) && {
         let rest = &t[4..];
@@ -553,7 +369,7 @@ fn negated_shape(t: &str, names: &BTreeSet<String>) -> bool {
 }
 
 /// Parentheses around a field of `Rec`, a `not` shape or a binary shape (`(Rec.Qty)`, `(not IsNullGuid(Rec.Link))`, `(Rec.Qty <> 0)`:
-/// pages/controls/PageControlFieldExpressionShapes.al:51, :55, :60).
+/// corpus:page:"PG PcfExpr Card").
 fn parenthesized_shape(t: &str, names: &BTreeSet<String>) -> bool {
     t.starts_with('(') && t.ends_with(')') && matching_close(t) == Some(t.len() - 1) && {
         let inner = &t[1..t.len() - 1];
@@ -561,7 +377,7 @@ fn parenthesized_shape(t: &str, names: &BTreeSet<String>) -> bool {
     }
 }
 
-/// Operands joined by one operator (pages/controls/PageControlFieldExpressionShapes.al:54-58, :61-66, :73, :90-91): see
+/// Operands joined by one operator (corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext"): see
 /// [`expression_source_pinned`].
 fn binary_shape(t: &str, names: &BTreeSet<String>) -> bool {
     const OPERATORS: [&str; 9] = [">", "<>", "=", "and", "or", "+", "*", "div", "mod"];
@@ -614,7 +430,7 @@ fn owner_variable(t: &str, names: &BTreeSet<String>) -> bool {
 
 /// A call written as a plain name with a non-empty argument list whose arguments are each a field of `Rec`, a number, a text literal or
 /// such a call (`IsNullGuid(Rec.Link)`, `UpperCase(CopyStr(Rec.Name, 1, 5))`, `Format(Rec.Day, 0, 9)`:
-/// pages/controls/PageControlFieldExpressionShapes.al:59, :67-68). Another argument (`Format(Costs[1])`) is not pinned.
+/// corpus:page:"PG PcfExpr Card"). Another argument (`Format(Costs[1])`) is not pinned.
 fn pinned_call(t: &str) -> bool {
     let Some(open) = t.find('(') else {
         return false;
@@ -697,7 +513,7 @@ fn quoted_rec_field(text: &str) -> bool {
 }
 
 /// Text with a `+`, `-`, `*` or `/` between spaces outside quotes and brackets (`Costs[1] + Costs[2]`): an arithmetic expression
-/// (record/TestPageControlFieldArraySource.al, ExpressionControlRow).
+/// (corpus:"LT SC Control Field Arr Tests", ExpressionControlRow).
 pub fn arithmetic(text: &str) -> bool {
     let t = text.trim();
     let (mut depth, mut quoted, mut prev) = (0i32, false, ' ');
@@ -743,7 +559,7 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
 ///
 /// `extension_routines` are the routines of an extension object (empty for any other object): a field of an extension
 /// whose source is a bare name that is none of them and no global of the extension gets no routine, because it
-/// names a variable of the base object (corpus reports/TestRequestPageControlErrorName.al, Ext5803Handler:
+/// names a variable of the base object (corpus:"RPN Request Page Control Name", Ext5803Handler:
 /// `field(...; ResetProdOrderCosting)` in Base App's "Mfg. Reset Cost Is Adjusted"). Lowering binds it there or refuses.
 fn needed(
     section: &ast::Section,
@@ -780,7 +596,7 @@ fn needed(
             let names_a_base_variable = extension_routines
                 .is_some_and(|routines| plain_name(src).is_some_and(|n| !routines.contains(&n.to_lowercase())));
             // In an extension, `Rec.<name>` unquoted may name a parameterless method of the source table, called without
-            // parentheses (pages/record-method-controls/TestRecordMethodControls.al:39, al-runner issue 7133): it gets a routine
+            // parentheses (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue, al-runner issue 7133): it gets a routine
             // too, which the lowering binds when the name is no field. Only extensions: a page's own controls would add a
             // routine for every such field (thousands in Microsoft's apps, against 19 in their extensions).
             let rec_name = rec_method::needs_routine(src, extension_routines.is_some(), rec_methods);
@@ -800,14 +616,14 @@ fn needed(
 /// The table field sections of a table or table extension whose `CaptionClass` is an expression: (field name as written
 /// in the section, the name of the synthetic routine that evaluates it). A `field` section names its field second, a
 /// `modify` block first. The routine returns Text and runs with the record as Rec (FieldCaption, a page control's caption;
-/// pages/extensions/TableExtCaptionClass.al:56-74).
+/// corpus:tableextension:"LT BP CCBase Ext"/BP_GetCaptionClass, corpus:tableextension:"LT BP CCBase Ext"/BP_GetCaptionClass82554).
 pub fn field_caption_class_routines(obj: &ast::Object) -> Vec<(String, String, String)> {
     field_expression_routines(obj, "CaptionClass")
 }
 
 /// The table field sections of a table or table extension whose `AutoFormatExpression` is an expression, as
 /// [`field_caption_class_routines`]. A page control over the field that names no expression of its own formats its value
-/// with the routine's result, run with the control's row as Rec (a field of the row: format-evaluate/QiTableFieldAutoFormat.al).
+/// with the routine's result, run with the control's row as Rec (a field of the row: corpus:"LT QI Table Field AutoFormat").
 pub fn field_auto_format_routines(obj: &ast::Object) -> Vec<(String, String, String)> {
     field_expression_routines(obj, "AutoFormatExpression")
 }
@@ -955,7 +771,7 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
     let root = ast::SourceFile::cast(parse.syntax())?;
     let mut inserts: Vec<(usize, String)> = Vec::new();
     for obj in root.objects() {
-        // A report's request page has the same controls (corpus reports/TestReportRequestPageControl.al).
+        // A report's request page has the same controls (corpus:"Test Report ReqPage Control").
         let kind = obj.kind().to_ascii_lowercase();
         let Some(close) = obj.close_brace_offset() else {
             continue;
@@ -1020,7 +836,7 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                     .sum::<usize>()
         };
         // A page's DataCaptionExpression becomes a routine of the page; the caption a TestPage shows evaluates it
-        // (pages/run-modal/P113DataCaption.al:88, al-runner issue 6320; `data_caption_routine`).
+        // (corpus:page:"LT P113 Cap Card Expr", al-runner issue 6320; `data_caption_routine`).
         if kind == "page"
             && let Some(p) = obj
                 .properties()
@@ -1141,10 +957,10 @@ struct Area {
 }
 
 /// Areas of the `actions` section a page extension may add to although the page declares none. Navigation, Creation and
-/// Reporting: pages/W1ActionAreas.al:44-115 and :137-157 (ExtensionActions_InImplicitAreas_Run adds to all five on a page
+/// Reporting: corpus:pageextension:"W1 No Actions Ext", corpus:"W1 Area Tests"/ExtensionActions_InImplicitAreas_Run (ExtensionActions_InImplicitAreas_Run adds to all five on a page
 /// with no actions, and each added action runs). The order of the areas among themselves is not pinned.
 /// Promoted: an extension's addfirst and addlast into area(Promoted) of a page that declares none, or no actions section at all
-/// (testpage/UePromotedTests.al Promoted_BaseDeclaresNoPromotedArea, Promoted_BaseDeclaresNoActions; al-runner
+/// (corpus:"LT UE Promoted Tests" Promoted_BaseDeclaresNoPromotedArea, Promoted_BaseDeclaresNoActions; al-runner
 /// issues 6150 and 6158; assumption pageext-implicit-promoted until the pin lands).
 const IMPLICIT_ACTION_AREAS: &[&str] = &[
     "Processing",
@@ -1156,7 +972,7 @@ const IMPLICIT_ACTION_AREAS: &[&str] = &[
 ];
 
 /// Promoted category groups an extension may add actionrefs into (addfirst, addlast) although the page declares none: the
-/// actionrefs are on the page and run their actions (testpage/UePromotedTests.al
+/// actionrefs are on the page and run their actions (corpus:"LT UE Promoted Tests"
 /// CategoryNew_BaseDeclaresOnlyCategoryProcess, CategoryNew_BaseDeclaresNoActions; al-runner issue 6150).
 const IMPLICIT_PROMOTED_CATEGORIES_ADD: &[&str] = &["Category_New", "Category_Process", "Category_Report"];
 
@@ -1165,10 +981,10 @@ const IMPLICIT_PROMOTED_CATEGORIES: &[&str] = &["Category_Process"];
 
 /// How a page extension may use a promoted category group the page does not declare, beyond the lists above, and what that
 /// rests on. `addafter` and `addlast` of `Category_Category7`, `Category_Category12` and `Category_New` compile and the
-/// extension's action and actionref run from a TestPage (pages/extensions/UpPromotedCategories.al:99, :176, :249, :326,
-/// :399, corpus PR 808 at branch commit 910da83e; al-runner issue 6217): the former assumption `pageext-implicit-promoted-category` (pinned on corpus master since bump 1030)
+/// extension's action and actionref run from a TestPage (corpus:pageextension:"LT UP Prom Seven After Ext", corpus:pageextension:"LT UP Prom Seven Last Ext", corpus:pageextension:"LT UP Prom Twelve After Ext", corpus:pageextension:"LT UP Prom New Last Ext",
+/// corpus:pageextension:"LT UP Prom New After Ext", corpus PR 808 at branch commit 910da83e; al-runner issue 6217): the former assumption `pageext-implicit-promoted-category` (pinned on corpus master since bump 1030)
 /// until PR 808 is in the pinned corpus. `addafter` of `Category_New` and `Category_Report` is pinned on master
-/// (pages/W1ActionAreasPromoted.al:82, :89). Every other group name and position is not pinned and stays refused (alc rejects
+/// (corpus:pageextension:"W1 No Actions Ext 2"). Every other group name and position is not pinned and stays refused (alc rejects
 /// an unknown name, AL0271, must-not-compile 2290 of the same commit).
 /// `None`: not such a group; `Some(None)`: pinned; `Some(Some(a))`: runs on the assumption `a`.
 fn implicit_promoted_category(kind: &str, target: &str) -> Option<Option<al_builtins::assumptions::Assumption>> {
@@ -1179,9 +995,9 @@ fn implicit_promoted_category(kind: &str, target: &str) -> Option<Option<al_buil
     if !["addafter", "addlast"].contains(&kind) {
         return None;
     }
-    // Pinned by pages/extensions/UpPromotedCategories.al (was assumption `pageext-implicit-promoted-category`) for
+    // Pinned by corpus:"LT UP Promoted Tests" (was assumption `pageext-implicit-promoted-category`) for
     // `Category_New`, `Category_Category7` and `Category_Category12`, and for `Category_Category5` and 6 by corpus branch
-    // al-runtime-rs-staging-y64 85d86e7b, pages/extensions/Y64PromotedImplicit.al:217-296; every group from 4 to 20 is the
+    // al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 PI Tests"/Seed, corpus:"LT Y64 PI Tests"/Y64_ImplicitPromoted_Anchors, corpus:"LT Y64 PI Tests"/Y64_ImplicitPromoted_HiddenActionRefInvoke, corpus:"LT Y64 PI Tests"/TryInvokeHidden, corpus:"LT Y64 PI Tests"/Y64_CategoryGroup_UndeclaredOnPageWithoutActions; every group from 4 to 20 is the
     // same implicit group (`promoted.rs`).
     (lower == "category_new" || promoted::numbered_category(target)).then_some(None)
 }
@@ -1218,16 +1034,16 @@ struct Tree {
     separators: Vec<usize>,
 }
 
-/// Areas of `layout` a page extension may add to on a Card page that declares none: pages/extensions/BcImplicitAreas.al
-/// (FactBoxes on a card with only Content, :31-67; Content and FactBoxes on a card with no layout, :69-88).
+/// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
+/// (FactBoxes on a card with only Content, corpus:"BC Implicit Areas"/FactBoxes_NotDeclared_OpenView_Closes, corpus:"BC Implicit Areas"/FactBoxes_NotDeclared_PartsShowLinkedRow; Content and FactBoxes on a card with no layout, corpus:"BC Implicit Areas"/NoLayout_ExtensionAddsContentAndFactBox).
 const IMPLICIT_CARD_AREAS: &[&str] = &["Content", "FactBoxes"];
 
 /// Areas of `layout` a page extension may add to on a List page that declares none: FactBoxes on a list with only Content
-/// (pages/extensions/BcImplicitAreas.al:93-136, AL Runner issue 5674). Content on a List without a layout is not pinned.
+/// (corpus:"BC Implicit Areas"/QV_List_FactBoxes_NotDeclared_OpenView_Closes, corpus:"BC Implicit Areas"/QV_List_FactBoxes_NotDeclared_PartFollowsRow, corpus:"BC Implicit Areas"/QV_ItemAttributes_FactBoxes_OpenView_Closes, AL Runner issue 5674). Content on a List without a layout is not pinned.
 const IMPLICIT_LIST_AREAS: &[&str] = &["FactBoxes"];
 
 /// The implicit `layout` areas of a page of type `page_type`; other page types are not pinned. A Worksheet, a Document and a
-/// ListPlus take FactBoxes as a List does (al-runner issue 6490; corpus writer Y20, pages/extensions/Y20ImplicitFactBoxes.al);
+/// ListPlus take FactBoxes as a List does (al-runner issue 6490; corpus writer Y20, corpus:"LT Y20 Implicit FactBoxes");
 /// a part page does not (must-not-compile 2351, 2352). On a StandardDialog, a ConfirmationDialog and a NavigatePage the extension
 /// compiles but the part is not on the page, which is not modeled: refused. The assumption that comes back, none at present,
 /// is marked when an extension adds to the area.
@@ -1341,12 +1157,12 @@ impl Tree {
             }
             "field" => K::Field,
             // A label IS a member of the TestPage: Visible, Enabled, Caption and Value (its caption), and not
-            // Editable (testpage/TestPageLabelControlContracts.al:Label_IsATestPageMember_WithItsCaption).
+            // Editable (corpus:"Probe Page Label Control"/Label_IsATestPageMember_WithItsCaption).
             "label" => K::Field,
             "group" if in_actions => K::ActionGroup,
             "group" => K::Group,
             // The TestPage has no member for a cuegroup, fixed or grid control itself, but its fields and a
-            // cuegroup's actions are members of the page (testpage/TestPageCueGroupFixedGridContracts.al:
+            // cuegroup's actions are members of the page (corpus:"Probe Cue Fixed Grid":
             // CueGroup_Fields_ReadAndTheActionRuns, FixedAndGrid_Fields_ReadAndTakeSetValueLikeListFields,
             // FixedWithRepeater_MovesBetweenRowsLikeAList). They are groups that hold the controls.
             "cuegroup" => K::CueGroup,
@@ -1358,17 +1174,17 @@ impl Tree {
             }
             "repeater" => K::Repeater,
             // An actionref is a control that delegates to its action (corpus
-            // testpage/TestPageActionRunObject_Tests.al:ActionrefToARunObjectActionOpensTheSameTarget,
-            // testpage/TestPagePromotedActionref_Tests.al).
+            // corpus:"TPARO Tests"/ActionrefToARunObjectActionOpensTheSameTarget,
+            // corpus:"Test Page Promoted Actionref").
             "action" | "actionref" => K::Action,
             "systemaction" => K::SystemAction,
             "part" => K::Part,
             // The TestPage has no member for a system part (Notes, Links, MyNotes, ...), and the corpus
             // tests that open Base App pages declaring one (for example
-            // testpage/TestPagePlatformPageSourceTable_Tests.al:77, reports/TestReportRunFromPrecompiledCaller.al:31)
+            // corpus:"Test Page Platform Src Tests"/ReadsTheWholePositionedRow, corpus:"Rpt Run Precompiled Caller"/ReportRun_FromBaseAppPageAction_HandlerCancelsTheRequestPage)
             // never reach it. A customaction (Power Automate;
-            // pages/extensions/TestPageExtensionModifyPrecompiled_Tests.al:69) and a usercontrol (a control add-in; likewise a fileuploadaction:
-            // pages/application-area/TestPageApplicationAreaPrecompiledActionRemoval.al:39 opens Item List, which hosts one in a part) are treated the same way:
+            // corpus:"PXCM Tests"/PrecompiledPageExtModifyAction_ResetStatusWithoutApproval_IsDisabledAndHidden) and a usercontrol (a control add-in; likewise a fileuploadaction:
+            // corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound opens Item List, which hosts one in a part) are treated the same way:
             // docs/probes-needed.md says what is not pinned. They stay in the tree so that `addafter`/
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
@@ -1575,13 +1391,13 @@ impl Tree {
                 Ok(true)
             }
             // movefirst / movelast into a group, moveafter / movebefore next to a control, of one control of the layout, inside one
-            // group and from one group into another (record/TestPageControlFieldPageExtension.al:104
-            // QZ_PageExtMoves_PageOpensAndControlsWork, :134 QZ_PageExtMoves_PageControlFieldRows, fixtures QzPageExtMoves.al).
+            // group and from one group into another (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageOpensAndControlsWork
+            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures QzPageExtMoves.al).
             // Actions move the same way, one or several at once, into an action group or an area of `actions` too (al-runner
             // issue 6483): a test page names an action and never lists them, and no table reports their order, so the order a
             // move gives them is not observable (ADR-009); each one stays in the tree with what it holds. Several controls of
             // the layout in one move keep the order they are written in, which "Page Control Field" reports (corpus writer Y20,
-            // pages/extensions/Y20PageExtMoves.al:178, measured on BC; assumption until it is pinned). A move of the layout
+            // corpus:"LT Y20 PageExt Moves"/Y20_SeveralControlsMoved_PageControlFieldSequence, measured on BC; assumption until it is pinned). A move of the layout
             // into an area is not pinned.
             "movefirst" | "movelast" | "moveafter" | "movebefore" => {
                 let args = op.section.args();
@@ -1607,11 +1423,11 @@ impl Tree {
                     return Err(format!("{kind}({target}) of no control"));
                 }
                 // Several layout controls in one move keep the order written (al-runner issue 6483;
-                // pages/extensions/Y20PageExtMoves.al).
+                // corpus:"LT Y20 PageExt Moves").
                 let first_last = kind == "movefirst" || kind == "movelast";
                 // movefirst/movelast into an area: of actions, and of the layout (`movefirst(FactBoxes; Details)`,
-                // `movelast(Content; Data)`: pages/extension-layout-containers/TestFactboxMove.Codeunit.al:21,
-                // TestContentMove.Codeunit.al:21; issue 6952).
+                // `movelast(Content; Data)`: corpus:"PAG Factbox Move Test"/PageExtension_MoveFirstFactBoxes_ReadsSeededValue,
+                // corpus:"PAG Content Move Test"/PageExtension_MoveLastContent_ReadsSeededValue; issue 6952).
                 let area = if first_last {
                     self.areas
                         .iter()
@@ -1642,7 +1458,7 @@ impl Tree {
                                 al_ir::ControlKind::Group => !op.in_actions,
                                 al_ir::ControlKind::ActionGroup => op.in_actions,
                                 // Fields into a repeater (`movefirst(General; Description)`: pages/extension-layout-containers/
-                                // TestRepeaterMove.Codeunit.al:21; issue 6952).
+                                // corpus:"PAG Repeater Move Test"/PageExtension_MoveFirstRepeater_ReadsSeededValue; issue 6952).
                                 al_ir::ControlKind::Repeater => {
                                     !op.in_actions
                                         && ms.iter().all(|&m| self.nodes[m].kind == al_ir::ControlKind::Field)
@@ -1720,7 +1536,7 @@ impl Tree {
                     .iter()
                     .any(|a| a.in_actions && a.name.eq_ignore_ascii_case(&target))
             {
-                // `Promoted`: pinned by testpage/UePromotedTests.al (was assumption `pageext-implicit-promoted`).
+                // `Promoted`: pinned by corpus:"LT UE Promoted Tests" (was assumption `pageext-implicit-promoted`).
                 self.areas.push(Area {
                     name: target,
                     in_actions: true,
@@ -1783,7 +1599,7 @@ impl Tree {
                 && (process_after || legacy || added_into || implicit || other.is_some())
                 && self.find_node(&target).is_none()
             {
-                // `added_into`: pinned by testpage/UePromotedTests.al (was assumption `pageext-implicit-promoted`).
+                // `added_into`: pinned by corpus:"LT UE Promoted Tests" (was assumption `pageext-implicit-promoted`).
                 if let Some(Some(a)) = other {
                     self.assumes.push(a);
                 }
@@ -1908,7 +1724,7 @@ impl Tree {
             controls,
             reasons,
             action_areas,
-            // addlast/addfirst on the implicit group of a legacy promoted category: pages/extensions/PageExtPromotedCategoryRisky.al.
+            // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
         }
     }
@@ -1919,13 +1735,13 @@ impl Tree {
 pub enum LinkRhs {
     /// `field(Name)`
     Field(String),
-    /// `field(filter(Name))`: the host field's value is read as a filter text (pages/link-filter/Y37LinkFilterTests.al).
+    /// `field(filter(Name))`: the host field's value is read as a filter text (corpus:"LT Y37 LF Tests").
     FieldFilter(String),
     /// `const(x)` / `filter(x)`: the filter text; quotes of a single-quoted literal are removed.
     Filter(String),
     /// `const(Database::"Name")`: the id of the named table.
     TableId(String),
-    /// `const("Enum Name"::Member)`: a value of the named enum (testpage/UjSubPageLink.al, corpus branch
+    /// `const("Enum Name"::Member)`: a value of the named enum (corpus:"LT UJ SubPageLink Tests", corpus branch
     /// al-runtime-rs-staging-uj 1dc037a8). The names are unquoted.
     EnumValue(String, String),
     /// A term of `NOT_BLANK_TERMS`, with the text `Filter` held for it before (kept on a field other than Code or Text).
@@ -2104,7 +1920,7 @@ pub fn parse_sub_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, boo
 }
 
 /// The text Page Control Field reports for a Visible, Enabled or Editable expression `value` of a control the page `page_id`
-/// itself declares, when its form is pinned (pages/controls/P132PageControlVisible.al:134-264, AL Runner issue 5786):
+/// itself declares, when its form is pinned (corpus:"LT P132 Ctl Tests"/P132_VisibleExpressions, corpus:"LT P132 Ctl Tests"/P132_EnabledEditableExpressions, corpus:"LT P132 Ctl Tests"/P132_GroupWithVisibleExpression, corpus:"LT P132 Ctl Tests"/ReadRvControl, corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions, AL Runner issue 5786):
 /// a page variable as `p<id>p<id><Name>`, `Rec.<Field>` as the field's name, in double quotes only when it is not a plain
 /// identifier; `not <operand>`, `<operand> > <whole number>` and `<operand> and <operand>`, written with single spaces. `globals`
 /// are the page's variables as declared, `fields` the source table's field names. Any other form is `None`.
@@ -2264,7 +2080,7 @@ mod tests {
             .collect()
     }
 
-    // Corpus testpage/TestPageControlPropertyLiveness_Tests.al: `Visible = not HideIt`
+    // corpus:"TPCL Tests": `Visible = not HideIt`
     // style properties are expressions over page state.
     #[test]
     fn expression_properties_become_synthetic_routines() {
@@ -2301,59 +2117,6 @@ mod tests {
             expand("codeunit 50100 C { procedure P() begin end; }", &Default::default()),
             None
         );
-    }
-
-    #[test]
-    fn client_compiled_control_expressions_that_bc_fails_on_are_named() {
-        use super::{ClientExpr, client_expression};
-        let refused = |e: &str| matches!(client_expression(e), Some(ClientExpr::Refused(_)));
-        // testpage/CcPageLeads.al:764, :846, :880.
-        assert!(refused("GetRow().Flag"));
-        assert!(refused("Rec.D = 0D"));
-        assert!(refused("GlobalRow.Grp = 2"));
-        assert!(refused("Rec.T = 0T"));
-        assert!(refused("IsOk()"));
-        assert!(matches!(
-            client_expression("0L <> Rec.Big"),
-            Some(ClientExpr::BigIntegerLiteral(_))
-        ));
-        // Shapes the corpus and Microsoft's apps run.
-        for ok in [
-            "not HideIt",
-            "Rec.Flag",
-            "Rec.Value <> ''",
-            "Rec.Value <> 'a.b(c)'",
-            "(Rec.LineType = Rec.LineType::One) or (Rec.LineType = Rec.LineType::Two)",
-            "Rec.\"Report Output Type\" = Rec.\"Report Output Type\"::Print",
-            "(SourceItemTrackingEntryType = \"Item Tracking Entry Type\"::\"Serial No.\")",
-            "this.UserGreetingVisible",
-            "Cnt > 3",
-            "(2 = 3)",
-            "not (HideIt or SecondFlag)",
-            "Rec.Amount > 1.5",
-        ] {
-            assert_eq!(client_expression(ok), None, "{ok}");
-        }
-        // A qualified value through a member of a variable: runs only where the lowering confirms an Enum field of a global
-        // Record (testpage/CcPageLeads.al:1051, :1118, :1185, :1386).
-        for through in [
-            "Dir = E.Mode::Beta",
-            "Rec.Kind = E.Mode::Beta",
-            "E.Mode::Beta = Rec.Kind",
-            "Dir = E.\"Mode Two\"::\"Gamma Delta\"",
-            "Dir = E . Mode :: Beta",
-        ] {
-            assert!(
-                matches!(client_expression(through), Some(ClientExpr::QualifiedThroughMember(_))),
-                "{through}"
-            );
-        }
-        // Still refused: an array element, a nested member, a member read, a BigInteger literal with the new form.
-        assert!(refused("E[1].Mode::Beta = Dir"));
-        assert!(refused("A.B.C::V = Dir"));
-        assert!(refused("E.Mode = Dir"));
-        assert!(refused("0L <> Rec.Big and (Dir = E.Mode::Beta)"));
-        assert!(refused("(Dir = E.Mode::Beta) and GetRow().Flag"));
     }
 
     #[test]
@@ -2447,7 +2210,7 @@ mod tests {
         }
     }
 
-    // record/TestPageControlFieldPageExtension.al:134 QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
+    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
     #[test]
     fn moves_of_an_extension_reorder_the_controls_inside_and_across_groups() {
         let base = "page 50100 P { layout { area(Content) { group(G) { field(Id; Rec.Id) { } field(A; Rec.A) { } field(B; Rec.B) { } } group(D2) { field(C; Rec.C) { } field(D; Rec.D) { } field(E; Rec.E) { } } } } }";
@@ -2455,7 +2218,7 @@ mod tests {
         let l = merged(base, &[e]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
         assert_eq!(names(&l), ["G", "G>B", "G>Id", "G>C", "D2", "D2>E", "D2>D", "D2>A"]);
-        // Several controls of the layout in one move keep the order written (Y20PageExtMoves.al:178, al-runner issue 6483).
+        // Several controls of the layout in one move keep the order written (corpus:"LT Y20 PageExt Moves"/Y20_SeveralControlsMoved_PageControlFieldSequence, al-runner issue 6483).
         let several = "pageextension 50102 E2 extends P { layout { movefirst(G; B, A) moveafter(D; E, C) } }";
         let l = merged(base, &[several]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
@@ -2509,7 +2272,7 @@ mod tests {
         assert!(l.reasons.iter().any(|r| r.contains("movefirst")));
     }
 
-    // Corpus testpage/TestPagePlatformPageSourceTable_Tests.al:77 (ReadsTheWholePositionedRow) and the other tests that open a
+    // corpus:"Test Page Platform Src Tests"/ReadsTheWholePositionedRow (ReadsTheWholePositionedRow) and the other tests that open a
     // Base App page declaring `systempart(Control; Notes)`: the TestPage has no member for a system part, so
     // it is not a control of the page. An extension can still anchor on it.
     #[test]
@@ -2518,7 +2281,7 @@ mod tests {
         let ext = "pageextension 50101 E extends P { layout { addafter(Control1) { field(AfterNotes; Rec.F) { } } } }";
         let l = merged(base, &[ext]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
-        // A label is a control (testpage/TestPageLabelControlContracts.al); the others are not.
+        // A label is a control (corpus:"Probe Page Label Control"); the others are not.
         assert_eq!(names(&l), ["A", "Hint", "AfterNotes", "Flow"]);
     }
 
@@ -2587,7 +2350,7 @@ mod tests {
 
     // A customaction (or a label, a systempart, a usercontrol) stays in the tree as an anchor and is no control
     // of the page, so it is no root of an action area either. A root past the controls panicked the Page Action
-    // table over testpage/TestPageLabelControlContracts.al: page "Probe Label Kinds" (`action(Plain)` then
+    // table over corpus:"Probe Page Label Control": page "Probe Label Kinds" (`action(Plain)` then
     // `customaction(Cust)` in area(Processing)).
     #[test]
     fn an_action_area_has_no_root_for_a_customaction() {
@@ -2600,7 +2363,7 @@ mod tests {
 
     // A page that declares no `actions` still has the area an extension adds to. Microsoft's own extensions of
     // Base App pages do it and compile in real BC; the corpus tests that open them pass there
-    // (ui-handlers/TestPageModalHandler_PrecompiledPage.al:31 RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
+    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
     // over "Error Messages" + `addfirst(Processing)`, RunModalOnNoSeries_HandlerInvokesOk_ReturnsActionOk over
     // "No. Series" + `addfirst(Prompting)`).
     #[test]
@@ -2620,12 +2383,12 @@ mod tests {
         let l = merged(bare, &[ext]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
         assert_eq!(names(&l), ["BCNumber", "BCNoLayoutPart"]);
-        // A List takes FactBoxes too (BcImplicitAreas.al:93-136); another page type is not pinned.
+        // A List takes FactBoxes too (corpus:"BC Implicit Areas"/QV_List_FactBoxes_NotDeclared_OpenView_Closes, corpus:"BC Implicit Areas"/QV_List_FactBoxes_NotDeclared_PartFollowsRow, corpus:"BC Implicit Areas"/QV_ItemAttributes_FactBoxes_OpenView_Closes); another page type is not pinned.
         let list = "page 50100 P { PageType = List; layout { area(Content) { repeater(R) { field(Number; Rec.Number) { } } } } }";
         let l = merged(list, &[part]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
         // Worksheet, Document and ListPlus take FactBoxes too (al-runner issue 6490; corpus writer Y20,
-        // pages/extensions/Y20ImplicitFactBoxes.al). A part page does not (must-not-compile 2351, 2352).
+        // corpus:"LT Y20 Implicit FactBoxes"). A part page does not (must-not-compile 2351, 2352).
         for ty in ["Worksheet", "Document", "ListPlus"] {
             let page = format!(
                 "page 50100 P {{ PageType = {ty}; layout {{ area(Content) {{ field(Number; Rec.Number) {{ }} }} }} }}"
@@ -2656,7 +2419,7 @@ mod tests {
 
     // Every page has the promoted category groups, declared or not: the same Microsoft extension of "Error Messages"
     // does `addafter(Category_Process) { actionref(...) }` on a page with no actions
-    // (ui-handlers/TestPageModalHandler_PrecompiledPage.al:31, pages/extensions/TestPageExtensionModifyPrecompiled_Tests.al:69).
+    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk, corpus:"PXCM Tests"/PrecompiledPageExtModifyAction_ResetStatusWithoutApproval_IsDisabledAndHidden).
     #[test]
     fn an_extension_adds_after_the_process_category_of_a_page_that_declares_none() {
         let base = "page 50100 P { layout { area(Content) { field(A; Rec.A) { } } } }";
@@ -2677,7 +2440,7 @@ mod tests {
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
         assert_eq!(names(&l), ["A", "Act", "Act_Promoted"]);
         // A standard category no action of the page is promoted to is an implicit group too (pages/extensions/
-        // UpPromotedCategories.al:176, corpus PR 808; al-runner issue 6217), on an assumption until the corpus bump.
+        // corpus:pageextension:"LT UP Prom Seven Last Ext", corpus PR 808; al-runner issue 6217), on an assumption until the corpus bump.
         let ext = "pageextension 50101 E extends P { actions { addlast(Category_Category7) { actionref(Act_Promoted; Act) { } } } }";
         let l = merged(base, &[ext]);
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
@@ -2702,7 +2465,7 @@ mod tests {
         assert_eq!(l.reasons.len(), 1, "{:?}", l.reasons);
     }
 
-    // testpage/TestPageCueGroupFixedGridContracts.al: cuegroup, fixed and grid hold controls; a cuegroup's
+    // corpus:"Probe Cue Fixed Grid": cuegroup, fixed and grid hold controls; a cuegroup's
     // `actions` hold its actions; a repeater may sit inside a fixed control.
     #[test]
     fn cuegroup_fixed_and_grid_hold_their_controls() {
@@ -2753,7 +2516,7 @@ mod tests {
         assert!(!out.contains("exit(Assign-to"), "{out}");
     }
 
-    // Corpus pages/extensions/TestPageExtensionModifyEditable_Tests.al: `Editable = not PXMSLocked;` in a
+    // corpus:"PXMS Tests": `Editable = not PXMSLocked;` in a
     // `modify` block of a page extension is an expression over the extension's variables.
     #[test]
     fn expression_properties_of_page_extensions_and_modify_blocks_become_routines_of_the_extension() {
@@ -2777,7 +2540,7 @@ mod tests {
         );
     }
 
-    // Corpus testpage/TestPageSubpagePartConstFilter.al, TestPagePartLinkFilterGroup.al:
+    // corpus:"TSPL Tests", corpus:"SPLG Tests":
     // SubPageLink forms field(...), const(...), filter(...).
     #[test]
     fn sub_page_link_entries_parse() {
@@ -2798,7 +2561,7 @@ mod tests {
         assert!(parse_sub_page_link("A = bogus(B)").is_err());
     }
 
-    // Corpus testpage/TestPageActionRunPageLink.al:ActionRunPageLink_Filter_AppliesTheFilterExpression:
+    // corpus:"TPRL Tests"/ActionRunPageLink_Filter_AppliesTheFilterExpression:
     // `filter('H1' | 'H3')` selects both values.
     #[test]
     fn quoted_literals_in_a_filter_lose_their_quotes_one_by_one() {
@@ -2917,7 +2680,7 @@ mod call_shape_tests {
 
     #[test]
     fn only_the_pinned_expression_shapes_name_their_source_as_written() {
-        // pages/controls/PageControlFieldExpressionShapes.al:50-73 and :89-93.
+        // corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext".
         let names: std::collections::BTreeSet<String> = ["globalflag", "globaltext", "costs", "flags", "other"]
             .iter()
             .map(|n| n.to_string())
@@ -2950,7 +2713,7 @@ mod call_shape_tests {
             assert!(super::expression_source_pinned(t, &names), "{t}");
         }
         // Neighbors that keep their earlier behavior: names, array elements with any index (record/
-        // PageControlFieldSourceFormsSM.al:79-82), record variable fields, quoted names, operators the corpus does not show, and
+        // corpus:"LT SM PCF Source Forms"/SourceForms_Rows), record variable fields, quoted names, operators the corpus does not show, and
         // spacing it does not show.
         for t in [
             "GlobalText",

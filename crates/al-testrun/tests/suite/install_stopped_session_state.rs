@@ -2,13 +2,14 @@
 //!
 //! Restored to the state before the stopped routine only where the routine saved it first and sets it back as its last
 //! statements, after the statement it was stopped in (the shape of corpus:"BD Region Tests"/BdSummaryML_1040). A routine
-//! that changed the state and holds no such set-back leaves a state the runner does not know: the later install code of
-//! that install session is not run, and a test that reads what it writes is not run either. A routine that changed
-//! nothing, or ran to its end, keeps main's behavior.
+//! that changed the state and holds no such set-back leaves a state the runner does not know. In a dependency the later
+//! install code of that install session is not run, and a test that reads what it writes is not run. In the app under
+//! test the later install code runs from that state as a refused step, and a test that reads what it writes runs after
+//! it, flagged (ADR-083 decision 2). A routine that changed nothing, or ran to its end, keeps main's behavior.
 
 use al_sema::workspace::AppSource;
+use al_testrun::Outcome;
 use al_testrun::runtime::CorpusRuntime;
-use al_testrun::{CaseId, Outcome};
 
 const DEP_ID: &str = "11111111-1111-1111-1111-111111118072";
 const MAIN_ID: &str = "22222222-2222-2222-2222-222222228072";
@@ -137,6 +138,11 @@ fn app(id: &str, deps: &[&str], src: String) -> AppSource {
 }
 
 fn run(in_dependency: bool, routines: String, name: &str) -> Outcome {
+    result(in_dependency, routines, name).outcome
+}
+
+/// The result of test `name` of the run [`run`] makes.
+fn result(in_dependency: bool, routines: String, name: &str) -> al_testrun::runtime::TestResult {
     let (apps, kinds) = if in_dependency {
         (
             vec![app(MAIN_ID, &[DEP_ID], TESTS.to_string()), app(DEP_ID, &[], routines)],
@@ -149,10 +155,8 @@ fn run(in_dependency: bool, routines: String, name: &str) -> Outcome {
         )
     };
     let rt = CorpusRuntime::run_for_apps(apps, kinds, &[], &Default::default(), None, Default::default());
-    rt.first_outcome(&CaseId {
-        codeunit: 50400,
-        name: name.into(),
-    })
+    let found = rt.results().iter().find(|r| r.codeunit == 50400 && r.test == name);
+    found.unwrap_or_else(|| panic!("{name} ran")).clone()
 }
 
 /// An install routine that is stopped, and a later per-company install routine of the same app that logs, in a dependency
@@ -162,10 +166,14 @@ fn outcome(in_dependency: bool, shape: Shape, name: &str) -> Outcome {
     run(in_dependency, routines, name)
 }
 
-/// Not run: in the app under test the reason names the stopped code; a dependency app's refused root shows as its rows
-/// that could not be created (the run log names the root).
+/// A dependency app's refused root shows as its rows that could not be created (the run log names the root): not run.
+/// In the app under test the later routine is a refused step, and the test that reads its table runs after it (ADR-083
+/// decision 2): its failure names that routine.
 fn not_run(o: &Outcome, in_dependency: bool) -> bool {
-    matches!(o, Outcome::NotRun(why) if in_dependency || why.contains("Lang Switch"))
+    if in_dependency {
+        return matches!(o, Outcome::NotRun(_));
+    }
+    matches!(o, Outcome::Fail(why) if why.contains("\nran after refused install code (") && why.contains("Lang Logger"))
 }
 
 /// A per-company install routine that does nothing: the Company Triggers run only before per-company install code.
@@ -195,19 +203,31 @@ fn a_stopped_install_routine_of_the_app_under_test_with_its_set_back_leaves_no_l
     );
 }
 
-/// The reviewer's `p8105/lang` shape: no set-back, so the state after the routine is not known. The later routine of the
-/// session is not run, and the test that reads its row is not run.
+/// The reviewer's `p8105/lang` shape: no set-back, so the state after the routine is not known. In a dependency the
+/// later routine of the session is not run, and the test that reads its row is not run. In the app under test the later
+/// routine runs from the state the stopped one left and is a refused step: both tests that read its row run after it
+/// (ADR-083 decision 2), the one that expects the restored language failing, the other passing flagged.
 #[test]
 fn a_stopped_install_routine_without_a_set_back_refuses_the_later_routines_of_its_session() {
-    for in_dependency in [true, false] {
-        for name in ["LaterRoutineLanguage", "LaterRoutineKeptLanguage"] {
-            let o = outcome(in_dependency, Shape::StoppedWithoutSetBack, name);
-            assert!(
-                not_run(&o, in_dependency),
-                "in dependency {in_dependency}, {name}: {o:?}"
-            );
-        }
+    for name in ["LaterRoutineLanguage", "LaterRoutineKeptLanguage"] {
+        let o = outcome(true, Shape::StoppedWithoutSetBack, name);
+        assert!(not_run(&o, true), "in dependency, {name}: {o:?}");
     }
+    let o = outcome(false, Shape::StoppedWithoutSetBack, "LaterRoutineLanguage");
+    assert!(not_run(&o, false), "{o:?}");
+    let routines = format!(
+        "{LOG}{}{}",
+        switcher(Shape::StoppedWithoutSetBack, false),
+        logger("OnInstallAppPerCompany")
+    );
+    let kept = result(false, routines, "LaterRoutineKeptLanguage");
+    assert_eq!(kept.outcome, Outcome::Pass);
+    assert!(
+        kept.assumptions
+            .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep),
+        "{:?}",
+        kept.assumptions
+    );
 }
 
 #[test]

@@ -1,0 +1,4 @@
+# key	entry	version
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02); on BC 27 and 28 a Commit() keeps only at the frames SqCalledCommit.al measures (al-vm sequence_tx/commit_site.rs).
+D3 Depth::C_Reads	ASSUMED sequence-after-failed-test (a Commit() below the body after a Record write keeps, at the frames CA-CR measure, P to PPPPPPP, D3 being PPPP as CC (SqCalledCommit.al :40-:1346 of corpus PR 1713, C1 SqCommitFail.al:31); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+D3 Depth::C_Reads	ASSUMED sequence-after-failed-test (a Commit() below the body after a Record write keeps, at the frames CA-CR measure, P to PPPPPPP, D3 being PPPP as CC (SqCalledCommit.al :40-:1346 of corpus PR 1713, C1 SqCommitFail.al:31); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28

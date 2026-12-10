@@ -28,7 +28,9 @@ impl Band {
     ) -> Box<dyn Iterator<Item = (&'a Key, &'a Row)> + 'a> {
         match self {
             Band::Pk => pk_band(table, t, filters),
-            Band::Order(order, range) => Box::new(range.filter_map(move |i| table.get_key_value(&order[i]))),
+            Band::Order(order, range) => {
+                Box::new(range.filter_map(move |i| table.get_key_value(&order[i]).map(|(k, s)| (k, &s.row))))
+            }
         }
     }
 }
@@ -41,8 +43,8 @@ pub(super) fn pk_band<'a>(
     filters: &[FieldFilter],
 ) -> Box<dyn Iterator<Item = (&'a Key, &'a Row)> + 'a> {
     use std::ops::Bound::{Included, Unbounded};
-    let Some(seek) = Seek::of(t, 0, filters, table.values().next()) else {
-        return Box::new(table.iter());
+    let Some(seek) = Seek::of(t, 0, filters, table.rows().next()) else {
+        return Box::new(table.keyed_rows());
     };
     let lower = if seek.lo.is_empty() {
         Unbounded
@@ -51,7 +53,7 @@ pub(super) fn pk_band<'a>(
     };
     Box::new(
         table
-            .range((lower, Unbounded))
+            .keyed_rows_in((lower, Unbounded))
             .take_while(move |(_, r)| seek.after(r) != Some(true)),
     )
 }
@@ -102,7 +104,7 @@ impl MemStore {
         let Some(table) = self.table(cx, t) else {
             return Ok(0);
         };
-        let f = &*crate::code_storage::number_filters(t, filters, &mut table.values())?;
+        let f = &*crate::code_storage::number_filters(t, filters, &mut table.rows())?;
         Ok(self
             .band_rows(cx, t, &table, f)
             .filter(|r| passes(r, f))
@@ -120,7 +122,7 @@ impl MemStore {
         table: &'a Table,
         filters: &[FieldFilter],
     ) -> Box<dyn Iterator<Item = &'a Row> + 'a> {
-        let sample = table.values().next();
+        let sample = table.rows().next();
         if table.len() >= INDEX_MIN_ROWS && (1..t.keys.len()).any(|j| Seek::of(t, j, filters, sample).is_some()) {
             let slot = slot(cx, t);
             let own = self.band_of(&slot, 0, t, table, filters, false).map(|(_, n)| n);
@@ -169,7 +171,7 @@ impl MemStore {
         filters: &[FieldFilter],
         sort: bool,
     ) -> Option<(Band, usize)> {
-        let seek = Seek::of(t, j, filters, table.values().next())?;
+        let seek = Seek::of(t, j, filters, table.rows().next())?;
         if j == 0 {
             let n = pk_band(table, t, filters).count();
             return Some((Band::Pk, n));
@@ -182,7 +184,7 @@ impl MemStore {
         if !order_fits(&order, table) {
             return None;
         }
-        let range = band(&order, |k| table.get(k), &seek)?;
+        let range = band(&order, |k| table.row(k), &seek)?;
         let n = range.len();
         Some((Band::Order(order, range), n))
     }

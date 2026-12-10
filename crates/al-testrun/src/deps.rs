@@ -4,7 +4,8 @@
 //! from the build `oracle/oracle.toml` pins.
 //!
 //! Dependency apps for a corpus run (ADR-013). Entry points: `Dependencies`, `Provision`, `load`,
-//! `load_with`.
+//! `load_with`. The platform layer alone (`--no-deps`, ADR-084): `load_platform`; every corpus run checks it has
+//! `System.app` with `require_platform`.
 
 use al_deps::artifact::{ArtifactUse, Fetch, HttpCdn, load_with_artifacts, pick_build};
 use al_deps::build::BuildQuery;
@@ -28,7 +29,7 @@ pub struct Dependencies {
     /// The Microsoft build the feed was consulted for (Layer A), when some dependency was not
     /// in `.alpackages` or `--deps`. `None`: every dependency was found on disk.
     pub build: Option<ArtifactUse>,
-    /// The ids the `Application` aggregate depends on (see [`Dependencies::implied_dependencies`]).
+    /// The ids the `Application` aggregate depends on (see [`Dependencies::add_implied_dependencies`]).
     pub application_aggregate: Vec<String>,
     /// Per app of `apps`: set when the package was read lazily (`load_project_with`), in which case
     /// the app's files hold no text yet.
@@ -77,15 +78,40 @@ impl Dependencies {
             .collect()
     }
 
-    /// What an app with a `platform` and/or `application` floor depends on without declaring it
-    /// (only with `implied` on in [`load_project`]): `System`, `Application` and the apps
-    /// `Application` propagates. The caller adds these to its own apps' dependencies.
-    pub fn implied_dependencies(&self, platform: bool, application: bool) -> Vec<String> {
+    /// Adds to `app` the dependencies its manifest `json` implies with a `platform` and/or `application` floor (`System`,
+    /// `Application` and the apps `Application` propagates) and does not declare: the rule dependency packages follow
+    /// with `implied` on in [`load_project`] (al-deps `Loaded::add_implied_dependencies`), for an app the caller builds
+    /// from source.
+    pub fn add_implied_dependencies(&self, app: &mut AppSource, json: &AppJson) {
         al_deps::load::Loaded {
             application_aggregate: self.application_aggregate.clone(),
             ..Default::default()
         }
-        .implied_dependencies(platform, application)
+        .add_implied_dependencies(
+            &app.id,
+            &mut app.dependencies,
+            json.platform.is_some(),
+            json.application.is_some(),
+        );
+    }
+
+    /// The corpus apps (al-runner issue 10028): [`add_implied_dependencies`](Self::add_implied_dependencies) for each app
+    /// of `apps` built from the app folder of the same position in `dirs`, only in the form corpus PR 1843 measures (XApp
+    /// P, tests/al-language-xapp-p/app.json: `platform` and `application` set, `dependencies` empty). Every other corpus
+    /// app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
+    /// `runtime::Manifest::implied_dependencies`: the run carries the assumption only when the compile used one of them
+    /// (al-sema `workspace/implied_use.rs`).
+    pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<Vec<Vec<String>>, String> {
+        let mut implied = Vec::new();
+        for (app, dir) in apps.iter_mut().zip(dirs) {
+            let json = app_json(dir)?;
+            let declared = app.dependencies.len();
+            if json.platform.is_some() && json.application.is_some() && json.dependencies.is_empty() {
+                self.add_implied_dependencies(app, &json);
+            }
+            implied.push(app.dependencies[declared..].to_vec());
+        }
+        Ok(implied)
     }
 }
 
@@ -324,6 +350,19 @@ fn load_app_dir(
     extra: &[(String, String)],
 ) -> Result<Dependencies, String> {
     let mut project = app_json(app_dir)?;
+    // ADR-084 decision 2: `System` is a required root of every corpus run, with or without a `platform` floor in
+    // `app_json`. Required, not the resolver's optional implicit root (`al_deps::select`): the artifact feed and cache
+    // are asked for a required Microsoft app even when no other one needs a build. The run checks it came
+    // (`require_platform`).
+    if !project
+        .dependencies
+        .iter()
+        .any(|d| d.id.eq_ignore_ascii_case(al_deps::select::SYSTEM_APP_ID))
+    {
+        project
+            .dependencies
+            .push(system_dependency(project.platform.unwrap_or_default()));
+    }
     for (id, name) in extra {
         if !project.dependencies.iter().any(|d| d.id.eq_ignore_ascii_case(id)) {
             project.dependencies.push(al_deps::select::DepDecl {
@@ -405,20 +444,95 @@ pub fn load_project_with(
     lazy_sources: bool,
 ) -> Result<Dependencies, String> {
     let project = &with_test_environment(project, workspace_apps);
-    let req = Request {
-        project,
-        workspace_apps,
-        search_dirs: search,
-        missing: MissingPolicy::Skip,
-        source_build,
-        application_implies_dependencies: implied,
-        lazy_sources,
+    read_dependencies(
+        &Request {
+            project,
+            workspace_apps,
+            search_dirs: search,
+            missing: MissingPolicy::Skip,
+            source_build,
+            application_implies_dependencies: implied,
+            lazy_sources,
+        },
+        provision,
+    )
+}
+
+/// The platform layer alone (ADR-084 decision 2): Microsoft's `System.app`, which declares the system tables, platform
+/// enums, interfaces and event publishers that BC has with no app installed. `--no-deps` drops every app layer but
+/// this one. `System` is a required dependency here, so a cache miss is filled from the feed like the `System` of a full
+/// run (`provision` with `download: false` is cache only). No package folder is searched: the schema comes from the
+/// `System.app` of the build `provision` picks, never from another build (ADR-084 section 3). No Test Runner app: it is
+/// an app layer (`with_test_environment`). The caller checks the result with [`require_platform`].
+pub fn load_platform(provision: Option<&Provision>) -> Result<Dependencies, String> {
+    let project = AppJson {
+        id: "platform-layer".into(),
+        name: "platform layer".into(),
+        publisher: String::new(),
+        version: Default::default(),
+        platform: None,
+        application: None,
+        dependencies: vec![system_dependency(Default::default())],
     };
+    read_dependencies(
+        &Request {
+            project: &project,
+            workspace_apps: &[],
+            search_dirs: &[],
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        },
+        provision,
+    )
+}
+
+/// A required dependency on Microsoft's `System` app of version `min` or later (ADR-084 decision 2: a required root of
+/// every corpus run, `load_app_dir` and `load_platform`).
+fn system_dependency(min: al_deps::version::Version) -> al_deps::select::DepDecl {
+    al_deps::select::DepDecl {
+        id: al_deps::select::SYSTEM_APP_ID.into(),
+        name: "System".into(),
+        publisher: "Microsoft".into(),
+        min,
+        optional: false,
+    }
+}
+
+/// ADR-084 decision 2 (owner, 2026-12-01): every run has the platform layer. A run whose dependencies hold no
+/// `System.app` stops here with an error naming the file, in every mode (full, `--deps`, `--no-deps`); it never runs
+/// without the platform.
+pub fn require_platform(deps: &Dependencies) -> Result<(), String> {
+    let system = al_deps::select::SYSTEM_APP_ID;
+    if deps.apps.iter().any(|a| a.id.eq_ignore_ascii_case(system)) {
+        return Ok(());
+    }
+    let why = deps
+        .log
+        .iter()
+        .filter(|l| l.contains(system))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(format!(
+        "the platform layer is missing: no `System.app` (Microsoft's platform symbols, app id {system}) was found{}; \
+         fill the artifact cache with `al-test-cli --root . --bc-version <major> --fetch-deps`",
+        if why.is_empty() {
+            String::new()
+        } else {
+            format!(" ({why})")
+        }
+    ))
+}
+
+/// Resolves `req` (through Microsoft's artifact feed with `provision`) and reads the chosen apps.
+fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result<Dependencies, String> {
     let mut log = Vec::new();
     let (loaded, build) = match provision {
-        None => (load_dependencies(&req)?, None),
+        None => (load_dependencies(req)?, None),
         Some(p) => {
-            let got = load_with_artifacts(&req, &p.fetch(), &HttpCdn::from_env()).map_err(|e| {
+            let got = load_with_artifacts(req, &p.fetch(), &HttpCdn::from_env()).map_err(|e| {
                 format!("{e}\n(pass --no-download to run without the dependency apps the artifact feed would supply)")
             })?;
             log.extend(got.log);
@@ -486,6 +600,11 @@ pub fn load_project_with(
             // read and its load stays refused (al-vm `package_data`, al-runner issue 6649).
             package_data: d.package_data,
             package_data_files: std::mem::take(&mut d.package_data_files),
+            web_services: al_deps::load::web_services_xml(&d.path),
+            // A dependency package gets its implied dependencies from al-deps; only a corpus app folder names them.
+            implied_dependencies: Vec::new(),
+            propagate_dependencies: None,
+            listed_dependencies: Some(d.listed_dependencies.clone()),
             translation_files: Vec::new(),
             // Read on demand: Base Application's translation files are tens of MB each (ADR-053 step 2).
             translation_source: d.translations.then(|| {
@@ -687,6 +806,64 @@ mod tests {
         );
     }
 
+    /// al-runner issue 10028, assumption `application-floor-implies-dependencies`: a corpus app folder sees what its floors
+    /// imply only in the form corpus PR 1843 measures (`platform` and `application` set, no dependencies), and the run
+    /// carries the id. Every other form keeps main's dependencies. An app the caller builds itself (al-runner) gets the
+    /// implied dependencies in every form, as on main, and no id.
+    #[test]
+    fn a_corpus_app_sees_through_its_application_floor_only_in_the_measured_form() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("app.json"), json("main", &[])).unwrap();
+        let mut deps = load_corpus(&project, &[], &[], None, &[]).unwrap();
+        deps.application_aggregate = vec!["sysapp".into(), "base".into()];
+        let app = al_deps::select::APPLICATION_APP_ID;
+        let sys = al_deps::select::SYSTEM_APP_ID;
+        let floors = [
+            (
+                "measured",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[]"#,
+            ),
+            (
+                "declared",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"sysapp","name":"S","publisher":"X","version":"1.0.0.0"}]"#,
+            ),
+            ("no-platform", r#""application":"29.0.0.0","dependencies":[]"#),
+            ("platform-only", r#""platform":"29.0.0.0","dependencies":[]"#),
+        ];
+        let mut dirs = Vec::new();
+        let mut apps = Vec::new();
+        for (name, rest) in floors {
+            let text = format!(r#"{{"id":"{name}","name":"{name}","publisher":"X","version":"1.0.0.0",{rest}}}"#);
+            dirs.push(app_folder(tmp.path(), name, &text, &[]));
+            let declared = app_json(dirs.last().unwrap())
+                .unwrap()
+                .dependencies
+                .iter()
+                .map(|d| d.id.clone())
+                .collect();
+            apps.push(AppSource {
+                id: name.into(),
+                name: name.into(),
+                dependencies: declared,
+                files: Vec::new(),
+            });
+        }
+        let main = apps.clone();
+        let implied = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
+        assert_eq!(implied[0], [app, "sysapp", "base", sys]);
+        assert!(implied[1..].iter().all(Vec::is_empty), "{implied:?}");
+        assert_eq!(apps[0].dependencies, [app, "sysapp", "base", sys]);
+        for (head, main) in apps.iter().zip(&main).skip(1) {
+            assert_eq!(head.dependencies, main.dependencies, "{}", head.id);
+        }
+        // al-runner's own apps: every form, as on main (no id: only the corpus run names the implied ids).
+        let mut runner = main[0].clone();
+        deps.add_implied_dependencies(&mut runner, &app_json(&dirs[0]).unwrap());
+        assert_eq!(runner.dependencies, apps[0].dependencies);
+    }
+
     /// ADR-013 amendment of 2026-11-10: a corpus run does not search the `.alpackages` of the corpus app, and an
     /// ordinary project still does. The folder here is an app folder (it holds an `app.json`), which a search list
     /// entry may be (`al_deps::load::scan_path`), so the test needs no compiled package.
@@ -707,7 +884,13 @@ mod tests {
         assert_eq!(names(&as_project), ["Staged"], "{:?}", as_project.log);
         let as_corpus = load_corpus(&project, &[], &[], None, &[]).unwrap();
         assert!(names(&as_corpus).is_empty(), "{:?}", names(&as_corpus));
-        assert_eq!(as_corpus.skipped, ["`staged` by X"], "{:?}", as_corpus.log);
+        // `System` is a required root of a corpus run (ADR-084 decision 2); with no provision it is skipped too.
+        assert_eq!(
+            as_corpus.skipped,
+            ["`staged` by X", "`System` by Microsoft"],
+            "{:?}",
+            as_corpus.log
+        );
     }
 
     /// An AL source app passed with `--dep` hands its data files to the manifest, so NavApp.LoadPackageData in its install
@@ -731,6 +914,83 @@ mod tests {
             deps.manifests[i].package_data_files,
             vec![("res/Tab50100.navxdata".to_string(), b"data".to_vec())]
         );
+    }
+
+    fn system_folder(root: &Path) -> PathBuf {
+        app_folder(
+            root,
+            "System",
+            &format!(
+                r#"{{"id":"{}","name":"System","publisher":"Microsoft","version":"29.0.0.0","dependencies":[]}}"#,
+                al_deps::select::SYSTEM_APP_ID
+            ),
+            &[(
+                "Integer.Table.al",
+                "table 2000000026 Integer { fields { field(1; Number; Integer) { } } }",
+            )],
+        )
+    }
+
+    /// ADR-084 decision 2 (owner, 2026-12-01): a run that finds no `System.app` stops with an error that names the file,
+    /// under `--no-deps` and in a full run, with and without a `platform` floor in the corpus app.
+    #[test]
+    fn a_run_without_system_app_stops_with_an_error_naming_it() {
+        let names_file = |deps: &Dependencies| {
+            let err = require_platform(deps).unwrap_err();
+            assert!(err.contains("`System.app`") && err.contains("--fetch-deps"), "{err}");
+        };
+        names_file(&load_platform(None).unwrap());
+        let tmp = tempfile::tempdir().unwrap();
+        for floor in ["", r#""platform":"29.0.0.0","#] {
+            let project = tmp.path().join(format!("project{}", floor.len()));
+            std::fs::create_dir_all(&project).unwrap();
+            std::fs::write(
+                project.join("app.json"),
+                format!(r#"{{"id":"p","name":"P","publisher":"X","version":"1.0.0.0",{floor}"dependencies":[]}}"#),
+            )
+            .unwrap();
+            names_file(&load_corpus(&project, &[], &[], None, &[]).unwrap());
+            // With a `System.app` in the search list it is loaded, also without a floor.
+            let with_system = load_corpus(&project, &[], &[system_folder(tmp.path())], None, &[]).unwrap();
+            assert_eq!(require_platform(&with_system), Ok(()), "{:?}", with_system.log);
+        }
+    }
+
+    /// The pinned BC 27 build, read from the artifact cache only (`download: false`).
+    fn cached_pinned_build() -> Provision {
+        Provision {
+            cache_dir: None,
+            download: false,
+            query: BuildQuery::new(Some(&al_testfiles::pinned_build()), 27, None),
+            local_artifacts: None,
+            country: String::new(),
+        }
+    }
+
+    /// ADR-084 decision 2: `System` is a required root of every corpus run, so a corpus app that declares no Microsoft
+    /// dependency (and no `platform` floor), with no package folder, still gets the build's `System.app` from the
+    /// artifact cache, without downloading.
+    #[test]
+    fn a_corpus_app_without_microsoft_dependencies_gets_system_from_the_cache() {
+        al_testfiles::system_app();
+        let tmp = tempfile::tempdir().unwrap();
+        let project = app_folder(tmp.path(), "suite", &json("p", &[]), &[]);
+        let deps = load_corpus(&project, &[], &[], Some(&cached_pinned_build()), &[]).unwrap();
+        assert_eq!(require_platform(&deps), Ok(()), "{:?}", deps.log);
+        let build = deps.build.as_ref().map(|u| u.build.to_string());
+        assert_eq!(build, Some(al_testfiles::pinned_build()), "{:?}", deps.log);
+    }
+
+    /// ADR-084 decision 2 and section 3: the platform layer of a `--no-deps` run is the `System.app` of the run's build
+    /// and nothing above it (no app layer, no Test Runner app); no package folder is searched.
+    #[test]
+    fn the_platform_layer_alone_is_system_of_the_build_of_the_run() {
+        al_testfiles::system_app();
+        let deps = load_platform(Some(&cached_pinned_build())).unwrap();
+        assert_eq!(require_platform(&deps), Ok(()), "{:?}", deps.log);
+        assert_eq!(deps.apps.len(), 1, "{:?}", deps.summary);
+        let build = deps.build.as_ref().map(|u| u.build.to_string());
+        assert_eq!(build, Some(al_testfiles::pinned_build()), "{:?}", deps.log);
     }
 
     /// Without a package for it the run goes on without it (the AllObj rows of its codeunits stay refused).

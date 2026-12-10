@@ -1,0 +1,1 @@
+A tooling change no AL code sees: serve's execute accepts inline code together with sourcePaths and runs only the inline app's OnRun; the test runner's suite selection is unchanged for every other run (baseline-diff 0 regressions on BC 27, 28 and 29)

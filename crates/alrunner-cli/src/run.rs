@@ -26,6 +26,7 @@ use al_host::dotnet::DotNetHost;
 use al_host::testdata::TestData;
 use al_testrun::deps::{self, Provision};
 use al_testrun::dotnet::SidecarHost;
+use al_testrun::events::Phase;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
 use al_testrun::{CaseId, Outcome, target};
 use std::collections::BTreeSet;
@@ -124,12 +125,15 @@ impl Selection {
         };
         let included = self.includes_none() || self.codeunits.contains(&codeunit) || by_name;
         included
-            && !self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
-            && !self
-                .excludes_exact
-                .iter()
-                .any(|x| Self::matches_exact(x, codeunit, test))
+            && !self.leaves_out(codeunit, test)
             && !self.parity.as_ref().is_some_and(|d| d.is_disabled(codeunit, test))
+    }
+
+    /// Whether `--exclude-test` or `--exclude-test-exact` leaves out test `test` of codeunit `codeunit`. Such a test is
+    /// not picked, and does not run either (issue 9941, `left_out`).
+    fn leaves_out(&self, codeunit: u32, test: &str) -> bool {
+        self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
+            || (self.excludes_exact.iter()).any(|x| Self::matches_exact(x, codeunit, test))
     }
 }
 
@@ -221,7 +225,7 @@ fn disabled_line(
         match r.outcome {
             Outcome::Pass => pass += 1,
             Outcome::Fail(_) => fail += 1,
-            Outcome::NotRun(_) => not_run += 1,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => not_run += 1,
         }
     }
     format!("Disabled by Microsoft: {n} of the tests run ({pass} passed, {fail} failed, {not_run} not run; {list})")
@@ -569,7 +573,48 @@ pub fn test_collect(a: &TestArgs, into: &mut Collected) -> Result<u8, String> {
     code
 }
 
-/// What the server hears for each test as it finishes: the event, and its capture as JSON.
+/// The fields a streamed `test` line gets from the run, which has the apps' paths at hand: the test's capture
+/// (`capture::json`; its loop ids from `next_loop` on, so the ids of a request do not repeat) and its frames
+/// ([`with_frames`]). `None` when it has neither.
+fn line_extras(
+    e: &al_testrun::events::TestEvent,
+    cfg: al_vm::CaptureConfig,
+    next_loop: &std::sync::atomic::AtomicU32,
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    let json = e.captured.as_ref().map(|c| {
+        let base = next_loop.fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
+        capture::json(c, cfg, base, &|app, file| files.absolute(app, file))
+    });
+    with_frames(json, &e.frames, files)
+}
+
+/// `json` with `frames` (`output::frames_json`) added when the test has any (issue 9985).
+fn with_frames(
+    json: Option<serde_json::Value>,
+    frames: &[al_testrun::events::FrameAt],
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    if frames.is_empty() {
+        return json;
+    }
+    let mut json = json.unwrap_or_else(|| serde_json::json!({}));
+    json["frames"] = output::frames_json(frames, &|app, file| files.absolute(app, file));
+    Some(json)
+}
+
+/// The files of the run's apps by the index a capture or a frame carries ([`coverage::AppFiles`]): the apps under test,
+/// then the dependency apps, as [`build_apps`] hands them to the compiler.
+fn app_files(inputs: &[AppInput], dependencies: &deps::Dependencies) -> coverage::AppFiles {
+    let names = dependencies.apps.iter().map(|app| app.name.clone());
+    coverage::AppFiles::new(
+        inputs.iter().map(|i| i.path.clone()),
+        dependencies.paths.iter().cloned().zip(names),
+    )
+}
+
+/// What the server hears for each test as it finishes: the event, and the fields the run adds to its line
+/// ([`line_extras`]).
 pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::Value>) + Send + Sync>;
 
 /// What `al-runner serve` keeps between requests, and how it hears about a request's run (ADR-028).
@@ -577,10 +622,12 @@ pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::V
 pub struct WarmCtx {
     pub runtime: al_testrun::runtime::Warm,
     /// Called for each selected test as it finishes.
-    /// With a capture asked for, the second argument is its JSON for that test (`capture::json`).
+    /// The second argument is what [`line_extras`] gives for that test.
     pub on_test: Option<OnTest>,
     /// Called just before each selected test starts to run.
     pub on_start: Option<al_testrun::events::OnStart>,
+    /// Called as each phase of the request's run starts (al-runner issue 10244).
+    pub on_phase: Option<al_testrun::events::OnPhase>,
     /// The entries of the request (`runTests` with `entries`, issue 5635): each runs its own tests with its own
     /// resource files, over one compile and one install baseline. Empty: one run, as the arguments say.
     pub entries: Vec<Entry>,
@@ -619,6 +666,8 @@ pub struct KeptDependencies {
 pub struct Entry {
     /// As `--test` and `--exclude`, for this entry.
     pub filters: Vec<String>,
+    /// As `--test-exact`, for this entry (al-runner issue 10248).
+    pub exact: Vec<String>,
     pub excludes: Vec<String>,
     /// As `--exclude-test-exact`, for this entry.
     pub excludes_exact: Vec<String>,
@@ -659,7 +708,8 @@ pub struct Report {
     pub messages: Vec<Vec<String>>,
     /// Per test of `doc["tests"]`: the name of its codeunit.
     pub object_names: Vec<String>,
-    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for.
+    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for, and its frames
+    /// ([`with_frames`]).
     pub captured: Vec<Option<serde_json::Value>>,
     /// Why the run came to its exit code when no test could tell (a selection that matches no test).
     pub warnings: Vec<String>,
@@ -695,6 +745,23 @@ pub struct DebugSetup {
     pub on_test: Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>,
     /// Filled with the sources of the run's apps before the compile (where breakpoints bind, ADR-048 decision 6).
     pub sources: Arc<std::sync::Mutex<Option<crate::debug::breakpoints::Sources>>>,
+}
+
+/// Each compile error as (file, the error after the file), twice: the file by its path from the working folder when it is
+/// under it (stderr), and by its absolute path, as every other position of the JSON document (al-runner issue 10251).
+type Located = Vec<(String, String)>;
+fn located_compile_errors(errors: &[al_testrun::runtime::CompileError], inputs: &[AppInput]) -> (Located, Located) {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    errors
+        .iter()
+        .map(|e| {
+            let label = inputs.get(e.app).map(|i| coverage::label(&i.path, &e.file, &cwd));
+            let (relative, absolute) =
+                label.map_or_else(|| (e.file.clone(), e.file.clone()), |l| (l.relative, l.absolute));
+            let line = output::compile_error_line(e);
+            ((relative, line.clone()), (absolute, line))
+        })
+        .unzip()
 }
 
 /// `al-runner debug`: the run of `al-runner test` with a debugger. The report goes to stderr.
@@ -750,6 +817,33 @@ fn run_only_picks(
     }
     let picked = picked_tests(selection, found);
     (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
+}
+
+/// The options of `RunOptions` that say which tests of a codeunit run; the others at their defaults.
+fn selection_options(a: &TestArgs, selection: &Selection, found: &[Found]) -> RunOptions {
+    RunOptions {
+        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
+        run_only: run_only_picks(a, selection, found),
+        // `--exclude-test` and `--exclude-test-exact` (issue 9941): the excluded tests do not run.
+        left_out: left_out(a, selection),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
+        ..Default::default()
+    }
+}
+
+/// Issue 9941: the tests `--exclude-test` and `--exclude-test-exact` leave out (`Selection::leaves_out`) do not run, also
+/// of a codeunit that otherwise runs whole (`RunOptions::left_out`, matched against the program's test methods): an
+/// excluded test costs no time, and its state does not reach the later tests, as BC's test tool skips a test method
+/// that is not enabled (issue 5611, `--run-selected-only`). `None` without an exclusion, and in a scratch run.
+fn left_out(a: &TestArgs, selection: &Selection) -> Option<al_testrun::runtime::LeftOut> {
+    if a.execute || (selection.excludes.is_empty() && selection.excludes_exact.is_empty()) {
+        return None;
+    }
+    let selection = selection.clone();
+    Some(al_testrun::runtime::LeftOut(Arc::new(move |id, test| {
+        selection.leaves_out(id, test)
+    })))
 }
 
 /// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
@@ -878,11 +972,10 @@ fn entry_runs(
     entry_selections: &[Selection],
     found: &[Found],
     inputs: &[AppInput],
+    files: &coverage::AppFiles,
     request_hooks: &al_testrun::events::Hooks,
 ) -> Vec<al_testrun::runtime::EntryRun> {
     let cfg = a.capture;
-    let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-    let cwd = std::env::current_dir().unwrap_or_default();
     let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
     w.entries
         .iter()
@@ -914,22 +1007,17 @@ fn entry_runs(
             );
             let pick = sel.clone();
             let forward = w.on_test.clone();
-            let (paths, cwd, next_loop) = (paths.clone(), cwd.clone(), next_loop.clone());
+            let (files, next_loop) = (files.clone(), next_loop.clone());
             al_testrun::runtime::EntryRun {
                 only: Some(units),
                 run_only,
+                left_out: left_out(a, sel),
                 hooks: al_testrun::events::Hooks {
                     on_test: forward.map(|f| {
                         Arc::new(move |mut e: al_testrun::events::TestEvent| {
                             if pick.picks(e.codeunit, &e.test) {
                                 e.entry = Some(k);
-                                let json = e.captured.as_ref().map(|c| {
-                                    let base = next_loop
-                                        .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                    capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                        coverage::label(&paths[app], file, &cwd)
-                                    })
-                                });
+                                let json = line_extras(&e, cfg, &next_loop, &files);
                                 f(e, json)
                             }
                         }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
@@ -985,6 +1073,25 @@ impl LoginReplay {
     fn apply(self, opts: &mut RunOptions) {
         (opts.login_replay_check, opts.login_replay, opts.login_replay_limits) = (self.check, self.replay, self.limits);
     }
+}
+
+/// The runs of a scratch run (`TestArgs::execute`), each running the `OnRun` of one codeunit of its app: one for every
+/// app, for the inline app only, or none (`TestArgs::scratch_runs`).
+fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
+    use crate::args::ScratchRuns;
+    (inputs.iter().enumerate())
+        .filter(|(_, input)| match &a.scratch_runs {
+            ScratchRuns::EveryApp => true,
+            ScratchRuns::Only(app) => *app == input.path,
+            ScratchRuns::Nothing => false,
+        })
+        .map(|(i, input)| SuiteRun {
+            name: input.source.name.clone(),
+            app: Some(i),
+            runner: None,
+            driver: None,
+        })
+        .collect()
 }
 
 fn test_inner(
@@ -1126,6 +1233,7 @@ fn test_inner(
         .iter()
         .map(|e| Selection {
             filters: e.filters.clone(),
+            exact: e.exact.clone(),
             excludes: e.excludes.clone(),
             excludes_exact: e.excludes_exact.clone(),
             ..selection.clone()
@@ -1142,14 +1250,8 @@ fn test_inner(
         .iter()
         .filter(|f| f.tests.iter().any(|t| picks(f.id, t)))
         .collect();
-    if chosen_units.is_empty() && !a.execute {
-        return no_test_selected(
-            a,
-            selection.active() || !entries.is_empty(),
-            started,
-            warm.as_deref_mut(),
-        );
-    }
+    // No test chosen: exit 6, but only once the apps compile (al-runner issue 10252): a compile error answers exit 3.
+    let no_test = (chosen_units.is_empty() && !a.execute).then(|| selection.active() || !entries.is_empty());
     // Al-runner issue 5704: an entry whose own selection matches no test gets the signal a whole request gets (exit
     // code 6, the reason in `warnings`), and the request's exit code is 6 (section 5 of docs/manual/tool-protocol.md ranks
     // 6 over 1, 8 and 7). Decided from the tests found, not the results, so a cancelled entry is not counted as empty.
@@ -1407,8 +1509,8 @@ fn test_inner(
     }
     // `--isolation required` follows BC's TestRunnerHub, which takes the isolation from RequiredTestIsolation on BC 28 and
     // later. On BC 27 the corpus CI runs every test codeunit under runner 130450 (TestIsolation = Codeunit), whatever the
-    // property says (corpus codeunits/run-onrun/QuCommitIsolation.al:36-40, the BC28PLUS guards at :443,
-    // :531 and :724); AL Runner runs it that way.
+    // property says (corpus the file header of corpus:"LT QU Codeunit A", the BC28PLUS guards at corpus:"LT QU Function A"/QU_F04_NextTestSees,
+    // corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees); AL Runner runs it that way.
     let hub = a.required_isolation
         && chosen
             .target
@@ -1417,7 +1519,7 @@ fn test_inner(
     let driver = a.test_driver.unwrap_or_default();
     // `--stability-replay` (ADR-058): one variant as a normal run, in the order of its stability run (ADR-070 decision 7).
     let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
-    let replayed = crate::stability::replay(a, &cell)?;
+    let replayed = crate::stability::replay(a, &cell, test_data.is_some())?;
     let (bc_order, order_mode) = crate::order_mode::OrderMode::of_run(a, driver, replayed.as_ref());
     if a.required_isolation && driver == al_testrun::runtime::TestDriver::BcContainerHelper {
         return Err("--isolation required follows the TestRunnerHub of the bc-linux driver; --test-driver bccontainerhelper has no hub".into());
@@ -1502,13 +1604,7 @@ fn test_inner(
         // An app with an `application` or `platform` floor sees `Application`, what it propagates and
         // `System` without declaring them.
         for (app, input) in all_apps.iter_mut().zip(&inputs) {
-            let implied =
-                dependencies.implied_dependencies(input.json.platform.is_some(), input.json.application.is_some());
-            for id in implied {
-                if !id.eq_ignore_ascii_case(&app.id) && !app.dependencies.contains(&id) {
-                    app.dependencies.push(id);
-                }
-            }
+            dependencies.add_implied_dependencies(app, &input.json);
         }
         let mut kinds = vec![al_sema::AppKind::Workspace; all_apps.len()];
         let mut manifests: Vec<al_testrun::runtime::Manifest> = inputs.iter().map(|i| i.manifest.clone()).collect();
@@ -1539,8 +1635,10 @@ fn test_inner(
     let sidecar_host = host.clone();
     // ADR-038: the closed set of pure framework members is answered in process; ALRUNNER_NO_INPROC=1 sends all to the sidecar.
     let host = al_host::inproc::wrap(host);
-    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests.
-    let opts_only = ((selection.active() || !entries.is_empty() || a.test_apps.is_some()) && !a.execute).then(|| {
+    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests. A run
+    // with no test chosen names none: it only compiles.
+    let named = selection.active() || !entries.is_empty() || a.test_apps.is_some() || no_test.is_some();
+    let opts_only = (named && !a.execute).then(|| {
         let mut v: Vec<(usize, u32)> = chosen_units.iter().map(|f| (f.app, f.id)).collect();
         v.sort_unstable();
         v.dedup();
@@ -1587,26 +1685,20 @@ fn test_inner(
             let pick = selection.clone();
             let forward = w.on_test.clone();
             let cfg = a.capture;
-            let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-            let cwd = std::env::current_dir().unwrap_or_default();
+            let files = app_files(&inputs, &dependencies);
             // Loop ids are not repeated within a request, whatever test they come from.
             let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
             al_testrun::events::Hooks {
                 on_test: forward.map(|f| {
                     Arc::new(move |e: al_testrun::events::TestEvent| {
                         if pick.picks(e.codeunit, &e.test) {
-                            let json = e.captured.as_ref().map(|c| {
-                                let base = next_loop
-                                    .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                    coverage::label(&paths[app], file, &cwd)
-                                })
-                            });
+                            let json = line_extras(&e, cfg, &next_loop, &files);
                             f(e, json)
                         }
                     }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
                 }),
                 on_start: w.on_start.clone(),
+                on_phase: w.on_phase.clone(),
                 cancel: w.cancel.clone(),
                 ..Default::default()
             }
@@ -1657,7 +1749,7 @@ fn test_inner(
         isolation: a.isolation,
         // By default AL Runner runs every test codeunit as Microsoft's runner 130450 does (TestIsolation = Codeunit unless
         // --isolation says otherwise); RequiredTestIsolation on a codeunit has no effect there, as on BC. `--isolation
-        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (QuCommitIsolation.al:10-16).
+        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (the file header of corpus:"LT QU Codeunit A").
         required_isolation: hub,
         coverage: a.coverage,
         execute: a.execute,
@@ -1689,7 +1781,7 @@ fn test_inner(
         // `ALRUNNER_REPORT_UNPINNED_ERRORS=1` (issue 6487, opt-in): an unpinned error text fails the test, marked.
         report_unpinned_errors: crate::unpinned::enabled(),
         permissions_off: a.permissions_off, // `--permissions off` (ADR-062 section 5).
-        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major)?, // issue 3697
+        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major), // issue 3697
         no_client: a.no_client,             // issue 7564
         allow_write_in_try_functions: a.allow_write_in_try_functions, // issue 7143
         dependencies_published_global: a.dependencies_published_global, // issue 7169
@@ -1698,42 +1790,30 @@ fn test_inner(
         memory: crate::memory_budget::budget(a.max_memory, warm.is_none() && debug.is_none()), // `--max-memory`
         private_baseline: std::env::var_os("AL_PRIVATE_BASELINE").is_some(), // ADR-069 decision 11
         test_driver: driver,
-        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
-        run_only: run_only_picks(a, &selection, &found),
-        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
-        disabled_tests: selection.parity.clone(),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),
         compile_cache: compile_cache_on.then(|| compile_cache(a, &country)),
-        // Left at their defaults: `perturb` (set per variant in stability mode), `check_baseline_rule`.
-        ..Default::default()
+        // The tests that run (`selection_options`); left at their defaults: `perturb` (set per variant in stability mode),
+        // `check_baseline_rule`.
+        ..selection_options(a, &selection, &found)
     };
     login_replay.apply(&mut opts);
     laps.lap(Part::Prepare);
     if let Some(w) = warm.as_deref() {
-        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &opts.hooks);
+        let files = app_files(&inputs, &dependencies);
+        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &files, &opts.hooks);
     }
     laps.lap(Part::Entries);
     let setup = laps.finish();
-    // A scratch run has a run of its own for every app; a test run has one for all of them.
     let suites: Vec<SuiteRun> = if a.execute {
-        inputs
-            .iter()
-            .enumerate()
-            .map(|(i, input)| SuiteRun {
-                name: input.source.name.clone(),
-                app: Some(i),
-                runner: None,
-                driver: None,
-            })
-            .collect()
+        scratch_suites(a, &inputs)
     } else {
         vec![SuiteRun::everything()]
     };
     // `--stability` (ADR-058): the variants of the config, run over one compile; `--stability-replay`: one variant as a
     // normal run.
-    let stability_plan = crate::stability::plan(a, &cell)?;
+    let stability_plan = crate::stability::plan(a, &cell, test_data.is_some())?;
     if let Some(v) = replayed {
         opts.perturb = v.perturb;
     }
@@ -1823,16 +1903,9 @@ fn test_inner(
     // (corpus/tests/must-not-compile), and every other corpus file parses (al-syntax/tests/corpus_parse.rs). alc's
     // code for it is not known, so its line has our parser's message and no AL code. A dependency app's file the
     // parser rejects is not judged here (`compile_errors` leaves dependencies out): the tests that need it are not run.
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let located = |e: &al_testrun::runtime::CompileError| {
-        let file = inputs
-            .get(e.app)
-            .map_or_else(|| e.file.clone(), |i| coverage::label(&i.path, &e.file, &cwd).relative);
-        (file, output::compile_error_line(e))
-    };
     if !rt.compile_errors().is_empty() {
-        let errors: Vec<(String, String)> = rt.compile_errors().iter().map(located).collect();
-        for (file, line) in errors.iter().take(100) {
+        let (shown, errors) = located_compile_errors(rt.compile_errors(), &inputs);
+        for (file, line) in shown.iter().take(100) {
             eprintln!("compile: {file}{line}");
         }
         if errors.len() > 100 {
@@ -1879,6 +1952,9 @@ fn test_inner(
             }
         }
         return Ok(code);
+    }
+    if let Some(selected) = no_test {
+        return no_test_selected(a, selected, started, warm);
     }
 
     // The selected tests, in a stable order: app, codeunit, then declaration order.
@@ -2045,9 +2121,9 @@ fn test_inner(
                         style::cyan(" (flagged)")
                     }
                 ),
-                Outcome::NotRun(why) if a.verbose => format!(
+                Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow("NOT RUN"),
+                    style::yellow(output::not_run_label(&r.outcome)),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
@@ -2128,7 +2204,9 @@ fn test_inner(
     }
 
     let mut coverage_doc: Option<serde_json::Value> = None;
-    let coverage_started = std::time::Instant::now();
+    let coverage_started = opts
+        .hooks
+        .phase_starts(a.coverage && collect.is_none(), Phase::Coverage);
     // An impact run counts statements for its own report and writes no coverage file.
     if a.coverage && collect.is_none() {
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -2388,18 +2466,17 @@ fn test_inner(
             messages: results.iter().map(|r| r.messages.clone()).collect(),
             object_names: results.iter().map(|r| r.codeunit_name.clone()).collect(),
             captured: {
-                let cwd = std::env::current_dir().unwrap_or_default();
+                let files = app_files(&inputs, &dependencies);
                 let mut base = 0u32;
                 results
                     .iter()
                     .map(|r| {
-                        r.captured.as_ref().map(|c| {
-                            let json = capture::json(c, a.capture, base, &|app: usize, file: &str| {
-                                coverage::label(&inputs[app].path, file, &cwd)
-                            });
+                        let json = r.captured.as_ref().map(|c| {
+                            let json = capture::json(c, a.capture, base, &|app, file| files.absolute(app, file));
                             base += c.captured.loops.len() as u32;
                             json
-                        })
+                        });
+                        with_frames(json, &r.frames, &files)
                     })
                     .collect()
             },
@@ -2511,7 +2588,7 @@ fn explain(
         println!("{}", al_testrun::flagged::render_explain(&r.assumptions, &r.outcome));
     }
     Ok(match r.outcome {
-        Outcome::Pass => 0,
+        Outcome::Pass | Outcome::Skipped(_) => 0,
         Outcome::Fail(_) => 1,
         Outcome::NotRun(_) => 7,
     })

@@ -2,9 +2,9 @@
 //! OnQueryClosePage a second time, with the same action, and the page stays open when it refuses again.
 //!
 //! Pinned on a Card not run modally, for a close from OnAfterGetCurrRecord while the TestPage opens with OpenView
-//! (pages/parts/Y37PartAfterClose.al:660 CLP_AGCR_CloseVeto_PartAccess_Observe, :861 `operation.trace`
+//! (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect `operation.trace`
 //! `PARENT.AGCR;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;BEFORE.PART;...;PARENT.QUERY:OK;`) and for a close from an action
-//! (:676 CLP_Action_CloseVeto_PartAccess_Observe, :913 the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
+//! (corpus:"LT Y37 PC Tests"/CLP_Action_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
 //! Y89GoneSingleMove.al:3321 Y89_CA_False_OpenEdit_1Row_closeact `action log` `/Q:OK:10;Q:OK:10`, OpenEdit and OpenView). On a
 //! Card run modally through a static RunModal with a record, the action's close is asked again too, with the same LookupCancel
 //! (Y89GoneSingleMove.al:4079 Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the
@@ -16,7 +16,7 @@
 //!
 //! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call
 //! returns (a Card, from an action or from OnAfterGetCurrRecord at OpenView; corpus
-//! pages/parts/Y37PartAfterClose.al); other shapes are refused. Entry points: `in_page_trigger` (by
+//! corpus:"LT Y37 PC Tests"); other shapes are refused. Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
 //! `note_code_close_veto` (by `CurrPage.Close`).
 
@@ -135,9 +135,9 @@ impl Session {
     }
 
     /// A TestPage call on a page whose close OnAfterGetCurrRecord requested at OpenView was refused twice. The page's own
-    /// Integer control then reads 0, though Rec holds 1 (Y37PartAfterClose.al:870 `follow.parent.id` 0; after a close vetoed
-    /// in an action it reads 1, :922), its part reads its own row (:874 `follow.part.id` 1), and Close asks OnQueryClosePage
-    /// once more and leaves the TestPage closed (:871-876 `follow.close.ok` T, `follow.queries` 3). Everything else, and
+    /// Integer control then reads 0, though Rec holds 1 (corpus:"LT Y37 PC Tests"/ClpExpect `follow.parent.id` 0; after a close vetoed
+    /// in an action it reads 1, corpus:"LT Y37 PC Tests"/ClpExpect), its part reads its own row (corpus:"LT Y37 PC Tests"/ClpExpect `follow.part.id` 1), and Close asks OnQueryClosePage
+    /// once more and leaves the TestPage closed (corpus:"LT Y37 PC Tests"/ClpExpect `follow.close.ok` T, `follow.queries` 3). Everything else, and
     /// another read of a control, is not pinned.
     fn call_after_open_veto(
         &mut self,

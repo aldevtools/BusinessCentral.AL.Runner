@@ -420,7 +420,7 @@ fn a_replayed_variant_runs_and_states_the_order_of_its_stability_run() {
 }
 
 /// ADR-070 step 4: under `--strict-order` a test refused while it ran stops the session being BC's, and a later codeunit
-/// that reads what it changed passes flagged (`strict-after-refused`): the console counts it and its JSON row says so.
+/// that reads what it changed passes flagged (`ran-after-refused-step`): the console counts it and its JSON row says so.
 const STRICT_STOP: &str = r#"
 codeunit 50991 "Order Stop State"
 {

@@ -92,6 +92,17 @@ pub struct Manifest {
     /// For the platform package, the modules its manifest's `InternalsVisibleTo` names
     /// (`al_deps::load::DependencyApp::platform_internals_visible_to`); empty for every other app.
     pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
+    /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
+    pub web_services: al_ir::WebServicesXml,
+    /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
+    /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
+    pub implied_dependencies: Vec<String>,
+    /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
+    /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
+    pub propagate_dependencies: Option<bool>,
+    /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
+    /// `None` when not read.
+    pub listed_dependencies: Option<al_ir::ListedDependencies>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -166,6 +177,14 @@ fn layout_file_at(dir: &std::path::Path, rest: &str) -> Option<(String, Vec<u8>)
 }
 
 impl Manifest {
+    /// Sets each manifest's `implied_dependencies` from `implied`, the ids `Dependencies::add_implied_to_folders` added
+    /// per app (in the order of `manifests`).
+    pub fn set_implied_dependencies(manifests: &mut [Manifest], implied: Vec<Vec<String>>) {
+        for (m, ids) in manifests.iter_mut().zip(implied) {
+            m.implied_dependencies = ids;
+        }
+    }
+
     /// Whether the app ships translations and package data, and the package data files.
     pub(crate) fn shipped_files(&self) -> (bool, bool, Vec<(String, Vec<u8>)>) {
         (self.translations, self.package_data, self.package_data_files.clone())
@@ -183,8 +202,9 @@ pub fn load_manifest(dir: &std::path::Path) -> Result<Manifest, String> {
 pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std::path::PathBuf>), String> {
     let mut outside = Vec::new();
     let is_outside = |p: &std::path::Path| !lexical(p).starts_with(&lexical(dir));
-    let manifest: serde_json::Value = serde_json::from_str(&al_deps::load::read_text(&dir.join("app.json"))?)
-        .map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
+    let text = al_deps::load::read_text(&dir.join("app.json"))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
     let s = |k: &str| manifest[k].as_str().unwrap_or_default().to_string();
     let mut resources = Vec::new();
     for folder in manifest["resourceFolders"]
@@ -226,6 +246,14 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         translations: al_deps::load::ships_translations(dir),
         package_data: al_deps::load::ships_package_data(dir),
         package_data_files: al_deps::load::package_data_files(dir)?,
+        web_services: al_deps::load::web_services_xml(dir),
+        // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
+        // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
+        listed_dependencies: al_deps::load::parse_app_json(&text)
+            .ok()
+            .map(|j| j.listed_dependencies()),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]
@@ -373,6 +401,8 @@ pub struct TestResult {
     /// For a failure with an AL error: the call stack of the error, innermost frame first, one per
     /// line (`GetLastErrorCallStack` form). Empty otherwise.
     pub call_stack: String,
+    /// The frames of `call_stack`, each with its file, line and column where the program has its source (issue 9985).
+    pub frames: Vec<crate::events::FrameAt>,
     /// The unprobed assumptions the test ran through (`al_builtins::assumptions`), in registry order. A test
     /// that passed with a non-empty list is a flagged pass.
     pub assumptions: Vec<Assumption>,
@@ -410,6 +440,14 @@ pub struct TestResult {
     /// The test was not run because a stop (`stop.rs`) or `RunOptions::skip_after_timeout` left it
     /// out after an earlier test (al-runner issue 8492): a choice of the run, not a refusal.
     pub skipped_by_option: bool,
+    /// ADR-083 decision 5: for a pass or failure after a refused step whose state it shares, the reporter line
+    /// (`ran after refused <what> (<reason>); the missing state may cause this`). A failure also carries it as the last
+    /// line of its message; the JSON and JUnit writers name it for a pass only.
+    pub ran_after_refused: Option<String>,
+    /// For a not-run test: where the refusal was raised, the routines innermost first, or the routine a refusal decided
+    /// before the run belongs to (al-runner issue 9971; the `raisedIn` and `refusedIn` of the JSON row). Tests refused at
+    /// the same place share it.
+    pub refusal: Option<std::sync::Arc<TestDetail>>,
 }
 
 impl TestResult {
@@ -430,6 +468,7 @@ impl TestResult {
             test,
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
@@ -444,6 +483,8 @@ impl TestResult {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -587,6 +628,26 @@ pub struct PassTime {
     pub reset: std::time::Duration,
     /// The wall time of the pass, its reset included.
     pub wall: std::time::Duration,
+    /// The digest of the resource texts the pass's tests ran with (`install_once::resources_digest`); `None` when the
+    /// pass ran no test for a reason of the whole pass (`pass_refused`: al-runner issue 8206, or the stop of a group).
+    pub resources_hash: Option<[u8; 32]>,
+}
+
+impl PassTime {
+    /// The time of a pass that started at `started`: `encode`, writing the snapshot, and `reset_ns`, the longest time a
+    /// test thread took to copy the baseline; `resources_hash`, the digest of the texts its tests ran with.
+    fn ended(
+        started: std::time::Instant,
+        encode: std::time::Duration,
+        reset_ns: &std::sync::atomic::AtomicU64,
+        resources_hash: Option<[u8; 32]>,
+    ) -> PassTime {
+        PassTime {
+            reset: encode + std::time::Duration::from_nanos(reset_ns.load(std::sync::atomic::Ordering::Relaxed)),
+            wall: started.elapsed(),
+            resources_hash,
+        }
+    }
 }
 
 impl Phases {
@@ -755,6 +816,8 @@ pub(crate) struct Scratch {
     messages: Vec<(String, Vec<String>)>,
     /// What the capture saw.
     captured: Vec<(String, crate::events::CapturedAt)>,
+    /// The frames of the call stack of each test that failed (`TestResult::frames`).
+    frames: Vec<(String, Vec<crate::events::FrameAt>)>,
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
@@ -774,8 +837,10 @@ pub(crate) struct Scratch {
     /// The time each test that slept asked `Sleep` for (`TestResult::slept_ms`).
     slept: Vec<(String, u64)>,
     /// The tests `skip_after_timeout` or a stop (`stop.rs`) left out, with the reason they were given
-    /// (`TestResult::skipped_by_option`).
+    /// (`TestResult::skipped_by_option`), and the tests the test runner skipped (`accounted::BY_RUNNER`).
     skipped: Vec<(String, String)>,
+    /// The codeunit has no rows by design: its OnRun raised, as in Microsoft's Test Runner app (`accounted.rs` adds none).
+    no_rows: bool,
     /// With `trace`: the workspace objects each test entered and whether it ran DotNet (`TestResult::entered`).
     entered: Vec<(String, Vec<String>, bool)>,
     /// The test methods that run (`compiled::RunOnly`).
@@ -788,6 +853,10 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// The codeunit's OnRun, tests or their handlers made a NumberSequence or IsolatedStorage call (al-vm
+    /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
+    /// runner steps do not count, as main's static reach did not walk them.
+    storage_calls: bool,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -861,6 +930,11 @@ pub(crate) struct Scratch {
     /// Each test that began, with the number `Session::single_test_begins` gave it (watched codeunits only; ADR-070
     /// decision 4: which SingleInstance reads count for a passing test).
     pub(crate) test_numbers: Vec<(u32, String)>,
+    /// ADR-083: each test that passed or failed after a refused step, with the steps it ran after (`after_refused.rs`),
+    /// moved onto `TestResult::ran_after_refused` as its reporter line.
+    pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
+    /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
+    pub(crate) refusal_sites: refusal_sites::RefusalSites,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -881,6 +955,7 @@ impl Scratch {
             order: Default::default(),
             messages: Default::default(),
             captured: Default::default(),
+            frames: Default::default(),
             trace: Default::default(),
             traces: Default::default(),
             stubbed: Default::default(),
@@ -888,12 +963,14 @@ impl Scratch {
             cells: Default::default(),
             slept: Default::default(),
             skipped: Default::default(),
+            no_rows: false,
             entered: Default::default(),
             run_only: Default::default(),
             hub: Default::default(),
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            storage_calls: false,
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
@@ -921,6 +998,8 @@ impl Scratch {
             carry_from: None,
             carry_at: None,
             test_numbers: Default::default(),
+            after_refused: Default::default(),
+            refusal_sites: Default::default(),
         }
     }
 
@@ -969,22 +1048,6 @@ pub(crate) struct UnitResult {
     sidecar_start: std::time::Duration,
 }
 
-/// ADR-066 amendment 10, decision 6: once the run stopped at its hard memory limit, the tests of `u` that have no
-/// outcome are not run, with the limit as the reason (the tests already done keep theirs).
-fn not_reached(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutcomes {
-    let Some(why) = crate::events::halted() else {
-        return done;
-    };
-    let o = &lowered.program.objects[u.oi];
-    for r in test_routines(o) {
-        if u.run_only.keeps(o.id.unwrap_or(0), &r.name) && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name))
-        {
-            done.0.push((r.name.clone(), Outcome::NotRun(why.clone())));
-        }
-    }
-    done
-}
-
 /// The `[Test]` routines of a codeunit.
 fn test_routines(o: &al_ir::Object) -> impl Iterator<Item = &al_ir::Routine> {
     o.routines
@@ -1020,7 +1083,7 @@ fn run_unit(
             Vec::new(),
             Scratch::new(clock),
         );
-        let result = Ok(not_reached(lowered, u, empty));
+        let result = Ok(accounted::accounted(lowered, u, empty));
         crate::events::uninstall();
         return UnitResult {
             si: u.si,
@@ -1081,68 +1144,43 @@ fn run_unit(
         );
         (done, stacks, times, hits, crate::coverage::finish(), scratch)
     }))
-    .map_err(|p| {
-        p.downcast_ref::<String>()
-            .cloned()
-            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_default()
-    });
-    let result = result.map(|done| not_reached(lowered, u, done));
-    // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
+    .map_err(|p| panic_text(&*p));
+    let result = result.map(|done| accounted::accounted(lowered, u, done));
+    // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now. They
+    // carry no call stack, time or coverage: the loop keeps those of a test in the same iteration that reports it.
     if crate::events::wants_events() {
         let have = crate::events::reported();
         let name = lowered.program.objects[u.oi].name.clone();
-        let event =
-            |test: &str, outcome: Outcome, call_stack: String, time, coverage, assumptions| crate::events::TestEvent {
-                codeunit: u.id,
-                codeunit_name: name.clone(),
-                test: test.to_string(),
-                outcome,
-                call_stack,
-                time,
-                coverage,
-                captured: None,
-                stubs: Vec::new(),
-                ui_answered: Vec::new(),
-                entry: None,
-                slept_ms: 0,
-                assumptions,
-            };
+        let event = |test: &str, outcome: Outcome, assumptions| crate::events::TestEvent {
+            codeunit: u.id,
+            codeunit_name: name.clone(),
+            test: test.to_string(),
+            outcome,
+            call_stack: String::new(),
+            frames: Vec::new(),
+            time: std::time::Duration::ZERO,
+            coverage: Vec::new(),
+            captured: None,
+            stubs: Vec::new(),
+            ui_answered: Vec::new(),
+            entry: None,
+            slept_ms: 0,
+            assumptions,
+            ran_after_refused: None,
+            refusal: None,
+        };
         match &result {
-            Ok((done, stacks, times, hits, covs, _)) => {
+            Ok((done, _, _, hits, _, _)) => {
                 for (test, outcome) in done.iter().filter(|(t, _)| !have.contains(t)) {
-                    let stack = stacks.iter().find(|(n, _)| n == test).map(|(_, s)| s.clone());
-                    let time = times
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map_or(std::time::Duration::ZERO, |(_, d)| *d);
-                    let cov = covs
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map(|(_, c)| c.clone())
-                        .unwrap_or_default();
+                    // A method the runner's OnBeforeTestRun skipped keeps its marks on its Skipped row (`keep_skip_marks`).
                     let marks = hits.iter().find(|(n, _)| n == test).map(|(_, h)| h.clone());
-                    crate::events::report(event(
-                        test,
-                        outcome.clone(),
-                        stack.unwrap_or_default(),
-                        time,
-                        cov,
-                        marks.unwrap_or_default(),
-                    ));
+                    crate::events::report(event(test, outcome.clone(), marks.unwrap_or_default()));
                 }
             }
             Err(msg) => {
                 for r in test_routines(&lowered.program.objects[u.oi]).filter(|r| !have.contains(&r.name)) {
                     let why = Outcome::NotRun(format!("runtime panic (bug): {msg}"));
-                    crate::events::report(event(
-                        &r.name,
-                        why,
-                        String::new(),
-                        std::time::Duration::ZERO,
-                        Vec::new(),
-                        Vec::new(),
-                    ));
+                    crate::events::report(event(&r.name, why, Vec::new()));
                 }
             }
         }
@@ -1310,8 +1348,18 @@ impl<T: Send + 'static> Drop for Retiring<T> {
     }
 }
 
+/// The message of a caught panic's payload `p` (a `String` or `&str`); empty for any other payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod absent_publisher_tests;
+mod accounted;
+pub(crate) mod after_refused;
 mod al_runner;
 #[cfg(test)]
 mod al_runner_tests;
@@ -1325,10 +1373,13 @@ mod carry_after;
 mod case_lookup;
 mod chain;
 mod chain_walk;
+#[cfg(test)]
+mod company_data_tests;
 mod compile_halt;
 mod compiled;
 mod corpus;
 mod data_driven;
+mod deferred_end;
 #[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]
@@ -1379,6 +1430,9 @@ mod numbers_taken;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;
+#[cfg(test)]
+mod record_ref_get_caller_tests;
+mod refusal_sites;
 mod run;
 #[cfg(test)]
 mod run_clock_tests;
@@ -1391,7 +1445,6 @@ pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
 mod stop;
-mod strict_taint;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]

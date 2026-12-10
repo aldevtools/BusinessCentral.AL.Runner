@@ -88,6 +88,12 @@ pub(super) fn not_run(o: &Outcome, part: &str) -> bool {
     matches!(o, Outcome::NotRun(m) if m.contains(part))
 }
 
+/// ADR-083 decision 1: a failure after failed test `failed` that left a manual binding this test started with (main's
+/// "left a manual event subscription bound"): it stays a failure and its last line names that failed test.
+pub(super) fn after_failed(o: &Outcome, failed: &str) -> bool {
+    matches!(o, Outcome::Fail(m) if m.contains(&format!("\nran after failed test {failed} (")))
+}
+
 // IsolProbeCommit.Codeunit.al:145-166 (C1-C3) and corpus:"LT SD Isol Commit Error" (E2-E5), runner 61300: under
 // TestIsolation = Function every test is rolled back, the part before its Commit() too, whether it passes or fails.
 const COMMITS: &str = r#"
@@ -460,11 +466,11 @@ fn issue_8152_after_a_failed_test_that_committed_a_new_sequence_the_next_test_co
     assert_eq!(outcome(&o, "T2_InsertAfterFailedTest"), &Outcome::Pass, "{o:?}");
 }
 
-// A failed test after an earlier test was refused mid-run: its failure is reported as not trusted, but its body still
-// ended with an AL error, so the sequences it deleted or restarted stay refused for the later tests (review of al-runner
-// issue 8002, round one).
+// A failed test after an earlier test was refused: its failure is reported with the refused test named (ADR-083 decision
+// 1), and its body ended with an AL error, so the sequences it deleted or restarted stay refused for the later tests
+// (review of al-runner issue 8002, round one).
 #[test]
-fn under_a_codeunit_runner_a_failure_reported_as_not_trusted_still_marks_the_sequences_it_changed() {
+fn under_a_codeunit_runner_a_failure_after_a_refused_test_still_marks_the_sequences_it_changed() {
     let src = r#"
 codeunit 50736 "Untrusted Failure"
 {
@@ -488,7 +494,7 @@ codeunit 50736 "Untrusted Failure"
         "{o:?}"
     );
     assert!(
-        not_run(outcome(&o, "T03_DeleteFails"), "this failure is not trusted"),
+        matches!(outcome(&o, "T03_DeleteFails"), Outcome::Fail(m) if m.starts_with("boom\nran after refused test T02_NextRefused (")),
         "{o:?}"
     );
     assert!(

@@ -77,6 +77,7 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            xrec_operation: _,
             xp_pass_views: _,
             frames: _,
             runner_steps: _,
@@ -104,6 +105,7 @@ impl Session {
             tasks: _,
             install_scope: _,
             company_build: _,
+            opening_company: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -126,6 +128,8 @@ impl Session {
             sequences_changed: _,
             // Counts and insert stamps al-testrun compares within one test only (`sequence_start.rs`).
             access_notes: _,
+            // Begun by al-testrun when a test codeunit begins (`sequence_tx.rs`).
+            sequence_tx: _,
             // Set by the caller after the install code, from the run's order (al-testrun `order_hint.rs`).
             numbers_unmeasured: _,
             singletons: _,
@@ -162,7 +166,7 @@ impl Session {
             // Carried: the Baseline.
             next_row_version: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
-            deletes: _,
+            writes: _,
             rollbacks: _,
             install_row_version: _,
             // Made from the engine's test data, the same in every session of the run.
@@ -180,10 +184,15 @@ impl Session {
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
+            insert_delete_calls: _,
+            write_calls: _,
+            statement_table_triggers: _,
+            modify_all_pk_xrec: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
             run_callers: _,
+            walk_test_locals: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
@@ -216,6 +225,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,
@@ -251,6 +261,8 @@ impl Session {
             blob_sources: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
+            // Checked too (the `refuse` class, `session_fields.rs`).
+            appended_key_marked: _,
             // Caches of what the program defines: the same values in every session.
             initial_cache: _,
             adhoc_tables: _,
@@ -301,6 +313,7 @@ impl Session {
             work_date: _,
             global_language: _,
             caption_translations: _,
+            full_get_rows: _,
             ui_caption_translated: _,
             get_load: _,
             sysid_load: _,
@@ -420,7 +433,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         transaction_type: _,
         type_origin: _,
         test_ended,
-        saved_types,
         runner_tx_rolled_back,
         lock_timeout: _,
         lock_timeout_duration: _,
@@ -432,6 +444,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         rollback_unpinned,
         rollback_kind,
         last_commit_wrote: _,
+        last_commit: _,
         open,
         failed_sql_rename,
         insert_from_al,
@@ -446,6 +459,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         try_depth,
         assert_frames,
         used_tries,
+        set_aside_tries,
         guarded_runs,
         guarded_bodies,
         xp_export_try_world,
@@ -454,7 +468,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
         reads::as_new(!test_ended, "tx.test_ended"),
-        reads::as_new(saved_types.is_empty(), "tx.saved_types"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),
@@ -481,6 +494,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
         reads::as_new(used_tries.is_empty(), "tx.used_tries"),
+        reads::as_new(*set_aside_tries == 0, "tx.set_aside_tries"),
         reads::as_new(guarded_runs.is_empty(), "tx.guarded_runs"),
         reads::as_new(guarded_bodies.is_empty(), "tx.guarded_bodies"),
         reads::as_new(xp_export_try_world.is_none(), "tx.xp_export_try_world"),

@@ -36,8 +36,8 @@ type JoinedRow = Vec<Vec<Value>>;
 type Stamps = Vec<(u32, u64)>;
 
 /// `ColumnNo`: the FNV-1a 32 hash of the column's name in UTF-16LE, read as a signed 32-bit
-/// number, without its sign (record/PnAQueryFiltersColumnNo.al:143-150 for
-/// four columns and a filter element, :168-175 for seven aggregated columns). The one hash whose
+/// number, without its sign (corpus:"LT PnA Q Filters"/ColumnNo_Plain for
+/// four columns and a filter element, corpus:"LT PnA Q Filters"/ColumnNo_Aggregated for seven aggregated columns). The one hash whose
 /// absolute value does not fit (`i32::MIN`) is not pinned and is refused.
 fn column_no(name: &str) -> Result<i32, Signal> {
     let mut h: u32 = 0x811c_9dc5;
@@ -64,7 +64,7 @@ fn arg_col(args: &[Value], i: usize) -> Result<usize, Signal> {
 fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool]) -> Result<Ordering, Signal> {
     for (i, (x, y)) in a.iter().zip(b).enumerate() {
         // Text sorts and groups by the database collation (case sensitive), not by code point
-        // (queries/TestQueryRuntimeContracts.al:Query_OrderByText_UsesTheDatabaseCollation_NotOrdinalOrder).
+        // (corpus:"Probe Query Contracts"/Query_OrderByText_UsesTheDatabaseCollation_NotOrdinalOrder).
         let o = match (text_of(x), text_of(y)) {
             (Some(s), Some(t)) if matches!(x, Value::Text(_) | Value::Code(_)) => {
                 collation::compare(&s, &t).map_err(|_| {
@@ -130,7 +130,7 @@ struct Plan {
     having: Vec<(usize, FilterExpr)>,
     /// Filters on stored fields of a left-outer-joined dataitem: (dataitem, field, filter). They
     /// apply after the join, to the values of the joined row, which for an unmatched parent are the
-    /// defaults (queries/TestQueryOuterJoinDescendingSaveAsContracts.al:
+    /// defaults (corpus:"Probe Query Outer Desc SaveAs":
     /// a filter drops the unmatched parents unless it admits 0).
     outer: Vec<(usize, usize, FilterExpr)>,
 }
@@ -164,7 +164,7 @@ impl QueryReader {
 impl Session {
     /// An instance of query `object` whose hidden `__query` slot holds `q`, so a procedure's
     /// unqualified `SetRange` and the like act on the query the caller holds
-    /// (queries/TestQueryDataItemTableFilterDatabaseConst.al:96-136).
+    /// (corpus:"QDB Table Filter Tests"/PrecompiledQuery_SetSourceFilter_NoThrow, corpus:"QDB Table Filter Tests"/PrecompiledQuery_AppliesEveryConditionOfItsTableFilter, corpus:"QDB Table Filter Tests"/PrecompiledQuery_NoQualifyingRow_ReadsOneRowSummingZero).
     pub(crate) fn query_instance(
         &mut self,
         object: usize,
@@ -213,7 +213,7 @@ impl Session {
         if qs.borrow().in_before_open {
             match method {
                 // CurrQuery.Open and CurrQuery.Close inside OnBeforeOpen raise; the trigger does not run again
-                // (streams/ChQueryLeads.al:259-290, OnBeforeOpen_CallsOpen / _CallsClose).
+                // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsOpen, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsClose, OnBeforeOpen_CallsOpen / _CallsClose).
                 "Open" | "Close" => {
                     return Err(Signal::Error(Box::new(al_builtins::native::AlError {
                         message:
@@ -224,13 +224,13 @@ impl Session {
                     })));
                 }
                 // SaveAsXml there returns false after writing bytes the corpus only counts
-                // (streams/ChQueryLeads.al:271-278): their content is not pinned.
+                // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml): their content is not pinned.
                 "SaveAsXml" | "SaveAsJson" | "SaveAsCsv" => {
                     return unsupported(format!(
                         "CurrQuery.{method} inside OnBeforeOpen (the bytes it writes are not pinned)"
                     ));
                 }
-                // Read on a query opened for the first time returns false (ChQueryLeads.al:294-301); on a query
+                // Read on a query opened for the first time returns false (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsRead); on a query
                 // that was open before, it is not pinned.
                 "Read" if qs.borrow().run.is_some() => {
                     return unsupported(
@@ -253,13 +253,13 @@ impl Session {
             }
             "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
-                // Opening an open query is not an error (queries/TestQueryRuntimeContracts.al:
+                // Opening an open query is not an error (corpus:"Probe Query Contracts":
                 // Query_StateMisuse_DoesNotThrow); once rows were read what it does is not pinned.
                 if qs.borrow().run.as_ref().is_some_and(|r| r.started) {
                     Self::query_open_started(&qs)?;
                 }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
-                // applies to this read (queries/TestQueryOnBeforeOpenVariablesContracts.al:104-140).
+                // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
                 if let Some(ri) = engine.program.objects[object]
                     .routines
                     .iter()
@@ -288,10 +288,10 @@ impl Session {
                 let col = arg_col(args, 0)?;
                 // A filter set after Open and before the first Read is in force when the query runs.
                 // After a Read that did not reach the end the filter is set, and the next Read raises until the query is
-                // opened again (queries/flowfields-filters/QuerySetRangeAfterRead.al:52-77, SetRange_AfterFirstRead;
-                // queries/P131QuerySetRangeAfterRead.al:105-132, SetFilter).
+                // opened again (corpus:"LT F3 Query Range"/SetRange_AfterFirstRead, SetRange_AfterFirstRead;
+                // corpus:"LT P131 Query SetRange"/P131_Query_SetFilterAfterRead_ThenReopen, SetFilter).
                 // The same after the last Read returned false: the filter is set and the next Read raises
-                // (queries/P131QuerySetRangeAfterRead.al:141-157, P131_Query_SetRangeAfterLastRead_AndAfterClose).
+                // (corpus:"LT P131 Query SetRange"/P131_Query_SetRangeAfterLastRead_AndAfterClose, P131_Query_SetRangeAfterLastRead_AndAfterClose).
                 if let Some(run) = qs.borrow_mut().run.as_mut().filter(|r| r.started) {
                     run.filters_changed = true;
                 }
@@ -312,11 +312,11 @@ impl Session {
                 } else if text_of(args.get(1).unwrap_or(&Value::Null)).is_some_and(|t| t.is_empty()) && args.len() <= 2
                 {
                     // An empty SetFilter clears the filter
-                    // (queries/TestQueryRuntimeContracts.al:Query_GetFilters_TextForSingleAndCombinedFilters).
+                    // (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters).
                     None
                 } else {
                     let text = crate::filter_text_arg::filter_text(args.get(1));
-                    // Only a record's SetFilter is pinned to keep such a placeholder as written (record/filters/W4Filters.al:661-695).
+                    // Only a record's SetFilter is pinned to keep such a placeholder as written (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ).
                     if args.len() > 2 && al_builtins::filter::placeholder_next_to_wildcard(&text) {
                         return Err(Signal::Unsupported(
                             "Query SetFilter with a placeholder next to a wildcard (not pinned)".into(),
@@ -353,7 +353,7 @@ impl Session {
                 let q = qs.borrow();
                 Self::refuse_plain_static_filter(&def.columns[col], "GetFilter")?;
                 // The corpus reads such a filter back only through GetFilters (queries/flowfields-filters/
-                // QueryOuterFlowBelowJoin.al:381), which names it by another field.
+                // corpus:"LT QOJ Outer Flow Below Join"/TryRows_QInnerOuterF), which names it by another field.
                 if def.columns[col].flow_below_join {
                     return unsupported(format!(
                         "GetFilter of query column {} over a FlowField of a dataitem below the top dataitem's child (not pinned)",
@@ -363,7 +363,7 @@ impl Session {
                 match q.filters.iter().find(|(c, _)| *c == col) {
                     Some((_, e)) => self.filter_text(e).map(|s| Value::Text(s.into())),
                     // The static ColumnFilter of an aggregated column reads back as its filter text
-                    // (queries/flowfields-filters/Y78QueryOuterAggFilter.al:1364 `>0`, :1391 `0`).
+                    // (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates `>0`, corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates `0`).
                     None if def.columns[col].method.is_some() && def.columns[col].static_filter.is_some() => {
                         match self.static_column_filter(&def.columns[col])? {
                             Some(e) => self.filter_text(&e).map(|s| Value::Text(s.into())),
@@ -375,7 +375,7 @@ impl Session {
             }
             "GetFilters" => {
                 // `Caption: filter` pairs joined by `, `
-                // (queries/TestQueryRuntimeContracts.al:Query_GetFilters_TextForSingleAndCombinedFilters).
+                // (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters).
                 let q = qs.borrow();
                 let mut parts = Vec::new();
                 let filters = self.get_filters_list(def, &q.filters)?;
@@ -404,7 +404,7 @@ impl Session {
                         other => return unsupported(format!("TopNumberOfRows({})", other.describe())),
                     };
                     if n < 0 {
-                        // Corpus queries/TestQueryTopProperty.al:178.
+                        // corpus:"QTP Query Top Property"/MethodNegative_Errors.
                         return Err(Signal::Error(Box::new(AlError {
                             message: "Top number of rows cannot be negative".into(),
                             code: String::new(),
@@ -413,9 +413,9 @@ impl Session {
                         })));
                     }
                     // On an open query the call raises nothing, the next Read raises the metadata-changed error, and Open
-                    // again reads with the new top (queries/read-lifecycle/PnAQueryOpenRead.al:247-290,
+                    // again reads with the new top (corpus:"LT PnA Q OpenRead"/PX_TopNumberOfRows_AroundOpen,
                     // PX_TopNumberOfRows_AroundOpen: after Open, and after a Read that did not reach the end). After the
-                    // last row the same (PnAQueryOpenRead.al TH_TopAfterEmptyOpen_ThenReopen, TH_TopAfterFullRead_ThenReopen,
+                    // last row the same (corpus:"LT PnA Q OpenRead" TH_TopAfterEmptyOpen_ThenReopen, TH_TopAfterFullRead_ThenReopen,
                     // TH_TopTwiceWhileOpen_LastValueCounts).
                     if qs.borrow().run.is_some() {
                         if let Some(run) = qs.borrow_mut().run.as_mut() {
@@ -429,10 +429,10 @@ impl Session {
             "SecurityFiltering" => {
                 let members = al_builtins::sysenum::option_members("SecurityFilter").expect("known");
                 match args.first() {
-                    // Corpus queries/TestQueryObject.al:382-390.
+                    // corpus:"Test Query Object"/Query_SecurityFiltering_SetIgnored_GetIgnored.
                     Some(Value::Option(i, _)) => {
                         if members[*i as usize].eq_ignore_ascii_case("Validated") {
-                            // queries/TestQueryRuntimeContracts.al:Query_SecurityFiltering_DefaultAndValidated
+                            // corpus:"Probe Query Contracts"/Query_SecurityFiltering_DefaultAndValidated
                             return Err(Signal::Error(Box::new(AlError {
                                 message: "SECURITYFILTERING cannot be set to \"Validated\" on a Query.".into(),
                                 code: "Argument".into(),
@@ -468,7 +468,7 @@ impl Session {
     }
 
     /// `SaveAsXml(OutStream)` and `SaveAsJson(OutStream)` run the query with the filters set now, whether it is open or not
-    /// (queries/TestQueryOuterJoinDescendingSaveAsContracts.al:Query_SaveAsXml_And_SaveAsJson_Output); the bytes are
+    /// (corpus:"Probe Query Outer Desc SaveAs"/Query_SaveAsXml_And_SaveAsJson_Output); the bytes are
     /// `query_save_as.rs`.
     fn query_save_as(&mut self, def: &ir::Query, qs: &Qs, method: &str, args: &[Value]) -> Result<Value, Signal> {
         let filters = qs.borrow().filters.clone();
@@ -538,9 +538,9 @@ impl Session {
     }
 
     /// `Query.SaveAsXml(Number, OutStream)`. Of a query: the file of the instance call with no filters, and Yes
-    /// (reports/request-page/P105QryXmlContentSM.al:115-131 SaveAsXml_Static_Content). Of an id no query has: No, and
-    /// nothing raises (reports/request-page/P105QryXml.al:163-177). With the answer dropped that raises MetadataNotFound
-    /// (queries/CgQueryLeads.al:656-690), served from the callers corpus PR 1716 measures (`Session::missing_object_of_run`)
+    /// (corpus:"LT SM QryXml Content"/SaveAsXml_Static_Content). Of an id no query has: No, and
+    /// nothing raises (corpus:"LT P105 XmlQry Tests"/P105_SaveAsXml_Stream_NameFilter, corpus:"LT P105 XmlQry Tests"/P105_SaveAsXml_Stream_UnknownId). With the answer dropped that raises MetadataNotFound
+    /// (corpus:"LT CG Query Leads"/SaveAs_UnknownQueryId_Errors), served from the callers corpus PR 1716 measures (`Session::missing_object_of_run`)
     /// and refused from every other.
     fn query_save_xml_static_op(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Integer(id)) = args.first() else {
@@ -570,7 +570,7 @@ impl Session {
     }
 
     /// `Query.SaveAsCsv(Number, OutStream)`: the query of that id with no filters. An id no query has writes nothing and
-    /// raises nothing (xmlports/import/XpTQuerySave.al:SaveAsCsv_UnknownQueryId).
+    /// raises nothing (corpus:"LT XpT Query Save"/SaveAsCsv_UnknownQueryId).
     fn query_save_csv_static(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let id = match args.first() {
             Some(Value::Integer(n)) => *n,
@@ -598,7 +598,7 @@ impl Session {
     }
 
     /// The rows of a query as CSV: the column names, then a row per line, each line ended by a line feed. A text with a comma or a
-    /// quote is quoted, a Boolean reads True or False, (xmlports/import/XpTQuerySave.al).
+    /// quote is quoted, a Boolean reads True or False, (corpus:"LT XpT Query Save").
     /// Other column types are not pinned.
     fn query_save_csv(
         &mut self,
@@ -651,7 +651,7 @@ impl Session {
             }
         }
         let (rows, _) = self.query_rows(run, def, filters)?;
-        // The file of queries/W7QueryLifecycle.al:SaveAsCsv_NonIntegerColumns (a Date column and a text with an accent) is 83 bytes
+        // The file of corpus:"W7 Query Lifecycle"/SaveAsCsv_NonIntegerColumns (a Date column and a text with an accent) is 83 bytes
         // where this writes 81; which of the two accounts for the difference is not pinned, so neither is written.
         if rows.iter().any(|r| {
             r.columns
@@ -705,7 +705,7 @@ impl Session {
             out.push_str("\r\n");
         }
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
-        // (reports/request-page/P105QryCsv.al:290-316, a longer second file). Whether a shorter one
+        // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
         // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
         let (pos, len) = {
             let b = blob.borrow();
@@ -748,7 +748,7 @@ impl Session {
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a
             // row does (corpus branch al-runtime-rs-staging-uh ab6c6eb2, PR 799: errors/lt-ms-refusals-131/
-            // P131QueryOuterFilter.al UH_Query_ReadFilter_BeforeOpen, UH_Query_ReadFilter_OpenNoRead; al-runner
+            // corpus:"LT P131 Query Outer" UH_Query_ReadFilter_BeforeOpen, UH_Query_ReadFilter_OpenNoRead; al-runner
             // issue 6173). After a Read BC returns another column's value or crashes (UH's probe, not pinned);
             // after Close or after the last row nothing is pinned.
             let before_any_row = match &qs.run {
@@ -761,13 +761,13 @@ impl Session {
                     def.columns[column].name
                 ));
             }
-            // Pinned by queries/P131QueryOuterFilter.al UH_Query_ReadFilter_BeforeOpen, UH_Query_ReadFilter_OpenNoRead (was assumption `query-filter-element-read-without-row`).
+            // Pinned by corpus:"LT P131 Query Outer" UH_Query_ReadFilter_BeforeOpen, UH_Query_ReadFilter_OpenNoRead (was assumption `query-filter-element-read-without-row`).
         }
         match qs.run.as_ref().and_then(|r| r.current.as_ref()) {
             Some(row) => Ok(row[column].clone()),
             None => {
                 // Before Open, after Open and before the first Read, and after the last row alike
-                // (queries/TestQueryRuntimeContracts.al:Query_ColumnRead_WithoutARow_ThrowsQueryNoDataSet).
+                // (corpus:"Probe Query Contracts"/Query_ColumnRead_WithoutARow_ThrowsQueryNoDataSet).
                 Err(Signal::Error(Box::new(AlError {
                     message: format!(
                         "You have not yet retrieved a data row for this query. The value for column '{}' can only be accessed after a row is retrieved with a call to the READ function.",
@@ -785,7 +785,7 @@ impl Session {
     fn column_caption(&self, def: &ir::Query, col: usize) -> Result<String, Signal> {
         let c = &def.columns[col];
         // GetFilters names a filter on such a FlowField by another field's caption (`Name`, `Line No.` and `timestamp` for the
-        // Lookup, Count and Exist FlowFields of queries/flowfields-filters/QueryOuterFlowBelowJoin.al:648-685); which field is
+        // Lookup, Count and Exist FlowFields of corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_CountAndExistFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_Columns_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_Columns_CountAndExistFilters); which field is
         // not known, so the caption is refused, with or without a Caption property.
         if c.flow_below_join {
             return unsupported(format!(
@@ -798,7 +798,7 @@ impl Session {
             return Ok(caption.clone());
         }
         // A totals column (Sum, Count, Average, Min, Max) without a Caption is captioned by its name
-        // (queries/CfQueryLeads.al:174-182, :276; queries/flowfields-filters/Y78QueryOuterAggFilter.al:1041).
+        // (corpus:"LT CF Query Leads"/TotalsColumns_NameAndCaption, corpus:"LT CF Query Leads"/CountColumn_RuntimeType; corpus:"LT Y78 Query Agg Outer"/Y78_Left_RuntimeFilterOnAggregates_A).
         if c.method.is_some() {
             return Ok(c.name.clone());
         }
@@ -806,7 +806,7 @@ impl Session {
             return unsupported("the caption of a Count column without a Caption property (not pinned)");
         };
         let t = self.engine.tables[def.items[c.item].table].clone().expect("table");
-        match self.field_caption_written(&t, field)? {
+        match self.field_caption_written(&t, field, false)? {
             crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
             crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
                 "the caption of query column {} whose field's CaptionClass `{class}` the platform translates (not pinned for a query column)",
@@ -823,17 +823,17 @@ impl Session {
     /// The filters in the order `GetFilters` prints them.
     ///
     /// Filters on columns only come in column order, whatever the order they were set in
-    /// (queries/W7QueryFilters.al: GetFilters_*, all 13 orders over seven columns, BC 27.5 and 29.0).
+    /// (corpus:"W7 Query Filters": GetFilters_*, all 13 orders over seven columns, BC 27.5 and 29.0).
     ///
     /// With a filter element among them the order depends on the order of setting. Each filter is
     /// placed when it is set: a column goes before the first column already filtered that comes
     /// after it in column order (filter elements do not count), else last; a filter element goes
     /// before the first column already filtered that is not the first column of the query (other
     /// filter elements do not count), else last. This rule matches every case of
-    /// record/PnAQueryFiltersColumnNo.al:59-118 and :182-260 (one filter element after the columns),
-    /// :263-342 (two filter elements, columns whose column order differs from their field order),
-    /// queries/TestQueryRuntimeContracts.al:219-268 (one filter element between the columns) and
-    /// queries/P133QueryOuterFilters.al:657-718 (two filter elements on two dataitems, every order
+    /// corpus:"LT PnA Q Filters"/FilterElement_And_OtherColumns, corpus:"LT PnA Q Filters"/PW_GetFilters_Order_Plain (one filter element after the columns),
+    /// corpus:"LT PnA Q Filters"/PW_GetFilters_Order_Mixed (two filter elements, columns whose column order differs from their field order),
+    /// corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder (one filter element between the columns) and
+    /// corpus:"LT P133 Query Outer Filters"/PX_Query_GetFilters_TwoDataItems_FilterElements_1, corpus:"LT P133 Query Outer Filters"/PX_Query_GetFilters_TwoDataItems_FilterElements_2 (two filter elements on two dataitems, every order
     /// of four filters). Outside those shapes it is not pinned and is refused: more than two filter
     /// elements, filters on more than two dataitems or on aggregated columns, a field filtered
     /// twice, or a filter set again or removed (`filter_replaced`).
@@ -894,9 +894,9 @@ impl Session {
     }
 
     /// `Open` on a query that was read from. After a filter changed mid-read it runs again with the new filters
-    /// (queries/read-lifecycle/PnAQueryOpenRead.al:125-170, SetRangeAndOpenAfterRead: `next-entry` 4). After the last row
+    /// (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead, corpus:"LT PnA Q OpenRead"/CloseSetRangeReopen, SetRangeAndOpenAfterRead: `next-entry` 4). After the last row
     /// (with or without a SetRange or SetFilter since) it runs again too, with the new filters
-    /// (queries/read-lifecycle/QueryReadToEnd.al:88,130,172: SetRange_AfterLastRow_ThenOpenAndRead,
+    /// (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow: SetRange_AfterLastRow_ThenOpenAndRead,
     /// SetFilter_AfterLastRow_ThenOpenAndRead, Open_Twice_AfterLastRow). The one pinned Open while rows are left is
     /// `query_reopen`'s; any other is not pinned.
     fn query_open_started(qs: &Qs) -> Result<(), Signal> {
@@ -918,8 +918,8 @@ impl Session {
 
     fn query_read(&mut self, def: &ir::Query, qs: &Qs) -> Result<Value, Signal> {
         // Read on a query that is not open returns false
-        // (queries/TestQueryRuntimeContracts.al:Query_StateMisuse_DoesNotThrow).
-        // With the result unused the statement raises (xmlports/import/XpTQueryBasic.al:Read_BeforeOpen, Read_AfterClose).
+        // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
+        // With the result unused the statement raises (corpus:"LT XpT Query Basic"/Read_BeforeOpen, Read_AfterClose).
         if qs.borrow().run.is_none() {
             if self.ret_used {
                 return Ok(Value::Boolean(false));
@@ -950,7 +950,7 @@ impl Session {
         }
         // A write to a table the query reads, made between two Reads, invalidates the result set;
         // Read then reads again and resumes after the last row it returned, in the query's order
-        // (corpus queries/TestQueryReadAfterWrite.al:102-179).
+        // (corpus:"QRW Query Read After Write"/OrderedQuery_ModifyEachRowInLoop_ResumesAfterLastRow, corpus:"QRW Query Read After Write"/OrderedQuery_InsertInLoop_ReturnsOnlyRowsAfterThePosition, corpus:"QRW Query Read After Write"/OrderedQuery_DeleteInLoop_SkipsTheDeletedRow, corpus:"QRW Query Read After Write"/OrderedQuery_ModifyInLoop_NextRowCarriesItsOwnValues).
         let now = self.query_stamps(def);
         if qs.borrow().run.as_ref().expect("open").stamps != now {
             if def.columns.iter().any(|c| c.method.is_some()) && !self.aggregated_reread_pinned(def, qs) {
@@ -995,12 +995,12 @@ impl Session {
     /// The aggregated queries whose Read after a write is pinned: Read reads the groups again with the table as it is now and
     /// goes on after the last group it returned, in the query's order, as a plain query does. Pinned facts, each required:
     /// - one dataitem with no DataItemTableFilter (queries/read-lifecycle/QueryAggregatedWriteInLoop.al:41-84,
-    ///   queries/read-lifecycle/QueryLiveWrite.al:22-36);
+    ///   corpus:query:"LT P160 QLiveAgg");
     /// - every column a column of a normal field of type Code or Integer (a group column), or a Count column, or a Sum over a
     ///   normal Integer or Decimal field; no filter element, ColumnFilter or ReverseSign (the same lines);
     /// - no TopNumberOfRows and no SecurityFiltering call;
     /// - the Read before returned a row (every write of the probes sits after a Read that returned one; a Read at the end after
-    ///   DeleteAll did not see a write, QueryLiveWrite.al:144-159);
+    ///   DeleteAll did not see a write, corpus:"LT P160 Query Live Write"/Aggregated_DeleteAllBetweenReads);
     /// - the group columns, the run-time filters and the OrderBy form one of the measured cells (`aggregated_reread_cell`).
     ///
     /// The re-read reads the table as it is, so the kind of write is not a fact of the gate; the probes wrote with Insert, Modify,
@@ -1053,7 +1053,7 @@ impl Session {
     }
 
     /// Runs the query: its rows in order, and the table versions they were read at. `run.object`: the query object, whose
-    /// Execute permission and table reads are checked (the check of Query.Open, Y24PermExecute.al:62-63). What a static
+    /// Execute permission and table reads are checked (the check of Query.Open, corpus:"LT Y24 Perm Execute"/Y24_P20_ExecuteTableDataOnly). What a static
     /// SaveAs of a query the set denies raises is not pinned: refused (docs/probes-needed.md, "Static Query.SaveAs under a
     /// set that denies the query").
     /// Whether table object `table` is the Field table.
@@ -1157,16 +1157,16 @@ impl Session {
             rows
         };
         // Groups with no OrderBy come back sorted by their grouping columns in the order the query
-        // declares them (corpus queries/PWQueryContracts.al:165-178: grouping by Grp2 then Grp1 gives
+        // declares them (corpus:"PW Query Probe"/Groups_NoOrderBy_GroupColumnsDoNotStartWithKey: grouping by Grp2 then Grp1 gives
         // `A 1`, `A 2`, `B 2`, `C 1`), which `group_rows` already does; grouping columns that start
-        // with the root key give that key's order (queries/TestQueryCrossJoinContracts.al:202-213).
+        // with the root key give that key's order (corpus:"Probe Query Cross Join"/CrossJoin_SumOfTheInnerItem_IsTheSameForEveryOuterRow).
         sort_by_key(&mut rows, |r| &r.key, &dirs)?;
         // Rows that tie on every OrderBy column and still differ are ordered by the primary key
-        // ascending (corpus queries/TestQueryOrderAfterWrite.al:92-104, ascending only); grouped rows
+        // ascending (corpus:"QRO Query Order After Write"/ByAmount_NoWrite_ReadsInOrderByOrder, corpus:"QRO Query Order After Write"/ByAmount_ModifyInLoop_ResumesInOrderByOrder, ascending only); grouped rows
         // as below. Ties under a descending OrderBy still ascend by primary key
-        // (queries/TestQueryOuterJoinDescendingSaveAsContracts.al, corpus: .
+        // (corpus:"Probe Query Outer Desc SaveAs", corpus: .
         // Groups of an aggregated query that tie on every OrderBy column stay in the order of their grouping columns, which
-        // `group_rows` produced and the stable sort kept (queries/AzQueryTests.al:526-572, SG_OrderByTies_*).
+        // `group_rows` produced and the stable sort kept (corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingSubThenCat, corpus:"LT AZ Query Tests"/SG_OrderByTies_GroupingCatThenSub, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingKind, corpus:"LT AZ Query Tests"/SG_OrderByTies_DescendingSum, SG_OrderByTies_*).
         Ok(rows)
     }
 
@@ -1191,6 +1191,7 @@ impl Session {
                     _ => return unsupported("a table filter condition of this form"),
                 };
                 plan.scan[i].push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: c.field,
                     expr,
@@ -1200,7 +1201,7 @@ impl Session {
         }
         let has_right = def.items.iter().any(|i| i.right_outer);
         // The table filter of a dataitem other than the right-joined one acts on the joined rows too: a Full join with a filter on
-        // the parent drops the child rows no kept parent links to (P71JoinParent.al:Parent_Full_GrpG1).
+        // the parent drops the child rows no kept parent links to (corpus:"LT P71 Join ParFilter"/Parent_Full_GrpG1).
         if has_right {
             for i in 0..def.items.len() {
                 if !def.items[i].right_outer {
@@ -1212,8 +1213,8 @@ impl Session {
         }
         for (ci, c) in def.columns.iter().enumerate() {
             // A runtime filter on a column replaces the column's static ColumnFilter (corpus
-            // queries/TestQueryColumnFilter.al:62-100); a table filter combines with either
-            // (queries/TestQueryDataItemTableFilter.al:137-229).
+            // corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter); a table filter combines with either
+            // (corpus:"QDTF Table Filter Tests"/DataItemTableFilterStillExcludesARowARuntimeFilterSelects, corpus:"QDTF Table Filter Tests"/DataItemTableFilterAdmitsARowBothFiltersSelect, corpus:"QDTF Table Filter Tests"/DataItemTableFilterReturnsNoRowsWhenNothingMatches, corpus:"QDTF Table Filter Tests"/RuntimeFilterAgreeingWithTheTableFilterOnOneFieldAdmitsTheRows).
             let expr = match runtime.iter().find(|(r, _)| *r == ci) {
                 Some((_, e)) => Some(e.clone()),
                 None => self.static_column_filter(c)?,
@@ -1232,9 +1233,10 @@ impl Session {
             let field = c.field.expect("a column over a field");
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
             if c.filter_element && schema.flow_filter {
-                // Corpus queries/TestQueryFlowFieldColumn.al:150-200: it sets the flow filter of the
+                // corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate, corpus:"QFF Query FlowField Tests"/JoinFlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate: it sets the flow filter of the
                 // FlowFields of the dataitem; it never constrains the rows.
                 plan.flow[c.item].push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1242,10 +1244,11 @@ impl Session {
                 });
             } else if schema.stored && ((item.left_outer && item.parent.is_some()) || has_right) {
                 // With a right or full outer join in the query a filter acts on the joined rows: a root row filtered before the join
-                // would turn the child rows it linked into unlinked ones (queries/joins-links/P71FilterRightFull.al).
+                // would turn the child rows it linked into unlinked ones (corpus:"LT P71 Filter Joined RF").
                 plan.outer.push((c.item, field, expr));
             } else if schema.stored {
                 plan.scan[c.item].push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1253,13 +1256,13 @@ impl Session {
                 });
             } else {
                 // A filter() element over a FlowField is calculated on the rows of its own data item, before the join and the
-                // grouping (queries/CgQueryLeads.al:759,792 for one data item; queries/joins-links/
-                // Y62QueryFlowFieldJoin.al for the top data item of an inner or a left outer join, with and without a Method
-                // column, writer Y62; queries/flowfields-filters/Y67QueryFlowFieldFilter.al:350-401 for the data item an
+                // grouping (corpus:"LT CG Query Leads"/QZ_FilterElement_FlowField_ColumnFilter, corpus:"LT CG Query Leads"/QZ_FilterElement_FlowField_RunTimeFilter for one data item; queries/joins-links/
+                // corpus:"LT Y62 Query FlowField Join" for the top data item of an inner or a left outer join, with and without a Method
+                // column, writer Y62; corpus:"LT Y67 QF Tests"/FlowFieldFilter_Joined_RunTimeOnly, corpus:"LT Y67 QF Tests"/FlowFieldFilter_SingleItem_CountColumn, corpus:"LT Y67 QF Tests"/FlowFieldFilter_Root_LeftOuterSum for the data item an
                 // inner join joins, static and at run time, writer Y67): `plan.post` filters the joined rows by it before
                 // `group_rows` groups them. On a left-outer-joined child of the top data item the compile lets a Count, Lookup or
                 // Exist FlowField through: a joined row without a match meets the filter with the field's default (`project`;
-                // corpus branch al-runtime-rs-staging-r6988, queries/flowfields-filters/QueryOuterFlowFilters.al
+                // corpus branch al-runtime-rs-staging-r6988, corpus:"QOF Outer Flow Filters"
                 // OuterFilterElem_Count_Rows, OuterFilterElem_LookupExist_Rows). Below a deeper outer join, and with a right or
                 // full outer join, it is not pinned.
                 let outer_child = item.left_outer && item.parent.is_some_and(|p| def.items[p].parent.is_none());
@@ -1267,7 +1270,7 @@ impl Session {
                     .any(|i| def.items[i].left_outer && def.items[i].parent.is_some());
                 // One level deeper, in the shape the compile pinned (`ir::QueryColumn::flow_below_join`), a filter() element and a
                 // filter on the column both filter the joined rows by the value calculated per row, the default for a row without
-                // a match (queries/flowfields-filters/QueryOuterFlowBelowJoin.al:695-812, al-runner issue 7401).
+                // a match (corpus:"LT QOJ Outer Flow Below Join", al-runner issue 7401).
                 if c.flow_below_join {
                     plan.post.push((ci, expr));
                     continue;
@@ -1277,7 +1280,7 @@ impl Session {
                         "a filter() element over a FlowField of a joined data item, or in a query with a right or full outer join (not pinned)",
                     );
                 }
-                // P130QueryOuterFlow.al filters only the parent: a filter on a FlowField column of an outer-joined
+                // corpus:"LT P130 Query Outer Flow" filters only the parent: a filter on a FlowField column of an outer-joined
                 // dataitem, which a parent without a match would meet with 0, is not pinned.
                 if !c.filter_element && item.left_outer && item.parent.is_some() {
                     return unsupported("a filter on a FlowField column of an outer-joined dataitem (not pinned)");
@@ -1300,7 +1303,7 @@ impl Session {
 
     /// Refuses a filter getter that would have to print a column or filter element that is not aggregated and has a static
     /// ColumnFilter: no corpus test reads `GetFilter` or `GetFilters` on such a query, with or without a runtime filter on
-    /// that column (queries/TestQueryColumnFilter.al:40-100 pins the rows only; al-runner issue 5199,
+    /// that column (corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter pins the rows only; al-runner issue 5199,
     /// docs/probes-needed.md). The one rule both getters use.
     fn refuse_plain_static_filter(c: &ir::QueryColumn, getter: &str) -> Result<(), Signal> {
         if c.method.is_none() && c.static_filter.is_some() {
@@ -1312,7 +1315,7 @@ impl Session {
     }
 
     /// The filters `GetFilters` prints: the runtime filters and the static ColumnFilter of each aggregated column without
-    /// one (queries/flowfields-filters/Y78QueryOuterAggFilter.al:1363-1392, `SumQ: >0`). A static filter on an aggregated
+    /// one (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates, `SumQ: >0`). A static filter on an aggregated
     /// column next to other filters is not pinned (the order of the pairs). A static filter on a column that is not
     /// aggregated refuses (`refuse_plain_static_filter`).
     fn get_filters_list(
@@ -1385,14 +1388,15 @@ impl Session {
             item.parent.is_some_and(|p| chosen[p].is_empty()) || item.link_items.iter().any(|&a| chosen[a].is_empty());
         if let Some(parent) = item.parent.filter(|_| !parent_missing) {
             // The link reads the parent's row, or an item further out (corpus branch al-runtime-rs-staging,
-            // queries/PXQueryOuterLink.al:6-11). Corpus queries/TestQueryDataItemLinkMultiField.al: every
+            // the file header of corpus:"PX Query Probe"). corpus:"QDTF Multi Link Tests": every
             // equality of the link holds.
             // Parts of one DataItemLink may name different enclosing data items: each part joins to its item
-            // (queries/joins-links/MixedLinkInnerLeft.al:P100_Inner, P100_GrandOnly, P100_InnerColumnFilterOnA, P100_InnerColumnFilterOnC).
+            // (corpus:"LT P100 Mixed Link"/P100_Inner, P100_GrandOnly, P100_InnerColumnFilterOnA, P100_InnerColumnFilterOnC).
             for (k, (own, theirs)) in item.link.iter().enumerate() {
                 let linked = item.link_items.get(k).copied().unwrap_or(parent);
                 let v = ops::convert(chosen[linked][*theirs].clone(), &t.fields[*own].ty)?;
                 filters.push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: *own,
                     expr: FilterExpr::Eq(v),
@@ -1414,7 +1418,7 @@ impl Session {
             })?;
         }
         if rows.is_empty() && item.left_outer && item.parent.is_some() {
-            // Corpus queries/TestQueryJoin.al:117-145: the unmatched parent is kept, the child's
+            // corpus:"QJ Query Join Tests"/LeftOuterJoin_KeepsUnmatchedParent_WithDefaultChildColumns: the unmatched parent is kept, the child's
             // columns hold their defaults (`NO_MATCH` stands for the row, see `row_of`).
             rows.push(NO_MATCH);
         }
@@ -1427,7 +1431,7 @@ impl Session {
     }
 
     /// The rows a right or full outer join adds: the rows of the dataitem that no row of the joined dataitems above links to, with
-    /// those at their defaults (queries/joins-links/P71JoinNone.al:Join_Right_NoFilter, Join_Full_NoFilter; P71ShapeLocFromItem.al:
+    /// those at their defaults (corpus:"LT P71 Join None"/Join_Right_NoFilter, Join_Full_NoFilter; corpus:"LT P71 Shape Loc From Item":
     /// Shape_Full_ZoneN, with the dataitem below an inner join).
     fn expand_unlinked(&mut self, def: &ir::Query, plan: &Plan, out: &mut Vec<JoinedRow>) -> Result<(), Signal> {
         let rights: Vec<usize> = (0..def.items.len()).filter(|&i| def.items[i].right_outer).collect();
@@ -1496,7 +1500,7 @@ impl Session {
             let item = &def.items[c.item];
             let field = c.field.expect("a column over a field");
             // A column over a RecordId field returns the stored RecordId and groups and orders by it like the field
-            // (queries/AzQueryTests.al:212 RecordIdColumn_GroupAndOrderBy).
+            // (corpus:"LT AZ Query Tests"/RecordIdColumn_GroupAndOrderBy).
             let row = &self.filled(item.table, &joined[c.item]);
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
             let mut v = if schema.stored {
@@ -1508,19 +1512,19 @@ impl Session {
             } else if joined[c.item].is_empty() {
                 // A FlowField of a left-outer-joined dataitem with no matching row is the field's default: 0 for a Sum and a
                 // Count (queries/P130QueryOuterFlow.al:167,225), false, 0 and blank for an Exist, a Min, Max or Average and a
-                // Lookup (corpus branch al-runtime-rs-staging-r6988, queries/flowfields-filters/QueryOuterFlowKinds.al
+                // Lookup (corpus branch al-runtime-rs-staging-r6988, corpus:"QOF Outer Flow Kinds"
                 // OuterFlowField_ExistMinMaxAverage_Rows, OuterFlowField_Lookup_Rows).
                 let t = engine.tables[item.table].clone().expect("table");
                 self.default_value(&t.fields[field].ty)
             } else {
                 // A FlowField is calculated per joined row, with the flow filters of its dataitem
-                // (corpus queries/TestQueryFlowFieldColumn.al:37-200, queries/TestQueryJoinFlowFieldGroupBy.al).
+                // (corpus:"QFF Query FlowField Tests", corpus:"QJF Join FF GroupBy Tests").
                 self.check_calc_field(item.table, field)?;
                 let probe = self.probe(item.table, row, &plan.flow[c.item]);
                 self.calc_value(&probe, field)?
             };
             if c.reverse_sign {
-                // Corpus queries/TestQueryReverseSign.al:36-77.
+                // corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnPlainColumn_NegatesTheValue, corpus:"QJ Query Reverse Sign Tests"/PlainColumnWithoutReverseSign_KeepsTheOriginalSign, corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_SameSignRows_NegatesTheTotal.
                 v = negate(v)?;
             }
             out.push(v);
@@ -1559,7 +1563,7 @@ impl Session {
 
     /// The values a column's aggregate reads, one per joined row that has the dataitem. A FlowField is calculated per row
     /// with the flow filters of its dataitem, as `project` does (Method over a FlowField: corpus
-    /// queries/flowfields-filters/QueryFlowFieldAvgMinMax.al).
+    /// corpus:"LT QFlowB AvgMinMax Test").
     fn aggregated_values(
         &mut self,
         def: &ir::Query,
@@ -1583,7 +1587,7 @@ impl Session {
                 let row = self.filled(item.table, &j[c.item]);
                 self.check_calc_field(item.table, field)?;
                 let probe = self.probe(item.table, &row, &plan.flow[c.item]);
-                // A FlowField over no source row is NULL to an average, a minimum and a maximum (QueryFlowFieldAvgMinMax.al).
+                // A FlowField over no source row is NULL to an average, a minimum and a maximum (corpus:"LT QFlowB AvgMinMax Test").
                 if matches!(
                     c.method,
                     Some(ir::QueryMethod::Average | ir::QueryMethod::Min | ir::QueryMethod::Max)
@@ -1626,7 +1630,7 @@ impl Session {
                 _ => groups.push((key, vec![j])),
             }
         }
-        // Corpus queries/TestQueryAggregation.al:102-160: without a grouping column the whole table
+        // corpus:"QJ Query Aggregation Tests": without a grouping column the whole table
         // is one group, even when it is empty.
         if groups.is_empty() && group_cols.is_empty() {
             groups.push((Vec::new(), Vec::new()));
@@ -1640,7 +1644,7 @@ impl Session {
             for (ci, c) in def.columns.iter().enumerate() {
                 let Some(method) = c.method else { continue };
                 // A dataitem that had no match under a left outer join adds no row to its aggregates
-                // (queries/TestQueryOuterJoinDescendingSaveAsContracts.al: `2/sum0/cnt0`).
+                // (corpus:"Probe Query Outer Desc SaveAs": `2/sum0/cnt0`).
                 let all: Vec<Value> = if method == M::Count {
                     Vec::new()
                 } else {
@@ -1662,12 +1666,12 @@ impl Session {
                             }
                         }
                         // BC averages in SQL over the column's own type, so the sum must fit it. Only the Sum
-                        // overflow is pinned (queries/W7QueryAggregates.al:168, whose query also has a Sum column,
-                        // W7QueryObjects.al:183-186): an Average whose sum does not fit is refused.
+                        // overflow is pinned (corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger, whose query also has a Sum column,
+                        // corpus:query:"W7 Q Aggregates Big"): an Average whose sum does not fit is refused.
                         if method == M::Average && !sum_fits_column(&c.ty, sum) {
                             return unsupported("an Average whose sum overflows the column type (not pinned)");
                         }
-                        // Over no rows both give 0 (queries/TestQueryRuntimeContracts.al:
+                        // Over no rows both give 0 (corpus:"Probe Query Contracts":
                         // Query_ScalarAggregates_OverNoRows_ReturnOneRowOfZeros).
                         let total = if method == M::Sum || vs.is_empty() {
                             sum
@@ -1676,12 +1680,12 @@ impl Session {
                             match &c.ty {
                                 // An Integer column averages to an Integer, truncated: 1.33 and 1.5
                                 // both give 1 (Query_Average_IntegerColumnTruncates_...). So do a BigInteger column
-                                // (queries/W7QueryAggregates.al:163 `1`, :172 -14 / 3 = `-4`; CgQueryLeads.al:128) and
+                                // (queries/W7QueryAggregates.al:163 `1`, :172 -14 / 3 = `-4`; corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues) and
                                 // a Duration column (W7QueryAggregates.al:239 5000 / 3 = 1.666 s).
                                 RtType::Decimal => {
                                     // A Decimal column keeps 18 places less the digits before the point:
                                     // 1.33333333333333333 (17 places), and -0.333333333333333333 (18) for the
-                                    // average of -2, 0 and 1 (xmlports/import/XpTQueryAggregates.al:
+                                    // average of -2, 0 and 1 (corpus:"LT XpT Query Aggregates":
                                     // Group_NegativeAndZero). Whether BC rounds or cuts the last place is not pinned: refuse where they differ.
                                     let int_digits = if avg.trunc().is_zero() {
                                         0
@@ -1716,9 +1720,9 @@ impl Session {
                             RtType::BigInteger => {
                                 match i64::try_from(total.trunc().mantissa() / 10i128.pow(total.trunc().scale())) {
                                     Ok(i) => Value::BigInteger(i),
-                                    // queries/W7QueryAggregates.al:168: the Sum of 9223372036854775807 and 1, pinned
-                                    // from BC 29 only (the `#if BC29PLUS` guard at :148). The pin wraps Open and Read
-                                    // in one TryFunction (:120-124), so which of the two raises is not pinned.
+                                    // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger: the Sum of 9223372036854775807 and 1, pinned
+                                    // from BC 29 only (the `#if BC29PLUS` guard at corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger). The pin wraps Open and Read
+                                    // in one TryFunction (corpus:"W7 Query Aggregates"/TryReadBig), so which of the two raises is not pinned.
                                     Err(_) if self.has(al_version::Gate::QueryAggregateOverBigInteger) => {
                                         return Err(crate::transactions::al_error_code(
                                             "An arithmetic overflow occurred while calculating a value, for example when a sum of an Integer field exceeds the maximum value the data type can hold. Use a larger data type, such as BigInteger or Decimal, for the field or the calculation.",
@@ -1767,7 +1771,7 @@ impl Session {
                     }
                 };
                 if c.reverse_sign {
-                    // Corpus queries/TestQueryReverseSign.al:79-125: the group total is negated.
+                    // corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_SameSignRows_NegatesTheTotal, corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_MixedSignRows_NegatesTheTotal: the group total is negated.
                     v = negate(v)?;
                 }
                 columns[ci] = v;
@@ -1808,10 +1812,10 @@ fn sum_fits_column(ty: &RtType, sum: Decimal) -> bool {
 
 /// The group columns (`groups`, positions in `def.columns`), run-time filters and OrderBy of an aggregated query whose re-read
 /// after a write is measured:
-/// - one group column, no run-time filter, no OrderBy (queries/read-lifecycle/QueryAggregatedWriteInLoop.al:75-84, :357-433) or
-///   OrderBy ascending on it (queries/read-lifecycle/QueryLiveWrite.al:22-36);
-/// - every group column but the last two filtered by a SetRange to one value, no OrderBy (QueryAggregatedWriteInLoop.al:41-54,
-///   :139-146);
+/// - one group column, no run-time filter, no OrderBy (corpus:query:"LT QAW Sum By Kind", corpus:"LT QAW Aggregated Write Loop"/Aggregated_OrderByDescending_WritesInLoop, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT QAW Aggregated Write Loop"/AggregatedSum_NoOrderBy_NoFilter_WritesInLoop) or
+///   OrderBy ascending on it (corpus:query:"LT P160 QLiveAgg");
+/// - every group column but the last two filtered by a SetRange to one value, no OrderBy (corpus:query:"LT QAW Overlap",
+///   corpus:"LT QAW Aggregated Write Loop"/Seed, corpus:"LT QAW Aggregated Write Loop"/OpenFiltered);
 /// - every group column but the last filtered by a SetRange to one value, OrderBy descending on the last
 ///   (QueryAggregatedWriteInLoop.al:57-72, :318-328).
 ///

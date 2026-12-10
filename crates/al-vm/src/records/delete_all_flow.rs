@@ -1,5 +1,5 @@
 //! `DeleteAll` on a record with a filter on a FlowField (al-runner issue 6961). Measured on BC 29 by corpus branch
-//! al-runtime-rs-staging-r6961, record/crud/R6961DeleteAllFlowFilter.al:
+//! al-runtime-rs-staging-r6961, corpus:"LT R6961 DeleteAll FlowFilter":
 //! - the FlowField filters select the rows as FindSet does (Exist, Sum with a FlowFilter, Count, Lookup with `<>` matching a
 //!   blank lookup), on a temporary record too (its FlowFields read the real tables), and through RecordRef;
 //! - `DeleteAll()` runs no OnDelete and deletes the rows chosen before the first delete: an Exist over the same table deletes
@@ -80,7 +80,7 @@ impl Session {
         let mut st = state_with_fields(rec, row.into());
         st.filters.clear();
         st.globals = shared.share();
-        self.delete_row(t, &Rc::new(RefCell::new(st)), run)?;
+        self.delete_row(t, &Rc::new(RefCell::new(st)), run, None)?;
         Ok(())
     }
 }

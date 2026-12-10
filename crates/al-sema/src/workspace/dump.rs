@@ -44,8 +44,10 @@ impl Workspace {
             lazy_text: _,
             // How many files the load read: the stored load gives each file without reading it.
             loaded_files: _,
-            user_name_fields,
+            bc_major,
             internals_granted,
+            propagate_dependencies,
+            implied,
         } = self;
         let mut out = String::new();
         for (i, a) in apps.iter().enumerate() {
@@ -111,9 +113,15 @@ impl Workspace {
             u.sort_unstable();
         }
         let _ = writeln!(out, "unreached {unreached:?}");
+        let propagate: Vec<String> = propagate_dependencies
+            .iter()
+            .map(|(id, p)| format!("{id}={p}"))
+            .collect();
+        let _ = writeln!(out, "propagate_dependencies {}", propagate.join(","));
         let _ = writeln!(
             out,
-            "user_name_fields {user_name_fields} internals_granted {internals_granted:?}"
+            "bc_major {bc_major:?} internals_granted {internals_granted:?} implied {:?}",
+            implied.dependencies()
         );
         out
     }

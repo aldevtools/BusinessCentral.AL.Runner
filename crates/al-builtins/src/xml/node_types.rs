@@ -226,13 +226,7 @@ pub(super) fn verify_name_with(name: &str, colon: bool) -> Result<(), Signal> {
         } else {
             continue;
         };
-        return Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: '{message}' at line 0 and position {}.",
-                i + 1
-            ),
-            "Xml:Xml",
-        ));
+        return Err(xml_data_error(&message, 0, i + 1));
     }
     Ok(())
 }

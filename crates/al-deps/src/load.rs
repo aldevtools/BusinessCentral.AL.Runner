@@ -28,6 +28,13 @@ pub struct AppJson {
     pub dependencies: Vec<DepDecl>,
 }
 
+impl AppJson {
+    /// The declared dependencies and floors, as `ModuleInfo.Dependencies` reads them (`al_ir::ListedDependencies`).
+    pub fn listed_dependencies(&self) -> al_ir::ListedDependencies {
+        crate::package::listed_dependencies(&self.dependencies, self.platform.is_some(), self.application.is_some())
+    }
+}
+
 /// The text of a source or manifest file as the AL compiler reads it: UTF-16 little or big endian when it starts with
 /// that byte-order mark, else UTF-8, with a leading UTF-8 byte-order mark dropped. alc 17.0 accepts all of these for
 /// `app.json` and `.al` files (checked on Linux, 2026-10-30; see `an_app_folder_with_byte_order_marks_and_utf16_sources`).
@@ -122,6 +129,18 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
         application: ver(&v, "application")?,
         dependencies,
     })
+}
+
+/// The name a dependency app's file at `path` (inside its package or folder) has in the workspace: `<app>/<path>`, with
+/// `app` the app's name, so the files of two dependency apps never share a name.
+pub fn dependency_file_name(app: &str, path: &str) -> String {
+    format!("{app}/{path}")
+}
+
+/// The path inside its package or folder of the dependency app `app`'s file named `name` ([`dependency_file_name`]);
+/// `None` for a name that is not one of that app's.
+pub fn dependency_file_path<'a>(app: &str, name: &'a str) -> Option<&'a str> {
+    name.strip_prefix(app)?.strip_prefix('/')
 }
 
 /// A package file found in a search directory.
@@ -307,6 +326,8 @@ pub struct DependencyApp {
     pub version: Version,
     pub path: PathBuf,
     pub role: Role,
+    /// The manifest's declared dependencies and floors, before the implied ones are added (`ModuleInfo.Dependencies`).
+    pub listed_dependencies: al_ir::ListedDependencies,
     /// With `Request::lazy_sources`, a package read lazily: `app.files` holds the paths and empty
     /// texts, and this reads a file and hashes the package (ADR-022, "pure tests").
     pub lazy: Option<al_sema::LazySource>,
@@ -356,6 +377,23 @@ impl Loaded {
             v.push(SYSTEM_APP_ID.to_string());
         }
         v
+    }
+
+    /// The one rule for every app, workspace app or dependency package (al-runner issue 10028): appends to the
+    /// `dependencies` of app `id` the [`implied_dependencies`](Self::implied_dependencies) of its floors that it does not
+    /// declare. Which apps get it is the caller's: al-testrun `Dependencies::add_implied_to_folders` for the corpus apps.
+    pub fn add_implied_dependencies(
+        &self,
+        id: &str,
+        dependencies: &mut Vec<String>,
+        platform: bool,
+        application: bool,
+    ) {
+        for d in self.implied_dependencies(platform, application) {
+            if !d.eq_ignore_ascii_case(id) && !dependencies.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
+                dependencies.push(d);
+            }
+        }
     }
 }
 
@@ -642,6 +680,82 @@ pub fn ships_package_data(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The `WebServices.xml` at the root of the app folder or package at `path` (BC publishes its rows when it installs the app):
+/// `None` when there is none, `Unread` when it cannot be read or is not of the form `ExportedData`, then
+/// `TenantWebServiceCollection` or `WebServiceCollection` elements, then `TenantWebService` or `WebService` elements of
+/// `ObjectType`, `ObjectID`, `ServiceName` and `Published` texts. A package's entry is read alone (its directory, not the
+/// whole file).
+pub fn web_services_xml(path: &Path) -> al_ir::WebServicesXml {
+    use al_ir::LayoutSource;
+    let bytes = crate::lazy::PackageFiles::new(path.to_path_buf()).file("WebServices.xml");
+    match bytes {
+        None => al_ir::WebServicesXml::None,
+        Some(b) => match parse_web_services(&String::from_utf8_lossy(&b)) {
+            Ok(rows) => al_ir::WebServicesXml::Rows(rows),
+            Err(why) => al_ir::WebServicesXml::Unread(format!("{}: WebServices.xml: {why}", path.display())),
+        },
+    }
+}
+
+/// The rows of a `WebServices.xml` text ([`web_services_xml`]).
+fn parse_web_services(text: &str) -> Result<Vec<al_ir::WebServicesXmlRow>, String> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(text.trim_start_matches('\u{feff}'));
+    reader.config_mut().trim_text(true);
+    let (mut path, mut rows, mut fields) = (Vec::<String>::new(), Vec::new(), Vec::<(String, String)>::new());
+    loop {
+        match reader.read_event().map_err(|e| e.to_string())? {
+            Event::Eof => break,
+            Event::Start(e) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let parent = path.last().map(String::as_str);
+                let allowed = matches!(
+                    (path.len(), parent, name.as_str()),
+                    (0, None, "ExportedData")
+                        | (1, _, "TenantWebServiceCollection" | "WebServiceCollection")
+                        | (2, Some("TenantWebServiceCollection"), "TenantWebService")
+                        | (2, Some("WebServiceCollection"), "WebService")
+                        | (3, _, "ObjectType" | "ObjectID" | "ServiceName" | "Published")
+                );
+                if !allowed {
+                    return Err(format!("element <{name}> at depth {}", path.len()));
+                }
+                path.push(name);
+            }
+            Event::Text(t) if path.len() == 4 => {
+                let text = t.unescape().map_err(|e| e.to_string())?.into_owned();
+                fields.push((path[3].clone(), text));
+            }
+            Event::End(_) => {
+                let closed = path.pop().unwrap_or_default();
+                if closed == "TenantWebService" || closed == "WebService" {
+                    let field = |k: &str| -> Result<String, String> {
+                        match fields.iter().filter(|(n, _)| n == k).collect::<Vec<_>>()[..] {
+                            [(_, v)] => Ok(v.clone()),
+                            _ => Err(format!("a <{closed}> without exactly one <{k}>")),
+                        }
+                    };
+                    rows.push(al_ir::WebServicesXmlRow {
+                        tenant: closed == "TenantWebService",
+                        object_type: field("ObjectType")?,
+                        object_id: field("ObjectID")?,
+                        service_name: field("ServiceName")?,
+                        published: field("Published")?,
+                    });
+                    fields.clear();
+                }
+            }
+            Event::Decl(_) | Event::Comment(_) => {}
+            Event::Text(_) if path.len() < 4 => {}
+            _ => return Err(format!("unexpected content at depth {}", path.len())),
+        }
+    }
+    if !path.is_empty() {
+        return Err("the file ends inside an element".into());
+    }
+    Ok(rows)
+}
+
 /// The package data files of the app folder `dir` (`*.navxdata`, `NavApp.LoadPackageData`): path relative to the app (`/`
 /// separators) and content, sorted by path. A folder that holds an `app.json` of its own is another app and is not entered.
 /// A package file gives none (where a package keeps them is not measured).
@@ -725,9 +839,9 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
-    // with a Description and a Logo (onprem session-system/PZPublishedApplicationColumns.al:46 and :150-160; onprem
-    // metadata/session-system/Y48PublishedApplication.al:161), and an app that depends on it has the dependency
-    // resolved (metadata/platform-tables/PlTNavApp.al:164). Only this id: any other package without source is skipped.
+    // with a Description and a Logo (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps, corpus:"PZ Published App Columns"/Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps; onprem
+    // corpus:"LT Y48 Published App"/PA_ApplicationRow_PackageIds), and an app that depends on it has the dependency
+    // resolved (corpus:"LT PlT NavApp"/Dependencies_Relations). Only this id: any other package without source is skipped.
     let listed = |c: &Candidate| c.has_source || c.id.eq_ignore_ascii_case(APPLICATION_APP_ID);
     let to_read: Vec<&PathBuf> = order
         .iter()
@@ -785,11 +899,8 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         };
         let mut dependencies: Vec<String> = manifest.dependencies.iter().map(|d| d.id.clone()).collect();
         if req.application_implies_dependencies {
-            for id in loaded.implied_dependencies(manifest.platform.is_some(), manifest.application.is_some()) {
-                if !id.eq_ignore_ascii_case(&manifest.id) && !dependencies.contains(&id) {
-                    dependencies.push(id);
-                }
-            }
+            let (platform, application) = (manifest.platform.is_some(), manifest.application.is_some());
+            loaded.add_implied_dependencies(&manifest.id, &mut dependencies, platform, application);
         }
         loaded.apps.push(DependencyApp {
             app: AppSource {
@@ -800,12 +911,12 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
                     (Some(l), _) => l
                         .names
                         .iter()
-                        .map(|p| (format!("{}/{p}", manifest.name), String::new()))
+                        .map(|p| (dependency_file_name(&manifest.name, p), String::new()))
                         .collect(),
                     (None, sources) => sources
                         .unwrap_or_default()
                         .into_iter()
-                        .map(|(p, text)| (format!("{}/{p}", manifest.name), text))
+                        .map(|(p, text)| (dependency_file_name(&manifest.name, &p), text))
                         .collect(),
                 },
             },
@@ -813,6 +924,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             version: manifest.version,
             path,
             role,
+            listed_dependencies: manifest.listed_dependencies(),
             lazy: lazy.map(|l| l.source),
             preprocessor_symbols: manifest.preprocessor_symbols.clone(),
             resources: extras.resources,
@@ -836,6 +948,45 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
 mod tests {
     use super::*;
     use crate::zip::testutil::{Builder, navx};
+
+    /// The WebServices.xml of an app folder: its rows in file order (the form of the probe app
+    /// tests/al-language-webservice-geturl/WebServices.xml), none without the file, and `Unread` for another form.
+    #[test]
+    fn an_app_folders_web_services_xml() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(web_services_xml(dir.path()), al_ir::WebServicesXml::None);
+        let file = dir.path().join("WebServices.xml");
+        std::fs::write(
+            &file,
+            "\u{feff}<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ExportedData>\n  <TenantWebServiceCollection>\n    <TenantWebService>\n      <ObjectType>Page</ObjectType>\n      <ServiceName>A&amp;B</ServiceName>\n      <ObjectID>97401</ObjectID>\n      <Published>true</Published>\n    </TenantWebService>\n  </TenantWebServiceCollection>\n  <WebServiceCollection><WebService><ObjectType>Query</ObjectType><ServiceName>Q</ServiceName><ObjectID>100</ObjectID><Published>false</Published></WebService></WebServiceCollection>\n</ExportedData>\n",
+        )
+        .unwrap();
+        let row = |tenant, ty: &str, id: &str, name: &str, published: &str| al_ir::WebServicesXmlRow {
+            tenant,
+            object_type: ty.into(),
+            object_id: id.into(),
+            service_name: name.into(),
+            published: published.into(),
+        };
+        assert_eq!(
+            web_services_xml(dir.path()),
+            al_ir::WebServicesXml::Rows(vec![
+                row(true, "Page", "97401", "A&B", "true"),
+                row(false, "Query", "100", "Q", "false"),
+            ])
+        );
+        for other in [
+            "<ExportedData><TenantWebServiceCollection><TenantWebService><ObjectType>Page</ObjectType></TenantWebService></TenantWebServiceCollection></ExportedData>",
+            "<ExportedData><Other/></ExportedData>",
+            "<ExportedData><TenantWebServiceCollection>",
+        ] {
+            std::fs::write(&file, other).unwrap();
+            assert!(
+                matches!(web_services_xml(dir.path()), al_ir::WebServicesXml::Unread(_)),
+                "{other}"
+            );
+        }
+    }
 
     fn manifest(id: &str, name: &str, version: &str, deps: &[(&str, &str, &str)]) -> String {
         let deps: String = deps
@@ -1385,7 +1536,7 @@ mod tests {
         // System has the platform's own number; a test library and another publisher's app do not count.
         put(
             "sys.app",
-            "8874ed3a-0643-4247-9ced-7a7002f7135d",
+            crate::select::SYSTEM_APP_ID,
             "System",
             "28.0.53445.0",
             "Microsoft",

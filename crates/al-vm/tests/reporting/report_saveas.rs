@@ -1,6 +1,6 @@
 //! `Report.SaveAs(.., ReportFormat::Xml, ..)`, end to end: the dataset a report run writes. Each
 //! test names the corpus test that pins it. The fixtures copy the probe in
-//! text/TestReportSaveAsDatasetContracts.al (tables 68300/68301, report 68302).
+//! corpus:"Probe Report SaveAs Dataset" (tables 68300/68301, report 68302).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -750,7 +750,7 @@ fn lines(ls: &[(usize, &str)]) -> String {
     ls.iter().map(|(n, t)| format!("{}{t}|", " ".repeat(*n))).collect()
 }
 
-// text/TestReportSaveAsDatasetContracts.al:SaveAs_Xml_DataItemsBlock_ExactText. The text is the one of BC 27.5,
+// corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemsBlock_ExactText. The text is the one of BC 27.5,
 // which writes no identity pair on a DataItem.
 #[test]
 fn the_data_items_block_is_written_exactly() {
@@ -876,7 +876,7 @@ fn the_header_lists_its_elements_in_the_order_the_probe_pins() {
 }
 
 // The parents of the header elements: text/PnBReportSaveAs.al:526-575 and reports/W3ReportDataset.al:510-590
-// (BC 29). `DateTimeValues` holds the clock parts on BC 27 and 28 too: reports/W3ReportDataset.al:256 counts 46 line ends
+// (BC 29). `DateTimeValues` holds the clock parts on BC 27 and 28 too: corpus:"W3 Dataset Probe"/Header_RawText_LineEndsAndIndentation counts 46 line ends
 // there, two more than a flat list gives.
 #[test]
 fn the_header_groups_the_clock_parts_and_the_company_metadata() {
@@ -923,7 +923,7 @@ fn the_header_groups_the_clock_parts_and_the_company_metadata() {
     }
 }
 
-// text/TestReportSaveAsDatasetContracts.al:SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader (:221-222)
+// corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader (corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader)
 #[test]
 fn the_header_names_the_report_and_the_company() {
     let text = f(DATASET);
@@ -953,7 +953,7 @@ fn the_parameters_string_filters_the_dataset() {
     assert!(!text.contains("<Column name=\"CNo\">10</Column>"), "{text}");
 }
 
-// text/TestReportSaveAsDatasetContracts.al:SaveAs_Html_WithAnRdlcLayout_IsRefused
+// corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused
 #[test]
 fn html_of_a_report_with_an_rdlc_layout_answers_false_with_the_layout_error_and_writes_nothing() {
     assert_eq!(
@@ -972,7 +972,7 @@ fn html_of_a_report_with_an_rdlc_layout_answers_false_with_the_layout_error_and_
 
 // Pdf writes a placeholder since the owner decision of 2026-11-08 (ADR-040 amendment, tests/reporting/report_pdf_placeholder.rs).
 #[test]
-// An RDLC layout saved as Word or Excel writes a placeholder (CiReportRunLeads.al:674-692 SaveAs_RdlcOnly_WordExcel; ADR-040
+// An RDLC layout saved as Word or Excel writes a placeholder (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel SaveAs_RdlcOnly_WordExcel; ADR-040
 // amendment 2026-11-11, `report_save`); its content is refused (report_placeholder_outputs.rs).
 fn an_rdlc_layout_saved_as_word_or_excel_writes_a_placeholder() {
     for format in ["Word", "Excel"] {
@@ -987,8 +987,8 @@ fn an_rdlc_layout_saved_as_word_or_excel_writes_a_placeholder() {
     }
 }
 
-// reports/runtime/TestReportRunExecution.al:InstanceSaveAsXml_ExecutesTriggersAndBody; the columns read what
-// OnAfterGetRecord left (xml/TestReportFlowFieldColumnAutoCalc.al:FlowFieldColumn_IsCalculatedBeforeOnAfterGetRecord
+// corpus:"RRE Tests"/InstanceSaveAsXml_ExecutesTriggersAndBody; the columns read what
+// OnAfterGetRecord left (corpus:"Test Report FlowField Column"/FlowFieldColumn_IsCalculatedBeforeOnAfterGetRecord
 // reads a column bound to a variable the trigger sets).
 #[test]
 fn an_instance_saveas_runs_the_triggers_and_the_columns_see_their_result() {
@@ -1009,7 +1009,7 @@ fn an_instance_saveas_runs_the_triggers_and_the_columns_see_their_result() {
     );
 }
 
-// reportextension/TestReportExtensionTriggers.al:SaveAsXml_ExtPreReportError_FailsTheSave: a report with no
+// corpus:"RXT Report Extension Tests"/SaveAsXml_ExtPreReportError_FailsTheSave: a report with no
 // layout raises the error of its trigger.
 #[test]
 fn an_error_in_a_report_without_a_layout_reaches_the_caller() {
@@ -1025,7 +1025,7 @@ fn an_error_in_a_report_without_a_layout_reaches_the_caller() {
     }
 }
 
-// streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered: the
+// corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered: the
 // guard in OnPreReport of a report with an RDLC layout fails the SaveAs, which answers false.
 #[test]
 fn an_error_in_a_report_with_an_rdlc_layout_answers_false() {
@@ -1042,7 +1042,7 @@ fn an_error_in_a_report_with_an_rdlc_layout_answers_false() {
     );
 }
 
-// streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord
+// corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord
 #[test]
 fn a_filtered_recordref_limits_the_data_item_over_its_table() {
     let text = f("var H: Codeunit Helpers; Buf: Record \"Probe Rep Parent\"; Parent: Record \"Probe Rep Parent\"; RR: RecordRef; Out: OutStream; Ok: Boolean; begin
@@ -1065,7 +1065,7 @@ fn dataset_of(report: &str, parameters: &str) -> String {
     ))
 }
 
-// xml/TestReportFlowFieldColumnAutoCalc.al:FlowFieldColumn_IsCalculatedWithoutCalcFields,
+// corpus:"Test Report FlowField Column"/FlowFieldColumn_IsCalculatedWithoutCalcFields,
 // FlowFieldColumn_IsCalculatedBeforeOnAfterGetRecord (the trigger reads the calculated FlowField)
 #[test]
 fn a_flowfield_column_is_calculated_for_every_row_before_the_trigger() {
@@ -1087,7 +1087,7 @@ fn a_flowfield_column_is_calculated_for_every_row_before_the_trigger() {
     );
 }
 
-// reportextension/TestReportExtensionTriggers.al:SaveAsXml_ExtensionRowsAndColumns_ReachTheDataset
+// corpus:"RXT Report Extension Tests"/SaveAsXml_ExtensionRowsAndColumns_ReachTheDataset
 #[test]
 fn a_column_an_extension_adds_is_written_after_the_columns_of_the_item() {
     let text = dataset_of("Probe Plain Report", "");
@@ -1109,7 +1109,7 @@ fn a_column_an_extension_adds_is_written_after_the_columns_of_the_item() {
     );
 }
 
-// text/TestReportSaveAsDatasetContracts.al:SaveAs_Xml_DataItemsBlock_ExactText: Skip in
+// corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemsBlock_ExactText: Skip in
 // OnAfterGetRecord leaves the row and its nested items out (reports/TestReportRuntimeContracts.al:322-368).
 #[test]
 fn a_skipped_row_is_not_written() {
@@ -1131,7 +1131,7 @@ fn an_option_is_written_as_its_caption_and_a_decimal_expression_keeps_its_scale(
     );
 }
 
-// reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:178-182: a Time is `h:mm:ss`, a plain space, AM or PM; an
+// corpus:"Probe Col Log"/Add, corpus:"Probe Col Log"/Take: a Time is `h:mm:ss`, a plain space, AM or PM; an
 // undefined one is blank (not pinned, docs/probes-needed.md).
 #[test]
 fn a_time_column_is_written_in_the_en_us_form_with_a_plain_space() {
@@ -1142,7 +1142,7 @@ fn a_time_column_is_written_in_the_en_us_form_with_a_plain_space() {
     assert!(text.contains("<Column name=\"AtCol\"></Column>"), "{text}");
 }
 
-// reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:222-229: IncludeCaption adds a Labels block, between
+// corpus:"Probe Col SaveAs"/Seed, corpus:"Probe Col SaveAs"/DatasetText: IncludeCaption adds a Labels block, between
 // the information block and the data items, with the field's caption.
 #[test]
 fn include_caption_writes_a_label_for_the_column() {
@@ -1153,7 +1153,7 @@ fn include_caption_writes_a_label_for_the_column() {
     );
 }
 
-// reports/dataset/TestReportNestedLinkImplicitParent.al: `Change Log Setup (Table)` is `Change_Log_Setup_Table`.
+// corpus:"Test Report Nested Link Parent": `Change Log Setup (Table)` is `Change_Log_Setup_Table`.
 #[test]
 fn a_data_item_name_with_spaces_and_parentheses_is_written_the_way_the_corpus_shows() {
     let text = dataset_of("Probe Quoted Report", "");
@@ -1165,7 +1165,7 @@ fn a_data_item_name_with_spaces_and_parentheses_is_written_the_way_the_corpus_sh
     );
 }
 
-// streams/PWReportSaveAsColumns.al:Labels_NoRowAtAll sees a line that starts with `<DataItems` in a dataset with no row at
+// corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll sees a line that starts with `<DataItems` in a dataset with no row at
 // all. Assumption (docs/probes-needed.md): it is the short form `<DataItems />`.
 #[test]
 fn a_dataset_without_rows_has_an_empty_data_items_element() {
@@ -1196,7 +1196,7 @@ fn a_second_saveas_on_one_report_variable_is_refused() {
     assert!(why.contains("second SaveAs"), "{why}");
 }
 
-// reports/W3ReportDataset.al:Rows_ParentsWithoutChildRows (staging probe, BC 27 to 29): a parent row whose item
+// corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows (staging probe, BC 27 to 29): a parent row whose item
 // declares nested items but no child row reaches them is written with an empty `DataItems` element.
 #[test]
 fn a_parent_row_without_child_rows_has_an_empty_nested_data_items_element() {
@@ -1215,8 +1215,8 @@ fn a_parent_row_without_child_rows_has_an_empty_nested_data_items_element() {
     );
 }
 
-// xml/TestReportDatasetHelpLink.al:RenderDataset reads the stream back with XmlDocument.ReadFrom, and
-// xml/TestReportFlowFieldColumnAutoCalc.al walks the rows with SelectNodes and foreach.
+// corpus:"Test Report Dataset HelpLink"/RenderDataset reads the stream back with XmlDocument.ReadFrom, and
+// corpus:"Test Report FlowField Column" walks the rows with SelectNodes and foreach.
 #[test]
 fn the_dataset_reads_back_as_xml() {
     assert_eq!(
@@ -1246,7 +1246,7 @@ fn a_data_item_over_a_temporary_record_has_no_rows_of_the_table() {
     assert!(!text.contains("<DataItem "), "{text}");
 }
 
-// session-system/TestBCPlatformContracts.al:CompanyProperty_DisplayName_NonEmpty
+// corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty
 #[test]
 fn the_company_display_name_is_not_empty() {
     assert_ne!(f("begin exit(CompanyProperty.DisplayName()); end;"), "");
@@ -1254,7 +1254,7 @@ fn the_company_display_name_is_not_empty() {
 
 #[test]
 fn a_processing_only_report_raises_in_the_statement_form() {
-    // streams/TestReportSaveAsColumnDetailsContracts.al:ProcessingOnlyReport_StatementFormRaises
+    // corpus:"Probe SaveAs Column Details"/ProcessingOnlyReport_StatementFormRaises
     match run(
         "var H: Codeunit Helpers; Buf: Record \"Probe Rep Parent\"; Out: OutStream; begin H.Seed(); Buf.Data.CreateOutStream(Out); Report.SaveAs(Report::\"Probe Processing Report\", '', ReportFormat::Xml, Out); end;",
     ) {
@@ -1269,7 +1269,7 @@ fn a_processing_only_report_raises_in_the_statement_form() {
     }
 }
 
-// text/TestReportSaveAsDatasetContracts.al:253-300 (BC28PLUS): from BC 28 every DataItem element carries
+// corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_IsAbsentOrAPairOfTableIdAndGuid, corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion (BC28PLUS): from BC 28 every DataItem element carries
 // ` tableId="<table id>" systemId="<guid>"` after its name, the table id of the data item's table and a different
 // lower case 36 character GUID per element; before BC 28 it carries neither.
 #[test]
@@ -1310,7 +1310,7 @@ fn from_bc_28_every_data_item_carries_its_table_id_and_a_distinct_guid() {
     }
 }
 
-// reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:372-388: a ProcessingOnly report answers false with the
+// corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText: a ProcessingOnly report answers false with the
 // text and the code ReportProcessingOnly, and writes nothing; with the answer dropped it is refused.
 #[test]
 fn a_processing_only_report_answers_false_with_its_error_and_writes_nothing() {
@@ -1323,7 +1323,7 @@ fn a_processing_only_report_answers_false_with_its_error_and_writes_nothing() {
     );
 }
 
-// reports/extensions/TestReportExtensionDataItemPlacementContracts.al:150-198: the triggers run, and the
+// corpus:reportextension:"Probe Place Ext": the triggers run, and the
 // data items and their columns are written, in position order.
 #[test]
 fn added_data_items_run_and_are_written_in_position_order() {
@@ -1371,7 +1371,7 @@ fn added_data_items_run_and_are_written_in_position_order() {
 }
 
 // A report with the FormatRegion property: reports/runtime/YReportPropsTests.al:34-148 pins the DataItems block of its
-// SaveAs Xml dataset, and reports/runtime/BdRegionTests.al:173-182 (fr-FR), :195-200 (ja-JP) and :282-292 (nl-NL) pin the
+// SaveAs Xml dataset, and corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat (fr-FR), corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat (ja-JP) and corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat (nl-NL) pin the
 // `formatRegion` of the header and the data items and the culture of the columns (`AmtCol` 1234567,891 and `D1Col` 31/01/2025 for fr-FR).
 #[test]
 fn the_save_as_of_a_report_with_the_format_region_property_writes_its_region() {
@@ -1402,7 +1402,7 @@ fn the_save_as_of_a_report_with_the_format_region_property_writes_its_region() {
     }
 }
 
-// nl-NL as the property on BC 27: the texts are those of BC 29 (reports/runtime/BdRegionTests.al:1536 Y89_Old_Property_Nl,
+// nl-NL as the property on BC 27: the texts are those of BC 29 (corpus:"BD Region Tests"/Y89_Old_Property_Nl Y89_Old_Property_Nl,
 // `#if not BC29PLUS`, the same values as BdProperty_Nl_DatasetAndFormat on BC 29).
 #[test]
 fn the_save_as_of_a_report_with_the_nl_nl_property_on_bc_27_writes_the_bc_29_texts() {
@@ -1421,7 +1421,7 @@ fn the_save_as_of_a_report_with_the_nl_nl_property_on_bc_27_writes_the_bc_29_tex
 }
 
 // `Format` in OnInitReport of a report with the FormatRegion property writes en-US: the region is not applied yet
-// (reports/runtime/BdRegionTests.al:120 BdProperty_De_DatasetAndFormat `init=1,234,567.891#... region=[]` for de-DE;
+// (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat BdProperty_De_DatasetAndFormat `init=1,234,567.891#... region=[]` for de-DE;
 // the same text, `region=[]`, in the 13 property values that file measures). The dataset itself carries the region.
 #[test]
 fn format_in_oninitreport_of_a_report_with_the_format_region_property_writes_en_us() {
@@ -1430,7 +1430,7 @@ fn format_in_oninitreport_of_a_report_with_the_format_region_property_writes_en_
     assert!(t.contains("<Column name=\"InitText\">1,234.5</Column>"), "{t}");
 }
 
-// P138ColCaptionQualified.al:QS_Labels_WhenNoRows: the label of a field written with the name of the own, the parent, a child or an
+// corpus:"LT P138 Col Caption Tests"/QS_Labels_WhenNoRows: the label of a field written with the name of the own, the parent, a child or an
 // earlier top-level data item is the field's caption, in dataset order, also when no row is written. With rows the value of a
 // parent column that reads the child is refused (QS_Columns_DataItemNamedLikeTable: BC writes the child's first row).
 #[test]
@@ -1452,7 +1452,7 @@ fn include_caption_of_a_field_written_with_a_data_item_name() {
 }
 
 // With two data items the caption labels of every data item come first, in declaration order, then the declared labels
-// (format-evaluate/P144ReportLabelsCaption.al:154 Sq_TwoDataItems_Labels_Order). A trigger that
+// (corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order Sq_TwoDataItems_Labels_Order). A trigger that
 // fails before any row still raises its own error.
 #[test]
 fn caption_labels_come_before_declared_labels_with_two_data_items() {
@@ -1481,9 +1481,9 @@ fn caption_labels_come_before_declared_labels_on_a_report_of_one_data_item() {
     );
 }
 
-// reports/layouts-saveas/ReportExtensionSaveAs.al:194-201, :252-260: a reportextension's rendering section changes no
+// corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout: a reportextension's rendering section changes no
 // dataset: Report.SaveAs as Xml answers true with the dataset, with and without a base layout; Html on the RDLC default
-// layout answers the layout error (:238-243). Pdf, Word and Excel stay refused as rendered formats.
+// layout answers the layout error (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Word_Excel_Html). Pdf, Word and Excel stay refused as rendered formats.
 #[test]
 fn a_reportextension_rendering_section_leaves_the_xml_dataset_and_the_html_error() {
     for id in [68920, 68921] {

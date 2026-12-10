@@ -75,7 +75,7 @@ impl Holder {
 pub(crate) struct Walker<'a> {
     pub(crate) session: &'a Session,
     pub(crate) arena: Arena,
-    seen: HashMap<(u8, usize), NodeId>,
+    pub(crate) seen: HashMap<(u8, usize), NodeId>,
     holders: Vec<Holder>,
     found: Vec<usize>,
     paths: Vec<String>,
@@ -85,6 +85,8 @@ pub(crate) struct Walker<'a> {
     pub(crate) bindings: Vec<NodeId>,
     /// The live records of `Session::temp_blob_impl_fields`, as nodes, with their field positions.
     pub(crate) temp_blob_fields: Vec<(NodeId, usize)>,
+    /// How each JSON cell was reached (`json.rs`).
+    pub(crate) json_kinds: super::json::JsonKinds,
 }
 
 impl<'a> Walker<'a> {
@@ -100,6 +102,7 @@ impl<'a> Walker<'a> {
             singletons: Vec::new(),
             bindings: Vec::new(),
             temp_blob_fields: Vec::new(),
+            json_kinds: Default::default(),
         }
     }
 
@@ -130,6 +133,7 @@ impl<'a> Walker<'a> {
             let node = self.fill(id)?;
             self.arena.nodes[id.0 as usize] = node;
         }
+        self.json_node_kinds();
         for (i, h) in self.holders.iter().enumerate() {
             if h.owners() != self.found[i] {
                 return Err(NotImaged::HeldOutside {
@@ -140,6 +144,9 @@ impl<'a> Walker<'a> {
         Ok(self)
     }
 
+    /// The tag of a library handle's key in `seen` (`handle`; `json.rs` looks JSON nodes up by it).
+    pub(crate) const LIBRARY_SEEN: u8 = 6;
+
     /// The node of a handle, numbered on first sight; `strong`: the strong references this sight is (0 for a `Weak`).
     pub(crate) fn handle(&mut self, h: Holder, strong: usize, path: String) -> NodeId {
         let key = match &h {
@@ -149,7 +156,7 @@ impl<'a> Walker<'a> {
             Holder::Dictionary(r) => (3, Rc::as_ptr(r) as usize),
             Holder::Record(r) => (4, Rc::as_ptr(r) as usize),
             Holder::Globals(g) => (5, g.set_address().map_or(0, |(a, _)| a)),
-            Holder::Library(_, r) => (6, Rc::as_ptr(r) as usize),
+            Holder::Library(_, r) => (Self::LIBRARY_SEEN, Rc::as_ptr(r) as usize),
             Holder::Blob(b) => (7, std::sync::Arc::as_ptr(b) as usize),
             Holder::TempTable(t) => (8, t.id() as usize),
             Holder::Row(r) => (9, Rc::as_ptr(r) as usize),
@@ -325,6 +332,7 @@ impl<'a> Walker<'a> {
         let mut plain = Vec::with_capacity(filters.len());
         for (field, expr) in filters {
             let f = al_builtins::filter::FieldFilter {
+                typed_equal_ends: false,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),
@@ -400,7 +408,10 @@ impl<'a> Walker<'a> {
             Value::List(l) => node(self, Holder::List(l.clone())),
             Value::Dictionary(d) => node(self, Holder::Dictionary(d.clone())),
             Value::Record(r) => node(self, Holder::Record(r.clone())),
-            Value::Library(kind, cell) => node(self, Holder::Library(kind.clone(), cell.clone())),
+            Value::Library(kind, cell) => {
+                self.json_kind(Some(kind), cell, path)?;
+                node(self, Holder::Library(kind.clone(), cell.clone()))
+            }
             Value::Blob(b) => node(self, Holder::Blob(b.clone())),
             Value::Query(q) => node(self, Holder::Query(q.clone())),
             // The check is the one owner of which objects have an exact form (state_render.rs): one it renders as opaque is
@@ -431,6 +442,7 @@ impl<'a> Walker<'a> {
             | Value::Guid(_)
             | Value::DateFormula(_)
             | Value::Option(..)
+            | Value::CaptionedOption(_)
             | Value::Enum(..)
             | Value::Unknown(_) => Ok(Frozen::Plain(
                 Plain::of(v).ok_or_else(|| no_form(path, "a plain value"))?,
@@ -593,8 +605,6 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
 
     /// The shapes the image defers although the check renders them exactly: each its own counted reason in the `login image:` line, each a follow-up.
     const DEFERRED: &[&str] = &[
-        "JsonObject (deferred)",
-        "JsonArray (deferred)",
         "XmlDocument (deferred)",
         "XmlNodeList (deferred)",
         "HttpRequestMessage (deferred)",

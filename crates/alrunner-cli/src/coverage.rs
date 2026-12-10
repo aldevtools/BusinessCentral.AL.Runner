@@ -33,6 +33,45 @@ pub fn label(app_path: &std::path::Path, file: &str, cwd: &std::path::Path) -> L
     Label { absolute, relative }
 }
 
+/// The files of a run's apps as a test line names them ([`label`]'s absolute form), by the app index a capture or a
+/// frame carries (`al_testrun::events::Loc::app`): the apps under test first, then the dependency apps, in the order the
+/// run gives them to the compiler (`run::build_apps`). A dependency app's file is named in its package or folder by its
+/// path there (`al_deps::load::dependency_file_path`). An app the list does not hold, or a file name that is not one of
+/// its app's, has no name (`None`): a test line then leaves out the place of what it names (issue 9985).
+#[derive(Debug, Clone)]
+pub struct AppFiles {
+    /// Per app: its package or folder, and for a dependency app its name (the prefix of its files' names).
+    apps: std::sync::Arc<Vec<(std::path::PathBuf, Option<String>)>>,
+    cwd: std::path::PathBuf,
+}
+
+impl AppFiles {
+    /// The files of the apps under test at `under_test`, then of the dependency apps `dependencies` (package or folder,
+    /// app name).
+    pub fn new(
+        under_test: impl IntoIterator<Item = std::path::PathBuf>,
+        dependencies: impl IntoIterator<Item = (std::path::PathBuf, String)>,
+    ) -> AppFiles {
+        let apps = (under_test.into_iter().map(|p| (p, None)))
+            .chain(dependencies.into_iter().map(|(p, name)| (p, Some(name))))
+            .collect();
+        AppFiles {
+            apps: std::sync::Arc::new(apps),
+            cwd: std::env::current_dir().unwrap_or_default(),
+        }
+    }
+
+    /// The name of the file named `file` in the compile of app `app`; `None` as above.
+    pub fn absolute(&self, app: usize, file: &str) -> Option<String> {
+        let (path, dependency) = self.apps.get(app)?;
+        let file = match dependency {
+            Some(name) => al_deps::load::dependency_file_path(name, file)?,
+            None => file,
+        };
+        Some(label(path, file, &self.cwd).absolute)
+    }
+}
+
 /// `label` asked once per source file, not once per statement: a label reads the file system (issue 8244).
 pub fn once_per_file<'a>(label: impl Fn(usize, &str) -> Label + 'a) -> impl Fn(usize, &str) -> Label + 'a {
     let known = std::cell::RefCell::new(HashMap::new());
@@ -232,6 +271,7 @@ mod tests {
             test: test.into(),
             outcome: Outcome::Pass,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             coverage,
@@ -246,6 +286,8 @@ mod tests {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -322,6 +364,24 @@ mod tests {
             (Some(0), Some(2)),
             "{full}"
         );
+    }
+
+    /// Issue 9985, review: a dependency app's file is named in its package by its path there; an app past the list, or
+    /// a name that is not one of its app's, has no name.
+    #[test]
+    #[cfg(unix)]
+    fn app_files_name_the_files_of_the_apps_under_test_and_of_the_dependency_apps() {
+        let files = AppFiles::new(
+            [std::path::PathBuf::from("/w/app.app")],
+            [(std::path::PathBuf::from("/w/dep.app"), "Dep".to_string())],
+        );
+        assert_eq!(files.absolute(0, "src/A.al").as_deref(), Some("/w/app.app!/src/A.al"));
+        assert_eq!(
+            files.absolute(1, "Dep/src/D.al").as_deref(),
+            Some("/w/dep.app!/src/D.al")
+        );
+        assert_eq!(files.absolute(1, "Other/src/D.al"), None);
+        assert_eq!(files.absolute(2, "src/A.al"), None);
     }
 
     #[test]

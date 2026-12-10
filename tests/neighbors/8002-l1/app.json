@@ -1,0 +1,4 @@
+{ "id": "80020000-0000-4000-8000-000000091570", "name": "Neighbor 8002-l1", "publisher": "Neighbor 8002", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 91570, "to": 91599 } ],
+  "dependencies": [] }

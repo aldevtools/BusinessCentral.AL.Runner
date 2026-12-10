@@ -15,9 +15,9 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 
 /// `TxState::transaction_type` of a session's start: the TransactionType member UpdateNoLocks
-/// (session-system/ProbeSystemEnumMembers.al:60-161).
+/// (corpus:"Probe System Enum Members").
 pub(crate) const TRANSACTION_TYPE_UPDATE_NO_LOCKS: i32 = 0;
-/// The other members of TransactionType (ProbeSystemEnumMembers.al:60-75).
+/// The other members of TransactionType (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
 const UPDATE: i32 = 1;
 const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
@@ -36,11 +36,9 @@ fn type_members() -> std::sync::Arc<[String]> {
 pub(crate) struct TypeOrigin {
     /// The assumptions the value went through, every one of them (a carried type a Commit then kept rests on both).
     pub(crate) marks: al_builtins::assumptions::HitBits,
-    /// A test method before this one did not run to its end and could set the type: the value is not known.
-    pub(crate) unknown: bool,
 }
 impl Session {
-    /// `Database.CurrentTransactionType`, read with no argument and set with one (session-system/ProbeSystemEnumMembers.al:
+    /// `Database.CurrentTransactionType`, read with no argument and set with one (corpus:"Probe System Enum Members":
     /// 60-161; TestClearAllTransactionTypeContracts.al:224-253):
     /// - a test starts as UpdateNoLocks, and a set before any database call takes effect;
     /// - a Commit keeps the type ([`Self::transaction_type_seen`]), and a set takes effect again;
@@ -48,17 +46,11 @@ impl Session {
     pub(crate) fn current_transaction_type(&mut self, args: &[Value]) -> Result<Value, Signal> {
         use al_builtins::describe::Describe;
         let new = match args.first() {
-            None | Some(Value::Null) => {
-                let t = match self.read_saved_for_set_back() {
-                    Some(t) => t,
-                    None => self.transaction_type_seen()?,
-                };
-                return Ok(Value::Option(t, type_members()));
-            }
+            None | Some(Value::Null) => return Ok(Value::Option(self.transaction_type_seen()?, type_members())),
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
-        // After a lock (codeunits/TestCodeunitRunWriteTransaction.al:211-278) the set is not pinned.
+        // After a lock (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not pinned.
         if self.tx.phase != TxPhase::Write && self.tx.open.locks.any() {
             return unsupported(
                 "Database.CurrentTransactionType set after a LockTable or a locking ReadIsolation (not pinned)",
@@ -68,10 +60,6 @@ impl Session {
         // corpus pull request 1520): until a Commit or the rollback of an asserterror in the code of the test ends it, a set is
         // one after the start.
         let fresh = self.tx.phase == TxPhase::Fresh && !self.tx.open.runner_tx;
-        // The set back of a read while the type was not known (`transaction_type_saved.rs`).
-        if let Some(done) = self.set_back_saved(new, fresh) {
-            return done.map(|()| Value::Null);
-        }
         // The set is a step of the moment an Update report is measured at (`OpenTx::moment`).
         self.moment_type_set(
             new,
@@ -85,7 +73,7 @@ impl Session {
                 al_builtins::assumptions::assume(Assumption::FirstTestRollbackEndsRunnerTransaction);
                 marks = marks.with(Assumption::FirstTestRollbackEndsRunnerTransaction);
             }
-            (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks, unknown: false });
+            (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
             return Ok(Value::Null);
         }
         self.set_after_start(new)?;
@@ -122,11 +110,11 @@ impl Session {
         }
         let pinned = match (decided, from, new) {
             // A set to the type it has after a write at UpdateNoLocks or Update: main's answer, kept (the passing tests
-            // ProbeSystemEnumMembers.al:128 and :153 make it after a write at UpdateNoLocks; TxS01 and TxS07 measure it).
+            // corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows make it after a write at UpdateNoLocks; TxS01 and TxS07 measure it).
             // After a read it rests on the open probe (TxS11 to TxS15).
             (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) if new == from => true,
             (_, _, _) if new == from => false,
-            // A set to Report after a read at the Update the test before left (ProbeSystemEnumMembers.al:93-111).
+            // A set to Report after a read at the Update the test before left (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
             (false, UPDATE, REPORT) => true,
             (false, ..) => {
                 return unsupported(format!(
@@ -137,9 +125,9 @@ impl Session {
                 ));
             }
             // After a write at UpdateNoLocks: a set to Update raises and a set to Report has no effect
-            // (ProbeSystemEnumMembers.al:114-141), a set to Browse or Report has no effect and a set to Snapshot raises
-            // (metadata/platform-tables/PlTDatabase.al:143-171); at Update a set to Snapshot has no effect
-            // (TestClearAllTransactionTypeContracts.al:274-286).
+            // (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows), a set to Browse or Report has no effect and a set to Snapshot raises
+            // (corpus:"LT PlT Database"/CurrentTransactionType_ReadsWorkInBrowseAndReport); at Update a set to Snapshot has no effect
+            // (corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored).
             (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT | BROWSE | REPORT) | (_, UPDATE, SNAPSHOT) => true,
             (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) => false,
             // A write at another type raises (`gate_read_only_type`), so it cannot have started the transaction.
@@ -186,9 +174,8 @@ impl Session {
     /// A write of a record that is not temporary (`records/op_inner.rs`, before the events and triggers of the call), at a
     /// type that does not write: Snapshot, Browse and Report raise DB:TransActionIsReadOnly in the shapes of
     /// record/TxTypeSetAfterCall.al TxS16 to TxS34 of corpus pull request 1520 (`transaction-type-read-only-writes`; the text
-    /// and the code are pinned for a report's own TransactionType, reports/W3ReportTransactions.al:207-249), checked by
-    /// [`Self::read_only_write_measured`]. Every other write there is refused. A write while the type a test before left is
-    /// not known is marked `transaction-type-carries-to-next-test`.
+    /// and the code are pinned for a report's own TransactionType, corpus:"W3 Tx Probe"/TransactionTypeBrowse_ReportThatWrites, corpus:"W3 Tx Probe"/TransactionTypeReport_ReportThatWrites, corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites), checked by
+    /// [`Self::read_only_write_measured`]. Every other write there is refused.
     pub(crate) fn gate_read_only_type(
         &mut self,
         method: RecordOp,
@@ -201,7 +188,7 @@ impl Session {
         if self.report.report_running.last().is_some_and(|r| r.update_world) {
             return Ok(());
         }
-        if !self.tx.type_origin.unknown && !matches!(self.tx.transaction_type, SNAPSHOT | BROWSE | REPORT) {
+        if !matches!(self.tx.transaction_type, SNAPSHOT | BROWSE | REPORT) {
             return Ok(());
         }
         // The test runner's own steps around a test method write its results whatever type the test left: the test after
@@ -216,15 +203,7 @@ impl Session {
         {
             return Ok(());
         }
-        // A write while the type a test before left is not known runs at the type the runner holds and is marked: it rests
-        // on that test having left a type that writes (al-testrun `written.rs` keeps a later failure from being trusted).
-        let ty = if self.tx.type_origin.unknown {
-            al_builtins::assumptions::add_hit_bits(self.tx.type_origin.marks);
-            al_builtins::assumptions::assume(Assumption::TransactionTypeCarriesToNextTest);
-            self.tx.transaction_type
-        } else {
-            self.transaction_type_seen()?
-        };
+        let ty = self.transaction_type_seen()?;
         if !matches!(ty, SNAPSHOT | BROWSE | REPORT) {
             return Ok(());
         }
@@ -345,36 +324,15 @@ impl Session {
     /// (record/TxTypeUpdateReport.al TxU21 to TxU26 and TxU34 to TxU38, `commit-keeps-transaction-type`;
     /// session-system/TxTypeNextTestMethod.al TxN01 to TxN12, `transaction-type-carries-to-next-test`).
     pub(crate) fn transaction_type_seen(&self) -> Result<i32, Signal> {
-        let origin = self.tx.type_origin;
-        if origin.unknown {
-            return unsupported(
-                "Database.CurrentTransactionType after a test method of the codeunit that did not run to its end and could \
-                 set it (the type it left is not known)",
-            );
-        }
-        al_builtins::assumptions::add_hit_bits(origin.marks);
+        al_builtins::assumptions::add_hit_bits(self.tx.type_origin.marks);
         Ok(self.tx.transaction_type)
     }
 
-    /// A test method of the codeunit did not run to its end and its reach can set the type (al-testrun `tx_type_left.rs`):
-    /// the type it would have left on BC, which the next test method starts with, is not known until a set that takes effect.
-    pub fn transaction_type_unknown(&mut self) {
-        self.tx.type_origin.unknown = true;
-    }
-
-    /// Whether the session's transaction type is known ([`Self::transaction_type_unknown`]).
-    pub fn transaction_type_known(&self) -> bool {
-        !self.tx.type_origin.unknown
-    }
-
-    /// A Commit keeps the type. At Update that is pinned (session-system/ProbeSystemEnumMembers.al:94-110, and Update the
-    /// test before left, TestClearAllTransactionTypeContracts.al:274-286), so a carried Update reads clean after it; any
+    /// A Commit keeps the type. At Update that is pinned (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit, and Update the
+    /// test before left, corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored), so a carried Update reads clean after it; any
     /// other type a Commit kept rests on `commit-keeps-transaction-type` as well.
     pub(crate) fn keep_type_at_commit(&mut self) {
         let origin = &mut self.tx.type_origin;
-        if origin.unknown {
-            return;
-        }
         if self.tx.transaction_type == UPDATE {
             origin.marks = Default::default();
         } else {
@@ -386,14 +344,13 @@ impl Session {
     /// run, no lock, and the moment an Update report is measured at is the test's start (`OpenTx::moment`).
     pub(crate) fn start_test_transaction(&mut self) {
         self.start_test_transaction_type();
-        self.tx.saved_types.clear();
         self.tx.phase = TxPhase::Fresh;
         self.tx.open.locks = Default::default();
         self.moment_at_test_start();
     }
 
     /// The type a test method starts with. The first test method of a codeunit starts at UpdateNoLocks, whatever install
-    /// code left (session-system/TestClearAllTransactionTypeContracts.al:12-13, read at :261). A later one starts with
+    /// code left (the file header of corpus:"Probe ClearAll TxType", read at corpus:"Probe ClearAll TxType"/CurrentTransactionType_StartsAsUpdateNoLocks_WithTheDocumentedMembers). A later one starts with
     /// the type the one before left: UpdateNoLocks is read at a test's start after every kind of test before it in the corpus;
     /// any other type, Update too, rests on `transaction-type-carries-to-next-test`.
     fn start_test_transaction_type(&mut self) {
@@ -402,7 +359,6 @@ impl Session {
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
             *origin = TypeOrigin::default();
             self.tx.runner_tx_rolled_back = false;
-        } else if origin.unknown {
         } else if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             *origin = TypeOrigin::default();
         } else {

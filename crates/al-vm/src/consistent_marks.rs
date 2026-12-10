@@ -2,8 +2,8 @@
 //! guarded `Codeunit.Run`, and the inconsistency error both raise.
 //!
 //! A mark belongs to the record variable that set it. `Consistent(true)` on that variable lifts it
-//! (errors/CuCommitTests.al:393-401, :422-433). `Consistent(true)` on another variable of the table does not: a guarded
-//! `Codeunit.Run` after it still raises the inconsistency error (errors/ConsistentGuardedRun.al:272-289).
+//! (corpus:"LT CU Commit Tests"/InconsistentThenConsistentCommit, corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit). `Consistent(true)` on another variable of the table does not: a guarded
+//! `Codeunit.Run` after it still raises the inconsistency error (corpus:"ERR Consist Run Tests"/Consistent_FalseOnOneVariable_TrueOnAnother_GuardedRun).
 //!
 //! Beyond those pins, the shapes of corpus PR 1568 (errors/ConsistentGuardedRunEnd.al, codeunit 75788; the cells its CI
 //! confirmed on BC 27.5, 28.5 and 29.0) run through the assumption `guarded-run-consistent-end`: a guarded run that fails
@@ -47,6 +47,7 @@ pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
 };
+pub(crate) use set_site::MarkerUses;
 use set_site::SetSite;
 
 /// How the variables of a table have called `Consistent` on its mark.
@@ -89,6 +90,28 @@ pub(crate) struct ConsistentMark {
     /// so (`true`: by the setter, `false`: by that variable) and where (read only by `preview_args.rs`).
     again_site: Option<SetSite>,
     after_again: Vec<(bool, SetSite)>,
+}
+
+impl ConsistentMark {
+    /// The addresses (`Weak::as_ptr`) of the variables that called `Consistent(false)` on this mark: the setter, and the
+    /// variable that marked it again when one did.
+    pub(crate) fn markers(&self) -> impl Iterator<Item = *const RefCell<RecordState>> + '_ {
+        let again = (self.state == MarkState::MarkedAgainByAnother).then_some(self.again_by.as_ptr());
+        std::iter::once(self.by.as_ptr()).chain(again)
+    }
+
+    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable, and the mark is
+    /// the setter's as set (`Marked`) or marked again by another variable and since then lifted only by the setter
+    /// (`MarkedAgainByAnother`, every `after_again` entry the setter's). A `Consistent(true)` by the variable that marked it
+    /// again, or by a third one, is a release by a variable that did not set it.
+    pub(crate) fn kept_unreleased(&self) -> bool {
+        let by_setter_only = match self.state {
+            MarkState::Marked => true,
+            MarkState::MarkedAgainByAnother => self.after_again.iter().all(|&(by_setter, _)| by_setter),
+            MarkState::ReleasedByAnother | MarkState::Unmeasured => false,
+        };
+        by_setter_only && self.released_by.ptr_eq(&Weak::new())
+    }
 }
 
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
@@ -237,9 +260,10 @@ pub(crate) struct RunStart<'a> {
     pub(crate) marks_dropped_inside: bool,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
-    /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it
-    /// (`GuardedBody::marker_used`).
-    pub(crate) marker_used: bool,
+    /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
+    pub(crate) marker_uses: MarkerUses,
+    /// Only Microsoft's code made the run's `Consistent` calls and noted uses (`GuardedBody::microsoft_code_only`).
+    pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_uses`).
     pub(crate) other_uses: Option<&'a OtherUses>,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
@@ -383,7 +407,7 @@ impl FailProbeArg {
 
 impl Session {
     /// `Record.Consistent(Value)` on `rec`: marks, lifts or changes the mark of its table for the open transaction
-    /// (errors/CuCommitTests.al:382-433). A temporary record marks the database table, and only `Consistent(true)` on
+    /// (corpus:"LT CU Commit Tests"/InconsistentInsertCommit, corpus:"LT CU Commit Tests"/InconsistentThenConsistentCommit, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit). A temporary record marks the database table, and only `Consistent(true)` on
     /// the same temporary variable lifts it (ConsistentGuardedRunEnd.al Commit_CallerMarksTemporary,
     /// Commit_TemporaryMarkedThenUnmarked, Commit_TemporaryMarked_DatabaseVariableUnmarks).
     pub(crate) fn set_consistent(&mut self, rec: &Rec, consistent: bool) -> Result<(), Signal> {
@@ -391,6 +415,7 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        self.note_use_frames();
         if temporary {
             assume(Assumption::GuardedRunConsistentEnd);
         }
@@ -472,10 +497,10 @@ impl Session {
     /// does not trap; `None` nothing (no mark, or the marks set inside a failed run, which its rollback drops). `before`
     /// are the marks at the start, `arg` the record argument.
     ///
-    /// Pinned (errors/ConsistentGuardedRun.al), without a record argument: one table marked before the run by the caller
+    /// Pinned (corpus:"ERR Consist Run Tests"), without a record argument: one table marked before the run by the caller
     /// (and released or not by another variable before it), unchanged by the run, which succeeds or fails with an `Error`
-    /// (:170-236, :272-289); or no mark before the run and one the inner codeunit set and kept, when the run succeeds
-    /// (:238-252). The error is the one of a Commit: the pin reads its text (:181).
+    /// (corpus:"ERR Consist Run Tests", corpus:"ERR Consist Run Tests"/Consistent_FalseOnOneVariable_TrueOnAnother_GuardedRun); or no mark before the run and one the inner codeunit set and kept, when the run succeeds
+    /// (corpus:"ERR Consist Run Tests"/GuardedRun_InnerMarksAndInserts). The error is the one of a Commit: the pin reads its text (corpus:"ERR Consist Run Tests"/Consistent_False_GuardedRun_InsertsMarkedTable).
     ///
     /// Assumed (`guarded-run-consistent-end`, ConsistentGuardedRunEnd.al), outside another guarded run and with no Commit
     /// since the run started (every cell; the cells with an inner Commit commit under the mark and are refused), unless noted:
@@ -623,7 +648,7 @@ impl Session {
     /// input the probe does not measure (ConsistentGuardedRunEnd.al:965 GuardedRunId_CallerStartsState_InnerFails, :983
     /// GuardedRunId_CallerStartsAndStopsState_InnerFails: the pending-write error in CI run 45353497570, the
     /// inconsistency error in some legs of run 45358869670). Without a mark the pending-write error stays
-    /// (codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
+    /// (corpus:"Test Codeunit Run Write Tx"/GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
     pub(crate) fn refuse_write_and_mark_at_run_start(&self) -> Result<(), Signal> {
         self.inconsistent_table().map_or(Ok(()), |name| {
             Err(Signal::unsupported(format!(
@@ -638,7 +663,7 @@ impl Session {
         &self.engine.program.objects[table as usize].name
     }
 
-    /// The error of a Commit while a mark is set, `None` without one (errors/CuCommitTests.al:405-419). After
+    /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After
     /// `Consistent(true)` on another variable the Commit raises it too (ConsistentGuardedRunEnd.al
     /// Commit_FalseOnOneVariable_TrueOnAnother, Commit_StateStartedAndStopped); any other call by another variable is
     /// refused.
@@ -657,7 +682,7 @@ impl Session {
         Some(self.inconsistent_error(m.table as usize))
     }
 
-    /// The inconsistency error of table `table` (errors/CuCommitTests.al:405-419, code DB:TableInConsistent). It names
+    /// The inconsistency error of table `table` (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, code DB:TableInConsistent). It names
     /// the table by its own Caption (ConsistentGuardedRunEnd.al Commit_CallerMarksCaptioned,
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
@@ -694,7 +719,7 @@ impl Session {
     }
 
     /// A transaction that ends other than by `Commit()` while `Consistent(false)` marks a table: what BC does is not
-    /// pinned (only `Commit()` is, errors/CuCommitTests.al:405-419), so it is refused.
+    /// pinned (only `Commit()` is, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit), so it is refused.
     pub(crate) fn refuse_inconsistent_end(&self, how: &str) -> Result<(), Signal> {
         self.inconsistent_table().map_or(Ok(()), |name| {
             Err(Signal::unsupported(format!(

@@ -367,7 +367,7 @@ fn is_blank_binary(cell: &Cell) -> bool {
 /// seven quantors as one control character, `C D WD W M Q Y` as 1 to 7, and the rest as written: the
 /// demo database shows it (Payment Terms "10 DAYS" holds `10` and 2, Company Information's `1Y` holds
 /// `1` and 7). The table is not pinned by a corpus test (docs/probes-needed.md, "Test data"); AL code
-/// reads a stored DateFormula field without brackets (recordref-fieldref/recordref/RfTValues.al QP_DateFormula_*).
+/// reads a stored DateFormula field without brackets (corpus:"LT RfT Values" QP_DateFormula_*).
 fn date_formula_text(stored: &str) -> String {
     const QUANTORS: [&str; 7] = ["C", "D", "WD", "W", "M", "Q", "Y"];
     let mut out = String::from("<");
@@ -861,6 +861,27 @@ impl Backing for TestBacking {
     /// ever given to another test data or engine of the process.
     fn identity(&self) -> Option<(u64, u64)> {
         Some((self.data.id, self.engine_uid))
+    }
+}
+
+/// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
+/// when the run has some.
+pub(crate) fn session_store(
+    engine: &std::sync::Arc<Engine>,
+    ident: &crate::platform::Ident,
+    event_stats: &std::rc::Rc<crate::platform::EventStats>,
+    media: &al_builtins::media::MediaStore,
+) -> al_data::memory::MemStore {
+    let store = al_data::memory::MemStore::with_virtual_tables(std::rc::Rc::new(crate::platform::Providers::new(
+        engine,
+        ident.clone(),
+        event_stats.clone(),
+        media.clone(),
+    )))
+    .as_database();
+    match &engine.test_data {
+        Some(td) => store.with_backing(std::rc::Rc::new(TestBacking::new(engine, td.clone()))),
+        None => store,
     }
 }
 

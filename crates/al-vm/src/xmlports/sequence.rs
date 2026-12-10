@@ -5,7 +5,7 @@ use super::*;
 /// Checks the child elements of an imported element against the schema's sequence: the children
 /// in declaration order, each once (a table element any number of times) unless it is optional
 /// (`MinOccurs = Zero`). The messages are .NET's schema validation messages
-/// (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml).
+/// (corpus:"Probe XmlPort Contracts"/XmlPortImport_SchemaMismatch_ThrowsXmlPortInvalidXml).
 pub(super) struct Sequence {
     /// `UseLax = true` on the port.
     lax: bool,
@@ -23,6 +23,8 @@ pub(super) struct Sequence {
     names: Vec<String>,
     /// The name as an error lists it, quoted: `'Name'`, or `'Name' in namespace 'uri'` for a prefixed element.
     shown: Vec<String>,
+    /// How a measured prefixed layout names the parent and an invalid child (`prefixed_import.rs`).
+    naming: super::prefixed_import::Naming,
 }
 
 impl Sequence {
@@ -43,13 +45,15 @@ impl Sequence {
             .clone()
             .filter(|_| !schema.xp().namespaces.is_empty());
         let qualify_for_shown = qualify.clone();
+        let naming = super::prefixed_import::Naming::of(schema, node);
         Sequence {
             lax: schema.xp().use_lax,
-            parent: match &qualify {
+            parent: match qualify.as_ref().or(naming.parent_ns.as_ref()) {
                 // read as `'{parent}'`: `'Item' in namespace 'uri'`
                 Some(ns) => format!("{}' in namespace '{ns}", schema.node(node).xml_name),
                 None => schema.node(node).xml_name.clone(),
             },
+            naming,
             qualify,
             pos: 0,
             seen: 0,
@@ -99,12 +103,12 @@ impl Sequence {
         out
     }
 
-    /// Several possible elements are listed in one pair of quotes, `'Opt, Once'` (xmlports/W7XmlPortTests.al:129); with a
+    /// Several possible elements are listed in one pair of quotes, `'Opt, Once'` (corpus:"W7 XmlPort Probes"/Occurrence_TextElements_MissingAndOptional); with a
     /// namespace among them the form is not pinned.
     pub(super) fn list(&self, head: String) -> Result<String, Signal> {
         let expected = self.expected();
         // A UseLax port's schema allows an element of another namespace between its elements (xmlports/shapes-properties/
-        // Y83XpMiscTests.al:Lax_Nested_1..4, needs the corpus bump): the list ends `as well as any element in namespace
+        // corpus:"LT Y83 Misc Tests"/Lax_Nested_1, corpus:"LT Y83 Misc Tests"/Lax_Nested_2, corpus:"LT Y83 Misc Tests"/Lax_Nested_3, corpus:"LT Y83 Misc Tests"/Lax_Nested_4, needs the corpus bump): the list ends `as well as any element in namespace
         // '##other'`. Several names with it are not pinned.
         if self.lax {
             return match expected.len() {
@@ -123,6 +127,20 @@ impl Sequence {
         match expected.len() {
             0 => Ok(head),
             1 => Ok(format!("{head} List of possible elements expected: {}.", expected[0])),
+            // All in the namespace of a `Prefixed` port: `'Name, Qty' in namespace 'urn:xp'` (XpPrefixedImportWhole.al:1022
+            // MinOccursZero_AllPrefixed `doc Name missing, plain Name present`).
+            _ if self.naming.parent_ns.is_some() && expected.iter().all(|e| e.ends_with(&self.naming.shown_ns())) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+                let suffix = self.naming.shown_ns();
+                let names: Vec<&str> = expected
+                    .iter()
+                    .map(|e| e.trim_end_matches(&suffix).trim_matches('\''))
+                    .collect();
+                Ok(format!(
+                    "{head} List of possible elements expected: '{}'{suffix}.",
+                    names.join(", ")
+                ))
+            }
             _ if expected.iter().any(|e| e.contains(" in namespace ")) => unsupported(
                 "a schema error that lists several possible elements, one of them in a namespace (the list form is not pinned)",
             ),
@@ -138,14 +156,14 @@ impl Sequence {
 
     /// The schema node that reads child element `ce`, `None` for an element a UseLax port skips.
     /// An element that declares a default namespace (`xmlns="uri"`) is in that namespace, which no node of the port is: a strict
-    /// port names it in the error, a UseLax port skips it (YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements). A UseLax port's
+    /// port names it in the error, a UseLax port skips it (corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements). A UseLax port's
     /// schema ends every sequence with "any element in namespace '##other'", which its error lists. Both are pinned only for an
     /// element after the last element of the sequence; elsewhere the list is not pinned and is refused.
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
         let name = ce.name.as_str();
         if let Some(ns) = ce.attr("xmlns").filter(|ns| !ns.is_empty()) {
             // A UseLax port skips an element of another namespace wherever it stands (Lax_Nested_2 `lax other ns between
-            // children`, `lax other ns in child before field`; YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements); the
+            // children`, `lax other ns in child before field`; corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); the
             // element after it can no longer repeat the one before it.
             if self.lax {
                 if self.seen >= 1 {
@@ -163,7 +181,7 @@ impl Sequence {
         }
         let shown_name = match &self.qualify {
             Some(ns) => format!("{name}' in namespace '{ns}"),
-            None => name.to_string(),
+            None => self.naming.child(name),
         };
         Err(schema_error(self.list(format!(
             "The element '{}' has invalid child element '{shown_name}'.",

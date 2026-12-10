@@ -19,7 +19,7 @@ pub(crate) struct BulkMark {
 impl Session {
     /// Every write gets a new, increasing SystemRowVersion.
     /// Returns the previous value, so a refused write can give it back
-    /// (record/TestRefusedWriteRowVersion.al).
+    /// (corpus:"Test Refused Write RowVersion").
     /// Records a Record write to the database store (not a temporary table's) for `stale_verdict`; `before` is the store's
     /// change counter before the write.
     pub(super) fn note_write(
@@ -84,10 +84,10 @@ impl Session {
 
     /// What a database write does to `Database.LastUsedRowVersion` (`last_used_row_version`). BC keeps the rows an Insert
     /// wrote until a read of their table or a Modify sends them: the value does not grow after an Insert alone
-    /// (record/TestProbeRecordRefContracts.al:620-640 `grows_after_insert` No, metadata/platform-tables/PlTDatabase.al:
+    /// (corpus:"PA RecordRef Contracts"/LastUsedRowVersion_StartsAndGrows `grows_after_insert` No, corpus:"LT PlT Database":
     /// 220-245 `after_insert_greater` No), it covers the inserted row after a Get of its table (corpus master
     /// PlTRowVersionValue.al:157-172 TV_MinimumActiveRowVersion_AcrossInsertModifyCommit, `insert open last > start last` and
-    /// `row version <= last` Yes) and grows after a Modify (PlTDatabase.al:238 `after_modify_greater`, PlTRowVersionValue.al
+    /// `row version <= last` Yes) and grows after a Modify (corpus:"LT PlT Database"/LastUsedRowVersion_Relations#'after_modify_greater' `after_modify_greater`, corpus:"LT RV Tests"
     /// `modify open row version <= last`). A Delete, Rename or ModifyAll after an Insert moves it only in the shapes
     /// `row_version_after_write` lets through; every other one, a DeleteAll or Truncate after an Insert and row versions an
     /// Insert or a Modify does not account for are not pinned, so refused. `row` is the key of the row a Delete or Rename
@@ -154,7 +154,7 @@ impl Session {
                 rv.sent = rv.sent.max(rv.last);
                 rv.sent_by.raise(measured);
                 // A Modify grows the value while another table holds unsent inserted rows, and those stay unsent
-                // (PlTRowVersionValue.al UK_InsertThenModifyOtherTable).
+                // (corpus:"LT RV Tests" UK_InsertThenModifyOtherTable).
             }
             TxWriteKind::Insert | TxWriteKind::Modify => {
                 if !rv.pending_inserts.is_empty() {
@@ -162,8 +162,8 @@ impl Session {
                 }
             }
             // A Delete or DeleteAll hands out no row version and leaves the value as it was, also after a Commit (corpus branch
-            // al-runtime-rs-staging-pub-uk beab119c, PlTRowVersionValue.al UK_DeleteWithoutInsert, UK_DeleteAllWithoutInsert; corpus
-            // session-system/TestSystemExtended.al:635-659, TestBCDatabaseContracts.al and PnBRecordMisc.al:205-235 read it after a
+            // al-runtime-rs-staging-pub-uk beab119c, corpus:"LT RV Tests" UK_DeleteWithoutInsert, UK_DeleteAllWithoutInsert; corpus
+            // corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ReturnsPositiveBigInteger, corpus:"Test System Extended"/DatabaseLastUsedRowVersion_ValueIncreases_OnInsert, corpus:"Test BC Database Contracts" and corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout read it after a
             // DeleteAll). A Rename or ModifyAll hands out row versions no Insert or Modify accounts for
             // (`last_used_row_version` refuses those).
             // A Delete or ModifyAll of the one table whose inserted rows nothing sent yet sends them first: the value grows to their
@@ -262,7 +262,7 @@ impl Session {
     /// (`note_row_versions`). `sends` is a Get, FindFirst, FindLast, FindSet, IsEmpty, Count or CalcSums: the first one of
     /// a table sends that table's rows and grows the value, a read of another table sends nothing (Get of the one table:
     /// PlTRowVersionValue.al:157-172 on corpus master; the rest: corpus branch al-runtime-rs-staging-pub-uk beab119c,
-    /// PlTRowVersionValue.al UK_InsertThenFindSet, _FindFirst, _IsEmpty, _Count, _CalcSums, _ReadOtherTable,
+    /// corpus:"LT RV Tests" UK_InsertThenFindSet, _FindFirst, _IsEmpty, _Count, _CalcSums, _ReadOtherTable,
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
     /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
     /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `measured`: a read
@@ -296,6 +296,7 @@ impl Session {
             self.tx.open.row_versions.sent_by.raise(false);
         } else {
             self.next_row_version += 1;
+            self.writes.write();
             self.tx.open.row_versions.sent = self.next_row_version;
             self.tx.open.row_versions.sent_by.raise(false);
         }
@@ -466,7 +467,7 @@ impl Session {
         at == self.store.change_counter()
     }
 
-    /// The error of a write through a stale buffer (record/TestRecordStaleBufferWrite.al).
+    /// The error of a write through a stale buffer (corpus:"Test Record Stale Buffer Write").
     pub(crate) fn record_changed(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
         let identification = self.identification(t, &rec.borrow().fields)?;
         Ok(Signal::Error(Box::new(AlError {
@@ -482,14 +483,14 @@ impl Session {
     }
 
     /// An unchanged Modify keeps its row version, but ModifyAll gives it a new one
-    /// (record/PriorityAssumptions.al:143-244; record/crud/ModifyWithoutChange.al:375-448).
+    /// (corpus:"LT Priority Assumptions"; corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger, corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_OnModifyTrigger).
     pub(super) fn modify_row_version(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         stored: Option<&[Value]>,
     ) -> Option<(usize, Value)> {
-        // A Time held past the day compares as the midnight it reads (record/filters/TimeRolledPastMidnight.al:251-260).
+        // A Time held past the day compares as the midnight it reads (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField).
         let rolled_read = stored.filter(|r| r.iter().any(crate::sqltime::is_rolled)).map(|r| {
             let mut r = r.to_vec();
             crate::sqltime::read_back(&mut r);
@@ -516,6 +517,7 @@ impl Session {
             return None;
         }
         self.next_row_version += 1;
+        self.writes.write();
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
@@ -528,7 +530,7 @@ impl Session {
     }
 
     /// A BigInteger field with `SQLTimestamp = true` reads the row version: above 0 after the Insert, greater after a Modify,
-    /// the same without one, and an assignment to it is not stored (record/table-properties/XTablePropsTests.al:412-415).
+    /// the same without one, and an assignment to it is not stored (corpus:"LT X Table Props Tests"/SQLTimestamp_BigIntegerField_ReadsRowVersion).
     /// `stored` is the row before a Modify: the field gets its value back first, so an assignment to it is no change.
     /// A temporary record never stamps (see `temp_never_stamps`).
     pub(super) fn sql_timestamp_before(&self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>) -> Result<(), Signal> {
@@ -556,7 +558,7 @@ impl Session {
 
     /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
     /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
-    /// to the field), and Init keeps them (record/temporary/QrTempTimestamp.al:76-85, :111-115, :160-170, :221-226).
+    /// to the field), and Init keeps them (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow, corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp).
     /// A temporary record of a table without one is not pinned and keeps its own row versions.
     pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
         rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()

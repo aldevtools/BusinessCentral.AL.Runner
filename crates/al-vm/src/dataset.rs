@@ -1,7 +1,7 @@
 //! The dataset XML that `Report.SaveAs(.., ReportFormat::Xml, ..)` writes: a header, then one
 //! `DataItem` element per row of every data item, nested the way the data items are.
 //!
-//! The shape is pinned by the probe in text/TestReportSaveAsDatasetContracts.al (written
+//! The shape is pinned by the probe in corpus:"Probe Report SaveAs Dataset" (written
 //! against a real BC on Linux, en-US): the byte order mark and declaration, the order of the
 //! header elements, the `DataItems` block to the character, and the escaping of text. What no
 //! test pins is listed in docs/probes-needed.md ("Report.SaveAs dataset").
@@ -15,9 +15,9 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 
 /// The name of a data item or column as the dataset spells it. A name made of letters, digits
-/// and underscores is written as it is (text/TestReportSaveAsDatasetContracts.al: `P`,
+/// and underscores is written as it is (corpus:"Probe Report SaveAs Dataset": `P`,
 /// `PNo`). The one other shape the corpus shows is the data item `"Change Log Setup (Table)"`,
-/// which the dataset calls `Change_Log_Setup_Table` (reports/dataset/TestReportNestedLinkImplicitParent.al:98);
+/// which the dataset calls `Change_Log_Setup_Table` (corpus:"Test Report Nested Link Parent"/DescribeJoin);
 /// a name with spaces and parentheses is written the way both readings of that one example agree
 /// on, and any other name is refused.
 pub(crate) fn dataset_name(name: &str) -> Result<String, Signal> {
@@ -25,10 +25,10 @@ pub(crate) fn dataset_name(name: &str) -> Result<String, Signal> {
         return Ok(name.to_string());
     }
     // Dots, slashes and spaces: a run of them is one underscore; a single trailing dot is dropped; a single leading dot is an
-    // underscore (ReportDatasetNames.al:SaveAsXml_DataItemNames_DotsAndSlashes `A. B`, `C/D`, `G..H`, `I./J`, `K  L`, `M.`, `.N`,
+    // underscore (corpus:"LT Report Dataset Names"/SaveAsXml_DataItemNames_DotsAndSlashes `A. B`, `C/D`, `G..H`, `I./J`, `K  L`, `M.`, `.N`,
     // `O. . P`, `Q//R`). A name that also has a parenthesis is read by the example below.
-    // A hyphen between two letters or digits is an underscore too (reports/W3ReportDataset.al:88, :395 `Child-Item.1` is
-    // `Child_Item_1`; reports/dataset/ReportSaveAsDataItems.al:107, :223 `Sales-Line` is `Sales_Line1`); next to a dot,
+    // A hyphen between two letters or digits is an underscore too (corpus:report:"W3 Names Items", corpus:"W3 Dataset Probe"/Names_DataItemsWithSpacesAndPunctuation `Child-Item.1` is
+    // `Child_Item_1`; corpus:report:"LT SD Special Names", corpus:"LT SaveAs Data Items"/SaveAsXml_DataItemNames_SpecialCharacters `Sales-Line` is `Sales_Line1`); next to a dot,
     // slash, space or another hyphen, or at an end, it is not pinned.
     if !name.contains(['(', ')']) && name.contains(['.', '/', ' ', '-']) {
         let separator = |c: char| matches!(c, '.' | '/' | ' ');
@@ -103,7 +103,7 @@ pub(crate) fn dataset_name(name: &str) -> Result<String, Signal> {
 }
 
 /// The name of a data item as the dataset spells it: [`dataset_name`], and a digit the name starts with is written as its
-/// character code ([`leading_digit`]): `2nd item` is `_x0032_nd_item` (reports/W3ReportDataset.al:95, :395). A column name
+/// character code ([`leading_digit`]): `2nd item` is `_x0032_nd_item` (corpus:report:"W3 Names Items", corpus:"W3 Dataset Probe"/Names_DataItemsWithSpacesAndPunctuation). A column name
 /// that starts with a digit is not pinned and not changed here.
 pub(crate) fn data_item_name(name: &str) -> Result<String, Signal> {
     let spelled = dataset_name(name)?;
@@ -119,9 +119,9 @@ pub(crate) fn data_item_name(name: &str) -> Result<String, Signal> {
 }
 
 /// A digit that starts an XML element name of a report (a dataset data item, a Word XML part element or namespace),
-/// written as its character code: `1` is `_x0031_` (reports/WordXmlPartNames.al:450 `_x0031_LT_WXP_Digit_Under__x`),
-/// `2` is `_x0032_` (the same line, `_x0032_nd_Item`; reports/W3ReportDataset.al:395 `_x0032_nd_item`), `0`, `3` and `9` the
-/// same (reports/dataset/DataItemNamesLeadingDigit.al:62, :93, :103 `_x0030_x_item`, `_x0033_x_item`, `_x0039_x`, in the
+/// written as its character code: `1` is `_x0031_` (corpus:"LT WXP Tests"/WordXmlPart_DigitUnderscore_Plain `_x0031_LT_WXP_Digit_Under__x`),
+/// `2` is `_x0032_` (the same line, `_x0032_nd_Item`; corpus:"W3 Dataset Probe"/Names_DataItemsWithSpacesAndPunctuation `_x0032_nd_item`), `0`, `3` and `9` the
+/// same (corpus:"LT DLD Tests"/DLD_SaveAsXml_NamesWithLeadingDigit, corpus:"LT DLD Tests"/DLD_WordXmlPart_Plain, corpus:"LT DLD Tests"/DLD_WordXmlPart_Extended `_x0030_x_item`, `_x0033_x_item`, `_x0039_x`, in the
 /// dataset and in the plain and extended Word XML part). The digits 4 to 8 are not pinned and are refused.
 pub(crate) fn leading_digit(d: char, name: &str) -> Result<String, Signal> {
     match d {
@@ -133,7 +133,7 @@ pub(crate) fn leading_digit(d: char, name: &str) -> Result<String, Signal> {
 }
 
 /// Text as an XML element writes it: `&`, `<` and `>` become entities
-/// (text/TestReportSaveAsDatasetContracts.al: `one <&>` is `one &lt;&amp;&gt;`). In an
+/// (corpus:"Probe Report SaveAs Dataset": `one <&>` is `one &lt;&amp;&gt;`). In an
 /// attribute value a quote does too. A control character is refused: how the writer treats it is
 /// not pinned. Rendered content is refused (`al_builtins::rendered_text`).
 pub(crate) fn escape(text: &str) -> Result<String, Signal> {
@@ -210,7 +210,7 @@ pub(crate) struct Header {
 
 /// The company elements after the address lines, in order, with the caption element each one has (en-US), and the
 /// field of the Company Information record that holds the value. The captions and the values of the CRONUS company:
-/// text/PnBReportSaveAs.al:568-592 (`0666-666-6666` is its Phone No., `World Wide Bank` its Bank Name).
+/// corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064 (`0666-666-6666` is its Phone No., `World Wide Bank` its Bank Name).
 /// `CompanyLogo` (the Picture field, base64) has no caption.
 pub(crate) const COMPANY_ELEMENTS: [(&str, Option<&str>); 13] = [
     ("CompanyPhone", Some("Phone No.")),
@@ -258,8 +258,8 @@ fn element(out: &mut String, indent: usize, name: &str, value: &str) -> Result<(
 
 impl Header {
     /// The declaration, the root element and the information block, up to the data items.
-    /// Elements: text/TestReportSaveAsDatasetContracts.al:SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader;
-    /// `BCReportInformation/ReportMetadata/...` for the report's own: xml/TestReportDatasetHelpLink.al.
+    /// Elements: corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader;
+    /// `BCReportInformation/ReportMetadata/...` for the report's own: corpus:"Test Report Dataset HelpLink".
     /// `ReportRequest` and, from BC 29, `CompanyMetadata` follow `ReportMetadata` under `BCReportInformation`.
     fn write(&self, out: &mut String, language: &str, region: &str) -> Result<(), Signal> {
         out.push_str("<?xml version=\"1.0\" standalone=\"yes\"?>\r\n");
@@ -284,7 +284,7 @@ impl Header {
         element(out, 6, "ReportHelpLink", &self.help_link)?;
         out.push_str("    </ReportMetadata>\r\n");
         // The request information is one element, its children two spaces further in (reports/dataset/
-        // ReportDatasetHeaderRaw.al:Lines_Window2, `4|<ReportRequest>` and `6|<TenantEntraId>`). Tenant and environment: nothing in the
+        // corpus:"LT Hdr Lines"/Lines_Window2, `4|<ReportRequest>` and `6|<TenantEntraId>`). Tenant and environment: nothing in the
         // corpus says what a test run reports.
         out.push_str("    <ReportRequest>\r\n");
         element(out, 6, "TenantEntraId", "")?;
@@ -304,8 +304,8 @@ impl Header {
         element(out, 6, "Language", language)?;
         element(out, 6, "FormatRegion", region)?;
         // The clock parts sit in `DateTimeValues`, two spaces further in, and `ReportRequest` closes after it
-        // (text/PnBReportSaveAs.al:542-549, reports/W3ReportDataset.al:524-534 on BC 29; on BC 27 and
-        // 28 reports/W3ReportDataset.al:256 counts 46 line ends, the two lines of this element more than a flat list).
+        // (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines017To032, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines19To36 on BC 29; on BC 27 and
+        // 28 corpus:"W3 Dataset Probe"/Header_RawText_LineEndsAndIndentation counts 46 line ends, the two lines of this element more than a flat list).
         out.push_str("      <DateTimeValues>\r\n");
         element(out, 8, "Year", &y.to_string())?;
         element(out, 8, "MonthNumber", &mo.to_string())?;
@@ -350,7 +350,7 @@ impl Header {
 }
 
 /// The attribute `decimalformatter` of a Decimal column. A plain Decimal field is pinned
-/// (text/TestReportSaveAsDatasetContracts.al: `#,##0.00`); a field or column that states
+/// (corpus:"Probe Report SaveAs Dataset": `#,##0.00`); a field or column that states
 /// `DecimalPlaces` or `AutoFormatType` may change it, which no test pins
 /// (docs/probes-needed.md).
 pub(crate) const DECIMAL_FORMATTER: &str = "#,##0.00";
@@ -358,11 +358,11 @@ pub(crate) const DECIMAL_FORMATTER: &str = "#,##0.00";
 /// The `decimalformatter` of a Decimal column. `places` is the `DecimalPlaces` of the column, else
 /// of the field, as written: `min : max`, or one number for both. The format is `#,##0`, then the
 /// minimum number of zeros after the point and the further optional places as `#`
-/// (streams/TestReportSaveAsColumnDetailsContracts.al:UndefinedTimesGuidsHoursAndDecimalPlaces and
-/// streams/PWReportSaveAsColumns.al:DecimalPlaces_SingleNumberRangeAndZero): `2 : 4` gives
+/// (corpus:"Probe SaveAs Column Details"/UndefinedTimesGuidsHoursAndDecimalPlaces and
+/// corpus:"PW Report SaveAs Columns Probe"/DecimalPlaces_SingleNumberRangeAndZero): `2 : 4` gives
 /// `#,##0.00##`, `0 : 0` gives `#,##0`, `1` gives `#,##0.0`, `0 : 5` gives `#,##0.#####`, `0 : 2`
 /// gives `#,##0.##`, `1 : 1` gives `#,##0.0`, `3 : 3` gives `#,##0.000`
-/// (reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:230-244). No property is the default.
+/// (corpus:"Probe Col SaveAs"/DatasetText). No property is the default.
 pub(crate) fn decimal_formatter(places: Option<&str>) -> Result<String, Signal> {
     let Some(places) = places else {
         return Ok(DECIMAL_FORMATTER.to_string());
@@ -448,7 +448,7 @@ pub(crate) struct Column {
     pub kind: ValueKind,
 }
 
-/// The value of a column in a SaveAsXml data file (al-language-onprem/reports/AqSaveAsXml.al:247).
+/// The value of a column in a SaveAsXml data file (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
 #[derive(Clone, Default)]
 pub(crate) enum DataFileText {
     /// The text the dataset writes.
@@ -475,7 +475,7 @@ pub(crate) struct Dataset {
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
     /// The culture name of the run's language when it is not the session's en-US (`de-DE` for 1031: report/
-    /// W3ReportObjectIdPreviewLanguage.al:870, :893), written in the header and on the top data items.
+    /// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031), written in the header and on the top data items.
     pub language: Option<String>,
     /// An element written, whatever its kind.
     pub rows: usize,
@@ -498,7 +498,7 @@ pub(crate) struct Dataset {
 impl Dataset {
     /// The dataset of one save. Line breaks in a Text column are written as CRLF only for the call the corpus measures:
     /// `Report.SaveAs(Number, '', ReportFormat::Xml, OutStream)` by number; `plain_call` is an empty parameters text and no
-    /// RecordRef (reports/dataset/TestReportDatasetLineBreaks.al:98, reports/extensions/TestReportExtensionParentLink.al:98).
+    /// RecordRef (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf, corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
     /// The column side of the rule is in `escape_column_text`.
     pub(crate) fn for_report_save(
         id: al_ir::BuiltinId,
@@ -520,8 +520,8 @@ impl Dataset {
     }
 
     /// The text of a column. In a save `for_report_save` admits, a Text value of a column that the report itself declares over
-    /// one normal Text field (`own_field`: that field, None for any other column) writes CR, LF and CRLF as CRLF: TestReportDatasetLineBreaks.al:90 seeds the three, :110-113 find
-    /// CRLF for each (and TestReportExtensionParentLink.al:90 seeds the same column). Every other control character refuses.
+    /// one normal Text field (`own_field`: that field, None for any other column) writes CR, LF and CRLF as CRLF: corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf seeds the three, corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf find
+    /// CRLF for each (and corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows seeds the same column). Every other control character refuses.
     pub(crate) fn escape_column_text(
         dataset: Option<&Self>,
         text: &str,
@@ -661,8 +661,8 @@ impl Dataset {
         }
         self.body.push_str(&format!(" name=\"{name}\""));
         // From BC 28 (`Gate::ReportSaveAsDataItemIdentity`): the data item's table id and a GUID.
-        // A data item over the Integer table writes no systemId (reports/runtime/ReportLanguageNotRunFormats.al:245,
-        // reports/dataset/DataItemNamesLeadingDigit.al:84): `dataset_identity` gives it an empty one.
+        // A data item over the Integer table writes no systemId (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067,
+        // corpus:"LT DLD Tests"/DLD_SaveAsXml_NamesWithLeadingDigit): `dataset_identity` gives it an empty one.
         if let Some((table, guid)) = identity {
             self.body.push_str(&format!(" tableId=\"{table}\""));
             if !guid.is_empty() {
@@ -721,7 +721,7 @@ impl Dataset {
     }
 
     /// Closes the row opened last; with `only_if_detail` (the item's `PrintOnlyIfDetail`) a row whose nested items wrote no row is
-    /// taken back (corpus reports/request-page/RptFilters.al:PrintOnlyIfDetail_Dataset, `1,3,`).
+    /// taken back (corpus:"LT RpT Filters"/PrintOnlyIfDetail_Dataset, `1,3,`).
     pub(crate) fn end_row(&mut self, only_if_detail: bool) {
         let mark = self.marks.pop().expect("a row is open");
         if only_if_detail && mark.kids == 0 {
@@ -755,21 +755,21 @@ impl Dataset {
 
     /// The bytes of the .NET DataSet `TestRequestPage.SaveAsXml` writes: the schema of the rows (one
     /// element per column with its .NET type) and a `Result` element per row, behind a byte order
-    /// mark (corpus al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:
+    /// mark (corpus:"Probe RP SaveAsXml":
     /// SaveAs_ReportDataFile_IsADataSet, one data item with Integer and Text columns).
     ///
-    /// The file is one flat table `Result` (al-language-onprem/reports/Y17SaveAsXmlTrees.al, BC 27, 28 and 29 alike):
+    /// The file is one flat table `Result` (corpus:"LT Y17 RP SaveAsXml Trees", BC 27, 28 and 29 alike):
     /// - The schema lists the columns of every declared data item, depth first in run order, also of an item that wrote no row
-    ///   (:521 A3, :562 B2, :644 C1 `TTotal` after the nested items, :685 D1 no row at all, :726 D2, :767 B3).
-    /// - A row of an item with no nested items gives one Result with the columns of the rows above it and its own (:544 A3).
+    ///   (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Schema A3, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Schema B2, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_C1_Schema C1 `TTotal` after the nested items, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D1_Schema D1 no row at all, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D2_Schema D2, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Schema B3).
+    /// - A row of an item with no nested items gives one Result with the columns of the rows above it and its own (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows A3).
     /// - Under a row, its nested items in run order: each row of a nested item gives its Results; a nested item that ran and read
-    ///   no row gives one Result with the columns down to the row (:544 A3 C 1/20 and P 2; :585 B2 P 2 before its D row, P 3
-    ///   after its C row); one that broke in OnPreDataItem gives none (:790 B3).
+    ///   no row gives one Result with the columns down to the row (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows A3 C 1/20 and P 2; corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows B2 P 2 before its D row, P 3
+    ///   after its C row); one that broke in OnPreDataItem gives none (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Rows B3).
     /// - A Result with no column is not written (:626 B0, column-less items over an Integer loop).
     ///
     /// A Decimal column is `xs:decimal` with its value as it is and a `<Name>Format` column after it, the column's
-    /// `decimalformatter` (AqSaveAsXml.al:257, `AmountCFormat` `#,##0.00`; the other formatters: lt-y67-saveasxml-columns/
-    /// Y67SaveAsXmlColumns.al:370 Columns_DecimalFormatters, `column_formatter`). An empty Text is `<Name />` (AqSaveAsXml.al:258 `<NameC />`). Refused: a row whose
+    /// `decimalformatter` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile, `AmountCFormat` `#,##0.00`; the other formatters: lt-y67-saveasxml-columns/
+    /// corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters, `column_formatter`). An empty Text is `<Name />` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<NameC />`). Refused: a row whose
     /// every nested item broke, an item that read rows and wrote none, a column of an unpinned type, a column name used twice.
     pub(crate) fn finish_data_set(self, declared: &[DeclaredItem]) -> Result<Vec<u8>, Signal> {
         let flat = &self.flat;
@@ -837,7 +837,7 @@ impl Dataset {
         let mut results: Vec<Vec<&FlatCol>> = Vec::new();
         let mut i = 0;
         while i < flat.len() {
-            // An item at the top that wrote no row adds nothing (Y17SaveAsXmlTrees.al:708 D1).
+            // An item at the top that wrote no row adds nothing (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D1_Rows D1).
             if flat[i].kind == FlatKind::Row {
                 Self::results_of(flat, i, &[], &mut results)?;
             }
@@ -957,14 +957,14 @@ impl Dataset {
             return Err(Signal::unsupported(why));
         }
         let mut out = String::new();
-        // The header names the run's language and region as the data items do (reports/runtime/BdRegionTests.al:809,
-        // :928 for a trigger's setter, :120-415 for the property).
+        // The header names the run's language and region as the data items do (corpus:"BD Region Tests"/BdSetter_DeDE,
+        // corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS for a trigger's setter, corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat for the property).
         header.write(
             &mut out,
             self.language.as_deref().unwrap_or(LANGUAGE),
             self.region.as_ref().map_or(LANGUAGE, |(r, _)| r.as_str()),
         )?;
-        // reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:222-229: between the information block and
+        // corpus:"Probe Col SaveAs"/Seed, corpus:"Probe Col SaveAs"/DatasetText: between the information block and
         // the data items.
         if !self.labels.is_empty() {
             out.push_str("  <Labels>\r\n");
@@ -982,7 +982,7 @@ impl Dataset {
             out.push_str("  </DataItems>\r\n");
         } else if self.body.is_empty() {
             // A report with no row at all still writes the element, in the XmlWriter's short form `  <DataItems />`
-            // (reports/PTSaveAsEmpty.al:no_rows; streams/PWReportSaveAsColumns.al:Labels_NoRowAtAll).
+            // (reports/PTSaveAsEmpty.al:no_rows; corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll).
             out.push_str("  <DataItems />\r\n");
         }
         out.push_str("</ReportDataSet>");
@@ -1013,9 +1013,9 @@ mod tests {
         text[text.find("</xs:schema>|").unwrap() + 13..].to_string()
     }
 
-    // al-language-onprem/reports/AqSaveAsXml.al:264 SaveAsXml_NestedDataItems_DataFile (and TO_SaveAsXml_Nested_Rows on
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_NestedDataItems_DataFile (and TO_SaveAsXml_Nested_Rows on
     // corpus branch al-runtime-rs-staging-pub-to): one Result per child row with the parent's columns first, a parent without
-    // child rows only its own; a Decimal adds its Format column (:257), an empty Text is an empty element (:258).
+    // child rows only its own; a Decimal adds its Format column (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile), an empty Text is an empty element (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
     #[test]
     fn a_nested_data_item_gives_one_result_per_child_row() {
         let items = declared(&[
@@ -1057,7 +1057,7 @@ mod tests {
         );
     }
 
-    // AqSaveAsXml.al:283 SaveAsXml_TwoTopLevelDataItems_DataFile: the rows of each item with only its own columns, one item after the other.
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_TwoTopLevelDataItems_DataFile: the rows of each item with only its own columns, one item after the other.
     #[test]
     fn data_items_side_by_side_give_their_rows_one_after_the_other() {
         let items = declared(&[("Parent", &[("PId", "xs:int")]), ("Child", &[("CLine", "xs:int")])]);
@@ -1098,9 +1098,9 @@ mod tests {
             .collect()
     }
 
-    // al-language-onprem/reports/Y17SaveAsXmlTrees.al:544 Y17_SaveAsXml_A3_Rows: one Result per leaf with the columns of every
+    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows: one Result per leaf with the columns of every
     // level above it; a middle row whose nested item ran with no row gives a Result with the columns down to it (C 1/20), a parent
-    // whose child item has no row one with its own (P 2). :521 the schema lists the declared columns depth first.
+    // whose child item has no row one with its own (P 2). corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Schema the schema lists the declared columns depth first.
     #[test]
     fn three_levels_give_one_result_per_leaf_and_one_per_item_without_rows() {
         let items = declared(&[
@@ -1153,8 +1153,8 @@ mod tests {
         );
     }
 
-    // Y17SaveAsXmlTrees.al:585 Y17_SaveAsXml_B2_Rows: children in declaration order per parent; a child item without rows gives a
-    // Result with the parent's columns, also when the other child has rows (P 2, P 3). :790 B3_Rows: a child item that breaks in
+    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows: children in declaration order per parent; a child item without rows gives a
+    // Result with the parent's columns, also when the other child has rows (P 2, P 3). corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Rows B3_Rows: a child item that breaks in
     // OnPreDataItem gives none (P 3 has only its C row).
     #[test]
     fn a_child_item_without_rows_gives_the_parent_alone_and_a_broken_one_nothing() {
@@ -1193,7 +1193,7 @@ mod tests {
         );
     }
 
-    // Y17SaveAsXmlTrees.al:626 B0_Rows: rows of items without columns give no Result; :708 D1_Rows: no row at all is the schema of
+    // corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B0_Rows B0_Rows: rows of items without columns give no Result; corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D1_Rows D1_Rows: no row at all is the schema of
     // the declared columns and no Result.
     #[test]
     fn items_without_columns_give_no_result_and_no_row_gives_only_the_schema() {
@@ -1231,7 +1231,7 @@ mod tests {
         assert!(schema_columns(&text).contains("PName"));
     }
 
-    // al-language-onprem/reports/AqSaveAsXml.al:247 SaveAsXml_ColumnTypes_DataFile: a Date is `xs:dateTime` with
+    // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile: a Date is `xs:dateTime` with
     // `msdata:DateTimeMode="Local"`, written `2024-12-25T00:00:00+00:00` and left out when blank; a Boolean `xs:boolean`, `true` or
     // `false`; an Option `xs:string`, the member.
     #[test]
@@ -1280,12 +1280,17 @@ mod tests {
         );
     }
 
-    // al-language-onprem/reports/layouts-saveas/Y51SaveAsXmlTime.al:276: a Guid names its .NET type in `msdata:DataType`.
+    // corpus:"LT Y51 OP SaveAsXml Time"/SaveAsXml_TimeColumn_Field: a Guid names its .NET type in `msdata:DataType`.
     #[test]
     fn a_guid_column_names_its_dotnet_type() {
-        let g = crate::data_file_types::of_value(&al_builtins::value::Value::Guid([0; 16]), 29)
-            .unwrap()
-            .0;
+        let g = crate::data_file_types::of_value(
+            &al_builtins::value::Value::Guid([0; 16]),
+            Some(&al_version::Target::for_bc(
+                al_version::BcVersion::parse("29.0").unwrap(),
+            )),
+        )
+        .unwrap()
+        .0;
         let items = declared(&[("Row", &[("GC", g)])]);
         let mut d = Dataset::default();
         d.begin(
@@ -1330,13 +1335,13 @@ mod tests {
         assert!(matches!(d.finish_data_set(&unknown), Err(Signal::Unsupported(_))));
     }
 
-    // reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:222-244
+    // corpus:"Probe Col SaveAs"/Seed, corpus:"Probe Col SaveAs"/DatasetText
     #[test]
     fn decimal_places_decide_the_formatter() {
         assert_eq!(decimal_formatter(None).unwrap(), "#,##0.00");
         assert_eq!(decimal_formatter(Some("1 : 1")).unwrap(), "#,##0.0");
         assert_eq!(decimal_formatter(Some("3:3")).unwrap(), "#,##0.000");
-        // streams/TestReportSaveAsColumnDetailsContracts.al and streams/PWReportSaveAsColumns.al
+        // corpus:"Probe SaveAs Column Details" and corpus:"PW Report SaveAs Columns Probe"
         for (places, want) in [
             ("2 : 4", "#,##0.00##"),
             ("0 : 0", "#,##0"),
@@ -1354,7 +1359,7 @@ mod tests {
     fn time_and_date_follow_the_en_us_pattern() {
         assert_eq!(time_text(45_296_000).unwrap(), "12:34:56 PM");
         assert_eq!(time_text(0).unwrap(), "12:00:00 AM");
-        // Milliseconds are cut off (streams/P132ReportTimeMs.al P132_Dataset_Time_Milliseconds, Y38_*).
+        // Milliseconds are cut off (corpus:"LT P132 Report Tests" P132_Dataset_Time_Milliseconds, Y38_*).
         assert_eq!(time_text(1).unwrap(), "12:00:00 AM");
         assert_eq!(time_text(48_600_999).unwrap(), "1:30:00 PM");
         assert_eq!(time_text(86_399_999).unwrap(), "11:59:59 PM");
@@ -1369,7 +1374,7 @@ mod tests {
         );
     }
 
-    // reports/dataset/TestReportNestedLinkImplicitParent.al:98 (`//DataItem[@name="Change_Log_Setup_Table"]`)
+    // corpus:"Test Report Nested Link Parent"/DescribeJoin (`//DataItem[@name="Change_Log_Setup_Table"]`)
     #[test]
     fn a_name_with_spaces_and_parentheses_is_spelled_the_way_the_example_shows() {
         assert_eq!(
@@ -1382,7 +1387,7 @@ mod tests {
         );
     }
 
-    // ReportDatasetNames.al:SaveAsXml_DataItemNames_DotsAndSlashes.
+    // corpus:"LT Report Dataset Names"/SaveAsXml_DataItemNames_DotsAndSlashes.
     #[test]
     fn a_run_of_dots_slashes_and_spaces_is_one_underscore() {
         for (name, want) in [
@@ -1398,11 +1403,11 @@ mod tests {
         ] {
             assert_eq!(dataset_name(name).unwrap(), want, "{name}");
         }
-        // reports/W3ReportDataset.al:395.
+        // corpus:"W3 Dataset Probe"/Names_DataItemsWithSpacesAndPunctuation.
         assert_eq!(dataset_name("Child-Item.1").unwrap(), "Child_Item_1");
         assert_eq!(data_item_name("2nd item").unwrap(), "_x0032_nd_item");
-        // A leading digit is pinned for 0 to 3 and 9 (WordXmlPartNames.al:450, W3ReportDataset.al:395,
-        // reports/dataset/DataItemNamesLeadingDigit.al:84); 4 to 8 are not.
+        // A leading digit is pinned for 0 to 3 and 9 (corpus:"LT WXP Tests"/WordXmlPart_DigitUnderscore_Plain, corpus:"W3 Dataset Probe"/Names_DataItemsWithSpacesAndPunctuation,
+        // corpus:"LT DLD Tests"/DLD_SaveAsXml_NamesWithLeadingDigit); 4 to 8 are not.
         assert_eq!(data_item_name("1st item").unwrap(), "_x0031_st_item");
         assert_eq!(data_item_name("0 item").unwrap(), "_x0030__item");
         assert_eq!(data_item_name("9th item").unwrap(), "_x0039_th_item");
@@ -1422,7 +1427,7 @@ mod tests {
         assert!(dataset_name("").is_err());
     }
 
-    // text/TestReportSaveAsDatasetContracts.al:SaveAs_Xml_DataItemsBlock_ExactText (`one <&>`)
+    // corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemsBlock_ExactText (`one <&>`)
     #[test]
     fn text_is_escaped() {
         assert_eq!(escape("one <&>").unwrap(), "one &lt;&amp;&gt;");

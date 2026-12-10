@@ -1,11 +1,11 @@
 //! How the list page a TableRelation lookup opened (`LookupKind::Relation`) closes, and what the lookup writes back, by
-//! where the looked-up control is (al-runner issue 7479; corpus pages/close-errors/CemLookupTests.al, codeunit 99524).
+//! where the looked-up control is (al-runner issue 7479; corpus:"CEM Lookup Tests", codeunit 99524).
 //! Pinned for a field of a top-level Card and for a field of a ListPart on a Document, in the exact shape of the pins
 //! (`relation_origin`, `pinned_origin`); every other shape keeps the closes and the write-back it had (only `LookupOK`
 //! writes, `TestPage.Close()` in the handler is refused). A veto of the close in the pinned shape is refused.
 //!
 //! How the list page of a TableRelation lookup closes and what the lookup writes back, by where the
-//! control is (al-runner issue 7479, pages/close-errors/CemLookupTests.al): a field of a top-level
+//! control is (al-runner issue 7479, corpus:"CEM Lookup Tests"): a field of a top-level
 //! Card or of a ListPart on a Document, in the exact shape of the pins (`relation_origin`,
 //! `pinned_origin`; a veto in that shape is refused); the action the page reports from a ListPart
 //! field, `TestPage.Close()` in the handler, the close after a handler error, the errors that come
@@ -19,11 +19,11 @@ use super::pinned_shape::{PinnedCode, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The start of the text of an error out of OnClosePage (`page_close`, CcPageLeads.al:624-633).
+/// The start of the text of an error out of OnClosePage (`page_close`, corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
 pub(crate) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
 
 /// The error an error of OnClosePage with the text `message` comes out as: `CLOSING_ERRORS`, two line breaks (shown as two
-/// backslashes) and the text, with the code TestWrapped (CcPageLeads.al:624-633).
+/// backslashes) and the text, with the code TestWrapped (corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
 pub(crate) fn closing_error(message: &str) -> Signal {
     error_code(format!("{CLOSING_ERRORS}\\\\{message}"), "TestWrapped")
 }
@@ -31,9 +31,9 @@ pub(crate) fn closing_error(message: &str) -> Signal {
 /// Where the control whose `Lookup()` opened the relation's list page sits, for the places the corpus pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationOrigin {
-    /// A field of a Card the test opened (CemLookupTests.al:34 `Card.Ref.Lookup()`, page CEM Card).
+    /// A field of a Card the test opened (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_NoError `Card.Ref.Lookup()`, page CEM Card).
     Card,
-    /// A field of a ListPart on a Document the test opened (CemLookupTests.al `Doc.Lines.RefCode.Lookup()`, page CEM Doc).
+    /// A field of a ListPart on a Document the test opened (corpus:"CEM Lookup Tests" `Doc.Lines.RefCode.Lookup()`, page CEM Doc).
     DocumentListPart,
 }
 
@@ -53,7 +53,7 @@ pub enum RelationClose {
 impl Session {
     /// The pinned place of control `idx` of page `st`, bound to the table field `field`, whose lookup opens the list page `related`, or `None` for every other
     /// shape (the lookup then closes and writes as before). Every fact of the pins is required (CemFixtures.al: pages CEM Card,
-    /// CEM Doc with CEM Lines Part, lookup page CEM Codes; CemLookupTests.al opens the card and the document with OpenEdit only):
+    /// CEM Doc with CEM Lines Part, lookup page CEM Codes; corpus:"CEM Lookup Tests" opens the card and the document with OpenEdit only):
     /// - the origin: a top-level Card, or a ListPart on a top-level Document, opened by the test with OpenEdit, neither modal
     ///   nor in lookup mode, with no page extension and no subscriber;
     /// - the control: a field of Rec declared by the page, with no trigger; its table field has no OnValidate or OnLookup
@@ -136,13 +136,14 @@ impl Session {
                     action_props: None,
                     part_props: None,
                     table_triggers: &[],
+                    action_groups: false,
                 },
             )?;
         Ok((field_ok && lookup_page).then_some(origin))
     }
 
     /// The pinned place of the relation's list page `st` while the handler stays inside the pinned calls: none, or `GoToKey`
-    /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (CemLookupTests.al `CemCodesModal` modes 0, 1, 2,
+    /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (corpus:"CEM Lookup Tests" `CemCodesModal` modes 0, 1, 2,
     /// 3, 11, 12, 13). After any other call the lookup closes and writes as before.
     fn pinned_origin(st: &St) -> Option<RelationOrigin> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
@@ -194,9 +195,9 @@ impl Session {
     }
 
     /// The `Action` the relation's list page reports from a ListPart field: LookupOK for every close, OK, Cancel, Close()
-    /// and the platform's (CemLookupTests.al ListPartField_Lookup_HandlerReturns_NoError, _HandlerCancel_NoError,
-    /// _HandlerClose_NoError `Q-codes LookupOK;`). From a Card field the lookup mapping of `close_action` applies (:34
-    /// CardField_Lookup_HandlerReturns_NoError, :124 _HandlerClose_NoError `Q-codes LookupCancel;`). `None`: not such a page.
+    /// and the platform's (corpus:"CEM Lookup Tests" ListPartField_Lookup_HandlerReturns_NoError, _HandlerCancel_NoError,
+    /// _HandlerClose_NoError `Q-codes LookupOK;`). From a Card field the lookup mapping of `close_action` applies (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_NoError
+    /// CardField_Lookup_HandlerReturns_NoError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_NoError _HandlerClose_NoError `Q-codes LookupCancel;`). `None`: not such a page.
     pub(super) fn relation_close_action(&self, st: &St) -> Option<&'static str> {
         (Self::pinned_origin(st) == Some(RelationOrigin::DocumentListPart)).then_some("LookupOK")
     }
@@ -211,8 +212,8 @@ impl Session {
     /// Whether the lookup writes the row the relation's list page stands on into the control, for a page from a pinned place;
     /// `None` for every other page (the caller writes on LookupOK only, as before). The page must have closed cleanly.
     /// - From a Card field: every close but Cancel writes, also Close() and the platform's close after the handler returned,
-    ///   although the page reports LookupCancel (CemLookupTests.al:34 HandlerReturns `value=C1`, :124 HandlerClose `value=C1`,
-    ///   :213 HandlerPicksC2Returns `value=C2`, :243 HandlerPicksC2Close `value=C2`, :94 HandlerCancel `value=`).
+    ///   although the page reports LookupCancel (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_NoError HandlerReturns `value=C1`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_NoError HandlerClose `value=C1`,
+    ///   corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Returns_NoError HandlerPicksC2Returns `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Close_NoError HandlerPicksC2Close `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_NoError HandlerCancel `value=`).
     /// - From a ListPart field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`, _HandlerPicksC2Ok
     ///   `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`).
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Option<bool> {
@@ -231,13 +232,13 @@ impl Session {
 
     /// The handler of the relation's list page raised an error and left it open: the platform asks the close with the action of
     /// a handler that returned, OnQueryClosePage and OnClosePage run, and the lookup raises the handler's error
-    /// (CemLookupTests.al:154 CardField_Lookup_HandlerError_NoError `Q-codes LookupCancel; C-codes;`,
+    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_NoError `Q-codes LookupCancel; C-codes;`,
     /// ListPartField_Lookup_HandlerError_NoError `Q-codes LookupOK; C-codes;`). An OnQueryClosePage that shows an unhandled message
-    /// stops the close there, and the handler's error still comes out (:390 CardField_Lookup_HandlerError_QueryCloseError
+    /// stops the close there, and the handler's error still comes out (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_QueryCloseError
     /// `Q-codes LookupCancel;`). An error of OnClosePage then is refused by `close_with`.
     pub(super) fn close_relation_lookup_after_handler_error(&mut self, st: &St) -> Result<(), Signal> {
         // The handler's error is that unhandled message, raised by the close OK or Cancel asked in the handler: the close is
-        // not asked again (:303 CardField_Lookup_HandlerOkFirstRow_QueryCloseError `Q-codes LookupOK;`, :332 _HandlerCancel_).
+        // not asked again (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError `Q-codes LookupOK;`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError _HandlerCancel_).
         if st.borrow().close.error() {
             self.mark_closed(st);
             return Ok(());
@@ -264,13 +265,13 @@ impl Session {
     /// - The platform's close after the handler returned, stopped by an OnQueryClosePage that shows an unhandled message, or
     ///   failed in OnClosePage (CardField_Lookup_HandlerReturns_ClosePageError, _HandlerReturns_ClosePageConfirmUnhandled,
     ///   ListPartField_Lookup_HandlerReturns_ClosePageError `value= | Q-codes ...; C-codes;`): the
-    ///   lookup comes back without an error and writes nothing (CemLookupTests.al:273 CardField_Lookup_HandlerReturns_QueryCloseError
-    ///   `value= | Q-codes LookupCancel;` CEM_NO_ERROR, :448 _HandlerPicksC2Returns_QueryCloseError,
+    ///   lookup comes back without an error and writes nothing (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_QueryCloseError
+    ///   `value= | Q-codes LookupCancel;` CEM_NO_ERROR, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Returns_QueryCloseError _HandlerPicksC2Returns_QueryCloseError,
     ///   ListPartField_Lookup_HandlerReturns_QueryCloseError). Whether that message becomes the last error is not pinned: the
     ///   last error refuses to be read until the next error replaces it.
-    /// - Every other error comes out wrapped: an AL error of the handler with the code `TestWrapped:Dialog` (:154
+    /// - Every other error comes out wrapped: an AL error of the handler with the code `TestWrapped:Dialog` (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerError_NoError
     ///   CardField_Lookup_HandlerError_NoError), the unhandled message of OnQueryClosePage after OK, Cancel or Close() with
-    ///   `TestWrapped:MissingUIHandler` (:303 CardField_Lookup_HandlerOkFirstRow_QueryCloseError, :332, :361); a code already
+    ///   `TestWrapped:MissingUIHandler` (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_QueryCloseError, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_QueryCloseError); a code already
     ///   wrapped stays (OnClosePage at Close(), CardField_Lookup_HandlerClose_ClosePageError `TestWrapped`). Another code has no
     ///   pinned wrapped form: it becomes the unpinned mark.
     pub(super) fn relation_lookup_error(&mut self, related: &St, e: Signal) -> Result<Value, Signal> {
@@ -299,7 +300,7 @@ impl Session {
 
     /// An error of OnClosePage `r` when an action or the platform closes the relation's list page from a pinned place: the page
     /// closes, and the error comes out wrapped as at `TestPage.Close()`, for an AL error and for a Confirm no handler took
-    /// (CemLookupTests.al:537 CardField_Lookup_HandlerOkFirstRow_ClosePageError `One or more errors occurred while closing the
+    /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_ClosePageError `One or more errors occurred while closing the
     /// page.\\CEM close page error` `TestWrapped`, CardField_Lookup_HandlerOkFirstRow_ClosePageConfirmUnhandled `...page.\\Unhandled
     /// UI: Confirm CEM close confirm?`, ListPartField_Lookup_HandlerCancel_ClosePageError). `None` for every other page and error.
     pub(super) fn relation_close_page_error(&mut self, st: &St, r: &Result<Option<Value>, Signal>) -> Option<Signal> {

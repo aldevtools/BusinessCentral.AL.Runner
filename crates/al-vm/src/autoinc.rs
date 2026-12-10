@@ -1,7 +1,7 @@
 //! `AutoIncrement` fields: a per-table counter kept outside the store.
 //!
-//! Pinned by corpus record/TestAutoIncrementContracts.al, TestAutoIncrementExplicitKey.al,
-//! TestAutoIncrementEdges.al and TestTempTableContracts.al; what they leave open is refused.
+//! Pinned by corpus:"Test AutoIncrement Contracts", corpus:"Test AutoInc Explicit Key",
+//! corpus:"Test AutoInc Counter Edge" and corpus:"Test Temp Table Contracts"; what they leave open is refused.
 //! Truncate (which resets the counter) and guarded `Codeunit.Run` rollbacks (which restore it)
 //! are not implemented, so no code path here has to model them.
 //!
@@ -36,6 +36,17 @@ impl Session {
     /// Puts back the AutoIncrement counters of `c` ([`Session::auto_increment_counters`]).
     pub fn restore_auto_increment_counters(&mut self, c: AutoIncrementCounters) {
         self.autoinc = c.0;
+    }
+
+    /// The tables (object index) whose AutoIncrement counter differs between this session and `other`, in any company: the
+    /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
+    /// tables whose rows differ (runner issue 10078).
+    pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
+        let (mine, theirs) = (&self.autoinc, &other.autoinc);
+        (mine.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)))
+            .chain(theirs.iter().filter(|(k, _)| !mine.contains_key(*k)))
+            .map(|((_, t), _)| *t)
+            .collect()
     }
 
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
@@ -78,7 +89,7 @@ impl Session {
     }
 
     /// Gives a zero key the next counter value (corpus
-    /// record/TestAutoIncrementContracts.al:25: setting the key to 0 requests a new value).
+    /// corpus:"Test AutoIncrement Contracts"/AutoIncrement_Insert_AssignsPositiveEntryNo: setting the key to 0 requests a new value).
     /// Returns whether a value was taken.
     pub(crate) fn take_auto_increment(
         &mut self,
@@ -93,7 +104,7 @@ impl Session {
         let slot = Self::counter_slot(t, company);
         let next = self.counter(t, &slot) + 1;
         // An Integer key past Int32 does not wrap: on BC the Insert ends the transaction and the test fails, which no
-        // AL code can catch and no passing test can pin (record/TestAutoIncrementEdges.al:21-22). An AL error here
+        // AL code can catch and no passing test can pin (the file header of corpus:"Test AutoInc Counter Edge"). An AL error here
         // would be caught by `asserterror` and pass a test BC fails, so the Insert is refused (al-runner issue 5521).
         if t.fields[field].ty == RtType::Integer && next > i64::from(i32::MAX) {
             return unsupported(format!(
@@ -107,7 +118,7 @@ impl Session {
     }
 
     /// After a successful Insert with a key the caller (or OnInsert) chose: a key above
-    /// the counter raises it, one at or below leaves it (record/TestAutoIncrementExplicitKey.al:43,98).
+    /// the counter raises it, one at or below leaves it (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyAboveCounter_NextZeroKeyFollowsIt, corpus:"Test AutoInc Explicit Key"/AutoInc_OnInsertAssignedKeyEqualToNext_NextZeroKeyDoesNotCollide).
     pub(crate) fn note_explicit_key(&mut self, t: &TableDef, field: usize, row: &[Value], company: &str) {
         let Some(k) = number(&row[field]) else { return };
         let slot = Self::counter_slot(t, company);
@@ -118,7 +129,7 @@ impl Session {
     }
 
     /// `Truncate`: deletes every row without triggers and, with `reset`, restarts the
-    /// AutoIncrement counter (corpus record/TestAutoIncrementContracts.al:83). Guards the
+    /// AutoIncrement counter (corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue). Guards the
     /// corpus pins raise their message; the rest of the guards BC runs are refused.
     pub(crate) fn truncate(&mut self, t: &TableDef, rec: &crate::records::Rec, reset: bool) -> Result<Value, Signal> {
         let error = |message: &str| -> Result<Value, Signal> {
@@ -129,7 +140,7 @@ impl Session {
                 ..Default::default()
             })))
         };
-        // Texts and code: corpus record/TestCalcFieldsTruncateUniqueContracts.al:Truncate_Refusals_Texts.
+        // Texts and code: corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts.
         if rec.borrow().temporary {
             let e = AlError {
                 message: "Temporary tables does not support truncation.".into(),
@@ -138,7 +149,7 @@ impl Session {
                 ..Default::default()
             };
             // With the result used it answers false, keeps the rows and leaves the text in GetLastErrorText
-            // (record/crud/TruncateGuards.al:P163_Truncate_Temporary_ReturnValueUsed_BQ).
+            // (corpus:"LT P163 Truncate Guards"/P163_Truncate_Temporary_ReturnValueUsed_BQ).
             if self.ret_used {
                 self.last_error = e;
                 return Ok(Value::Boolean(false));
@@ -160,8 +171,8 @@ impl Session {
                 })
             });
         if has_media {
-            // Code DB:Ok (streams/PnC03Truncate.al:Truncate_MediaTable, Truncate_MediaTable_Empty;
-            // record/crud/TruncateGuards.al:P163_Truncate_MediaSetTable_AndFilters).
+            // Code DB:Ok (corpus:"LT PnC Truncate"/Truncate_MediaTable, Truncate_MediaTable_Empty;
+            // corpus:"LT P163 Truncate Guards"/P163_Truncate_MediaSetTable_AndFilters).
             return Err(Signal::Error(Box::new(AlError {
                 message: "Truncate is not supported when the field has Media and/or MediaSet fields.".into(),
                 code: "DB:Ok".into(),
@@ -169,9 +180,9 @@ impl Session {
                 ..Default::default()
             })));
         }
-        // Corpus record/TestRecordTruncateTryScope.al:34: the scope is inherited by called frames.
+        // corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused: the scope is inherited by called frames.
         // The computed tables Integer and AllObj: with the result used it answers false, keeps the rows and leaves the text in
-        // GetLastErrorText (record/TestCalcFieldsTruncateUniqueContracts.al:311-312; record/crud/TruncateGuards.al:
+        // GetLastErrorText (corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts; corpus:"LT P163 Truncate Guards":
         // 222-237). The error code is not pinned; another computed table is refused by the store.
         if matches!(
             self.engine.program.objects[t.object as usize]
@@ -205,7 +216,7 @@ impl Session {
         }
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         // With OnDatabaseDelete enabled through GetDatabaseTableTriggerSetup, an unfiltered Truncate whose result is not used
-        // deletes every row and raises no database or global delete event (corpus events/W4GlobalTriggers.al:397-410
+        // deletes every row and raises no database or global delete event (corpus:"W4 GT Tests"/Truncate_WithDatabaseDeleteEnabled
         // Truncate_WithDatabaseDeleteEnabled, on BC 27.5, 28.5 and 29). A filter or a used result is not pinned there.
         if (self.ret_used || !filters.is_empty() || !flow_field_filters.is_empty())
             && self.global_enabled(t, crate::globaltriggers::GlobalOp::Delete)?
@@ -221,14 +232,14 @@ impl Session {
         let cx = self.cx_for(rec, t)?;
         let store_err = |e: al_data::StoreError| Signal::unsupported(format!("store error {e}"));
         // A filter on a normal field limits what Truncate deletes (corpus
-        // record/TestCalcFieldsTruncateUniqueContracts.al:Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows).
+        // corpus:"Probe CalcFields Truncate"/Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows).
         let slot = Self::counter_slot(t, &cx.company);
         let counter = self.counter(t, &slot);
         self.truncate_undo.entry(slot.clone()).or_insert(counter);
         if reset {
             self.autoinc.insert(slot, 0);
         }
-        self.deletes += 1;
+        self.writes.delete();
         al_data::Store::delete_all(&mut self.store, &cx, t, &filters).map_err(store_err)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
@@ -288,14 +299,14 @@ impl Session {
         })))
     }
 
-    /// Rename may not change an AutoIncrement value (record/TestAutoIncrementExplicitKey.al:147,
-    /// TestAutoIncrementEdges.al:296).
+    /// Rename may not change an AutoIncrement value (corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter,
+    /// corpus:"Test AutoInc Counter Edge"/AutoInc_Rename_OfAKeyFieldOtherThanTheAutoIncrementOne_IsAccepted).
     pub(crate) fn check_rename_auto_increment(&self, t: &TableDef, old: &[Value], new: &[Value]) -> Result<(), Signal> {
         let Some(field) = self.auto_increment_field(t)? else {
             return Ok(());
         };
         if t.keys[0].contains(&field) && number(&old[field]) != number(&new[field]) {
-            // Layout and code: corpus record/TestCalcFieldsTruncateUniqueContracts.al:
+            // Layout and code: corpus:"Probe CalcFields Truncate":
             // AutoIncrement_Rename_FullTextAndCode (the key shown is the new one).
             let br = crate::records::BR;
             return Err(Signal::Error(Box::new(AlError {

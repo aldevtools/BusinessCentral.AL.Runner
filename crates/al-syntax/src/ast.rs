@@ -100,6 +100,45 @@ pub fn unquote_ident(t: &str) -> String {
     }
 }
 
+/// The text of a `StringLit` token: the text between the quotes, a doubled quote read as one quote. A multiline text
+/// literal `@'...'` (one token, see the lexer) loses its `@` first and keeps the line ends of the source
+/// (PLiteralExpressions.al:152-173 LF, corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource CRLF). Every reader of a string literal's value reads it
+/// here; a property value or an attribute's text is first written with plain literals ([`plain_literals`]).
+pub fn string_lit_text(token: &str) -> String {
+    let t = token.strip_prefix('@').unwrap_or(token);
+    t.get(1..t.len().saturating_sub(1)).unwrap_or("").replace("''", "'")
+}
+
+/// Whether a `StringLit` token is a multiline text literal `@'...'`.
+pub fn is_verbatim_lit(token: &str) -> bool {
+    token.starts_with("@'")
+}
+
+/// `text` (a property value, an attribute as written) with each multiline text literal `@'...'` written as the plain literal
+/// `'...'` that has the same text, so the readers of property values and attribute texts read both alike. A `@` inside a
+/// literal or a quoted name stays. Corpus pull request 1892 (assumption `verbatim-literal-positions`):
+/// text/verbatim-literals/VerbatimLiteralProperties.al:21-267, captions, option captions, InitValue, const and filter
+/// values, report columns and labels, event names and handler names read as their plain counterparts.
+pub fn plain_literals(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains("@'") {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut quote: Option<char> = None;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, '@') if chars.peek() == Some(&'\'') => continue,
+            (None, '\'' | '"') => quote = Some(c),
+            // A doubled quote closes and opens again: the same state.
+            (Some(q), _) if c == q => quote = None,
+            _ => {}
+        }
+        out.push(c);
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// A token read from the green tree: its kind, its text and where it starts in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GreenTok<'a> {
@@ -299,6 +338,16 @@ pub fn first_significant_green_token(node: &SyntaxNode) -> Option<GreenTok<'_>> 
     first(green_of(node), usize::from(node.text_range().start()))
 }
 
+/// The first token after `t` that is not trivia.
+pub fn next_significant_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    std::iter::successors(t.next_token(), |n| n.next_token()).find(|n| !n.kind().is_trivia())
+}
+
+/// The `{ ... }` body node of an object or a section.
+fn body_of(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+}
+
 fn children<T>(node: &SyntaxNode, cast: fn(SyntaxNode) -> Option<T>) -> impl Iterator<Item = T> {
     node.children().filter_map(cast)
 }
@@ -388,10 +437,15 @@ const ENUM_VALUED_PROPERTIES: &[&str] = &[
 ];
 
 /// A property value as the readers see it. The value of an enum-valued property written as a quoted identifier loses its
-/// quotes: a quoted identifier is the identifier (corpus record/TestCodeunitMetadataVirtualTable.al:183-208, `Subtype =
+/// quotes: a quoted identifier is the identifier (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_QuotedSubtypeInstall_ReportsSubtypeNormal, `Subtype =
 /// "Install"` reads as `Subtype = Install`; al-runner issue 6042, `FieldClass = "FlowField"`, which alc compiles and
-/// real BC calculates as a FlowField). Text values lose their attributes ([`strip_text_attributes`]).
+/// real BC calculates as a FlowField). Text values lose their attributes ([`strip_text_attributes`]). A multiline text literal
+/// reads as its plain counterpart ([`plain_literals`]).
 pub(crate) fn property_value(property: &str, text: String) -> String {
+    let text = match plain_literals(&text) {
+        std::borrow::Cow::Owned(t) => t,
+        std::borrow::Cow::Borrowed(_) => text,
+    };
     if ENUM_VALUED_PROPERTIES.iter().any(|p| p.eq_ignore_ascii_case(property)) && is_lone_quoted_ident(&text) {
         return unquote_ident(&text);
     }
@@ -404,9 +458,9 @@ fn is_lone_quoted_ident(t: &str) -> bool {
 }
 
 /// `'text', Locked = true` / `, MaxLength = 40` / `, Comment = '..'`: a text property keeps its literal and drops the attributes that follow
-/// it (corpus pages/extensions/TableKeyProps.al:P123_TableCaptionsLocked, P123_MaxLengthCaptions). On a `Caption`,
-/// `MaxLength = n` cuts the literal to n characters, as it cuts a Label (record/table-properties/UTableTextSearch.al:41-44: a
-/// table caption and a field caption; text/textbuilder-bigtext/TxCLabel.al:282). On any other property a text longer than its
+/// it (corpus:"LT P123 Table Key Tests"/P123_TableCaptionsLocked, P123_MaxLengthCaptions). On a `Caption`,
+/// `MaxLength = n` cuts the literal to n characters, as it cuts a Label (corpus:"LT U Text Search Tests"/MaxLength_CaptionLongerThanLimit: a
+/// table caption and a field caption; corpus:"LT TxC Label Attributes"/Label_MaxLength). On any other property a text longer than its
 /// MaxLength is not pinned: the value keeps its attributes, [`text_over_max_length`] finds it and the readers refuse it.
 pub(crate) fn strip_text_attributes(property: &str, text: String) -> String {
     if !text.starts_with('\'') {
@@ -556,8 +610,9 @@ impl Object {
     fn header(&self) -> Vec<GreenTok<'_>> {
         significant_green_tokens(&self.0).collect()
     }
-    fn body(&self) -> Option<SyntaxNode> {
-        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+    /// The `{ ... }` of the object.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
         self.body().into_iter().flat_map(|b| b.children())
@@ -613,10 +668,15 @@ impl Object {
         out
     }
     pub fn extends_parts(&self) -> Option<Vec<String>> {
+        self.extends_all_parts().into_iter().next()
+    }
+    /// Every name of the `extends` list: one for an extension object, one or more for an interface.
+    pub fn extends_all_parts(&self) -> Vec<Vec<String>> {
         self.clause_parts()
             .into_iter()
             .find(|(k, _)| k == "extends")
-            .and_then(|(_, n)| n.into_iter().next())
+            .map(|(_, n)| n)
+            .unwrap_or_default()
     }
     /// The object a `pagecustomization` customizes, as name parts.
     pub fn customizes_parts(&self) -> Option<Vec<String>> {
@@ -741,17 +801,23 @@ impl Property {
             .unwrap_or_default()
     }
     pub fn value_text(&self) -> String {
-        let text = self
-            .0
-            .children()
-            .find(|n| n.kind() == SyntaxKind::PropertyValue)
-            .map(|v| trimmed_code(&v))
-            .unwrap_or_default();
+        let text = self.value().map(|v| trimmed_code(&v)).unwrap_or_default();
         property_value(&self.name(), text)
+    }
+    /// Where the value's first token starts, past any trivia: where alc reports a diagnostic about the value.
+    pub fn value_start(&self) -> Option<usize> {
+        first_significant_green_token(&self.value()?).map(|t| t.start)
+    }
+    fn value(&self) -> Option<SyntaxNode> {
+        self.0.children().find(|n| n.kind() == SyntaxKind::PropertyValue)
     }
 }
 
 impl Section {
+    /// The `{ ... }` of the section, when it has one.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
+    }
     pub fn name(&self) -> String {
         significant_green_tokens(&self.0)
             .next()
@@ -849,10 +915,7 @@ impl Section {
         out.trim().to_string()
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
-        self.0
-            .children()
-            .filter(|n| n.kind() == SyntaxKind::ObjectBody)
-            .flat_map(|b| b.children())
+        self.body().into_iter().flat_map(|b| b.children())
     }
     pub fn properties(&self) -> impl Iterator<Item = Property> {
         self.members().filter_map(Property::cast)
@@ -996,7 +1059,7 @@ impl TypeRef {
                 SyntaxKind::Comma => out.push(String::new()),
                 SyntaxKind::Ident | SyntaxKind::QuotedIdent | SyntaxKind::Integer => {
                     // A quoted empty name (`""`) and an unquoted empty member are the same nameless member: it shows its
-                    // ordinal in Format and has no name to write after `O::` (format-evaluate/format-matrix/FMOptionBlankVar.al,
+                    // ordinal in Format and has no name to write after `O::` (corpus:"LT OB Var",
                     // must-not-compile 3126-3127). A member named `" "` is a different one and shows as a space.
                     *out.last_mut().expect("non-empty") = unquote_ident(t.text);
                 }
@@ -1078,6 +1141,10 @@ impl Routine {
     pub fn is_protected(&self) -> bool {
         self.has_modifier("protected")
     }
+    /// Whether the routine carries the `[TryFunction]` attribute.
+    pub fn is_try_function(&self) -> bool {
+        self.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
+    }
     pub fn attributes(&self) -> impl Iterator<Item = Attribute> {
         children(&self.0, Attribute::cast)
     }
@@ -1140,6 +1207,25 @@ impl Attribute {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A verbatim literal outside a literal or a quoted name loses its `@`; a `@'` inside one stays.
+    #[test]
+    fn plain_literals_rewrites_only_verbatim_literal_tokens() {
+        assert_eq!(plain_literals("@'Tab', Locked = true"), "'Tab', Locked = true");
+        assert_eq!(plain_literals("where(Kind = const(@'X'))"), "where(Kind = const('X'))");
+        assert_eq!(plain_literals("'%1', '@' + Name"), "'%1', '@' + Name");
+        assert_eq!(plain_literals("'''@' + X"), "'''@' + X");
+        assert_eq!(plain_literals("\"a@'b\", @'it''s'"), "\"a@'b\", 'it''s'");
+        assert_eq!(plain_literals("filter(@*x*)"), "filter(@*x*)");
+    }
+
+    #[test]
+    fn string_lit_text_reads_plain_and_verbatim_tokens() {
+        assert_eq!(string_lit_text("'it''s'"), "it's");
+        assert_eq!(string_lit_text("@'it''s'"), "it's");
+        assert_eq!(string_lit_text("@''"), "");
+        assert_eq!(string_lit_text("@'a\r\nb'"), "a\r\nb");
+    }
 
     /// The green-tree search for nodes of a kind gives what `descendants().filter(kind)` gives, for every kind in a sample
     /// object and from every node, a file with parse errors (empty nodes) included.
@@ -1330,6 +1416,25 @@ tableextension 50100 Ext extends "Sales Header" { fields { field(50100; F; Integ
                 ("codeunit".to_string(), Some(60100), "Test X".to_string()),
                 ("tableextension".to_string(), Some(50100), "Ext".to_string())
             ]
+        );
+    }
+
+    #[test]
+    fn interface_extends_all_names_of_its_list() {
+        let p = crate::parse("interface IBoth extends IFirst, \"I Second\" { }", &Default::default());
+        assert!(p.errors.is_empty(), "{:?}", p.errors);
+        let root = SourceFile::cast(p.syntax()).unwrap();
+        let o = root.objects().next().unwrap();
+        assert_eq!(o.extends_parts(), Some(vec!["IFirst".to_string()]));
+        assert_eq!(
+            o.extends_all_parts(),
+            vec![vec!["IFirst".to_string()], vec!["I Second".to_string()]]
+        );
+        // Another object kind keeps the one target: the comma is still an error there.
+        assert!(
+            !crate::parse("tableextension 1 X extends A, B { }", &Default::default())
+                .errors
+                .is_empty()
         );
     }
 

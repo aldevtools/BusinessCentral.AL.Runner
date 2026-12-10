@@ -248,7 +248,7 @@ const USE: &str = "a use of the rendered content of report";
 
 #[test]
 fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
-    // The measured base and the forms with one fact changed (RxTenantLayoutBodyTests.al:319, :346, :373).
+    // The measured base and the forms with one fact changed (corpus:"RX Tenant Layout Body Tests"/LegacyDefaultLayoutWord_EmailBody, corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody, corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody).
     // A nested report whose parent reads a table of the app keeps the nested row's rgba column when the parent wrote a row
     // (the empty-parent value of the data items holds only for a run that wrote no row).
     for proc in [
@@ -263,9 +263,9 @@ fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
     for (proc, want) in [
         ("RgbaBody", "dataset holds rgba( yes (row: no)"),
         ("LabelBody", "dataset holds rgba( yes (row: no)"),
-        // Two items side by side and an extension with a trigger are no measured form.
+        // Two items side by side, and an extension with a trigger (only measured for SaveAs), are no measured form.
         ("TwoItemsBody", "data items two top-level (row: one)"),
-        ("ExtTriggerBody", "report extensions another set (row: none)"),
+        ("ExtTriggerBody", "one adding columns and an OnPreReport (row: none)"),
     ] {
         let why = not_measured(proc);
         assert!(why.contains(want), "{proc}: {why}");
@@ -273,7 +273,7 @@ fn rendered_text_email_replace_the_save_keeps_the_rgba_column_of_its_row() {
 }
 
 /// The forms measured with one fact changed pass the guard (corpus pull request 1371,
-/// reports/html-email-body/RxTenantLayoutBodyTests.al:319, :346, :373): the call stops at the .NET host this test has none
+/// corpus:"RX Tenant Layout Body Tests"/LegacyDefaultLayoutWord_EmailBody, corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody, corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody): the call stops at the .NET host this test has none
 /// of, not at the rendered content, and marks the assumption.
 #[test]
 fn rendered_text_email_replace_takes_each_form_measured_alone() {
@@ -299,7 +299,7 @@ fn rendered_text_email_replace_refuses_each_unmeasured_report_shape() {
     assumptions::clear_hits();
     for (proc, want) in [
         ("ReplaceTwoItems", "data items two top-level (row: one)"),
-        ("ReplaceExtTrigger", "report extensions another set (row: none)"),
+        ("ReplaceExtTrigger", "one adding columns and an OnPreReport (row: none)"),
         // Two forms measured one at a time.
         ("ReplaceLegacyNested", "the nearest measured renders differ in: "),
         ("ReplaceTwoRenders", "the body joins 2 renders"),

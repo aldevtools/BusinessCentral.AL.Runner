@@ -3,7 +3,7 @@
 //!
 //! The English Filter:CSide sentence of a filter text SetFilter rejects (filter, field, table,
 //! reason), the German date-format error, and the date-format error of the other pinned languages
-//! (FilterGlobalLanguageDateBool.al). Entry points: `filter_error` (by the SetFilter arm of
+//! (corpus:"LT GL Filter Language"). Entry points: `filter_error` (by the SetFilter arm of
 //! `records/op_inner.rs` and `setfilter_empty_or_side`), `german_date_filter_error`,
 //! `date_filter_error_in_language` (by `records/measured_setfilter.rs`).
 
@@ -25,7 +25,7 @@ impl Session {
         }))
     }
 
-    /// The German error of a date no Date filter reads, `bad` the failing value (types/date-time/P143Date_DePlain.al:27,
+    /// The German error of a date no Date filter reads, `bad` the failing value (corpus:"LT P143 DePlain"/P143_DePlain,
     /// _DeRanges.al, _DeFormulas.al).
     pub(crate) fn german_date_filter_error(&self, t: &TableDef, pos: usize, shown: &str, bad: &str) -> Signal {
         Signal::Error(Box::new(AlError {
@@ -42,8 +42,8 @@ impl Session {
 
     /// The date-format error of a Date filter whose whole text `value` no Date filter reads under the session language, for the
     /// closing-date text of another language's letter (`closing_letter_date_filter`, its caller and shape). 1031: the pinned German
-    /// text. 1030, 1036, 1044, 1053: the language's text (record/filters/FilterGlobalLanguageDateBool.al:326 for 1030, :347-348
-    /// for 1036, :359 for 1044, :369 for 1053), which quotes the filter as written. Every other language refuses.
+    /// text. 1030, 1036, 1044, 1053: the language's text (corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Danish1030 for 1030, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_French1036
+    /// for 1036, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Norwegian1044 for 1044, corpus:"LT GL Filter Language"/DateFilter_ClosingLetters_Swedish1053 for 1053), which quotes the filter as written. Every other language refuses.
     pub(crate) fn date_filter_error_in_language(&self, t: &TableDef, pos: usize, value: &str) -> Signal {
         if self.global_language() == 1031 {
             return self.german_date_filter_error(t, pos, value, value);
@@ -78,7 +78,7 @@ impl Session {
     }
 
     /// The error of a Text filter text `Record.SetFilter` and `FieldRef.SetFilter` reject in an English session
-    /// (`al_builtins::filter::set_filter_text_error`, record/crud/RcAFilters.al:654-658).
+    /// (`al_builtins::filter::set_filter_text_error`, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid).
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,

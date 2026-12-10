@@ -20,10 +20,13 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod by_value;
 mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod lock_table_wait;
+mod module_dependencies;
 mod package_data;
 mod partial_gone;
 mod placeholder_files;
@@ -35,15 +38,17 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
+pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
+mod sequence_tx;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
+pub use pages::{FunctionRunner, PageValuesCheckpoint};
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
@@ -68,6 +73,7 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+pub mod app_graph;
 mod assigned_audit;
 mod auto_format_writer;
 mod caller_writes;
@@ -95,6 +101,7 @@ mod ext_validate_order;
 mod faultsite;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
 mod filter_text_arg;
@@ -129,6 +136,7 @@ mod partial;
 mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
+mod permission_system_table_reads;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
@@ -145,6 +153,7 @@ mod read_only_tables;
 mod recmeta;
 mod recordid_bookmark;
 mod recordid_code_text;
+mod recordid_key_values;
 mod recordid_table_name;
 mod recordref_copy;
 mod recordref_load_fields;
@@ -162,11 +171,13 @@ mod report_layout_streams;
 mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
+mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod row_writes;
 mod run_page_link_open;
 mod session_fields;
 mod sessionops;
@@ -180,7 +191,9 @@ mod stale_rename;
 mod state_facts;
 mod state_render;
 mod state_stamp;
+mod stream_holder;
 mod table_facts;
+mod table_filter_captions;
 mod tasks;
 mod temp_blob_impl_field;
 mod temp_blob_share;
@@ -191,7 +204,6 @@ mod test_rows;
 mod test_runner_host;
 mod testdata;
 mod transaction_type;
-mod transaction_type_saved;
 mod transactions;
 mod translations;
 mod ui;
@@ -205,6 +217,7 @@ mod var_option;
 mod variant_copy;
 mod version_entry;
 mod view_empty;
+mod view_malformed;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
@@ -358,6 +371,9 @@ pub struct InstallFacts {
     /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
     /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
+    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
+    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
+    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -878,6 +894,9 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
+    /// `DeleteAll(true)` row's xRec was served.
+    pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -901,10 +920,10 @@ pub struct Session {
     /// A refusal was raised where `fault_site` cannot name its statement (`Session::refusal_site`).
     fault_site_lost: bool,
     /// `IsolatedStorage` by (scope, key): the value, whether it was stored encrypted, and whether it was stored from a
-    /// SecretText (errors/CuTryTests.al:181-232: such a value cannot be read into a Text).
+    /// SecretText (corpus:"LT CU Try Tests"/SecretText_GetIntoText_InTryFunction, corpus:"LT CU Try Tests"/SecretText_GetIntoText_Direct: such a value cannot be read into a Text).
     pub(crate) isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     /// What the isolated storage held at the last commit: a rollback goes back to it (session/
-    /// TestProbeSessionMiscContracts.al:IsolatedStorage_NotRolledBack, whose name is the opposite of its result).
+    /// corpus:"PA Misc Contracts"/IsolatedStorage_NotRolledBack, whose name is the opposite of its result).
     pub(crate) isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     /// The isolated storage keys the running test method set (a page background task reads them differently, sessionops.rs Get).
     pub(crate) isolated_set_in_test: std::collections::HashSet<(String, String)>,
@@ -955,6 +974,8 @@ pub struct Session {
     pub(crate) sequences_changed: std::collections::HashMap<(String, String), sessionops::SequenceChange>,
     /// What AL code reached of the table data and when each sequence was inserted (`sequence_start.rs`).
     access_notes: sequence_start::Notes,
+    /// The number sequences of the running test codeunit as transactional state (`sequence_tx.rs`).
+    sequence_tx: sequence_tx::SequenceTx,
     /// Why no NumberSequence call of this session can have BC's answer (`storage_checkpoint.rs`); `None`: every call runs.
     numbers_unmeasured: Option<Rc<str>>,
     /// The one instance of each `SingleInstance = true` codeunit in this session.
@@ -977,7 +998,7 @@ pub struct Session {
     /// (ADR-061).
     pub(crate) unseeded_base: i32,
     /// AL code of this session called `Randomize(n)`: the sequence goes on into the next test of the codeunit, as in BC
-    /// (types/TestRandomSeededContracts.al:111-131), so a test method's start no longer reseeds it (ADR-061).
+    /// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest), so a test method's start no longer reseeds it (ADR-061).
     pub(crate) randomized_with_seed: bool,
     /// The session's `Random` (`System.Random`, `Randomize`); see `hostvalues.rs`.
     pub(crate) rng: al_host::random::NetRandom,
@@ -1007,9 +1028,9 @@ pub struct Session {
     /// How many `Randomize()` calls without a seed the session has seen.
     pub(crate) unseeded_randomizes: i32,
     pub(crate) next_row_version: i64,
-    /// How many Delete calls and DeleteAll calls that found a row have reached the store, and every Truncate call (on an empty
-    /// table too): with `next_row_version`, it tells whether code wrote.
-    pub(crate) deletes: u64,
+    /// The write clock (al-data `row_writes.rs`): every write that stamps a row, every Delete and DeleteAll call that found a
+    /// row and every Truncate call (on an empty table too) moves it; page code reads it to tell whether code wrote.
+    pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
@@ -1021,7 +1042,7 @@ pub struct Session {
     /// `SessionId()` of an install session, which is not the test session (ADR-046 amendment 1, A4 item 1).
     session_id_override: Option<i32>,
     /// Last AutoIncrement value handed out per table (and company). It is not part of the
-    /// store: a rollback undoes rows but not the counter (corpus record/TestAutoIncrementExplicitKey.al:154).
+    /// store: a rollback undoes rows but not the counter (corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter).
     pub(crate) autoinc: std::collections::HashMap<(String, u32), i64>,
     /// The counter each table had before the first Truncate of the open transaction; a rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
     pub(crate) truncate_undo: std::collections::HashMap<(String, u32), i64>,
@@ -1031,7 +1052,7 @@ pub struct Session {
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::ValidateEvent>,
+    pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
@@ -1047,6 +1068,18 @@ pub struct Session {
     /// Per record handle, the `touched` flag of an `Insert(true)` or `Delete(true)` of the measured shape whose subscribers
     /// or extension trigger may still run (`records/ext_trigger_xrec.rs` `AtCall`, which drops its entry when the call ends).
     pub(crate) ext_before_watch: crate::records::ext_trigger_xrec::ExtBeforeWatch,
+    /// The measured `Insert(true)` and `Delete(true)` calls still running, newest last (`records/insert_delete_xrec.rs`
+    /// `CallXRec`, which drops its entry when the call ends).
+    pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
+    /// The running calls of `records/write_call_xrec.rs`, newest last.
+    pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
+    /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
+    /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
+    pub(crate) statement_table_triggers: Vec<usize>,
+    /// A row of a `ModifyAll(.., true)` whose xRec gets the primary key runs now (`records/same_dep_cell.rs`
+    /// `Session::same_dep_bulk_row`, `BulkServe::XRecKey`); set and restored around the row's Modify (`recmeta.rs`
+    /// `modify_all_rows`).
+    pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
@@ -1058,6 +1091,8 @@ pub struct Session {
     /// Each `Codeunit.Run` of a codeunit variable that runs, innermost last
     /// (`clear_shared_codeunit/uncalled_tree.rs` reads who ran the owner of a `ClearAll`).
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
+    /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
+    pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1080,13 +1115,16 @@ pub struct Session {
     /// The scalar globals passed by `var` to a procedure call that is still running. BC passes the argument by reference,
     /// the runtime copies it in and back; the two differ only when code reaches the global by its own name while the call
     /// runs. To a procedure of the same instance the callee's parameter aliases the global (`interp::alias_access`,
-    /// codeunits/procedures/VarGlobalAlias.al); to another instance such an access is refused. Empty almost always,
+    /// corpus:"LT QP Var Global Alias"); to another instance such an access is refused. Empty almost always,
     /// so the check on a global access is one length test.
     pub(crate) var_alias_watch: Vec<AliasWatch>,
     /// The transaction model of the running test method (set by the test runner).
     pub tx_model: TxModel,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
+    /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
+    /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
+    pub opening_company: bool,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1131,11 +1169,14 @@ pub struct Session {
     pub(crate) record_calls: Vec<crate::permission_bulk_no_match::RecordCall>,
     /// Set by AL code's `Record.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`.
     pub(crate) setfilter_from_al: bool,
-    /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (Y24PermReads.al
+    /// Set by `FieldRef.SetFilter` right before `record_op_from_al`, taken by the SetFilter of `record_op_inner`
+    /// (`records/option_caption_filter.rs`).
+    pub(crate) setfilter_from_fieldref: bool,
+    /// True while the fields of `SetAutoCalcFields` are calculated after a read: that read is allowed (corpus:"LT Y24 Perm Reads"
     /// Y24_P15_FlowFieldsNothingOnSource, `autocalc_findfirst`).
     pub(crate) permission_autocalc: bool,
     /// True while a page calculates the FlowFields of its controls: BC drops such a control when the session cannot read the
-    /// source table (Y24PermReads.al Y24_P15, `testpage_field`), which the runtime does not model, so a denial refuses.
+    /// source table (corpus:"LT Y24 Perm Reads" Y24_P15, `testpage_field`), which the runtime does not model, so a denial refuses.
     pub(crate) permission_page_calc: bool,
     /// True while the AL call `Record.FindFirst` of a fresh, stored record scans for its row and loads it (`Session::as_find_first`): the FlowField filters checked
     /// then are checked for it (permission_system_flowfield.rs).
@@ -1182,7 +1223,7 @@ pub struct Session {
     /// The constants of the program that cost something to build (a Decimal parsed from its text, a shared text, an
     /// Option's member list), built the first time a node is evaluated, by the address of the node: the program does not
     /// change while the session runs.
-    constants: std::collections::HashMap<usize, Value, PtrHash>,
+    constants: std::collections::HashMap<usize, Value, interp::PtrHash>,
     /// Set from another thread to stop the AL code of this session: every loop iteration checks it
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
@@ -1205,6 +1246,7 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
@@ -1262,7 +1304,7 @@ pub struct Session {
     pub(crate) slept_in_test: i64,
     /// Text this session encrypted: ciphertext to plain text (`Encrypt`, `Decrypt`).
     pub(crate) encrypted: std::collections::HashMap<String, String>,
-    /// Where the session's encryption key stands: a key exists at the start (misc: session-system/isolated-storage/EncryptionKeyDelete.al
+    /// Where the session's encryption key stands: a key exists at the start (misc: corpus:"LT Encryption Key Delete"
     /// State_AtStart), `DeleteEncryptionKey` removes it and `CreateEncryptionKey` makes a new one.
     pub(crate) encryption_key: EncryptionKey,
     /// Temporary files created so far (`File.CreateTempFile` names them in order).
@@ -1290,6 +1332,8 @@ pub struct Session {
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
     /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
+    /// The rows a full `Get` read in the running test (`partial::FullGetRows`).
+    pub(crate) full_get_rows: partial::FullGetRows,
     /// The (class text, GlobalLanguage) pairs the `CaptionClassTranslate` statement raised the UI Helper event for.
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
     /// The row `load` is about to read came from `Get` (partial.rs: a `Get` of the row the buffer holds keeps what is loaded).
@@ -1298,10 +1342,9 @@ pub struct Session {
     /// the row's version, record/crud/SbStaleOwnModify.al:467-640).
     pub(crate) sysid_load: bool,
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
-    /// buffer gets (record/crud/Y76StaleBuffers.al Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
+    /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
     pub(crate) find_load: bool,
-    /// The find about to start runs through a RecordRef: its flagged error text has rules of its own
-    /// (`records/empty_find_origin.rs`).
+    /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
     /// are not a Record variable's (`assigned_audit.rs`).
@@ -1324,11 +1367,20 @@ pub struct Session {
 }
 
 /// Nested AL calls allowed before the session gives up. The corpus pins that a chain of 990 calls
-/// completes and one of 5000 is refused (codeunits/TestCodeunitRecursionDepth.al).
+/// completes and one of 5000 is refused (corpus:"Test Codeunit Recursion Depth").
 /// The deepest call chain, the test method included: 991 recursive calls under a test run (codeunit/
-/// TestCodeunitRecursionDepth.al:RecursionDepth_JustInsideTheCeiling_Completes); a [TryFunction] counts for two frames
-/// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
+/// corpus:"Test Codeunit Recursion Depth"/RecursionDepth_JustInsideTheCeiling_Completes); a [TryFunction] counts for two frames
+/// (corpus:"PA Misc Contracts"/CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
+
+/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
+fn backed_companies(engine: &Engine) -> Vec<String> {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|data| data.provider.known_companies())
+        .unwrap_or_default()
+}
 
 /// The number sequences of the restored database, as a new session starts with them: the company's own under its
 /// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
@@ -1356,6 +1408,19 @@ fn restored_sequences(
         }
     }
     out
+}
+
+/// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
+/// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
+/// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
+/// stays as given: the command line refuses it before the run (`alrunner-cli` `stability::check_company_names`). With
+/// test data the restored company and the backup's list stay as they are.
+fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> al_host::Companies {
+    let declared = host.identity.companies();
+    match &engine.test_data {
+        None => declared.with_session_renamed(company).unwrap_or(declared),
+        Some(_) => declared,
+    }
 }
 
 impl Session {
@@ -1386,7 +1451,7 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let mut ident = platform::Ident::of(&host);
-        let declared = host.identity.companies();
+        let declared = declared_companies(&engine, &host, &company);
         let restored = match declared {
             al_host::Companies::All => engine
                 .test_data
@@ -1396,23 +1461,10 @@ impl Session {
         };
         ident.resolve_companies(declared, restored);
         let companies = ident.companies.clone();
-        let backed_companies = engine
-            .test_data
-            .as_ref()
-            .and_then(|data| data.provider.known_companies())
-            .unwrap_or_default();
+        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
-        let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
-            &engine,
-            ident.clone(),
-            event_stats.clone(),
-            media.clone(),
-        )))
-        .as_database();
-        if let Some(td) = &engine.test_data {
-            store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
-        }
+        let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
         // A restored database hands out row versions after its own: every row a session writes sorts after the restored
         // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
@@ -1421,10 +1473,10 @@ impl Session {
             .as_ref()
             .and_then(|td| td.provider.last_row_version())
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
-        let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
+            full_get_rows: Default::default(),
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
@@ -1488,7 +1540,7 @@ impl Session {
             carried_draws: 0,
             unseeded_randomizes: 0,
             next_row_version: restored_row_version,
-            deletes: 0,
+            writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
             install_row_version: restored_row_version,
             restored_row_version,
@@ -1504,10 +1556,15 @@ impl Session {
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
+            insert_delete_calls: Default::default(),
+            write_calls: Default::default(),
+            statement_table_triggers: Vec::new(),
+            modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
             shared_proc_xrec: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
+            walk_test_locals: Default::default(),
             cx: al_data::AccessContext {
                 company: company.into(),
                 user: user.into(),
@@ -1522,6 +1579,7 @@ impl Session {
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
             runner_steps: 0,
+            xrec_operation: Default::default(),
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),
@@ -1552,11 +1610,13 @@ impl Session {
             sequences,
             sequences_changed: Default::default(),
             access_notes: Default::default(),
+            sequence_tx: Default::default(),
             table_connections: Default::default(),
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
             in_test_codeunit: false,
+            opening_company: false,
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
@@ -1574,6 +1634,7 @@ impl Session {
             permission_from_recordref: false,
             record_calls: Vec::new(),
             setfilter_from_al: false,
+            setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
             find_first_read: false,
@@ -1603,6 +1664,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
             host_new_running: None,
@@ -1625,7 +1687,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        session.set_language(language);
+        session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
     }
@@ -1633,9 +1695,11 @@ impl Session {
     /// What the AL test runner does before each test method: every application area on, and the transaction type of the
     /// method's start (`start_test_transaction`: UpdateNoLocks for the first one of a codeunit, the type the one before
     /// left for a later one). What an earlier test wrote to a demo table does not count for this one: the corpus
-    /// tests that write setup rows put the demo values back afterwards (record/QkSetupRows.al), which leaves the
+    /// tests that write setup rows put the demo values back afterwards (corpus:"LT QK Setup Rows"), which leaves the
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
+        self.full_get_rows.clear();
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -1675,7 +1739,7 @@ impl Session {
     }
 
     /// The open transaction has ended, at a Commit or a rollback: what it held goes (`OpenTx`), and so does the
-    /// `Consistent(false)` mark. The transaction a write call started has ended too (record/TestProbeRecordRefContracts.al:
+    /// `Consistent(false)` mark. The transaction a write call started has ended too (corpus:"PA RecordRef Contracts":
     /// WriteTransaction_State starts it with a write that changes nothing; codeunits/TestWriteTxTestBoundary.al:Test10 to
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
@@ -1688,7 +1752,7 @@ impl Session {
     }
 
     /// Discards every change since the last commit. The AutoIncrement counters are not
-    /// part of the data and stay (corpus record/TestAutoIncrementExplicitKey.al:154), except
+    /// part of the data and stay (corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter), except
     /// those a Truncate of this transaction changed.
     /// A rollback inside the run (asserterror, a guarded `Codeunit.Run`): refused while a Feature Key change of this
     /// transaction is pending, since whether BC undoes it is not settled (metadata/platform-tables/AwTests.al:557-576
@@ -1708,6 +1772,7 @@ impl Session {
         self.note_rollback_for_stale_rule();
         al_data::Store::rollback(&mut self.store);
         self.rollbacks += 1;
+        self.sequence_tx_rollback();
         self.note_tx_end(false);
         self.crm_rolled_back();
         self.sql.rolled_back();
@@ -1721,14 +1786,14 @@ impl Session {
         // asserterror under TestIsolation = Codeunit (one transaction for the codeunit) takes back what an earlier test stored
         // (pages/PnF02SaveValuesExt.al:207-234, SaveValues_Ext_CancelThenReopen after SaveValues_Ext_OkThenReopen),
         // while without one the next test reads it (session-system/session/SaveValuesAcrossCodeunits.al
-        // Dialog_NextTestOfSameCodeunit_Reads, reports/W3ReportRequestPageState.al
+        // Dialog_NextTestOfSameCodeunit_Reads, corpus:"W3 RpState Probe"
         // SaveValues_2_RunLaterTest_ReadsWhatTheFirstTestConfirmed).
         self.pages.saved_values = self.pages.saved_values_committed.clone();
         self.tasks.rollback();
         // The Tenant Media rows a Modify or Delete of this transaction removed come back with the rows.
         let removed = std::mem::take(&mut self.media_removed.0);
         self.restore_media(removed);
-        // The code coverage tables keep their rows through a rollback (codeunits/PWCodeCoverageRows.al:
+        // The code coverage tables keep their rows through a rollback (corpus:"PW Code Coverage Rows Probe":
         // Rollback_RowsReadBeforeAnAsserterror, Rollback_RowsFirstReadInsideFailingScope): what was
         // recorded is written into them again at the next read.
         self.coverage_rolled_back();
@@ -1777,7 +1842,7 @@ impl Session {
                                 rc.borrow_mut().temp_id = Some(id.clone());
                             }
                         }
-                        // record/temporary/RecordTempArrayElements.al:P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
+                        // corpus:"LT Rec Temp Array Elements"/P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
                     }
                 }
                 Value::Array(Rc::new(RefCell::new(cells)))
@@ -1786,7 +1851,6 @@ impl Session {
         }
     }
 
-    /// A fresh instance of codeunit `object` with default globals.
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1797,28 +1861,16 @@ impl Session {
                 _ => None,
             }
         };
+        let (dependencies, dependencies_assume) =
+            crate::module_dependencies::module_dependencies(&self.engine.program.apps, &self.engine.events.apps, index);
         Some(al_builtins::value::ModuleInfoState {
             id: ops::parse_guid(&app.id)?,
             name: app.name.clone(),
             publisher: app.publisher.clone(),
             version,
-            dependencies: {
-                let mut deps: Vec<[u8; 16]> = app.dependencies.iter().filter_map(|d| ops::parse_guid(d)).collect();
-                // The app under test also depends on the "Application" app, which its manifest states as `application`
-                // (session-system/TestProbeSessionMiscContracts.al:ModuleInfo_CurrentModule: 6 dependencies, the Application one last).
-                deps.sort();
-                if !app.dependency {
-                    if let Some(application) = ops::parse_guid(al_builtins::moduleinfo::APPLICATION_APP_ID) {
-                        if !deps.contains(&application) {
-                            deps.push(application);
-                        }
-                    }
-                }
-                // BC lists them by id.
-                deps.sort();
-                deps
-            },
+            dependencies,
             synthesized: false,
+            dependencies_assume,
         })
     }
 
@@ -2020,15 +2072,15 @@ impl Session {
     }
 
     /// The session runs as an install session with id `id`, or again as the host's session (`None`). BC installs each
-    /// app in a session of its own, which is not the test session (record/BfInstallTests.al:142-144,
-    /// :168; ADR-046 amendment 1, A4 item 1).
+    /// app in a session of its own, which is not the test session (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
+    /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder; ADR-046 amendment 1, A4 item 1).
     pub fn set_install_session_id(&mut self, id: Option<i32>) {
         self.session_id_override = id;
     }
 
     /// Drops the session's SingleInstance codeunit instances: the next use starts from the initial state. BC's install
     /// session does this at the start of each company and of the per-database part
-    /// (record/BfInstallTests.al:125-140; ADR-046 amendment 1, A4 item 2).
+    /// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; ADR-046 amendment 1, A4 item 2).
     pub fn reset_single_instances(&mut self) {
         self.singletons.clear();
     }
@@ -2070,14 +2122,14 @@ impl Session {
 
     /// Of [`Session::inherited_random_draws`], the numbers drawn from a sequence that the run seed did not restart at the
     /// start of the test either (ADR-061): they go on with what the tests before drew, after a `Randomize(n)` of theirs
-    /// (types/TestRandomSeededContracts.al:111-131).
+    /// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest).
     pub fn carried_random_draws(&self) -> u64 {
         self.carried_draws
     }
 
     /// A test method of codeunit `codeunit` begins, before the test runner's reset (ADR-061): with `random`, the
     /// session's `Random` starts from `al_host::seed::derive(run seed, codeunit, method)` (unless AL code of this session
-    /// called `Randomize(n)`: that sequence goes on, types/TestRandomSeededContracts.al:111-131) and `Randomize()`
+    /// called `Randomize(n)`: that sequence goes on, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest) and `Randomize()`
     /// reseeds from it; with `guids`, the method's Guids and SystemIds come from its own key and counter. So a test's
     /// values depend on the run seed and its own name, not on the tests before it.
     pub fn seed_test_method(&mut self, codeunit: u32, method: &str, random: bool, guids: bool) {
@@ -2112,7 +2164,7 @@ impl Session {
 
     /// The instance a codeunit runs on when the session starts it: the session's single instance for a SingleInstance
     /// codeunit (the one its variables and event subscribers use), else a fresh one. A test codeunit with SingleInstance =
-    /// true runs its test methods on it (codeunits/QiSingleInstanceTestCodeunit.al:57, :98).
+    /// true runs its test methods on it (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst).
     pub fn codeunit_instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let fresh = self.instance(object);
         self.shared_instance(fresh)
@@ -2188,100 +2240,7 @@ impl Session {
     /// A record type whose default value has no state of its own (no temporary table): a record of a stored table.
     fn record_without_state(&self, t: &RtType) -> bool {
         let RtType::Record(table, false) = t else { return false };
-        if self.engine.object_facts[*table as usize].temporary() {
-            return false;
-        }
-        true
-    }
-
-    /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
-    /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
-    fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
-        records::primary_view(&mut st);
-        st.temporary = true;
-        st.temp_id = Some(self.new_by_value_temp_id(rc));
-        Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// A record passed by value is a copy (ADR-010). A temporary record's copy
-    /// gets an independent, empty table of its own (corpus
-    /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
-    pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
-        if st.temporary {
-            st.temp_id = Some(self.new_by_value_temp_id(rc));
-        }
-        // A by-value copy of a record with a key on a Media field answers the primary key as its key (record/W4SortKeys.al:471);
-        // the rest stays refused (`records::MEDIA_KEY`).
-        if st.unpinned_buffer == Some(crate::records::MEDIA_KEY) {
-            st.key = 0;
-            st.adhoc = None;
-            st.field_descending = 0;
-        }
-        // A copy of Rec of a page an action opened through `RunPageLink` holds Rec's fields and not the link's filters
-        // (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=` in OnOpenPage and OnAfterGetCurrRecord); what else it
-        // answers is not pinned (`records::RUN_PAGE_LINK_COPY`). Filters Rec's own code added stay and refuse GetFilters.
-        if let Some(link) = st.run_page_link.take() {
-            if crate::records::same_filters(&st.filters, &link) {
-                st.filters.clear();
-            }
-            if st
-                .unpinned_buffer
-                .is_none_or(|w| w == crate::records::RUN_PAGE_LINK_OPEN_FILLED)
-            {
-                st.unpinned_buffer = Some(if self.pages.run_page_link_opening > 0 {
-                    crate::records::RUN_PAGE_LINK_OPEN_COPY
-                } else {
-                    crate::records::RUN_PAGE_LINK_COPY
-                });
-            }
-        }
-        Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// [`Session::record_by_value`] for a copy whose SecurityFiltering the corpus does not measure: an event argument, a
-    /// record handed to StartSession, a Variant's record, an array element passed by value
-    /// (`RecordState::security_filtering_unmeasured_copy`).
-    pub(crate) fn record_by_value_unmeasured(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let v = self.record_by_value(rc);
-        if let Value::Record(copy) = &v {
-            copy.borrow_mut().security_filtering_unmeasured_copy(&rc.borrow());
-        }
-        v
-    }
-
-    /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
-    /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
-    fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
-        if matches!(param, RtType::Variant) {
-            let copy = self.record_by_value_unmeasured(rc);
-            crate::consistent_marks::page_view_into_variant(rc, &copy);
-            copy
-        } else {
-            self.record_by_value(rc)
-        }
-    }
-
-    /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
-    /// (format-evaluate/W5Clear.al:Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
-    /// not measured there (SFSecurityFilteringFlow.al:429-459 reads its elements only directly).
-    fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
-        let items: Vec<Value> = a
-            .borrow()
-            .iter()
-            .map(|v| match v {
-                Value::Record(rc) => {
-                    let copy = self.record_by_value_unmeasured(rc);
-                    if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
-                        c.borrow_mut().security_filtering_not_measured();
-                    }
-                    copy
-                }
-                other => other.clone(),
-            })
-            .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
+        !self.engine.object_facts[*table as usize].temporary()
     }
 
     pub(crate) fn ensure_initialized(&mut self, inst: &Rc<RefCell<Instance>>) {
@@ -2336,7 +2295,7 @@ impl Session {
             return Err(Signal::unsupported(reason.clone()));
         }
         // A report procedure that names the request page's `Rec`, called while OnInitReport runs: in OnInitReport itself a read
-        // of Rec raises ReportRequestPageNotInitialized (reports/request-page/YRequestPageTests.al:551); through a procedure
+        // of Rec raises ReportRequestPageNotInitialized (corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInOnInitReport_Raises); through a procedure
         // it is not pinned.
         if self.report.report_init_depth.is_some()
             && self.engine.program.objects[object]
@@ -2393,7 +2352,7 @@ impl Session {
         let ret_used = self.ret_used;
         let r = if facts.publisher {
             // [CommitBehavior] on the event declaration governs the subscribers the raise runs: Ignore drops their Commit, Error
-            // raises the commit error (errors/CuCommitTests.al SP_CommitBehaviorIgnore_OnIntegrationEvent_*,
+            // raises the commit error (corpus:"LT CU Commit Tests" SP_CommitBehaviorIgnore_OnIntegrationEvent_*,
             // SP_CommitBehaviorError_OnIntegrationEvent_*, SP_CommitBehavior{Ignore,Error}_OnBusinessEvent_*). Any other
             // attribute text on a publisher is refused.
             if facts.odd_attributes {
@@ -2521,7 +2480,7 @@ impl Session {
             let bound = match (a, by_var) {
                 // A temporary record handed to a Variant parameter keeps its table: the callee counts the
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
-                // (recordref-fieldref/recordref/PWRecordMisc.al:TempRecord_PassedToVariantParameter_ByValue, record/TestTempTableContracts.al:141-148).
+                // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
                 // (:TempRecord_AssignedToVariantVariable).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
@@ -2531,9 +2490,9 @@ impl Session {
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the
                 // stored table and the caller's temporary rows do not change
-                // (record/temporary/TempRecordByValue.al:TempRecord_ByValue_ToPersistentParameter, :TempRecord_ByValue_ModifyAndDeleteAll).
+                // (corpus:"LT TRV Tests"/TempRecord_ByValue_ToPersistentParameter, corpus:"LT TRV Tests"/TempRecord_ByValue_ModifyAndDeleteAll).
                 // Its view: `records/by_value_view.rs`. A parameter declared `temporary` gets an independent empty buffer
-                // (record/TestTempTableContracts.al:141-148). Base Application's To-do.InsertTask relies on it.
+                // (corpus:"Test Temp Table Contracts"/InsertIntoTempByValue). Base Application's To-do.InsertTask relies on it.
                 (Value::Record(rc), false)
                     if rc.borrow().temporary
                         && matches!(r.locals[i].ty, RtType::Record(t, false) if !self.engine.object_facts[t as usize].temporary()) =>
@@ -2541,7 +2500,7 @@ impl Session {
                     self.temporary_into_stored_param(&rc, &by_value, i)
                 }
                 // A record of the stored table handed by value to a parameter declared `temporary` gives the callee a temporary
-                // record with the record's values over an empty table of its own (events/ClEventLeads.al:70
+                // record with the record's values over an empty table of its own (corpus:"LT CL Event Leads"/TableEvent_TemporaryRecord_SubscriberRecWithoutVar
                 // `ins.temporary temp=Yes count=0 id=103`, an OnAfterInsertEvent subscriber; record/temporary/
                 // QdStoredToTempParam.al:90-119 for a plain procedure: `callee.count = 0`, `callee.current = 2=two`), without the
                 // caller's filters (`callee.filters` empty; the caller keeps `Id: 2..3`). It has the primary key, ascending, no marks
@@ -2551,8 +2510,8 @@ impl Session {
                 // 1=No,2=No,3=No,`; corpus bump 37).
                 // A temporary record handed by value to a parameter declared `temporary`, or to one of a TableType = Temporary
                 // table, is the same: an empty table of its own, the current values, no filters in any filter group, the primary
-                // key ascending, no marks (QdStoredToTempParam.al:283-317 RN_TempRecord_ToTemporaryParameter, :319-344
-                // _FilterGroups_, :346-381 _KeyAndOrder_, :383-416 _Marks_; :427-469 RN_TableTypeTemporary_ByValueParameter for
+                // key ascending, no marks (corpus:"LT QD Stored To Temp Param"/RN_TempRecord_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter
+                // _FilterGroups_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_FilterGroups_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter _KeyAndOrder_, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_KeyAndOrder_ToTemporaryParameter, corpus:"LT QD Stored To Temp Param"/RN_TempRecord_Marks_ToTemporaryParameter _Marks_; corpus:"LT QD Stored To Temp Param"/RN_TableTypeTemporary_ByValueParameter for
                 // the parameter with and without `temporary`; al-runner issue 5768).
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Record(_, true))
@@ -2562,7 +2521,7 @@ impl Session {
                     self.temporary_param_copy(&rc)
                 }
                 // Rec of a page an action opened through RunPageLink handed to a Variant parameter keeps the link filter: a
-                // RecordRef.GetTable of the Variant carries it (testpage/R7138RunPageLinkCopyGet.al:117-134 `rr[Project Code: P2]
+                // RecordRef.GetTable of the Variant carries it (corpus:page:"TP R7138 Order List"/FromVariant `rr[Project Code: P2]
                 // n=2`); see `records::RUN_PAGE_LINK_VARIANT`.
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
@@ -2592,9 +2551,9 @@ impl Session {
                 // An array passed by value is a copy (`array_by_value`).
                 (Value::Array(a), false) => self.array_by_value(&a),
                 // A Notification passed by value is the caller's own notification: the callee's SetData and Message reach the caller
-                // (events/binding-senders/NotificationByValue.al:ByValue_CalleeSetsDataAndMessage, ByValue_CalleeSetsData_CallerHadData,
+                // (corpus:"LT NBV Tests"/ByValue_CalleeSetsDataAndMessage, ByValue_CalleeSetsData_CallerHadData,
                 // ByValue_CalleeReads; an event argument: Event_ByValueArgument_SubscriberChanges). An assignment copies
-                // (:Assignment_Copies, errors/errorinfo/EnTNotification.al:Copy_Semantics). Microsoft's page "Check Credit Limit"
+                // (:Assignment_Copies, corpus:"LT EnT Notification"/Copy_Semantics). Microsoft's page "Check Credit Limit"
                 // relies on it (CheckCreditLimit.Page.al:543).
                 (a @ Value::Library(al_builtins::library_kind::LibraryKind::Notification, _), _) => a,
                 // An HttpContent passed by reference is the caller's own object; only a by-value one is a copy (see `ops::convert`).
@@ -2605,13 +2564,13 @@ impl Session {
                 (a @ Value::Library(al_builtins::library_kind::LibraryKind::BigText, _), true) => a,
                 // A Variant holding an Integer handed to a `var` Text parameter is passed as it is: no conversion, the callee's
                 // assignment replaces it and the Variant then holds that text (types/variant/
-                // VariantNumberToVarParam.al:VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
+                // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
                 // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (types/variant/VariantNumberToTextParam.al:TextParam_ByValue_VariantNumbers,
+                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
                 // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // P147DateToText.al:P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
+                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
                 // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
                 (
                     Value::Integer(_)
@@ -2648,6 +2607,7 @@ impl Session {
             object,
             routine,
             instance,
+            declared_reports: Self::declared_reports(chunk, &locals),
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
@@ -2659,7 +2619,7 @@ impl Session {
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
-        // returns (errors/TestCommitBehaviorAttribute.al:CommitBehavior_Ignore_ScopeIsPoppedOnReturn).
+        // returns (corpus:"Test Commit Behavior Attr"/CommitBehavior_Ignore_ScopeIsPoppedOnReturn).
         let saved_commit_behavior = self.tx.commit_behavior;
         let collecting = self.enter_attributes(r, &facts)?;
         if collecting {
@@ -2667,8 +2627,8 @@ impl Session {
         }
         self.tx.try_depth += usize::from(is_try);
         // A [TryFunction] takes a platform scope of its own on top of its frame (session/
-        // TestProbeSessionMiscContracts.al:CallDepth_1000 stops at 988 frames below test, TryDepth and TryDepthF, while
-        // codeunits/TestCodeunitRecursionDepth.al:RecursionDepth_JustInsideTheCeiling_Completes runs 991 frames under a test).
+        // corpus:"PA Misc Contracts"/CallDepth_1000 stops at 988 frames below test, TryDepth and TryDepthF, while
+        // corpus:"Test Codeunit Recursion Depth"/RecursionDepth_JustInsideTheCeiling_Completes runs 991 frames under a test).
         self.depth += usize::from(is_try);
         let test_scope = if self.coverage.code_coverage {
             self.coverage_enter(object, routine)
@@ -2676,6 +2636,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
             routine,
@@ -2756,7 +2717,7 @@ impl Session {
             Err(Signal::Break | Signal::Continue) => None,
             Err(e) => {
                 // Variables set before the error stay set for the caller that catches it
-                // (errors/TestTryFunctionContracts.al, codeunits/TestScopeIsolationContracts.al).
+                // (corpus:"Test TryFunction Contracts", corpus:"Test Scope Isolation Contracts").
                 if matches!(e, Signal::Error(_)) {
                     self.error_finals = Some(frame.locals[..r.params].to_vec());
                 }
@@ -2781,7 +2742,7 @@ impl Session {
     }
 
     /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (reports/request-page/P147DateToText.al:
+    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
     /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
     /// German text for Code are not pinned and are refused.
     pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
@@ -2804,7 +2765,7 @@ impl Session {
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
-    /// ends the running test at its next loop iteration; `clear_stop` rearms it.
+    /// ends the running test at its next loop iteration or routine call; `clear_stop` rearms it.
     pub fn stop_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.stop.clone()
     }
@@ -2929,50 +2890,13 @@ struct Frame {
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
     /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
     decimal_fields: Option<Box<var_decimal_field::Bound>>,
-}
-
-fn int(v: &Value) -> Result<i64, Signal> {
-    match v {
-        Value::Integer(i) => Ok(i64::from(*i)),
-        Value::BigInteger(i) => Ok(*i),
-        Value::Byte(b) => Ok(i64::from(*b)),
-        Value::Char(c) => Ok(i64::from(*c)),
-        // An Option member is its ordinal where an integer is wanted (an array index, a for-loop bound).
-        Value::Option(n, _) => Ok(i64::from(*n)),
-        // A Decimal with a whole value is a for-loop bound (`for x := 1 to ServLine."Qty. to Ship"`); a fractional one is not pinned.
-        Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
-            .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
-        other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
-    }
+    /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
+    /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
+    declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
-}
-
-/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct PtrHash(u64);
-
-impl std::hash::BuildHasher for PtrHash {
-    type Hasher = PtrHash;
-    fn build_hasher(&self) -> PtrHash {
-        PtrHash(0)
-    }
-}
-
-impl std::hash::Hasher for PtrHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        }
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
 }

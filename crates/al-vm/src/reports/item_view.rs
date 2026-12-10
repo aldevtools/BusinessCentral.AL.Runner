@@ -14,7 +14,7 @@
 //! from its own `OnAfterGetRecord` while its run is the innermost one, with exactly those filters
 //! (al-runner issue 8838; a filter code sets in that group, an XmlPort view and a copy are not).
 //! Entry points: `apply_item_view` (by `report_prepare`), `own_item_view_handed` (by
-//! `records/by_value_view.rs` `by_value_view`).
+//! `records/by_value_view.rs` `by_value_view` and `item_row_handed`), `item_view_key` (by `item_row_handed`).
 
 use super::*;
 use al_builtins::filter::FieldFilter;
@@ -31,6 +31,8 @@ pub(crate) struct ItemView {
     object: usize,
     on_after_get: Option<usize>,
     filters: Vec<FieldFilter>,
+    /// The key the record held when the view was put in force (`item_view_key`).
+    key: usize,
 }
 
 /// Whether `a` and `b` are the same filters, in order: field, group and expression.
@@ -54,8 +56,8 @@ impl Session {
         let blank_dates = crate::views::blank_date_conditions(&t, &view);
         if !blank_dates.is_empty() {
             // `where(Date field = const(0D))` compiles, but the run fails before OnPreReport and before any data item
-            // trigger: Evaluate of the date '' (streams/CjDataset.al:190-211,
-            // ZeroDateView_ConstZeroDate_SaveAsXml; record/P136Report.al:331-351,
+            // trigger: Evaluate of the date '' (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml,
+            // ZeroDateView_ConstZeroDate_SaveAsXml; corpus:"LT P136 Report Tests"/BN3_Report_DataItemTableViewConstZeroDate,
             // BN3_Report_DataItemTableViewConstZeroDate). Pinned for a report with no request page and no
             // OnInitReport; where the error falls against those, and `filter(0D)`, are not pinned.
             if blank_dates.iter().any(|(_, kind)| kind != "CONST") {
@@ -78,13 +80,13 @@ impl Session {
         let kept = Some(rec.borrow().filters.clone());
         let clauses = crate::views::view_clauses(&view);
         // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
-        // reports/dataset/ReportSetTableViewOverWhere.al:P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
+        // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
         let kept_order = {
             let r = rec.borrow();
             (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
         };
         // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
-        // OnPostReport either (reports/TestProbeReportContracts.al:TriggerOrder_NestedAndSecondItem).
+        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
         self.set_view_in(&rec, &t, &view, Some(ITEM_VIEW_GROUP), false, false, false)?;
         if !clauses.sorting {
             let mut r = rec.borrow_mut();
@@ -119,6 +121,7 @@ impl Session {
                 object: run.object,
                 on_after_get: run.report().items[i].on_after_get,
                 filters,
+                key: rec.borrow().key,
             });
         }
         Ok(())
@@ -151,5 +154,16 @@ impl Session {
                 rec.borrow().filters.iter().filter(|f| f.group == ITEM_VIEW_GROUP),
                 &v.filters,
             )
+    }
+
+    /// The key the record `rec` of a data item of the report's own held when the run put its `DataItemTableView` in force
+    /// (the key that view sorts by, or the one a SetTableView gave it); `None` for any other record.
+    pub(crate) fn item_view_key(&self, rec: &Rec) -> Option<usize> {
+        let found = self
+            .report
+            .item_views
+            .iter()
+            .find(|v| std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(rec)));
+        found.map(|v| v.key)
     }
 }
