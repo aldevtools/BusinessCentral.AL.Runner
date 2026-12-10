@@ -18,13 +18,19 @@ impl OpeningRow {
     /// The open could not tell which row it opens on: `why` is the refusal the open would have raised. The corpus pins First,
     /// Last, GoToKey and GoToRecord from it.
     pub fn left_unmeasured(&mut self, why: String) {
-        *self = Self { unmeasured: Some(why), first_last_only: false };
+        *self = Self {
+            unmeasured: Some(why),
+            first_last_only: false,
+        };
     }
 
     /// The same, from a Rec with no stored row (a primary key no row has, values its row does not, a filter): only First and
     /// Last are measured from it (corpus PR 1902).
     pub fn left_without_stored_row(&mut self, why: String) {
-        *self = Self { unmeasured: Some(why), first_last_only: true };
+        *self = Self {
+            unmeasured: Some(why),
+            first_last_only: true,
+        };
     }
 
     /// The page opens again: what an earlier open left no longer counts.
@@ -75,7 +81,11 @@ mod tests {
         assert_eq!(row.unmeasured(), Some("why"));
         row.forget();
         assert_eq!(row.unmeasured(), None);
-        assert_eq!(row.move_started(PageMethod::First), None, "a page without the mark has nothing to take");
+        assert_eq!(
+            row.move_started(PageMethod::First),
+            None,
+            "a page without the mark has nothing to take"
+        );
     }
 
     #[test]
@@ -92,6 +102,9 @@ mod tests {
         assert_eq!(row.unmeasured(), Some("why"));
         row.left_unmeasured("again".into());
         assert!(!row.without_stored_row());
-        assert!(row.move_started(PageMethod::GoToKey).is_some(), "a pinned start allows GoToKey");
+        assert!(
+            row.move_started(PageMethod::GoToKey).is_some(),
+            "a pinned start allows GoToKey"
+        );
     }
 }

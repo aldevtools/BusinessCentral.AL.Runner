@@ -26,7 +26,7 @@
 //! `PageState::opening_row` (`pages/state/opening_row.rs`).
 
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageOp, PageRecv};
 
 /// The page triggers that run on the row the page opens on.
@@ -41,12 +41,38 @@ const ROW_EVENTS: [&str; 2] = ["onaftergetrecordevent", "onaftergetcurrrecordeve
 
 impl Session {
     /// The open of `st` cannot tell which row it opens on; `why` is the refusal it raised before. A page whose row triggers
-    /// (its own or an extension's) or row event subscribers run at the open observes the row there: refused now. Otherwise
-    /// the page records `why` and the caller opens it on the first row of its view.
+    /// (its own or an extension's) or row event subscribers run at the open observes the row there: refused now. So is a Rec
+    /// that is not a stored row (its primary key no row has, or values its row does not hold) unless the caller serves it
+    /// (`leave_opening_row_of_a_modal_list`). Otherwise the page records `why` and the caller opens it on the first row of its
+    /// view.
     pub(super) fn leave_opening_row_unmeasured(&mut self, st: &St, why: &str) -> Result<(), Signal> {
         self.refuse_row_observed_at_open(st, why)?;
+        if !self.rec_is_its_stored_row(st)? {
+            return unsupported(why.to_string());
+        }
         st.borrow_mut().opening_row.left_unmeasured(why.to_string());
         Ok(())
+    }
+
+    /// A List run modally outside lookup mode, over a database or temporary source, in a key other than the primary key: a Rec
+    /// that is a stored row leaves it as `leave_opening_row_unmeasured` does, any other Rec goes through
+    /// `opening-row-no-stored-row` (corpus PR 1902 ListDbKey_Modal_*, ListTempKey_Modal_*: First and Last only).
+    pub(super) fn leave_opening_row_of_a_modal_list(&mut self, st: &St, why: &str) -> Result<(), Signal> {
+        if self.rec_is_its_stored_row(st)? {
+            self.leave_opening_row_unmeasured(st, why)
+        } else if self.page_rec(st).borrow().filters.is_empty() {
+            self.leave_opening_row_without_stored_row(st, why)
+        } else {
+            unsupported(why.to_string())
+        }
+    }
+
+    /// The Rec of `st` holds the values of the row its primary key names.
+    fn rec_is_its_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        Ok(self
+            .stored_row(&rec)?
+            .is_some_and(|row| Self::same_values(&row, &rec.borrow().fields)))
     }
 
     /// The same for a Rec with no stored row, served through `opening-row-no-stored-row` (corpus PR 1902): the page opens on

@@ -277,4 +277,84 @@ codeunit 81350 "ORS Pass Tests"
         FirstId := P.IdCtl.AsInteger();
         P.OK().Invoke();
     end;
+
+    [Test]
+    [HandlerFunctions('ListDbKeyFirstHandler')]
+    procedure ListDbKey_RunModal_First()
+    var
+        P: Page "ORS List DbKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+        Expect(2, FirstId, 'First');
+    end;
+
+    [ModalPageHandler]
+    procedure ListDbKeyFirstHandler(var P: TestPage "ORS List DbKey")
+    begin
+        if not P.First() then
+            Error('First answered false');
+        FirstId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListDbKeyLastHandler')]
+    procedure ListDbKey_RunModal_Last()
+    var
+        P: Page "ORS List DbKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+        Expect(5, FirstId, 'Last');
+    end;
+
+    [ModalPageHandler]
+    procedure ListDbKeyLastHandler(var P: TestPage "ORS List DbKey")
+    begin
+        if not P.Last() then
+            Error('Last answered false');
+        FirstId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListTempKeyFirstHandler')]
+    procedure ListTempKey_RunModal_First()
+    var
+        P: Page "ORS List TempKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+        Expect(2, FirstId, 'First');
+    end;
+
+    [ModalPageHandler]
+    procedure ListTempKeyFirstHandler(var P: TestPage "ORS List TempKey")
+    begin
+        if not P.First() then
+            Error('First answered false');
+        FirstId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListTempKeyLastHandler')]
+    procedure ListTempKey_RunModal_Last()
+    var
+        P: Page "ORS List TempKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+        Expect(4, FirstId, 'Last');
+    end;
+
+    [ModalPageHandler]
+    procedure ListTempKeyLastHandler(var P: TestPage "ORS List TempKey")
+    begin
+        if not P.Last() then
+            Error('Last answered false');
+        FirstId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
 }

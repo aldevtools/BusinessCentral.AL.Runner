@@ -373,3 +373,54 @@ page 81318 "ORS Card DbKey Part"
         Rec.Grp := 'A';
     end;
 }
+
+page 81319 "ORS List TempKey"
+{
+    PageType = List;
+    SourceTable = "ORS Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(GrpCtl; Rec.Grp) { ApplicationArea = All; } } } }
+
+    trigger OnOpenPage()
+    begin
+        Add(1, 'B');
+        Add(2, 'A');
+        Add(3, 'A');
+        Add(4, 'C');
+        Rec.SetCurrentKey(Grp, Id);
+        Rec.Init();
+        Rec.Id := 99;
+        Rec.Grp := 'A';
+    end;
+
+    local procedure Add(NewId: Integer; NewGrp: Code[10])
+    begin
+        Rec.Init();
+        Rec.Id := NewId;
+        Rec.Grp := NewGrp;
+        Rec.Insert();
+    end;
+}
+
+// Not measured: a modal List in such a key with a filter on Rec.
+page 81320 "ORS List DbKey Filtered"
+{
+    PageType = List;
+    SourceTable = "ORS Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(GrpCtl; Rec.Grp) { ApplicationArea = All; } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetCurrentKey(Grp, Id);
+        Rec.SetRange(Grp, 'B');
+        Rec.Init();
+        Rec.Id := 99;
+        Rec.Grp := 'A';
+    end;
+}

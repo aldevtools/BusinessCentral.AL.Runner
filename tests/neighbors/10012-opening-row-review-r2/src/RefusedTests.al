@@ -339,4 +339,106 @@ codeunit 81351 "ORS Refused Tests"
     begin
         Error('stop');
     end;
+
+    [Test]
+    [HandlerFunctions('ListDbKeyGoToKeyHandler')]
+    procedure ListDbKey_RunModal_GoToKeyThenRead()
+    var
+        P: Page "ORS List DbKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure ListDbKeyGoToKeyHandler(var P: TestPage "ORS List DbKey")
+    var
+        Row: Record "ORS Row";
+    begin
+        Row.Get(3);
+        P.GoToKey(3);
+        ReadId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListDbKeyGoToRecordHandler')]
+    procedure ListDbKey_RunModal_GoToRecordThenRead()
+    var
+        P: Page "ORS List DbKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure ListDbKeyGoToRecordHandler(var P: TestPage "ORS List DbKey")
+    var
+        Row: Record "ORS Row";
+    begin
+        Row.Get(3);
+        P.GoToRecord(Row);
+        ReadId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListTempKeyGoToKeyHandler')]
+    procedure ListTempKey_RunModal_GoToKeyThenRead()
+    var
+        P: Page "ORS List TempKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure ListTempKeyGoToKeyHandler(var P: TestPage "ORS List TempKey")
+    var
+        Row: Record "ORS Row";
+    begin
+        Row.Get(3);
+        P.GoToKey(3);
+        ReadId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListTempKeyGoToRecordHandler')]
+    procedure ListTempKey_RunModal_GoToRecordThenRead()
+    var
+        P: Page "ORS List TempKey";
+    begin
+        Seen.Seed();
+        P.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure ListTempKeyGoToRecordHandler(var P: TestPage "ORS List TempKey")
+    var
+        Row: Record "ORS Row";
+    begin
+        Row.Get(3);
+        P.GoToRecord(Row);
+        ReadId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListDbKeyFilteredHandler')]
+    procedure ListDbKeyFiltered_RunModal_FirstThenRead()
+    var
+        P: Page "ORS List DbKey Filtered";
+    begin
+        Seen.Seed();
+        P.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure ListDbKeyFilteredHandler(var P: TestPage "ORS List DbKey Filtered")
+    begin
+        P.First();
+        ReadId := P.IdCtl.AsInteger();
+        P.OK().Invoke();
+    end;
 }

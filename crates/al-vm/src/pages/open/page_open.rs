@@ -1287,7 +1287,7 @@ impl Session {
         if st.borrow().modal && !worksheet {
             if self.is_list(st) {
                 return self
-                    .leave_opening_row_unmeasured(
+                    .leave_opening_row_of_a_modal_list(
                         st,
                         "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
                     )

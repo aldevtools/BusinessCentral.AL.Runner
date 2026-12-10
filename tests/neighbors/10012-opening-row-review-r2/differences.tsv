@@ -18,3 +18,7 @@ ORS Pass Tests::ListDbSetKey_OpenView_Last	ASSUMED opening-row-no-stored-row cor
 ORS Pass Tests::WsTempKey_OpenEdit_First	ASSUMED opening-row-no-stored-row corpus PR 1902 WsTempKey_Open_First
 ORS Pass Tests::WsTempKey_OpenEdit_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 WsTempKey_Open_Last
 ORS Pass Tests::WsTempKey_RunModal_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 WsTempKey_Modal_Last
+ORS Pass Tests::ListDbKey_RunModal_First	ASSUMED opening-row-no-stored-row corpus PR 1902 ListDbKey_Modal_First
+ORS Pass Tests::ListDbKey_RunModal_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 ListDbKey_Modal_Last
+ORS Pass Tests::ListTempKey_RunModal_First	ASSUMED opening-row-no-stored-row corpus PR 1902 ListTempKey_Modal_First
+ORS Pass Tests::ListTempKey_RunModal_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 ListTempKey_Modal_Last

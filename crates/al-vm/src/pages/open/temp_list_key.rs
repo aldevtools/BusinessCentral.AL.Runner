@@ -58,10 +58,16 @@ impl Session {
         ) && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord");
         if !pinned {
-            self.leave_opening_row_unmeasured(
-                st,
-                "a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view (not pinned)",
-            )?;
+            let why = "a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view (not pinned)";
+            let modal_list = {
+                let s = st.borrow();
+                s.modal && !s.lookup && s.host.is_none()
+            } && self.is_list(st);
+            if modal_list {
+                self.leave_opening_row_of_a_modal_list(st, why)?;
+            } else {
+                self.leave_opening_row_unmeasured(st, why)?;
+            }
             self.page_first_row(st)?;
             return Ok(TempListKeyOpen::Opened);
         }
@@ -77,7 +83,8 @@ impl Session {
         self.ret_used = true;
         let on_row = has_rows && matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true));
         if (tree_ws || flat_ws) && !on_row {
-            let why = "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)";
+            let why =
+                "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)";
             // Served (`opening-row-no-stored-row`, corpus PR 1902 WsTempKey_*): a flat Worksheet with rows, outside lookup mode,
             // without a filter on Rec.
             if flat_ws && has_rows && !st.borrow().lookup && rec.borrow().filters.is_empty() {
