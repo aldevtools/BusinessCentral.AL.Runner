@@ -3,16 +3,19 @@
 //!
 //! BC types `a div b` and `a mod b` from the two operand types (al-runner issue 10643). Measured over every pair of
 //! Integer, BigInteger, Decimal, Char, Byte, Option, Enum and Duration operands and the literals `7`, `7L` and `7.0`, on
-//! every measured major (corpus pull request `probe-10643-div-mod-type-matrix`, tests/al-language/types/operators-expressions/
+//! every measured major (corpus pull request `probe-10643-div-mod-type-matrix, pull request 2110`, tests/al-language/types/operators-expressions/
 //! div-mod-result-type/Div*.al and Mod*.al, assumption `div-mod-result-type`); Char, Byte, Option and Enum act as Integer:
 //! - `div`: Decimal if an operand is Decimal; else BigInteger if both are Durations; else Decimal if one is a Duration; else
 //!   BigInteger if an operand is BigInteger; else Integer.
 //! - `mod`: Decimal if an operand is Decimal; else BigInteger if an operand is BigInteger or a Duration; else Integer.
 //!
 //! An Enum next to a BigInteger, a Decimal or a Duration does not compile on BC (AL0175: the must-not-compile cases 5300 and
-//! 5301 of that pull request); such a pair, and a pair with an operand of another type (Date, Time, DateTime, Boolean, a
+//! 5301 of that pull request); `al_div_mod_enum` reports it for the workspace. Such a pair, and a pair with an operand of another type (Date, Time, DateTime, Boolean, a
 //! Variant, ...) is not measured: `result_ty` answers `None` and the callers keep main's answer.
+use super::{Checker, Scope};
 use crate::types::Ty;
+use al_builtins::assumptions::Assumption;
+use al_syntax::SyntaxNode;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Operand {
@@ -38,8 +41,34 @@ fn measured(op: &str, l: &Ty, r: &Ty) -> Option<(Operand, Operand)> {
         return None;
     }
     let (a, b) = (operand(l)?, operand(r)?);
-    let enum_beside_integer = |e: &Ty, other: Operand| !matches!(e, Ty::Enum(_)) || other == Operand::Integer;
-    (enum_beside_integer(l, b) && enum_beside_integer(r, a)).then_some((a, b))
+    enum_pair_compiles(l, r, a, b).then_some((a, b))
+}
+
+/// Whether the operands compile: an Enum only beside an Integer-like operand (BigInteger, Decimal and Duration give AL0175).
+fn enum_pair_compiles(l: &Ty, r: &Ty, a: Operand, b: Operand) -> bool {
+    let beside_integer = |e: &Ty, other: Operand| !matches!(e, Ty::Enum(_)) || other == Operand::Integer;
+    beside_integer(l, b) && beside_integer(r, a)
+}
+
+impl Checker<'_> {
+    /// AL0175 for the binary expression `node`, `l op r`, when it is `div` or `mod` of an Enum beside a BigInteger, a Decimal
+    /// or a Duration, variable or literal, on either side (must-not-compile 5300 and 5301 on corpus pull request 2110). Only
+    /// the workspace is judged. The pair has no run result, so no flagged-pass mark.
+    pub(crate) fn al_div_mod_enum(&mut self, sc: &Scope, node: &SyntaxNode, op: &str, l: &Ty, r: &Ty) {
+        let _rests_on = Assumption::DivModResultType;
+        let wide_enum = matches!(op, "div" | "mod")
+            && operand(l)
+                .zip(operand(r))
+                .is_some_and(|(a, b)| !enum_pair_compiles(l, r, a, b));
+        if wide_enum && !self.ws.is_dependency(sc.oi) {
+            self.diag(
+                sc,
+                node,
+                "AL0175",
+                format!("Operator '{op}' cannot be applied to operands of type '{l}' and '{r}'"),
+            );
+        }
+    }
 }
 
 /// The type of `l op r` for `op` `div` or `mod` of a measured pair; `None` for any other pair.

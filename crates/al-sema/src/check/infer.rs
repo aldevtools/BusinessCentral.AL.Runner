@@ -1557,6 +1557,7 @@ impl<'a> Checker<'a> {
                     self.al_char_minus_text(sc, node, kids.as_slice(), &l, &r);
                 }
                 let op = op_token(node);
+                self.al_div_mod_enum(sc, node, &op, &l, &r);
                 if op == "in"
                     && let [a, set] = kids.as_slice()
                     && set.kind() == SyntaxKind::SetExpr

@@ -325,4 +325,27 @@ codeunit 72999 "NB10643 Div Neighbors"
         a := 7; b := 0; asserterror V := a div b;
         Expect('Attempted to divide by zero.', GetLastErrorText());
     end;
+    // An Enum beside an Integer, an Option or another Enum compiles and gives an Integer, as on main (corpus pull request 2110,
+    // DivEnum.al and ModEnum.al). Its pairs with a BigInteger, a Decimal or a Duration are AL0175 and cannot sit in this app
+    // (a compile refusal ends the whole app): crates/al-sema/src/check/tests.rs covers them.
+    [Test]
+    procedure Div_EnumVar_IntVar_Variant()
+    var
+        a: Enum "NB10643 Kind";
+        b: Integer;
+        V: Variant;
+    begin
+        a := a::B; b := 1; V := a div b;
+        Expect('Integer,1', Kind(V));
+    end;
+
+    [Test]
+    procedure Mod_EnumVar_EnumVar_Variant()
+    var
+        a: Enum "NB10643 Kind";
+        V: Variant;
+    begin
+        a := a::B; V := a mod a;
+        Expect('Integer,0', Kind(V));
+    end;
 }
