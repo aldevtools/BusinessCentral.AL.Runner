@@ -675,17 +675,15 @@ impl<'a> Compiler<'a> {
                 let vm = vm_class(*id);
                 let native = if vm { None } else { al_builtins::native::by_id(*id) };
                 let single_write = self.single_write(*id, receiver.as_deref(), args);
-                let n = args.len();
-                let mut regs = Vec::with_capacity(n + 1);
-                let mut kept: Vec<ir::Arg> = Vec::with_capacity(n + 1);
-                let mut all: Vec<&'a ir::Arg> = Vec::with_capacity(n + 1);
+                let mut regs = Vec::with_capacity(args.len() + 1);
+                let mut kept: Vec<ir::Arg> = Vec::with_capacity(args.len() + 1);
+                let mut all: Vec<&'a ir::Arg> = Vec::with_capacity(args.len() + 1);
                 if let Some(r) = receiver.as_deref() {
                     all.push(r);
                 }
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
-                let local_ty = |i| self.locals_ty.get(i);
-                let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), local_ty);
+                let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -700,7 +698,7 @@ impl<'a> Compiler<'a> {
                     receiver_reg,
                     receiver_arg.as_ref(),
                     kept.len(),
-                    local_ty,
+                    |i| self.locals_ty.get(i),
                 ));
                 self.chunk.builtins.push(BuiltinSite {
                     id: *id,
