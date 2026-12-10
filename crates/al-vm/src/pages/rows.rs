@@ -460,9 +460,7 @@ impl Session {
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
             let table = rec.borrow().table;
-            if self.key_entry_page_over_empty(&rec, table) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
-            } else {
+            if !self.key_entry_page_over_empty(&rec, table) {
                 self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
             }
         }

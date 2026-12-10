@@ -1,10 +1,9 @@
-//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams corpus PR 1867 measured beyond main's reads (assumed
-//! `xml-stream-states`, tests/al-language/xml/xml/XmlReadFromStreamStates.al, XmlReadFromUntouchedInStream.al and
+//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams corpus PR 1867 measured beyond main's reads (pinned
+//! tests/al-language/xml/xml/XmlReadFromStreamStates.al, XmlReadFromUntouchedInStream.al and
 //! XmlReadFromStreamEncodings.al, the same values on BC 27.5, 28.5 and 29.0): an InStream that was never opened, the statement
 //! form with XmlReadOptions of a read that fails, and bytes without a byte order mark that are no UTF-8 text.
 
 use super::*;
-use crate::assumptions::{Assumption, assume};
 
 /// `ReadFrom` of an InStream that was never opened, no CreateInStream (XmlReadFromUntouchedInStream.al:44-120) or assigned
 /// from one that was not (:122-137, XmlReadFromStreamStates.al:562 `AssignedFromNeverOpened_Forms`): the value forms answer
@@ -18,7 +17,6 @@ pub(super) fn never_opened(c: &mut dyn Ctx, stream: &Value) -> Option<NResult> {
     if !matches!(&*h.borrow(), LibraryValue::Empty) {
         return None;
     }
-    assume(Assumption::XmlStreamStates);
     Some(match uninitialized("InStream") {
         Signal::Error(e) if c.ret_used() => {
             c.set_last_error(*e);
@@ -53,7 +51,6 @@ const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\
 pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, NResult>> {
     let bad = std::str::from_utf8(bytes).err()?;
     if bytes.starts_with(LATIN1_DECLARATION) {
-        assume(Assumption::XmlStreamStates);
         return Some(Ok(bytes.iter().map(|&b| char::from(b)).collect()));
     }
     let at = bad.valid_up_to();

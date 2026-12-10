@@ -1,15 +1,23 @@
-//! The two cells of corpus PR 1873 (EmptyLookupValidate.al, codeunit 76582 "ELK Empty Lookup Tests") that run over a table
-//! with a row: the page shows the row, and Cancel reads it again. Both are pinned by the corpus at 600cb7324e, no assumption.
-//! - `temp_list_shows_stored_row`: a List with `Editable = false` and `SourceTableTemporary = true` that `Page.RunModal(Id, Rec)`
-//!   runs with its return value used, handed a stored record filtered by one `SetRange` value on a key field, over a table
-//!   whose one row that view shows, shows that stored row, as a Card does (`record_refusals.rs`): :851
-//!   `RunModalTemp_RecNormalWithRow_PkFg0` `M.AGR(Order/ORD-001/GRP-A);M.AGR(..);M.AGCR(..);H(Order/ORD-001/GRP-A,first=Yes)`. Any
-//!   other stored record handed to such a page keeps main's blank page.
-//! - `static_lookup_list_cancel_reads`: Cancel of such a List that `Page.RunModal(0 or Id, Rec)` runs, standing on the one row of
-//!   its view, reads the row again and runs OnAfterGetCurrRecord before the page closes: :400 `RunModal0_NonEmpty_PkFg0_FailFlag`,
-//!   :420 `RunModal0_NonEmpty_NoFilter`, :851 (Temp page), :889 `RunModal0_TempRec_WithRow_PkFg0`, :935
-//!   `RunModalTemp_TempRec_WithRow` `...;H(Order/ORD-001/GRP-A,first=Yes);L.AGR(..);L.AGCR(..);L.Close`; OK reads nothing (:1142
-//!   `Stmt_RunModal0_NonEmpty_PkFg0` ends `H(..,first=Yes);L.Close`). A list with OnFindRecord keeps `cancel_refinds_static_lookup_row`.
+//! Two rules of the statically opened lookup List over a table with a row (corpus 600cb7324e, EmptyLookupValidate.al, codeunit
+//! 76582 "ELK Empty Lookup Tests"). Pinned by the corpus, no assumption. Each is stated as a rule of source, transfer and state.
+//!
+//! 1. `static_lookup_list_cancel_reads` (general in the record's filters). Source: a List (`Editable = false`, no InsertAllowed,
+//!    any `SourceTableTemporary`) that `Page.RunModal(0 or Id, Rec)` opens in lookup mode, over a stored or a temporary record.
+//!    Boundary: Cancel. State: the cursor stands on the one row of the table and the view shows it (pinned with no filter, a
+//!    key-field filter, a temporary record; the filters themselves decide nothing). Result: the page reads the row again and runs OnAfterGetCurrRecord before it closes.
+//!    Pins: :400 `RunModal0_NonEmpty_PkFg0_FailFlag` (stored, SetRange), :420 `RunModal0_NonEmpty_NoFilter` (stored, no filter),
+//!    :851 `RunModalTemp_RecNormalWithRow_PkFg0` (page over a temporary table), :889 `RunModal0_TempRec_WithRow_PkFg0` and :935
+//!    `RunModalTemp_TempRec_WithRow` (temporary record), each `...;H(Order/ORD-001/GRP-A,first=Yes);L.AGR(..);L.AGCR(..);L.Close`.
+//!    OK reads nothing (:1142 `Stmt_RunModal0_NonEmpty_PkFg0` ends `H(..,first=Yes);L.Close`). Not measured with two rows (which
+//!    row the cursor stands on), so a table with more than one row keeps main's result. A list with OnFindRecord keeps
+//!    `cancel_refinds_static_lookup_row`.
+//! 2. `temp_list_shows_stored_row` (narrow, on purpose). Source: a stored record handed to `Page.RunModal(Id, Rec)` (return value
+//!    used) of a List over a temporary source table. Transfer: the page's Rec stops being temporary and shows the stored view, as
+//!    a Card's does for any filter (`record_refusals.rs`, Y61StoredRecToTempCard.al). The only List pin is :851
+//!    `RunModalTemp_RecNormalWithRow_PkFg0` `M.AGR(Order/ORD-001/GRP-A);M.AGR(..);M.AGCR(..);H(Order/ORD-001/GRP-A,first=Yes)`: one
+//!    row, one single-value filter on a key field. The empty-table cells (:814, :833, :1251) agree with either reading. No pin tells
+//!    what a List shows for an unfiltered view of a row, a filter off the key, two filters or a table of several rows, so those
+//!    keep main's blank page until a probe measures them: the predicate is the state of the pin, not a patch per test.
 
 use super::empty_view_open::Opener;
 use super::*;

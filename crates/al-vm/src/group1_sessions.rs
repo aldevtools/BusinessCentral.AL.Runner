@@ -875,7 +875,6 @@ impl Session {
             && own.is_empty()
             && let Some(use_) = self.key_entry_use(rec, entry, op, args)
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
             return Ok(use_);
         }
         if shared {

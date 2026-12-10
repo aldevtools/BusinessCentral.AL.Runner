@@ -86,7 +86,7 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 
 /// `XmlAttribute.WriteTo(OutStream)`: the attribute's text in UTF-8, without a byte order mark
 /// (xml/xml/P97AttrWrite.al:150 WriteTo_OutStream `k1`..`k6`: `a="plain"` is 9 bytes, the first
-/// character `a`). Into a stream that holds bytes it writes as `write_to_position` says (assumed `xml-stream-states`).
+/// character `a`). Into a stream that holds bytes it writes as `write_to_position` says (pinned by corpus PR 1867, XmlWriteToStream*.al).
 pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     let mut placed = None;
@@ -388,7 +388,7 @@ pub(super) enum OutDecl {
     /// No declaration, or one without an encoding: the declaration says `utf-8`.
     AddUtf8,
     /// No declaration, a processing instruction and then the root, no options: the declaration says `utf-8`, written only where
-    /// `write_to_position` serves it (assumed `xml-stream-states`, corpus PR 1867 XmlWriteToStreamReceivers.al:380 `document
+    /// `write_to_position` serves it (pinned, corpus PR 1867 XmlWriteToStreamReceivers.al:380 `document
     /// pi`); every other stream keeps main's refusal.
     PiFirst,
     /// `encoding="UTF-8"`: kept as written.
@@ -396,7 +396,7 @@ pub(super) enum OutDecl {
     /// `encoding="utf-16"`: UTF-16 LE with its byte order mark.
     Utf16,
     /// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`, no options: ISO-8859-1 bytes without a byte order mark (assumed
-    /// `xml-stream-states`, corpus PR 1867 XmlWriteToStreamWriters.al `DeclarationLatin1_*`, `write_to_position`).
+    /// pinned, corpus PR 1867 XmlWriteToStreamWriters.al `DeclarationLatin1_*`, `write_to_position`).
     Latin1,
 }
 
