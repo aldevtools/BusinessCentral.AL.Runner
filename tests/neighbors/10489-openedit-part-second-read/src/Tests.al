@@ -1,27 +1,29 @@
-// The measured shapes read the part twice at the open, as BC does (corpus PR 2007 OpenEdit_Open_PartReadsTwice; corpus PR 2050
-// for OpenView, a Card host, Update(true), two updates, two host rows, the plain part, and what Close and Next do after it).
-// Every shape next to them that no cell measures, one fact changed, keeps main's single read: those tests expect main's values.
-codeunit 51461 "NB10489 Tests"
+// The cells of al-runner issue 10489 (part_open_pins.rs) read the part a second time at the host's open, as BC does: copies of
+// corpus PR 2007 OpenEdit_Open_PartReadsTwice, probe PR 2050 and probe PR 2071. Every shape next to them, one fact changed,
+// keeps main's single read (review of runner PR 10509, round 2): those tests expect main's values.
+codeunit 51481 "NB10489 Tests"
 {
     Subtype = Test;
 
-    local procedure Seed(TwoRows: Boolean)
+    // Host rows A, B, C, ... (Rows of them); the part's procedure asks Updates Update(Saves) and empties the rows.
+    local procedure Seed(Rows: Integer; Updates: Integer; Saves: Boolean)
     var
-        HostRow: Record "NB10489 Host";
+        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
+        Once: Codeunit "NB10489 Once";
+        i: Integer;
     begin
         HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        if TwoRows then begin
-            HostRow.Code := 'B';
+        for i := 1 to Rows do begin
+            HostRow.Code := CopyStr('ABC', i, 1);
             HostRow.Insert();
         end;
-        Walker.SetAsk(1, false);
+        Walker.SetAsk(Updates, Saves, false);
         Walker.Take();
+        Once.Reset();
     end;
 
-    // The part's read from day 30: 20 rows on, day 30 again, 20 rows back.
+    // The find part's read from day 30: day 30, forward to day 49, day 30 again, back to day 10.
     local procedure Window() Result: Text
     var
         Day: Integer;
@@ -34,235 +36,7 @@ codeunit 51461 "NB10489 Tests"
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
     end;
 
-    local procedure OneRead(): Text
-    begin
-        exit('U;F(=><)=Y:30;' + Window());
-    end;
-
-    local procedure TwoReads(): Text
-    begin
-        exit(OneRead() + 'R30;F(=>)=Y:30;' + Window());
-    end;
-
-    local procedure Check(What: Text; Got: Text; Want: Text)
-    begin
-        if Got <> Want then
-            Error('%1: %2', What, CopyStr(Got, 1, 250));
-    end;
-
-    [Test]
-    procedure OpenEdit_Measured_PartReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|' + TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_Measured_ThenClose_ReadsTheRowItStandsOn()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Walker.Take();
-        Host.Close();
-        Check('close', Walker.Take(), 'R30;');
-    end;
-
-    [Test]
-    procedure OpenEdit_Measured_ThenPartNext_ReadsNothing()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Walker.Take();
-        Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
-        Host.Close();
-        Check('close', Walker.Take(), 'R31;');
-    end;
-
-    [Test]
-    procedure OpenEdit_NoUpdate_OneRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Walker.SetAsk(0, false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenView_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Host.OpenView();
-        Check('open', Walker.Take(), TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    [HandlerFunctions('HostHandler')]
-    procedure RunModal_KeepsOneRead()
-    var
-        HostRow: Record "NB10489 Host";
-        Walker: Codeunit "NB10489 Walker";
-    begin
-        Seed(false);
-        HostRow.Get('A');
-        Page.RunModal(Page::"NB10489 Host", HostRow);
-        Check('open', Walker.Take(), OneRead());
-    end;
-
-    [ModalPageHandler]
-    procedure HostHandler(var Host: TestPage "NB10489 Host")
-    begin
-        Host.OK().Invoke();
-    end;
-
-    [Test]
-    procedure TrapPageRun_KeepsOneRead()
-    var
-        HostRow: Record "NB10489 Host";
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        HostRow.Get('A');
-        Host.Trap();
-        Page.Run(Page::"NB10489 Host", HostRow);
-        Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_UpdateTrue_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Walker.SetAsk(1, true);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_TwoUpdates_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Walker.SetAsk(2, false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_TwoHostRows_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(true);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_CardHost_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Card Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), TwoReads());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_CurrHost_OneRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Curr Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_OpenPageHost_KeepsMainsOneRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Open Page Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_TwoPartHost_KeepsMainsRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Two Part Host";
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', CopyStr(Walker.Take(), 1, StrLen(OneRead())), OneRead());
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_PartWithCurrRecord_KeepsMainsRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Curr Part Host";
-        Log: Text;
-    begin
-        Seed(false);
-        Host.OpenEdit();
-        Log := Walker.Take();
-        // Main's read of such a part: no second Find('=>') after the open read.
-        if StrPos(Log, 'F(=>)') <> 0 then
-            Error('open: %1', CopyStr(Log, 1, 250));
-        Host.Close();
-    end;
-
-    [Test]
-    procedure OpenEdit_ThreeUpdates_KeepsMainsOneRead()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Host";
-    begin
-        Seed(false);
-        Walker.SetAsk(3, false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
-        Host.Close();
-    end;
-
+    // The plain part's read from its first row: day 1 to day 20, then day 1.
     local procedure PlainRead() Result: Text
     var
         Day: Integer;
@@ -272,131 +46,515 @@ codeunit 51461 "NB10489 Tests"
         Result += 'P1;';
     end;
 
-    [Test]
-    procedure OpenEdit_PlainPart_ReadsTwice()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Plain Host";
+    local procedure OneRead(Who: Text): Text
     begin
-        Seed(false);
+        exit('U(' + Who + ');F(=><)=Y:30;' + Window());
+    end;
+
+    local procedure TwoReads(): Text
+    begin
+        exit(OneRead('G') + 'R30;F(=>)=Y:30;' + Window());
+    end;
+
+    local procedure Check(What: Text; Got: Text; Want: Text)
+    var
+        At: Integer;
+    begin
+        if Got = Want then
+            exit;
+        At := 1;
+        while (At <= StrLen(Got)) and (At <= StrLen(Want)) and (CopyStr(Got, At, 1) = CopyStr(Want, At, 1)) do
+            At += 1;
+        Error('%1 at %2: got [%3] want [%4]', What, At, CopyStr(Got, At, 60), CopyStr(Want, At, 60));
+    end;
+
+    // Corpus PR 2007 OpenEdit_Open_PartReadsTwice.
+    [Test]
+    procedure OpenEdit_PeriodHost_ReadsTwice()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Period Walker";
+        Host: TestPage "NB10489 Period Host";
+    begin
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        Walker.Take();
+        Walker.SetDays(60, 30);
         Host.OpenEdit();
-        Check('open', Walker.Take(), 'U;' + PlainRead() + PlainRead());
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(),
+            '30|U(G/0):0;F(=><)=Y:30;' + Window() + 'R30;F(=>)=Y:30;' + Window());
         Host.Close();
     end;
 
+    // Probe PR 2050 OpenEdit_Open_PartReadsTwice.
     [Test]
-    procedure OpenEdit_PlainPart_UpdateTrue_KeepsMainsOneRead()
+    procedure OpenEdit_ListHost_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Plain Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed(false);
-        Walker.SetAsk(1, true);
+        Seed(1, 1, false);
         Host.OpenEdit();
-        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|' + TwoReads());
         Host.Close();
+        Check('close', Walker.Take(), 'R30;');
     end;
 
+    // Probe PR 2050 OpenView_Open_PartReadsTwice.
     [Test]
-    procedure OpenEdit_PlainPartCardHost_KeepsMainsOneRead()
+    procedure OpenView_ListHost_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Plain Card Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed(false);
-        Host.OpenEdit();
-        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Seed(1, 1, false);
+        Host.OpenView();
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
+        Check('close', Walker.Take(), 'R30;');
     end;
 
+    // Probe PR 2050 OpenEdit_UpdateTrue_PartReadsTwice.
     [Test]
-    procedure OpenEdit_PartWithEmptyOnOpenPage_ReadsTwice()
+    procedure OpenEdit_UpdateTrue_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Open Page Part Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed(false);
+        Seed(1, 1, true);
         Host.OpenEdit();
         Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
+    // Probe PR 2050 OpenEdit_TwoUpdates_PartReadsTwice.
     [Test]
-    procedure OpenEdit_PlainPartOnDayTwo_KeepsMainsRead()
+    procedure OpenEdit_TwoUpdates_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Plain Day Two Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed(false);
+        Seed(1, 2, false);
         Host.OpenEdit();
-        Check('open', Walker.Take(), 'U;' + PlainRead());
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
+    end;
+
+    // Probe PR 2050 OpenEdit_CardHost_PartReadsTwice.
+    [Test]
+    procedure OpenEdit_CardHost_ReadsTwice()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), TwoReads());
+        Host.Close();
+    end;
+
+    // Probe PR 2050 OpenView_CardHost_PartReadsTwice.
+    [Test]
+    procedure OpenView_CardHost_ReadsTwice()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenView();
+        Check('open', Walker.Take(), TwoReads());
+        Host.Close();
+    end;
+
+    // Probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow.
+    [Test]
+    procedure OpenEdit_PlainPart_ReadsAgain()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '1|U(G);' + PlainRead() + PlainRead());
+        Host.Close();
+        Check('close', Walker.Take(), '');
+    end;
+
+    // Probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage.
+    [Test]
+    procedure OpenEdit_EmptyOnOpenPage_ReadsTwice()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Empty Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|' + TwoReads());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2071 OpenEdit_HostOwnUpdateAfterPart (review of runner PR 10509, round 2, H4).
+    [Test]
+    procedure OpenEdit_HostOwnUpdateAfterPart_ReadsAsBC()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Own After Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(),
+            '30|H;U(G);HU;F(=><)=Y:30;' + Window() + 'R30;F(=)=Y:30;R30;H;U(G);F(=>)=Y:30;' + Window());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2071 OpenEdit_HostOwnUpdateBeforePart.
+    [Test]
+    procedure OpenEdit_HostOwnUpdateBeforePart_ReadsAsBC()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Own Before Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(),
+            '30|H;HU;U(G);F(=><)=Y:30;' + Window() + 'R30;F(=)=Y:30;R30;H;U(G);F(=>)=Y:30;' + Window());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2050 OpenEdit_PartNext_ReadsNothing.
+    [Test]
+    procedure OpenEdit_PartNext_ThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
+        Host.Close();
+        Check('close', Walker.Take(), 'R31;');
+    end;
+
+    // Probe PR 2050 OpenEdit_PartPrevious_ReadsNothing.
+    [Test]
+    procedure OpenEdit_PartPrevious_ThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('previous', Format(Host.Lines.Previous()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|29|');
+        Host.Close();
+        Check('close', Walker.Take(), 'R29;');
+    end;
+
+    // Probe PR 2050 OpenEdit_TwoHostRows_HostNextRefillsThePart: the host's Next after the open, then Close (review of runner
+    // PR 10509, round 2, MED 2).
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+        Moved: Boolean;
+    begin
+        Seed(2, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'A|30|' + TwoReads());
+        Moved := Host.Next();
+        Check('hostnext', Format(Moved) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(),
+            'Yes|B|30|U(G);R30;F(=>)=Y:30;' + Window());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2050 OpenEdit_NoUpdate_PartReadsOnce: no Update, one read, as main.
+    [Test]
+    procedure OpenEdit_NoUpdate_OneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 0, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Probe PR 2050 OpenEdit_AskFromOnOpenPage_PartReadsOnce: the host's OnOpenPage asks the Update, one read, as main (review of
+    // runner PR 10509, round 2, MED 1).
+    [Test]
+    procedure OpenEdit_AskFromHostOnOpenPage_OneRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Open Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|' + OneRead('O'));
+        Host.Close();
+    end;
+
+    // Round 2, H1: the find part whose OnOpenPage ends with FindFirst (probe PR 2071 OpenEdit_ListPlus_PartFindFirst) is no
+    // cell: main's single read with '=><'.
+    [Test]
+    procedure OpenEdit_FindFirstPart_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 First Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|O28;' + OneRead('G'));
+        Host.Close();
+    end;
+
+    // The same on the Card host by OpenView (probe PR 2071 OpenView_CardHost_PartFindFirst).
+    [Test]
+    procedure OpenView_FindFirstPartCardHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 First Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenView();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|O28;' + OneRead('G'));
+        Host.Close();
+    end;
+
+    // The part whose OnOpenPage ends with Get on day 29 (probe PR 2071 OpenView_CardHost_PartGetDay29).
+    [Test]
+    procedure OpenView_GetPartCardHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Get Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenView();
+        Check('open', Host.Lines."Day No.".Value() + '|' + Walker.Take(), '30|O29;' + OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 2, H2: the find part whose OnOpenPage sorts descending.
+    [Test]
+    procedure OpenEdit_KeyPart_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Key Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // H2: the find part whose procedure puts a row back before it asks.
+    [Test]
+    procedure OpenEdit_ReplacePart_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Replace Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // H2: the plain part whose OnOpenPage sorts descending before FindFirst: main's single read from day 60.
+    [Test]
+    procedure OpenEdit_DescPlainPart_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Desc Plain Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Host.Lines."Day No.".Value() + '|' + CopyStr(Walker.Take(), 1, 20), '60|U(G);P60;P59;P58;P57');
+        Host.Close();
+    end;
+
+    // H3: three host rows.
+    [Test]
+    procedure OpenEdit_ThreeHostRows_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(3, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // H3: a SubPageView on the part control, no SubPageLink.
+    [Test]
+    procedure OpenEdit_SubPageViewHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 View Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // H3: the Card host by OpenView with two asks (the two-ask cell is the ListPlus host by OpenEdit).
+    [Test]
+    procedure OpenView_CardHostTwoUpdates_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Card Host";
+    begin
+        Seed(1, 2, false);
+        Host.OpenView();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // H4: the host's own Update(true).
+    [Test]
+    procedure OpenEdit_HostOwnUpdateTrue_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Own True Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'H;U(G);HU;F(=><)=Y:30;' + Window());
+        Host.Close();
+    end;
+
+    // H4: the host that asks its own Update as a Card by OpenView.
+    [Test]
+    procedure OpenView_HostOwnUpdateCardHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Own Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenView();
+        Check('open', Walker.Take(), 'H;U(G);HU;F(=><)=Y:30;' + Window());
+        Host.Close();
+    end;
+
+    // Round 2, H5, with three host rows (no cell, H3): GoToKey to the second host row, then the host's Next to the third.
+    [Test]
+    procedure OpenEdit_ThreeHostRows_GoToKeyThenHostNext_MainsReads()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(3, 1, false);
+        Host.OpenEdit();
+        HostRow.Get('B');
+        Host.GoToRecord(HostRow);
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value(), 'Yes|C');
+        Walker.Take();
+        Host.Close();
+        Check('close', Walker.Take(), '');
+    end;
+
+    // The host's Next twice over three host rows.
+    [Test]
+    procedure OpenEdit_ThreeHostRows_HostNextTwice_MainsReads()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(3, 1, false);
+        Host.OpenEdit();
+        Host.Next();
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value(), 'Yes|C');
+        Walker.Take();
+        Host.Close();
+        Check('close', Walker.Take(), '');
     end;
 }
 
-// The host asks its own CurrPage.Update with its part's at the open (probe PR 2071 OpenEdit_HostOwnUpdateAfterPart and
-// ..BeforePart): refused. A codeunit of their own, so no other test runs after a refused step.
-codeunit 51471 "NB10489 Refused Tests"
+// Calls after the second read at the open that no cell made (review of runner PR 10509, round 2, H5): main reads as after its
+// single read; the head refuses the host's close. In a codeunit of their own, so no other test runs after a refused step.
+codeunit 51482 "NB10489 Refused Tests"
 {
     Subtype = Test;
 
-    local procedure Seed()
+    local procedure Seed(Rows: Integer)
     var
-        HostRow: Record "NB10489 Host";
+        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
+        i: Integer;
     begin
         HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.SetAsk(1, false);
+        for i := 1 to Rows do begin
+            HostRow.Code := CopyStr('ABC', i, 1);
+            HostRow.Insert();
+        end;
+        Walker.SetAsk(1, false, false);
         Walker.Take();
-    end;
-
-    // The part's read from day 30: 20 rows on, day 30 again, 20 rows back.
-    local procedure Window() Result: Text
-    var
-        Day: Integer;
-    begin
-        Result := 'R30;';
-        for Day := 31 to 49 do
-            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
-        Result += 'R30;';
-        for Day := 29 downto 10 do
-            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
-    end;
-
-    local procedure OneRead(): Text
-    begin
-        exit('U;F(=><)=Y:30;' + Window());
     end;
 
     local procedure Check(What: Text; Got: Text; Want: Text)
     begin
         if Got <> Want then
-            Error('%1: %2', What, CopyStr(Got, 1, 250));
+            Error('%1: got [%2] want [%3]', What, CopyStr(Got, 1, 60), CopyStr(Want, 1, 60));
     end;
 
+    // GoToKey to the second host row, then Close.
     [Test]
-    procedure OpenEdit_HostUpdateAfterPart_Refused()
+    procedure OpenEdit_GoToKeyThenClose_Refused()
     var
+        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Self After Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed();
+        Seed(2);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        HostRow.Get('B');
+        Host.GoToRecord(HostRow);
+        Walker.Take();
         Host.Close();
+        Check('close', Walker.Take(), '');
     end;
 
+    // After the host's Next to the second row, GoToRecord back to the first, then Close.
     [Test]
-    procedure OpenEdit_HostUpdateBeforePart_Refused()
+    procedure OpenEdit_HostNextThenGoToKey_Refused()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2);
+        Host.OpenEdit();
+        Host.Next();
+        HostRow.Get('A');
+        Host.GoToRecord(HostRow);
+        Walker.Take();
+        Host.Close();
+        Check('close', Walker.Take(), '');
+    end;
+
+    // The part's Next twice.
+    [Test]
+    procedure OpenEdit_PartNextTwice_Refused()
     var
         Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 Self Before Host";
+        Host: TestPage "NB10489 List Host";
     begin
-        Seed();
+        Seed(1);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead());
+        Host.Lines.Next();
+        Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value(), 'Yes|32');
+        Walker.Take();
         Host.Close();
+        Check('close', Walker.Take(), '');
     end;
 }

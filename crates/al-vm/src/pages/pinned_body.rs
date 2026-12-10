@@ -330,7 +330,7 @@ pub(super) fn object_code_reads_as(
 
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
-/// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
+/// holds a statement or an expression the renderer does not write (`break`, `asserterror`, a try call, ...).
 pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
@@ -503,6 +503,27 @@ pub(super) fn callees_with_calls_are(
     })
 }
 
+/// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
+/// has no subscriber (the walkers of `part_open_pins.rs`, whose Find calls Fill, which calls DayNo).
+pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+    let mut seen: Callees = Vec::new();
+    let mut todo = callees.clone();
+    while let Some(c) = todo.pop() {
+        if seen.contains(&c) {
+            continue;
+        }
+        seen.push(c);
+        let mut inner = Vec::new();
+        let read = callee_text(engine, c.0, c.1, &mut inner)
+            .is_some_and(|text| !engine.events.any_subscriber_of(c.0) && want.iter().any(|w| names.line_is(&text, w)));
+        if !read {
+            return false;
+        }
+        todo.extend(inner);
+    }
+    true
+}
+
 /// Routine `r` of `o` written `"<object>".<procedure>: <body>`; the procedures it calls go to `inner`.
 fn callee_text(engine: &crate::Engine, o: usize, r: usize, inner: &mut Callees) -> Option<String> {
     let body = routine_text(&engine.program, o, r, inner)?;
@@ -571,6 +592,29 @@ impl Writer<'_> {
                         "foreach {} in {} do begin {}end; ",
                         self.place(var)?,
                         self.expr(collection, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::For {
+                    var,
+                    from,
+                    to,
+                    down,
+                    body,
+                } => {
+                    s += &format!(
+                        "for {} := {} {} {} do begin {}end; ",
+                        self.place(var)?,
+                        self.expr(from, callees)?,
+                        if *down { "downto" } else { "to" },
+                        self.expr(to, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::While(cond, body) => {
+                    s += &format!(
+                        "while {} do begin {}end; ",
+                        self.expr(cond, callees)?,
                         self.stmts(body, callees)?
                     );
                 }
@@ -661,6 +705,8 @@ impl Writer<'_> {
                 ir::Const::Decimal(d) => d.clone(),
                 ir::Const::Text(t) => format!("'{}'", t.replace('\'', "''")),
                 ir::Const::FieldPos(f) => format!("field#{f}"),
+                // A date by its day number (1 = 0001-01-01, 0 for `0D`).
+                ir::Const::Date(d) => format!("date#{d}"),
                 ir::Const::Option(i, members) => format!("option#{}", members.get(usize::try_from(*i).ok()?)?),
                 ir::Const::Enum(e, v) => format!("enum#\"{}\"#{v}", self.program.objects.get(*e as usize)?.name),
                 _ => return None,
@@ -691,6 +737,8 @@ impl Writer<'_> {
                 };
                 format!("({} {op} {})", self.expr(a, callees)?, self.expr(b, callees)?)
             }
+            // A character of a text (`Which[i]`).
+            ir::Expr::CharAt(text, at) => format!("{}[{}]", self.expr(text, callees)?, self.expr(at, callees)?),
             // The error a control's setter raises for a value of another kind (the lowering writes it).
             ir::Expr::Fail { message, code } => format!("fail('{message}', '{code}')"),
             ir::Expr::Ternary(c, a, b) => format!(
@@ -1013,5 +1061,53 @@ page 50771 "Render Part"
             "EnqueueBackgroundTask(Id, «K», P)"
         ));
         assert_eq!(names.bound('K'), Some("97108"));
+    }
+
+    /// The walkers of corpus PRs 2007, 2050 and 2071 (pages/parts/PartRefillFromHostVariable.al, PartOpenReadsTwiceShapes.al):
+    /// a `for` loop up or down, a `while` loop, a character of a text at an index and a date constant (`part_open_pins.rs`).
+    #[test]
+    fn loops_a_character_of_a_text_and_a_date_render() {
+        let src = r#"
+codeunit 50772 "Render Walk"
+{
+    procedure Walk(Which: Text; Steps: Integer): Integer
+    var
+        i: Integer;
+        No: Integer;
+    begin
+        for i := 1 to StrLen(Which) do
+            if Which[i] = '>' then
+                No += 1;
+        for i := Steps downto 1 do
+            No -= 1;
+        while No < 0 do
+            No += Steps;
+        exit(No);
+    end;
+
+    procedure DayNo(Day: Date): Integer
+    begin
+        if Day = 0D then
+            exit(0);
+        exit(Day - 20291231D);
+    end;
+}
+"#;
+        let l = al_testkit::compile(src);
+        let p = &l.program;
+        let walk = p.objects.iter().position(|o| o.name == "Render Walk").unwrap();
+        let r = p.objects[walk].routines.iter().position(|r| r.name == "Walk").unwrap();
+        assert_eq!(
+            routine_text(p, walk, r, &mut Vec::new()).unwrap(),
+            "var i: Integer; No: Integer; begin for i := 1 to StrLen(Which) do begin if (Which[i] = '>') then begin \
+             No := (No + 1); end; end; for i := Steps downto 1 do begin No := (No - 1); end; while (No < 0) do begin \
+             No := (No + Steps); end; exit(No); end"
+        );
+        // A date constant by its day number (1 = 0001-01-01, 0 for `0D`).
+        let day_no = p.objects[walk].routines.iter().position(|r| r.name == "DayNo").unwrap();
+        assert_eq!(
+            routine_text(p, walk, day_no, &mut Vec::new()).unwrap(),
+            "begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end"
+        );
     }
 }

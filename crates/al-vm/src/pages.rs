@@ -366,6 +366,7 @@ mod part_host_update;
 mod part_insert_swallowed;
 mod part_kept_view;
 mod part_kept_view_pins;
+mod part_open_pins;
 mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
