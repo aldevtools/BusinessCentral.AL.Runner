@@ -39,6 +39,18 @@ fn sub(id: u32, tag: &str) -> String {
 /// App `publisher` (the publisher and subscriber P) and app `dependent` (the source `dependent_src`), which depends on
 /// `publisher` only through an implied dependency. The subscribers' log and the marks of the raise.
 fn raise(publisher: &str, dependent: &str, dependent_src: String) -> (String, Vec<Assumption>) {
+    let (log, hits) = raise_result(publisher, dependent, dependent_src);
+    (text(log), hits)
+}
+
+fn raise_result(
+    publisher: &str,
+    dependent: &str,
+    dependent_src: String,
+) -> (
+    Result<al_builtins::value::Value, al_builtins::native::Signal>,
+    Vec<Assumption>,
+) {
     let apps = vec![
         AppSource {
             id: publisher.into(),
@@ -63,7 +75,7 @@ fn raise(publisher: &str, dependent: &str, dependent_src: String) -> (String, Ve
     program.apps[at].implied_dependencies = vec![publisher.into()];
     let mut b = al_testkit::Built::new(lowered);
     assumptions::clear_hits();
-    let log = text(b.run_in("Floor Pub", "Raise"));
+    let log = b.run_in("Floor Pub", "Raise");
     (log, assumptions::take_hits())
 }
 
@@ -99,6 +111,28 @@ fn a_raise_within_one_app_is_clean() {
         "codeunit 61211 \"Floor Empty\" { }".into(),
     );
     assert_eq!(log, "P;");
+    assert!(
+        !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
+}
+
+// corpus PR 1878 (not yet pinned) measures Base Application and corpus-app subscribers of one event
+// (ImpliedAppTests.al:262-331), not a System Application one: where the implied edges change the order, the raise refuses.
+const SYSTEM_APPLICATION: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
+
+#[test]
+fn a_system_application_subscriber_whose_order_the_implied_edge_changes_refuses() {
+    // "1..." sorts before the System Application id: without the dependency D runs first, with it P first.
+    let (log, _) = raise_result(SYSTEM_APPLICATION, "1-floor-dependent", sub(61210, "D"));
+    let err = format!("{:?}", log.expect_err("refused"));
+    assert!(err.contains("System Application subscriber"), "{err}");
+}
+
+#[test]
+fn a_system_application_subscriber_whose_order_the_implied_edge_keeps_runs() {
+    let (log, hits) = raise_result(SYSTEM_APPLICATION, "b-floor-dependent", sub(61210, "D"));
+    assert_eq!(text(log), "P;D;");
     assert!(
         !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
         "{hits:?}"
