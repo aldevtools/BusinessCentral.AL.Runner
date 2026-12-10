@@ -1,7 +1,7 @@
 //! A DeleteAll or Truncate that install code runs on a platform table a fresh tenant fills with rows nothing pins
 //! (`al_builtins::platform::UNSEEDED_ROWS`: Power BI Blob, Power BI Default Selection). Only the test session's own
-//! DeleteAll is pinned to empty it (al-language-onprem/metadata/PtOnPremTables.al:324 Y17_PowerBIBlob_BlobRoundTrip,
-//! :365-385 Y40 for Power BI Default Selection): whether the demo rows exist yet when an install runs is not. So no
+//! DeleteAll is pinned to empty it (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip Y17_PowerBIBlob_BlobRoundTrip,
+//! corpus:"LT PT OnPrem Tables"/Y40_PowerBIDefaultSelection_InsertModifyDelete Y40 for Power BI Default Selection): whether the demo rows exist yet when an install runs is not. So no
 //! install shape empties the table, and every read in the tests refuses in every copy of the baseline: the captured one,
 //! the one read back from its bytes and the thawed shared one (review of PR 8526).
 
@@ -246,7 +246,7 @@ fn an_install_delete_all_a_failed_codeunit_run_rolled_back_leaves_every_read_ref
 }
 
 // The pinned shape: the test session's own DeleteAll, then an Insert, answers on every copy, whatever the install did
-// (PtOnPremTables.al:324-356, :365-385).
+// (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT OnPrem Tables"/Y40_PowerBIDefaultSelection_InsertModifyDelete).
 #[test]
 fn a_session_delete_all_answers_on_every_copy_after_any_install_shape() {
     for install in ["ClearBlob", "ClearSelection", "TruncateBlob", "FilterBlob", "UndoBlob"] {

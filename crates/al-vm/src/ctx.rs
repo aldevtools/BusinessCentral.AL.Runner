@@ -285,6 +285,22 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Variant);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
+    fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Text);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Text);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::FieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
     fn page(
         &mut self,
         method: al_builtins::page_op::PageOp,
@@ -305,6 +321,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn set_value_from_variant(&mut self, on: bool) {
         self.set_value_from_variant = on;
+    }
+    fn set_written_arg(&mut self, w: Option<al_builtins::fieldref_variant_cells::WrittenArg>) {
+        self.written_arg = w;
     }
     fn session_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Result<Value, Signal> {
         self.note_session_call(id);

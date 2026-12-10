@@ -31,7 +31,7 @@ fn stmt_err(p: &str) -> String {
 
 #[test]
 fn wildcard_names_and_empty_names() {
-    // DbJPathLeads.al:465-503
+    // corpus:"LT DB JPath Leads"/P6924_SelectToken_WildcardAndEmptyNames
     let got = sel(&["a.*", "$.*", "*", "one.*", "a.", "$.", ".a.b", "@.a"]);
     assert_eq!(
         got,
@@ -50,7 +50,7 @@ fn wildcard_names_and_empty_names() {
 
 #[test]
 fn quoted_names_unions_and_blanks() {
-    // DbJPathLeads.al:545-583 and Union_OfKeys :85-152
+    // corpus:"LT DB JPath Leads"/P6924_SelectToken_QuotedNames and Union_OfKeys corpus:"LT DB JPath Leads"/Union_OfKeys
     let got = sel(&[
         "a['d e']",
         "a.d e",
@@ -84,7 +84,7 @@ fn quoted_names_unions_and_blanks() {
 
 #[test]
 fn slices_wildcard_indexers_and_odd_indexers() {
-    // DbJPathLeads.al:585-703 and LastArrayElement :154-175
+    // corpus:"LT DB JPath Leads"/P6924_SelectToken_Slices, corpus:"LT DB JPath Leads"/P6924_SelectToken_WildcardIndexers, corpus:"LT DB JPath Leads"/P6924_SelectToken_IndexerForms and LastArrayElement corpus:"LT DB JPath Leads"/LastArrayElement
     let got = sel(&[
         "a.c[:1]",
         "a.c[2:]",
@@ -142,7 +142,7 @@ fn slices_wildcard_indexers_and_odd_indexers() {
 
 #[test]
 fn recursive_descent() {
-    // DbJPathLeads.al:505-543
+    // corpus:"LT DB JPath Leads"/P6924_SelectToken_RecursiveDescent
     let got = sel(&[
         "a..b",
         "$..k",
@@ -170,7 +170,7 @@ fn recursive_descent() {
 
 #[test]
 fn the_statement_form_raises_for_none_and_for_many() {
-    // DbJPathLeads.al:745-827
+    // corpus:"LT DB JPath Leads"/P6924_SelectToken_Statement_NoOrManyMatches, corpus:"LT DB JPath Leads"/P6924_SelectToken_Statement_OtherForms, corpus:"LT DB JPath Leads"/P6924_SelectToken_OtherReceivers
     let none = |p: &str| format!("The JSON path '{p}' does not match any tokens.");
     let many = |p: &str| format!("The set of tokens matching the JSON path '{p}' contains more than one element.");
     for p in ["nope", "a.zzz", "a.c[9]", "empty[*]", "$..zzz", "arr.k"] {

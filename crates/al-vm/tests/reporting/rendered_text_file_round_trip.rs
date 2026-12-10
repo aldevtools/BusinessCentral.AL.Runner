@@ -509,11 +509,11 @@ fn rendered_text_file_round_trip_a_read_of_the_file_stays_refused() {
 
 #[test]
 fn rendered_text_file_round_trip_of_a_pdf_deletes_the_file() {
-    // HtmlServerFileRoundTrip.al:225 with its delete facts.
+    // corpus:"LT HSF Round Trip"/HSF_Pdf_TempBlobToServerFile_RoundTrip with its delete facts.
     assert_eq!(al_testkit::text(run("RoundTripPdf")), "YesNoYes");
 }
 
-// Shapes the probe (HtmlServerFileRoundTrip.al) does not measure. Each refuses at the delete, as on main.
+// Shapes the probe (corpus:"LT HSF Round Trip") does not measure. Each refuses at the delete, as on main.
 #[test]
 fn rendered_text_file_round_trip_unmeasured_deletes_refuse() {
     let wrong = [

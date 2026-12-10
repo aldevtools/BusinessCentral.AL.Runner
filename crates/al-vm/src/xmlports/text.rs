@@ -312,14 +312,23 @@ impl Session {
 
     pub(super) fn xp_export_text(&mut self, inst: &Inst, schema: &Schema, top: usize) -> Result<Vec<u8>, Signal> {
         let xp = schema.xp();
-        let tables = self.xp_text_tables(schema, top, false, true)?;
         let variable = xp.format == ir::XmlFormat::VariableText;
+        let tables = self.xp_text_tables(schema, top, variable, true)?;
         // The separators are read for each row after its OnAfterGetRecord: one set there applies from that row on
         // (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export, m101, m111, m114).
         let nested = match &tables[..] {
             [(table, _)] if variable => text_nested::child_table(schema, *table),
             _ => None,
         };
+        // A leaf text element is a column of a VariableText export of one table element with no nested one
+        // (XpTextTableMixedChildrenAndMinOnce.al:206 XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
+        // elements or a nested one with a text column are not pinned.
+        let text_column = |f: &usize| schema.node(*f).kind == ir::XmlNodeKind::Text;
+        if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) && (tables.len() != 1 || nested.is_some()) {
+            return unsupported(
+                "a VariableText export of a text element column beside a second or nested table element (not pinned)",
+            );
+        }
         let text = if let Some(child) = nested {
             let (table, fields) = &tables[0];
             self.xp_nested_text(inst, schema, *table, fields, child)?
@@ -410,6 +419,52 @@ impl Session {
 
     // ---------------------------------------------------------------- export
 
+    /// One column of an export row: a field element passes through `xp_field_pass`; a leaf text element writes the text its
+    /// OnBeforePassVariable left in the variable, wrapped as a field is (XpTextTableMixedChildrenAndMinOnce.al:206
+    /// XTM_VariableText_TextElementInTableElement: `FieldDelimiter = '<None>'`, TextType Text, MinOccurs default, a value set in
+    /// OnBeforePassVariable, the column after a field element). Every other state of the text element is the assumption
+    /// `xmlport-text-column-states` (corpus PR 2016, XpTextTableDelimiterAndStates.al:449-569). Skip, Break and Quit in that trigger
+    /// and a delimiter of two or more characters are not measured.
+    fn xp_column_pass(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        (fdelim, after_field): (&str, bool),
+    ) -> Result<FieldPass, Signal> {
+        let n = schema.node(node);
+        if n.kind != ir::XmlNodeKind::Text {
+            return self.xp_field_pass(inst, schema, node);
+        }
+        if fdelim.chars().count() > 1 {
+            return unsupported(
+                "a VariableText export of a text element column with a FieldDelimiter of two or more characters (not pinned)",
+            );
+        }
+        let refused = || {
+            unsupported(
+                "Skip, Break or Quit in OnBeforePassVariable of a text element column of a VariableText export (not pinned)",
+            )
+        };
+        let value = match self.xp_pass_variable(inst, schema, node) {
+            Err(Signal::Exit(None)) if Self::xp_flow(inst).is_some() => return refused(),
+            Ok(_) if Self::xp_flow(inst).is_some() => return refused(),
+            other => other?,
+        };
+        let delimiter_set_in_run = inst.borrow().xp_text.iter().any(|(k, _)| *k == 0);
+        let pinned = schema.xp().field_delimiter.as_deref() == Some("<None>")
+            && !delimiter_set_in_run
+            && !n.big_text
+            && !n.min_zero
+            && n.trigger("onbeforepassvariable").is_some()
+            && !value.is_empty()
+            && after_field;
+        if !pinned {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnStates);
+        }
+        Ok(FieldPass::Value(value))
+    }
+
     /// The lines of one table element of a text-format export; a row's record separator is read after its OnAfterGetRecord
     /// (`record_sep`: one set there applies from that row on).
     fn xp_text_rows(
@@ -435,8 +490,10 @@ impl Session {
                 _ => *record_sep = Some(rsep),
             }
             let mut cells = Vec::new();
-            for &f in fields {
-                let v = match me.xp_field_pass(inst, schema, f) {
+            for (i, &f) in fields.iter().enumerate() {
+                // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
+                let after_field = i > 0 && schema.node(fields[i - 1]).kind == ir::XmlNodeKind::Field;
+                let v = match me.xp_column_pass(inst, schema, f, (&fdelim, after_field)) {
                     Ok(FieldPass::Value(v)) => v,
                     Ok(FieldPass::Omit) => continue,
                     Ok(FieldPass::Stop) => break,

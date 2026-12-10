@@ -63,7 +63,7 @@ fn yn(b: &str) -> String {
 
 #[test]
 fn set_load_fields_without_arguments_resets_to_a_full_load() {
-    // record/TestRecordPartialLoad.al:61-99 (PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad).
+    // corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse (PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad).
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Amount); Rec.Get(1); {} Rec.SetLoadFields(); Rec.Get(1); {} {} exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Note)"),
@@ -75,7 +75,7 @@ fn set_load_fields_without_arguments_resets_to_a_full_load() {
 
 #[test]
 fn are_fields_loaded_is_false_before_any_fetch() {
-    // record/TestRecordPartialLoad.al:102-141 (PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse).
+    // corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue (PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse).
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Amount); {} {} Rec.Get(2); {} exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Amount)"),
@@ -87,8 +87,8 @@ fn are_fields_loaded_is_false_before_any_fetch() {
 
 #[test]
 fn reading_an_omitted_field_loads_its_real_value() {
-    // record/TestRecordPartialLoad.al:144-190 (PartialLoad_ReadOmittedField_JitLoadsRealValue); the read loads every field
-    // (record/load-fields/P81LoadFields.al:1047-1120 RN_JitRead_UnloadedField_LoadsWhich).
+    // corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded (PartialLoad_ReadOmittedField_JitLoadsRealValue); the read loads every field
+    // (corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich RN_JitRead_UnloadedField_LoadsWhich).
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Amount); Rec.Get(1); {} a += Rec.Name; {} {} exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Name)"),
@@ -100,7 +100,7 @@ fn reading_an_omitted_field_loads_its_real_value() {
 
 #[test]
 fn the_fields_of_the_current_key_are_loaded_too() {
-    // record/TestRecordPartialLoad.al:193-232 (PartialLoad_CurrentKeyFields_AreForceLoaded).
+    // corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded, corpus:"Test Record Partial Load"/PartialLoad_FilteredFields_AreForceLoaded (PartialLoad_CurrentKeyFields_AreForceLoaded).
     let body = format!(
         "{SEED} Rec.SetCurrentKey(\"Entry No.\"); Rec.SetLoadFields(Rec.Name); Rec.FindFirst(); {}
          Clear(Rec); Rec.SetCurrentKey(Amount); Rec.SetLoadFields(Rec.Name); Rec.FindFirst(); {} {} exit(a);",
@@ -113,7 +113,7 @@ fn the_fields_of_the_current_key_are_loaded_too() {
 
 #[test]
 fn the_fields_of_an_active_filter_are_loaded_too() {
-    // record/TestRecordPartialLoad.al:235-285 (PartialLoad_FilteredFields_AreForceLoaded).
+    // corpus:"Test Record Partial Load"/PartialLoad_FilteredFields_AreForceLoaded, corpus:"Test Record Partial Load"/PartialLoad_SetLoadFields_UnknownFieldNo_Throws (PartialLoad_FilteredFields_AreForceLoaded).
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Name); Rec.SetRange(\"Entry No.\", 2); Rec.FindFirst(); {}
          Clear(Rec); Rec.SetLoadFields(Rec.Name); Rec.SetRange(Code, 'B2'); Rec.FindFirst(); {} a += Rec.Code; exit(a);",
@@ -125,7 +125,7 @@ fn the_fields_of_an_active_filter_are_loaded_too() {
 
 #[test]
 fn narrowing_after_a_full_fetch_keeps_the_buffer_in_hand() {
-    // record/TestRecordPartialLoadNarrowAfterFetch.al:56-85 (..._AfterFetch_NoRefetch_ReportsBufferInHand).
+    // corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_NoRefetch_ReportsBufferInHand (..._AfterFetch_NoRefetch_ReportsBufferInHand).
     let body = format!(
         "{SEED} Rec.Get(1); {} Rec.SetLoadFields(Rec.Amount); {} a += Rec.Note; exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Note)"),
@@ -136,7 +136,7 @@ fn narrowing_after_a_full_fetch_keeps_the_buffer_in_hand() {
 
 #[test]
 fn widening_without_a_fetch_loads_nothing() {
-    // record/TestRecordPartialLoadNarrowAfterFetch.al:88-118 (..._AfterNarrowFetch_WidenNoRefetch_StaysUnloaded).
+    // corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_NoRefetch_ReportsBufferInHand, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterNarrowFetch_WidenNoRefetch_StaysUnloaded (..._AfterNarrowFetch_WidenNoRefetch_StaysUnloaded).
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Amount); Rec.Get(1); {} Rec.SetLoadFields(); {} exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Note)"),
@@ -147,7 +147,7 @@ fn widening_without_a_fetch_loads_nothing() {
 
 #[test]
 fn a_refetch_after_narrowing_keeps_what_a_full_fetch_loaded() {
-    // record/TestRecordPartialLoadNarrowAfterFetch.al:121-185 (..._AfterFetch_WithRefetch_KeepsTheFieldLoaded),
+    // corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_WithRefetch_KeepsTheFieldLoaded (..._AfterFetch_WithRefetch_KeepsTheFieldLoaded),
     // including the negative half on a row nobody fetched wide.
     let body = format!(
         "{SEED} Rec.Get(1); Rec.SetLoadFields(Rec.Amount); Rec.Get(1); {} a += Rec.Note;
@@ -201,7 +201,7 @@ fn unpinned_cases_are_refused() {
     );
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
     // A record filled by assignment and never fetched reports its fields loaded
-    // (record/load-fields/AreFieldsLoadedUnfetched.al:42-68).
+    // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched).
     assert_eq!(
         text(
             "",
@@ -228,7 +228,7 @@ fn set_base_load_fields_on_a_full_load_is_callable_and_answers_false() {
 
 #[test]
 fn a_record_ref_takes_field_numbers_and_its_reads_still_see_stored_values() {
-    // record/TestRecordPartialLoad.al: a read of an omitted field returns its stored value, so a
+    // corpus:"Test Record Partial Load": a read of an omitted field returns its stored value, so a
     // RecordRef with a load set reads like one without (RecordRef has no AreFieldsLoaded here).
     let r = text(
         "RR: RecordRef;",
@@ -244,7 +244,7 @@ fn a_record_ref_takes_field_numbers_and_its_reads_still_see_stored_values() {
 
 #[test]
 fn a_record_ref_load_set_with_no_numbers_goes_back_to_a_full_load() {
-    // record/TestRecordPartialLoad.al:61-99 for a Record; the RecordRef form is the same call.
+    // corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse for a Record; the RecordRef form is the same call.
     let r = text(
         "RR: RecordRef;",
         &format!(
@@ -256,9 +256,9 @@ fn a_record_ref_load_set_with_no_numbers_goes_back_to_a_full_load() {
 
 #[test]
 fn a_field_number_the_table_lacks_raises_field_not_found() {
-    // recordref-fieldref/P107RecRefNames.al:159-171 and record/W4PlatformAndMeta.al:517-518 pin
+    // corpus:"LT P107 RecRef Names"/P107_LoadFields and corpus:"W4 Platform Tests"/RecordIdOfRow pin
     // the text and code for one unknown number; among several numbers the first unknown one is named
-    // (recordref-fieldref/recordref/Y71RecRefLoadFields.al:347-403).
+    // (corpus:"LT Y71 RecRef LoadFields"/SetLoadFields_UnknownAmongKnown, corpus:"LT Y71 RecRef LoadFields"/AddLoadFields_ZeroAndUnknown).
     let r = text(
         "RR: RecordRef;",
         "RR.Open(50800); RR.SetLoadFields(9999); exit('no error');",
@@ -293,7 +293,7 @@ fn a_field_number_the_table_lacks_raises_field_not_found() {
 #[test]
 fn a_member_of_the_option_a_call_answers_names_its_value() {
     // Base Application "Find Record Management": `RecRef.SecurityFiltering(RecRef.SecurityFiltering::Ignored)`
-    // (reached by the report 91 tests, reports/TestPrecompiledOptionCaption.al).
+    // (reached by the report 91 tests, corpus:"Precompiled Option Caption").
     let r = text(
         "RR: RecordRef; X: SecurityFilter;",
         "RR.Open(50800); X := RR.SecurityFiltering; RR.SecurityFiltering(RR.SecurityFiltering::Ignored);
@@ -306,7 +306,7 @@ fn a_member_of_the_option_a_call_answers_names_its_value() {
 
 #[test]
 fn load_fields_on_a_record_never_fetched_does_not_read_the_row_and_answers_false() {
-    // types/PYLoadFindThis.al (BC 27.5 and 29.0): the call does not read the row, even when the blank key has one;
+    // corpus:"PY LoadFields Probe" (BC 27.5 and 29.0): the call does not read the row, even when the blank key has one;
     // the function form answers false. Base Application's "Service Document Archive Mgmt." calls it as a statement
     // before Get().
     let r = text(
@@ -336,9 +336,9 @@ fn load_fields_as_a_statement_without_a_row_raises_nothing() {
 #[test]
 fn load_fields_with_its_result_used_on_a_fetched_record_answers_true() {
     // Pinned for a record never fetched (false) and for a whole fetched row (true, nothing changes):
-    // record/load-fields/LoadFieldsFetched.al:56-63 (`load_name` Yes, `load_all` Yes). The statement
+    // corpus:"LT P170 LoadFields"/P170_LoadFields_Function_AfterFullGet (`load_name` Yes, `load_all` Yes). The statement
     // form on a fetched record changes nothing. A FlowField in the list: the function form answers No and changes nothing
-    // (record/load-fields/R6795LoadFieldsFlow.al Function_AfterGet_Cnt, loadfields_load_flow.rs).
+    // (corpus:"LT R6795 LoadFields Flow" Function_AfterGet_Cnt, loadfields_load_flow.rs).
     let missing = text("", "b := Rec.LoadFields(Rec.Name); exit(Format(b));");
     assert_eq!(missing.unwrap(), "No");
     let fetched = text(
@@ -360,7 +360,7 @@ fn load_fields_with_its_result_used_on_a_fetched_record_answers_true() {
 
 #[test]
 fn set_load_fields_with_a_flow_field_loads_it_and_the_named_fields() {
-    // record/PriorityAssumptions.al:282-312 (SetLoadFields_FlowFieldAndNormal, real BC 29): the
+    // corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal (SetLoadFields_FlowFieldAndNormal, real BC 29): the
     // FlowField reads as loaded, the key too, and the other stored fields are not.
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Cnt); Rec.FindFirst(); {} {} {} {} Clear(Rec); Rec.SetLoadFields(Rec.Name, Rec.Cnt); Rec.FindFirst(); {} {} {} {} exit(a);",
@@ -378,7 +378,7 @@ fn set_load_fields_with_a_flow_field_loads_it_and_the_named_fields() {
 
 #[test]
 fn add_load_fields_with_a_flow_field_is_an_error() {
-    // record/PriorityAssumptions.al:314-344 (AddLoadFields_FlowFieldAndNormal, real BC 29): the
+    // corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal (AddLoadFields_FlowFieldAndNormal, real BC 29): the
     // text and the code `DB:Ok`, after a SetLoadFields and on a record without a request.
     let msg = "The field 'Cnt' in the 'LF Keyed' table is not valid for auto loading and cannot be passed to calls to AddLoadFields, SetLoadFields, or LoadFields.";
     for body in [
@@ -397,7 +397,7 @@ fn add_load_fields_with_a_flow_field_is_an_error() {
 
 #[test]
 fn add_load_fields_of_a_stored_field_after_set_load_fields_loads_a_flow_field_too() {
-    // PriorityAssumptions.al:314-344: Name and Qty requested, the FlowField reads as loaded all the same.
+    // corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal: Name and Qty requested, the FlowField reads as loaded all the same.
     let body = format!(
         "{SEED} Rec.SetLoadFields(Rec.Name); Rec.AddLoadFields(Rec.Amount); Rec.FindFirst(); {} {} {} exit(a);",
         yn("Rec.AreFieldsLoaded(Rec.Name)"),
@@ -407,7 +407,7 @@ fn add_load_fields_of_a_stored_field_after_set_load_fields_loads_a_flow_field_to
     assert_eq!(text("", &body).unwrap(), "YesYesYes");
 }
 
-// ---- al-runner issue 5764 (record/load-fields/P81LoadFields.al:1047-1243, writer RN) ----
+// ---- al-runner issue 5764 (corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich, corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_LoadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldSetHere_LoadedChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadBeforeOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere, writer RN) ----
 
 const RN_SRC: &str = r#"
 table 50810 "LF Row"
@@ -526,7 +526,7 @@ fn set_and_add_load_fields_results() {
     assert_eq!(rn("SetResults"), "YesYesNoNoYes");
 }
 
-// errors/PnBErrorsCollections.al:640-674 SetLoadFields_ThenRead_AndClear: the field read joins the load set
+// corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear SetLoadFields_ThenRead_AndClear: the field read joins the load set
 // for Next, and after Clear no field of the partial buffer is loaded.
 #[test]
 fn after_clear_a_partial_buffer_holds_no_field() {
@@ -545,8 +545,8 @@ fn a_field_changed_since_the_fetch_is_kept_by_the_load_of_the_missing_fields() {
     assert_eq!(rn("ChangedByTransferFields"), "42|Yes|alpha|42");
 }
 
-// record/ResetClearsLoadFields.al:59 ResetThenFindFirst_NoEarlierFetch: Reset drops the request, so FindFirst
-// loads every field; :181 InitThenFindFirst_NoEarlierFetch_KeepsLoadFields: Init keeps it. Pinned, no assumption is marked.
+// corpus:"LT RY Reset Load Fields"/ResetThenFindFirst_NoEarlierFetch ResetThenFindFirst_NoEarlierFetch: Reset drops the request, so FindFirst
+// loads every field; corpus:"LT RY Reset Load Fields"/InitThenFindFirst_NoEarlierFetch_KeepsLoadFields InitThenFindFirst_NoEarlierFetch_KeepsLoadFields: Init keeps it. Pinned, no assumption is marked.
 #[test]
 fn reset_clears_the_load_fields_and_init_keeps_them() {
     use al_builtins::assumptions::take_hits;
@@ -564,7 +564,7 @@ fn reset_clears_the_load_fields_and_init_keeps_them() {
     assert!(take_hits().is_empty());
 }
 
-// record/ResetClearsLoadFields.al:111 ResetThenGet_AfterEarlierFullGet `control without Reset`: a full Get, then
+// corpus:"LT RY Reset Load Fields"/ResetThenGet_AfterEarlierFullGet ResetThenGet_AfterEarlierFullGet `control without Reset`: a full Get, then
 // SetLoadFields and a Get of another row: the fields the request does not name are not loaded.
 #[test]
 fn a_partial_get_of_another_row_after_a_full_get_loads_only_the_request() {

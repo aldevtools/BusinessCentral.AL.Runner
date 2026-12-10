@@ -1,0 +1,4 @@
+# key	entry
+MLC Login Bound Tests::LoginBind_A_LoginSubscriberAnswers	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+MLC Login Bound Tests::LoginBind_B_LoginSubscriberDoesNotAnswer	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+MLC Login Bound Tests::LoginBind_D_UnboundThenNewInstanceBound	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)

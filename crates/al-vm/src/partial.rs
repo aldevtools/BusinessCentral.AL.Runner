@@ -62,6 +62,22 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
+/// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
+pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
+    r.load.buffer = Some(Buffer {
+        have: FieldSet::All,
+        unsure: FieldSet::Of(Vec::new()),
+        row: None,
+        cleared: false,
+        assigned: Vec::new(),
+        missing_loaded: false,
+        fetched: Default::default(),
+        init: false,
+        row_cache: Default::default(),
+    });
+    r.load.partial = false;
+}
+
 /// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
 /// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
 pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;

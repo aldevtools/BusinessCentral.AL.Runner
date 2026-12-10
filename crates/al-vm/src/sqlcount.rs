@@ -39,6 +39,7 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
+use al_builtins::sqlcount::SqlAssumed;
 use al_builtins::value::{SqlCount, SqlCounter, SqlForm, Value};
 
 /// A record method that ran while the counters were active.
@@ -62,8 +63,8 @@ struct Event {
     copy: CopyShape,
     /// What the method cost under the buffer rule ([`SqlCounters::cost`]).
     cost: Cost,
-    /// The cost rests on this assumption, not on a pin: a pass through it is flagged.
-    assume: Option<Assumption>,
+    /// The cost rests on these assumptions, not on pins: a pass through it is flagged.
+    assume: Vec<Assumption>,
 }
 
 /// The cost of one record method under the buffer rule (SkSqlBudget.al).
@@ -189,6 +190,9 @@ struct Cursor {
     flushed: bool,
     /// The chain this one started from across a change whose lower bound alone is pinned (0: none).
     floor: u32,
+    /// The assumptions of the segments served since the first read that the value carries, not the read
+    /// (`al_builtins::sqlcount::ON_VALUE`).
+    assumed: SqlAssumed,
 }
 
 /// The session's counter state.
@@ -231,6 +235,13 @@ pub(crate) struct SqlCounters {
     muted_bad: u64,
     /// Record methods running when the outermost muted event started.
     mute_open: u32,
+    /// The outermost muted event is the trigger setup ask, `GetDatabaseTableTriggerSetup` ([`SqlCounters::mute_begin`]).
+    mute_setup_ask: bool,
+    /// The outermost muted event used [`SqlCounters::free_in_setup_ask`].
+    mute_free_used: bool,
+    /// Outermost muted events that stayed clean through [`SqlCounters::free_in_setup_ask`], all told: a logged record
+    /// method they ran inside carries its assumption ([`SqlCounters::leave`]).
+    muted_free: u64,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
@@ -286,6 +297,7 @@ pub(crate) struct Entry {
     outer: bool,
     muted_calls: u64,
     muted_dirty: u64,
+    muted_free: u64,
 }
 
 /// What [`SqlCounters::mute_begin`] noted.
@@ -342,6 +354,7 @@ impl SqlCounters {
             outer,
             muted_calls: self.muted_calls,
             muted_dirty: self.muted_dirty,
+            muted_free: self.muted_free,
         }
     }
 
@@ -349,13 +362,15 @@ impl SqlCounters {
     /// logged: what it does is part of the record method's cost. The buffer rule pins that cost for the code
     /// corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:"LT SZ Sql Budget"/Buffered ran: Base Application's GlobalTriggerManagement, which reads setup tables, and the test's
     /// subscribers, which read only the RecordRef. So the event stays clean only while its code reads records in
-    /// dependency apps alone and touches the store no other way.
-    pub(crate) fn mute_begin(&mut self, calls: u64) -> Option<Muted> {
+    /// dependency apps alone and touches the store no other way, or, in the trigger setup ask (`setup_ask`), calls
+    /// `ReadPermission` ([`SqlCounters::free_in_setup_ask`]).
+    pub(crate) fn mute_begin(&mut self, calls: u64, setup_ask: bool) -> Option<Muted> {
         if !self.active {
             return None;
         }
         if self.mute == 0 {
             self.mute_open = self.open;
+            self.mute_setup_ask = setup_ask;
         }
         self.mute += 1;
         Some(Muted {
@@ -371,12 +386,25 @@ impl SqlCounters {
         let Some(m) = m else { return };
         self.mute -= 1;
         if self.mute == 0 {
+            self.mute_setup_ask = false;
             self.muted_calls += calls - m.calls;
             let ops = al_data::memory::store_ops() - m.ops;
             if ops != self.muted_rec_ops - m.rec_ops || self.muted_bad != m.bad {
                 self.muted_dirty += 1;
+            } else if self.mute_free_used {
+                self.muted_free += 1;
             }
+            self.mute_free_used = false;
         }
+    }
+
+    /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
+    /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
+    /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
+    /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399; corpus PR 1942 measures it in every
+    /// permission state, also when ReadPermission answers No, SkSqlPermAsk.al:106, :180, :254, :324).
+    fn free_in_setup_ask(&self, m: RecordOp) -> bool {
+        self.mute_setup_ask && m == RecordOp::ReadPermission
     }
 
     /// A record method ended.
@@ -411,7 +439,10 @@ impl SqlCounters {
                         | RecordOp::CopyLinks
                 );
             if !temp && (writes || !info.dependency_code) {
-                self.muted_bad += 1;
+                match self.free_in_setup_ask(m) {
+                    true => self.mute_free_used = true,
+                    false => self.muted_bad += 1,
+                }
             }
             if self.open == self.mute_open {
                 self.muted_rec_ops += al_data::memory::store_ops() - e.ops;
@@ -426,7 +457,7 @@ impl SqlCounters {
         // AL code ran inside only in Global Triggers events, and it touched no store.
         let global_only =
             e.outer && self.muted_dirty == e.muted_dirty && calls - e.calls == self.muted_calls - e.muted_calls;
-        let (cost, assume) = self.cost(
+        let (cost, pinned_on) = self.cost(
             kind,
             temp,
             table,
@@ -437,6 +468,10 @@ impl SqlCounters {
             result,
             info,
         );
+        let mut assume: Vec<Assumption> = pinned_on.into_iter().collect();
+        if self.muted_free != e.muted_free {
+            assume.push(Assumption::SqlSetupAskReadPermission);
+        }
         self.log.push(Event {
             kind,
             temp,
@@ -690,8 +725,9 @@ impl SqlCounters {
         self.prev_db = Some((kind, table, ok, key.cloned()));
     }
 
-    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost.
-    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<Change> {
+    /// The size of the segment `from..to` under the buffer rule, where every method in it has a cost, and the methods of the
+    /// assumptions the value carries (`al_builtins::sqlcount::ON_VALUE`); the other assumptions are marked here.
+    fn buffer_rule(&self, counter: SqlCounter, from: usize, to: usize) -> Option<(Change, SqlAssumed)> {
         let seg = self.events(from, to);
         if seg.iter().filter(|e| !e.temp && e.kind == Kind::Insert).count() > BUFFER_RULE_MAX_INSERTS {
             return None;
@@ -699,6 +735,12 @@ impl SqlCounters {
         let assumed = loops(seg)?;
         let (mut sum, mut bound) = (0, false);
         for e in seg {
+            // Corpus PR 1942 (SkSqlPermAsk.al:106, :180, :254, :324) measures SqlStatementsExecuted across a setup ask that
+            // calls ReadPermission; SqlRowsRead across it keeps the dirty segment's answer (assumption
+            // `sql-setup-ask-read-permission`).
+            if counter == SqlCounter::RowsRead && e.assume.contains(&Assumption::SqlSetupAskReadPermission) {
+                return None;
+            }
             sum += match (e.cost, counter) {
                 (Cost::Exact(s, _), SqlCounter::Statements) | (Cost::Statements(s), SqlCounter::Statements) => s,
                 (Cost::Exact(_, r), SqlCounter::RowsRead) => r,
@@ -709,14 +751,18 @@ impl SqlCounters {
                 _ => return None,
             };
         }
-        for a in seg.iter().filter_map(|e| e.assume).chain(assumed) {
-            al_builtins::assumptions::assume(a);
+        let mut on_value = SqlAssumed::default();
+        for a in seg.iter().flat_map(|e| e.assume.iter().copied()).chain(assumed) {
+            if !on_value.note(a) {
+                al_builtins::assumptions::assume(a);
+            }
         }
-        Some(if bound {
+        let change = if bound {
             Change::AtLeast(sum)
         } else {
             Change::Exact(sum)
-        })
+        };
+        Some((change, on_value))
     }
 
     /// Forgets the log: reads before this no longer compare with reads after it.
@@ -787,6 +833,9 @@ impl SqlCounters {
             muted_rec_ops,
             muted_bad,
             mute_open,
+            mute_setup_ask,
+            mute_free_used,
+            muted_free,
             inserted,
             written_since_read,
             reads_since_write,
@@ -814,6 +863,9 @@ impl SqlCounters {
             && *muted_rec_ops == 0
             && *muted_bad == 0
             && *mute_open == 0
+            && !*mute_setup_ask
+            && !*mute_free_used
+            && *muted_free == 0
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()
@@ -904,12 +956,14 @@ impl SqlCounters {
             SqlCounter::Statements => &self.stmt,
             SqlCounter::RowsRead => &self.rows,
         };
+        let mut served = SqlAssumed::default();
         let change = if !(cur.read && cur.commits == commits && cur.resets == self.resets && cur.outside == outside) {
             None
         } else if cur.at == now {
             // Nothing between the reads (corpus:"LT BL Sql Counters"/Counters_NothingBetween).
             Some(Change::Exact(0))
-        } else if let Some(change) = self.buffer_rule(counter, cur.at, now) {
+        } else if let Some((change, on_value)) = self.buffer_rule(counter, cur.at, now) {
+            served = on_value;
             Some(change)
         } else if let Some(size) = cur.clean.then(|| sized(self.events(cur.at, now))).flatten() {
             Some(Change::Exact(pick(counter, size)))
@@ -948,6 +1002,7 @@ impl SqlCounters {
                 cur.floor = 0;
             }
         }
+        cur.assumed = cur.assumed.plus(served);
         cur.clean = clean;
         cur.flushed = flushed;
         cur.read = true;
@@ -964,6 +1019,7 @@ impl SqlCounters {
                 floor: cur.floor,
             },
             ty: al_builtins::value::SqlType::BigInteger,
+            assumed: cur.assumed,
         });
         self.trim();
         v

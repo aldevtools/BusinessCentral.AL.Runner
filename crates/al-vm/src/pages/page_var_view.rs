@@ -222,7 +222,7 @@ impl Session {
                 || page.lookup
                 || page.statement_run
                 || page.field_run
-                || !page.in_action
+                || page.running_action.is_none()
                 || page.host.is_some()
                 || page.cursor != Cursor::None
                 || page.empty_selection_given

@@ -1,0 +1,21 @@
+# key	entry
+# The Microsoft table is a stand-in app with publisher Microsoft (Base Application does not fit the memory limit of the neighbor run).
+# On main every test that touches a bare-id subscriber to it is not run; the head serves the shapes of corpus PR 2079.
+NB By Id Tests::AutMs_FiveEvents_Served	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:559)
+NB By Id Tests::AutMs_Stored_FiveEvents	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:593)
+NB By Id Tests::DepMs_Insert_Served	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:576)
+NB By Id Tests::DepMs_Stored_Insert	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:612)
+NB By Id Tests::DepOwnTable_Insert_Served	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:631)
+NB By Id Tests::DepOwnTable_Stored_Insert	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:667)
+NB By Id Tests::AutAndDep_SameEvent_Order	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:739)
+NB By Id Tests::AutAndDep_SameEvent_Order_Stored	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:758)
+NB By Id Tests::AutAndDep_BeforeModify_SkipFlagsTrue_Order	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:797, :809)
+NB By Id Tests::AutAndDep_AfterModify_Order_ById	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:970)
+NB By Id Tests::AutMs_ManualUnbound_Delete	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (manual subscriber, not bound: main's mechanism)
+NB By Id Tests::AutMs_ManualBound_Delete	REFUSED event onafterdeleteevent: codeunit "NB Aut Ms Manual".AutManualDelete subscribes to its publisher by the id 50550
+NB By Id Tests::AutMs_SkipFlagsTrue_Insert	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:849)
+NB By Id Tests::AutAndDep_BeforeDelete_SkipFlagsTrue_Order	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:849)
+NB By Id Tests::AutAndDep_BeforeModify_SkipFlagsMixed_Order	ASSUMED subscriber-publisher-by-id (corpus PR 2079 SbiMsTableTests.al:902)
+NB By Id Tests::AutMs_BeforeDelete_DefaultFlags_Served	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2079 SbiMsTableTests.al commit afff8fe04:1714)
+NB By Id Tests::AutPartnerTable_Modify_Order	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2079 SbiMsTableTests.al commit afff8fe04:1506, :1669)
+NB By Id Tests::AutPartnerTable_BeforeDelete_SkipFlagsTrue_Order	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2079 SbiMsTableTests.al commit afff8fe04:1616)

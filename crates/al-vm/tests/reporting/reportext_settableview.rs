@@ -1,5 +1,5 @@
 //! `SetTableView` with a record whose table only a data item a reportextension adds uses: the view reaches that item
-//! (reports/extension-settableview/Y17ExtSetTableViewTests.al, corpus master; Microsoft's Get Source Documents, whose
+//! (corpus:"LT Y17 Ext SetTableView Tests", corpus master; Microsoft's Get Source Documents, whose
 //! Serv. Get Source Documents extension adds the Service Header and Service Line items).
 
 use al_testkit::text;
@@ -79,7 +79,7 @@ codeunit 69965 T
 }
 "#;
 
-// Y17ExtSetTableViewTests.al:83 ExtItem_SetTableView_Header: the view's filter shows in the added item's OnPreDataItem and
+// corpus:"LT Y17 Ext SetTableView Tests"/ExtItem_SetTableView_Header ExtItem_SetTableView_Header: the view's filter shows in the added item's OnPreDataItem and
 // combines with its DataItemLink per parent row.
 #[test]
 fn the_view_reaches_the_item_a_reportextension_adds() {
@@ -89,7 +89,7 @@ fn the_view_reaches_the_item_a_reportextension_adds() {
     );
 }
 
-// Y17ExtSetTableViewTests.al:163 ExtItem_SetTableView_KeyOfView: the item's DataItemTableView sorting wins over the view's key.
+// corpus:"LT Y17 Ext SetTableView Tests"/ExtItem_SetTableView_KeyOfView ExtItem_SetTableView_KeyOfView: the item's DataItemTableView sorting wins over the view's key.
 #[test]
 fn the_sorting_of_the_added_item_wins_over_the_key_of_the_view() {
     assert_eq!(
