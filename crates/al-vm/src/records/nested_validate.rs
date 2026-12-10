@@ -36,7 +36,7 @@ pub(crate) const XREC_OF_RUNNING_CALL: &str = "xRec in a table procedure called 
 
 /// How many Validates of one record record/validate/XRecNestedValidateShapes.al ran in one another (the two-level cells
 /// `Validate_TwoLevel*_OneXRec`, :1292-1387: "Item No." nests Mode, which nests Grade); the nested one is the third at most.
-const NESTED_VALIDATES_MEASURED: usize = 3;
+pub(super) const NESTED_VALIDATES_MEASURED: usize = 3;
 
 /// The before-image a Validate hands its triggers as xRec: the field values, and the `RecordState::unpinned_buffer` reason
 /// the xRec gets (the procedure xRec's mark when `records.rs` `unmeasured_xrec_mark` holds for it, `validate_before_image`).
@@ -108,6 +108,8 @@ pub(crate) struct ValidateRun {
     pub(crate) depth: usize,
     /// The xRec it hands its trigger and events.
     pub(crate) xrec: Rec,
+    /// The record it validates (`xrec_view_to_rec.rs`).
+    pub(crate) rec: std::rc::Weak<std::cell::RefCell<RecordState>>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
@@ -258,6 +260,7 @@ impl Session {
             with_value,
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
+            rec: Rc::downgrade(rec),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
             kept_by_before_event: false,
@@ -685,7 +688,7 @@ impl Session {
     /// the `:=` either (`HeldVersion::failed_insert_before_copy`; :1876 has none). In both, the buffer holds when the
     /// nested Validate starts the version source it held when the outermost one started (`ValidateRun::version_at_start`),
     /// and no running Validate of the nest saw another record's fields written into the record (`ValidateRun::whole_write`).
-    fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
+    pub(super) fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
         let Some(h) = r.version_entry.0.as_ref() else {
             return false;
         };
@@ -731,7 +734,7 @@ impl Session {
     /// codeunit (also one naming handlers, no other attribute), directly or through one procedure of that codeunit with no
     /// attribute (corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, corpus:"XRS Tests"/ValidateItemAndObserve), `[TryFunction]` (under no other try scope; its result
     /// used, or as a statement, which the runner does not tell apart) or `[MessageHandler]`; no event or trigger frame between.
-    fn outer_callers_measured(&self, o: usize) -> bool {
+    pub(super) fn outer_callers_measured(&self, o: usize) -> bool {
         let base = self.test_frame_base();
         if !(base + 1..=base + 2).contains(&o) {
             return false;

@@ -57,6 +57,7 @@ pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
+mod xrec_view_to_rec;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
@@ -2521,6 +2522,9 @@ impl Session {
             self.record_op_unprofiled(method, rec, args)
         };
         self.show_queued_to_test_session(hidden);
+        if r.is_ok() {
+            self.xrec_view_to_rec(method, rec, args);
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
