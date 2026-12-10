@@ -1,5 +1,6 @@
 //! Execute on a report under lowered permissions, where a report declares `InherentPermissions` or `InherentEntitlements`.
-//! Served: `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no
+//! Served, when made directly by the test's code (not from an event subscriber, however deep) and under an Execute verdict that is
+//! known (not `Verdict::Refuse`): `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no
 //! SubstituteReport, of a report of the probe's shape (`measured_report`: an RDLC layout, one data item, no request page, no
 //! reportextension, OnPreReport its only trigger), whose properties are exactly one of: `InherentPermissions = X` alone or
 //! with `InherentEntitlements = X` (Execute is granted, OnPreReport runs), or `InherentEntitlements = X` alone (main's Execute
@@ -157,6 +158,8 @@ impl Session {
     ///   (Report_Run_ExactSetWithoutExecute, Report_Modal_ExactSetWithoutExecute and Report_Save_ExactSetWithoutExecute: ap_ and ab_);
     /// - a served start of such a report with `InherentEntitlements = X` alone is main's (the Run raises the denial, the
     ///   SaveAs answers false: ae_run, ae_modal, ae_save);
+    /// - every start called from an event subscriber, or below one, and every start whose Execute verdict is not known (sets not fully
+    ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one.
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
@@ -174,10 +177,22 @@ impl Session {
         if inherent == ReportInherent::Absent && !replaced_declares {
             return self.plain_start(start.kind, object);
         }
-        let served = start.served && replaced.is_none() && measured_report(&self.engine, object);
+        // The probe started every report directly, under a verdict it could read; a start called from an event subscriber
+        // (whose calls the routine check skips, so OnPreReport would run) and a verdict not known (`Verdict::Refuse`) are
+        // not measured, whatever the arm.
+        if self.permission_stack_has_subscriber() {
+            let o = &self.engine.program.objects.heads()[object];
+            return Err(Signal::unsupported(format!(
+                "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, called from an event subscriber: the probe measured direct starts only; the test is not run",
+                o.id.unwrap_or_default(),
+                o.name
+            )));
+        }
+        let determinate = !matches!(self.execute_verdict(object), Verdict::Refuse(_));
+        let served = start.served && replaced.is_none() && determinate && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
-            ReportInherent::Entitlements if served && self.entitlements_start_measured(start.kind, object) => {
+            ReportInherent::Entitlements if served && self.entitlements_start_measured(object) => {
                 self.plain_start(start.kind, object)
             }
             _ => {
@@ -189,12 +204,10 @@ impl Session {
         }
     }
 
-    /// The measured calls of an `InherentEntitlements = X` start under a denying set: one assigned set (ae_ of the probe assigns one),
-    /// and a SaveAs not called from an event subscriber, whose calls the routine check skips so OnPreReport would run (the probe
-    /// calls directly). Where the set grants Execute nothing is decided here.
-    fn entitlements_start_measured(&mut self, kind: StartKind, object: usize) -> bool {
-        !matches!(self.execute_verdict(object), Verdict::Deny { .. })
-            || (self.permission_roles.len() == 1 && (kind == StartKind::Run || !self.permission_caller_is_subscriber()))
+    /// The measured calls of an `InherentEntitlements = X` start whose verdict is known: one assigned set where the set grants no
+    /// Execute (ae_ of the probe assigns one). Where the set grants Execute nothing is decided here.
+    fn entitlements_start_measured(&mut self, object: usize) -> bool {
+        !matches!(self.execute_verdict(object), Verdict::Deny { .. }) || self.permission_roles.len() == 1
     }
 
     /// Main's start of a report: a Run raises the Execute denial, a SaveAs goes on (its OnPreReport call is denied).

@@ -1,6 +1,10 @@
-// A static Report.SaveAs of a report that a SubstituteReport subscriber replaced by a report with InherentPermissions = X, under one set
-// that grants Execute on every codeunit and on no report. The probe of corpus PR 2075 has no subscriber, so which report BC checks is
-// not measured: the head refuses the start for a report that declares either property, on either side of the substitution.
+// Starts of reports that declare InherentPermissions = X, InherentEntitlements = X or both, directly and from an event subscriber, under
+// one set that grants Execute on every codeunit and on no report (RSU D), under such a set that is not fully composed (RSU F) and under
+// one that grants Execute on reports (RSU G); and a static Report.SaveAs of a report that a SubstituteReport subscriber replaced by a
+// report with InherentPermissions = X. The probe of corpus PR 2075 starts the reports directly, under complete sets, with no
+// subscriber: the head refuses every other start of a report that declares either property. Each cell records the error text and
+// code, the SaveAs Boolean (read where the SaveAs is made: in the subscriber for a subscriber's start) and whether OnPreReport ran
+// (the RSU Log rows).
 dotnet
 {
     assembly("Microsoft.Dynamics.Nav.PermissionTestHelper")
@@ -29,6 +33,19 @@ permissionset 50940 "RSU D"
 {
     Assignable = true;
     Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X;
+}
+
+permissionset 50941 "RSU F"
+{
+    Assignable = true;
+    IncludedPermissionSets = "RSU No Such Set";
+    Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X;
+}
+
+permissionset 50942 "RSU G"
+{
+    Assignable = true;
+    Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X, report * = X;
 }
 
 report 50920 "RSU From"
@@ -100,12 +117,10 @@ report 50921 "RSU To"
 
 report 50922 "RSU Ent"
 {
-    // InherentEntitlements = X: the probe's ae_ shape, started directly and from an event subscriber.
     UsageCategory = None;
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentEntitlements = X;
-
     dataset
     {
         dataitem(Row; "RSU Row")
@@ -132,6 +147,71 @@ report 50922 "RSU Ent"
     end;
 }
 
+report 50923 "RSU X"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RSU Log";
+    begin
+        Log.Name := 'RSU X';
+        Log.Insert();
+    end;
+}
+
+report 50924 "RSU Both"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RSU Log";
+    begin
+        Log.Name := 'RSU Both';
+        Log.Insert();
+    end;
+}
+
 codeunit 50952 "RSU Pub"
 {
     [IntegrationEvent(false, false)]
@@ -140,6 +220,46 @@ codeunit 50952 "RSU Pub"
     end;
 }
 
+// The one place a start is made, so a direct start and a subscriber's start are the same statement.
+codeunit 50954 "RSU Start"
+{
+    procedure Start(Which: Integer; var OutS: OutStream)
+    var
+        Result: Boolean;
+    begin
+        case Which of
+            11:
+                Report.Run(Report::"RSU X");
+            12:
+                Report.RunModal(Report::"RSU X");
+            13:
+                begin
+                    Result := Report.SaveAs(Report::"RSU X", '', ReportFormat::Xml, OutS);
+                    Error('RSU save %1', Result);
+                end;
+            21:
+                Report.Run(Report::"RSU Ent");
+            22:
+                Report.RunModal(Report::"RSU Ent");
+            23:
+                begin
+                    Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+                    Error('RSU save %1', Result);
+                end;
+            31:
+                Report.Run(Report::"RSU Both");
+            32:
+                Report.RunModal(Report::"RSU Both");
+            33:
+                begin
+                    Result := Report.SaveAs(Report::"RSU Both", '', ReportFormat::Xml, OutS);
+                    Error('RSU save %1', Result);
+                end;
+        end;
+    end;
+}
+
+// Which < 100: the subscriber's own body makes the start. 100 and above: it calls the RSU Start helper instead.
 codeunit 50953 "RSU Ent Sub"
 {
     var
@@ -149,13 +269,42 @@ codeunit 50953 "RSU Ent Sub"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"RSU Pub", 'OnStart', '', false, false)]
     local procedure OnStart(Which: Integer)
     var
+        Start: Codeunit "RSU Start";
         Result: Boolean;
     begin
         Row.Data.CreateOutStream(OutS);
-        if Which = 1 then
-            Report.Run(Report::"RSU Ent")
+        if Which >= 100 then
+            Start.Start(Which - 100, OutS)
         else
-            Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+            case Which of
+                11:
+                    Report.Run(Report::"RSU X");
+                12:
+                    Report.RunModal(Report::"RSU X");
+                13:
+                    begin
+                        Result := Report.SaveAs(Report::"RSU X", '', ReportFormat::Xml, OutS);
+                        Error('RSU save %1', Result);
+                    end;
+                21:
+                    Report.Run(Report::"RSU Ent");
+                22:
+                    Report.RunModal(Report::"RSU Ent");
+                23:
+                    begin
+                        Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+                        Error('RSU save %1', Result);
+                    end;
+                31:
+                    Report.Run(Report::"RSU Both");
+                32:
+                    Report.RunModal(Report::"RSU Both");
+                33:
+                    begin
+                        Result := Report.SaveAs(Report::"RSU Both", '', ReportFormat::Xml, OutS);
+                        Error('RSU save %1', Result);
+                    end;
+            end;
     end;
 }
 
@@ -206,6 +355,8 @@ codeunit 50960 "RSU Cells"
         Log: Record "RSU Log";
         OutS: OutStream;
 
+    // Which: 11-33 a direct start (report 1 X, 2 Ent, 3 Both; 1 Run, 2 RunModal, 3 SaveAs), 111-133 the same start in the body of a
+    // subscriber, 211-233 from a helper the subscriber calls, 0 the SaveAs of a substituted report.
     procedure Observe(Role: Code[20]; Which: Integer): Text
     var
         Seeded: Record "RSU Row";
@@ -231,21 +382,19 @@ codeunit 50960 "RSU Cells"
     var
         Result: Boolean;
         Pub: Codeunit "RSU Pub";
+        Start: Codeunit "RSU Start";
     begin
-        case Which of
-            1:
-                Report.Run(Report::"RSU Ent");
-            2:
-                Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
-            3:
-                Pub.OnStart(1);
-            4:
-                Pub.OnStart(2);
-            else
-                Result := Report.SaveAs(Report::"RSU From", '', ReportFormat::Xml, OutS);
+        if Which = 0 then begin
+            Result := Report.SaveAs(Report::"RSU From", '', ReportFormat::Xml, OutS);
+            Commit();
+            Error('RSU no error %1', Result);
         end;
+        if Which >= 100 then
+            Pub.OnStart(Which - 100)
+        else
+            Start.Start(Which, OutS);
         Commit();
-        Error('RSU no error %1', Result);
+        Error('RSU ran');
     end;
 }
 
@@ -269,11 +418,11 @@ codeunit 50962 "RSU Tests 2"
     TestPermissions = Disabled;
 
     [Test]
-    procedure Run_Entitlements_Direct()
+    procedure Run_X_Direct()
     var
         Cells: Codeunit "RSU Cells";
     begin
-        Error(Cells.Observe('RSU D', 1));
+        Error(Cells.Observe('RSU D', 11));
     end;
 }
 
@@ -283,11 +432,11 @@ codeunit 50963 "RSU Tests 3"
     TestPermissions = Disabled;
 
     [Test]
-    procedure SaveAs_Entitlements_Direct()
+    procedure Modal_X_Direct()
     var
         Cells: Codeunit "RSU Cells";
     begin
-        Error(Cells.Observe('RSU D', 2));
+        Error(Cells.Observe('RSU D', 12));
     end;
 }
 
@@ -297,11 +446,11 @@ codeunit 50964 "RSU Tests 4"
     TestPermissions = Disabled;
 
     [Test]
-    procedure Run_Entitlements_FromSubscriber()
+    procedure Save_X_Direct()
     var
         Cells: Codeunit "RSU Cells";
     begin
-        Error(Cells.Observe('RSU D', 3));
+        Error(Cells.Observe('RSU D', 13));
     end;
 }
 
@@ -311,10 +460,374 @@ codeunit 50965 "RSU Tests 5"
     TestPermissions = Disabled;
 
     [Test]
-    procedure SaveAs_Entitlements_FromSubscriber()
+    procedure Run_Ent_Direct()
     var
         Cells: Codeunit "RSU Cells";
     begin
-        Error(Cells.Observe('RSU D', 4));
+        Error(Cells.Observe('RSU D', 21));
+    end;
+}
+
+codeunit 50966 "RSU Tests 6"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_Ent_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 22));
+    end;
+}
+
+codeunit 50967 "RSU Tests 7"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 23));
+    end;
+}
+
+codeunit 50968 "RSU Tests 8"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Both_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 31));
+    end;
+}
+
+codeunit 50969 "RSU Tests 9"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_Both_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 32));
+    end;
+}
+
+codeunit 50970 "RSU Tests 10"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Both_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 33));
+    end;
+}
+
+codeunit 50971 "RSU Tests 11"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_Direct_ExecuteGranted()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU G', 11));
+    end;
+}
+
+codeunit 50972 "RSU Tests 12"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_Direct_ExecuteGranted()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU G', 23));
+    end;
+}
+
+codeunit 50973 "RSU Tests 13"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_Direct_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 11));
+    end;
+}
+
+codeunit 50974 "RSU Tests 14"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_Direct_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 23));
+    end;
+}
+
+codeunit 50975 "RSU Tests 15"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Both_Direct_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 33));
+    end;
+}
+
+codeunit 50976 "RSU Tests 16"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 111));
+    end;
+}
+
+codeunit 50977 "RSU Tests 17"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_X_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 112));
+    end;
+}
+
+codeunit 50978 "RSU Tests 18"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_X_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 113));
+    end;
+}
+
+codeunit 50979 "RSU Tests 19"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Ent_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 121));
+    end;
+}
+
+codeunit 50980 "RSU Tests 20"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_Ent_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 122));
+    end;
+}
+
+codeunit 50981 "RSU Tests 21"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 123));
+    end;
+}
+
+codeunit 50982 "RSU Tests 22"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Both_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 131));
+    end;
+}
+
+codeunit 50983 "RSU Tests 23"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_Both_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 132));
+    end;
+}
+
+codeunit 50984 "RSU Tests 24"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Both_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 133));
+    end;
+}
+
+codeunit 50985 "RSU Tests 25"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_FromSubscriber_ExecuteGranted()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU G', 111));
+    end;
+}
+
+codeunit 50986 "RSU Tests 26"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_FromSubscriber_ExecuteGranted()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU G', 123));
+    end;
+}
+
+codeunit 50987 "RSU Tests 27"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_FromSubscriber_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 111));
+    end;
+}
+
+codeunit 50988 "RSU Tests 28"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_FromSubscriber_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 123));
+    end;
+}
+
+codeunit 50989 "RSU Tests 29"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Both_FromSubscriber_Incomplete()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU F', 133));
+    end;
+}
+
+codeunit 50990 "RSU Tests 90"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_FromSubscriberHelper()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 211));
+    end;
+}
+
+codeunit 50991 "RSU Tests 91"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Save_Ent_FromSubscriberHelper()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 223));
     end;
 }

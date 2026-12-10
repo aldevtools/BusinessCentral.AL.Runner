@@ -1444,6 +1444,18 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The instance stamp (`Born`) is a thread-local that `assign_permission_set` sets. A session that ends with permissions lowered
+/// (a test whose lowering was refused leaves them) takes its own mark with it, so the next session built on this thread does not
+/// stamp its unrestricted instances as restricted. Building a session never touches the mark: a restricted session that is
+/// alive keeps its stamp.
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.permissions.is_some() {
+            al_builtins::value::set_born_restricted(false);
+        }
+    }
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1463,8 +1475,6 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // A session starts with no assigned set, whatever a refused test left on this thread (the instances it makes are unrestricted).
-        al_builtins::value::set_born_restricted(false);
         // The session of a run with test data works in the restored company.
         let host = match &engine.test_data {
             Some(td) => host.in_company(td.provider.company()),

@@ -204,6 +204,7 @@ mod pageworks_probes;
 mod partner_gaps_1;
 mod permission_dependency_reads;
 mod permission_moved_table;
+mod permission_second_session;
 mod permission_system_grant;
 mod platform_subscribers_by_id;
 mod private_use_chars;
