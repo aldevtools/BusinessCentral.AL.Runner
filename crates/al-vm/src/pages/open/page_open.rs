@@ -261,6 +261,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        self.relation_rec_before_open(st);
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         self.pages.run_page_link_opening -= u32::from(linked);
         self.note_handed_rec_moved(st, before)?;
@@ -584,7 +585,6 @@ impl Session {
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
-            let handed_rec = self.relation_rec_before_open(st);
             let opened = self.on_open_page(st, has_source && rec_fill.is_some());
             st.borrow_mut().opening = false;
             st.borrow_mut().run_page_link_open_moved = std::mem::take(&mut self.pages.run_page_link_open_moved);
@@ -609,7 +609,6 @@ impl Session {
                 st.borrow_mut().onopenpage_kept_rec = kept;
             }
             self.page_event(st, "onopenpageevent", None, None)?;
-            self.relation_open_ignores_moved_rec(st, handed_rec);
             self.cut_rec_after_onopenpage(st, has_source)?;
             crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
             if unattended {

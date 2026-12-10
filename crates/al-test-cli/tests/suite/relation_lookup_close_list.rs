@@ -151,16 +151,19 @@ fn a_lookup_page_with_code_from_a_list_runs_on_open_page_once() {
 
 #[test]
 fn an_error_out_of_a_lookup_page_with_code_is_refused_where_no_cell_raises_one() {
-    // Cancel, then OnClosePage raises: a handler mode no cell measures. OK, then the handler raises: an error raised
-    // elsewhere than in OnQueryClosePage or OnClosePage. The platform's close, then a Confirm no handler takes: not an AL
-    // error.
-    for (mode, fail) in [(2, 1), (5, 0), (0, 2)] {
+    // Cancel, then OnClosePage raises: a handler mode no cell measures. The platform's close, then a Confirm no handler
+    // takes: not an AL error.
+    for (mode, fail) in [(2, 1), (0, 2)] {
         let got = outcome("OpenEdit", "RefC", mode, fail);
         assert!(
             matches!(&got, Outcome::NotRun(m) if m.contains("whose lookup page has code of its own")),
             "{mode} {fail}: {got:?}"
         );
     }
+    // OK, then the handler raises: its error comes out (corpus-pr2059:"CEM Lookup Page Code Tests"
+    // `ListFieldActionOnOpen_Lookup_HandlerOkThenError`).
+    let got = outcome("OpenEdit", "RefC", 5, 0);
+    assert!(matches!(&got, Outcome::Fail(m) if m == "L handler error"), "{got:?}");
     // The served shapes next to them: the platform's close and OK, then OnClosePage raises.
     let got = outcome("OpenEdit", "RefC", 1, 1);
     assert!(

@@ -716,16 +716,12 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.declares(st, "onaftergetcurrrecord");
-        let single = !agcr && !self.reads_as_part(st) && end_reached;
+        let single = Self::deferred_open_read(st, true) || (!agcr && !self.reads_as_part(st) && end_reached);
         // A view of one row without OnAfterGetCurrRecord is read once, on a page and in a part (pages/list-order/
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        if (walked > 0 || self.reads_as_part(st))
-            && !single
-            && !one_row_read_once
-            && !Self::lookup_open_read_deferred(st, true)
-        {
+        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
@@ -746,7 +742,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
-            && !Self::lookup_open_read_deferred(st, false)
+            && !Self::deferred_open_read(st, false)
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }

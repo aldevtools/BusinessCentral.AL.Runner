@@ -1,6 +1,6 @@
 //! Which lookup pages of a TableRelation the lookup from a List serves with code of their own, and what the open reads
-//! there (assumption relation-lookup-close-list: corpus-pr2059 at c8978ca9, CemLookupPageTriggerTests.al and
-//! CemLookupPageCodeTests.al). Owner of: the shapes of lookup page code that cells measure (`relation_page_shape`), the
+//! there (assumption relation-lookup-close-list: corpus-pr2059:"CEM Lookup Trigger Tests" at c8978ca9, and
+//! corpus-pr2059:"CEM Lookup Page Code Tests"). Owner of: the shapes of lookup page code that cells measure (`relation_page_shape`), the
 //! start the lookup begins from (`LookupStart`: blank, the held value is the middle row of three, or no row), the reads of
 //! the row the page stands on that a lookup from a List leaves out at the open and does at the close instead
 //! (`LookupReads`, `relation_current_read_at_close`), and OnOpenPage code that moves Rec (`relation_open_ignores_moved_rec`).
@@ -10,7 +10,6 @@ use super::pinned_shape::code_stmts;
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
 use al_builtins::builtin_id::ids;
-use al_builtins::record_fields::Fields;
 
 const AGCR: &str = "onaftergetcurrrecord";
 const AGR: &str = "onaftergetrecord";
@@ -22,10 +21,10 @@ const AGR_EVENT: &str = "onaftergetrecordevent";
 const CLOSE_EVENT: &str = "onclosepageevent";
 const OPEN_EVENT: &str = "onopenpageevent";
 
-/// The related table of the lookup: three rows hold every cell of corpus-pr2059 that logs the reads of rows.
+/// The related table of the lookup: three rows hold every cell of corpus-pr2059:"CEM Lookup Trigger Tests" that logs the reads of rows.
 const MEASURED_ROWS: usize = 3;
 
-/// What the field held when the lookup started, from a List (corpus-pr2059, CemLookupTests.al `ListFieldHolds_*` C2 of three
+/// What the field held when the lookup started, from a List (corpus-pr2059:"CEM Lookup Tests" `ListFieldHolds_*` C2 of three
 /// rows, `ListFieldHoldsNoRow_*` C9, CemLookupPageCodeTests.al `ListFieldActionOnOpenHolds_*` A2 of two rows,
 /// CemLookupPageTriggerTests.al `ListFieldGetRecord_Lookup_Holds*` D2 of three rows, D9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +46,7 @@ pub enum LookupReads {
     /// A lookup from a List over a page with OnAfterGetRecord and OnAfterGetCurrRecord (on the page, in its extension or as
     /// event subscribers): the open reads the rows of its window and no OnAfterGetCurrRecord; the row the page stands on is
     /// read once when the lookup closes, unless the last row read is that row, and a Cancel reads it again with
-    /// OnAfterGetCurrRecord (corpus-pr2059 CemLookupPageTriggerTests.al:227-483 `R:D1; R:D2; R:D3; R:D1;`, Cancel `...R:D1;
+    /// OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D1;`, Cancel `...R:D1;
     /// C:D1;`, with GoToKey `...R:D3; R:D2;`, held D2 `R:D2; R:D2; R:D3; R:D2; R:D1; R:D2;`). With a held value the open keeps
     /// the read of the held row between the window and the rows above it, and a blank field does not (held D9 `...R:D3;
     /// R:D1;`, then `R:D2;` after GoToKey).
@@ -67,7 +66,7 @@ pub(super) enum RowCode {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LookupPage {
     pub(super) rows: RowCode,
-    /// The page's code is what a Card origin cell measures too (A and D of corpus-pr2059 CemLookupPageTriggerTests.al:499-643).
+    /// The page's code is what a Card origin cell measures too (A and D of corpus-pr2059:"CEM Lookup Trigger Tests":499-643).
     pub(super) card_ok: bool,
     /// A held value is measured over this shape (plain, A, D).
     held_ok: bool,
@@ -78,7 +77,7 @@ pub(super) struct LookupPage {
 enum OpenBody {
     /// Calls of a codeunit variable's procedure only (the log).
     Log,
-    /// `FilterGroup(2); SetFilter(..); FilterGroup(0)` after the log (corpus-pr2059 page "CEM Codes E").
+    /// `FilterGroup(2); SetFilter(..); FilterGroup(0)` after the log (corpus-pr2059:"CEM Lookup Trigger Tests" page CEM Codes E).
     Filter,
     /// `FindLast()` after the log (page "CEM Codes F").
     FindLast,
@@ -142,7 +141,7 @@ fn open_body(program: &ir::Program, object: usize, r: usize) -> Option<OpenBody>
 
 impl Session {
     /// The shape of the lookup page `related` of a List, when every fact of a cell with page code holds; `None` for every other
-    /// page (the lookup keeps the path it had). Each fact by equality with the cells of corpus-pr2059:
+    /// page (the lookup keeps the path it had). Each fact by equality with the cells of corpus-pr2059:"CEM Lookup Trigger Tests":
     /// - the page's own triggers, its extensions' triggers (the same app as the page, each extension's names exactly) and the
     ///   events it has subscribers for are exactly one of: none, OnQueryClosePage and OnClosePage (CemLookupTests.al: CEM Codes);
     ///   OnOpenPage, OnQueryClosePage and OnClosePage (CemLookupPageCodeFixtures.al: A, with E: a filter in group 2 then
@@ -262,7 +261,7 @@ impl Session {
     }
 
     /// How the open of lookup page `page` reads, from a List that started as `start`: `None` when the shape is not measured.
-    /// A held value is measured over the plain page, A and D (corpus-pr2059 CemLookupTests.al `ListFieldHolds_*`,
+    /// A held value is measured over the plain page, A and D (corpus-pr2059:"CEM Lookup Tests" `ListFieldHolds_*`,
     /// CemLookupPageCodeTests.al `ListFieldActionOnOpenHolds_*`, CemLookupPageTriggerTests.al `ListFieldGetRecord_Lookup_Holds*`);
     /// a page with row triggers is measured over three related rows.
     pub(super) fn relation_reads_for(page: LookupPage, start: LookupStart, rows: usize) -> Option<LookupReads> {
@@ -284,7 +283,7 @@ impl Session {
     /// The read of the held row between the window and the rows above it (`again`) is kept; the reads of the row before
     /// OnAfterGetCurrRecord and OnAfterGetCurrRecord itself are left out (`rows.rs` `populate_window_in_view`, `rows_above.rs`,
     /// `current_record_trigger`).
-    pub(super) fn lookup_open_read_deferred(st: &St, again: bool) -> bool {
+    pub(super) fn deferred_open_read(st: &St, again: bool) -> bool {
         match st.borrow().relation_reads {
             LookupReads::Main => false,
             LookupReads::Deferred(start) => !again || start == LookupStart::Blank,
@@ -296,27 +295,31 @@ impl Session {
         st.borrow().relation_reads != LookupReads::Main
     }
 
-    /// OnOpenPage of the relation lookup page left Rec on another row: the page opens on the first row all the same (corpus-pr2059
-    /// CemLookupPageTriggerTests.al:707-739 `ListFieldOpenPageFindLast_Lookup_HandlerOkFirstRow_NoError` OK writes F1 after
+    /// OnOpenPage of the relation lookup page left Rec on another row: the page opens on the first row all the same (corpus-pr2059:"CEM Lookup Trigger Tests"
+    /// :707-739 `ListFieldOpenPageFindLast_Lookup_HandlerOkFirstRow_NoError` OK writes F1 after
     /// `FindLast()`); the filters it set stay (:659-691, `SetFilter` in group 2, group 0 current). Only from a List.
-    pub(super) fn relation_open_ignores_moved_rec(&mut self, st: &St, before: Option<Fields>) {
+    pub(super) fn relation_open_ignores_moved_rec(&mut self, st: &St) {
+        let before = st.borrow_mut().relation_rec_before_open.take();
         if let Some(fields) = before {
             self.page_rec(st).borrow_mut().fields = fields;
         }
     }
 
-    /// The fields of Rec before OnOpenPage runs, for `relation_open_ignores_moved_rec`; `None` unless the page is the lookup page
+    /// Keeps the fields of Rec before OnOpenPage runs, for `relation_open_ignores_moved_rec`, when the page is the lookup page
     /// of a List.
-    pub(super) fn relation_rec_before_open(&self, st: &St) -> Option<Fields> {
+    pub(super) fn relation_rec_before_open(&self, st: &St) {
         let from_list = matches!(
             st.borrow().relation_origin,
             Some(RelationOrigin::List | RelationOrigin::ListCode)
         );
-        from_list.then(|| self.page_rec(st).borrow().fields.clone())
+        if from_list {
+            let fields = self.page_rec(st).borrow().fields.clone();
+            st.borrow_mut().relation_rec_before_open = Some(fields);
+        }
     }
 
     /// GoToKey on a relation lookup page whose open deferred its reads: the cursor moves to the row of the window, and the page
-    /// reads nothing and runs no trigger (corpus-pr2059 CemLookupPageTriggerTests.al:227-483 `R:D1; R:D2; R:D3; R:D2;` after a
+    /// reads nothing and runs no trigger (corpus-pr2059:"CEM Lookup Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a
     /// GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to the first). `None` for every other page.
     pub(super) fn relation_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<Value>, Signal> {
         if !Self::lookup_reads_deferred(st) {
@@ -341,7 +344,7 @@ impl Session {
 
     /// The close of a relation lookup page whose open deferred its reads: the row the page stands on is read once before
     /// OnQueryClosePage unless the last row read is that row (`R:D1;` after the window, none after GoToKey to the row read last);
-    /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059 CemLookupPageTriggerTests.al:227-483). A call the
+    /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
     /// cells do not make, a Cancel or Close() over a held value, and GoToKey with OK over a value that is no row, refuse.
     pub(super) fn relation_current_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let LookupReads::Deferred(start) = st.borrow().relation_reads else {

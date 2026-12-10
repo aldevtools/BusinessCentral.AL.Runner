@@ -696,6 +696,8 @@ pub struct PageState {
     pub relation_close: Option<crate::pages::relation_lookup_close::RelationClose>,
     /// What the open of a relation lookup page from a List reads (`pages/relation_lookup_page.rs`).
     pub relation_reads: crate::pages::relation_lookup_page::LookupReads,
+    /// The fields of Rec before OnOpenPage ran, kept for a relation lookup page from a List until the open ends.
+    pub relation_rec_before_open: Option<al_builtins::record_fields::Fields>,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.
