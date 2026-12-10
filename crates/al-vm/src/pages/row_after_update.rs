@@ -13,6 +13,7 @@
 
 use super::post_left_new_line::PostStart;
 use super::*;
+use al_builtins::record_op::RecordOp;
 
 /// What the action left in Rec, as `moved_other_row` read it.
 pub(super) struct MovedOther {
@@ -27,11 +28,26 @@ pub(super) struct MovedOther {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowBranch {
     MovedOther,
+    Measured,
 }
+
+/// The id of the virtual Field table (the page source of the measured cells over virtual tables).
+const FIELD_TABLE: u32 = 2_000_000_041;
 
 impl Session {
     /// The branch for this page. The only decision between the branches (see the open question in the header).
     fn row_branch(&self, st: &St) -> Option<RowBranch> {
+        // The measured pages declare exactly {OnOpenPage} or {OnOpenPage, OnAfterGetCurrRecord} (corpus PR 2096,
+        // RowUpdateRowNavOpen.al page 91004 and RowUpdateRowTrigger.al pages: no OnAfterGetRecord).
+        let measured = {
+            let engine = self.engine();
+            let mut names: Vec<&str> = page_of(&engine, st).triggers.iter().map(|(n, _)| n.as_str()).collect();
+            names.sort_unstable();
+            names == ["onopenpage"] || names == ["onaftergetcurrrecord", "onopenpage"]
+        };
+        if measured {
+            return Some(RowBranch::Measured);
+        }
         (self.is_list(st)
             && st.borrow().host.is_none()
             && self.declares(st, "onaftergetrecord")
@@ -106,5 +122,160 @@ impl Session {
             self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         }
         Ok(())
+    }
+
+    /// Whether the action that starts now is of the measured shape, and the row the page shows (the fields Rec holds). Every
+    /// fact by equality, from corpus PR 2096 (RowUpdateRowNavOpen.al, RowUpdateFieldNavOpen.al, the Modal and Trigger files):
+    /// a top-level List or NavigatePage over its own stored table or the virtual Field table, opened for view or run modal,
+    /// on a stored row, nothing pending, with Rec's primary key ascending and every filter in group 0.
+    pub(super) fn row_update_start(
+        &mut self,
+        st: &St,
+        before: Option<&[Value]>,
+        was_dirty: bool,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let Some(before) = before else { return Ok(None) };
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let shape = {
+            let s = st.borrow();
+            s.open
+                && s.host.is_none()
+                && s.parts.is_empty()
+                && s.cursor == Cursor::Row
+                && !s.draft
+                && !was_dirty
+                && (s.mode == PageMode::View)
+        };
+        if !(shape
+            && matches!(page_type, Some(ir::PageType::List | ir::PageType::NavigatePage))
+            && self.has_source(st)
+            && self.is_list(st)
+            && self.unextended_unsubscribed(st)
+            && self.row_branch(st) == Some(RowBranch::Measured))
+        {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let id = self.engine.program.objects[table.object as usize].id;
+        let own_table = !self.store.is_virtual(&table);
+        let table_ok = if own_table { id.is_some() } else { id == Some(FIELD_TABLE) };
+        let r = rec.borrow();
+        let view_ok = !r.temporary
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
+            && !r.marked_only
+            && r.marks.is_empty()
+            && r.filters.iter().all(|f| f.group == 0);
+        Ok((table_ok && view_ok).then(|| before.to_vec()))
+    }
+
+    /// `CurrPage.Update(true)` inside an action of the measured shape: the page drops the key Rec was given and keeps the
+    /// shown row (R4: RowUpdateRowNavOpen.al f0k1uT, f0k2uT; Rec after the call is the shown row), and saves nothing (db
+    /// unchanged in every cell). True when it did, so the caller skips its save.
+    pub(super) fn row_update_true_call(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(shown) = st.borrow().row_update_shown.clone() else { return Ok(false) };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        if !self.non_key_equal(&rec, &shown)? {
+            return Ok(false);
+        }
+        let key = table.keys[0].clone();
+        let unchanged = key.iter().all(|&i| Self::same_values(&rec.borrow().fields[i..=i], &shown[i..=i]));
+        if unchanged && self.store.is_virtual(&table) && !self.declares(st, "onaftergetcurrrecord") {
+            return unsupported(
+                "CurrPage.Update(true) over the Field table with Rec's key unchanged on a page without OnAfterGetCurrRecord (BC raises a read-only error there; corpus PR 2096 R8, cause not measured)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowAfterUpdate);
+        for &i in &key {
+            rec.borrow_mut().fields[i] = shown[i].clone();
+        }
+        Ok(true)
+    }
+
+    fn non_key_equal(&mut self, rec: &Rec, shown: &[Value]) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        let mut now = rec.borrow().fields.to_vec();
+        for &i in &table.keys[0] {
+            now[i] = shown[i].clone();
+        }
+        Ok(Self::same_values(&now, shown))
+    }
+
+    /// Whether Rec's key (its fields as they are, or `fields`) names a row of the view; the stored row when it does.
+    fn view_row_of(&mut self, rec: &Rec, fields: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        {
+            let mut p = probe.borrow_mut();
+            p.position = None;
+            p.fields = fields.to_vec().into();
+        }
+        self.ret_used = true;
+        Ok(match self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])? {
+            Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
+            _ => None,
+        })
+    }
+
+    /// After the action: the row the page shows (R1-R7, corpus PR 2096; every cell's `shown`): with `K` the key Rec ends the
+    /// action with and `old` the key shown before it, the view being the rows under Rec's filters now:
+    /// - no row in the view: the blank row, no OnAfterGetCurrRecord (R5);
+    /// - `K` and `old` both in the view: `old` (R1); only `K` in the view: `K` (R3);
+    /// - `K` not in the view: the first row after `K`, else the last row of the view (R2).
+    /// OnAfterGetCurrRecord then runs once on that row (R7) and nothing is saved. True when the page was served.
+    pub(super) fn row_after_update(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(shown) = st.borrow().row_update_shown.clone() else { return Ok(false) };
+        {
+            let s = st.borrow();
+            if !(s.open && s.cursor == Cursor::Row && !s.dirty && s.refresh.asked_by_update()) {
+                return Ok(false);
+            }
+        }
+        let rec = self.page_rec(st);
+        if !self.non_key_equal(&rec, &shown)? {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowAfterUpdate);
+        st.borrow_mut().refresh.cancel_update();
+        if self.view_row_count(st)? == 0 {
+            self.show_blank_row(st, &rec);
+            return Ok(true);
+        }
+        let k_fields = rec.borrow().fields.to_vec();
+        let mut old_fields = k_fields.clone();
+        for &i in &self.table(&rec)?.keys[0] {
+            old_fields[i] = shown[i].clone();
+        }
+        let at_k = self.view_row_of(&rec, &k_fields)?;
+        let target = match (at_k, self.view_row_of(&rec, &old_fields)?) {
+            (Some(_), Some(old)) => old,
+            (Some(k), None) => k,
+            (None, _) => {
+                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                probe.borrow_mut().position = None;
+                self.ret_used = true;
+                let after = matches!(
+                    self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?,
+                    Value::Integer(n) if n != 0
+                );
+                if !after {
+                    self.ret_used = true;
+                    self.record_op(RecordOp::FindLast, &probe, &mut [])?;
+                }
+                let found = probe.borrow().fields.to_vec();
+                found
+            }
+        };
+        rec.borrow_mut().fields = target.into();
+        {
+            let mut s = st.borrow_mut();
+            s.empty_after_action = false;
+            s.window = Vec::new();
+        }
+        self.arrive(st)?;
+        Ok(true)
     }
 }

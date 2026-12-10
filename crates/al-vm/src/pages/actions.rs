@@ -1151,6 +1151,10 @@ impl Session {
                 };
                 std::mem::replace(&mut st.borrow_mut().action_shown_row, shown)
             };
+            let row_update_outer = {
+                let shown = self.row_update_start(st, before.as_deref(), was_dirty)?;
+                std::mem::replace(&mut st.borrow_mut().row_update_shown, shown)
+            };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));
             let r = self.run_action_body(st, idx, r, &element, &before_ext, &after, shown_outer, no_edit);
             let tally = self.end_action_tally(outer_tally);
@@ -1169,7 +1173,15 @@ impl Session {
             if r.is_err() {
                 st.borrow_mut().refresh.cancel();
             }
+            let row_update_served = match &r {
+                Ok(_) => self.row_after_update(st),
+                Err(_) => Ok(false),
+            };
+            st.borrow_mut().row_update_shown = row_update_outer;
             r?;
+            if row_update_served? {
+                return Ok(Value::Null);
+            }
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
                 return Ok(Value::Null);

@@ -1331,6 +1331,9 @@ impl Session {
                     self.validate_step_update_false(st);
                     return Ok(Value::Null);
                 }
+                if method == PageOp::PageUpdate && self.row_update_true_call(st)? {
+                    return Ok(Value::Null);
+                }
                 self.save_from_update(method, st)
             }
             // `Page.Activate([Refresh])` answers Yes and raises nothing where the test client shows no page:
