@@ -82,9 +82,7 @@ impl Session {
             return None;
         }
         let Err(Signal::Error(e)) = r else { return None };
-        let Some(measured) = self.close_save_measured(st) else {
-            return None;
-        };
+        let measured = self.close_save_measured(st)?;
         let assumed = measured == Measured::Assumed;
         if assumed {
             assume(Assumption::CloseSaveErrorPageTypes);
