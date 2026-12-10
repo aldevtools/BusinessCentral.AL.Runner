@@ -26,6 +26,10 @@ enum Edges {
     All,
     /// Without the ids of `AppInfo::implied_dependencies`.
     Declared,
+    /// The declared edges and the implied ones that name Base Application: the only implied edge whose effect on the order
+    /// of an event's subscribers corpus PR 1878 measures (ImpliedAppTests.al:262-331; a System Application or Business
+    /// Foundation subscriber is not, and keeps its declared place).
+    BaseApplication,
 }
 
 /// The dependency graph of one set of edges.
@@ -51,7 +55,14 @@ impl Graph {
                 a.dependencies
                     .iter()
                     .filter(|d| {
-                        edges == Edges::All || !a.implied_dependencies.iter().any(|i| i.eq_ignore_ascii_case(d))
+                        let implied = a.implied_dependencies.iter().any(|i| i.eq_ignore_ascii_case(d));
+                        match edges {
+                            Edges::All => true,
+                            Edges::Declared => !implied,
+                            Edges::BaseApplication => {
+                                !implied || d.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID)
+                            }
+                        }
                     })
                     .cloned()
                     .collect()
@@ -121,6 +132,8 @@ pub struct AppGraph {
     all: Graph,
     /// `None`: no app of the program has an implied dependency, and every answer is the declared one.
     declared: Option<Graph>,
+    /// The declared edges and the implied Base Application edge ([`Edges::BaseApplication`]); `None` as `declared`.
+    base_application: Option<Graph>,
     /// Per key of [`AppGraph::answer_once`]: whether the answer differs without the implied edges.
     differs: Mutex<HashMap<String, bool>>,
     /// Per object: an object of an app of `Program::implied_compile_apps`, or one such an app extends, or one whose
@@ -214,6 +227,7 @@ impl AppGraph {
         AppGraph {
             all: Graph::new(apps, Edges::All),
             declared: implied.then(|| Graph::new(apps, Edges::Declared)),
+            base_application: implied.then(|| Graph::new(apps, Edges::BaseApplication)),
             differs: Mutex::default(),
             compiled_through_implied: Vec::new(),
             extended_enums: HashSet::new(),
@@ -294,7 +308,26 @@ impl AppGraph {
     /// [`answer`](Self::answer) for a question asked again and again with the same answers (the order of one event's
     /// subscribers): the declared answer is worked out once per `key`, the mark repeats on every ask that differed.
     pub fn answer_once<T: PartialEq>(&self, key: impl FnOnce() -> String, ask: impl Fn(View<'_>) -> T) -> T {
-        let answer = ask(View { graph: &self.all });
+        self.answer_once_in(&self.all, key, ask)
+    }
+
+    /// [`answer_once`](Self::answer_once) with the declared edges and the implied Base Application edge only, for the
+    /// order of an event's subscribers (the one implied edge corpus PR 1878 measures, see [`Edges::BaseApplication`]).
+    pub fn answer_once_base_application<T: PartialEq>(
+        &self,
+        key: impl FnOnce() -> String,
+        ask: impl Fn(View<'_>) -> T,
+    ) -> T {
+        self.answer_once_in(self.base_application.as_ref().unwrap_or(&self.all), key, ask)
+    }
+
+    fn answer_once_in<T: PartialEq>(
+        &self,
+        edges: &Graph,
+        key: impl FnOnce() -> String,
+        ask: impl Fn(View<'_>) -> T,
+    ) -> T {
+        let answer = ask(View { graph: edges });
         if let Some(declared) = &self.declared {
             let key = key();
             let known = self.differs.lock().ok().and_then(|m| m.get(&key).copied());

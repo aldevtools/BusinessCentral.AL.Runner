@@ -4,3 +4,6 @@
 # implied dependencies. The corpus path is covered by corpus PR 1878 (tests/al-language-implied-app, run from a scratch
 # root) and the al-testrun deps tests a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor
 # and an_application_floor_above_the_build_refuses_the_run.
+# Subscriber order against a System Application / Business Foundation subscriber (al-vm dispatch.rs, Edges::BaseApplication):
+# the corpus path is not reachable from al-runner; al-vm tests/language/implied_dependency_order.rs covers a_platform_app_subscriber_*,
+# a_system_application_subscriber_does_not_stop_the_measured_base_application_order and the unmeasured-edge control.

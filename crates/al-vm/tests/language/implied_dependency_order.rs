@@ -36,6 +36,39 @@ fn sub(id: u32, tag: &str) -> String {
     )
 }
 
+const BASE_APPLICATION: &str = al_ir::BASE_APPLICATION_APP_ID;
+const SYSTEM_APPLICATION: &str = al_ir::SYSTEM_APPLICATION_APP_ID;
+const BUSINESS_FOUNDATION: &str = "f3552374-a1f2-4356-848e-196002525837";
+
+type Raised = (
+    Result<al_builtins::value::Value, al_builtins::native::Signal>,
+    Vec<Assumption>,
+);
+
+/// An app `id` with `dependencies` and one source file.
+fn app(id: &str, dependencies: &[&str], src: String) -> AppSource {
+    AppSource {
+        id: id.into(),
+        name: format!("Floor {id}"),
+        dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
+        files: vec![("f.al".into(), src)],
+    }
+}
+
+/// Raise the publisher's event over `apps`, where each `(app, ids)` of `implied` names dependencies only a floor implies.
+fn raise_apps(apps: Vec<AppSource>, implied: &[(&str, &[&str])]) -> Raised {
+    let mut lowered = al_testkit::compile_apps(apps);
+    let program = Arc::make_mut(&mut lowered.program);
+    for (id, ids) in implied {
+        let at = program.apps.iter().position(|a| a.id == *id).expect("an implied app");
+        program.apps[at].implied_dependencies = ids.iter().map(|d| d.to_string()).collect();
+    }
+    let mut b = al_testkit::Built::new(lowered);
+    assumptions::clear_hits();
+    let log = b.run_in("Floor Pub", "Raise");
+    (log, assumptions::take_hits())
+}
+
 /// App `publisher` (the publisher and subscriber P) and app `dependent` (the source `dependent_src`), which depends on
 /// `publisher` only through an implied dependency. The subscribers' log and the marks of the raise.
 fn raise(publisher: &str, dependent: &str, dependent_src: String) -> (String, Vec<Assumption>) {
@@ -43,47 +76,19 @@ fn raise(publisher: &str, dependent: &str, dependent_src: String) -> (String, Ve
     (text(log), hits)
 }
 
-fn raise_result(
-    publisher: &str,
-    dependent: &str,
-    dependent_src: String,
-) -> (
-    Result<al_builtins::value::Value, al_builtins::native::Signal>,
-    Vec<Assumption>,
-) {
+fn raise_result(publisher: &str, dependent: &str, dependent_src: String) -> Raised {
     let apps = vec![
-        AppSource {
-            id: publisher.into(),
-            name: "Floor Publisher".into(),
-            dependencies: vec![],
-            files: vec![("p.al".into(), format!("{PUBLISHER}{}", sub(61290, "P")))],
-        },
-        AppSource {
-            id: dependent.into(),
-            name: "Floor Dependent".into(),
-            dependencies: vec![publisher.into()],
-            files: vec![("d.al".into(), dependent_src)],
-        },
+        app(publisher, &[], format!("{PUBLISHER}{}", sub(61290, "P"))),
+        app(dependent, &[publisher], dependent_src),
     ];
-    let mut lowered = al_testkit::compile_apps(apps);
-    let program = Arc::make_mut(&mut lowered.program);
-    let at = program
-        .apps
-        .iter()
-        .position(|a| a.id == dependent)
-        .expect("the dependent app");
-    program.apps[at].implied_dependencies = vec![publisher.into()];
-    let mut b = al_testkit::Built::new(lowered);
-    assumptions::clear_hits();
-    let log = b.run_in("Floor Pub", "Raise");
-    (log, assumptions::take_hits())
+    raise_apps(apps, &[(dependent, &[publisher])])
 }
 
 #[test]
 fn an_order_that_differs_without_the_implied_dependency_is_flagged() {
-    // With the dependency P runs first; without it the apps do not depend on each other and the lower app id ("b...")
+    // With the dependency P runs first; without it the apps do not depend on each other and the lower app id ("1...")
     // runs first.
-    let (log, hits) = raise("z-floor-publisher", "b-floor-dependent", sub(61210, "D"));
+    let (log, hits) = raise(BASE_APPLICATION, "1-floor-dependent", sub(61210, "D"));
     assert_eq!(log, "P;D;");
     assert!(
         hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
@@ -93,8 +98,8 @@ fn an_order_that_differs_without_the_implied_dependency_is_flagged() {
 
 #[test]
 fn an_order_that_is_the_same_without_the_implied_dependency_is_clean() {
-    // Without the dependency the lower app id ("a...") runs first: the same order.
-    let (log, hits) = raise("a-floor-publisher", "b-floor-dependent", sub(61210, "D"));
+    // Without the dependency the lower app id (Base Application, "4...") runs first: the same order.
+    let (log, hits) = raise(BASE_APPLICATION, "b-floor-dependent", sub(61210, "D"));
     assert_eq!(log, "P;D;");
     assert!(
         !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
@@ -106,8 +111,8 @@ fn an_order_that_is_the_same_without_the_implied_dependency_is_clean() {
 fn a_raise_within_one_app_is_clean() {
     // Only P subscribes when D's app holds no subscriber: one app, no order across apps to ask.
     let (log, hits) = raise(
-        "z-floor-publisher",
-        "b-floor-dependent",
+        BASE_APPLICATION,
+        "1-floor-dependent",
         "codeunit 61211 \"Floor Empty\" { }".into(),
     );
     assert_eq!(log, "P;");
@@ -118,21 +123,55 @@ fn a_raise_within_one_app_is_clean() {
 }
 
 // corpus PR 1878 (not yet pinned) measures Base Application and corpus-app subscribers of one event
-// (ImpliedAppTests.al:262-331), not a System Application one: where the implied edges change the order, the raise refuses.
-const SYSTEM_APPLICATION: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
-
+// (ImpliedAppTests.al:262-331), not a System Application or Business Foundation one: such a subscriber keeps the place
+// its declared dependencies give (main's answer), and a test that runs it is not flagged for it.
 #[test]
-fn a_system_application_subscriber_whose_order_the_implied_edge_changes_refuses() {
-    // "1..." sorts before the System Application id: without the dependency D runs first, with it P first.
-    let (log, _) = raise_result(SYSTEM_APPLICATION, "1-floor-dependent", sub(61210, "D"));
-    let err = format!("{:?}", log.expect_err("refused"));
-    assert!(err.contains("System Application subscriber"), "{err}");
+fn a_platform_app_subscriber_keeps_its_declared_place_and_is_clean() {
+    for publisher in [SYSTEM_APPLICATION, BUSINESS_FOUNDATION] {
+        // "1..." sorts before both ids: without the edge D runs first, and that stays the order.
+        let (log, hits) = raise(publisher, "1-floor-dependent", sub(61210, "D"));
+        assert_eq!(log, "D;P;", "{publisher}");
+        assert!(
+            !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+            "{publisher}: {hits:?}"
+        );
+    }
 }
 
 #[test]
-fn a_system_application_subscriber_whose_order_the_implied_edge_keeps_runs() {
-    let (log, hits) = raise_result(SYSTEM_APPLICATION, "b-floor-dependent", sub(61210, "D"));
-    assert_eq!(text(log), "P;D;");
+fn a_system_application_subscriber_does_not_stop_the_measured_base_application_order() {
+    // System Application publishes; Base Application (B) and a corpus app (C, "1..." sorts before Base Application)
+    // declare it, and C implies Base Application and System Application. System Application stays first (declared);
+    // the measured pair puts Base Application before C. Without the implied edges C would run before Base Application.
+    let apps = vec![
+        app(SYSTEM_APPLICATION, &[], format!("{PUBLISHER}{}", sub(61290, "P"))),
+        app(BASE_APPLICATION, &[SYSTEM_APPLICATION], sub(61291, "B")),
+        app(
+            "1-floor-corpus",
+            &[SYSTEM_APPLICATION, BASE_APPLICATION],
+            sub(61210, "C"),
+        ),
+    ];
+    let (log, hits) = raise_apps(
+        apps,
+        &[("1-floor-corpus", &[BASE_APPLICATION, SYSTEM_APPLICATION])],
+    );
+    assert_eq!(text(log), "P;B;C;");
+    assert!(
+        hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
+        "{hits:?}"
+    );
+}
+
+#[test]
+fn a_system_application_subscriber_moved_only_by_an_unmeasured_edge_keeps_its_declared_place() {
+    // Control: C implies only System Application, not Base Application: no measured edge, the declared order D... runs.
+    let apps = vec![
+        app(SYSTEM_APPLICATION, &[], format!("{PUBLISHER}{}", sub(61290, "P"))),
+        app("1-floor-corpus", &[SYSTEM_APPLICATION], sub(61210, "C")),
+    ];
+    let (log, hits) = raise_apps(apps, &[("1-floor-corpus", &[SYSTEM_APPLICATION])]);
+    assert_eq!(text(log), "C;P;");
     assert!(
         !hits.contains(&Assumption::ApplicationFloorImpliesDependencies),
         "{hits:?}"

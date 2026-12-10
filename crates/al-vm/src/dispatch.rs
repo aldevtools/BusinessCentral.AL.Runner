@@ -653,29 +653,11 @@ impl Session {
         lowest.sort_by_key(|&(_, id)| id);
         let apps: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
         // The order of the apps' blocks; it rests on an implied dependency only where it differs without them
-        // (`app_graph.rs`), worked out once per event and set of apps.
-        // A System Application subscriber of the same event is not measured (corpus PR 1878 measures Base Application and
-        // corpus-app subscribers, ImpliedAppTests.al:262-331): where the implied edges change that order, refuse.
-        let system_application = apps.iter().any(|&a| {
-            program.apps[a]
-                .id
-                .eq_ignore_ascii_case(al_ir::SYSTEM_APPLICATION_APP_ID)
-        });
-        if system_application {
-            if let Some((all, declared)) = engine
-                .events
-                .apps
-                .both(|graph| app_order(program, object, event, &apps, graph))
-            {
-                if all != declared {
-                    return unsupported(format!(
-                        "{object} {event}: the order of its subscribers against a System Application subscriber, with the \
-                         dependencies an application floor implies, is not measured"
-                    ));
-                }
-            }
-        }
-        let order = engine.events.apps.answer_once(
+        // (`app_graph.rs`), worked out once per event and set of apps. Only the implied Base Application edge is served
+        // (corpus PR 1878, ImpliedAppTests.al:262-331: Base Application and corpus-app subscribers); a System Application
+        // or Business Foundation subscriber keeps the place its declared dependencies give (main's answer), until a probe
+        // measures it (docs/probes-needed.md).
+        let order = engine.events.apps.answer_once_base_application(
             || {
                 format!(
                     "{object} {event} {}",
