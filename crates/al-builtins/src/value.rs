@@ -725,6 +725,10 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// One of those writes since the last `Clear` was none that corpus PR 1949 measures before an `Insert(true)` or
+    /// `Delete(true)` (al-vm `records/whole_write_cells.rs` `Session::whole_write_measured`). Read only by the measured call
+    /// of al-vm `records/write_call_xrec.rs` (`Session::write_call_miss`).
+    pub whole_write_unmeasured: bool,
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
@@ -762,6 +766,12 @@ pub struct RecordState {
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
     /// keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
+    /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
+    /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
+    /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<crate::assumptions::Assumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -2217,6 +2227,7 @@ pub enum LibraryValue {
         crate::stream::Encoding,
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
+        crate::stream_live_view::View,
     ),
 }
 
@@ -2234,7 +2245,7 @@ pub fn record_id_no_table(v: &Value) -> Option<u32> {
 impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
-        LibraryValue::OutStream(blob, enc, None, None)
+        LibraryValue::OutStream(blob, enc, None, None, Default::default())
     }
 }
 

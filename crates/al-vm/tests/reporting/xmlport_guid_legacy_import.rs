@@ -1,4 +1,4 @@
-//! An XmlPort without FormatEvaluate imports a text into a Guid field as xmlports/import/XpLegacyGuidImport.al measures it.
+//! An XmlPort without FormatEvaluate imports a text into a Guid field as corpus:"XP LGI Tests" measures it.
 //! The texts that file does not measure at a site, and FixedText, keep main's refusal.
 
 use al_builtins::native::Signal;
@@ -73,7 +73,7 @@ const G2: &str = "{0A1B2C3D-4E5F-6789-ABCD-EF0123456789}";
 const NULL: &str = "{00000000-0000-0000-0000-000000000000}";
 const INVALID: &str = "Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits.";
 
-/// The import of `t` by `routine` fails with the InvalidGuidFormat error (XpLegacyGuidImport.al:226-227).
+/// The import of `t` by `routine` fails with the InvalidGuidFormat error (corpus:"XP LGI Tests"/LGI_Xml_Attribute_Forms).
 fn assert_invalid(routine: &str, t: &str) {
     match call(routine, t) {
         Err(Signal::Error(e)) => {
@@ -92,7 +92,7 @@ fn call(routine: &str, arg: &str) -> Result<al_builtins::value::Value, Signal> {
 
 #[test]
 fn attribute_forms_as_measured() {
-    // XpLegacyGuidImport.al:203-224.
+    // corpus:"XP LGI Tests"/LGI_Xml_Attribute_Forms.
     for (t, want) in [
         (G, G),
         (NULL, NULL),
@@ -113,7 +113,7 @@ fn attribute_forms_as_measured() {
 
 #[test]
 fn element_and_variable_text_forms_as_measured() {
-    // XpLegacyGuidImport.al:240-253.
+    // corpus:"XP LGI Tests"/LGI_Xml_Element_Forms.
     for t in [
         G2,
         "{0a1b2c3d-4e5f-6789-abcd-ef0123456789}",
@@ -146,7 +146,7 @@ fn assert_mains_refusal(routine: &str, arg: &str) {
     assert!(hits.is_empty(), "{routine} {arg}: {hits:?}");
 }
 
-/// The error is measured with one text, `not-a-guid` (XpLegacyGuidImport.al:213, :244, :267). Every other text with a foreign
+/// The error is measured with one text, `not-a-guid` (corpus:"XP LGI Tests"/LGI_Xml_Attribute_Forms, corpus:"XP LGI Tests"/LGI_Xml_Element_Forms, corpus:"XP LGI Tests"/LGI_VarText_Forms). Every other text with a foreign
 /// character keeps main's refusal at every site, also one with each of its facts (lower-case letters and dashes, a letter
 /// outside a-f).
 #[test]
@@ -185,8 +185,8 @@ fn texts_other_than_the_measured_invalid_sample_keep_mains_refusal() {
     }
 }
 
-/// The element of port 75181 is written with a start and an end tag (XpLegacyGuidImport.al:174), port 75182 declares no
-/// delimiter or separator (:53-71) and every value stands in the default delimiter (:263-267). A self-closed element, a value
+/// The element of port 75181 is written with a start and an end tag (corpus:"XP LGI Tests"/ElemDoc), port 75182 declares no
+/// delimiter or separator (corpus:xmlport:"XP LGI VarText") and every value stands in the default delimiter (corpus:"XP LGI Tests"/LGI_VarText_Forms). A self-closed element, a value
 /// outside the delimiter and a port with a declared or program-set delimiter or separator keep main's refusal (review round
 /// 1 of PR 7938).
 #[test]

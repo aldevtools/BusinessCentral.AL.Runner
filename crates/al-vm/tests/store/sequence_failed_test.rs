@@ -1,5 +1,5 @@
 //! What a failed test under TestIsolation = Codeunit takes back of the number sequences
-//! (`Session::drop_sequences_inserted_since`; tests/al-language-isolation-probe/src/IsolProbeAfterRollback.Codeunit.al
+//! (`Session::drop_sequences_inserted_since`; corpus:"LT DJ Isol After Rollback"
 //! S3, S4, S8, S9 under runner 61301).
 
 use al_testkit::Built;

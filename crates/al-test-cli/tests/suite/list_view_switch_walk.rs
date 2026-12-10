@@ -1,10 +1,10 @@
 //! A List with no card (AutoSplitKey, InsertAllowed by default), opened by Page.Run on a filtered record or by OpenEdit: after
 //! the built-in View action a First/Next walk visits only the rows; without View the list opened by Page.Run also shows the
-//! blank new-row line. al-runner issue 6977 and the probe testpage/R6977ListViewNext.al of the corpus.
+//! blank new-row line. al-runner issue 6977 and the probe corpus:"TP R6977 Probe" of the corpus.
 
 use al_testkit::outcomes_in;
 
-/// The objects of testpage/R6977ListViewNext.al with the Probe Observer replaced by Error on a difference.
+/// The objects of corpus:"TP R6977 Probe" with the Probe Observer replaced by Error on a difference.
 const PROBE: &str = r##"
 table 95986 "TP R6977 Line"
 {
@@ -215,7 +215,7 @@ codeunit 95989 "TP R6977 Probe"
 }
 "##;
 
-/// R6977ListViewNext.al:138, :156, :174, :191 and :210: each test names its expected walk.
+/// corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenViewFiltered_FirstNextWalk: each test names its expected walk.
 #[test]
 fn probe_6977_view_on_a_list_without_card_drops_the_new_row_line() {
     let o = outcomes_in(PROBE, "TP R6977 Probe");
@@ -225,7 +225,7 @@ fn probe_6977_view_on_a_list_without_card_drops_the_new_row_line() {
     );
 }
 
-/// The objects of testpage/R6977ListAfterView.al with Assert.AreEqual replaced by Error on a difference.
+/// The objects of corpus:"TP R6977B After View" with Assert.AreEqual replaced by Error on a difference.
 const AFTER_VIEW: &str = r##"
 table 96060 "TP R6977B Line"
 {
@@ -405,7 +405,7 @@ codeunit 96062 "TP R6977B After View"
 }
 "##;
 
-/// R6977ListAfterView.al:125, :142, :164, :187: Editable, SetValue and the Edit and View actions after View, and Edit back.
+/// corpus:"TP R6977B After View"/TP6977B_View_FieldEditable, corpus:"TP R6977B After View"/TP6977B_View_SetValue, corpus:"TP R6977B After View"/TP6977B_View_EditViewActions, corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke: Editable, SetValue and the Edit and View actions after View, and Edit back.
 #[test]
 fn probe_6977b_after_view_on_a_list_without_card() {
     let o = outcomes_in(AFTER_VIEW, "TP R6977B After View");

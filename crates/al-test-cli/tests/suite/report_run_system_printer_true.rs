@@ -1,7 +1,7 @@
 //! `Report.Run` / `Report.RunModal(Id, RequestWindow, SystemPrinter = true, Rec)` runs as with `false`: the request page
 //! opens with the same handler, OK runs the report with the page's filters and fields, Cancel runs no trigger, and with no
-//! request page the report runs at once (reports/layouts-saveas/Y43SystemPrinterRequestPage.al, corpus PR 966;
-//! ReportRunSystemPrinter.al:110-150).
+//! request page the report runs at once (corpus:"LT Y43 SP Request Page Tests", corpus PR 966;
+//! corpus:"LT RunSP Printer"/ReportRun_SystemPrinterTrue_Result, corpus:"LT RunSP Printer"/ReportRunModal_SystemPrinterFalse_Result, corpus:"LT RunSP Printer"/ReportRunModal_SystemPrinterTrue_Result).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

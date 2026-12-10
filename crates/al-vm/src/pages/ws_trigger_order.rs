@@ -1,7 +1,7 @@
 //! The row triggers and the DataCaptionExpression runs of a Worksheet the test opens itself with `TestPage.OpenEdit` or
-//! `OpenView` (al-runner issue 8109). Pinned by tests/al-language/pages/properties/WorksheetTriggersOpen.al (codeunit 78924
-//! "TRG Tests"): Cap_Three_Edit :292, Cap_Three_View :322, Cap_Three_EditNew :352, Cap_Empty_Edit :438, Cap_Empty_View :468,
-//! Cap_Empty_EditNew :498, NoCap_Empty_View :739.
+//! `OpenView` (al-runner issue 8109). Pinned by corpus:"TRG Tests" (codeunit 78924
+//! "TRG Tests"): Cap_Three_Edit corpus:"TRG Tests"/Cap_Three_Edit, Cap_Three_View corpus:"TRG Tests"/Cap_Three_View, Cap_Three_EditNew corpus:"TRG Tests"/Cap_Three_EditNew, Cap_Empty_Edit corpus:"TRG Tests"/Cap_Empty_Edit, Cap_Empty_View corpus:"TRG Tests"/Cap_Empty_View,
+//! Cap_Empty_EditNew corpus:"TRG Tests"/Cap_Empty_EditNew, NoCap_Empty_View corpus:"TRG Tests"/NoCap_Empty_View.
 //! - The expression runs right after the OnAfterGetRecord of each row the window reads, once after the two reads of the current
 //!   row, and right after OnNewRecord and OnAfterGetCurrRecord (Cap_Three_Edit `AGR A | DC=Cap RowA | AGR B | DC=Cap RowB |
 //!   AGR C | DC=Cap RowC | AGR A | AGR A | DC=Cap RowA | AGC A | DC=Cap RowA`, Next `AGR B | AGR B | DC=Cap RowB | AGC B |
@@ -15,7 +15,7 @@
 //! keeps main's path.
 //!
 //! The row triggers and the DataCaptionExpression runs of the probe's Worksheet the test opens with
-//! OpenEdit or OpenView (al-runner issue 8109, pages/properties/WorksheetTriggersOpen.al): the
+//! OpenEdit or OpenView (al-runner issue 8109, corpus:"TRG Tests"): the
 //! expression after the window's row reads, after the current-row reads, OnNewRecord and
 //! OnAfterGetCurrRecord; OpenView of an empty view lands on the new line twice; the caption shows the
 //! last value; only the probe's calls follow (`STEPS`). The same shape outside the cells refuses at
@@ -46,7 +46,7 @@ pub(crate) struct WsTriggerOrder {
     value: Option<String>,
 }
 
-/// The probe's page with the expression (WorksheetTriggersOpen.al:32-100, TRG WS), line for line.
+/// The probe's page with the expression (corpus:page:"TRG WS", TRG WS), line for line.
 const CAP_PAGE: &[&str] = &[
     "PageType = Worksheet",
     "SourceTable = \"TRG Row\"",
@@ -66,7 +66,7 @@ const CAP_PAGE: &[&str] = &[
     "trigger onclosepage: begin Log.Add('CLOSE'); end",
 ];
 
-/// The probe's page without it (WorksheetTriggersOpen.al:102-160, TRG WS NoCap), line for line.
+/// The probe's page without it (corpus:page:"TRG WS NoCap", TRG WS NoCap), line for line.
 const NOCAP_PAGE: &[&str] = &[
     "PageType = Worksheet",
     "SourceTable = \"TRG Row\"",
@@ -85,12 +85,12 @@ const NOCAP_PAGE: &[&str] = &[
     "trigger onclosepage: begin Log.Add('CLOSE'); end",
 ];
 
-/// The routine the compiler makes of `DataCaptionExpression = Cap()` (WorksheetTriggersOpen.al:37) and the procedure it calls
-/// (:56-63).
+/// The routine the compiler makes of `DataCaptionExpression = Cap()` (corpus:page:"TRG WS") and the procedure it calls
+/// (corpus:page:"TRG WS"/Cap).
 const DATA_CAPTION_TEXT: &str = "begin exit(Cap()); end";
 const CAP_TEXT: &str = "var V: Text; begin V := ('Cap ' + Rec.\"Name\"); Log.Add(('DC=' + V)); exit(V); end";
 
-/// The probe's table (WorksheetTriggersOpen.al:16-30, TRG Row).
+/// The probe's table (corpus:table:"TRG Row", TRG Row).
 const ROW_TABLE: &[&str] = &[
     "DataClassification = CustomerContent",
     "field 1 \"Code\": Code[20]",
@@ -98,10 +98,10 @@ const ROW_TABLE: &[&str] = &[
     "key \"Code\" {Clustered=true}",
 ];
 
-/// The log the pages call (WorksheetTriggersOpen.al:162-191, TRG Log).
+/// The log the pages call (corpus:"TRG Log", TRG Log).
 const LOG_ADD: &[&str] = &["\"TRG Log\".Add: begin Lines.Add(Line); end"];
 
-/// The page triggers the probe's pages declare (WorksheetTriggersOpen.al:65-99).
+/// The page triggers the probe's pages declare (corpus:page:"TRG WS"/OnInit, corpus:page:"TRG WS"/OnOpenPage, corpus:page:"TRG WS"/OnAfterGetRecord, corpus:page:"TRG WS"/OnAfterGetCurrRecord, corpus:page:"TRG WS"/OnNewRecord, corpus:page:"TRG WS"/OnQueryClosePage, corpus:page:"TRG WS"/OnClosePage).
 const PROBE_TRIGGERS: [&str; 7] = [
     "oninit",
     "onopenpage",
@@ -112,8 +112,8 @@ const PROBE_TRIGGERS: [&str; 7] = [
     "onclosepage",
 ];
 
-/// The calls the probe's tests make after the open, with whether each answered No: the reads of WorksheetTriggersOpen.al:302-312
-/// on three rows (`First` and `Next` move), :478-488 on an empty view (neither moves), and OpenEdit then `New` (:361-363).
+/// The calls the probe's tests make after the open, with whether each answered No: the reads of corpus:"TRG Tests"/Cap_Three_Edit
+/// on three rows (`First` and `Next` move), corpus:"TRG Tests"/Cap_Empty_View on an empty view (neither moves), and OpenEdit then `New` (corpus:"TRG Tests"/Cap_Three_EditNew).
 const STEPS: [(&[(TestCall, bool)], Rows); 3] = [
     (
         &[
@@ -171,12 +171,12 @@ impl Session {
         Ok(offered || view_empty)
     }
 
-    /// The measured cell page `st` opens in, after its OnOpenPage, every fact required as WorksheetTriggersOpen.al has it:
-    /// - the open: the test's own OpenEdit (:300, :446, :359, :505) or OpenView (:330, :476, :747) of a top-level page;
-    /// - the page, its table and the log it calls: the probe's, line for line (TRG WS :32-100 or TRG WS NoCap :102-160, TRG Row
-    ///   :16-30, TRG Log :174-177), nothing subscribes to their events;
+    /// The measured cell page `st` opens in, after its OnOpenPage, every fact required as corpus:"TRG Tests" has it:
+    /// - the open: the test's own OpenEdit (corpus:"TRG Tests"/Cap_Three_Edit, corpus:"TRG Tests"/Cap_Empty_Edit, corpus:"TRG Tests"/Cap_Three_EditNew, corpus:"TRG Tests"/Cap_Empty_EditNew) or OpenView (corpus:"TRG Tests"/Cap_Three_View, corpus:"TRG Tests"/Cap_Empty_View, corpus:"TRG Tests"/NoCap_Empty_View) of a top-level page;
+    /// - the page, its table and the log it calls: the probe's, line for line (TRG WS corpus:page:"TRG WS" or TRG WS NoCap corpus:page:"TRG WS NoCap", TRG Row
+    ///   corpus:table:"TRG Row", TRG Log corpus:"TRG Log"/Add), nothing subscribes to their events;
     /// - Rec: stored, no filter, the primary key ascending, no marks (the test hands nothing);
-    /// - the table holds the three rows A, B, C or none (`Seed`, :201-215).
+    /// - the table holds the three rows A, B, C or none (`Seed`, corpus:"TRG Tests"/Seed).
     ///
     /// TRG WS takes the cell in each open (Cap_Three_Edit, Cap_Three_View, Cap_Empty_Edit, Cap_Empty_View); TRG WS NoCap only at
     /// OpenView of the empty view (NoCap_Empty_View): with rows or opened by OpenEdit main's path gives BC's order (NoCap_Three_Edit,
@@ -405,7 +405,7 @@ impl Session {
 }
 
 /// Whether the DataCaptionExpression of page `object` is the probe's: the compiled expression calls the page's procedure `Cap`
-/// alone, and that procedure reads as WorksheetTriggersOpen.al:56-63 (its calls go to `callees`).
+/// alone, and that procedure reads as corpus:page:"TRG WS"/Cap (its calls go to `callees`).
 fn probe_expression(program: &ir::Program, object: usize, callees: &mut Callees) -> bool {
     let routines = &program.objects[object].routines;
     let Some(expression) = routines.iter().position(|r| r.name == ir::DATA_CAPTION_ROUTINE) else {

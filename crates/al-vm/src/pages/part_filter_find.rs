@@ -58,17 +58,17 @@ pub(super) enum FindPartAt {
 impl Session {
     /// A ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord reads its rows again after a
     /// TestPart filter with OnFindRecord(`-`), then OnNextRecord(1) to the end of the view or of the window, then the tail of an
-    /// open read without the step back of OnNextRecord(-1) (testpage/parts/PartFilterExpressionControl.al:356
-    /// Periods_FilterOneDay_First_Read `filter log` `[P.find(-)=1 P.agr=2 calc=5 P.next=1 P.find(=)=1 P.agcr=1 ]`, :414
-    /// Periods_FilterThreeDays `row 1 log` `P.next=3`, :493 Periods_FilterThenClearFilter_Read `cleared log` a full window
-    /// `P.next=19`, :676 EntriesFind_FilterOneDay_First_Read, :732 EntriesFind_FilterTwoDays_FirstNextNext). A top-level list
+    /// open read without the step back of OnNextRecord(-1) (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read
+    /// Periods_FilterOneDay_First_Read `filter log` `[P.find(-)=1 P.agr=2 calc=5 P.next=1 P.find(=)=1 P.agcr=1 ]`, corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext
+    /// Periods_FilterThreeDays `row 1 log` `P.next=3`, corpus:"TP PF Part Filter Expression"/Periods_FilterThenClearFilter_Read `cleared log` a full window
+    /// `P.next=19`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterTwoDays_FirstNextNext). A top-level list
     /// and a part without one of the four triggers are not pinned and keep `=><` (`page_first_row`).
     /// The same part after its host moved reads `=><` and steps back with OnNextRecord(-1), which answers 0 on the first row
-    /// of the view (:758 EntriesFind_FilterOneDay_HostMovesToNextItem `I3 no move log` `F.find(=><)=1 F.agr=2 F.next=2`): that window
+    /// of the view (corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_HostMovesToNextItem `I3 no move log` `F.find(=><)=1 F.agr=2 F.next=2`): that window
     /// starts at the view's start too.
     ///
-    /// Every fact the corpus pins is required (`FIND_PAGES`, the `TP PF Host` page, PartFilterExpressionControl.al:251): the
-    /// test opened the ListPlus host with OpenView (`OpenHost`, :334); the part declares the four triggers and reads in its
+    /// Every fact the corpus pins is required (`FIND_PAGES`, the `TP PF Host` page, corpus:page:"TP PF Host"): the
+    /// test opened the ListPlus host with OpenView (`OpenHost`, corpus:"TP PF Part Filter Expression"/OpenHost); the part declares the four triggers and reads in its
     /// primary key, ascending. The rules that ask this also require the test's calls of their pin (`find_part_calls`). Any
     /// other host, open mode, part or call keeps `=><` and the step back.
     pub(super) fn find_list_part(&self, st: &St) -> Result<bool, Signal> {
@@ -131,7 +131,7 @@ impl Session {
     }
 
     /// A ListPart on a ListPlus host opened for view, neither page with a page extension or an event subscriber (the host and the
-    /// parts of PartFilterExpressionControl.al:251).
+    /// parts of corpus:page:"TP PF Host").
     fn part_on_list_plus_view_host(&self, st: &St) -> bool {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return false;
@@ -155,17 +155,17 @@ impl Session {
     }
 
     /// A ListPart that a TestPart filter left on no row (pinned for the ListPlus host opened for view of `find_list_part`, where the part shows no blank line; for edit it is not pinned) runs its function
-    /// controls once after OnAfterGetCurrRecord there, with OnFindRecord or without (PartFilterExpressionControl.al:629 Entries_FilterAdmitsNoRow_First `filter log`
-    /// `[E.agcr=1 calc=1 ]`, :785 EntriesFind_FilterAdmitsNoRow_First `[F.find(-)=1 F.agcr=1 calc=1 ]`). Nothing reads the
+    /// controls once after OnAfterGetCurrRecord there, with OnFindRecord or without (corpus:"TP PF Part Filter Expression"/Entries_FilterAdmitsNoRow_First `filter log`
+    /// `[E.agcr=1 calc=1 ]`, corpus:"TP PF Part Filter Expression"/EntriesFind_FilterAdmitsNoRow_First `[F.find(-)=1 F.agcr=1 calc=1 ]`). Nothing reads the
     /// control there, so what it shows is not noted.
     pub(super) fn part_filter_runs_fn_on_new_line(&self, st: &St) -> bool {
         st.borrow().cursor != Cursor::Row && self.part_on_list_plus_view_host(st)
     }
 
     /// A part starts to read a window. Each window a part reads runs no function control at its first repeated
-    /// OnAfterGetRecord, not only the open's (`fn_controls.rs`; PartFilterExpressionControl.al:732
-    /// EntriesFind_FilterTwoDays_FirstNextNext `F.agr=4 calc=4` after a TestPart filter, :576 Entries_FilterTwoDays `E.agr=4
-    /// calc=4`, :450 Periods_FilterOneDay_HostMovesToNextItem `I3 no move log` `E.agr=4 calc=8 ... F.agr=4` after the host moved).
+    /// OnAfterGetRecord, not only the open's (`fn_controls.rs`; corpus:"TP PF Part Filter Expression"/EntriesFind_FilterTwoDays_FirstNextNext
+    /// EntriesFind_FilterTwoDays_FirstNextNext `F.agr=4 calc=4` after a TestPart filter, corpus:"TP PF Part Filter Expression"/Entries_FilterTwoDays_FirstNextNext Entries_FilterTwoDays `E.agr=4
+    /// calc=4`, corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_HostMovesToNextItem `I3 no move log` `E.agr=4 calc=8 ... F.agr=4` after the host moved).
     pub(super) fn part_window_read_starts(&self, st: &St) {
         let mut s = st.borrow_mut();
         if s.host.is_some() {

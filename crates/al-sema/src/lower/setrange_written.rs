@@ -1,7 +1,10 @@
 //! The id of a `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` or `Record.SetFilter` call by how its values
 //! are written. BC converts a value of another type than the field's by it (al-vm `setrange_convert`): a Text into a Guid
 //! field raises the Guid format error when it is written as a Text, and the Evaluate error when it is written as a Variant.
-//! The catalog id stays for every shape that is not listed here; the VM keeps its conversion for it.
+//! The catalog id stays for every shape that is not listed here; the VM keeps its conversion for it. A Text, Code or Label
+//! value of `Record.SetRange` and `Record.SetFilter` and a `FieldRef.Value()` of `Record.SetFilter` and `FieldRef.SetFilter`
+//! take their own ids too (corpus PR 2022, GuidFieldTextFilter.al and GuidFieldTextFilterMore.al): the VM serves a Text into a
+//! Guid field by them alone, and a value written in another way keeps the catalog id and its refusal.
 
 use super::*;
 
@@ -18,7 +21,8 @@ enum Written {
     FieldRefValue,
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
-    /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label, a type not known, or no value.
+    /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label (`FieldRef.SetFilter` with one Label
+    /// takes its own id), a type not known, or no value.
     Other,
 }
 
@@ -69,6 +73,11 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether the value `arg` is a Text, a Code or a Label (the sources corpus PR 2022 measures into a Guid field).
+    fn is_text_value(&self, arg: &SyntaxNode) -> bool {
+        matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_) | Ty::Label)
+    }
+
     /// The id lowering gives the call `id` with arguments `args`, `None` for the catalog id. Only the shapes the corpus
     /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
     /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
@@ -86,7 +95,11 @@ impl Lowerer<'_> {
             ("FieldRef.SetFilter#1", 2) => match self.values_written(&args[1..]) {
                 Written::Typed => Some("FieldRef.SetFilterTyped#1"),
                 Written::Variant => Some("FieldRef.SetFilterVariant#1"),
-                Written::Mixed | Written::FieldRefValue | Written::VariantFieldRefValue | Written::Other => None,
+                // One Label (corpus PR 2022 measures it as a source into a Guid field, GuidFieldTextFilter.al).
+                Written::Other if matches!(self.ty_of(&args[1]), Ty::Label) => Some("FieldRef.SetFilterLabel#1"),
+                // One `FieldRef.Value()` (corpus PR 2022, GuidFieldTextFilterMore.al).
+                Written::FieldRefValue => Some("FieldRef.SetFilterFieldRefValue#1"),
+                Written::Mixed | Written::VariantFieldRefValue | Written::Other => None,
             },
             ("FieldRef.SetFilter#1", 3..) => match self.values_written(&args[1..]) {
                 Written::Typed => Some("FieldRef.SetFilterTyped#1"),
@@ -96,10 +109,14 @@ impl Lowerer<'_> {
                 Written::Variant => Some("Record.SetRangeVariant#1"),
                 Written::FieldRefValue => Some("Record.SetRangeFieldRefValue#1"),
                 Written::VariantFieldRefValue => Some("Record.SetRangeVariantFieldRefValue#1"),
+                _ if args.len() == 2 && self.is_text_value(&args[1]) => Some("Record.SetRangeText#1"),
                 _ => None,
             },
             ("Record.SetFilter#1", 3..) => match self.values_written(&args[2..]) {
                 Written::Variant => Some("Record.SetFilterVariant#1"),
+                Written::FieldRefValue => Some("Record.SetFilterFieldRefValue#1"),
+                // One Text, Code or Label value is main's (corpus PR 2022); `Record.SetFilterTyped#1` takes every other typed value.
+                _ if args.len() == 3 && self.is_text_value(&args[2]) => Some("Record.SetFilterText#1"),
                 Written::Typed => Some("Record.SetFilterTyped#1"),
                 _ => None,
             },

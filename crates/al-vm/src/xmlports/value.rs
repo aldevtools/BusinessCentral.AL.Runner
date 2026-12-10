@@ -4,14 +4,14 @@ use super::*;
 
 impl Session {
     /// The value an imported text becomes in a field of type `ty`. An empty text is the type's
-    /// default (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_EmptyIntegerElement_ImportsZero,
+    /// default (corpus:"Probe XmlPort Contracts"/XmlPortImport_EmptyIntegerElement_ImportsZero,
     /// and an export writes a blank date as an empty element).
     pub(super) fn xp_value(&mut self, text: &str, ty: &RtType, xml: bool) -> Result<Value, Signal> {
         if xml {
             return self.xp_value_xml(text, ty, None);
         }
         // A Legacy port reads the display text only: the XML date is refused and nothing is stored
-        // (xmlports/TestXmlPortFormatEvaluateContracts.al:Import_LegacyXmlPort_TakesTheDisplayText_AndRefusesTheXmlDate).
+        // (corpus:"Probe XmlPort FormatEvaluate"/Import_LegacyXmlPort_TakesTheDisplayText_AndRefusesTheXmlDate).
         if matches!(ty, RtType::Date)
             && al_builtins::iso::parse_date(text).is_some()
             && text.as_bytes().get(4) == Some(&b'-')
@@ -22,7 +22,7 @@ impl Session {
             RtType::Text(len) | RtType::Code(len) => {
                 let n = text.encode_utf16().count();
                 if let Some(m) = len.filter(|m| n > *m as usize) {
-                    // xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_ValueTooLongForField_Throws
+                    // corpus:"Probe XmlPort Contracts"/XmlPortImport_ValueTooLongForField_Throws
                     return Err(xerr(
                         format!(
                             "The length of the string is {n}, but it must be less than or equal to {m} characters. Value: {}",
@@ -54,7 +54,7 @@ impl Session {
             }
             RtType::DateTime if text.ends_with(" AM") || text.ends_with(" PM") => {
                 // The display text an export writes: `03/05/24 02:30 PM`
-                // (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_AcceptsTheTextItExports).
+                // (corpus:"Probe XmlPort Contracts"/XmlPortImport_AcceptsTheTextItExports).
                 let Some((date, clock)) = text.split_once(' ') else {
                     return Err(evaluate_error(text, "DateTime"));
                 };
@@ -63,7 +63,7 @@ impl Session {
                 };
                 let (hm, ampm) = clock.rsplit_once(' ').unwrap_or((clock, ""));
                 // The display text of a DateTime with or without seconds (`03/05/24 12:34:56 PM` is what the
-                // Legacy probe imports, xmlports/TestXmlPortFormatEvaluateContracts.al:167).
+                // Legacy probe imports, corpus:"Probe XmlPort FormatEvaluate"/Import_XmlPort_TakesTheXmlForms_AndRefusesTheDisplayText).
                 let clock = if hm.matches(':').count() == 2 {
                     format!("{hm} {ampm}")
                 } else {
@@ -88,15 +88,15 @@ impl Session {
                 if matches!(ok, Value::Boolean(true)) {
                     Ok(args[0].clone())
                 } else if self.global_language() == 1031 {
-                    // Under language 1031 the text is German; pinned for Boolean and Decimal only (dg-xmlport-leads/DgXmlPortLeads.al:
-                    // Item107_BoolImportByLanguage `legacy_1031_yes`; the text as Evaluate gives it: format-evaluate/EvalDecimalDe.al).
+                    // Under language 1031 the text is German; pinned for Boolean and Decimal only (corpus:"LT DG XmlPort Leads":
+                    // Item107_BoolImportByLanguage `legacy_1031_yes`; the text as Evaluate gives it: corpus:"LT P175 Eval Dec De").
                     match name {
                         "Boolean" | "Decimal" => Err(xerr(
                             format!("Der Wert „{text}“ kann nicht in Typ {name} ausgewertet werden."),
                             "Evaluate",
                         )),
-                        // A Date: the text Evaluate gives in German (format-evaluate/EvalLastError.al:463-481;
-                        // xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_VT_German, needs the corpus bump).
+                        // A Date: the text Evaluate gives in German (corpus:"LT SyT Evaluate"/BT_Evaluate_DottedDate_Language1031;
+                        // corpus:"LT Y83 Misc Tests"/DateDecimal_VT_German, needs the corpus bump).
                         "Date" => {
                             let mut again = [self.default_value(ty), Value::Text(text.to_string().into())];
                             self.ret_used = false;
@@ -147,12 +147,12 @@ impl Session {
                 }
             }
             // A TableFilter field reads its text as Evaluate does: the table-qualified text, another table's, the empty text
-            // (xmlports/shapes-properties/Y67XpTableFilter.al:140-171 TableFilterField_Import). A text Evaluate rejects
+            // (corpus:"LT Y67 TF Tests"/TableFilterField_Import, corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms TableFilterField_Import). A text Evaluate rejects
             // is not pinned: BC's error for an unknown table (`Id: 1..9`) is pinned only in part.
             RtType::Library(k) if k.as_str() == "TableFilter" => {
                 let mut args = [self.default_value(ty), Value::Text(text.to_string().into())];
                 // A text Evaluate rejects raises its own error, the statement form's text and code
-                // (Y83XpMiscTests.al:TableFilter_Import `tf [abc]`, `tf [LT Y83 Item: Zz=1]`, needs the corpus bump).
+                // (corpus:"LT Y83 Misc Tests"/TableFilter_Import `tf [abc]`, `tf [LT Y83 Item: Zz=1]`, needs the corpus bump).
                 self.ret_used = false;
                 match al_builtins::evaluate::evaluate(self, None, &mut args)? {
                     Value::Boolean(true) | Value::Null => Ok(args[0].clone()),
@@ -163,7 +163,7 @@ impl Session {
             }
             RtType::DateFormula => self.xp_date_formula(text),
             // A Legacy port does not support RecordId, a blank or garbage text alike
-            // (xmlports/PWXmlPortFormatEvaluateMoreTypes.al:Import_Xml_RecordId `rid_legacy_display`, `rid_legacy_garbage`).
+            // (corpus:"LT AI XmlPort Types"/Import_Xml_RecordId `rid_legacy_display`, `rid_legacy_garbage`).
             RtType::Library(k) if *k == al_builtins::library_kind::LibraryKind::RecordId => {
                 Err(xerr("The type RecordID is not supported.", "NotSupportedType"))
             }
@@ -175,7 +175,7 @@ impl Session {
     }
 
     /// The value an imported text becomes under `FormatEvaluate = Xml`: the XML forms only
-    /// (xmlports/TestXmlPortFormatEvaluateContracts.al:Import_XmlPort_TakesTheXmlForms_AndRefusesTheDisplayText).
+    /// (corpus:"Probe XmlPort FormatEvaluate"/Import_XmlPort_TakesTheXmlForms_AndRefusesTheDisplayText).
     /// A Date that is not `yyyy-mm-dd` fails with the beginning of BC's text; the rest of that text is not
     /// pinned (docs/probes-needed.md). Display text for another type, and the types the probe does not
     /// cover, are refused.
@@ -186,7 +186,7 @@ impl Session {
         members: Option<Vec<(i32, String, String)>>,
     ) -> Result<Value, Signal> {
         match ty {
-            // corpus xmlports/PWXmlPortFormatEvaluate.al:Import_Xml_Time: `hh:mm:ss` with optional
+            // corpus:"PW XmlPort FmtEval Probe"/Import_Xml_Time: `hh:mm:ss` with optional
             // milliseconds; the 12-hour display text is refused.
             RtType::Time if text.is_empty() => Ok(Value::Time(0)),
             RtType::Time => al_builtins::iso::parse_time(text)
@@ -236,7 +236,7 @@ impl Session {
                 match by_name.or(by_ordinal).or(by_caption) {
                     Some((o, _, _)) => Ok(Value::Enum(*id, *o)),
                     // An ordinal the enum does not declare is imported as it is; a text that names no member raises with the
-                    // captions of the members (xmlports/PWXmlPortFormatEvaluate.al:Import_Xml_Enum_Invalid, `7` and `Two`).
+                    // captions of the members (corpus:"PW XmlPort FmtEval Probe"/Import_Xml_Enum_Invalid, `7` and `Two`).
                     None if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) => match t.parse::<i32>() {
                         Ok(o) => Ok(Value::Enum(*id, o)),
                         Err(_) => unsupported(format!("XmlPort import of the ordinal {t} into an Enum (not pinned)")),
@@ -254,7 +254,7 @@ impl Session {
                 }
             }
             RtType::Text(_) | RtType::Code(_) | RtType::Integer | RtType::BigInteger => self.xp_value(text, ty, false),
-            // An empty element is the type's default, a Boolean's too (XpTImportBasic.al:Import_EmptyValuesExplicit).
+            // An empty element is the type's default, a Boolean's too (corpus:"LT XpT Import Basic"/Import_EmptyValuesExplicit).
             RtType::Date | RtType::DateTime | RtType::Decimal | RtType::Boolean if text.is_empty() => {
                 Ok(self.default_value(ty))
             }
@@ -279,10 +279,10 @@ impl Session {
                     && digits.split('.').count() <= 2
                     && digits.split('.').all(|p| p.bytes().all(|b| b.is_ascii_digit()));
                 // A value without whole digits imports (`.5`: al-runner issue 6924; xmlports/shapes-properties/
-                // XpRootTableNested.al:580 RT_Full_Decimals_FormatEvaluateXml_Import, `0.5` at :587).
+                // corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import, `0.5` at corpus:"XP Root Table Tests"/RT_Full_Decimals_FormatEvaluateXml_Import).
                 // More than 15 whole or 18 fractional digits are no Decimal of the XML form: a port without FormatEvaluate reads the
                 // text as Evaluate does first and, when that fails, here; 20 whole digits fail with Evaluate's error
-                // (xmlports/shapes-properties/Y83XpMiscTests.al:Decimal_Import_Xml, needs the corpus bump).
+                // (corpus:"LT Y83 Misc Tests"/Decimal_Import_Xml, needs the corpus bump).
                 let short = {
                     let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
                     int.len() <= 15 && frac.len() <= 18
@@ -298,9 +298,9 @@ impl Session {
                 "false" | "0" => Ok(Value::Boolean(false)),
                 _ => Err(evaluate_error(text, "Boolean")),
             },
-            // QrXpContainerOccurs.al TS_Guid_Import_* on branch al-runtime-rs-staging-pub-ts (former assumption `xmlport-guid-xml` (pinned on corpus master since bump 1030)).
+            // corpus:"LT QR XP Container Tests" TS_Guid_Import_* on branch al-runtime-rs-staging-pub-ts (former assumption `xmlport-guid-xml` (pinned on corpus master since bump 1030)).
             RtType::Guid => {
-                // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Guid_Import_Element, TS_Guid_Import_Attribute, TS_Guid_Export (was assumption `xmlport-guid-xml`).
+                // Pinned by corpus:"LT QR XP Container Tests" TS_Guid_Import_Element, TS_Guid_Import_Attribute, TS_Guid_Export (was assumption `xmlport-guid-xml`).
                 match xml_guid(text) {
                     XmlGuid::Value(g) => Ok(Value::Guid(g)),
                     XmlGuid::Invalid => Err(invalid_guid()),
@@ -318,7 +318,7 @@ impl Session {
             RtType::Library(k) if *k == al_builtins::library_kind::LibraryKind::Blob && !text.is_empty() => {
                 Err(evaluate_error(text, "BLOB"))
             }
-            // A TableFilter field reads and fails as with FormatEvaluate = Legacy (xmlports/shapes-properties/Y83XpMiscTests.al:
+            // A TableFilter field reads and fails as with FormatEvaluate = Legacy (corpus:"LT Y83 Misc Tests":
             // TableFilter_Import, the port keeps the default; needs the corpus bump).
             RtType::Library(k) if k.as_str() == "TableFilter" => self.xp_value(text, ty, false),
             other => unsupported(format!(
@@ -329,8 +329,8 @@ impl Session {
     }
 
     /// The Guid an import without FormatEvaluate reads from `raw`, the text of node kind `kind` before the trim, `written` in
-    /// the source. The cells xmlports/import/XpLegacyGuidImport.al measures (`LegacyGuidSite::of`, `legacy_guid`): the Guid,
-    /// or the InvalidGuidFormat error (XpLegacyGuidImport.al:226-227). Every other site and text keep main's result (`xp_value`).
+    /// the source. The cells corpus:"XP LGI Tests" measures (`LegacyGuidSite::of`, `legacy_guid`): the Guid,
+    /// or the InvalidGuidFormat error (corpus:"XP LGI Tests"/LGI_Xml_Attribute_Forms). Every other site and text keep main's result (`xp_value`).
     pub(super) fn xp_legacy_guid(
         &mut self,
         inst: &Inst,
@@ -353,7 +353,7 @@ impl Session {
 
     /// Whether an import without FormatEvaluate may read the caption of an Enum or Option member as that member, once the name
     /// and the XML forms did not read: pinned for Format = Xml (field attributes and elements) and VariableText under
-    /// GlobalLanguage 1033 (xmlports/import/XpEnumOptionRoundTrip.al:221-257, EOR_LegacyAttr, EOR_LegacyElem, EOR_VarText; the
+    /// GlobalLanguage 1033 (corpus:"XP EOR Tests", EOR_LegacyAttr, EOR_LegacyElem, EOR_VarText; the
     /// test runs in the default language; al-runner issue 7781). FixedText and other languages are not measured.
     pub(super) fn xp_caption_import_pinned(&self, schema: &Schema, ty: &RtType) -> bool {
         matches!(ty, RtType::Enum(_) | RtType::Option(_))
@@ -361,8 +361,8 @@ impl Session {
             && al_builtins::format::FormatCtx::language(self) == 1033
     }
 
-    /// The member of field `pos` of `rec` whose caption is `text`, exactly as the export writes it (XpEnumOptionRoundTrip.al:224,
-    /// :234, :254: the caption, a member without one by its name), in the shapes that file measures: an enum no enumextension
+    /// The member of field `pos` of `rec` whose caption is `text`, exactly as the export writes it (corpus:"XP EOR Tests"/EOR_LegacyAttr_RoundTrip,
+    /// corpus:"XP EOR Tests"/EOR_LegacyElem_RoundTrip, corpus:"XP EOR Tests"/EOR_VarText_RoundTrip: the caption, a member without one by its name), in the shapes that file measures: an enum no enumextension
     /// extends (enum 75140) or an Option field with OptionCaption (table 75141 field 3), and exactly one member with this
     /// caption. `None` keeps main's error: another case, a caption two members share, an extended enum, and a field whose member
     /// list its owner refuses to read (CaptionML, OptionCaptionML, a translation).
@@ -480,7 +480,7 @@ pub(super) fn iso_duration(ms: i64) -> String {
 
 /// The white space characters of a field element's text: XML's four, and a vertical tab, a form feed, NEL and the line separator,
 /// which an import reads as a space too (a character reference to one of them gives a space: xmlports/shapes-properties/
-/// Y83XpMiscTests.al:Xml_ControlChar_Import_1..3, needs the corpus bump).
+/// corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Import_1, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Import_2, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Import_3, needs the corpus bump).
 pub(super) const XML_SPACE: [char; 8] = [' ', '\t', '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}'];
 
 /// `t` with each run of XML white space made one space and the ends trimmed.
@@ -511,7 +511,7 @@ pub(super) fn parse_duration_text(t: &str) -> Option<i64> {
     any.then_some(total)
 }
 
-/// The error of a text that is no Guid (xmlports/shapes-properties/QrXpContainerOccurs.al:2010 TS_Guid_Import_Element).
+/// The error of a text that is no Guid (corpus:"LT QR XP Container Tests"/TS_Guid_Import_Element).
 fn invalid_guid() -> Signal {
     xerr(al_builtins::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
 }

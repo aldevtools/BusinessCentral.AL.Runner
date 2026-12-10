@@ -1,8 +1,8 @@
 //! What the natives-and-errors package answers only at the sites the corpus measured, and refuses everywhere else as `main`
-//! did: the `GetLastErrorText(true)` text by raise site (errors/last-error/LastErrorFlagRuntimeCodes.al), the unassigned
-//! Variant and the Variant record slots at `:=` only (types/variant/VaTConvert.al, VariantRecordIdConversions.al), a Variant
-//! as a condition at the AL condition only (VariantRecordIdConversions.al:238-265), and the streams that were never created
-//! (streams/instream-outstream/StreamUncreatedUse.al).
+//! did: the `GetLastErrorText(true)` text by raise site (corpus:"ERR LastErr Codes Test"), the unassigned
+//! Variant and the Variant record slots at `:=` only (corpus:"LT VaT Convert Errors", corpus:"TYP Variant RecId Conv Test"), a Variant
+//! as a condition at the AL condition only (corpus:"TYP Variant RecId Conv Test"/VariantAsCondition), and the streams that were never created
+//! (corpus:"STR Uncreated Use Test").
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -160,12 +160,12 @@ const NOT_CLASSIFIED: &str =
 
 #[test]
 fn the_flag_answers_at_the_measured_raise_sites() {
-    // LastErrorFlagRuntimeCodes.al:161-176 (List.Get, Substring, PadLeft) and :210-217 (Dictionary.Get).
+    // corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag (List.Get, Substring, PadLeft) and corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag (Dictionary.Get).
     for routine in ["ListGet", "Substring", "PadLeft", "DictGet"] {
         assert_eq!(text(run(routine)), NOT_CLASSIFIED, "{routine}");
     }
-    // :188-199 (an array write, JsonArray.RemoveAt), :213-220 (Dictionary.Add twice), :233-244 (a Variant holding 'abc' into
-    // an Integer), :238-250 (Evaluate into a Guid): the text as it is.
+    // corpus:"ERR LastErr Codes Test"/IndexOutOfBounds_ExcludeFlag (an array write, JsonArray.RemoveAt), corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag (Dictionary.Add twice), corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag (a Variant holding 'abc' into
+    // an Integer), corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag (Evaluate into a Guid): the text as it is.
     assert_eq!(text(run("ArrayWrite")), "Index out of bounds.");
     assert_eq!(text(run("JsonRemoveAt")), "Index out of bounds.");
     assert_eq!(
@@ -186,7 +186,7 @@ fn the_flag_answers_at_the_measured_raise_sites() {
 
 #[test]
 fn the_flag_answers_the_sites_measured_by_the_second_probe() {
-    // LastErrorFlagRuntimeCodes.al ListSites_ExcludeFlag, TextSites_ExcludeFlag, DateAndConversionSites_ExcludeFlag,
+    // corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag, TextSites_ExcludeFlag, DateAndConversionSites_ExcludeFlag,
     // IndexSites_ExcludeFlag (corpus pull request 1327). These sites were refused before that probe.
     for routine in ["ListRemoveAt", "ListSet", "PadRight"] {
         assert_eq!(text(run(routine)), NOT_CLASSIFIED, "{routine}");
@@ -213,13 +213,13 @@ fn the_flag_refuses_unmeasured_sites_that_share_a_measured_text() {
 
 #[test]
 fn the_flag_answers_recordref_finds_on_an_empty_set_where_measured() {
-    // The Record cells are measured (LastErrorFlagRuntimeCodes.al:NothingInsideFilter_EmptyTable_ExcludeFlag, P86LastError.al:339-353).
+    // The Record cells are measured (corpus:"ERR LastErr Codes Test"/NothingInsideFilter_EmptyTable_ExcludeFlag, corpus:"LT P86 Last Error"/RuntimeError_Other).
     assert_eq!(
         text(run("RecFindFirstFiltered")),
         "There is no NE Row within the filter.\\\\Filters: <redacted>"
     );
     assert_eq!(text(run("RecFindFirstEmpty")), "The NE Row table is empty.");
-    // Through a RecordRef: measured apart (LastErrorFlagRuntimeCodes.al RecordRef_*_ExcludeFlag, corpus pull request 1327).
+    // Through a RecordRef: measured apart (corpus:"ERR LastErr Codes Test" RecordRef_*_ExcludeFlag, corpus pull request 1327).
     for routine in ["RefFindFirstFiltered", "RefFindSetFiltered", "RefFindMinusFiltered"] {
         assert_eq!(
             text(run(routine)),
@@ -231,7 +231,7 @@ fn the_flag_answers_recordref_finds_on_an_empty_set_where_measured() {
         assert_eq!(text(run(routine)), "The NE Row table is empty.", "{routine}");
     }
     // Find('=') of an empty table hides the key through a RecordRef on every measured version (RecordRef_EmptyTable_NoFilter_ExcludeFlag
-    // `equal_true`, BC 27.5, 28.5 and 29.0); through a Record from BC 28 (FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS).
+    // `equal_true`, BC 27.5, 28.5 and 29.0); through a Record from BC 28 (corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag#'equal_true', guarded with BC28PLUS).
     for bc in ["27.5", "28.5", "29.0"] {
         assert_eq!(
             text(run_on(bc, "RefFindEqualEmpty")),
@@ -260,7 +260,7 @@ fn the_flag_answers_recordref_finds_on_an_empty_set_where_measured() {
 
 #[test]
 fn a_variant_record_slot_outside_an_assignment_is_not_converted_here() {
-    // Only `:=` is measured (types/variant/VariantRecordIdConversions.al, VaTConvert.al:76-101): an argument and `exit` do not
+    // Only `:=` is measured (corpus:"TYP Variant RecId Conv Test", corpus:"LT VaT Convert Errors"/TextVariant_To_Record_RecordRef_Codeunit_List): an argument and `exit` do not
     // raise the record-slot errors.
     for routine in ["TextVariantToRecordParameter", "TextVariantExitAsRecord"] {
         if let Err(Signal::Error(e)) = run(routine) {
@@ -275,7 +275,7 @@ fn a_variant_record_slot_outside_an_assignment_is_not_converted_here() {
 
 #[test]
 fn an_unassigned_variant_outside_an_assignment_keeps_mains_path() {
-    // VaTConvert.al:290-301 pins NotInitialized for `Dec := V`, not for a Decimal parameter.
+    // corpus:"LT VaT Convert Errors"/EmptyVariant_To_Types pins NotInitialized for `Dec := V`, not for a Decimal parameter.
     assert!(
         !matches!(run("UnassignedToDecimalParameter"), Err(Signal::Error(e)) if e.code == "NotInitialized"),
         "an argument took the assignment's rule"
@@ -284,7 +284,7 @@ fn an_unassigned_variant_outside_an_assignment_keeps_mains_path() {
 
 #[test]
 fn a_variant_as_a_condition_answers_the_measured_values_and_refuses_the_others() {
-    // VariantRecordIdConversions.al:238-265.
+    // corpus:"TYP Variant RecId Conv Test"/VariantAsCondition.
     match run("IfUnassigned") {
         Err(Signal::Error(e)) => assert_eq!(e.code, "NotInitialized"),
         other => panic!("{other:?}"),
@@ -309,7 +309,7 @@ fn a_null_in_a_shared_truth_test_is_refused_as_on_main() {
 
 #[test]
 fn uncreated_streams_answer_only_the_measured_forms() {
-    // StreamUncreatedUse.al:57-60, :123-124: WriteText(Text) and Write(Integer) answer 0.
+    // corpus:"STR Uncreated Use Test"/TryOut, corpus:"STR Uncreated Use Test"/UncreatedOutStream_EveryMethod: WriteText(Text) and Write(Integer) answer 0.
     assert_eq!(text(run("WriteTextOneUsed")), "0");
     assert_eq!(text(run("WriteIntUsed")), "0");
     for routine in [
@@ -324,15 +324,15 @@ fn uncreated_streams_answer_only_the_measured_forms() {
     ] {
         refused(routine);
     }
-    // Y62GoneInStream.al:GoneStream_Clear: Length of a cleared InStream raises NotInitialized, as before.
+    // corpus:"LT Y62 Gone InStream"/GoneStream_Clear: Length of a cleared InStream raises NotInitialized, as before.
     assert_eq!(text(run("LengthCleared")), "NotInitialized");
-    // StreamUncreatedUse.al:162-179: a BigInteger length into a Text reads as an Integer length.
+    // corpus:"STR Uncreated Use Test"/InStreamRead_TextWithBigIntegerLength: a BigInteger length into a Text reads as an Integer length.
     assert_eq!(text(run("ReadTextBigLength")), "3abc");
 }
 
 #[test]
 fn a_guid_compared_with_a_text_leaves_the_text_only_for_the_measured_form() {
-    // LastErrorFlagRuntimeCodes.al DateAndConversionSites_ExcludeFlag `guidtext_true`: `G = 'not a guid'`.
+    // corpus:"ERR LastErr Codes Test" DateAndConversionSites_ExcludeFlag `guidtext_true`: `G = 'not a guid'`.
     assert!(text(run("GuidEqText")).starts_with("Invalid format of GUID string."));
     for routine in ["GuidNeText", "TextEqGuid", "GuidEqCode"] {
         refused(routine);

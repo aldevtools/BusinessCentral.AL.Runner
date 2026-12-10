@@ -1,6 +1,6 @@
 use super::text::{split_variable_marked, text_separator};
 
-// xmlports/TestXmlPortTextFormatsContracts.al:VariableText_Import_QuotedUnquotedAndBlankValues
+// corpus:"Probe XmlPort Text Formats"/VariableText_Import_QuotedUnquotedAndBlankValues
 #[test]
 fn a_variable_text_record_splits_into_its_values() {
     let split = |l: &str| -> Vec<String> {
@@ -22,8 +22,8 @@ fn a_variable_text_record_splits_into_its_values() {
     );
 }
 
-// metadata/session-system/P94XpDelim.al:Getters_* (escaped alike); xmlports/shapes-properties/Y88XmlPortProbes.al:Y88_VariableText_DeclaredSeparatorGetters (real characters);
-// xmlports/shapes-properties/XpSeparatorGetterTokens.al:105-118 (lower-case tokens and <> are text, tokens inside a longer text are read)
+// metadata/session-system/P94XpDelim.al:Getters_* (escaped alike); corpus:"LT Y88 XmlPort Probes"/Y88_VariableText_DeclaredSeparatorGetters (real characters);
+// corpus:"XP SepG Tests"/SepG_FieldDelimiterAndSeparatorTokens (lower-case tokens and <> are text, tokens inside a longer text are read)
 #[test]
 fn a_declared_separator_reads_back_as_its_characters() {
     let read = |v: &str| text_separator(Some(v), ",");

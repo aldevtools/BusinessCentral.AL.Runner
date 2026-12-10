@@ -1,5 +1,5 @@
 //! ADR-062 stage 3: Execute checks around code a platform event starts (table triggers, event subscribers, OnOpenPage).
-//! Values: corpus `tests/al-language/permissions/permission-sets/Y84PermExecute.al` (Y84_Exec_*, BC 29.0 Linux CI).
+//! Values: corpus `corpus:"LT Y84 Perm Execute"` (Y84_Exec_*, BC 29.0 Linux CI).
 
 use crate::Session;
 use crate::permissions::{Access, Op};
@@ -9,7 +9,7 @@ use al_builtins::value::Value;
 
 impl Session {
     /// A record write that runs a table trigger needs Execute on the table first, before the table data permission
-    /// (Y84PermExecute.al Y84_Exec_TableDenied `t2_run`, `t2_call`: a set with table data but no Execute on the table
+    /// (corpus:"LT Y84 Perm Execute" Y84_Exec_TableDenied `t2_run`, `t2_call`: a set with table data but no Execute on the table
     /// gives `(Table <id> <name> Execute: <app>)`, not the Insert denial). A write that runs no trigger loads no code and is
     /// not checked (Insert(false) and a table without the trigger are not pinned and not checked).
     pub(crate) fn permission_table_trigger_execute(
@@ -36,7 +36,7 @@ impl Session {
     }
 
     /// Whether the call about to start is made by the code of an event subscriber. The code a subscriber calls is not
-    /// checked for Execute (Y84PermExecute.al Y84_Exec_Subscriber `sub_tab`, `sub_sub`, `sub_both`: a codeunit method called
+    /// checked for Execute (corpus:"LT Y84 Perm Execute" Y84_Exec_Subscriber `sub_tab`, `sub_sub`, `sub_both`: a codeunit method called
     /// from a subscriber runs under a set with no Execute on it, with and without the subscriber's own Execute).
     pub(crate) fn permission_caller_is_subscriber(&self) -> bool {
         if self.permission_caller.is_some() {
@@ -51,10 +51,10 @@ impl Session {
             .any(|a| a.name.eq_ignore_ascii_case("EventSubscriber"))
     }
 
-    /// The page whose OnOpenPage, OnInit or OnAfterGetRecord (Y90PermOpenPage.al:72-88 `on_init`, `after_get_record`) makes the call about to start, when the session grants Execute on codeunits by no wildcard
+    /// The page whose OnOpenPage, OnInit or OnAfterGetRecord (corpus:"LT Y90 Perm OpenPage"/Y90_Open_TriggerKinds `on_init`, `after_get_record`) makes the call about to start, when the session grants Execute on codeunits by no wildcard
     /// (an exact set). A codeunit call from OnOpenPage then ends the open with `Page <name> has to close.`, code
-    /// `FormAbort:Permission`, whether the codeunit is granted or not (Y84PermExecute.al Y84_Exec_PageOpen `page_page`,
-    /// `page_both`). Under a session that grants Execute on codeunits by wildcard the call is checked as any other (Y93WildScope.al:576-599).
+    /// `FormAbort:Permission`, whether the codeunit is granted or not (corpus:"LT Y84 Perm Execute" Y84_Exec_PageOpen `page_page`,
+    /// `page_both`). Under a session that grants Execute on codeunits by wildcard the call is checked as any other (corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour).
     pub(crate) fn permission_open_page_abort(&self, callee: usize) -> Option<Signal> {
         if self.permission_caller.is_some() {
             return None;
@@ -77,9 +77,9 @@ impl Session {
             id: u32::MAX,
             op: Op::Execute,
         };
-        // The callee is granted by name (a set the test assigned lists `codeunit "X" = X`): Y90PermOpenPage.al:91-118 (Y90_Open_D365BasicPlusAppSet,
+        // The callee is granted by name (a set the test assigned lists `codeunit "X" = X`): corpus:"LT Y90 Perm OpenPage"/Y90_Open_D365BasicPlusAppSet (Y90_Open_D365BasicPlusAppSet,
         // `Set('D365 BASIC')` + `Assign` of a set that grants the callee by name) opens the page, and so does an exact set with `system * = X`
-        // and the callee by name (Y90PermOpenPage.al:59,65, `exact_sys_star`, set LT Y90 P PagesSys). Y84PermExecute.al Y84_Exec_PageOpen
+        // and the callee by name (corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CodeunitStarSystemStarSet, `exact_sys_star`, set LT Y90 P PagesSys). corpus:"LT Y84 Perm Execute" Y84_Exec_PageOpen
         // `page_both` (the callee by name and no wildcard) aborts.
         let callee_id = heads[callee].id.unwrap_or(0);
         let named = eff.content.named_level(5, callee_id, Op::Execute as usize) == 1;
@@ -95,9 +95,9 @@ impl Session {
         match eff.level(wildcard) {
             0 => {}
             // A wildcard at Yes: the call is checked like any other, and the wildcard grants the callee whatever app declares it
-            // (Y93WildScope.al:165-244, `xa cu|W All`). The page opens: Y93WildScope.al:576-599 (q1 `Set('D365 BASIC')`, q2 plus
+            // (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_1, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_2, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_B_1, `xa cu|W All`). The page opens: corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour (q1 `Set('D365 BASIC')`, q2 plus
             // `codeunit * = X`, q4 an exact set of wildcards only, q5 `D365 BASIC` alone, which holds wildcard Execute on every kind),
-            // Y90PermOpenPage.al `set_not_exact`, `pages_cu_star`.
+            // corpus:"LT Y90 Perm OpenPage" `set_not_exact`, `pages_cu_star`.
             1 => return None,
             // `codeunit * = x` (Indirect): not measured.
             _ if on_open_page => {
@@ -111,8 +111,8 @@ impl Session {
     }
 
     /// The error that closes page `object` when a permission check of its open fails: `Page <name> has to close.`, code
-    /// `FormAbort:Permission` (Y84PermExecute.al Y84_Exec_PageOpen). The text names the page's Caption when it has one
-    /// (Y90PermOpenPage.al:36-37, `Page LT Y90 Shown Caption has to close.`), else its name. A CaptionML without Caption is not
+    /// `FormAbort:Permission` (corpus:"LT Y84 Perm Execute" Y84_Exec_PageOpen). The text names the page's Caption when it has one
+    /// (corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CaptionAndGrants, `Page LT Y90 Shown Caption has to close.`), else its name. A CaptionML without Caption is not
     /// pinned.
     pub(crate) fn page_close_for_permission(&self, object: usize) -> Signal {
         let heads = self.engine.program.objects.heads();
@@ -136,8 +136,8 @@ impl Session {
 }
 
 /// Whether an error of an action's OnAction comes out of the test page's Invoke with the code `TestWrapped:Permission`: an Execute
-/// denial (Y84PermExecute.al Y84_Exec_PageAction) and an Insert denial (permissions/permission-sets/
-/// RiskyPagePermissions.al:129).
+/// denial (corpus:"LT Y84 Perm Execute" Y84_Exec_PageAction) and an Insert denial (permissions/permission-sets/
+/// corpus:"LT P116 Page Perms"/P116_PageWithPermissions).
 pub(crate) fn wraps_as_permission(code: &str, message: &str) -> bool {
     matches!(code, "DB:ExecuteObjDenied" | "DB:ClientInsertDenied")
         && message.starts_with("Sorry, the current permissions prevented the action.")

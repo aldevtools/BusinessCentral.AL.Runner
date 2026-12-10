@@ -2,14 +2,14 @@
 //! Application's "Business Chart Impl." keeps behind Base Application's "Business Chart Buffer". It is plain data with no
 //! session, but its assembly is a server class (`server-prefix Microsoft.Dynamics.Nav.`), so the registry serves it.
 //!
-//! Pinned by tests/al-language/streams/AuEdgeTests.al:608 (BusinessChartBuffer_Initialize_InTest, real BC
+//! Pinned by corpus:"LT AU Edge Tests"/BusinessChartBuffer_Initialize_InTest (BusinessChartBuffer_Initialize_InTest, real BC
 //! 27-29): Initialize constructs it and calls `ClearMeasures`, SetXAxis sets `XDimension`, AddIntegerMeasure calls
 //! `AddMeasure(Caption, DataMeasureType)`, and GetXCaption reads `XDimension` back ('Month').
 //!
 //! Refused: every other member. `ShowChartCondensed` and `DataTable` are only seen through `Update`, which serializes the
 //! object for the BusinessChart add-in; no test pins that JSON, so neither is served.
 //!
-//! Microsoft's `BusinessChartData` behind "Business Chart Impl." (AuEdgeTests.al:608): constructor,
+//! Microsoft's `BusinessChartData` behind "Business Chart Impl." (corpus:"LT AU Edge Tests"/BusinessChartBuffer_Initialize_InTest): constructor,
 //! `ClearMeasures`, `AddMeasure`, `XDimension`. Entry points: `types`.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};

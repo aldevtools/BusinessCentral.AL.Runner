@@ -53,6 +53,21 @@ fn typed_values_take_the_typed_id() {
 }
 
 #[test]
+fn one_label_in_a_setfilter_takes_the_label_id() {
+    assert_eq!(
+        first_call_id("L: Label 'x', Locked = true;", "F.SetFilter('<>%1', L);"),
+        "FieldRef.SetFilterLabel#1"
+    );
+    // A Label in SetRange, or with a second value, keeps the catalog id.
+    for (body, id) in [
+        ("F.SetRange(L);", "FieldRef.SetRange#1"),
+        ("F.SetFilter('%1|%2', L, L);", "FieldRef.SetFilter#1"),
+    ] {
+        assert_eq!(first_call_id("L: Label 'x', Locked = true;", body), id, "{body}");
+    }
+}
+
+#[test]
 fn variant_values_take_the_variant_id() {
     for body in ["F.SetRange(V);", "F.SetRange(V, V);"] {
         assert_eq!(
@@ -85,7 +100,6 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("V: Variant;", "F.SetRange(V, F2.Value());", "FieldRef.SetRange#1"),
         ("", "F.SetRange(F2);", "FieldRef.SetRange#1"),
         ("V: Variant;", "F.SetFilter('%1|%2', V, V);", "FieldRef.SetFilter#1"),
-        ("", "F.SetFilter('%1', F2.Value());", "FieldRef.SetFilter#1"),
         ("", "F.SetFilter('a');", "FieldRef.SetFilter#1"),
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
@@ -95,7 +109,18 @@ fn every_other_shape_keeps_the_catalog_id() {
             "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
             "Record.SetFilter#1",
         ),
-        ("", "Rec.SetFilter(D, '%1', F2.Value());", "Record.SetFilter#1"),
+        // Two values, a Record.SetRange of two values, a value of a type lowering does not know: the catalog id.
+        (
+            "",
+            "Rec.SetFilter(D, '%1|%2', F2.Value(), F2.Value());",
+            "Record.SetFilter#1",
+        ),
+        ("X: Text;", "Rec.SetRange(D, X, X);", "Record.SetRange#1"),
+        (
+            "X: Text;",
+            "Rec.SetFilter(D, '%1|%2', X, F2.Value());",
+            "Record.SetFilter#1",
+        ),
         ("", "Rec.SetFilter(D, 'a');", "Record.SetFilter#1"),
         (
             "X: Integer;",
@@ -141,19 +166,60 @@ fn the_shapes_of_corpus_pr_1677_take_their_ids() {
 }
 
 /// The shapes corpus PR 1977 adds (SrcFilterConvertKinds.al, Gsf_RecTxt_*, Gsf_RecCode_*, Gsf_RecTxt_TwoValuesOr):
-/// `Record.SetFilter` with typed values (a Text or Code variable, or a text literal as in al-runner issue 6924).
+/// `Record.SetFilter` with typed values other than one Text, Code or Label (al-runner issue 6924); one Text value keeps
+/// `Record.SetFilterText#1` (the test below).
 #[test]
 fn record_setfilter_with_typed_values_takes_its_id() {
     for (vars, body) in [
         ("X: Date;", "Rec.SetFilter(D, '%1', X);"),
-        ("X: Text;", "Rec.SetFilter(D, '<>%1', X);"),
-        ("X: Code[50];", "Rec.SetFilter(D, '%1', X);"),
         ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);"),
-        (
-            "",
-            "Rec.SetFilter(D, '<>%1', '{00000000-0000-0000-0000-000000000000}');",
-        ),
+        ("X: Code[50];", "Rec.SetFilter(D, '<>%1|%2', X, X);"),
     ] {
         assert_eq!(first_call_id(vars, body), "Record.SetFilterTyped#1", "{body}");
+    }
+}
+
+/// A Text, Code or Label value of `Record.SetRange` and `Record.SetFilter`, and one `FieldRef.Value()` of `Record.SetFilter`
+/// and `FieldRef.SetFilter` (al-runner issue 9656, corpus PR 2022: GuidFieldTextFilter.al, GuidFieldTextFilterMore.al).
+#[test]
+fn a_text_value_and_a_fieldref_value_take_their_ids() {
+    for (vars, body, id) in [
+        ("X: Text[100];", "Rec.SetRange(D, X);", "Record.SetRangeText#1"),
+        ("X: Code[50];", "Rec.SetRange(D, X);", "Record.SetRangeText#1"),
+        (
+            "",
+            "Rec.SetRange(D, '{00000000-0000-0000-0000-000000000000}');",
+            "Record.SetRangeText#1",
+        ),
+        (
+            "L: Label 'x', Locked = true;",
+            "Rec.SetRange(D, L);",
+            "Record.SetRangeText#1",
+        ),
+        ("X: Text;", "Rec.SetFilter(D, '<>%1', X);", "Record.SetFilterText#1"),
+        ("X: Code[50];", "Rec.SetFilter(D, '>%1', X);", "Record.SetFilterText#1"),
+        ("", "Rec.SetFilter(D, '%1', 'x');", "Record.SetFilterText#1"),
+        (
+            "L: Label 'x', Locked = true;",
+            "Rec.SetFilter(D, '<>%1', L);",
+            "Record.SetFilterText#1",
+        ),
+        (
+            "",
+            "Rec.SetFilter(D, '<>%1', F2.Value());",
+            "Record.SetFilterFieldRefValue#1",
+        ),
+        (
+            "",
+            "F.SetFilter('<>%1', F2.Value());",
+            "FieldRef.SetFilterFieldRefValue#1",
+        ),
+        (
+            "",
+            "F.SetFilter('%1', F2.Value());",
+            "FieldRef.SetFilterFieldRefValue#1",
+        ),
+    ] {
+        assert_eq!(first_call_id(vars, body), id, "{body}");
     }
 }
