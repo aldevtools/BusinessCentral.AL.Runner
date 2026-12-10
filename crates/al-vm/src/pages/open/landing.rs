@@ -158,6 +158,19 @@ impl Session {
         Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
     }
 
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    pub(in crate::pages) fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::FindLast, &probe, &mut [])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(false);
+        }
+        Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
+    }
+
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
     /// the first row of the view (the shape of AiListOrderTests.al:851, :871).
     pub(super) fn onopenpage_left_rec_past_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {

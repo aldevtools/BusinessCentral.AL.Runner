@@ -1,0 +1,4 @@
+# key	entry
+# The shape of corpus PR 2072 (merged as e5f2752) HostMovesPartToSecond_OpenView_PartFirstRow; main refuses it. Every other
+# test flips one fact of that shape and keeps main's result.
+NB HMP Tests::HostGet_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2072 HostMovesPartToSecond_OpenView_PartFirstRow)

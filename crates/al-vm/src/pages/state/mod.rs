@@ -756,6 +756,9 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
+    /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
+    pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
