@@ -1,2 +1,0 @@
-{ "id": "7e2a4b10-9470-4000-8000-0000000001b1", "name": "IS NoInstall N", "publisher": "AL Runner", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "runtime": "16.0", "target": "OnPrem", "idRanges": [ { "from": 52982, "to": 52985 } ] }

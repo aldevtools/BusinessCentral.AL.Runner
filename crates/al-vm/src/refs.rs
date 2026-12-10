@@ -1819,7 +1819,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
