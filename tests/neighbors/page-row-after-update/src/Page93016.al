@@ -1,4 +1,4 @@
-page 93016 "NB10563 Card_View_KeyOther"
+page 93016 "NB10563 P93016"
 {
     PageType = Card;
     SourceTable = "NB10563 Row";

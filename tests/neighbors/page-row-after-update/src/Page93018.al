@@ -1,4 +1,4 @@
-page 93018 "NB10563 Triggers_FindRecord_View"
+page 93018 "NB10563 P93018"
 {
     PageType = List;
     SourceTable = "NB10563 Row";

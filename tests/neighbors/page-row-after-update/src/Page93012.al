@@ -1,4 +1,4 @@
-page 93012 "NB10563 Triggers_AGR_AGCR_Edit_WholeRow"
+page 93012 "NB10563 P93012"
 {
     PageType = List;
     SourceTable = "NB10563 Row";

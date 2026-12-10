@@ -1,4 +1,4 @@
-page 93013 "NB10563 Triggers_AGR_View_KeyOther"
+page 93013 "NB10563 P93013"
 {
     PageType = List;
     SourceTable = "NB10563 Row";

@@ -1,4 +1,4 @@
-page 93011 "NB10563 Edit_KeyOther"
+page 93011 "NB10563 P93011"
 {
     PageType = List;
     SourceTable = "NB10563 Row";

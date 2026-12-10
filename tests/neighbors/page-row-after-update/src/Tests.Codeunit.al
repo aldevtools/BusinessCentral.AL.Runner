@@ -17,7 +17,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Measured_View_KeyOther()
     var
-        TP: TestPage "NB10563 Measured_View_KeyOther";
+        TP: TestPage "NB10563 P93010";
     begin
         Setup();
         TP.OpenView();
@@ -28,7 +28,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Edit_KeyOther()
     var
-        TP: TestPage "NB10563 Edit_KeyOther";
+        TP: TestPage "NB10563 P93011";
     begin
         Setup();
         TP.OpenEdit();
@@ -39,7 +39,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Triggers_AGR_AGCR_Edit_WholeRow()
     var
-        TP: TestPage "NB10563 Triggers_AGR_AGCR_Edit_WholeRow";
+        TP: TestPage "NB10563 P93012";
     begin
         Setup();
         TP.OpenEdit();
@@ -50,7 +50,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Triggers_AGR_View_KeyOther()
     var
-        TP: TestPage "NB10563 Triggers_AGR_View_KeyOther";
+        TP: TestPage "NB10563 P93013";
     begin
         Setup();
         TP.OpenView();
@@ -61,7 +61,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure NonKeyChanged_View()
     var
-        TP: TestPage "NB10563 NonKeyChanged_View";
+        TP: TestPage "NB10563 P93014";
     begin
         Setup();
         TP.OpenView();
@@ -72,7 +72,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure FilterGroup2_View()
     var
-        TP: TestPage "NB10563 FilterGroup2_View";
+        TP: TestPage "NB10563 P93015";
     begin
         Setup();
         TP.OpenView();
@@ -83,7 +83,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Card_View_KeyOther()
     var
-        TP: TestPage "NB10563 Card_View_KeyOther";
+        TP: TestPage "NB10563 P93016";
     begin
         Setup();
         TP.OpenView();
@@ -94,7 +94,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure SortedByName_View()
     var
-        TP: TestPage "NB10563 SortedByName_View";
+        TP: TestPage "NB10563 P93017";
     begin
         Setup();
         TP.OpenView();
@@ -105,7 +105,7 @@ codeunit 93002 "NB10563 Tests"
     [Test]
     procedure Triggers_FindRecord_View()
     var
-        TP: TestPage "NB10563 Triggers_FindRecord_View";
+        TP: TestPage "NB10563 P93018";
     begin
         Setup();
         TP.OpenView();

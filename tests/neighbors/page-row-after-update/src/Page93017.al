@@ -1,4 +1,4 @@
-page 93017 "NB10563 SortedByName_View"
+page 93017 "NB10563 P93017"
 {
     PageType = List;
     SourceTable = "NB10563 Row";

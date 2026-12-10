@@ -1,4 +1,4 @@
-page 93015 "NB10563 FilterGroup2_View"
+page 93015 "NB10563 P93015"
 {
     PageType = List;
     SourceTable = "NB10563 Row";
