@@ -207,12 +207,18 @@ codeunit 50460 "L Tests"
     end;
 
     [ModalPageHandler] procedure DModal(var P: TestPage "L Codes D")
+    var D: Record "L Code D";
     begin
         case Cfg.Mode() of
             1: P.OK().Invoke();
             2: P.Cancel().Invoke();
             3: P.Close();
+            8: begin P.GoToKey('C2'); P.OK().Invoke(); end;
             12: begin P.GoToKey('C1'); P.Close(); end;
+            13: begin P.GoToKey('C2'); D.Get('C2'); D.Delete(); P.OK().Invoke(); end;
+            14: begin D.Get('C1'); D.Description := 'x'; D.Modify(); P.OK().Invoke(); end;
+            15: begin D.Get('C1'); D.Description := 'x'; D.Modify(); P.GoToKey('C1'); P.OK().Invoke(); end;
+            16: begin D.Get('C1'); D.Delete(); P.OK().Invoke(); end;
         end;
     end;
 }
@@ -390,8 +396,70 @@ fn a_veto_from_a_card_is_refused() {
 }
 
 #[test]
-fn a_lookup_from_a_new_row_of_a_list_keeps_the_earlier_path() {
-    let got = outcome("OpenEdit", "RefP", 1, "none", 2, "", true);
-    // Not served (the cell ListFieldNewRow_* stores no row, which this runner cannot do yet): the earlier path writes and inserts the row, as before.
-    assert!(fails_with(&got, "OBS v=C1 q=Q-codesP LookupOK; C-codesP; "), "{got:?}");
+fn a_page_with_row_triggers_refuses_a_close_after_the_handler_changed_a_related_row() {
+    // The page's buffer is not the store: a change or a delete through a Record variable, before or after the move, with the
+    // GoToKey that returned at the first row or none, is seen at the close (no cell measures it).
+    for mode in [13, 14, 15, 16] {
+        let got = outcome("OpenEdit", "RefD", mode, "none", 3, "", false);
+        assert!(
+            not_run_with(&got, "closed after the handler changed a related row"),
+            "{mode}: {got:?}"
+        );
+    }
+    // The control: the move to the second row with no change is measured (corpus-pr2059:"CEM Lookup Trigger Tests"
+    // `ListFieldGetRecord_Lookup_HandlerPicksSecondOk_NoError`).
+    let got = outcome("OpenEdit", "RefD", 8, "none", 3, "", false);
+    assert!(
+        matches!(&got, Outcome::Fail(m) if m.starts_with("OBS v=C2 ")),
+        "{got:?}"
+    );
+}
+
+/// A lookup from a new row of a List, the key typed: the value after the lookup and the stored rows after it, and the value the
+/// stored row has after the List closes (`close`).
+fn new_row(mode: u8, rows: u8, source: &str, close: bool) -> Outcome {
+    let after = if close {
+        "P.Close(); R.Get('R9'); Error('OBS %1', R.RefP);"
+    } else {
+        "Error('OBS v=%1 n=%2', P.RefP.Value(), R.Count());"
+    };
+    let test = format!(
+        "[Test] [HandlerFunctions('PModal')] procedure T() var P: TestPage \"L Rows\"; R: Record \"L Row\"; begin Setup({mode}, '{source}', 'codesP', {rows}, ''); \
+         P.OpenEdit(); P.New(); P.No.SetValue('R9'); P.RefP.Lookup(); {after} end;"
+    );
+    let mut o = al_testkit::outcomes_in(&SRC.replace("{TEST}", &test), "L Tests");
+    assert_eq!(o.len(), 1, "{o:?}");
+    o.remove(0).1
+}
+
+#[test]
+fn a_lookup_from_a_new_row_of_a_list_assigns_the_draft_and_stores_nothing() {
+    // corpus-pr2059:"CEM Lookup Tests" `ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError` `value=C1 ... (1 rows)`, `value= ... (1 rows)`;
+    // the List stores the draft, with the value, when it closes (corpus-pr2114:"CEM Lookup Bare Tests"
+    // `ListFieldBareNewRow_Lookup_Rows3HandlerOkFirstRow_NoError` `closed`).
+    for (mode, close, want) in [
+        (1, false, "OBS v=C1 n=1"),
+        (3, false, "OBS v= n=1"),
+        (1, true, "OBS C1"),
+    ] {
+        let got = new_row(mode, 2, "none", close);
+        assert!(fails_with(&got, want), "{mode} {close}: {got:?}");
+    }
+}
+
+#[test]
+fn a_veto_from_a_new_row_of_a_list_is_refused() {
+    // The cells of a new row have no veto: the first ask reported LookupOK as they do, so the earlier path cannot answer the rest.
+    let got = new_row(1, 2, "vetoonce", false);
+    assert!(not_run_with(&got, "no cell measures with a veto"), "{got:?}");
+}
+
+#[test]
+fn a_lookup_from_a_new_row_of_a_list_in_a_mode_no_cell_measures_keeps_the_earlier_path() {
+    // The plain page over two rows has cells for OK and Close() from a new row, not for a return or Cancel (the earlier path
+    // answers: nothing is written); a related table of three rows has no cell either (the earlier path writes and stores the row).
+    for (mode, rows, want) in [(2, 2, "OBS v= n=1"), (1, 3, "OBS v=C1 n=2")] {
+        let got = new_row(mode, rows, "none", false);
+        assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
+    }
 }

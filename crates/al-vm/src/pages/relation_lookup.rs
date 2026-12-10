@@ -225,6 +225,7 @@ impl Session {
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
         });
         if !confirmed {
+            self.relation_cancel_stores_draft(st, &related)?;
             return Ok(Value::Null);
         }
         self.write_relation_pick(st, idx, &related, pos)?;
@@ -238,6 +239,12 @@ impl Session {
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = picked.borrow().fields[pos].clone();
+        // A lookup from the new row of a List: the value goes into the draft row (`relation_lookup_draft.rs`).
+        if related.borrow().relation_cell.is_some_and(|c| c.draft)
+            && self.relation_pick_into_draft(st, idx, &table_def.fields[pos].ty, value.clone())
+        {
+            return Ok(());
+        }
         // A lookup from a List that picks the row the field holds writes nothing, so nothing validates it, also when the row is
         // gone (corpus-pr2114:"CEM Lookup Bare More Tests" `ListFieldHolds_Lookup_HandlerPicksC2Ok_RowDeleted` `value=C2`).
         if Self::relation_pick_is_held(related, &self.control_value(st, idx)?, &value) {

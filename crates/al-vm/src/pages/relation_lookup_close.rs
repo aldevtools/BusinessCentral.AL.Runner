@@ -11,7 +11,7 @@
 //! `note_relation_close` (by `close_with`), `relation_close_action` (by `close_action`), `relation_pick_written`,
 //! `relation_lookup_error` (by `lookup_through_page`), `relation_close_page_error` (by `close_with`), `relation_errors_served`
 //! (by `page_close` and `close_modal_after_handler_error`), `close_relation_lookup_after_handler_error`,
-//! `relation_open_runs_once` (by `lookup_pre_open`).
+//! `relation_open_runs_once` (by `lookup_pre_open`). The new row of a List is `relation_lookup_draft.rs`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
 use super::relation_lookup_cells::{Cell, CellOrigin, CloseError, MAX_ROWS, MISS, Modes, cell_for, has, mode_of};
@@ -120,7 +120,9 @@ impl Session {
         let Some(origin) = origin else {
             return Ok(None);
         };
-        if origin == RelationOrigin::List && st.borrow().draft {
+        // The new row of a List has cells of its own (`relation_lookup_draft.rs`), for a row whose key was typed and is not stored.
+        let new_row = origin == RelationOrigin::List && st.borrow().draft;
+        if new_row && !self.relation_new_row_typed(st)? {
             return Ok(None);
         }
         let ctl = &page_of(&engine, st).controls[idx];
@@ -185,7 +187,7 @@ impl Session {
                         // One row more than a cell has: a larger table has no row.
                         let rows = self.view_rows(&rec, MAX_ROWS + 1)?;
                         let start = Self::lookup_start_of(holds_value, start, &rows);
-                        cell_for(page, cell_origin, rows.len(), start).map(|cell| {
+                        cell_for(page, cell_origin, rows.len(), start, new_row).map(|cell| {
                             let mut r = related.borrow_mut();
                             // A Card reads the row again at the close (TT CardFieldGetRecord_*); only a List defers the reads.
                             if cell_origin == CellOrigin::List {
@@ -424,9 +426,9 @@ impl Session {
     /// - From a ListPart or a List field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`,
     ///   _HandlerPicksC2Ok `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`; corpus PR 2059
     ///   ListField_Lookup_*, ListFieldOpenView_Lookup_* and CemLookupPageCodeTests.al `*_NoError` of the same names).
-    /// - A lookup from a new row of a List is not served (`relation_origin`): BC assigns the value to the draft row and stores no
-    ///   row (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerOkFirstRow_NoError `value=C1 ... (1 rows)`), the
-    ///   runner's write inserts the row, so that lookup keeps the earlier path.
+    /// - A lookup from a new row of a List with a cell of its own (`Cell::draft`) assigns the value to the draft row and stores no
+    ///   row (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerOkFirstRow_NoError `value=C1 ... (1 rows)`); that
+    ///   write and the store at Cancel are `relation_lookup_draft.rs`.
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Result<Option<bool>, Signal> {
         let Some(origin) = Self::pinned_origin(related) else {
             return Ok(None);

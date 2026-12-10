@@ -102,6 +102,9 @@ pub(crate) struct Cell {
     /// The rows of the related table.
     pub(super) rows: usize,
     pub(super) start: LookupStart,
+    /// The control sits on the new row of the List (`TestPage.New()`, the key typed, the row not stored): the confirmed value goes
+    /// into that draft row and the page stores the row later (`relation_lookup_draft.rs`).
+    pub(super) draft: bool,
     /// The handler modes served.
     pub(super) modes: Modes,
     /// The modes with an OnQueryClosePage that refuses the close (always, or once).
@@ -131,6 +134,7 @@ const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStar
         origin,
         rows,
         start,
+        draft: false,
         modes,
         veto: NONE,
         then_error: NONE,
@@ -295,6 +299,19 @@ const CELLS: &[Cell] = &[
         ..cell(Bare, List, 3, MIDDLE_OF_3, BARE | GO1 | GO0)
     },
     cell(Bare, List, 3, NO_ROW_OF_3, BARE | GO1),
+    // LT ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError (the plain page over two rows, the new row's key typed): only
+    // what the lookup leaves in the draft row is measured; a mode, an error or a veto the row lacks keeps the earlier path.
+    Cell {
+        draft: true,
+        main_open: true,
+        ..cell(Plain, List, 2, BLANK, OK | CLOSE)
+    },
+    // BT ListFieldBareNewRow_Lookup_Rows3Handler{Returns,OkFirstRow,Cancel,Close,PicksSecondOk}_NoError (three rows, the new row's
+    // key typed). Rows0HandlerOkFirstRow_NoError is the page's own TestActionNotFound: the earlier path.
+    Cell {
+        draft: true,
+        ..cell(Bare, List, 3, BLANK, BARE | GO1)
+    },
     // TT CardFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel}_NoError; BM CardFieldPageA_Lookup_Handler{Returns,
     // OkFirstRow}_Veto{Always,Once} are answered as the earlier path does (`refuse_relation_close_veto`).
     cell(A, Card, 3, BLANK, R | OK | CANCEL),
@@ -307,10 +324,16 @@ const CELLS: &[Cell] = &[
 ];
 
 /// The row of the table for a lookup page of shape `page`, from `origin`, over `rows` related rows, started as `start`.
-pub(super) fn cell_for(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStart) -> Option<&'static Cell> {
+pub(super) fn cell_for(
+    page: CodePage,
+    origin: CellOrigin,
+    rows: usize,
+    start: LookupStart,
+    draft: bool,
+) -> Option<&'static Cell> {
     CELLS
         .iter()
-        .find(|c| c.page == page && c.origin == origin && c.rows == rows && c.start == start)
+        .find(|c| c.page == page && c.origin == origin && c.rows == rows && c.start == start && c.draft == draft)
 }
 
 /// The mode of the handler's calls `calls` on the lookup page, when `goto` is the window position of the row GoToKey moved to.

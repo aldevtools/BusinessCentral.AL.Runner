@@ -382,12 +382,7 @@ impl Session {
         if cell.goto == GotoAfterChange::Refuse {
             // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before
             // the GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
-            let view = self.view_rows(&rec, MAX_ROWS + 1)?;
-            let unchanged = {
-                let s = st.borrow();
-                view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored))
-            };
-            if !unchanged {
+            if !self.relation_store_is_snapshot(st)? {
                 return unsupported(
                     "GoToKey on a TableRelation lookup page from a List after the handler changed a related row (not measured)",
                 );
@@ -402,6 +397,16 @@ impl Session {
         Ok(Some(Value::Boolean(true)))
     }
 
+    /// Whether the related table still holds the rows the open took (`PageState::window`, row by row, as many as a cell has). The
+    /// page's own buffer is not the store: a handler that changed or deleted a related row through a Record variable leaves the
+    /// buffer as it was, so every place that consumes the buffered row (a GoToKey, the close and its pick) asks the store.
+    fn relation_store_is_snapshot(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let view = self.view_rows(&rec, MAX_ROWS + 1)?;
+        let s = st.borrow();
+        Ok(view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored)))
+    }
+
     /// The close of a relation lookup page whose open deferred its reads: the row the page stands on is read once before
     /// OnQueryClosePage unless the last row read is that row (`R:D1;` after the window, none after GoToKey to the row read last);
     /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
@@ -413,6 +418,18 @@ impl Session {
         if Self::open_is_the_cells(st) && Self::pinned_origin(st).is_none() {
             return unsupported(
                 "a TableRelation lookup from a List, closed after a call the cells do not make (not measured)",
+            );
+        }
+        // The close consumes the row the page stands on (and the pick the buffered key): on a page that opens the cells' way and
+        // whose GoToKey refuses a changed related table, the close refuses it too, whatever moved the page (a GoToKey that
+        // returned at the first row, a change after the move).
+        let goto_refuses = st
+            .borrow()
+            .relation_cell
+            .is_some_and(|c| c.goto == GotoAfterChange::Refuse);
+        if Self::open_is_the_cells(st) && goto_refuses && !self.relation_store_is_snapshot(st)? {
+            return unsupported(
+                "a TableRelation lookup from a List closed after the handler changed a related row (not measured)",
             );
         }
         let LookupReads::Deferred(_) = st.borrow().relation_reads else {

@@ -1879,11 +1879,22 @@ codeunit 52099 "NB3 Help"
                     Card.OpenEdit();
                     Card.GoToRecord(Row);
                 end;
-            'new':
+            'new', 'newclose':
                 begin
                     L.OpenEdit();
                     L.New();
                     L."Code".SetValue('R9');
+                end;
+            'newblank':
+                begin
+                    L.OpenEdit();
+                    L.New();
+                end;
+            'newdup':
+                begin
+                    L.OpenEdit();
+                    L.New();
+                    L."Code".SetValue('R1');
                 end;
             'rec':
                 begin
@@ -1903,6 +1914,10 @@ codeunit 52099 "NB3 Help"
             else
                 V := LookList(L, Which);
             InRows := RowsText();
+            if How = 'newclose' then begin
+                L.Close();
+                InRows += ' closed=' + RowsText();
+            end;
             Error('NB_NO_ERROR');
         end;
         exit(StrSubstNo('v=%1 | err=%2 %3 | log=%4 | rowsIn=%5 | rows=%6', V, GetLastErrorText(), GetLastErrorCode(), Cfg.Take(), InRows, RowsText()));
@@ -2101,6 +2116,67 @@ codeunit 52099 "NB3 Help"
                     if Rl.Get('C2') then
                         Rl.Delete();
                     P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            15:
+                begin
+                    P.GoToKey('C2');
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.OK().Invoke();
+                end;
+            16:
+                begin
+                    P.GoToKey('C2');
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.OK().Invoke();
+                end;
+            17:
+                begin
+                    if Rl.Get('C1') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            18:
+                begin
+                    if Rl.Get('C1') then
+                        Rl.Delete();
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            19:
+                begin
+                    if Rl.Get('C1') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.OK().Invoke();
+                end;
+            20:
+                begin
+                    if Rl.Get('C1') then
+                        Rl.Delete();
+                    P.OK().Invoke();
+                end;
+            21:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.Cancel().Invoke();
+                end;
+            22:
+                begin
+                    P.GoToKey('C2');
+                    if Rl.Get('C3') then
+                        Rl.Delete();
                     P.OK().Invoke();
                 end;
         end;
