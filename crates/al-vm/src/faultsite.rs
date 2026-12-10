@@ -15,7 +15,7 @@
 use crate::Session;
 
 /// One routine on the stack: its object, its routine index and the statement it was running.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FaultFrame {
     pub object: usize,
     pub routine: usize,

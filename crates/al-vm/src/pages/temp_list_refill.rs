@@ -1,11 +1,11 @@
 //! What the expression-bound controls of a read-only List over a temporary source table show after an action that refills Rec
-//! (al-runner issue 7419). The corpus pins it for one page (testpage/TempListExpressionRefill.al, page 66411): every read of a
+//! (al-runner issue 7419). The corpus pins it for one page (corpus:"TP TmpExpr Tests", page 66411): every read of a
 //! control bound to a method of the record, a built-in call or a concatenation gives the value of the row the page stands on
 //! now, after OnOpenPage, after an action that deletes every row and inserts others (three other rows, the same keys with
 //! other values, one row, no row; with `CurrPage.Update(false)`; with `Rec.FindFirst()`), after `Filter.SetFilter`, `First`,
-//! `Next` and `Last`, with a filter no row matches and after the filter is removed (:297-303, :313-319, :329-335, :345-351,
-//! :361-367, :377-383, :393-399, :409-415, :425-431, :441-447), opened with OpenView and run modally into a ModalPageHandler
-//! (:456-537).
+//! `Next` and `Last`, with a filter no row matches and after the filter is removed (corpus:"TP TmpExpr Tests"/OpenView_NoAction_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterOnSecondRow, corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterWithoutMatch,
+//! corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRowsWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRowsFindFirst_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_SameKeysOtherValues_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_OneRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRowWithUpdate_FilterAndFirst), opened with OpenView and run modally into a ModalPageHandler
+//! (corpus:"TP TmpExpr Tests"/RunModal_NoAction_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRowsWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_SameKeysOtherValues_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_NoRow_FilterAndFirst).
 //!
 //! The entry predicate states each fact of that page and requires it, its trigger code included (`refill_body`): any other page
 //! keeps the earlier rules of `shown.rs`.
@@ -104,7 +104,7 @@ enum Trigger {
     Action,
 }
 
-/// Whether routine `routine` of page `object` does only what the triggers of the pinned page do (testpage/TempListExpressionRefill.al,
+/// Whether routine `routine` of page `object` does only what the triggers of the pinned page do (corpus:"TP TmpExpr Tests",
 /// page 66411): it reaches `Rec.DeleteAll()` (the refill), and every call it makes, through the page's own procedures, is one of
 /// `Rec.IsEmpty()`, `Rec.DeleteAll()`, `Rec.Init()` and `Rec.Insert()` (the procedure `Fill` and `AddRow` of OnOpenPage and of every
 /// action), and in an action also `Rec.FindFirst()` and `CurrPage.Update(false)` (the actions ThreeOtherFindFirst and

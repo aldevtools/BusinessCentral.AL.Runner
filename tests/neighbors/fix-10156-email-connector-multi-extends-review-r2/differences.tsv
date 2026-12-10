@@ -1,0 +1,10 @@
+# key	entry
+# Main refused these casts (enum_implements_derived_only); head serves the rule of corpus pull request 1886
+# (IxEnumOtherInterface.al:56, System Application's shape; :565 "Unable to cast" at the base's list position).
+N11 Email Like Tests::EmailLike_EmptyLoopToBase	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+N11 Email Like Tests::EmailLike_CastToBaseAt7	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+# Main raised "Enum does not contain value N."; BC raises "Unable to cast enum ... at index i" when the enum declares an
+# UnknownValueImplementation, none for the cast's interface (IxEnumOtherInterface.al:565, :582; IxEnumCrossApp.al).
+N11 Def Base Unknown Der Tests::DefBaseUnknownDer_CastToBaseAt0	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+N11 Guarded Tests::DefBaseUnknownDer_GuardedRun	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)
+N11 Unknown Base Tests::UnknownBase_CastToDerivedAt7	ASSUMED enum-lists-base-and-derived-interface (corpus PR 1886)

@@ -1,14 +1,18 @@
-//! What a run takes from the manifests and the package readers into the compiled program's apps.
+//! What a run takes from the manifests, the package readers and the caller's assumptions into the compiled program.
 
 use super::Manifest;
 use std::sync::Arc;
 
 /// Sets the manifest facts (publisher, version, resources, layout files, ...) on `program`'s apps, `manifests[i]` on app `i`,
-/// and the reader of the layout files of each app in `layout_sources` (by app id).
+/// the reader of the layout files of each app in `opts.layout_sources` (by app id), and the apps of `ws` whose
+/// compile used a dependency only a floor implies (al-sema `Workspace::apps_using_implied_dependencies`, al-runner issue
+/// 10087), into `Program::implied_compile_apps`: a test that reaches their objects carries
+/// `application-floor-implies-dependencies` (al-vm `app_graph.rs`). The apps a stored compile carries stay.
 pub(super) fn apply(
     program: &mut Arc<al_ir::Program>,
     manifests: &[Manifest],
-    layout_sources: &[(String, al_ir::LayoutSourceRef)],
+    opts: &super::RunOptions,
+    ws: &al_sema::Workspace,
 ) {
     let program = Arc::make_mut(program);
     for (app, m) in program.apps.iter_mut().zip(manifests) {
@@ -23,10 +27,18 @@ pub(super) fn apply(
         (app.translations, app.package_data, app.package_data_files) = m.shipped_files();
         app.translation_files = m.translation_files.clone();
         app.translation_source = m.translation_source.clone();
+        app.web_services = m.web_services.clone();
+        app.implied_dependencies = m.implied_dependencies.clone();
+        app.listed_dependencies = m.listed_dependencies.clone();
     }
-    for (id, source) in layout_sources {
+    for (id, source) in &opts.layout_sources {
         if let Some(app) = program.apps.iter_mut().find(|a| a.id.eq_ignore_ascii_case(id)) {
             app.layout_source = Some(source.clone());
         }
     }
+    program
+        .implied_compile_apps
+        .extend(ws.apps_using_implied_dependencies());
+    program.implied_compile_apps.sort_unstable();
+    program.implied_compile_apps.dedup();
 }

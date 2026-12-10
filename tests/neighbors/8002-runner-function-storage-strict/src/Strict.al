@@ -33,7 +33,7 @@ codeunit 50901 "Nb8002S A Keeps"
     end;
 }
 
-// Neighbor: the next codeunit reads the sequence. Not measured: refused as on main (BC 28 without the strict-after-refused
+// Neighbor: the next codeunit reads the sequence. Not measured: refused as on main (BC 28 without the ran-after-refused-step
 // flag, as no test of the earlier codeunit is refused now).
 codeunit 50902 "Nb8002S B Later Codeunit"
 {

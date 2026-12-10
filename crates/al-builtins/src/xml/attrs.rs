@@ -209,6 +209,7 @@ pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option
 /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)`: as `XmlAttributeCollection.Set` with a namespace
 /// (corpus:"LT P104 AttrCollection"/Three, corpus:"LT P104 AttrCollection"/P104_Remove_Attribute `<e a="1" p1:c="3" xmlns:p1="urn:x" />`).
 pub(super) fn set_attribute_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let owner = recv(r)?;
     if let Some(mut plain) = empty_namespace_args(&owner, a)? {
         let mut owner_value = tagged("XmlElement", owner);
@@ -273,21 +274,38 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     Ok(Value::Null)
 }
 
+/// The collection sizes corpus PR 1856 called `Get` on: the count is the element's attributes with its namespace declarations
+/// (`attrs_of`), whether the element was read or built. Parsed `<r a="1" b="2"/>` and `<r/>` (XmlListGetBounds.al:234, :261);
+/// built with SetAttribute, Add(XmlAttribute), SetAttribute(Name, Namespace, Value) and CreateNamespaceDeclaration (count 2,
+/// XmlListGetReceivers.al:479, :506, :533, :560); parsed with namespace declarations, counts 2, 1, 2 and 3 (:587, :609, :629, :651).
+const MEASURED_ATTR_COUNTS: [i32; 4] = [0, 1, 2, 3];
+
+/// `XmlAttributeCollection.Get(Index, var Attribute)` out of range as a statement raises the index itself as the text, with the
+/// code `IndexOutOfBounds`; the Boolean form returns false and leaves the variable. Assumed (`xml-attrs-get-out-of-range`, corpus
+/// PR 1856) for the counts [`MEASURED_ATTR_COUNTS`] and the indexes of [`is_measured_get_index`]. Every other count or index keeps
+/// its refusal.
 pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let Value::Integer(i) = a[0] else {
         return unsupported("attribute index that is not an Integer");
     };
-    match usize::try_from(i - 1)
-        .ok()
-        .and_then(|i| attrs_of(&owner).get(i).cloned())
-    {
+    let attrs = attrs_of(&owner);
+    match usize::try_from(i - 1).ok().and_then(|i| attrs.get(i).cloned()) {
         Some(at) => {
             a[1] = tagged("XmlAttribute", at);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        None => unsupported("XmlAttributeCollection.Get out of range, result unused (error text not pinned yet)"),
+        None => {
+            let count = i32::try_from(attrs.len()).unwrap_or(i32::MAX);
+            if !(MEASURED_ATTR_COUNTS.contains(&count) && is_measured_get_index(count, i)) {
+                return unsupported(
+                    "XmlAttributeCollection.Get out of range of a collection the corpus does not measure, result unused",
+                );
+            }
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlAttrsGetOutOfRange);
+            crate::native::raise(i.to_string(), "IndexOutOfBounds")
+        }
     }
 }
 

@@ -1,0 +1,22 @@
+{
+  "id": "8d1a2b3c-0000-4000-8000-000000987901",
+  "name": "VIN Nb",
+  "publisher": "VIN Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 69790,
+      "to": 69799
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}

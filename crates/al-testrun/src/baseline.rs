@@ -401,7 +401,8 @@ pub fn run_traced_halting(
         company_name: company_name.clone(),
         notes: &mut notes,
         stopped: &mut stopped,
-        ran: 0,
+        ran: Default::default(),
+        stopped_roots: Default::default(),
         steps_built: 0,
         step_failed: false,
         unknown_session: None,
@@ -458,7 +459,8 @@ pub fn run_traced_halting(
         st.run_root(&mut session, k);
         k += 1;
     }
-    let crate::baseline_roots::RootRun { ran, steps_built, .. } = st;
+    let ran = st.roots_ran();
+    let steps_built = st.steps_built;
     let company_built = !company_roots.is_empty() && steps_built == company_roots.len();
     session.set_apps_not_installed(None);
     session.set_installing_app(None);

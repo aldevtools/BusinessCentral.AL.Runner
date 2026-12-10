@@ -6,11 +6,13 @@
 //! the pinned one. A pinned line may hold a name slot (`«T»`, see [`Names`]) where the pins measured the same answer under
 //! other object and variable names; every other character is compared as written.
 //!
-//! An object as a rule pinned for one outside reporter's repro compares it, line for line: a page's
+//! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
+//! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
 //! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
-//! the procedures it calls (`callees_are`). A pinned line may hold name slots (`Names`, read back
+//! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
+//! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
 //! with `bound`) where the pins measured the same answer under other names. Anything it cannot write
 //! gives `None`, so the object is not the pinned one.
 
@@ -112,35 +114,48 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                 ir::PropVal::Ext(..) => return None,
             }
         }
-        let part =
-            match (c.part_page, &c.part_link) {
-                (None, None) => String::new(),
-                (Some(p), link) => {
-                    let mut s = format!(" page {}", program.objects.get(p)?.name);
-                    if let Some(l) = link {
-                        let part_table = program.objects.get(p)?.rec_slot.and_then(|s| {
-                            match program.objects[p].globals.get(s)?.ty {
+        let part = match (c.part_page, &c.part_link) {
+            (None, None) => String::new(),
+            (Some(p), link) => {
+                let mut s = format!(" page {}", program.objects.get(p)?.name);
+                if let Some(l) = link {
+                    // The part's table, read at the first entry: a part over no table has a link without entries (al-runner
+                    // issue 10340).
+                    let part_table = || {
+                        program
+                            .objects
+                            .get(p)?
+                            .rec_slot
+                            .and_then(|s| match program.objects[p].globals.get(s)?.ty {
                                 RtType::Record(t, _) => program.objects.get(t as usize)?.table.as_ref(),
                                 _ => None,
+                            })
+                    };
+                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                        return None;
+                    }
+                    for (at, e) in l.entries.iter().enumerate() {
+                        let part_table = part_table()?;
+                        match e {
+                            ir::LinkEntry::Field(pf, hf) => {
+                                s += &format!(
+                                    " link {} = field({})",
+                                    part_table.fields.get(*pf)?.name,
+                                    table?.fields.get(*hf)?.name
+                                )
                             }
-                        })?;
-                        if l.view.is_some() || l.provider.is_some() || !l.consts.is_empty() || !l.enum_values.is_empty()
-                        {
-                            return None;
-                        }
-                        for e in &l.entries {
-                            let ir::LinkEntry::Field(pf, hf) = e else { return None };
-                            s += &format!(
-                                " link {} = field({})",
-                                part_table.fields.get(*pf)?.name,
-                                table?.fields.get(*hf)?.name
-                            );
+                            // A `const(...)` entry, with its text as the lowering keeps it.
+                            ir::LinkEntry::Filter(pf, text) if l.consts.contains(&at) && !l.not_blank.contains(&at) => {
+                                s += &format!(" link {} = const({text})", part_table.fields.get(*pf)?.name)
+                            }
+                            _ => return None,
                         }
                     }
-                    s
                 }
-                (None, Some(_)) => return None,
-            };
+                s
+            }
+            (None, Some(_)) => return None,
+        };
         lines.push(format!(
             "{kind} {} in {parent}{binding}{part} {{{}}}",
             c.name,
@@ -318,7 +333,7 @@ pub(super) fn object_code_reads_as(
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
 /// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
-pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
         program,
@@ -343,14 +358,15 @@ pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, calle
 }
 
 /// The names the name slots of pinned lines stand for, once bound: the same slot stands for the same name in every line of
-/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); any other letter (`«T»`, `«L»`, ...) an object
+/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); a lower-case letter (`«a»`, `«b»`, ...) the
+/// value of a text constant, inside its quotes (anything but a single quote); any other letter (`«T»`, `«L»`, ...) an object
 /// name or an object id (anything but a double quote).
 #[derive(Debug, Default)]
-pub(super) struct Names(Vec<(char, String)>);
+pub(crate) struct Names(Vec<(char, String)>);
 
 impl Names {
     /// Whether `have` reads as `want`, the name slots of `want` bound as `self` holds them or bound now.
-    pub(super) fn line_is(&mut self, have: &str, want: &str) -> bool {
+    pub(crate) fn line_is(&mut self, have: &str, want: &str) -> bool {
         let before = self.0.len();
         let ok = self.rest_is(have, want);
         if !ok {
@@ -378,6 +394,7 @@ impl Names {
         }
         let allowed = |c: char| match name {
             'V' => c.is_ascii_alphanumeric() || c == '_',
+            n if n.is_ascii_lowercase() => c != '\'',
             _ => c != '"',
         };
         for (end, c) in have.char_indices() {
@@ -461,6 +478,36 @@ pub(super) fn table_is(
 ) -> bool {
     !engine.events.any_subscriber_of(object)
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
+}
+
+/// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
+/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_with_calls_are`: the DR
+/// cell's table procedure calls the log): the T1D and DR cells of `records/insert_delete_xrec.rs`.
+pub(crate) fn extension_triggers_are(
+    engine: &crate::Engine,
+    ext: usize,
+    want: &[(&str, &str)],
+    callees: &[&str],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    let triggers: Vec<_> = (program.objects[ext].routines.iter().enumerate())
+        .filter(|(_, r)| r.is_trigger)
+        .collect();
+    if triggers.len() != want.len() {
+        return false;
+    }
+    let mut called = Vec::new();
+    for (name, body) in want {
+        let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
+        else {
+            return false;
+        };
+        if !routine_text(program, ext, r, &mut called).is_some_and(|b| names.line_is(&b, body)) {
+            return false;
+        }
+    }
+    callees_with_calls_are(engine, &called, callees, names)
 }
 
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls
@@ -706,7 +753,7 @@ impl Writer<'_> {
                     None => String::new(),
                     Some(r) => format!("{}.", self.arg(r, callees)?),
                 };
-                format!("{on}{}({})", id.method(), self.args(args, callees)?)
+                format!("{on}{}({})", id.written_base().method(), self.args(args, callees)?)
             }
             // `CurrPage.<Control>` in the page's own code.
             ir::Expr::Control {
@@ -753,6 +800,21 @@ mod tests {
         assert!(!Names::default().line_is("var A B: Integer", "var «V»: Integer"));
         assert!(Names::default().line_is("{applicationarea=All}", "{applicationarea=All}"));
         assert!(!Names::default().line_is("{applicationarea=All}", "{applicationarea=all}"));
+    }
+
+    #[test]
+    fn a_text_value_slot_stays_inside_its_quotes() {
+        let want = "begin if ((R.\"A\" = '«a»') and (R.\"B\" = '«b»')) then begin R.LockTable(); end; end";
+        assert!(Names::default().line_is(
+            "begin if ((R.\"A\" = 'X Y') and (R.\"B\" = 'Z')) then begin R.LockTable(); end; end",
+            want
+        ));
+        // The slot cannot absorb the end of its literal and a statement after it.
+        assert!(!Names::default().line_is(
+            "begin if ((R.\"A\" = 'X') and (R.\"B\" = 'Y')) then begin Message('m'); end; if (('a' = 'b') and \
+             ('c' = 'd')) then begin R.LockTable(); end; end",
+            want
+        ));
     }
 
     #[test]

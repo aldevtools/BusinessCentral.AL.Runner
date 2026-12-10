@@ -50,10 +50,15 @@ pub(crate) struct TestCtx {
     /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
     /// `None` as for a codeunit that was not compiled.
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
+    /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
+    pub(crate) language: Option<i32>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
         format!("E{o}")
+    }
+    fn language(&self) -> i32 {
+        self.language.unwrap_or(1033)
     }
 }
 impl Ctx for TestCtx {
@@ -62,7 +67,10 @@ impl Ctx for TestCtx {
     }
 
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.target.as_ref())
+        crate::assumptions::measured_in(
+            self.target.as_ref(),
+            al_version::http_probe_1424_measured(self.target.as_ref()),
+        )
     }
 
     fn format_composite(&mut self, _v: &Value) -> Option<Result<String, Signal>> {
@@ -75,7 +83,8 @@ impl Ctx for TestCtx {
         self.temporary_table_local
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.target.as_ref())
+        let target = self.target.as_ref();
+        crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
         self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
@@ -211,6 +220,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateEnumVariable#1",
         "System.EvaluateOptionField#1",
         "System.EvaluateIsolationLevelVariable#1",
+        "System.EvaluateLocalVariable#1",
         "System.FormatVariant#1",
         "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
@@ -219,17 +229,23 @@ fn every_registered_id_is_in_the_catalog() {
         "FieldRef.SetRangeMixed#1",
         "FieldRef.SetFilterTyped#1",
         "FieldRef.SetFilterVariant#1",
+        "FieldRef.SetFilterLabel#1",
         "FieldRef.SetRangeFieldRefValue#1",
         "Record.SetRangeVariant#1",
         "Record.SetRangeFieldRefValue#1",
         "Record.SetRangeVariantFieldRefValue#1",
         "Record.SetFilterVariant#1",
+        "Record.SetRangeText#1",
+        "Record.SetFilterText#1",
+        "Record.SetFilterFieldRefValue#1",
+        "FieldRef.SetFilterFieldRefValue#1",
         "TestField.SetValueVariant#1",
         "Record.ValidateVariant#1",
         "System.FormatDecimalField#1",
         "System.FormatAutoFormatField#1",
         "System.AutoFormatWriterGuard#1",
         "System.FormatOptionColumn#1",
+        "System.FormatRecordId#1",
         "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
         "System.OptionCaptionML#1",
@@ -242,6 +258,7 @@ fn every_registered_id_is_in_the_catalog() {
         "TextBuilder.AppendFieldValue#1",
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
+        "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",
         "Variant.FromTransactionType#1",
         "Variant.IntoInteger#1",
@@ -477,6 +494,33 @@ fn last_error_round_trip() {
     assert_eq!(ctx.last_error().exception, ExceptionKind::Cleared);
 }
 
+/// The marks an error carries for its readers (`AlError::read_hits`) are set by each reader of the last error and by
+/// nothing else: a test that only holds the error stays clean (runner PR 10155 review round 1).
+#[test]
+fn last_error_readers_mark_read_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::EvaluateRecordIdTableNumber;
+    let mut ctx = TestCtx::default();
+    for reader in [
+        "System.GetLastErrorText#1",
+        "System.GetLastErrorText#2",
+        "System.GetLastErrorCode#1",
+        "System.GetLastErrorCallStack#1",
+        "System.GetLastErrorObject#1",
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "Evaluate".into(),
+            read_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert!(take_hit_bits().has(a), "{reader}: not marked");
+    }
+}
+
 #[test]
 fn abs() {
     let r = call("System.Abs#1", vec![Value::Decimal((-2).into())]);
@@ -564,4 +608,31 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
         Err(Signal::Unsupported(why)) => assert!(why.contains("WithEvents Timer"), "{why}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
+/// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
+/// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
+fn label_cut(text: &str, max: usize) -> Vec<u16> {
+    super::registry::label_within_max_length(text.to_string(), max).units()
+}
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[test]
+fn label_cut_reads_the_first_max_length_units() {
+    assert_eq!(label_cut("Abcdef", 3), units("Abc"));
+    assert_eq!(label_cut("Abcdefgh", 6), units("Abcdef"));
+    // A pair split by the cut keeps its high half; a pair before the cut stays whole.
+    assert_eq!(label_cut("Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
+}
+
+#[test]
+fn label_cut_keeps_a_text_within_max_length() {
+    assert_eq!(label_cut("Abc", 3), units("Abc"));
+    assert_eq!(label_cut("Ab\u{1F600}", 4), units("Ab\u{1F600}"));
 }

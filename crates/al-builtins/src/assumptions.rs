@@ -150,6 +150,12 @@ impl HitBits {
         let i = a as usize;
         self.0[i / 64] & (1u64 << (i % 64)) != 0
     }
+
+    /// The bit set with the marks of `o` taken out.
+    #[inline]
+    pub fn without(self, o: HitBits) -> HitBits {
+        HitBits(std::array::from_fn(|i| self.0[i] & !o.0[i]))
+    }
 }
 
 impl std::ops::BitOr for HitBits {
@@ -202,6 +208,8 @@ pub fn take_hits() -> Vec<Assumption> {
     let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
+
+pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};
 
 /// The entry with this id.
 pub fn by_id(id: &str) -> Option<Assumption> {

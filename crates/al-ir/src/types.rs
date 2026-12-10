@@ -303,6 +303,7 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             value,
             by_ordinal: _,
             unknown: _,
+            cast_index: _,
         } => f(value),
         Expr::Control {
             page,

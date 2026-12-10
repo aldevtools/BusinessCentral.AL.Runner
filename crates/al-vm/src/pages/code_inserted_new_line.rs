@@ -5,20 +5,20 @@
 //! that row; the next SetValue lands on it. Pinned by pages/currpage/ListNewLineCodeInsertUpdate.al:515-617, :783-810.
 //! `CurrPage.Update(true)` written out, and `CurrPage.SaveRecord()` followed by `CurrPage.Update(false)`, do what `Update()` does
 //! (SaveRecord modifies the row, the Update(false) after it asks the same refresh; al-runner issue 8285): pinned by
-//! pages/currpage/ListNewLineSaveRecordUpdate.al:429-874, for the probe's code only, line for line (`code_inserted_pinned.rs`;
+//! corpus:"LT NS Tests", for the probe's code only, line for line (`code_inserted_pinned.rs`;
 //! the reporter's repro under an assumption); on the page without triggers other code runs under the effect gate of
 //! `code_inserted_extra.rs`. The entry condition is `code_inserted_cell`: the facts every pinned cell shares,
 //! then the cells themselves. A validation that ends with an error after the page moved onto the row is refused
 //! (`refuse_error_after_landing`), and so is one whose SaveRecord left the line without the `Update(false)` after it
-//! (`code_inserted_step_end`), and the host with two CardPart FactBoxes (ListNewLineCodeInsertUpdate.al:249-299) at its open
-//! (`refuse_code_inserted_parts_host`): BC's part triggers there (:718, :736) are not the runner's.
+//! (`code_inserted_step_end`), and the host with two CardPart FactBoxes (corpus:page:"LT NI Lines Parts") at its open
+//! (`refuse_code_inserted_parts_host`): BC's part triggers there (corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine, corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine) are not the runner's.
 //!
 //! A List page's `New()` line that the table field's OnValidate inserted itself, then
 //! `CurrPage.Update()`, `Update(false)`, `Update(true)` or `SaveRecord()` then `Update(false)` in the
 //! control's OnValidate: the page lands on the stored row (Update(), Update(true) and SaveRecord
 //! modify it), the refresh reads the view from its first row, and `Previous()` on the view's only row
 //! answers false without a save (al-runner issues 8186 and 8285, pinned by
-//! pages/currpage/ListNewLineCodeInsertUpdate.al and ListNewLineSaveRecordUpdate.al). On a host with
+//! corpus:"LT NI Tests" and corpus:"LT NS Tests"). On a host with
 //! one CardPart FactBox (SaveRecord then Update(false)) the refresh leaves out the last read of the
 //! row, and with a row before, Previous() and Close/OK read the row again before they save it; any
 //! other call that leaves the row there is refused. Only the pinned cells take it
@@ -45,16 +45,16 @@ use super::*;
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
 
-/// The page's own triggers, as a measured page declares them (ListNewLineCodeInsertUpdate.al).
+/// The page's own triggers, as a measured page declares them (corpus:"LT NI Tests").
 #[derive(Clone, Copy)]
 enum Triggers {
-    /// OnNewRecord, OnInsertRecord, OnModifyRecord, OnAfterGetRecord and OnAfterGetCurrRecord: pages 97032 (:136-162) and 97033
-    /// (:199-225).
+    /// OnNewRecord, OnInsertRecord, OnModifyRecord, OnAfterGetRecord and OnAfterGetCurrRecord: pages 97032 (corpus:page:"LT NI Lines"/OnNewRecord, corpus:page:"LT NI Lines"/OnInsertRecord, corpus:page:"LT NI Lines"/OnModifyRecord, corpus:page:"LT NI Lines"/OnAfterGetRecord, corpus:page:"LT NI Lines"/OnAfterGetCurrRecord) and 97033
+    /// (corpus:page:"LT NI Lines No Split"/OnNewRecord, corpus:page:"LT NI Lines No Split"/OnInsertRecord, corpus:page:"LT NI Lines No Split"/OnModifyRecord, corpus:page:"LT NI Lines No Split"/OnAfterGetRecord, corpus:page:"LT NI Lines No Split"/OnAfterGetCurrRecord).
     Row,
-    /// None: page 97039 (:345-372).
+    /// None: page 97039 (corpus:page:"LT NI Lines Quiet").
     Quiet,
-    /// OnAfterGetRecord only, and one CardPart FactBox (`code_inserted_factbox`): ListNewLineSaveRecordUpdate.al page 97474
-    /// (:210-254), and the partner app's page in the repro of al-runner issue 8285.
+    /// OnAfterGetRecord only, and one CardPart FactBox (`code_inserted_factbox`): corpus:"LT NS Tests" page 97474
+    /// (corpus:page:"LT NS Lines Part"), and the partner app's page in the repro of al-runner issue 8285.
     FactboxHost,
     /// Code in OnOpenPage, OnAfterGetRecord and OnDeleteRecord, control expressions, actions, and up to three CardPart
     /// FactBoxes with triggers (`code_inserted_coded.rs`): ListNewLineFactboxesCode.al pages 97492 and 97493 (corpus pull
@@ -72,9 +72,9 @@ pub(super) enum Opened {
     /// The test's `TestPage.OpenEdit()`, no filter (:520, :532, :544, :556, :568, :580, :790, :805).
     OpenEdit,
     /// AL code's `Page.RunModal(Id, Rec)` as a statement, in Edit mode, its record without a filter; the test's ModalPageHandler
-    /// gets the page (:232-237, :610-617).
+    /// gets the page (corpus:page:"LT NS Lines Part", corpus:"LT NS Tests"/ListNewLine_Quiet_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_Quiet_UpdateTrue_EmptyView_ShowsTheLine).
     RunModal,
-    /// The same, its record filtered with `SetRange` to one value of the key's first field: ListNewLineSaveRecordUpdate.al:272-281
+    /// The same, its record filtered with `SetRange` to one value of the key's first field: corpus:"LT NS Opener"
     /// (the opener) with a row of another group outside the view. The repro of al-runner issue 8186 (`CurrPage.Update()` on the
     /// page without triggers opened so) is refused (`code_inserted_cell`).
     RunModalOneGroup,
@@ -115,9 +115,9 @@ pub(super) enum Leave {
     Update,
     /// `CurrPage.Update(false)`.
     UpdateFalse,
-    /// `CurrPage.Update(true)` (ListNewLineSaveRecordUpdate.al:131, :196).
+    /// `CurrPage.Update(true)` (corpus:page:"LT NS Lines", corpus:page:"LT NS Lines Quiet").
     UpdateTrue,
-    /// `CurrPage.SaveRecord()`, then `CurrPage.Update(false)` (ListNewLineSaveRecordUpdate.al:127-129, :193-194).
+    /// `CurrPage.SaveRecord()`, then `CurrPage.Update(false)` (corpus:page:"LT NS Lines", corpus:page:"LT NS Lines Quiet").
     SaveRecord,
 }
 
@@ -143,7 +143,7 @@ pub(super) fn pinned_property((name, value): &(String, String)) -> bool {
 impl Session {
     /// Whether part control `control` is a FactBox linked by a SubPageLink of `field(..)` entries that link each field of
     /// primary key `key` to itself, in key order, with no SubPageView and no Provider (the measured FactBoxes:
-    /// ListNewLineCodeInsertUpdate.al:282, ListNewLineSaveRecordUpdate.al:242, ListNewLineExtraCodeCodedPage.al:337).
+    /// corpus:page:"LT NI Lines Parts", corpus:page:"LT NS Lines Part", ListNewLineExtraCodeCodedPage.al:337).
     pub(super) fn part_linked_on_key(control: &ir::Control, key: &[usize]) -> bool {
         control.factbox
             && control.part_link.as_ref().is_some_and(|l| {
@@ -162,13 +162,13 @@ impl Session {
         engine.object_facts[object].page_type == Some(ir::PageType::Other("cardpart".into()))
     }
 
-    /// The open of the host of ListNewLineCodeInsertUpdate.al:249-299 (page 97036), every fact by equality: a List page
-    /// (:251) over a stored table, unextended and unsubscribed, that declares only the pinned properties with AutoSplitKey
-    /// (:251-255, `pinned_property`), whose only trigger is OnAfterGetRecord (:292-295), with exactly two part controls
-    /// (:279-288), each a FactBox showing a CardPart over the host's table (:303-304, :331-332) linked by a SubPageLink of two
-    /// `field(..)` entries, each a field of the table's two-field primary key to itself (:282, :287; the key :23-27). BC runs
-    /// the parts' OnAfterGetCurrRecord at the open of an empty view and keeps them on the row before at `New()` (:736
-    /// `open=F.AGCR();`, :718 `newparts=A/`); the runner does not: refused. Every other page keeps main's open.
+    /// The open of the host of corpus:page:"LT NI Lines Parts" (page 97036), every fact by equality: a List page
+    /// (corpus:page:"LT NI Lines Parts") over a stored table, unextended and unsubscribed, that declares only the pinned properties with AutoSplitKey
+    /// (corpus:page:"LT NI Lines Parts", `pinned_property`), whose only trigger is OnAfterGetRecord (corpus:page:"LT NI Lines Parts"/OnAfterGetRecord), with exactly two part controls
+    /// (corpus:page:"LT NI Lines Parts"), each a FactBox showing a CardPart over the host's table (corpus:page:"LT NI Peek", corpus:page:"LT NI Peek Plain") linked by a SubPageLink of two
+    /// `field(..)` entries, each a field of the table's two-field primary key to itself (corpus:page:"LT NI Lines Parts"; the key corpus:table:"LT NI Line"). BC runs
+    /// the parts' OnAfterGetCurrRecord at the open of an empty view and keeps them on the row before at `New()` (corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine
+    /// `open=F.AGCR();`, corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine `newparts=A/`); the runner does not: refused. Every other page keeps main's open.
     pub(super) fn refuse_code_inserted_parts_host(&self, st: &St) -> Result<(), Signal> {
         if !(self.is_list_page(st) && self.has_source(st)) {
             return Ok(());
@@ -235,13 +235,13 @@ impl Session {
         // (triggers, AutoSplitKey, open, call) of each cell.
         let cell = matches!(
             (triggers, split, opened, leave),
-            // ListNewLineCodeInsertUpdate.al, page 97032: Update() :515-536, Update(false) :563-584, RunModal with Update()
-            // :588-617.
+            // corpus:"LT NI Tests", page 97032: Update() corpus:"LT NI Tests"/ListNewLine_FieldValidateInserts_Update_EmptyView_ModifiesAndShowsTheLine, corpus:"LT NI Tests"/ListNewLine_FieldValidateInserts_Update_RowBefore_ModifiesAndShowsTheLine, Update(false) corpus:"LT NI Tests"/ListNewLine_FieldValidateInserts_UpdateFalse_EmptyView_ShowsTheLineWithoutModify, corpus:"LT NI Tests"/ListNewLine_FieldValidateInserts_UpdateFalse_RowBefore_ShowsTheLineWithoutModify, RunModal with Update()
+            // corpus:"LT NI Tests"/ListNewLine_RunModal_FieldValidateInserts_Update_EmptyView_ModifiesAndShowsTheLine, corpus:"LT NI Tests"/ListNewLine_RunModal_FieldValidateInserts_Update_RowBefore_ModifiesAndShowsTheLine, corpus:"LT NI Tests"/LinesModalHandler.
             (Triggers::Row, true, Opened::OpenEdit, Leave::Update | Leave::UpdateFalse)
                 | (Triggers::Row, true, Opened::RunModal, Leave::Update)
-                // Page 97033: :539-560.
+                // Page 97033: corpus:"LT NI Tests"/ListNewLine_NoAutoSplitKey_FieldValidateInserts_Update_EmptyView_ModifiesAndShowsTheLine, corpus:"LT NI Tests"/ListNewLine_NoAutoSplitKey_FieldValidateInserts_Update_RowBefore_ModifiesAndShowsTheLine.
                 | (Triggers::Row, false, Opened::OpenEdit, Leave::Update)
-                // Page 97039: :783-810.
+                // Page 97039: corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_RowBefore_ModifiesTheLine, corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_EmptyView_ModifiesTheLine.
                 | (Triggers::Quiet, true, Opened::OpenEdit, Leave::Update)
                 // ListNewLineSaveRecordUpdate.al, page 97472 (:105-170): :429-559, :739; page 97473 (:172-208): :561-675, :757-782.
                 | (
@@ -250,7 +250,7 @@ impl Session {
                     Opened::OpenEdit | Opened::RunModalOneGroup,
                     Leave::UpdateTrue | Leave::SaveRecord,
                 )
-                // ListNewLineSaveRecordUpdate.al, page 97474: :677-737, :784-874.
+                // corpus:"LT NS Tests", page 97474: corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_PartFollowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_PartFollowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_CloseSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_OkSavesTheValue.
                 | (Triggers::FactboxHost, true, Opened::OpenEdit | Opened::RunModalOneGroup, Leave::SaveRecord)
                 // ListNewLineExtraCode.al:372, for code that is not a pinned page's only (`code_inserted_extra.rs`).
                 | (Triggers::Quiet, true, Opened::OpenEditOneGroup, Leave::SaveRecord)
@@ -258,7 +258,7 @@ impl Session {
                 | (Triggers::FactboxExtra, true, Opened::RunModalOneGroup, Leave::SaveRecord)
         );
         // The repro of issue 8186: page 97039's shape opened by a RunModal filtered to one group. The corpus opens that page
-        // with OpenEdit only for Update() (ListNewLineCodeInsertUpdate.al:783-810), and main's way is the result the issue
+        // with OpenEdit only for Update() (corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_RowBefore_ModifiesTheLine, corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_EmptyView_ModifiesTheLine), and main's way is the result the issue
         // reports as wrong: refused.
         let repro = matches!(
             (triggers, split, opened, leave),
@@ -505,8 +505,8 @@ impl Session {
     }
 
     /// The page stands on the line `New()` started, editable, inside a control's validation, and the test made exactly the
-    /// measured calls on it since the open: `New()`, then the SetValue that runs now (:477-479, :697-698;
-    /// ListNewLineSaveRecordUpdate.al:354-356, :397-399); `filtered` (`Opened::OpenEditOneGroup`), first the test's
+    /// measured calls on it since the open: `New()`, then the SetValue that runs now (corpus:"LT NS Tests"/ListNewLine_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine;
+    /// corpus:"LT NS Tests"/DriveLines, corpus:"LT NS Tests"/DrivePart); `filtered` (`Opened::OpenEditOneGroup`), first the test's
     /// `Filter`, then `SetFilter` (ListNewLineExtraCode.al:375-376).
     fn code_inserted_line(&self, st: &St, filtered: bool) -> bool {
         let line = {
@@ -546,12 +546,12 @@ impl Session {
     /// Whether Rec is the row the table field's OnValidate inserted from the line before the control's OnValidate began (:30-37):
     /// the primary key is a Code field, then an AutoIncrement Integer field (:23-27, :44); the AutoIncrement field was blank when
     /// the line started and the Code field holds the line's value; the row is stored and was written after the line started and
-    /// before the control's own OnValidate began (its SystemRowVersion above the store's mark when the line started,
+    /// before the control's own OnValidate began (its write mark above the write clock's mark when the line started,
     /// `new_line_writes`, and not above the mark when the control's OnValidate began, `control_onvalidate`). The table has
     /// no table extension and no event subscriber; with `manual_unbound` (the page with code), manual subscribers nobody binds
     /// are allowed (ListNewLineFactboxesCode.al:255-275). `Inserted::Rewritten` for that row when the control's OnValidate then
     /// wrote it exactly once, with no delete and either no other-table write or one Insert of another table, before or after
-    /// it, the store's row versions moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
+    /// it, the write clock moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
     /// ListNewLineWritesOtherTable.al:630, :654). After a Commit or rollback since `New()` the write log no longer holds the
     /// writes before it: then only the row written once and nothing else written is `Inserted::Rewritten` (:443).
     fn inserted_by_table_field(&mut self, st: &St, manual_unbound: bool) -> Result<Option<Inserted>, Signal> {
@@ -595,7 +595,7 @@ impl Session {
             return Ok(None);
         };
         let by_table_field = |v: i64| (line_mark + 1..=control_mark).contains(&v);
-        let Some(version) = crate::stale_rename::row_version(&table, &stored) else {
+        let Some(version) = self.row_written_at(&rec, &table, &stored)? else {
             return Ok(None);
         };
         if by_table_field(version) {
@@ -625,8 +625,8 @@ impl Session {
                 _ => false,
             }
         };
-        // Each write the cells measure gives one row version (:463, :630, :654), so the store's mark moved by exactly the control's
-        // noted writes: a row version no noted write accounts for (a temporary record's Insert) is not measured.
+        // Each write the cells measure gives one row version (:463, :630, :654), so the write clock moved by exactly the control's
+        // noted writes: a clock step no noted write accounts for (a temporary record's Insert) is not measured.
         let next_version = self.write_mark().0;
         let measured_control_writes = self.tx.writes_since(control.record_writes).is_some_and(|writes| {
             let mut page_writes = writes.iter().filter(|w| w.table == page_table);
@@ -654,18 +654,36 @@ impl Session {
             && self.writes_all_noted()
             && measured_control_writes
             && measured_line_writes
-            && self.coded_rows(st)?.is_some_and(|rows| {
-                let line = table.primary_key(&stored);
-                rows.iter().all(|row| {
-                    Self::same_key(&table.primary_key(row), &line)
-                        || crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= control_mark)
-                })
-            });
+            && self.rows_kept_but_line(st, &rec, &table, &stored, control_mark)?;
         Ok(rewritten.then_some(Inserted::Rewritten))
     }
 
+    /// Whether every stored row of the page's table but the line's own (`stored`) was last written at or before the write mark
+    /// `mark` (`row_writes.rs`); past 1000 rows not measured (`coded_rows`).
+    fn rows_kept_but_line(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        table: &al_data::TableDef,
+        stored: &[Value],
+        mark: i64,
+    ) -> Result<bool, Signal> {
+        let Some(rows) = self.coded_rows(st)? else {
+            return Ok(false);
+        };
+        let line = table.primary_key(stored);
+        for row in &rows {
+            if !Self::same_key(&table.primary_key(row), &line)
+                && !self.row_written_at(rec, table, row)?.is_some_and(|v| v <= mark)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Which measured view holds the inserted row last: alone, or after one row with the same value in the key's first field
-    /// (an empty view, or row 'A' before the line, :386-398, :620-641; ListNewLineSaveRecordUpdate.al also with a row of
+    /// (an empty view, or row 'A' before the line, corpus:"LT NS Tests"/DriveQuiet, corpus:"LT NS Tests"/DrivePart, corpus:"LT NS Tests"/ListNewLine_Quiet_UpdateTrue_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_Quiet_UpdateTrue_RowBefore_ShowsTheLine; corpus:"LT NS Tests" also with a row of
     /// another group outside the view of a RunModal filtered to one group); on the page with code (`alone`) only the empty
     /// view. `None` for two rows before it, or a row after it: not measured.
     fn code_inserted_view(&mut self, st: &St, alone: bool) -> Result<Option<View>, Signal> {
@@ -767,7 +785,7 @@ impl Session {
     }
 
     /// A control's validation ended without an error (`validate_step_close`). After `CurrPage.SaveRecord` or `CurrPage.Update(true)`
-    /// left the new line, it must end as the cells do (ListNewLineSaveRecordUpdate.al:123-134, :190-197): the SaveRecord followed
+    /// left the new line, it must end as the cells do (corpus:page:"LT NS Lines", corpus:page:"LT NS Lines Quiet"): the SaveRecord followed
     /// by its `CurrPage.Update(false)`, and the page's record, its view and the table as the save left them (`view_kept`). Any
     /// other end is not measured, and refused.
     pub(super) fn code_inserted_step_end(&mut self, st: &St) -> Result<(), Signal> {
@@ -901,7 +919,7 @@ impl Session {
     /// `CurrPage.Update()` (`arg` `None`), `CurrPage.Update(false)` or `CurrPage.Update(true)` in a measured cell
     /// (`code_inserted_cell`): the page leaves the new line for the stored row before the call goes on, so `Update()` and
     /// `Update(true)` save it as a stored row (its modify, `P.MOD(X/);T.M(X/);` before the OnValidate ends,
-    /// ListNewLineCodeInsertUpdate.al:419 `ExpectedSetName`, ListNewLineSaveRecordUpdate.al:510 `setname`) and `Update(false)`
+    /// corpus:"LT NI Tests"/ExpectedSetName `ExpectedSetName`, corpus:"LT NS Tests"/ListNewLine_UpdateTrue_RowBefore_ShowsTheLine `setname`) and `Update(false)`
     /// saves nothing. The refresh the call asked for reads the view from its first row (`code_inserted_refresh_due`). After a
     /// `CurrPage.SaveRecord` that left the line, see `update_after_code_inserted_save`.
     pub(super) fn land_on_code_inserted_line(&mut self, st: &St, arg: Option<&Value>) -> Result<(), Signal> {
@@ -934,7 +952,7 @@ impl Session {
     }
 
     /// `CurrPage.SaveRecord()` in a measured cell (`code_inserted_cell`, `Leave::SaveRecord`): the page leaves the new line for the
-    /// stored row, and the save goes on as the modify of that row (`P.MOD(X/);T.M(X/);P.SR;`, ListNewLineSaveRecordUpdate.al:445
+    /// stored row, and the save goes on as the modify of that row (`P.MOD(X/);T.M(X/);P.SR;`, corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_RowBefore_ShowsTheLine
     /// `setname`). The `CurrPage.Update(false)` the cell makes next asks the refresh (`update_after_code_inserted_save`). A second
     /// SaveRecord before it is not measured, and refused.
     pub(super) fn save_record_on_code_inserted_line(&mut self, st: &St) -> Result<(), Signal> {
@@ -969,7 +987,7 @@ impl Session {
     }
 
     /// The `CurrPage.Update` after a `CurrPage.SaveRecord` that left the line (`save_record_on_code_inserted_line`): `Update(false)`
-    /// asks the refresh `Update()` asks (ListNewLineSaveRecordUpdate.al:445 `setname`: `P.SR;P.V.end;P.AGR(X);P.AGR(A);P.AGR(X);
+    /// asks the refresh `Update()` asks (corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_RowBefore_ShowsTheLine `setname`: `P.SR;P.V.end;P.AGR(X);P.AGR(A);P.AGR(X);
     /// P.AGR(X);P.AGCR(X);`) when the page's record, its view and the table are as the save left them (`view_kept`); `Update()`
     /// and `Update(true)`, and an `Update(false)` after a change, are not measured there, and refused.
     fn update_after_code_inserted_save(
@@ -987,9 +1005,12 @@ impl Session {
         // The later SetValue's cells keep Rec as the save left it up to the Update (another table written, :746, or the row
         // modified through another record, :782), or change it only by writing or reading Rec itself again after the save, at
         // Update(false) (ListNewLineExtraCodeCodedRecModify.al :594-:651: Rec's SystemRowVersion moves); Update(true) follows
-        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746). A field of Rec
-        // set without that, a row of another table modified or deleted, or a write before Update(true), is not measured
-        // (reviews of al-runner PR 8847, 01:00Z and 02:55Z).
+        // the save with nothing written (:804). Rows of other tables written there are rows inserted (:746), or rows stored
+        // before the open that a measured Modify wrote (ListNewLineExtraCodeCodedLaterOtherWrites.al:1267, `typed_other_rows_modified`).
+        // A field of Rec set without that, another modify or a delete of a row of another table, or a write before
+        // Update(true), is not measured (reviews of al-runner PR 8847, 01:00Z and 02:55Z). `rec_written` reads Rec's buffer,
+        // not the stored row's write mark (`row_writes.rs`): whether Rec itself was written or read again since the save is a
+        // fact of the record variable, which a stored row's mark does not give (al-runner issue 10043).
         let mut rec_written = false;
         if typed_extra {
             let rec = self.page_rec(st);
@@ -1117,8 +1138,8 @@ impl Session {
 
     /// The refresh `land_on_code_inserted_line` asked for (`code_inserted_refresh_due`): the view again from the row
     /// (`reread_view_from_row`). The FactBox host reads the row, then the row before it, and not the row once more
-    /// (ListNewLineSaveRecordUpdate.al:692 `setname=...T.M(X/);P.AGR(X/);P.AGR(A/);`, :677 `P.AGR(X/);` on an empty view, where the
-    /// page with the five triggers reads `P.AGR(X);P.AGR(A);P.AGR(X);P.AGR(X);P.AGCR(X);`, :445); with a row before, it reads
+    /// (corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine `setname=...T.M(X/);P.AGR(X/);P.AGR(A/);`, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_PartFollowsTheLine `P.AGR(X/);` on an empty view, where the
+    /// page with the five triggers reads `P.AGR(X);P.AGR(A);P.AGR(X);P.AGR(X);P.AGCR(X);`, corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_RowBefore_ShowsTheLine); with a row before, it reads
     /// the row again before it leaves it (`read_code_inserted_row_again`).
     pub(super) fn code_inserted_refresh(
         &mut self,
@@ -1160,8 +1181,8 @@ impl Session {
     }
 
     /// `Previous()` on the row that refresh landed on, when the test only read and wrote controls since: on the view's only row
-    /// BC answers false, runs no trigger and keeps an edit typed since unsaved (ListNewLineCodeInsertUpdate.al:455 `prev` steps of
-    /// the empty views: `F/X` and an empty log; `Next()` then saves it; ListNewLineSaveRecordUpdate.al:429, :494, :561, :618, :677
+    /// BC answers false, runs no trigger and keeps an edit typed since unsaved (corpus:"LT NI Tests"/CheckMoves `prev` steps of
+    /// the empty views: `F/X` and an empty log; `Next()` then saves it; corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_UpdateTrue_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_Quiet_SaveRecordUpdateFalse_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_Quiet_UpdateTrue_EmptyView_ShowsTheLine, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_PartFollowsTheLine
     /// the same after SaveRecord and Update(true)). The FactBox host with a row before reads the row again, then moves as any
     /// list does (`read_code_inserted_row_again`). `None` for every other move, which also ends the mark; on the FactBox host
     /// another move is not measured, and refused.
@@ -1206,8 +1227,8 @@ impl Session {
     /// The page closes (`close_with`) on the row its line became. On the FactBox host the close is measured after a SetValue that
     /// changed the row and control reads only: `Close()` under OpenEdit and `OK().Invoke()` under both opens (`Close()` in the
     /// ModalPageHandler raises on BC). Any other close there is refused. With a row before, the host reads the row again before
-    /// the close saves it (ListNewLineSaveRecordUpdate.al:784 `close=P.AGR(X/);T.M(X/V);`, :801 and :846 with OK); on an empty view
-    /// it does not (:816, :831, :862 `close=T.M(X/V);`). Other pages close as before.
+    /// the close saves it (corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue `close=P.AGR(X/);T.M(X/V);`, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue with OK); on an empty view
+    /// it does not (corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_CloseSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_OkSavesTheValue `close=T.M(X/V);`). Other pages close as before.
     pub(super) fn code_inserted_row_at_close(&mut self, st: &St) -> Result<(), Signal> {
         // The cells' error before the landing (ListNewLineExtraCodeCodedTableTriggers.al:746), or the task error after it
         // (ListNewLineExtraCodeCodedTaskError.al:589), leaves the handler: a handler that caught it and closes the page is not
@@ -1250,7 +1271,7 @@ impl Session {
 
     /// The FactBox host, whose refresh read another row last (`code_inserted_refresh`), reads the row it stands on again before
     /// it leaves it: OnAfterGetRecord on the row as stored, after which Rec holds the edits typed since again, which the save then
-    /// writes (ListNewLineSaveRecordUpdate.al:692 `prevlog=P.AGR(X/);T.M(X/V);`, :784 `close=P.AGR(X/);T.M(X/V);`).
+    /// writes (corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine `prevlog=P.AGR(X/);T.M(X/V);`, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue `close=P.AGR(X/);T.M(X/V);`).
     fn read_code_inserted_row_again(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let Some(stored) = self.stored_row(&rec)? else {
@@ -1271,7 +1292,7 @@ impl Session {
     }
 
     /// Whether Rec holds an edit the test typed since the landing: a field differs from the stored row (the SetValue on Value,
-    /// ListNewLineSaveRecordUpdate.al:404, writes 'V' over the empty Value). A SetValue of the value already there is not
+    /// corpus:"LT NS Tests"/DrivePart, writes 'V' over the empty Value). A SetValue of the value already there is not
     /// measured.
     fn typed_since_landing(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1292,12 +1313,19 @@ impl Session {
     }
 
     /// The test's `call` on `st` or one of its parts while the FactBox host stands on the row its new line became
-    /// (`FactboxStep`): only the calls ListNewLineSaveRecordUpdate.al:394-418 and :739-829 make are let through, reads of the
-    /// host's and the part's controls, then one SetValue of a host control without code (`control_without_code`, :404), then
-    /// `Previous()` (:411, `previous_on_code_inserted_row`), `Close()` or `OK()` and its `Invoke` (`code_inserted_row_at_close`); after
-    /// a `Previous()` that answered false, reads and `Next()` (:683). Every other call is refused. Calls of page code (`None`) go
-    /// on.
-    pub(super) fn refuse_off_factbox_row(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+    /// (`FactboxStep`): only the calls corpus:"LT NS Tests"/DrivePart, corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue, corpus:"LT NS Tests"/ListNewLine_Quiet_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_Quiet_RunModalFiltered_UpdateTrue_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_PartHost_RunModalFiltered_SaveRecordUpdateFalse_EmptyView_OkSavesTheValue make are let through, reads of the
+    /// host's and the part's controls, then one SetValue of a host control without code (`control_without_code`, corpus:"LT NS Tests"/DrivePart), then
+    /// `Previous()` (corpus:"LT NS Tests"/DrivePart, `previous_on_code_inserted_row`), `Close()` or `OK()` and its `Invoke` (`code_inserted_row_at_close`); after
+    /// a `Previous()` that answered false, reads and `Next()` (corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_EmptyView_PartFollowsTheLine). Every other call is refused. Calls of page code (`None`) go
+    /// on. The joined action's Visible() read on a page of corpus pull request 1908, and ClearNote's on the Array And, Array
+    /// Or and Cue And pages of its follow-up 1935 while the joined Visible is false, are let through right after the landing
+    /// and after the Value SetValue (`joined_beside_visible_read`, the `control` of the call).
+    pub(super) fn refuse_off_factbox_row(
+        &self,
+        st: &St,
+        call: Option<TestCall>,
+        control: Option<usize>,
+    ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
         let Some(step) = root.borrow().code_inserted_row.as_ref().map(|r| r.factbox) else {
             return Ok(());
@@ -1308,6 +1336,11 @@ impl Session {
         let next = match (step, call, part) {
             (FactboxStep::Off, _, _) => return Ok(()),
             (_, TestCall::Read, _) => step,
+            (FactboxStep::Coded { .. }, TestCall::Other(PageMethod::Visible), None)
+                if self.joined_beside_visible_read(&root, Some(call), control)? =>
+            {
+                step
+            }
             (FactboxStep::Landed, TestCall::Write(i), None) if self.control_without_code(&root, i) => {
                 FactboxStep::Typed
             }
@@ -1338,10 +1371,11 @@ impl Session {
             (FactboxStep::CodedOk, TestCall::Other(PageMethod::Invoke), None) => step,
             // A page of the shape of the page with code: one SetValue of a control without code, then reads and OK only
             // (ListNewLineExtraCodeCodedPage.al:762-809; review of al-runner PR 8834, 21:06Z: not the FactBox host's
-            // Previous and Close).
+            // Previous and Close); on the sorted literal relation pages only as `literal_relation_write_measured` takes it.
             (FactboxStep::Coded { steps: 0 }, TestCall::Write(i), None)
                 if root.borrow().coded_objects == super::state::CodedObjects::Extra
-                    && self.control_without_code(&root, i) =>
+                    && self.control_without_code(&root, i)
+                    && self.literal_relation_write_measured(&root, i) =>
             {
                 FactboxStep::CodedExtraTyped
             }
@@ -1361,8 +1395,8 @@ impl Session {
     }
 
     /// Whether control `idx` of `st` is bound to a field of Rec outside the primary key, and neither the control nor the field
-    /// runs code when it is written: no trigger, no TableRelation (the Value control, ListNewLineSaveRecordUpdate.al:234, of
-    /// field :40).
+    /// runs code when it is written: no trigger, no TableRelation (the Value control, corpus:page:"LT NS Lines Part", of
+    /// field corpus:table:"LT NS Line").
     fn control_without_code(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let Some(control) = page_of(&engine, st).controls.get(idx) else {

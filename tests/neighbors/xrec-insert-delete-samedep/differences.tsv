@@ -1,0 +1,2 @@
+# key	entry
+LT XSD Neighbor Tests::Subscriber_Insert_True	ASSUMED table-ext-same-dependency-app,xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of an Insert on a table with a subscriber of its events; the cell serves it)

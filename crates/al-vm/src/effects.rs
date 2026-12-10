@@ -2,7 +2,7 @@
 //!
 //! A page open runs the CaptionClass expressions of its source table with an empty record a number of times BC does not
 //! give stably (8 per Card OpenEdit on one BC 29 container in issue 5870; 240, 480 and 492 calls for one Card open in the
-//! corpus, record/captions/QdCaptionClassAreas.al:657). The number can only matter when a run leaves a
+//! corpus, corpus:"LT QD CaptionClass Areas"/QfSummarize). The number can only matter when a run leaves a
 //! trace: a write to a variable that outlives the call, a database write, a dialog, an error. [`Engine::lasting_effect`]
 //! answers that from the code alone, before anything runs.
 //!
@@ -126,7 +126,7 @@ fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
         "System" => PLAIN_SYSTEM.contains(&method),
         "Record" => PLAIN_RECORD.contains(&method),
         "Text" | "Label" | "TextConst" => true,
-        // The session's user, a value (record/captions/CaptionClassStateFreeCalls.al:160 in CueCc; captions at :606, :655).
+        // The session's user, a value (corpus:table:"CCF Row"/CueCc in CueCc; captions at corpus:"CCF State Free Tests"/StateFree_FieldCaption_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet).
         "Database" => method == "UserSecurityId",
         _ => false,
     }
@@ -173,7 +173,7 @@ enum Inst {
 pub(crate) enum Effect {
     /// Only writes to variables of SingleInstance codeunits (the description names the first). Refusing such page opens
     /// costs baseline cases: the corpus counts the runs in a SingleInstance log (record/captions/
-    /// QdCaptionClassAreas.al:1227 SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
+    /// corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
     /// Application's Sales Line CaptionClass Mgmt keeps the document header in one. Kept, not pinned (al-runner issue 5870).
     Kept(String),
     /// Anything else that outlives the call: refused.
@@ -252,7 +252,7 @@ impl Engine {
     /// The routine that runs the code of the CaptionClass expression whose synthetic routine (one per field section, al-sema
     /// `pages.rs` `field_expression_routines`, body `exit(<expression>)`) is `routine` of `object`: the procedure of the same
     /// object the expression calls on the same record when the expression is that call alone (`CaptionClass = NotTakenCc()`,
-    /// record/captions/CaptionClassStateFreeCalls.al:148, :168), else the synthetic routine itself.
+    /// corpus:table:"CCF Row", corpus:table:"CCF Row"/NotTakenCc), else the synthetic routine itself.
     pub(crate) fn caption_expression_body(&self, object: usize, routine: usize) -> (usize, usize) {
         let Some(r) = self.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
             return (object, routine);
@@ -391,7 +391,7 @@ impl Walk<'_> {
     }
 
     /// Whether condition `e` of code in object `object` reads only fields of the implicit Rec and constants (the guard
-    /// `Id = 777` of record/captions/CaptionClassStateFreeCalls.al:174): what a page trigger writes elsewhere cannot change it.
+    /// `Id = 777` of corpus:table:"CCF Row"/NotTakenCc): what a page trigger writes elsewhere cannot change it.
     fn reads_rec_and_constants_only(&self, e: &Expr, object: usize) -> bool {
         match e {
             Expr::Const(_) => true,
@@ -618,14 +618,14 @@ impl Walk<'_> {
 }
 
 /// `RecordRef.GetTable` on a RecordRef local of the routine: it writes only that local, which dies with the call
-/// (record/captions/CaptionClassStateFreeCalls.al:203 and :332, `RecRef.GetTable(Rec)` in RefCopyCc and in a table extension's
-/// expression; the Card and part captions at :658, :750, :753; al-runner issue 7467).
+/// (corpus:table:"CCF Row"/RefCopyCc, corpus:tableextension:"CCF Addr Ext"/GetAddress2CaptionClass, `RecRef.GetTable(Rec)` in RefCopyCc and in a table extension's
+/// expression; the Card and part captions at corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Host_PartAndCuePart_Captions; al-runner issue 7467).
 fn get_table_on_local(id: al_builtins::builtin_id::BuiltinId, receiver: Option<&Arg>) -> bool {
     id.name() == "RecordRef.GetTable#1" && receiver.and_then(local_slot).is_some()
 }
 
 /// Message, Confirm and Error with a text: whether a run raises one is a fact of the run, so the walk lets them through
-/// (record/captions/CaptionClassStateFreeCalls.al:168-181 NotTakenCc, not taken with the empty record, :640-701; al-runner issue
+/// (corpus:table:"CCF Row"/NotTakenCc, not taken with the empty record, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenView_NoSetupRow_KindPostal, corpus:"CCF State Free Tests"/StateFree_Card_OpenNew_SetupRow; al-runner issue
 /// 7391). On a page whose empty-record runs have no pinned number, each of them refuses when any CaptionClass run of the page
 /// raises it (`pages::CaptionDialogs::Refused`, set by `Session::run_caption_empty_unpinned` and kept for the page's later row
 /// runs by `Session::fill_field_captions_with_row`).
@@ -645,7 +645,7 @@ fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
 
 /// The Record writes of AL code (Insert, Modify, Delete, Rename, ModifyAll, DeleteAll) that the walk of
 /// [`Engine::lasting_effect`] lets through when they sit in the expression's own routine inside an `if` whose condition reads
-/// only fields of Rec and constants, as the dialogs of record/captions/CaptionClassStateFreeCalls.al:168-181 NotTakenCc do
+/// only fields of Rec and constants, as the dialogs of corpus:table:"CCF Row"/NotTakenCc do
 /// (`if Id = 777 then`; al-runner issue 7391): a write no run takes leaves nothing, so the number of runs has no reader. Such a
 /// write refuses when a run of the expression on a page whose empty-record runs have no pinned number executes it
 /// (`Session::caption_write_refusal`). Any other write, and every write in the strict walk of the DataCaptionExpression open,
@@ -674,11 +674,11 @@ fn local_slot(arg: &Arg) -> Option<usize> {
 
 impl Walk<'_> {
     /// `Enum.AsInteger` in a procedure of the table itself reads a value and leaves nothing behind: a Card and a List over a
-    /// table whose CaptionClass expression calls it open as any other (corpus record/captions/CaptionExpressionPlainText.al:296
-    /// CardControlCaptions_PlainExpressions_KindResource, :344 ListControlCaptions_PlainExpressions_KindResource, :368
+    /// table whose CaptionClass expression calls it open as any other (corpus:"HC CaptionClass Plain Tests"/CardControlCaptions_PlainExpressions_KindResource
+    /// CardControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/ListControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen
     /// CountCard_AsIntegerExpression_RunsAtOpen; BC 27.5, 28.5 and 29.0; al-runner issue 7379). So does the call inside a
-    /// procedure of a codeunit the expression calls (record/captions/CaptionClassStateFreeCalls.al:111-114 KindNumber, called by
-    /// HelperCc at :188; the Card, List and part captions at :657, :726, :752).
+    /// procedure of a codeunit the expression calls (corpus:"CCF Helper"/KindNumber, called by
+    /// HelperCc at corpus:table:"CCF Row"/HelperCc; the Card, List and part captions at corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_List_OpenView_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Host_PartAndCuePart_Captions).
     fn as_integer_in_table_or_codeunit(&self, id: al_builtins::builtin_id::BuiltinId, at: (usize, usize)) -> bool {
         let name = id.name();
         name.split('#').next() == Some("Enum.AsInteger")
@@ -749,7 +749,7 @@ impl Walk<'_> {
     }
 }
 
-/// No statement of `body` assigns the local `is_slot` names or loops over it.
+/// No statement of `body` assigns the place `is_slot` names or loops over it.
 pub(crate) fn stmts_keep_local(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
     body.iter().all(|s| match s {
         Stmt::Assign(p, _) => !is_slot(p),
@@ -777,6 +777,21 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
             found |= receiver.as_deref().is_some_and(by_var) || args.iter().any(by_var);
         }
         _ => {}
+    });
+    found
+}
+
+/// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,
+/// which resets every global of the object.
+pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
+    calls_clear_all(body) || passes_by_var(body, is_slot)
+}
+
+/// Whether `body` calls ClearAll, which resets every global of the object.
+fn calls_clear_all(body: &[Stmt]) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
     });
     found
 }

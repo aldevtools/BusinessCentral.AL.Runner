@@ -1,0 +1,55 @@
+{
+  "id": "7a3c1e52-6924-4b1d-9c0e-102030000005",
+  "name": "Neighbors xRec sites apps",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 51770,
+      "to": 51789
+    },
+    {
+      "from": 51792,
+      "to": 51799
+    },
+    {
+      "from": 51870,
+      "to": 51879
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030000000",
+      "name": "Neighbors xRec sites XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030000001",
+      "name": "Neighbors xRec sites XApp B",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030000002",
+      "name": "Neighbors xRec sites XApp C",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030000003",
+      "name": "Neighbors xRec sites XApp D",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030000004",
+      "name": "Neighbors xRec sites XApp E",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

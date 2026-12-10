@@ -1,8 +1,8 @@
-//! The Metadata Permission row of a permission set whose `Permissions` is exactly `page * = X` (events/CoPermissionLeads.al:
+//! The Metadata Permission row of a permission set whose `Permissions` is exactly `page * = X` (corpus:"LT CO Permission Leads":
 //! 461-478, crates/al-vm/src/platform/permissions.rs `metadata_wildcard_row`). Every other wildcard keeps main's refusal (al-runner
 //! issue 8032 asks for `table * = X`, which no corpus case measures yet).
 
-use super::y48_platform_probes::outcomes;
+use super::y48_platform_probes::outcomes_alone;
 use al_test_cli::report::Outcome;
 
 const SETS: &str = r#"
@@ -48,7 +48,7 @@ fn src() -> String {
 
 #[test]
 fn only_the_measured_page_wildcard_gives_a_row() {
-    let o = outcomes(&src());
+    let o = outcomes_alone(&src());
     let get = |name: &str| {
         &o.iter()
             .find(|(n, _)| n == name)

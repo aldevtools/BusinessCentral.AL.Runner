@@ -1,5 +1,5 @@
 //! al-runner issue 8592: Field.RelationFieldNo of a TableRelation that names a table and no field, for a source field inside
-//! its own primary key in the shapes corpus PR 1688 measured (FieldRelationFieldNo.al, the five tests at the end of codeunit
+//! its own primary key in the shapes corpus PR 1688 measured (corpus:"RFN Relation Field No Tests", the five tests at the end of codeunit
 //! 75930): 0 through the assumption `relation-field-no-key-shapes`, a flagged pass. The shapes next to them keep main's
 //! refusal; a NotBlank field in a shape of corpus PR 1546 keeps main's answer through the assumption.
 //! A source table keyed by one Integer field, in the shapes corpus PR 1745 measured (FieldRelationFieldNoIntKeySource.al,
@@ -7,7 +7,7 @@
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use super::field_relation_field_no::{assert_assumed, assert_clean_pass, assert_refused};
 use al_sema::workspace::AppKind;
 
@@ -126,7 +126,7 @@ codeunit 50120 T
 /// neighbors keep main's refusal; a NotBlank field in a shape of corpus PR 1546 keeps main's flagged pass.
 #[test]
 fn issue_8592_inside_key_shapes_read_field_no_zero() {
-    let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
     assert_assumed(
         &o,
         &[
@@ -279,7 +279,7 @@ codeunit 50120 T
 /// pass; every other shape next to them keeps main's refusal.
 #[test]
 fn issue_8592_integer_keyed_source_reads_field_no_zero() {
-    let o = run(&[(INT_KEY_ID, AppKind::Workspace, INT_KEY_SRC)]);
+    let o = run_alone(&[(INT_KEY_ID, AppKind::Workspace, INT_KEY_SRC)]);
     assert_assumed(
         &o,
         &[

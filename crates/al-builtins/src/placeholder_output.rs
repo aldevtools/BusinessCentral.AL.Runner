@@ -226,6 +226,76 @@ pub fn refuse_unanswered(outcome: Result<(), Signal>) -> Result<(), Signal> {
     }
 }
 
+/// The builtin that takes a size as a value of its text, not as its template ([`size_text`]).
+pub const STR_SUBST_NO: &str = "Text.StrSubstNo#1";
+
+/// The builtins that take a size text ([`size_text`]) as an argument: telemetry, which nothing reads back (the one use the
+/// reporter's code makes of it, System Application's EmailDispatcher.LogAttachments).
+fn takes_size_text(name: &str) -> bool {
+    name.starts_with("Session.LogMessage#")
+}
+
+/// Whether `v` is a text made by [`size_text`] (none is until a size is made, [`sizes_made`]).
+#[inline]
+pub fn is_size_text(v: &Value) -> bool {
+    if !sizes_made() {
+        return false;
+    }
+    match v {
+        Value::Text(t) | Value::Code(t) => t.has_marker() && t.as_str().contains(crate::native::SIZE_TEXT_MARK),
+        _ => false,
+    }
+}
+
+/// Whether either side is a size text ([`size_text`]): no evidence measures a comparison or a join of it.
+#[inline]
+pub fn size_text_either(l: &Value, r: &Value) -> bool {
+    is_size_text(l) || is_size_text(r)
+}
+
+/// Refuses `what` (an operator) when either side is a size text.
+pub fn size_text_pair(what: &str, l: &Value, r: &Value) -> Result<(), Signal> {
+    if size_text_either(l, r) {
+        return Err(size_text_refusal(what));
+    }
+    Ok(())
+}
+
+/// The refusal of a use of a size text ([`size_text`]) other than the ones it is made for.
+pub fn size_text_refusal(what: &str) -> Signal {
+    Signal::unsupported(format!(
+        "{what} of a text made of the byte size of a placeholder report output (BC's rendering is only known not to be empty: its \
+         digits are not BC's, so the text only goes to an unbounded Text and to Session.LogMessage)"
+    ))
+}
+
+/// A size text ([`size_text`]) goes only into an unbounded Text: BC raises the length error of a `Text[n]` when the known part
+/// alone is longer, and the digits are not known, so neither "raises" nor "fits" is. Called by `ops::convert`.
+pub fn size_text_convert(v: &Value, t: &crate::value::RtType) -> Result<(), Signal> {
+    if is_size_text(v) && !matches!(t, crate::value::RtType::Text(None)) {
+        return Err(size_text_refusal(
+            "a conversion to a Text of a declared length, a Code or another type",
+        ));
+    }
+    Ok(())
+}
+
+/// The text `StrSubstNo` fills in for a size: a marked text ([`crate::native::SIZE_TEXT_MARK`], the digits are no one's
+/// to read). It goes into an unbounded Text and to `Session.LogMessage` ([`size_guard`], `ops::convert`, al-vm
+/// `write_as_general`, `ops::compare` and the text `+` of `ops::arith` refuse every other use, a comparison, a join, a `Message`, `Error` or `Confirm` value, a record field and a `Text[n]` too).
+/// BC's `Format` of an Integer raises no error (corpus:"LT ScT Fmt Integer"/Integer_Extremes) and the size is greater than 0
+/// (see [`size`]), so the text is not empty. A `#n` field of the template would count the digits against a width and is refused.
+pub fn size_text(mark: &str, template: &str) -> Result<Value, Signal> {
+    let field = template
+        .as_bytes()
+        .windows(2)
+        .any(|w| w[0] == b'#' && w[1].is_ascii_digit());
+    if field {
+        return Err(size_refusal(mark, "a #n field of StrSubstNo with a value"));
+    }
+    Ok(Value::Text(crate::native::SIZE_TEXT_MARK.to_string().into()))
+}
+
 /// Refuses a builtin or a .NET member (`name`, a builtin id name or `DotNet Type.Member`) given a placeholder's size as its
 /// receiver or an argument. The callee would compare the size with its own code and not through [`size_order`] (a record
 /// filter counts a value it cannot compare as not passing, a List or Dictionary as not equal) or read its number, so the
@@ -239,8 +309,16 @@ pub fn size_guard(name: &str, recv: Option<&Value>, args: &[Value]) -> Result<()
         Some(Value::PlaceholderSize(m, _)) => Some(m.clone()),
         _ => None,
     };
-    if let Some(m) = args.iter().find_map(|v| held(Some(v))) {
+    let allowed_from = if name == STR_SUBST_NO { 1 } else { args.len() };
+    let refused = args
+        .iter()
+        .enumerate()
+        .find_map(|(i, v)| held(Some(v)).filter(|_| i < allowed_from));
+    if let Some(m) = refused {
         return Err(size_refusal(&m, &format!("{name} given the value")));
+    }
+    if !takes_size_text(name) && args.iter().chain(recv).any(is_size_text) {
+        return Err(size_text_refusal(&format!("{name} given the value")));
     }
     match held(recv) {
         Some(m) if !name.starts_with("Variant.Is") => Err(size_refusal(&m, &format!("{name} on the value"))),

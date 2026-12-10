@@ -121,6 +121,23 @@ pub enum TextConstFrom {
     TextConst,
 }
 
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
+/// field's table (whose app decides whether a translation file gives other captions).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptionedOption {
+    pub ordinal: i32,
+    pub members: std::sync::Arc<[String]>,
+    pub captions: std::sync::Arc<[String]>,
+    pub table: i32,
+}
+
+impl CaptionedOption {
+    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    pub fn members_value(&self) -> Value {
+        Value::Option(self.ordinal, self.members.clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     /// An unassigned Variant.
@@ -149,6 +166,9 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
+    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
+    /// `conv::option_field_variant`.
+    CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -560,6 +580,20 @@ impl TempId {
             .collect()
     }
 
+    /// Whether `target` got the table by `target.Copy(source, true)` ([`TempId::note_copy_target`]), the source still holds
+    /// it, and those two are the only record states that hold it.
+    pub fn held_by_one_copy_pair(&self, target: &Rc<RefCell<RecordState>>) -> bool {
+        let id = self.0.id;
+        self.sharers() == 2
+            && self.live_copy_targets().iter().any(|(t, source)| {
+                Rc::ptr_eq(t, target)
+                    && source.as_ref().is_some_and(|s| {
+                        s.try_borrow()
+                            .is_ok_and(|s| s.temp_id.as_ref().is_some_and(|t| t.id() == id))
+                    })
+            })
+    }
+
     /// The live records [`TempId::note_copy_target`] noted that still hold this table, each with the record it copied while
     /// that record lives.
     fn live_copy_targets(&self) -> Vec<CopyPair> {
@@ -691,6 +725,13 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
+    /// One of those writes since the last `Clear` was none that corpus PR 1949 measures before an `Insert(true)` or
+    /// `Delete(true)` (al-vm `records/whole_write_cells.rs` `Session::whole_write_measured`). Read only by the measured call
+    /// of al-vm `records/write_call_xrec.rs` (`Session::write_call_miss`).
+    pub whole_write_unmeasured: bool,
+    /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
+    /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
+    pub copied_in: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -725,6 +766,17 @@ pub struct RecordState {
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
     /// keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
+    /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
+    /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
+    /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
+    /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
+    /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
+    /// reads.
+    pub failed_insert_id: bool,
     /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
@@ -1500,7 +1552,42 @@ pub struct Buffer {
     /// `Init` ran since the fetch: the fields that were not loaded hold their initial values, and neither a read nor a write
     /// loads them from the row (corpus:"LT R7000 Init After LoadFields", corpus branch al-runtime-rs-staging-r6961).
     pub init: bool,
+    /// The record variable whose own Get filled this buffer with a row a full Get had read (al-vm `partial.rs`
+    /// `row_cache_get`): `AreFieldsLoaded` of that variable answers true. A copy of the buffer into another variable holds
+    /// another variable's handle, and every fetch sets it anew.
+    pub row_cache: RowCacheHolder,
 }
+
+/// [`Buffer::row_cache`]: the variable that holds the row cache's answer, and what its SetLoadFields asked for at that Get.
+/// Buffers compare equal whatever it holds.
+#[derive(Debug, Clone, Default)]
+pub struct RowCacheHolder(pub Option<(std::rc::Weak<RefCell<RecordState>>, RowCacheRequest)>);
+
+/// The SetLoadFields list of a Get the row cache served (al-vm `partial.rs` `row_cache_get`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowCacheRequest {
+    /// A list the corpus pins: SystemId, (SystemCreatedAt, SystemModifiedAt) or (SystemCreatedBy, SystemModifiedBy).
+    SystemFields,
+    /// Any other list of measured field classes (assumption `load-fields-full-get-row`).
+    Assumed,
+}
+
+impl RowCacheHolder {
+    /// What the Get asked for, when `rec` is the variable that set it. The weak handle keeps the address from being reused.
+    pub fn held_by(&self, rec: &Rc<RefCell<RecordState>>) -> Option<RowCacheRequest> {
+        (self.0.as_ref())
+            .filter(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|&(_, request)| request)
+    }
+}
+
+impl PartialEq for RowCacheHolder {
+    fn eq(&self, _: &RowCacheHolder) -> bool {
+        true
+    }
+}
+
+impl Eq for RowCacheHolder {}
 
 /// The fields of a row as it was fetched into a partial buffer (`Buffer::fetched`). Buffers compare equal whatever it holds.
 #[derive(Debug, Clone, Default)]
@@ -1517,8 +1604,8 @@ impl Eq for FetchedRow {}
 /// Partial-record state of a record variable. A default one is a full load that fetched nothing.
 #[derive(Debug, Clone, Default)]
 pub struct LoadState {
-    /// `SetLoadFields`: the field positions requested; `None` is the table's default (all).
-    pub request: Option<Vec<usize>>,
+    /// `SetLoadFields`: the list and whether `RecordRef.SetTable` handed it on; read only through its marking accessors.
+    pub list: crate::load_list::LoadList,
     /// What the buffer holds; `None` until a row was fetched into it (and after `Clear`).
     pub buffer: Option<Buffer>,
     /// The buffer is partial: a read of an omitted field loads it, so reads and writes of
@@ -1900,6 +1987,9 @@ pub struct ModuleInfoState {
     /// The module BC makes up for the null app id: only its data version is pinned
     /// (corpus:"Probe Environment Contracts"/EnvironmentInformation_Name_AndApplicationFamily, corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment); the other properties are refused.
     pub synthesized: bool,
+    /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
+    /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
+    pub dependencies_assume: Option<crate::assumptions::Assumption>,
 }
 
 /// The global variables of one codeunit instance.
@@ -1947,6 +2037,9 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
+    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
+    /// its globals marks these entries.
+    Held(crate::assumptions::HitBits),
 }
 
 thread_local! {
@@ -2061,6 +2154,10 @@ pub enum LibraryValue {
         name: String,
         key: Vec<Value>,
     },
+    /// A `RecordId` of a table number that no table has: `Evaluate` into a RecordId variable makes it from `<number>: <key>` (al-vm
+    /// `recordid_table_name::record_id_of_no_table`). Only `Format`, `TableNo`, `Record.Get` and `RecordRef.Get` read it; every
+    /// other reader refuses.
+    RecordIdNoTable(u32),
     /// A `WebServiceActionContext` that has been written to (an untouched one is `Empty`).
     WebServiceAction(WebServiceActionState),
     /// A `SessionSettings` that has been written to (an untouched one is `Empty`).
@@ -2099,8 +2196,8 @@ pub enum LibraryValue {
     Json(crate::json::JsonCell),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
-    /// An XmlNodeList: a snapshot of nodes.
-    XmlList(Vec<crate::json::Handle>),
+    /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).
+    XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
     /// An XmlNameTable (opaque).
@@ -2130,13 +2227,25 @@ pub enum LibraryValue {
         crate::stream::Encoding,
         Option<Rc<crate::stream::OutOpen>>,
         Option<u32>,
+        crate::stream_live_view::View,
     ),
+}
+
+/// The table number of the `LibraryValue::RecordIdNoTable` that `v` holds.
+pub fn record_id_no_table(v: &Value) -> Option<u32> {
+    let Value::Library(_, h) = v else {
+        return None;
+    };
+    match &*h.borrow() {
+        LibraryValue::RecordIdNoTable(n) => Some(*n),
+        _ => None,
+    }
 }
 
 impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
-        LibraryValue::OutStream(blob, enc, None, None)
+        LibraryValue::OutStream(blob, enc, None, None, Default::default())
     }
 }
 
@@ -2328,6 +2437,7 @@ impl Value {
                 None => k == "option",
             },
             Value::Enum(..) => k == "option",
+            Value::CaptionedOption(c) => c.members_value().is(kind),
             Value::List(_) => k == "list",
             Value::Dictionary(_) => k == "dictionary",
             Value::Array(_) => false,

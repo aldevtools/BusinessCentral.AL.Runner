@@ -237,6 +237,7 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
                 version: Some([0; 4]),
                 dependencies: Vec::new(),
                 synthesized: false,
+                dependencies_assume: None,
             }),
             other => unsupported(format!("a ModuleInfo nobody filled ({})", other.describe())),
         },
@@ -318,6 +319,9 @@ fn dependencies(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out 
     if m.synthesized && m.name == "Test Runner" {
         return unsupported("the dependencies of the Test Runner app, which this run did not load");
     }
+    if let Some(a) = m.dependencies_assume {
+        crate::assumptions::assume(a);
+    }
     let items = m
         .dependencies
         .iter()
@@ -355,6 +359,7 @@ fn dependency_app(c: &mut dyn Ctx, r: Option<&mut Value>) -> Result<ModuleInfoSt
             version: None,
             dependencies: Vec::new(),
             synthesized: false,
+            dependencies_assume: None,
         });
     }
     match c.module_by_id(&id) {
@@ -497,7 +502,12 @@ fn get_resource(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out 
     }
     match a.get(1) {
         Some(Value::Library(_, cell)) => {
-            *cell.borrow_mut() = LibraryValue::InStream(crate::stream::InState::snapshot(data, enc));
+            // The ImageHandler constructor reads a stream of the two measured forms (no encoding, UTF8): ImageHandlerResourceStreams.al.
+            let made = match a.get(2) {
+                None | Some(Value::Option(1, _)) => crate::stream::Made::Resource,
+                Some(_) => crate::stream::Made::Other,
+            };
+            *cell.borrow_mut() = LibraryValue::InStream(crate::stream::InState::snapshot(data, enc).made_by(made));
             Ok(Value::Null)
         }
         other => unsupported(format!("GetResource into {}", other.describe())),

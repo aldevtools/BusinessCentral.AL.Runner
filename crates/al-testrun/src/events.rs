@@ -19,6 +19,52 @@ pub struct Loc {
     pub end_line: u32,
 }
 
+impl Loc {
+    /// Where statement position `id` of `program` is; `order` maps an app index of the program to the caller's. `None`
+    /// for a position the program has no source file for.
+    pub fn of(program: &al_ir::Program, order: &[usize], id: u32) -> Option<Loc> {
+        let p = program.pos(id)?;
+        let f = program.sources.get(p.file as usize)?;
+        Some(Loc {
+            app: order.get(f.app as usize).copied().unwrap_or(f.app as usize),
+            file: f.path.clone(),
+            line: p.line,
+            column: p.col,
+            end_line: p.end_line,
+        })
+    }
+}
+
+/// One frame of a failed test's call stack, innermost first, as a tool reads it (issue 9985): the routine and where its
+/// running statement is. One per line of the stack text (`al_builtins::native::AlError::frames`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameAt {
+    pub object_kind: al_ir::ObjKind,
+    pub object_id: Option<u32>,
+    pub object_name: String,
+    pub routine: String,
+    /// `None` where the program has no source of the statement (an object of a package without source).
+    pub at: Option<Loc>,
+}
+
+impl FrameAt {
+    /// The frames of an error, placed in `program`; `order` as for [`Loc::of`].
+    pub fn of_error(program: &al_ir::Program, order: &[usize], e: &al_builtins::native::AlError) -> Vec<FrameAt> {
+        (e.frames().iter())
+            .filter_map(|f| {
+                let o = program.objects.get(f.object as usize)?;
+                Some(FrameAt {
+                    object_kind: o.kind,
+                    object_id: o.id,
+                    object_name: o.name.clone(),
+                    routine: o.routines.get(f.routine as usize)?.name.clone(),
+                    at: Loc::of(program, order, f.pos),
+                })
+            })
+            .collect()
+    }
+}
+
 /// What a capture saw (`RunOptions::capture`), with where the statements it names are.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CapturedAt {
@@ -35,6 +81,8 @@ pub struct TestEvent {
     pub test: String,
     pub outcome: Outcome,
     pub call_stack: String,
+    /// The frames of `call_stack`, placed (issue 9985).
+    pub frames: Vec<FrameAt>,
     pub time: std::time::Duration,
     /// The time the test's `Sleep` calls asked for, in milliseconds (`TestResult::slept_ms`).
     pub slept_ms: u64,
@@ -50,6 +98,10 @@ pub struct TestEvent {
     pub entry: Option<usize>,
     /// The unprobed assumptions the test ran through (`TestResult::assumptions`).
     pub assumptions: Vec<al_builtins::assumptions::Assumption>,
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (`TestResult::ran_after_refused`).
+    pub ran_after_refused: Option<String>,
+    /// Where a not-run test was refused (`TestResult::refusal`).
+    pub refusal: Option<std::sync::Arc<crate::explain::TestDetail>>,
 }
 
 impl TestEvent {
@@ -61,6 +113,7 @@ impl TestEvent {
             test: test.to_string(),
             outcome: crate::Outcome::NotRun(why.to_string()),
             call_stack: String::new(),
+            frames: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
             coverage: Vec::new(),
@@ -69,6 +122,8 @@ impl TestEvent {
             ui_answered: Vec::new(),
             entry: None,
             assumptions: Vec::new(),
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 }
@@ -77,6 +132,42 @@ type OnTest = Arc<dyn Fn(TestEvent) + Send + Sync>;
 /// What is told when a test is about to run: codeunit id and test name.
 pub type OnStart = Arc<dyn Fn(u32, &str) + Send + Sync>;
 
+/// A phase of a request as it starts (`Hooks::on_phase`, al-runner issue 10244): the parts of the `timings` of a serve
+/// summary, by the same names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// The options, the apps' sources, the dependency apps, the test data.
+    Setup,
+    /// Compiling the sources (`incremental: false`, maybe from the compile cache), or updating the routines of a kept
+    /// compile whose code changed (`true`). A kept compile that is used as it is has no compile phase.
+    Compile { incremental: bool },
+    /// Building the engine from the compiled program, or setting up a kept one.
+    Engine,
+    /// The install baseline: running the install code, or reading it. A run without one has no baseline phase.
+    Baseline,
+    /// Running the test codeunits.
+    Tests,
+    /// Building the coverage document.
+    Coverage,
+}
+
+impl Phase {
+    /// The name of the phase: the key of its time in a serve summary's `timings`, without `Ms`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Phase::Setup => "setup",
+            Phase::Compile { .. } => "compile",
+            Phase::Engine => "engine",
+            Phase::Baseline => "baseline",
+            Phase::Tests => "tests",
+            Phase::Coverage => "coverage",
+        }
+    }
+}
+
+/// What is told when a phase of a request starts.
+pub type OnPhase = Arc<dyn Fn(Phase) + Send + Sync>;
+
 /// The callbacks of a run.
 #[derive(Clone, Default)]
 pub struct Hooks {
@@ -84,6 +175,8 @@ pub struct Hooks {
     pub on_test: Option<OnTest>,
     /// Called on the worker thread just before a test starts to run (after the cancel check): codeunit id and test name.
     pub on_start: Option<OnStart>,
+    /// Called on the thread that runs the request as each phase starts (`Hooks::phase_starts`).
+    pub on_phase: Option<OnPhase>,
     /// Set from outside: no test starts after it is set; the running one finishes.
     pub cancel: Option<Arc<AtomicBool>>,
     /// `al-runner debug` (ADR-048): the debugger of each test codeunit's session, attached after the install code ran.
@@ -154,10 +247,21 @@ impl std::fmt::Debug for Hooks {
         f.debug_struct("Hooks")
             .field("on_test", &self.on_test.is_some())
             .field("on_start", &self.on_start.is_some())
+            .field("on_phase", &self.on_phase.is_some())
             .field("cancel", &self.cancel.is_some())
             .field("debugger", &self.debugger.is_some())
             .field("halt", &self.halt.is_some())
             .finish()
+    }
+}
+
+impl Hooks {
+    /// Tells `on_phase` that `phase` starts, when `starts`; the moment, which the phase's time is measured from.
+    pub fn phase_starts(&self, starts: bool, phase: Phase) -> std::time::Instant {
+        if let (true, Some(h)) = (starts, &self.on_phase) {
+            h(phase);
+        }
+        std::time::Instant::now()
     }
 }
 
@@ -238,5 +342,57 @@ pub(crate) fn report(e: TestEvent) {
     });
     if let Some(h) = hook {
         h(e);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_builtins::native::{AlError, ErrorFrame};
+
+    /// Issue 9985: a frame names its object and routine; it has a place only where the program has the statement's
+    /// source, and a frame of no object of the program is left out.
+    #[test]
+    fn a_frame_has_a_place_only_where_the_program_has_its_source() {
+        let src = "codeunit 50300 ProbeLib\n{\n    procedure Boom()\n    begin\n        Error('boom');\n    end;\n}\n";
+        let program = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("src/Lib.al".into(), src.into())],
+            }],
+            &Default::default(),
+        )
+        .1
+        .program;
+        let object = (0..program.objects.heads().len())
+            .find(|&i| program.objects.heads()[i].name == "ProbeLib")
+            .unwrap();
+        let routines = &program.objects.get(object).unwrap().routines;
+        let routine = routines.iter().position(|r| r.name == "Boom").unwrap();
+        let frame = |object: usize, pos: u32| ErrorFrame {
+            object: object as u32,
+            routine: routine as u32,
+            pos,
+        };
+        let mut e = AlError::default();
+        e.push_frame(frame(object, routines[routine].pos));
+        e.push_frame(frame(object, al_ir::NO_POS));
+        e.push_frame(frame(program.objects.heads().len(), 0));
+        let frames = FrameAt::of_error(&program, &[7], &e);
+        assert_eq!(frames.len(), 2, "{frames:?}");
+        assert_eq!(
+            (
+                frames[0].object_kind,
+                frames[0].object_id,
+                frames[0].object_name.as_str(),
+                frames[0].routine.as_str()
+            ),
+            (al_ir::ObjKind::Codeunit, Some(50300), "ProbeLib", "Boom")
+        );
+        let at = frames[0].at.as_ref().unwrap();
+        assert_eq!((at.app, at.file.as_str(), at.line, at.column), (7, "src/Lib.al", 3, 5));
+        assert_eq!(frames[1].at, None);
     }
 }

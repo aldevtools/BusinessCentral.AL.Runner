@@ -193,6 +193,9 @@ pub enum Expansion {
         interface: ObjKey,
         name: String,
         params: Vec<String>,
+        /// A codeunit that omits the member and gets the interface's default body is left off the targets, so a call on
+        /// its instance refuses when it runs (al-sema `lower/multi_extends.rs` `omitted_default_left_off`).
+        omitters_left_off: bool,
     },
     /// `Expr::InterfaceTest`: every codeunit that implements the interface.
     InterfaceTest { interface: ObjKey },
@@ -333,6 +336,9 @@ pub struct ControlMod {
     pub props: Vec<(String, crate::PropVal)>,
     /// (trigger name in lower case, routine of the extension).
     pub triggers: Vec<(String, usize)>,
+    /// `Control::client_arithmetic` of the properties of `props`.
+    #[serde(default)]
+    pub client_arithmetic: Vec<crate::ClientArithmetic>,
 }
 
 /// What a page extension adds to its page.

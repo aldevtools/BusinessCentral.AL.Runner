@@ -1,9 +1,9 @@
 //! Consistent(false) marks and a guarded Codeunit.Run (al-runner issues 7586 item 4 and 8970). The pinned shapes raise
-//! the inconsistency error as the run ends (errors/ConsistentGuardedRun.al) and are clean passes. The shapes of corpus
+//! the inconsistency error as the run ends (corpus:"ERR Consist Run Tests") and are clean passes. The shapes of corpus
 //! PR 1568 (ConsistentGuardedRunEnd.al) pass flagged with `guarded-run-consistent-end`. Every refusal the end-of-run check
 //! and the Commit check have is reached here.
 
-use super::y48_platform_probes::outcomes_with_hits;
+use super::y48_platform_probes::outcomes_with_hits_app_alone;
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
@@ -106,7 +106,7 @@ codeunit 50000 T { Subtype = Test;
 
 #[test]
 fn guarded_run_with_consistent_marks() {
-    let o = outcomes_with_hits(SRC, "T");
+    let o = outcomes_with_hits_app_alone("main", SRC, "T");
     let get = |name: &str| {
         o.iter()
             .find(|(n, _, _)| n == name)

@@ -1,0 +1,3 @@
+# One session for every codeunit, in order: the SingleInstance state a codeunit leaves is what the next one starts with
+# (review of PR 9938, H1: the hand-on after a test that ran after refused install code).
+--strict-order

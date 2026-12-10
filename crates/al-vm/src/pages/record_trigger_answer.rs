@@ -1,13 +1,13 @@
 //! What the client reads from the page's own Boolean OnInsertRecord or OnModifyRecord (al-runner issue 7628).
 //!
-//! - An `exit(value)` that ran is the answer: `exit(false)` vetoes (testpage/TestPageRecordTriggers.al:76
-//!   OnInsertRecord_ReturningFalse_SuppressesTheInsert, pages/triggers/OnInsertRecordFalse.al).
+//! - An `exit(value)` that ran is the answer: `exit(false)` vetoes (corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert
+//!   OnInsertRecord_ReturningFalse_SuppressesTheInsert, corpus:"LT OnInsertRecord False").
 //! - A trigger without any `exit(value)` and without a named return value does not veto (pages/currpage/
-//!   PageUpdateNewRowCard.Page.al: OnInsertRecord assigns the key and exits nothing, and the row is saved).
-//! - A named return value that ends true saves (pages/triggers/RecordTriggerReturnValue.al:446-541, the True cells; the rule
+//!   corpus:page:"ALT Page Update New Row Card": OnInsertRecord assigns the key and exits nothing, and the row is saved).
+//! - A named return value that ends true saves (corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/True_Insert_OpenNewSetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueNext, corpus:"PG6 RT Trigger Return"/True_Modify_SetValueClose, the True cells; the rule
 //!   main had).
-//! - An `exit(value)` that did not run, without a named return value, saves (RecordTriggerReturnValue.al, the Cond cells; corpus
-//!   testpage/CcPageLeads.al:341), and a named return value assigned false vetoes (the False cells). Both run only in the
+//! - An `exit(value)` that did not run, without a named return value, saves (corpus:"PG6 RT Trigger Return", the Cond cells; corpus
+//!   corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord), and a named return value assigned false vetoes (the False cells). Both run only in the
 //!   pinned shapes (`probe_cell`, `mod_mode_cell`); every other shape of them is refused, because the
 //!   earlier rule (the default value of an unnamed return is a veto, a named one never vetoes) is the one the probe showed
 //!   wrong. A named return value with an `exit(value)` that did not run keeps the earlier answer, the value it ends with (not
@@ -18,8 +18,8 @@
 //! issue 7628): an `exit(value)` that ran (`Session::exited_with_value`, noted per page call in
 //! `PageClients::own_exited`), no exit at all, a named return value; an `exit(false)` that did not
 //! run saves and a named value assigned false vetoes only in the probe's Card cells, and the exit not
-//! run also in the cell of corpus testpage/CcFixtures.al:244 (RecordTriggerReturnValue.al G6,
-//! CcPageLeads.al:341); other shapes of those two refuse. Entry points: `own_record_trigger_answer`
+//! run also in the cell of corpus:page:"LT CC Mod Mode" (corpus:"PG6 RT Trigger Return" G6,
+//! corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord); other shapes of those two refuse. Entry points: `own_record_trigger_answer`
 //! (from `page_trigger_answer`); `insert_draft` raises the filtered-view error for the insert veto
 //! (`named_false_insert`).
 
@@ -27,7 +27,7 @@ use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, t
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The probe's cards (RecordTriggerReturnValue.al:49 "PG6 RT Cond Card", :94 "PG6 RT False Card"): the three record triggers,
+/// The probe's cards (corpus:page:"PG6 RT Cond Card" "PG6 RT Cond Card", corpus:page:"PG6 RT False Card" "PG6 RT False Card"): the three record triggers,
 /// fields of Rec in a group, no action, plain properties; the table logs in OnInsert and OnModify (:34, :41).
 const CODE: PinnedCode = PinnedCode {
     triggers: &["oninsertrecord", "onmodifyrecord", "ondeleterecord"],
@@ -36,6 +36,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: None,
     part_props: None,
     table_triggers: &["oninsert", "onmodify"],
+    action_groups: false,
 };
 
 impl Session {
@@ -61,9 +62,9 @@ impl Session {
             if !super::has_value_exit(&routine.body) {
                 return Ok(None);
             }
-            // RecordTriggerReturnValue.al:252 Cond_Insert_OpenNewSetValueClose, :276 _Next, :301 Cond_Modify_SetValueNext,
-            // :326 _Close: `if Blocked then exit(false);` with Blocked false saves.
-            // corpus testpage/CcPageLeads.al:341 ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
+            // corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/Cond_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueNext,
+            // corpus:"PG6 RT Trigger Return"/Cond_Modify_SetValueClose _Close: `if Blocked then exit(false);` with Blocked false saves.
+            // corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord agrees: its `case` runs no exit and sets Rec to
             // row 2, and the save leaves both rows as they were (`row1` a, `row2` b).
             if self.probe_cell(st, name, ProbeForm::Cond)? || self.mod_mode_cell(st, name)? {
                 return Ok(None);
@@ -76,8 +77,8 @@ impl Session {
         if b || !assigns(&routine.body, local) {
             return Ok(None);
         }
-        // RecordTriggerReturnValue.al:350 False_Insert_OpenNewSetValueClose, :373 _Next, :397 False_Modify_SetValueNext,
-        // :422 _Close: `Ok := false;` vetoes.
+        // corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueClose, corpus:"PG6 RT Trigger Return"/False_Insert_OpenNewSetValueNext _Next, corpus:"PG6 RT Trigger Return"/False_Modify_SetValueNext,
+        // corpus:"PG6 RT Trigger Return"/False_Modify_SetValueClose _Close: `Ok := false;` vetoes.
         if self.probe_cell(st, name, ProbeForm::False)? {
             self.pages.named_false_insert = name == "oninsertrecord";
             return Ok(Some(false));
@@ -153,11 +154,11 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the page is corpus testpage/CcFixtures.al:244 "LT CC Mod Mode" (a Card over a stored table, OnModifyRecord its
+    /// Whether the page is corpus:page:"LT CC Mod Mode" "LT CC Mod Mode" (a Card over a stored table, OnModifyRecord its
     /// only trigger, fields of Rec, no table code), at the top level, opened by the test with OpenEdit, after the calls
-    /// `GoToKey`, `SetValue` of a field outside the key and `Close` (CcPageLeads.al:318-321), the first two ended as measured
+    /// `GoToKey`, `SetValue` of a field outside the key and `Close` (corpus:"LT CC Page Leads"/ModifyWithMode), the first two ended as measured
     /// (`test_calls_all_succeeded`: the GoToKey found its row, the SetValue did not raise), and the trigger ran its branch
-    /// that sets Rec to another stored row (`assign_branch_ran`), the one run CcPageLeads.al:341 measures.
+    /// that sets Rec to another stored row (`assign_branch_ran`), the one run corpus:"LT CC Page Leads"/ModifyRecord_AssignsAnotherRecord measures.
     fn mod_mode_cell(&mut self, st: &St, name: &str) -> Result<bool, Signal> {
         const MOD_MODE: PinnedCode = PinnedCode {
             triggers: &["onmodifyrecord"],
@@ -166,6 +167,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         if name != "onmodifyrecord" || st.borrow().mode != PageMode::Edit || !self.top_card_of_test(st) {
             return Ok(false);
@@ -186,7 +188,7 @@ impl Session {
         Ok(calls && self.assign_branch_ran(st)?)
     }
 
-    /// The branch `Other.Get(..); Rec := Other;` of the fixture's `case` ran (CcFixtures.al:268-272; the two other branches run
+    /// The branch `Other.Get(..); Rec := Other;` of the fixture's `case` ran (corpus:page:"LT CC Mod Mode"/OnModifyRecord; the two other branches run
     /// an exit, and with no branch run Rec stays the edited row): Rec has another primary key than xRec, the row the page read
     /// at the GoToKey (the cell requires that the GoToKey found its row), and Rec is the stored row of its own key.
     fn assign_branch_ran(&mut self, st: &St) -> Result<bool, Signal> {
@@ -200,7 +202,7 @@ impl Session {
         Ok(stored.is_some_and(|row| Self::same_values(&row, &rec.borrow().fields)))
     }
 
-    /// The page has no routine beside its OnModifyRecord, whose body is the fixture's (CcFixtures.al:260-275).
+    /// The page has no routine beside its OnModifyRecord, whose body is the fixture's (corpus:page:"LT CC Mod Mode"/OnModifyRecord).
     fn mod_mode_body(&self, st: &St) -> bool {
         let engine = self.engine();
         let program = &engine.program;
@@ -225,9 +227,9 @@ impl Session {
 /// The body forms of the probe's record triggers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ProbeForm {
-    /// RecordTriggerReturnValue.al:72-77, :79-84, :86-91: `Log.Add(..); if Blocked then exit(false);`, no named return value.
+    /// corpus:page:"PG6 RT Cond Card"/OnInsertRecord, corpus:page:"PG6 RT Cond Card"/OnModifyRecord, corpus:page:"PG6 RT Cond Card"/OnDeleteRecord: `Log.Add(..); if Blocked then exit(false);`, no named return value.
     Cond,
-    /// :117-121, :123-127, :129-133: `Log.Add(..); Ok := false;`, `Ok` the named return value.
+    /// corpus:page:"PG6 RT False Card"/OnInsertRecord, corpus:page:"PG6 RT False Card"/OnModifyRecord, corpus:page:"PG6 RT False Card"/OnDeleteRecord: `Log.Add(..); Ok := false;`, `Ok` the named return value.
     False,
 }
 
@@ -257,12 +259,12 @@ fn probe_form(program: &ir::Program, object: usize, r: usize) -> Option<ProbeFor
     }
 }
 
-/// Routine `r` of page `object` has the body of CcFixtures.al:260-275, with `Log` a local codeunit and `Other` a local record,
+/// Routine `r` of page `object` has the body of corpus:page:"LT CC Mod Mode"/OnModifyRecord, with `Log` a local codeunit and `Other` a local record,
 /// the only locals:
-/// - `Log.Add(<text>)`: a procedure that only appends text (`text_log_routine`, CcPageLeads.al:32-35), the text built with `+`
-///   of constants, fields of Rec and `Format(Log.GetMode())` (:264);
-/// - `case Log.GetMode() of`, the procedure the exit of one global (CcPageLeads.al:51-54), without `else`, with exactly the
-///   branches `1: exit(false);`, `2: begin Other.Get(<constant>); Rec := Other; end;` and `3: exit(true);` (:265-274).
+/// - `Log.Add(<text>)`: a procedure that only appends text (`text_log_routine`, corpus:"LT CC Log"/Add), the text built with `+`
+///   of constants, fields of Rec and `Format(Log.GetMode())` (corpus:"LT CC Page Leads"/QueryClose_NoExit_PageExtension_RunModalOk);
+/// - `case Log.GetMode() of`, the procedure the exit of one global (corpus:"LT CC Log"/GetMode), without `else`, with exactly the
+///   branches `1: exit(false);`, `2: begin Other.Get(<constant>); Rec := Other; end;` and `3: exit(true);` (corpus:"LT CC Page Leads"/QueryClose_NoExit_PageExtension_RunModalOk).
 fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
     use al_builtins::builtin_id::ids;
     let o = &program.objects[object];
@@ -303,7 +305,9 @@ fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
                 receiver: None,
                 args,
                 ..
-            } => *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode),
+            } => {
+                id.written_base() == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [ir::Arg::Value(v)] if v == mode)
+            }
             _ => false,
         }
     }
@@ -341,7 +345,7 @@ fn mod_mode_form(program: &ir::Program, object: usize, r: usize) -> bool {
     locals.len() == 2 && local_log && log_call && mode_of_log && otherwise.is_empty() && the_branches
 }
 
-/// Routine `routine` of codeunit `callee` is `exit(<global>)` without parameters and locals (CcPageLeads.al:51-54 GetMode).
+/// Routine `routine` of codeunit `callee` is `exit(<global>)` without parameters and locals (corpus:"LT CC Log"/GetMode).
 fn exits_one_global(program: &ir::Program, callee: usize, routine: usize) -> bool {
     let o = &program.objects[callee];
     o.kind == ir::ObjKind::Codeunit

@@ -150,7 +150,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
     let measured_stream = matches!(stream, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(),
         LibraryValue::InStream(s) if s.on_blob_field && s.pos == 0 && s.uses == 0 && !s.shared_by_assign
             && !s.handed_to_content && !s.owner_gone && !s.not_initialized));
-    if c.http_probe_1424_measured() && measured_type && measured_content && measured_stream {
+    if measured_type && measured_content && measured_stream && c.http_probe_1424_measured() {
         return Ok(true);
     }
     unmeasured_stream_write()
@@ -311,7 +311,8 @@ pub(super) fn read_as_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             ),
         };
     }
-    let stream = crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8);
+    let stream =
+        crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8).made_by(crate::stream::Made::HttpContent);
     crate::stream::set_stream(&a[0], LibraryValue::InStream(stream))?;
     Ok(Value::Boolean(true))
 }

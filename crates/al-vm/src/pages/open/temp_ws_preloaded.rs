@@ -1,9 +1,9 @@
 //! A temporary Worksheet without OnOpenPage whose rows a procedure of the page variable inserted before `Run()` or
-//! `RunModal()`, in the key of its SourceTableView (al-runner issue 7420; corpus pages/run-modal/PageVarOpenRow.al).
+//! `RunModal()`, in the key of its SourceTableView (al-runner issue 7420; corpus:"PNL Page Var Open Row").
 //!
 //! A temporary Worksheet without OnOpenPage whose rows a page procedure inserted before Run or
 //! RunModal, in its SourceTableView key: the open on Rec's row and, for the pinned edit, the refill
-//! of `CurrPage.Update(false)` (al-runner issue 7420, PageVarOpenRow.al). Entry points:
+//! of `CurrPage.Update(false)` (al-runner issue 7420, corpus:"PNL Page Var Open Row"). Entry points:
 //! `temp_ws_preloaded_without_onopenpage` (the entry predicate), `open_temp_ws_preloaded`,
 //! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`).
 
@@ -22,13 +22,13 @@ pub enum TempWsEdit {
 }
 
 impl Session {
-    /// The entry condition of the open below: every fact is what PageVarOpenRow.al:942 (and :970, :998) has, and all of them
+    /// The entry condition of the open below: every fact is what corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run (and corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) has, and all of them
     /// are required. Every other page keeps the open it had.
-    /// - the page (page 63427, :402): PageType Worksheet, InsertAllowed = false, a temporary source without code,
+    /// - the page (page 63427, corpus:page:"PNL OR Temp Ws"): PageType Worksheet, InsertAllowed = false, a temporary source without code,
     ///   SourceTableView = sorting(the table's second key, one field), ascending, no filter, no marks; its only code the page
     ///   trigger OnAfterGetRecord and one control's OnValidate; a repeater of fields of Rec; no part, no action, no page
     ///   extension, no subscriber (`page_code_is`); not a tree; on its own;
-    /// - how it opened: `Run()` (:942, :998) or `RunModal()` (:970) of a Page variable from other code, not in lookup mode;
+    /// - how it opened: `Run()` (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) or `RunModal()` (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal) of a Page variable from other code, not in lookup mode;
     /// - the rows: a procedure of the page inserted them before the run (`temp_worksheet_set_before_open`), 2 (:998) to 4
     ///   (:942), and Rec stands on the one inserted last, as it is stored: the first (:998) or the second (:942) row of the view.
     pub(super) fn temp_ws_preloaded_without_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
@@ -39,6 +39,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         let rec = self.page_rec(st);
         let opened = {
@@ -76,8 +77,8 @@ impl Session {
 
     /// The page opens on the row Rec was left on. The client reads that row first, then the rows from it to the end of the view,
     /// the row again, then each row above it; it holds the whole view and runs no read when the test walks it
-    /// (PageVarOpenRow.al:942 TempWs_SecondaryKeyView_FilledBeforeRun_Run `log at handler` `R:D R:D R:A R:C R:D R:B `,
-    /// `opened on` D, `log of the walk` empty; :970 the same run modally; :998 Rec on the first row of the view
+    /// (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run#'log at handler' TempWs_SecondaryKeyView_FilledBeforeRun_Run `log at handler` `R:D R:D R:A R:C R:D R:B `,
+    /// `opened on` D, `log of the walk` empty; corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal the same run modally; corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run Rec on the first row of the view
     /// `R:B R:B R:A R:B `). Only on the pinned scenario (`temp_ws_preloaded_without_onopenpage`, which looked at the rows): the
     /// refusals below are a safety net and are not reached.
     pub(super) fn open_temp_ws_preloaded(&mut self, st: &St) -> Result<(), Signal> {
@@ -196,8 +197,8 @@ impl Session {
     }
 
     /// `CurrPage.Update(false)` in the pinned edit (`temp_ws_edit_begin`), standing on the first row of the view: the client
-    /// reads the row, then every row from it to the end of the view, then the row again (PageVarOpenRow.al:947
-    /// `log of the edit` `R:B R:B R:D R:A R:C R:B `, :975 run modally, :1003 two rows `R:B R:B R:A R:B `). From another row it
+    /// reads the row, then every row from it to the end of the view, then the row again (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run
+    /// `log of the edit` `R:B R:B R:D R:A R:C R:B `, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal#'log of the edit' run modally, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run#'log of the edit' two rows `R:B R:B R:A R:B `). From another row it
     /// is not pinned and refused. False when the refresh is not the one of that edit: `Update(true)`, an Update outside a
     /// control validation, a later call of the test.
     pub(in crate::pages) fn refresh_temp_ws_preloaded(&mut self, st: &St) -> Result<bool, Signal> {
