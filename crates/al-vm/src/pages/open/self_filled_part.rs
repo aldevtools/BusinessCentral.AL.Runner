@@ -43,7 +43,7 @@ impl Session {
     ///   (`part_steps`, else refused below): the part lands as the host opens.
     /// - The pages are the cell's (`PAGES`), the part declaring all four of its triggers. The part control declares nothing but ApplicationArea: no SubPageLink,
     ///   SubPageView or Provider.
-    /// - The part's view holds a row and Rec has no filter. The host declares no trigger and the part no OnInit, and neither
+    /// - The part's view holds a row, Rec has no filter and stands on the first row of its view, in the primary key ascending. The host declares no trigger and the part no OnInit, and neither
     ///   page has an extension or a subscriber, so only the part's own OnOpenPage can have put a row in its table (the cell's
     ///   `Log.Fill`, :101).
     ///
@@ -94,7 +94,13 @@ impl Session {
                 "a part that filled itself in its own OnOpenPage, landing again after a call of the test while its host shows no row (not measured)",
             );
         }
-        if filtered {
+        // The cell's OnOpenPage leaves Rec on the first row by FindFirst (`Log.Fill`, :101, mode FirstRow), in the primary key
+        // ascending: another place, key or order keeps the no-row landing.
+        let primary_ascending = {
+            let r = rec.borrow();
+            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+        };
+        if filtered || !primary_ascending || !self.on_first_row_of_view(&rec)? {
             return Ok(false);
         }
         assume(Assumption::HostNoRowSelfFilledPartReads);

@@ -22,6 +22,7 @@ codeunit 79670 "NB HNR Tests"
     var
         H: TestPage "NB HNR Card";
     begin
+        Log.SetMode(0);
         Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), 'R1', true);
@@ -33,6 +34,7 @@ codeunit 79670 "NB HNR Tests"
     var
         H: TestPage "NB HNR Card";
     begin
+        Log.SetMode(0);
         H.OpenView();
         H.Close();
         Log.Clear();
@@ -162,10 +164,37 @@ codeunit 79670 "NB HNR Tests"
     end;
 
     [Test]
+    procedure Card_OpenView_PartLeftOnLastRow_NoRow()
+    var
+        H: TestPage "NB HNR Card";
+    begin
+        Log.SetMode(1);
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+        Log.SetMode(0);
+    end;
+
+    [Test]
+    procedure Card_OpenView_PartDescendingKey_NoRow()
+    var
+        H: TestPage "NB HNR Card";
+    begin
+        Log.SetMode(2);
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+        Log.SetMode(0);
+    end;
+
+    [Test]
     procedure Card_OpenEdit_SelfFilledPart()
     var
         H: TestPage "NB HNR Card";
     begin
+        Log.SetMode(0);
         Log.Clear();
         H.OpenEdit();
         Expect(H.Lines.NoCtl.Value(), 'R1', true);
@@ -186,6 +215,7 @@ codeunit 79671 "NB HNR Refused Tests"
     var
         H: TestPage "NB HNR Card";
     begin
+        Log.SetMode(0);
         Log.Clear();
         H.OpenView();
         H.Lines.Filter.SetFilter("No.", 'R2');

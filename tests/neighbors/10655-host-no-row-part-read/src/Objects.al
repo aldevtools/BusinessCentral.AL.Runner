@@ -23,6 +23,7 @@ codeunit 79651 "NB HNR Log"
 
     var
         Text: Text;
+        Mode: Integer;
 
     procedure Add(Entry: Text)
     begin
@@ -39,12 +40,28 @@ codeunit 79651 "NB HNR Log"
         Text := '';
     end;
 
+    // 0: FindFirst (the cell); 1: no find, Rec stays on R3; 2: SetAscending("No.", false), then FindFirst.
+    procedure SetMode(NewMode: Integer)
+    begin
+        Mode := NewMode;
+    end;
+
     procedure Fill(var Row: Record "NB HNR Row")
     begin
         InsertRow(Row, 'R1');
         InsertRow(Row, 'R2');
         InsertRow(Row, 'R3');
-        Row.FindFirst();
+        case Mode of
+            1:
+                ;
+            2:
+                begin
+                    Row.SetAscending("No.", false);
+                    Row.FindFirst();
+                end;
+            else
+                Row.FindFirst();
+        end;
     end;
 
     local procedure InsertRow(var Row: Record "NB HNR Row"; No: Code[10])
