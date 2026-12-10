@@ -1,0 +1,26 @@
+# key	entry
+# The cells of al-runner issue 10489 (part_open_pins.rs), copied from the probes: main read the part once at the host's open;
+# the head reads it a second time as BC does. The find parts' second read runs the refill of part-refill-from-host-variable,
+# and after it the close reads the row the part stands on.
+NB10489 Tests::OpenEdit_PeriodHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (corpus PR 2007 OpenEdit_Open_PartReadsTwice, merged, not yet in the pin)
+NB10489 Tests::OpenEdit_ListHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_Open_PartReadsTwice)
+NB10489 Tests::OpenView_ListHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_Open_PartReadsTwice)
+NB10489 Tests::OpenEdit_UpdateTrue_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_UpdateTrue_PartReadsTwice)
+NB10489 Tests::OpenEdit_TwoUpdates_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoUpdates_PartReadsTwice)
+NB10489 Tests::OpenEdit_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_CardHost_PartReadsTwice)
+NB10489 Tests::OpenView_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_CardHost_PartReadsTwice)
+NB10489 Tests::OpenEdit_PartNext_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartNext_ReadsNothing)
+NB10489 Tests::OpenEdit_PartPrevious_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartPrevious_ReadsNothing)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoHostRows_HostNextRefillsThePart)
+NB10489 Tests::OpenEdit_EmptyOnOpenPage_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage)
+# The plain part reads again as it opened, from its first row (probe PR 2050 U(G);P1;...;P20;P1; twice).
+NB10489 Tests::OpenEdit_PlainPart_ReadsAgain	ASSUMED openedit-part-second-read (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow)
+# Review of runner PR 10509, round 2, H4: with the host's own Update(false) BC reads the part's row again with '=', runs the
+# host's OnAfterGetRecord again, then reads the part a second time; main read the part once.
+NB10489 Tests::OpenEdit_HostOwnUpdateAfterPart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateAfterPart)
+NB10489 Tests::OpenEdit_HostOwnUpdateBeforePart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateBeforePart)
+# Round 2, H5: calls after the second read at the open that no cell made. Main reads as after its single read; the head
+# refuses the host's close.
+NB10489 Refused Tests::OpenEdit_GoToKeyThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+NB10489 Refused Tests::OpenEdit_HostNextThenGoToKey_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+NB10489 Refused Tests::OpenEdit_PartNextTwice_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made

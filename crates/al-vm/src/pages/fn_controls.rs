@@ -256,8 +256,10 @@ impl Session {
         }
     }
 
-    /// `refresh_parts_asked_by_host` at the end of the open, then the host's reads after the parts (`fn_open_tail`).
+    /// `refresh_parts_asked_by_host` at the end of the open, after the second read of a part its OnAfterGetRecord asked at the
+    /// open read (`refill_part_asked_at_open`), then the host's reads after the parts (`fn_open_tail`).
     pub(super) fn refresh_parts_then_fn_tail(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
+        self.refill_part_asked_at_open(st, waiting)?;
         self.refresh_parts_asked_by_host(st, waiting, true, false)?;
         self.fn_open_tail(st)
     }

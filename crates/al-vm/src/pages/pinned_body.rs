@@ -6,11 +6,13 @@
 //! the pinned one. A pinned line may hold a name slot (`«T»`, see [`Names`]) where the pins measured the same answer under
 //! other object and variable names; every other character is compared as written.
 //!
-//! An object as a rule pinned for one outside reporter's repro compares it, line for line: a page's
+//! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
+//! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
 //! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
-//! the procedures it calls (`callees_are`). A pinned line may hold name slots (`Names`, read back
+//! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
+//! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
 //! with `bound`) where the pins measured the same answer under other names. Anything it cannot write
 //! gives `None`, so the object is not the pinned one.
 
@@ -330,8 +332,8 @@ pub(super) fn object_code_reads_as(
 
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
-/// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
-pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+/// holds a statement or an expression the renderer does not write (`break`, `asserterror`, a try call, ...).
+pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
         program,
@@ -356,14 +358,15 @@ pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, calle
 }
 
 /// The names the name slots of pinned lines stand for, once bound: the same slot stands for the same name in every line of
-/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); any other letter (`«T»`, `«L»`, ...) an object
+/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); a lower-case letter (`«a»`, `«b»`, ...) the
+/// value of a text constant, inside its quotes (anything but a single quote); any other letter (`«T»`, `«L»`, ...) an object
 /// name or an object id (anything but a double quote).
 #[derive(Debug, Default)]
-pub(super) struct Names(Vec<(char, String)>);
+pub(crate) struct Names(Vec<(char, String)>);
 
 impl Names {
     /// Whether `have` reads as `want`, the name slots of `want` bound as `self` holds them or bound now.
-    pub(super) fn line_is(&mut self, have: &str, want: &str) -> bool {
+    pub(crate) fn line_is(&mut self, have: &str, want: &str) -> bool {
         let before = self.0.len();
         let ok = self.rest_is(have, want);
         if !ok {
@@ -391,6 +394,7 @@ impl Names {
         }
         let allowed = |c: char| match name {
             'V' => c.is_ascii_alphanumeric() || c == '_',
+            n if n.is_ascii_lowercase() => c != '\'',
             _ => c != '"',
         };
         for (end, c) in have.char_indices() {
@@ -476,6 +480,36 @@ pub(super) fn table_is(
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
 }
 
+/// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
+/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_with_calls_are`: the DR
+/// cell's table procedure calls the log): the T1D and DR cells of `records/insert_delete_xrec.rs`.
+pub(crate) fn extension_triggers_are(
+    engine: &crate::Engine,
+    ext: usize,
+    want: &[(&str, &str)],
+    callees: &[&str],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    let triggers: Vec<_> = (program.objects[ext].routines.iter().enumerate())
+        .filter(|(_, r)| r.is_trigger)
+        .collect();
+    if triggers.len() != want.len() {
+        return false;
+    }
+    let mut called = Vec::new();
+    for (name, body) in want {
+        let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
+        else {
+            return false;
+        };
+        if !routine_text(program, ext, r, &mut called).is_some_and(|b| names.line_is(&b, body)) {
+            return false;
+        }
+    }
+    callees_with_calls_are(engine, &called, callees, names)
+}
+
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls
 /// nothing itself, and its object has no subscriber.
 pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
@@ -501,6 +535,27 @@ pub(super) fn callees_with_calls_are(
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
     })
+}
+
+/// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
+/// has no subscriber (the walkers of `part_open_pins.rs`, whose Find calls Fill, which calls DayNo).
+pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+    let mut seen: Callees = Vec::new();
+    let mut todo = callees.clone();
+    while let Some(c) = todo.pop() {
+        if seen.contains(&c) {
+            continue;
+        }
+        seen.push(c);
+        let mut inner = Vec::new();
+        let read = callee_text(engine, c.0, c.1, &mut inner)
+            .is_some_and(|text| !engine.events.any_subscriber_of(c.0) && want.iter().any(|w| names.line_is(&text, w)));
+        if !read {
+            return false;
+        }
+        todo.extend(inner);
+    }
+    true
 }
 
 /// Routine `r` of `o` written `"<object>".<procedure>: <body>`; the procedures it calls go to `inner`.
@@ -571,6 +626,29 @@ impl Writer<'_> {
                         "foreach {} in {} do begin {}end; ",
                         self.place(var)?,
                         self.expr(collection, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::For {
+                    var,
+                    from,
+                    to,
+                    down,
+                    body,
+                } => {
+                    s += &format!(
+                        "for {} := {} {} {} do begin {}end; ",
+                        self.place(var)?,
+                        self.expr(from, callees)?,
+                        if *down { "downto" } else { "to" },
+                        self.expr(to, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::While(cond, body) => {
+                    s += &format!(
+                        "while {} do begin {}end; ",
+                        self.expr(cond, callees)?,
                         self.stmts(body, callees)?
                     );
                 }
@@ -661,6 +739,8 @@ impl Writer<'_> {
                 ir::Const::Decimal(d) => d.clone(),
                 ir::Const::Text(t) => format!("'{}'", t.replace('\'', "''")),
                 ir::Const::FieldPos(f) => format!("field#{f}"),
+                // A date by its day number (1 = 0001-01-01, 0 for `0D`).
+                ir::Const::Date(d) => format!("date#{d}"),
                 ir::Const::Option(i, members) => format!("option#{}", members.get(usize::try_from(*i).ok()?)?),
                 ir::Const::Enum(e, v) => format!("enum#\"{}\"#{v}", self.program.objects.get(*e as usize)?.name),
                 _ => return None,
@@ -691,6 +771,8 @@ impl Writer<'_> {
                 };
                 format!("({} {op} {})", self.expr(a, callees)?, self.expr(b, callees)?)
             }
+            // A character of a text (`Which[i]`).
+            ir::Expr::CharAt(text, at) => format!("{}[{}]", self.expr(text, callees)?, self.expr(at, callees)?),
             // The error a control's setter raises for a value of another kind (the lowering writes it).
             ir::Expr::Fail { message, code } => format!("fail('{message}', '{code}')"),
             ir::Expr::Ternary(c, a, b) => format!(
@@ -766,6 +848,21 @@ mod tests {
         assert!(!Names::default().line_is("var A B: Integer", "var «V»: Integer"));
         assert!(Names::default().line_is("{applicationarea=All}", "{applicationarea=All}"));
         assert!(!Names::default().line_is("{applicationarea=All}", "{applicationarea=all}"));
+    }
+
+    #[test]
+    fn a_text_value_slot_stays_inside_its_quotes() {
+        let want = "begin if ((R.\"A\" = '«a»') and (R.\"B\" = '«b»')) then begin R.LockTable(); end; end";
+        assert!(Names::default().line_is(
+            "begin if ((R.\"A\" = 'X Y') and (R.\"B\" = 'Z')) then begin R.LockTable(); end; end",
+            want
+        ));
+        // The slot cannot absorb the end of its literal and a statement after it.
+        assert!(!Names::default().line_is(
+            "begin if ((R.\"A\" = 'X') and (R.\"B\" = 'Y')) then begin Message('m'); end; if (('a' = 'b') and \
+             ('c' = 'd')) then begin R.LockTable(); end; end",
+            want
+        ));
     }
 
     #[test]
@@ -1013,5 +1110,53 @@ page 50771 "Render Part"
             "EnqueueBackgroundTask(Id, «K», P)"
         ));
         assert_eq!(names.bound('K'), Some("97108"));
+    }
+
+    /// The walkers of corpus PRs 2007, 2050 and 2071 (pages/parts/PartRefillFromHostVariable.al, PartOpenReadsTwiceShapes.al):
+    /// a `for` loop up or down, a `while` loop, a character of a text at an index and a date constant (`part_open_pins.rs`).
+    #[test]
+    fn loops_a_character_of_a_text_and_a_date_render() {
+        let src = r#"
+codeunit 50772 "Render Walk"
+{
+    procedure Walk(Which: Text; Steps: Integer): Integer
+    var
+        i: Integer;
+        No: Integer;
+    begin
+        for i := 1 to StrLen(Which) do
+            if Which[i] = '>' then
+                No += 1;
+        for i := Steps downto 1 do
+            No -= 1;
+        while No < 0 do
+            No += Steps;
+        exit(No);
+    end;
+
+    procedure DayNo(Day: Date): Integer
+    begin
+        if Day = 0D then
+            exit(0);
+        exit(Day - 20291231D);
+    end;
+}
+"#;
+        let l = al_testkit::compile(src);
+        let p = &l.program;
+        let walk = p.objects.iter().position(|o| o.name == "Render Walk").unwrap();
+        let r = p.objects[walk].routines.iter().position(|r| r.name == "Walk").unwrap();
+        assert_eq!(
+            routine_text(p, walk, r, &mut Vec::new()).unwrap(),
+            "var i: Integer; No: Integer; begin for i := 1 to StrLen(Which) do begin if (Which[i] = '>') then begin \
+             No := (No + 1); end; end; for i := Steps downto 1 do begin No := (No - 1); end; while (No < 0) do begin \
+             No := (No + Steps); end; exit(No); end"
+        );
+        // A date constant by its day number (1 = 0001-01-01, 0 for `0D`).
+        let day_no = p.objects[walk].routines.iter().position(|r| r.name == "DayNo").unwrap();
+        assert_eq!(
+            routine_text(p, walk, day_no, &mut Vec::new()).unwrap(),
+            "begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end"
+        );
     }
 }

@@ -21,6 +21,7 @@ mod control_onvalidate;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
+mod open_read_asks;
 mod part_kept_view;
 mod refresh;
 mod row_keyed;
@@ -31,6 +32,7 @@ pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
+pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
@@ -758,6 +760,9 @@ pub struct PageState {
     pub part_kept_view: PartKeptView,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
+    /// `part_refill_at_open.rs`).
+    pub open_read_asks: OpenReadAsks,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,

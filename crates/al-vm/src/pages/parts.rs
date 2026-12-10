@@ -54,6 +54,7 @@ impl Session {
         st.borrow_mut().left_view_test_filter = Default::default();
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
         st.borrow_mut().forget_code_inserted_line();
@@ -2441,6 +2442,11 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
+        // A new host whose typed SetValue inserted it: the first Visible() of a part without a link saves the edit
+        // (`typed_new_host_part_visible.rs`, corpus PR 2053).
+        if !other_reached && self.save_typed_new_host_at_part_visible(&host, child, m, target.is_none())? {
+            return Ok(());
+        }
         if !field_read {
             // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_

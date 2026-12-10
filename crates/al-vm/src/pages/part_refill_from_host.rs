@@ -45,9 +45,20 @@ pub enum HostRefill {
     None,
     /// The part reads its window for the refill now.
     Reading,
-    /// The part was refilled after the OnValidate of a host control: its host's close reads the row it stands on
-    /// (`read_refilled_parts_on_close`).
-    Done,
+    /// The part was refilled (`refill_part`): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
+    /// after the calls of the test the refill's cells measured.
+    Done(RefillFrom),
+}
+
+/// What asked the refill that left a part `HostRefill::Done`: the cells of each measured other calls after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefillFrom {
+    /// The OnValidate of a host control, or the host's Next after it (this module).
+    Validate,
+    /// The host's OnAfterGetRecord at its open (`part_refill_at_open.rs`).
+    Open,
+    /// The host's Next after that (`part_refill_at_open.rs` `calls_after_open_refill_measured`).
+    NextAfterOpen,
 }
 
 impl Session {
@@ -106,7 +117,7 @@ impl Session {
             return Ok(());
         };
         if self.refill_part_shape(host, part_idx, &part) && self.refill_host_measured(host, idx, part_idx) {
-            self.refill_part(&part)?;
+            self.refill_part(&part, RefillFrom::Validate)?;
         }
         Ok(())
     }
@@ -221,21 +232,39 @@ impl Session {
                     .last()
                     .is_some_and(|c| c.part.is_none() && c.call == TestCall::Page(PageMethod::Next))
         };
-        if !measured || part.borrow().host_refill != HostRefill::Done || !self.refill_part_shape(host, part_idx, part) {
+        // After the second read at the open, the host's Next refills the part only as the first call that moves anything
+        // (`OpenEdit_TwoHostRows_HostNextRefillsThePart`; review of runner PR 10509, round 2, H5).
+        let from = match part.borrow().host_refill {
+            HostRefill::Done(RefillFrom::Validate) => RefillFrom::Validate,
+            HostRefill::Done(RefillFrom::Open)
+                if Self::calls_after_open_refill_measured(host, RefillFrom::NextAfterOpen) =>
+            {
+                RefillFrom::NextAfterOpen
+            }
+            _ => return Ok(false),
+        };
+        if !measured || !self.refill_part_shape(host, part_idx, part) {
             return Ok(false);
         }
-        self.refill_part(part)?;
+        self.refill_part(part, from)?;
         Ok(true)
     }
 
     /// Part `part` reads the row it stands on, asks OnFindRecord(`=>`) and reads its window from the row found as its open read
     /// does; when `=>` finds nothing it asks `=><` as its open read does and reads from there
     /// (`..._FindForwardFindsNothing_FindsAsTheOpenRead` `R30;F(=>)=N:30;F(=><)=Y:21;R21;N(1)=1:31;...`); when that finds
-    /// nothing too, the part shows no row.
-    fn refill_part(&mut self, part: &St) -> Result<(), Signal> {
-        assume(ENTRY);
+    /// nothing too, the part shows no row. `from`: what asked the refill.
+    pub(super) fn refill_part(&mut self, part: &St, from: RefillFrom) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
         self.page_trigger(part, "onaftergetrecord", vec![])?;
+        self.refill_part_from_find(part, from)
+    }
+
+    /// `refill_part` after its read of the row the part stands on: OnFindRecord(`=>`), and `=><` when that finds nothing,
+    /// then the window from the row found.
+    pub(super) fn refill_part_from_find(&mut self, part: &St, from: RefillFrom) -> Result<(), Signal> {
+        assume(ENTRY);
+        part.borrow_mut().refresh.cancel();
         if !self.nav_find(part, "=>")? && !self.nav_find(part, "=><")? {
             // Neither finds a row: the part shows none, and its host's close reads nothing
             // (`RunModal_FindFindsNothing_PartShowsNoRow` `||U(V/10):10;R30;F(=>)=N:30;F(=><)=N:30;`, `after` empty).
@@ -247,6 +276,8 @@ impl Session {
             p.window.clear();
             p.window_from_start = false;
             p.stale = false;
+            // A refill before it (the second read at the open, `part_refill_at_open.rs`) left nothing for the close to read.
+            p.host_refill = HostRefill::None;
             return Ok(());
         }
         {
@@ -261,7 +292,11 @@ impl Session {
         p.landing_first = false;
         p.window_from_start = true;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
-        p.host_refill = if r.is_ok() { HostRefill::Done } else { HostRefill::None };
+        p.host_refill = if r.is_ok() {
+            HostRefill::Done(from)
+        } else {
+            HostRefill::None
+        };
         r
     }
 
@@ -270,12 +305,20 @@ impl Session {
     /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
     /// `R51;`; corpus PR 1823 testpage/PnF06FindListMoves.al WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
     /// after the open read). Before the host's OnQueryClosePage and OnClosePage
-    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
+    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`). The parts the second read at the open refilled
+    /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
+    /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {
-            if std::mem::take(&mut part.borrow_mut().host_refill) != HostRefill::Done {
+            let HostRefill::Done(from) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
+            };
+            // After the second read at the open, only the calls its cells made (review of runner PR 10509, round 2, H5).
+            if from != RefillFrom::Validate && !Self::calls_after_open_refill_measured(host, from) {
+                return unsupported(
+                    "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",
+                );
             }
             let stands_on = self.row_key(&self.page_rec(&part))?;
             if part
