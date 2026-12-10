@@ -187,7 +187,7 @@ impl Session {
         let Some((asks, host_own)) = host
             .borrow()
             .open_read_asks
-            .from_host_read()
+            .peek_host_read()
             .map(|(asks, own)| (asks.to_vec(), own))
         else {
             return Ok(false);

@@ -566,8 +566,7 @@ impl Session {
             self.restore_page_values(st)?;
             self.check_page_events(st)?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
-            let before_open = if has_source { self.temp_rec_position(st)? } else { None };
-            let part_mark = self.part_rec_mark(st, has_source)?;
+            let (before_open, part_mark) = (self.temp_rec_mark(st, has_source)?, self.part_rec_mark(st, has_source)?);
             if let (Some(why), true) = (rec_unpinned, has_source) {
                 self.page_rec(st).borrow_mut().unpinned_buffer = Some(why);
             }
@@ -603,12 +602,7 @@ impl Session {
                 }
             }
             opened?;
-            if let Some(before) = before_open {
-                let kept = self.temp_rec_position(st)?.is_some_and(|now| {
-                    now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
-                });
-                st.borrow_mut().onopenpage_kept_rec = kept;
-            }
+            self.note_temp_rec_kept(st, before_open)?;
             self.page_event(st, "onopenpageevent", None, None)?;
             self.note_part_rec_moved(st, part_mark)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
@@ -1474,6 +1468,26 @@ impl Session {
         let pk = self.row_key(&rec)?;
         let r = rec.borrow();
         Ok(Some((r.key, r.ascending, format!("{:?}", r.filters), pk)))
+    }
+
+    /// `temp_rec_position` of a page with a source table; `None` without one.
+    fn temp_rec_mark(&self, st: &St, has_source: bool) -> Result<Option<TempRecPosition>, Signal> {
+        if has_source {
+            self.temp_rec_position(st)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// After OnOpenPage: whether it left a temporary Rec as it stood `before` (`onopenpage_kept_rec`).
+    fn note_temp_rec_kept(&self, st: &St, before: Option<TempRecPosition>) -> Result<(), Signal> {
+        if let Some(before) = before {
+            let kept = self.temp_rec_position(st)?.is_some_and(|now| {
+                now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
+            });
+            st.borrow_mut().onopenpage_kept_rec = kept;
+        }
+        Ok(())
     }
 
     /// A Worksheet page over a temporary source whose OnOpenPage left Rec as it stood before the open.
