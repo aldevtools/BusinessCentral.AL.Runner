@@ -1,6 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
-use super::*;
 use super::no_source_events::RunRecord;
+use super::*;
 use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
@@ -275,10 +275,15 @@ impl Session {
                 // (corpus PR 2024); a temporary record, a filtered one and a RecordRef in a Variant keep main's answer.
                 let handed = match (&record, args.get(1)) {
                     (None, _) => RunRecord::None,
-                    (Some(_), Some(Value::Record(r))) if {
-                        let r = r.borrow();
-                        !r.temporary && r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.company.is_none()
-                    } =>
+                    (Some(_), Some(Value::Record(r)))
+                        if {
+                            let r = r.borrow();
+                            !r.temporary
+                                && r.filters.is_empty()
+                                && r.marks.is_empty()
+                                && !r.marked_only
+                                && r.company.is_none()
+                        } =>
                     {
                         RunRecord::Plain
                     }
