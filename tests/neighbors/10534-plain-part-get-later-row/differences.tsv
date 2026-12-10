@@ -1,11 +1,22 @@
 # key	entry
-# Phase 1 (main has no second read of a part, runner PR 10509): every part without OnFindRecord whose OnOpenPage leaves Rec
-# on a row other than the first of its view is refused at its open read, the probe's shape included. Main read it from its first row.
-NB534 Refused Tests::OpenEdit_AskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenView_AskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_AskTrueHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_QuietHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_CardAskHost_GetPart_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_CardPartHost_CardPartGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_StoredHost_LinkedPartGet_OpensOnRowTwo	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+# The cell of probe PR 2071 (OpenEdit_ListPlus_PlainPartGetDay2, merged, not yet in the pin), copied line for line: main read the
+# part once from day 1; the head opens it on day 2 and reads it twice, as BC does.
+NB534 Cell Tests::OpenEdit_PlainGetHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
+# Every other part without OnFindRecord whose OnOpenPage moved Rec to a row other than the first of its view: not measured,
+# refused at its open read (main read it from its first row). The tests assert no row.
+NB534 Cell Flip Tests::OpenView_PlainGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Cell Flip Tests::OpenEdit_PlainGetTrueHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Cell Flip Tests::OpenEdit_PlainGetQuietHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Cell Flip Tests::OpenEdit_PlainGetCardHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Cell Flip Tests::OpenEdit_PlainGetHost_TwoHostRows_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_AskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenView_AskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_AskTrueHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_QuietHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_CardAskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_CardPartHost_CardPartGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_StoredHost_LinkedPartGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenView_TwoRowCardHost_OnARow_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_ZeroGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Refused Tests::OpenEdit_OneGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view

@@ -291,7 +291,9 @@ impl Session {
         };
         let edit_host_no_row = host_shows_no_row_as(false);
         let host_shows_no_row = host_shows_no_row_as(true) || edit_host_no_row;
+        let left = self.take_part_rec_left(st)?;
         if !host_shows_no_row && self.nav_find(st, which)? {
+            self.refuse_part_off_the_row_left(st, left)?;
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.

@@ -546,6 +546,8 @@ pub struct PageState {
     /// With `part_on_host_row`: the part reads again from the row it stands on at its host's open
     /// (`part_refill_at_open.rs` `reread_part_from_its_row`): after the rows above, the client reads that row no more.
     pub part_reads_again_on_row: bool,
+    /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
+    pub part_rec_moved_by_onopenpage: bool,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,

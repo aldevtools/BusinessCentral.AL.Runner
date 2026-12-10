@@ -342,6 +342,7 @@ impl Session {
             s.window_whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
+            s.part_rec_moved_by_onopenpage = false;
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
@@ -566,6 +567,7 @@ impl Session {
             self.check_page_events(st)?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let before_open = if has_source { self.temp_rec_position(st)? } else { None };
+            let part_mark = self.part_rec_mark(st, has_source)?;
             if let (Some(why), true) = (rec_unpinned, has_source) {
                 self.page_rec(st).borrow_mut().unpinned_buffer = Some(why);
             }
@@ -608,6 +610,7 @@ impl Session {
                 st.borrow_mut().onopenpage_kept_rec = kept;
             }
             self.page_event(st, "onopenpageevent", None, None)?;
+            self.note_part_rec_moved(st, part_mark)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
             crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
             if unattended {
@@ -1134,7 +1137,7 @@ impl Session {
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
         }
-        if self.open_part_on_row_left_by_onopenpage(st)? {
+        if self.open_part_on_rec_for_cell(st)? {
             return Ok(());
         }
         self.page_first_row(st)
