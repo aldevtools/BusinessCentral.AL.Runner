@@ -144,7 +144,7 @@ impl Session {
                 && s.cursor == Cursor::Row
                 && !s.draft
                 && !was_dirty
-                && (s.mode == PageMode::View)
+                && (s.mode == PageMode::View || s.modal)
         };
         if !(shape
             && matches!(page_type, Some(ir::PageType::List | ir::PageType::NavigatePage))
@@ -185,9 +185,13 @@ impl Session {
         let key = table.keys[0].clone();
         let unchanged = key.iter().all(|&i| Self::same_values(&rec.borrow().fields[i..=i], &shown[i..=i]));
         if unchanged && self.store.is_virtual(&table) && !self.declares(st, "onaftergetcurrrecord") {
-            return unsupported(
-                "CurrPage.Update(true) over the Field table with Rec's key unchanged on a page without OnAfterGetCurrRecord (BC raises a read-only error there; corpus PR 2096 R8, cause not measured)",
-            );
+            // R8 (RowUpdateFieldNavOpen.al f0k0uT, f0k3uT, f1k0uT: `err=The Field table is read-only.`, the view unchanged).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowAfterUpdate);
+            // The filters the action set are not applied (f2k0uT, f4k0uT: next/prev read the view as before the action).
+            if let Some((filters, ..)) = st.borrow().view_before_action.clone() {
+                rec.borrow_mut().filters = filters;
+            }
+            return Err(error("The Field table is read-only."));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowAfterUpdate);
         for &i in &key {
