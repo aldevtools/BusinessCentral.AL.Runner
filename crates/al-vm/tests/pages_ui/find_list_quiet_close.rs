@@ -103,6 +103,218 @@ page 50118 "Wide Day List On Close"
         Pos: Date;
 }
 
+page 50119 "Wide Day Close List"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('Q');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('C');
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Log: Codeunit "Wide Day Log";
+        Pos: Date;
+}
+
+page 50120 "Wide Day Target"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('T');
+    end;
+
+    var
+        Log: Codeunit "Wide Day Log";
+}
+
+page 50121 "Wide Day List Run"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(OpenTarget)
+            {
+                ApplicationArea = All;
+                RunObject = page "Wide Day Target";
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Pos: Date;
+}
+
+page 50122 "Wide Day List XRec"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+        Log.Add('x' + Format(xRec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Log: Codeunit "Wide Day Log";
+        Pos: Date;
+}
+
+page 50123 "Wide Day List Expr"
+{
+    PageType = List;
+    SourceTable = "Wide Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+                field(Marker; Marker()) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    local procedure Marker(): Text
+    begin
+        Log.Add('X');
+        exit('x');
+    end;
+
+    var
+        Walker: Codeunit "Wide Day Walker";
+        Log: Codeunit "Wide Day Log";
+        Pos: Date;
+}
+
 codeunit 50125 T3
 {
     var
@@ -155,6 +367,58 @@ codeunit 50125 T3
     procedure OnCloseListClose(StartDayNo: Integer): Text
     var
         List: TestPage "Wide Day List On Close";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    procedure CloseListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day Close List";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    // The action opens the target behind TestPage.Trap; the test closes it. The log of the Invoke and the target's Close, then
+    // the log of the list's Close.
+    procedure RunObjectClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List Run";
+        Target: TestPage "Wide Day Target";
+        Invoked: Text;
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        Target.Trap();
+        List.OpenTarget.Invoke();
+        Target.Close();
+        Invoked := Log.Take();
+        List.Close();
+        exit(Invoked + '|' + Log.Take());
+    end;
+
+    procedure XRecListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List XRec";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        exit(Log.Take());
+    end;
+
+    procedure ExprListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List Expr";
     begin
         Walker.SetDays(60, StartDayNo);
         List.OpenView();
@@ -257,7 +521,7 @@ fn close_reads_the_cursor_row_after_more_moves_over_the_rows_held() {
 // after one that stopped at a window of rows above (day 30 and day 21, 20 Previous; day 30, 20 Previous, Next and Previous)
 // (corpus-pr2070:"LT CR Close Read After Open"/CR_DayList_OpensOnDayThirty_TwentyPrevious_Close, and its
 // _OpensOnDayTwentyOne_TwentyPrevious_Close, _OpensOnDayThirty_TwentyPrevious_NextAndPrevious_Close and
-// _OpensOnDayFifteen_FourteenPrevious_Close: `close` empty).
+// _OpensOnDayFifteen_FourteenPrevious_Close: `close` empty). The same as main: a clean pass, not through the assumption.
 #[test]
 fn close_on_the_top_row_held_reads_nothing() {
     let mut b = built();
@@ -269,7 +533,7 @@ fn close_on_the_top_row_held_reads_nothing() {
     ] {
         assert_eq!(
             close(&mut b, start, &steps),
-            (want.to_string(), true),
+            (want.to_string(), false),
             "day {start} {steps}"
         );
     }
@@ -286,5 +550,27 @@ fn unmeasured_shapes_keep_mains_behavior() {
     assert_eq!(on_day(&mut b, "EditListClose", 30), "");
     assert_eq!(on_day(&mut b, "OnCloseListClose", 30), "closed;");
     assert_eq!(text(call(&mut b, "PartClose", vec![])), "");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// The list with its own OnQueryClosePage and OnClosePage reads the cursor row before both
+// (corpus-pr2038:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, `R30;Q;C;`).
+#[test]
+fn close_reads_the_cursor_row_before_the_close_triggers() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "CloseListClose", 30), "R30;Q;C;");
+    assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// Calls and bodies the cells do not have keep main's Close, which reads nothing (review of PR 10507, round 2): a RunObject
+// action whose target opens and closes, an OnAfterGetRecord that reads xRec, a control bound to an expression that logs.
+#[test]
+fn unmeasured_calls_and_bodies_keep_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "RunObjectClose", 30), "T;|");
+    assert_eq!(on_day(&mut b, "XRecListClose", 30), "");
+    assert_eq!(on_day(&mut b, "ExprListClose", 30), "");
     assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }

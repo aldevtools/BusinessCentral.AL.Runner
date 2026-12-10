@@ -661,6 +661,8 @@ impl Writer<'_> {
                 ir::Const::Decimal(d) => d.clone(),
                 ir::Const::Text(t) => format!("'{}'", t.replace('\'', "''")),
                 ir::Const::FieldPos(f) => format!("field#{f}"),
+                // A date literal by its day number (`0D` is `date#0`).
+                ir::Const::Date(d) => format!("date#{d}"),
                 ir::Const::Option(i, members) => format!("option#{}", members.get(usize::try_from(*i).ok()?)?),
                 ir::Const::Enum(e, v) => format!("enum#\"{}\"#{v}", self.program.objects.get(*e as usize)?.name),
                 _ => return None,

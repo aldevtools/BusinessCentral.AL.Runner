@@ -1,8 +1,8 @@
 //! The read `TestPage.Close()` makes of the row the cursor stands on, on a list whose open read stepped back from a full first
 //! window over the rows above it (`PageState::window_held_above`, `held_above.rs`) and that read no row since the open: no
 //! move, or only Next and Previous over the rows it holds, which read nothing (al-runner issue 10494). Entry point:
-//! `cursor_row_read_at_test_close` (by `close_with`). The read Close makes after Previous on the top row held is
-//! `rows_held_above_read_at_close` in `held_above.rs`.
+//! `cursor_row_read_at_test_close` (by `close_with`, before the close triggers run). The read Close makes after Previous on
+//! the top row held is `rows_held_above_read_at_close` in `held_above.rs`.
 //!
 //! Measured (corpus PR 2046, merged as 29a28cb5 and not yet pinned, the cells of corpus-pr2046:"LT CR Close Read After Open",
 //! by its CI on BC 27.5, 28.5 and 29.0; assumption list-close-reads-cursor-row-after-open): a list served by
@@ -14,45 +14,145 @@
 //! open, the cells of corpus-pr2070:"LT CR Close Read After Open": day 30 and day 21 with 20 Previous, day 30 with 20
 //! Previous, Next and Previous, day 15 with 14 Previous), and so does a list opened on its first row, which holds no rows
 //! above (corpus-pr2046:"LT CR Close Read After Open"/CR_DayList_OpensOnDayOne_NoMove_Close, _NextAndPrevious_Close). The same
-//! probe measures the list made editable and the list its OnOpenPage positions: Close reads the cursor row there too.
+//! probe measures the list made editable and the list its OnOpenPage positions: Close reads the cursor row there too. On the
+//! list with its own OnQueryClosePage and OnClosePage the read comes before both
+//! (corpus-pr2038:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, `R30;Q;C;`).
+//!
+//! The pages of those cells, line for line (`pinned_body.rs`, review of al-runner PR 10507, round 2): the page, its source
+//! table, and the bodies of the code Close runs or the page ran on its own (OnAfterGetRecord, the close triggers, OnOpenPage)
+//! with every procedure they call. OnFindRecord and OnNextRecord do not run at Close (the cells' `close` logs hold no `F` or
+//! `N`): their lines are pinned, the walker's Find and Next they call are not. The test's calls since the open are only Next,
+//! Previous and value reads, each answered Yes, with no write by the test between two calls (`PageState::tree_calls`); an
+//! action, a SetValue, a RunObject target or any other call keeps the earlier behavior.
 //!
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close
-//! action, a page with close code, parts, a page extension or an event subscriber, a source that is not temporary, a descending
-//! view, and a page that read rows since the open (a read-on, First, a trigger).
+//! action, another page, table or body (a displayed FlowField, a control expression, a page extension, an event subscriber,
+//! another trigger or close trigger), a descending view, a page that read rows since the open (a read-on, First, a trigger),
+//! more calls than `tree_calls` keeps, and a cursor row in no row held.
 
+use super::pinned_body::{Names, callees_with_calls_are, page_is, routine_text, table_is};
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
+
+const FIND: &str = "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end";
+const NEXT: &str = "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end";
+const READ: &str = "trigger onaftergetrecord: begin Walker.Read(Rec, Pos); end";
+
+/// corpus-pr2046:page:"LT CR Day List", a copy of page:"TP FL Wide Day List" (`«T»` the table).
+const DAY_LIST: &[&str] = &[
+    "PageType = List",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "UsageCategory = None",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    FIND,
+    NEXT,
+    READ,
+];
+
+/// corpus-pr2070:page:"LT CR Editable Day List": the day list without `Editable = false`.
+const EDITABLE_DAY_LIST: &[&str] = &[
+    "PageType = List",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "UsageCategory = None",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    FIND,
+    NEXT,
+    READ,
+];
+
+/// corpus-pr2070:page:"LT CR Open Day List": the day list its OnOpenPage positions on day 30 (2030-01-30).
+const OPEN_DAY_LIST: &[&str] = &[
+    "PageType = List",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "UsageCategory = None",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    "trigger onopenpage: begin Pos := date#741107; Log.Add('O'); end",
+    FIND,
+    NEXT,
+    READ,
+];
+
+/// corpus-pr2038:page:"TP FL Wide Day Close List": the day list with its own OnQueryClosePage and OnClosePage.
+const CLOSE_DAY_LIST: &[&str] = &[
+    "PageType = List",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "UsageCategory = None",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    FIND,
+    NEXT,
+    READ,
+    "trigger onqueryclosepage: begin Log.Add('Q'); exit(true); exit(true); end",
+    "trigger onclosepage: begin Log.Add('C'); end",
+];
+
+const PAGES: &[&[&str]] = &[DAY_LIST, EDITABLE_DAY_LIST, OPEN_DAY_LIST, CLOSE_DAY_LIST];
+
+/// The source table of every cell: table:"LT SF Day Row" of testpage/PnF06FindListMoves.al.
+const DAY_ROW: &[&str] = &[
+    "TableType = Temporary",
+    "field 1 \"Day\": Date",
+    "field 2 \"Day No.\": Integer",
+    "key \"Day\" {Clustered=true}",
+];
+
+/// The procedures the cells' OnAfterGetRecord, close triggers and OnOpenPage call: the walker's Read and DayNo
+/// (corpus-pr2046:"LT CR Day Walker", a copy of "TP FL Wide Day Walker"; `«W»`) and the log's Add (`«L»`).
+const CALLEES: &[&str] = &[
+    "\"«W»\".Read: begin Pos := Row.\"Day\"; Log.Add(('R' + Format(DayNo(Row.\"Day\")))); end",
+    "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
+    "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+];
 
 impl Session {
-    /// `TestPage.Close()` (`test_close`) of `st`: reads the row the cursor stands on when the page is in the measured shape (the
+    /// `TestPage.Close()` (`test_close`) of `st`: reads the row the cursor stands on when the page is in a measured shape (the
     /// module header): `R30;`, `R21;`, `R15;`, `R31;`, `R29;`, `R30;` (corpus-pr2046:"LT CR Close Read After Open"
-    /// CR_DayList_OpensOnDayThirty_NoMove_Close to _NextAndPrevious_Close). On the top row held it reads nothing, whether the
-    /// step back stopped above the first row of the view or reached it (corpus-pr2070:"LT CR Close Read After Open"
+    /// CR_DayList_OpensOnDayThirty_NoMove_Close to _NextAndPrevious_Close). On the top row held it reads nothing, as before,
+    /// whether the step back stopped above the first row of the view or reached it (corpus-pr2070:"LT CR Close Read After Open"
     /// CR_DayList_OpensOnDayThirty_TwentyPrevious_Close, _OpensOnDayTwentyOne_TwentyPrevious_Close,
     /// _OpensOnDayThirty_TwentyPrevious_NextAndPrevious_Close, _OpensOnDayFifteen_FourteenPrevious_Close: `close` empty).
     pub(in crate::pages) fn cursor_row_read_at_test_close(&mut self, st: &St, test_close: bool) -> Result<(), Signal> {
         let Some(held) = st.borrow().window_held_above else {
             return Ok(());
         };
-        if !test_close || !self.read_nothing_since_open(st, held) || !self.quiet_close_page(st) {
+        if !test_close || !self.read_nothing_since_open(st, held) || !self.measured_close_page(st)? {
             return Ok(());
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        // A cursor row the client holds in no row is not measured: it keeps the earlier behavior (no read).
-        let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
+        // On the top row held, and on a cursor row the client holds in no row (not measured), Close reads nothing, as before.
+        let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
+        let Some(at) = at.filter(|at| *at > 0) else {
             return Ok(());
         };
         assume(Assumption::ListCloseReadsCursorRowAfterOpen);
-        if at == 0 {
-            return Ok(());
-        }
         self.read_held_row(st, at)
     }
 
     /// `st` read no row since its open read stepped back over the rows above it, and holds no unsaved row: no page trigger ran
-    /// since (the moves over the rows held read nothing; a read-on, First and Previous on the top row held read rows), and the
-    /// rows the client holds are the ones that read took (no CurrPage.Update since).
+    /// since (the moves over the rows held read nothing; a read-on, First and Previous on the top row held read rows), the rows
+    /// the client holds are the ones that read took (no CurrPage.Update since), and the test called only Next, Previous and
+    /// value reads since the open, then this Close (`test_calls_since_open_read_nothing`).
     fn read_nothing_since_open(&self, st: &St, held: HeldAbove) -> bool {
         let s = st.borrow();
         s.triggers_run == held.triggers_at_open
@@ -66,29 +166,58 @@ impl Session {
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
+            && Self::test_calls_since_open_read_nothing(st)
     }
 
-    /// The page of the probe's cells: a List of its own, opened by the test's OpenView and still as it opened, with no parts,
-    /// over a temporary source in an ascending view; it declares OnFindRecord, OnNextRecord and OnAfterGetRecord, no
-    /// OnAfterGetCurrRecord and no close trigger, and has no page extension and no event subscriber
-    /// (corpus-pr2046:page:"LT CR Day List"). Editable or not, and positioned by its OnOpenPage or not, it reads the same
-    /// (corpus-pr2070:page:"LT CR Editable Day List", corpus-pr2070:page:"LT CR Open Day List": `R30;`).
-    fn quiet_close_page(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        let rec = self.page_rec(st);
+    /// The test's calls on `st` since it opened (`test_calls_all_succeeded`: each answered Yes or nothing, no write by the test
+    /// between two calls) are Next, Previous and value reads, then the running Close: the calls of the cells.
+    fn test_calls_since_open_read_nothing(st: &St) -> bool {
+        let Some(calls) = Self::test_calls_all_succeeded(st) else {
+            return false;
+        };
+        let [earlier @ .., TestCall::Page(PageMethod::Close)] = calls.as_slice() else {
+            return false;
+        };
+        earlier.iter().all(|c| {
+            matches!(
+                c,
+                TestCall::Page(PageMethod::Next | PageMethod::Previous) | TestCall::Read
+            )
+        })
+    }
+
+    /// `st` is the page of a cell, opened by the test's OpenView and still as it opened, with no parts, in an ascending view:
+    /// one of `PAGES` line for line, with nothing subscribed to it, over `DAY_ROW`, and every procedure its triggers but
+    /// OnFindRecord and OnNextRecord call reads as one of `CALLEES` (the module header).
+    fn measured_close_page(&self, st: &St) -> Result<bool, Signal> {
         let shape = {
             let s = st.borrow();
             s.test_open_view() && s.still_as_opened() && s.parts.is_empty() && s.hidden_parts.is_empty()
         };
-        shape
-            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
-            && rec.borrow().temporary
-            && rec.borrow().ascending
-            && ["onfindrecord", "onnextrecord", "onaftergetrecord"]
-                .iter()
-                .all(|t| self.declares(st, t))
-            && !self.declares(st, "onaftergetcurrrecord")
-            && !self.runs_close_code(st)
-            && self.unextended_unsubscribed(st)
+        let rec = self.page_rec(st);
+        if !shape || !rec.borrow().ascending {
+            return Ok(false);
+        }
+        let object = st.borrow().object as usize;
+        let table = self.table(&rec)?.object as usize;
+        let engine = self.engine();
+        let Some(mut names) = PAGES.iter().find_map(|want| {
+            let mut names = Names::default();
+            page_is(&engine, object, want, &mut Vec::new(), &mut names).then_some(names)
+        }) else {
+            return Ok(false);
+        };
+        if !table_is(&engine, table, DAY_ROW, &mut Vec::new(), &mut names) {
+            return Ok(false);
+        }
+        let mut callees = Vec::new();
+        for (trigger, r) in &page_of(&engine, st).triggers {
+            if !matches!(trigger.as_str(), "onfindrecord" | "onnextrecord")
+                && routine_text(&engine.program, object, *r, &mut callees).is_none()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(callees_with_calls_are(&engine, &callees, CALLEES, &mut names))
     }
 }

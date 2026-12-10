@@ -51,6 +51,28 @@ table 98102 "NB10494 Host Row"
     }
 }
 
+// The day row with a FlowField over the host rows.
+table 98127 "NB10494 Flow Day Row"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; Day; Date) { }
+        field(2; "Day No."; Integer) { }
+        field(3; Hosts; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB10494 Host Row");
+        }
+    }
+
+    keys
+    {
+        key(PK; Day) { Clustered = true; }
+    }
+}
+
 codeunit 98103 "NB10494 Log"
 {
     SingleInstance = true;
@@ -211,6 +233,41 @@ codeunit 98104 "NB10494 Day Walker"
     begin
         Pos := Row.Day;
         Log.Add('R' + Format(DayNo(Row.Day)));
+    end;
+
+    procedure Find(var Row: Record "NB10494 Flow Day Row" temporary; var Pos: Date; Which: Text): Boolean
+    begin
+        if not FindPos(Pos, Which) then
+            exit(false);
+        FillFlow(Row, Pos);
+        exit(true);
+    end;
+
+    procedure Next(var Row: Record "NB10494 Flow Day Row" temporary; var Pos: Date; Steps: Integer): Integer
+    var
+        Result: Integer;
+    begin
+        Pos := Row.Day;
+        Result := NextPos(Pos, Steps);
+        if Result <> 0 then
+            FillFlow(Row, Pos);
+        exit(Result);
+    end;
+
+    procedure Read(var Row: Record "NB10494 Flow Day Row" temporary; var Pos: Date)
+    begin
+        Pos := Row.Day;
+        Log.Add('R' + Format(DayNo(Row.Day)));
+    end;
+
+    local procedure FillFlow(var Row: Record "NB10494 Flow Day Row" temporary; Day: Date)
+    begin
+        if not Row.Get(Day) then begin
+            Row.Init();
+            Row.Day := Day;
+            Row."Day No." := DayNo(Day);
+            Row.Insert();
+        end;
     end;
 
     local procedure Fill(var Row: Record "NB10494 Day Row" temporary; Day: Date)
@@ -561,7 +618,7 @@ page 98118 "NB10494 Real Day List"
         Pos: Date;
 }
 
-// With an action whose code runs between the open and the close.
+// With an action whose code logs A, and a RunObject action that opens page 98128.
 page 98119 "NB10494 Day List Action"
 {
     PageType = List;
@@ -595,6 +652,11 @@ page 98119 "NB10494 Day List Action"
                 begin
                     Log.Add('A');
                 end;
+            }
+            action(OpenTarget)
+            {
+                ApplicationArea = All;
+                RunObject = page "NB10494 Target";
             }
         }
     }
@@ -824,7 +886,7 @@ page 98125 "NB10494 Day List Desc"
         Pos: Date;
 }
 
-// Positioned by its OnOpenPage on day 30 (corpus PR 2070 page 89356; the test sets the walker's start day to 1).
+// Positioned by its OnOpenPage on day 30, which logs O (corpus PR 2070 page 89356; the test sets the walker's start day to 1).
 page 98126 "NB10494 Day List Open"
 {
     PageType = List;
@@ -849,6 +911,7 @@ page 98126 "NB10494 Day List Open"
     trigger OnOpenPage()
     begin
         Pos := 20300130D;
+        Log.Add('O');
     end;
 
     trigger OnFindRecord(Which: Text): Boolean
@@ -868,5 +931,212 @@ page 98126 "NB10494 Day List Open"
 
     var
         Walker: Codeunit "NB10494 Day Walker";
+        Log: Codeunit "NB10494 Log";
+        Pos: Date;
+}
+
+// The target of the RunObject action of page 98119: it logs T when it opens.
+page 98128 "NB10494 Target"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('T');
+    end;
+
+    var
+        Log: Codeunit "NB10494 Log";
+}
+
+// With its own OnQueryClosePage and OnClosePage (corpus PR 2038 page 89326 "TP FL Wide Day Close List").
+page 98129 "NB10494 Day List Both Close"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('Q');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('C');
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Log: Codeunit "NB10494 Log";
+        Pos: Date;
+}
+
+// Its OnAfterGetRecord also logs xRec's day.
+page 98135 "NB10494 Day List XRec"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+        Log.Add('x' + Format(xRec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Log: Codeunit "NB10494 Log";
+        Pos: Date;
+}
+
+// Over the day row with a FlowField, which it shows.
+page 98136 "NB10494 Flow Day List"
+{
+    PageType = List;
+    SourceTable = "NB10494 Flow Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+                field(Hosts; Rec.Hosts) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Pos: Date;
+}
+
+// With a control bound to an expression that logs X.
+page 98137 "NB10494 Day List Expr"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+                field(Marker; Marker()) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    local procedure Marker(): Text
+    begin
+        Log.Add('X');
+        exit('x');
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Day Walker";
+        Log: Codeunit "NB10494 Log";
         Pos: Date;
 }

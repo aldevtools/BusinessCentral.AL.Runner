@@ -145,6 +145,23 @@ codeunit 98130 "NB10494 Probe Tests"
             Error('expected 30|R30;, observed %1', Observed);
     end;
 
+    // Corpus PR 2038 WD_DayCloseList_NoMove_Close: the list with its own OnQueryClosePage and OnClosePage reads the cursor row
+    // before both.
+    [Test]
+    procedure WD_DayCloseList_NoMove_Close()
+    var
+        List: TestPage "NB10494 Day List Both Close";
+        Observed: Text;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        Observed := Log.Take();
+        if Observed <> 'R30;Q;C;' then
+            Error('expected R30;Q;C;, observed %1', Observed);
+    end;
+
     local procedure VerifyClose(StartDayNo: Integer; Moves: Text; Expected: Text)
     var
         List: TestPage "NB10494 Day List";
@@ -319,16 +336,97 @@ codeunit 98132 "NB10494 Neighbor Tests"
         Error('observed: %1', Log.Take());
     end;
 
-    // An action's code ran since the open.
+    // The host with actions: no action, then Close.
     [Test]
-    procedure ActionList_ActionThenClose()
+    procedure ActionList_NoAction_Close()
     var
         List: TestPage "NB10494 Day List Action";
     begin
         Walker.SetDays(60, 30);
         List.OpenView();
         Log.Take();
+        List.Close();
+        Error('observed: %1', Log.Take());
+    end;
+
+    // An action's code ran since the open: the log of the Invoke, then the log of the Close.
+    [Test]
+    procedure ActionList_ActionThenClose()
+    var
+        List: TestPage "NB10494 Day List Action";
+        Invoked: Text;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
         List.Mark.Invoke();
+        Invoked := Log.Take();
+        List.Close();
+        Error('observed: %1|%2', Invoked, Log.Take());
+    end;
+
+    // A RunObject action opened its target, which the test closes, writing nothing: the log of the Invoke and the target's
+    // Close, then the log of the list's Close.
+    [Test]
+    procedure ActionList_RunObjectThenClose()
+    var
+        List: TestPage "NB10494 Day List Action";
+        Target: TestPage "NB10494 Target";
+        Invoked: Text;
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        Target.Trap();
+        List.OpenTarget.Invoke();
+        Target.Close();
+        Invoked := Log.Take();
+        List.Close();
+        Error('observed: %1|%2', Invoked, Log.Take());
+    end;
+
+    // An OnAfterGetRecord that also logs xRec.
+    [Test]
+    procedure XRecList_Close()
+    var
+        List: TestPage "NB10494 Day List XRec";
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
+        List.Close();
+        Error('observed: %1', Log.Take());
+    end;
+
+    // A displayed FlowField whose value changes after the open (a host row is inserted): the log of the Close and the value
+    // the list shows after it.
+    [Test]
+    procedure FlowList_FlowFieldChanged_Close()
+    var
+        HostRow: Record "NB10494 Host Row";
+        List: TestPage "NB10494 Flow Day List";
+        Before: Text;
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        List.OpenView();
+        Before := List.Hosts.Value();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        Log.Take();
+        List.Close();
+        Error('observed: %1|%2', Before, Log.Take());
+    end;
+
+    // A control bound to an expression that logs X.
+    [Test]
+    procedure ExprList_Close()
+    var
+        List: TestPage "NB10494 Day List Expr";
+    begin
+        Walker.SetDays(60, 30);
+        List.OpenView();
+        Log.Take();
         List.Close();
         Error('observed: %1', Log.Take());
     end;
