@@ -869,6 +869,10 @@ pub struct PageState {
     pub mode_actions: ModeActions,
     /// The test method the page last opened in (`PageClients::test_methods_started` at the open).
     pub opened_in_test_method: u32,
+    /// The open before this one of the same variable, as it went, and whether it was the test's own OpenEdit, OpenView or
+    /// OpenNew; `None` on the variable's first open (`forget_flags_at_reopen`). Read by `part_find_again_at_open.rs`, whose
+    /// cells reopen the host they opened and closed first.
+    pub earlier_open: Option<(EarlierOpen, bool)>,
     /// A list with the new-row line lost its only row to an action and stands on that line: its fields show the blank Rec's
     /// values, an Integer key 0 (corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `shown after action = 0|`).
     pub gone_blank_shows_line: bool,

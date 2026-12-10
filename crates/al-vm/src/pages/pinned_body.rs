@@ -67,7 +67,6 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                     && c.expr_source.is_none()
                     && c.array_element.is_none()
                     && c.source_text.is_none()))
-            && !c.expr_call
             && !c.bare_quoted_ext_source
             && (!c.factbox || c.kind == ir::ControlKind::Part);
         if !plain {
@@ -100,6 +99,11 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
             ir::Binding::Var(g) => {
                 let v = o.globals.get(g)?;
                 format!(" = var {}: {}", v.name, type_text(program, &v.ty)?)
+            }
+            // A source that is a single call (`field(PartUpdate; AskPartUpdate())`, `ir::Control::expr_call`) is written
+            // `call expr`: Page Control Field serves it apart from other expressions.
+            ir::Binding::Expr(r) if c.expr_call => {
+                format!(" = call expr {}", routine_text(program, object, r, callees)?)
             }
             ir::Binding::Expr(r) => format!(" = expr {}", routine_text(program, object, r, callees)?),
             _ => return None,
@@ -535,6 +539,23 @@ pub(super) fn callees_with_calls_are(
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
     })
+}
+
+/// As `callees_with_calls_are`, at any depth: every procedure called, and every procedure those call, reads as one of `want`
+/// and its object has no subscriber (the field of pages/onopenpage-moves-rec/OpenFirstRowWhich.al:663 calls the page's
+/// `AskPartUpdate`, which calls the part's `UpdateNoSave`, which calls the log). A chain deeper than `want` holds lines, so
+/// a call cycle, reads as not pinned.
+pub(super) fn callee_tree_is(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+    fn walk(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names, depth: usize) -> bool {
+        depth <= want.len()
+            && callees.iter().all(|&(o, r)| {
+                let mut inner = Vec::new();
+                callee_text(engine, o, r, &mut inner).is_some_and(|text| {
+                    !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w))
+                }) && walk(engine, &inner, want, names, depth + 1)
+            })
+    }
+    walk(engine, callees, want, names, 0)
 }
 
 /// Routine `r` of `o` written `"<object>".<procedure>: <body>`; the procedures it calls go to `inner`.
