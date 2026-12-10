@@ -1,8 +1,17 @@
 # key	entry
+NXA Attr Context::Attr_Detached_Nodes_ChildOfParent_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_List_Holding_Nodes_Kept	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
+NXA Attr Context::Attr_List_Holding_Nodes_Kept_Statement	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
+NXA Attr Context::Attr_MissedGet_Uninitialised	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
 NXA Attr Context::Attr_Nodes_SelfNode	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_Nodes_Self_WithManager_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_Single_Holding_Node_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Attr_Single_NeverAssigned_Output_Stays_Unassigned	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
+NXA Attr Context::Attr_Single_Output_Kept	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
 NXA Attr Context::Attr_Single_Parent_Pinned	PINNED corpus:"LT P97 Attr Query"/SelectSingleNode_Attached
+NXA Attr Context::Attr_Single_TextFunction_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Attr_Statement_Single	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
-NXA Attr Context::Attr_Uninitialised_Nodes	PINNED corpus:"LT P97 Attr Query"/Select_Uninitialised
+NXA Attr Context::Attr_Uninitialised_Nodes	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153; the statement form of an unassigned XmlAttribute is not in Select_Uninitialised)
 NXA Attr Context::Issue_Repro	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_AsXmlNode_Nodes_Absolute	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_Detached_Nodes_Self	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
@@ -11,6 +20,7 @@ NXA Attr Context::Node_FromList_Single_ChildOfParent	ASSUMED xml-xpath-attribute
 NXA Attr Context::Node_InvalidPath_NoLastError	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_NamespaceDeclaration	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_Nodes_Ancestor	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Context::Node_Nodes_OtherAxes_And_Functions	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
 NXA Attr Context::Node_PriorLastErrorKept	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_Single_Parent	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_Single_Self	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
