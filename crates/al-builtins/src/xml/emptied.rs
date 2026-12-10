@@ -4,7 +4,7 @@
 //! corpus measures IsXmlText, IsXmlDocument and GetParent on a never-assigned node (corpus:"LT XmT Nodes"/Node_Uninitialized
 //! Node_Uninitialized), IsXmlText also after a SelectSingleNode that found nothing (corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned
 //! SelectSingleNode_Missing_Into_Unassigned), and on a cleared node only IsXmlElement and AsXmlElement
-//! (corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable ClearXmlNode_SecondVariable). So `Clear` and `ClearAll` ([`mark_cleared`]) and a
+//! (corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable). So `Clear` and `ClearAll` ([`mark_cleared`]) and a
 //! SelectSingleNode that found nothing ([`mark_not_found`]) mark the cell they leave, and those three members answer
 //! only for the state their pin measured ([`never_assigned`], [`not_found`]). The mark is keyed by the cell: a copy that
 //! shares the cell keeps it, a new value clears it, the login image carries it to the new cell ([`emptied_of`],

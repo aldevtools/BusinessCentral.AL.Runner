@@ -487,7 +487,7 @@ fn a_codeunit_run_after_a_refused_one_leaves_known_rows_unless_it_read_what_the_
 }
 
 // A Global Triggers OnDatabaseInsert subscriber writes "Event Log" on every insert it is raised for; BC raises it only
-// for a table GetDatabaseTableTriggerSetup enabled (corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime, corpus:"Test Trigger Dispatch Order"/Initialize, corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable).
+// for a table GetDatabaseTableTriggerSetup enabled (record/TestTriggerDispatchOrder.al:125-165, events/W4GlobalTriggers.al:322-349).
 const DATABASE_EVENTS: &str = r#"
 table 51140 "Quiet Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 51141 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
