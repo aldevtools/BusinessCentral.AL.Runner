@@ -207,8 +207,18 @@ impl Session {
                 o.name
             )));
         }
+        // The Execute shortcut for the calls an object's own code makes is for routine calls: a start of a report by its own code
+        // (a procedure of a variable made before the lowering) is a fresh start the probe did not make.
+        if self.permission_caller_object() == Some(object) {
+            let o = &self.engine.program.objects.heads()[object];
+            return Err(Signal::unsupported(format!(
+                "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, made by the report's own code: the probe measured starts from test code only; the test is not run",
+                o.id.unwrap_or_default(),
+                o.name
+            )));
+        }
         match self.execute_verdict(object) {
-            Verdict::Refuse(_) => self.permission_gate_execute_refusing(object),
+            Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             _ => Ok(()),
         }
     }

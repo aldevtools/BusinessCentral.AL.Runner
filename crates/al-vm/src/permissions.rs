@@ -1174,8 +1174,14 @@ impl Session {
         self.execute_decided(object, true)
     }
 
+    /// The object whose code makes the call about to start: the Execute of an object its own code calls is not checked (a routine call);
+    /// a fresh start of a report by its own code is not a routine call (`reports/permission_gates.rs` `admit_declaring`).
+    pub(crate) fn permission_caller_object(&self) -> Option<usize> {
+        self.permission_caller.or_else(|| self.frames.last().copied())
+    }
+
     fn execute_decided(&mut self, object: usize, refuse_report: bool) -> Result<(), Signal> {
-        if self.permission_caller.or_else(|| self.frames.last().copied()) == Some(object) {
+        if self.permission_caller_object() == Some(object) {
             return Ok(());
         }
         let access = self.execute_access(object);

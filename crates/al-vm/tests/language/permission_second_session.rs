@@ -27,8 +27,29 @@ report 50120 "PS Plain"
     dataset { dataitem(Row; "PS Row") { column(Id; Id) { } } }
 }
 
+codeunit 50121 "PS Other"
+{
+    procedure Hit()
+    begin
+    end;
+}
+
 codeunit 50120 "PS Probe"
 {
+    procedure Make()
+    var
+        Other: Codeunit "PS Other";
+    begin
+        Other.Hit();
+    end;
+
+    procedure CallOther()
+    var
+        Other: Codeunit "PS Other";
+    begin
+        Other.Hit();
+    end;
+
     procedure Lower()
     var
         H: DotNet PermissionTestHelper;
@@ -93,4 +114,22 @@ fn a_restricted_session_keeps_denying_when_the_session_built_before_it_ends() {
     b.run_in("PS Probe", "Lower").expect("lowers");
     drop(a);
     denies(&mut b);
+}
+
+/// An unrestricted session that makes an instance between the first session's lowering and its next call leaves the first
+/// session's stamp alone: a fresh local codeunit variable of a call into a retained instance is still checked (main keeps the mark
+/// until a clear).
+#[test]
+fn a_restricted_session_checks_a_new_local_after_an_unrestricted_session_made_an_instance() {
+    let mut a = built();
+    a.run_in("PS Probe", "Lower").expect("lowers");
+    let (oi, ri) = a.routine_in("PS Probe", "CallOther");
+    let retained = a.session.instance(oi);
+    let mut b = built();
+    b.run_in("PS Probe", "Make").expect("an unrestricted session calls it");
+    let msg = al_testkit::error_message(a.session.call(oi, ri, retained, vec![]).map(|(v, _)| v));
+    assert!(
+        msg.starts_with("Sorry, the current permissions prevented the action. (CodeUnit 50121 PS Other Execute"),
+        "{msg}"
+    );
 }

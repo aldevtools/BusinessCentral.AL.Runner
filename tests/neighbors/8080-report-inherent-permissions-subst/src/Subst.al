@@ -315,11 +315,23 @@ codeunit 50955 "RSU Obs"
     var
         Seen: Text;
         SaveResult: Text;
+        QuitOn: Boolean;
 
     procedure Reset()
     begin
         Seen := '';
         SaveResult := '';
+        QuitOn := false;
+    end;
+
+    procedure SetQuit(Value: Boolean)
+    begin
+        QuitOn := Value;
+    end;
+
+    procedure QuitNow(): Boolean
+    begin
+        exit(QuitOn);
     end;
 
     procedure Add(What: Text)
@@ -342,6 +354,106 @@ codeunit 50955 "RSU Obs"
     procedure Result(): Text
     begin
         exit(SaveResult);
+    end;
+}
+
+report 50936 "RSU SelfQuit"
+{
+    // InherentPermissions = X, with OnInitReport that logs and quits while the Obs flag is set and a procedure that starts a fresh copy of itself by id.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    procedure Touch()
+    begin
+    end;
+
+    procedure Again()
+    begin
+        Report.Run(Report::"RSU SelfQuit");
+    end;
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('init');
+        if Obs.QuitNow() then
+            CurrReport.Quit();
+    end;
+
+    trigger OnPreReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('pre');
+    end;
+}
+
+report 50937 "RSU SelfLog"
+{
+    // InherentPermissions = X, with OnInitReport that logs and a procedure that starts a fresh copy of itself by id.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    procedure Touch()
+    begin
+    end;
+
+    procedure Again()
+    begin
+        Report.Run(Report::"RSU SelfLog");
+    end;
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('init');
+    end;
+
+    trigger OnPreReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('pre');
     end;
 }
 
@@ -553,6 +665,58 @@ codeunit 50960 "RSU Cells"
             Pub.OnStart(Which - 100)
         else
             Start.Start(Which, OutS);
+        Commit();
+        Error('RSU ran');
+    end;
+}
+
+// The report variables are globals of this codeunit, which the test makes (and initialises) before the lowering; main refuses a
+// codeunit with such a global, so these cells are apart from RSU Cells. Which: 61 and 62 a procedure of the report variable starts a
+// fresh copy of the same report by id (same-report caller), 63 and 64 the test code starts it (test-code caller); the fresh copy's
+// OnInitReport quits for RSU SelfQuit.
+codeunit 50946 "RSU Self Cells"
+{
+    var
+        Lower: Codeunit "RSU Lower";
+        SelfQuit: Report "RSU SelfQuit";
+        SelfLog: Report "RSU SelfLog";
+
+    procedure Observe(Role: Code[20]; Which: Integer): Text
+    var
+        Seeded: Record "RSU Row";
+        Obs: Codeunit "RSU Obs";
+        ErrorText: Text;
+        ErrorCode: Text;
+    begin
+        Seeded.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        SelfQuit.Touch();
+        SelfLog.Touch();
+        Obs.Reset();
+        Obs.SetQuit(true);
+        Lower.SetExact(Role);
+        asserterror Op(Which);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|triggers=' + Obs.Triggers());
+    end;
+
+    local procedure Op(Which: Integer)
+    begin
+        case Which of
+            61:
+                SelfQuit.Again();
+            62:
+                SelfLog.Again();
+            63:
+                Report.Run(Report::"RSU SelfQuit");
+            64:
+                Report.Run(Report::"RSU SelfLog");
+        end;
         Commit();
         Error('RSU ran');
     end;
@@ -1115,5 +1279,117 @@ codeunit 50935 "RSU Tests 40"
         Cells: Codeunit "RSU Cells";
     begin
         Error(Cells.Observe('RSU D', 152));
+    end;
+}
+
+codeunit 50938 "RSU Tests 60"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfQuit_SameReportCaller_Complete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 61));
+    end;
+}
+
+codeunit 50939 "RSU Tests 61"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfLog_SameReportCaller_Complete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 62));
+    end;
+}
+
+codeunit 50940 "RSU Tests 62"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfQuit_TestCodeCaller_Complete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 63));
+    end;
+}
+
+codeunit 50941 "RSU Tests 63"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfLog_TestCodeCaller_Complete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 64));
+    end;
+}
+
+codeunit 50942 "RSU Tests 64"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfQuit_SameReportCaller_Incomplete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU F', 61));
+    end;
+}
+
+codeunit 50943 "RSU Tests 65"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfLog_SameReportCaller_Incomplete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU F', 62));
+    end;
+}
+
+codeunit 50944 "RSU Tests 66"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfQuit_TestCodeCaller_Incomplete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU F', 63));
+    end;
+}
+
+codeunit 50945 "RSU Tests 67"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SelfLog_TestCodeCaller_Incomplete()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU F', 64));
     end;
 }

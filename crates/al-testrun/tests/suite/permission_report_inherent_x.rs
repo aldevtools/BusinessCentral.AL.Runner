@@ -656,6 +656,37 @@ report 51617 "RX InitQuit"
     trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); CurrReport.Quit(); end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
 }
+codeunit 51666 "RX Flag"
+{
+    SingleInstance = true;
+    var On: Boolean;
+    procedure SetQuit(Value: Boolean) begin On := Value; end;
+    procedure QuitNow(): Boolean begin exit(On); end;
+}
+report 51618 "RX SelfQuit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure Touch() begin end;
+    procedure Again() begin Report.Run(Report::"RX SelfQuit"); end;
+    trigger OnInitReport() var Log: Record "RX Log"; Flag: Codeunit "RX Flag"; begin Log.Name := 'init'; if Log.Insert() then; if Flag.QuitNow() then CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+report 51619 "RX SelfLog"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure Touch() begin end;
+    procedure Again() begin Report.Run(Report::"RX SelfLog"); end;
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; if Log.Insert() then; end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
 codeunit 51663 "RX Pub"
 {
     [IntegrationEvent(false, false)]
@@ -714,10 +745,15 @@ codeunit 51664 "RX Sub"
 }
 codeunit 51620 "RX Cell"
 {
-    var Mock: Codeunit "Permissions Mock"; Pub: Codeunit "RX Pub";
+    var Mock: Codeunit "Permissions Mock"; Pub: Codeunit "RX Pub"; SelfQuit: Report "RX SelfQuit"; SelfLog: Report "RX SelfLog";
     procedure Lowered(Role: Code[20]; Which: Integer)
-    var Seeded: Record "RX Row";
+    var Seeded: Record "RX Row"; Flag: Codeunit "RX Flag";
     begin
+        if (Which = 107) or (Which = 108) then begin
+            SelfQuit.Touch();
+            SelfLog.Touch();
+            Flag.SetQuit(true);
+        end;
         Seeded.Id := 1;
         Seeded.Insert();
         Commit();
@@ -747,6 +783,10 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX X");
             104:
                 Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+            107:
+                SelfQuit.Again();
+            108:
+                SelfLog.Again();
             105:
                 Report.Run(Report::"RX InitQuit");
             106:
@@ -775,6 +815,10 @@ codeunit 51740 "RX S40" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51741 "RX S41" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 42); end; }
 codeunit 51742 "RX S42" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 105); end; }
 codeunit 51743 "RX S43" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 106); end; }
+codeunit 51750 "RX S50" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Quit_Complete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 107); end; }
+codeunit 51751 "RX S51" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Log_Complete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 108); end; }
+codeunit 51752 "RX S52" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Quit_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 107); end; }
+codeunit 51753 "RX S53" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Log_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 108); end; }
 "#;
 
 /// Every start of a report that declares either property, called from an event subscriber, is refused: the probe measured direct
@@ -784,6 +828,10 @@ codeunit 51743 "RX S43" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 fn a_start_of_a_report_with_a_property_called_from_a_subscriber_is_refused() {
     let rt = run_app(SUBSCRIBER);
     let cells: &[(&str, usize)] = &[
+        ("Self_Quit_Complete", 51618),
+        ("Self_Log_Complete", 51619),
+        ("Self_Quit_Incomplete", 51618),
+        ("Self_Log_Incomplete", 51619),
         ("Sub_InitQuit_Run", 51617),
         ("Sub_InitQuit_Modal", 51617),
         ("Direct_InitQuit_Run", 51617),

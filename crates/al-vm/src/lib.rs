@@ -1707,8 +1707,9 @@ impl Session {
     }
 
     /// The stamp of an instance this session makes now (ADR-062 stage 3): whether its own permissions are lowered. The thread-local
-    /// mark (`BORN_RESTRICTED`) is written from this session's state at each instance it makes, so another session built, lowered or
-    /// ended on the thread never decides it.
+    /// mark (`BORN_RESTRICTED`) is only a transport to `Value::default_for`, which has no session: this session writes it from its own
+    /// state at every host entry (`call`) and at every instance it makes here, so no other session built, lowered, run or ended on the
+    /// thread decides it.
     pub(crate) fn born_now(&self) -> al_builtins::value::Born {
         al_builtins::value::set_born_restricted(self.permissions.is_some());
         al_builtins::value::Born::default()
@@ -2292,6 +2293,8 @@ impl Session {
         let outer = self.depth == 0;
         if outer {
             al_builtins::text::take_unaudited_read();
+            // Control enters this session's AL code: its own state decides the stamp of every instance and variable the call makes.
+            al_builtins::value::set_born_restricted(self.permissions.is_some());
         }
         let r = self.call_with_facts(object, routine, instance, args, facts);
         if outer && r.is_ok() {
