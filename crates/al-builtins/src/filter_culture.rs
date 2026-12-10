@@ -75,4 +75,25 @@ mod tests {
         assert!(de_datetime_filter_text("01.04.2026").is_none());
         DATE_CONTEXT.with(|c| c.set(old));
     }
+
+    /// A de-DE Date filter reads a dotted date day first (measured 2026-12-09: `SetFilter('01.04.2026')` is 1 April;
+    /// `04.04.2024` hides the order). A two-digit year and a closing date in dotted form are not measured and refuse.
+    #[test]
+    fn a_de_de_dotted_date_filter_reads_day_first() {
+        use crate::value::{RtType, Value};
+        let ctx = DateFilterContext {
+            language: 1031,
+            culture: Some("de-DE"),
+            ..Default::default()
+        };
+        let old = DATE_CONTEXT.with(|c| c.replace(Some(ctx)));
+        let april = Value::Date(crate::format::day_from_civil(2024, 4, 1), false);
+        let january = Value::Date(crate::format::day_from_civil(2024, 1, 4), false);
+        let f = crate::filter::parse_filter("01.04.2024", &[], &RtType::Date).expect("a de-DE dotted date");
+        assert!(f.matches_checked(&april) && !f.matches_checked(&january));
+        crate::filter::parse_filter("01.04.2024..02.04.2024", &[], &RtType::Date).expect("a de-DE dotted range");
+        assert!(crate::filter::parse_filter("01.04.24", &[], &RtType::Date).is_err());
+        assert!(crate::filter::parse_filter("C01.04.2024", &[], &RtType::Date).is_err());
+        DATE_CONTEXT.with(|c| c.set(old));
+    }
 }
