@@ -1,0 +1,8 @@
+REC Hook Effect Tests::Record_Modify_DuplicateInsertCallbackReadsTarget_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateInsertCallbackReadsSource_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateInsertCallbackReadsAnotherTable_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateInsertCallbackChangesRefFilter_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsTarget_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsSource_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsAnotherTable_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackChangesRefFilter_Saves	ASSUMED local-failed-insert-modify-database-hooks

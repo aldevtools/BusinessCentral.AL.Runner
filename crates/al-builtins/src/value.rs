@@ -959,7 +959,7 @@ impl VersionEntry {
             source: Rc::new(source),
             via: VersionVia::Own,
             failed_inserts: 0,
-            failed_insert_kept_buffer: false,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
@@ -974,7 +974,7 @@ impl VersionEntry {
             source: Rc::clone(&h.source),
             via,
             failed_inserts: 0,
-            failed_insert_kept_buffer: false,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
@@ -990,8 +990,15 @@ impl VersionEntry {
     }
 }
 
-/// One copy's hold of a [`VersionSource`]. The source is what the read or write stamped and every copy shares it; the
+/// What the failed Insert or the following Modify observed in its database callback.
 /// rest is the copy's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseHookEffect {
+    Unmeasured,
+    Unchanged,
+    OneReadOrFilter,
+}
+
 #[derive(Debug, Clone)]
 pub struct HeldVersion {
     pub source: Rc<VersionSource>,
@@ -999,8 +1006,8 @@ pub struct HeldVersion {
     pub via: VersionVia,
     /// The guarded Inserts of this copy at this version that answered false.
     pub failed_inserts: u32,
-    /// Whether the measured duplicate Insert kept its fields across the database callback.
-    pub failed_insert_kept_buffer: bool,
+    /// The effect observed across the duplicate Insert database callback.
+    pub failed_insert_hook: DatabaseHookEffect,
     /// A copy this copy was made from, directly or through other copies, had a guarded Insert at this version that
     /// answered false before the copy ([`HeldVersion::failed_inserts`] counts only this copy's own).
     pub failed_insert_before_copy: bool,

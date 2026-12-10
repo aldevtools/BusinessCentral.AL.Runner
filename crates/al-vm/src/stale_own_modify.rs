@@ -9,14 +9,77 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::version_entry::FailedInsertModify;
+use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
-use al_builtins::record_fields::Fields;
-use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{DatabaseHookEffect, RecordState, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 type Rec = Rc<RefCell<RecordState>>;
+
+/// A statement Get through an ordinary Record by a single Integer primary key.
+pub(crate) enum HookGet {
+    None,
+    Integer { table: u32, id: i32 },
+    Unmeasured,
+}
+
+struct DatabaseHookBuffer {
+    fields: al_builtins::record_fields::Fields,
+    filters: Vec<al_builtins::filter::FieldFilter>,
+    filter_group: i32,
+    db_reads: u32,
+}
+
+impl DatabaseHookBuffer {
+    fn effect(
+        &self,
+        session: &Session,
+        table: &TableDef,
+        rec: &RecordState,
+        get: Option<HookGet>,
+    ) -> DatabaseHookEffect {
+        use DatabaseHookEffect::{OneReadOrFilter, Unchanged, Unmeasured};
+        if self.filter_group != rec.filter_group || !Session::same_values(&self.fields, &rec.fields) {
+            return Unmeasured;
+        }
+        let reads = session.tx.open.locks.db_reads.checked_sub(self.db_reads);
+        if crate::records::same_filters(&self.filters, &rec.filters) {
+            if reads == Some(0) {
+                return Unchanged;
+            }
+            if reads == Some(1)
+                && let Some(HookGet::Integer { table: get_table, id }) = get
+            {
+                let read = [Value::Integer(id)];
+                let same_table_row = rec.version_entry.0.as_ref().is_some_and(|held| {
+                    crate::records::same_key(&held.source.key, &read)
+                        || crate::records::same_key(&table.primary_key(&self.fields), &read)
+                });
+                let objects = &session.engine.program.objects;
+                if if get_table == table.object {
+                    same_table_row
+                } else {
+                    objects[get_table as usize].app == objects[table.object as usize].app
+                } {
+                    return OneReadOrFilter;
+                }
+            }
+        } else if reads == Some(0)
+            && self.filters.is_empty()
+            && let [filter] = rec.filters.as_slice()
+            && let [key] = table.keys[0].as_slice()
+            && filter.group == 0
+            && filter.field == *key
+            && matches!(&filter.expr, FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))) if lo == hi)
+        {
+            return OneReadOrFilter;
+        }
+        Unmeasured
+    }
+}
 
 impl Session {
     /// The error of a refused stale Modify, after the OnModify trigger (see the module comment). `pk` is the row's key, `theirs`
@@ -88,7 +151,7 @@ impl Session {
         t: &TableDef,
         rec: &Rec,
         outcome: &Result<Value, Signal>,
-        callback_kept_buffer: bool,
+        insert_hook: DatabaseHookEffect,
     ) {
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
             return;
@@ -99,7 +162,7 @@ impl Session {
             b.failed_insert = Some(v);
             if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == v) {
                 e.failed_inserts += 1;
-                e.failed_insert_kept_buffer = callback_kept_buffer;
+                e.failed_insert_hook = insert_hook;
             }
         }
     }
@@ -111,16 +174,67 @@ impl Session {
         rec: &Rec,
         of_al: bool,
         [statement, run, keep_id]: [bool; 3],
-    ) -> Result<bool, Signal> {
+    ) -> Result<DatabaseHookEffect, Signal> {
         let before = (!statement && !run && !keep_id && self.tx.try_depth == 0 && !self.through_recordref)
-            .then(|| Self::failed_insert_hook_buffer(rec, 0))
+            .then(|| self.failed_insert_hook_buffer(rec, 0))
             .flatten();
-        self.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
-        Ok(before.is_some_and(|fields| Self::same_values(&fields, &rec.borrow().fields)))
+        self.observe_failed_insert_hook(t, rec, before, |session| {
+            session.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)
+        })
+    }
+
+    pub(crate) fn note_failed_insert_hook_get(
+        &mut self,
+        t: &TableDef,
+        rec: &RecordState,
+        method: RecordOp,
+        args: &[Value],
+    ) {
+        let observed = &mut self.tx.open.locks.failed_insert_hook_get;
+        let [Value::Integer(id)] = args else {
+            *observed = Some(HookGet::Unmeasured);
+            return;
+        };
+        *observed = Some(
+            if matches!(observed, Some(HookGet::None))
+                && method == RecordOp::Get
+                && !self.through_recordref
+                && !self.ret_used
+                && t.per_company
+                && t.keys[0].len() == 1
+                && rec.company.is_none()
+                && rec.filters.is_empty()
+            {
+                HookGet::Integer {
+                    table: t.object,
+                    id: *id,
+                }
+            } else {
+                HookGet::Unmeasured
+            },
+        );
+    }
+
+    fn observe_failed_insert_hook(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        before: Option<DatabaseHookBuffer>,
+        run: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<DatabaseHookEffect, Signal> {
+        let Some(before) = before else {
+            run(self)?;
+            return Ok(DatabaseHookEffect::Unmeasured);
+        };
+        let outer = self.tx.open.locks.failed_insert_hook_get.replace(HookGet::None);
+        let result = run(self);
+        let get = std::mem::replace(&mut self.tx.open.locks.failed_insert_hook_get, outer);
+        result?;
+        Ok(before.effect(self, t, &rec.borrow(), get))
     }
 
     /// Only assigned FindSet/Next candidates need a snapshot around a database hook.
-    fn failed_insert_hook_buffer(rec: &Rec, failed_inserts: u32) -> Option<Fields> {
+    fn failed_insert_hook_buffer(&self, rec: &Rec, failed_inserts: u32) -> Option<DatabaseHookBuffer> {
         let buffer = rec.borrow();
         buffer
             .version_entry
@@ -134,7 +248,12 @@ impl Session {
                     )
                     && held.via == VersionVia::Assigned
             })
-            .map(|_| buffer.fields.clone())
+            .map(|_| DatabaseHookBuffer {
+                fields: buffer.fields.clone(),
+                filters: buffer.filters.clone(),
+                filter_group: buffer.filter_group,
+                db_reads: self.tx.open.locks.db_reads,
+            })
     }
 
     /// A buffer whose Insert failed on the existing key and whose row another writer changed since it was read cannot be saved,
@@ -151,16 +270,16 @@ impl Session {
         ret_used: bool,
     ) -> Result<Option<i64>, Signal> {
         let before_callback = (!run && !ret_used)
-            .then(|| Self::failed_insert_hook_buffer(rec, 1))
+            .then(|| self.failed_insert_hook_buffer(rec, 1))
             .flatten();
-        self.global_trigger(t, GlobalOp::Modify, rec, xrec)?;
-        let callback_kept_buffer =
-            before_callback.is_some_and(|before| Self::same_values(&before, &rec.borrow().fields));
+        let modify_hook = self.observe_failed_insert_hook(t, rec, before_callback, |session| {
+            session.global_trigger(t, GlobalOp::Modify, rec, xrec)
+        })?;
         if self.is_user_row(t, rec.borrow().temporary) {
             self.user_before_modify(t, rec)?;
         }
         self.check_code_storage(t, rec, true)?;
-        self.check_failed_insert_stale(t, rec, stored, ret_used, callback_kept_buffer)
+        self.check_failed_insert_stale(t, rec, stored, ret_used, modify_hook)
     }
 
     fn check_failed_insert_stale(
@@ -169,7 +288,7 @@ impl Session {
         rec: &Rec,
         stored: Option<&[Value]>,
         ret_used: bool,
-        database_callback_kept_buffer: bool,
+        modify_hook: DatabaseHookEffect,
     ) -> Result<Option<i64>, Signal> {
         let (Some(row), Some(i)) = (stored, t.fields.iter().position(|f| f.id == 2_000_000_005)) else {
             return Ok(None);
@@ -179,7 +298,7 @@ impl Session {
         let mine = version(&rec.borrow().fields[i]);
         // Only while the buffer still holds the version it had at the failed Insert (a Get since gives it a new one).
         if failed.is_some_and(|v| v != 0 && v == mine && v < version(&row[i])) {
-            return match self.version_after_table_write(t, rec, mine, ret_used, database_callback_kept_buffer)? {
+            return match self.version_after_table_write(t, rec, mine, ret_used, modify_hook)? {
                 FailedInsertModify::WithDatabaseHooks => Ok(Some(mine)),
                 FailedInsertModify::Allowed => Ok(None),
                 FailedInsertModify::RecordChanged => Err(self.record_changed(t, rec)?),

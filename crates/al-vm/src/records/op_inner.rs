@@ -406,6 +406,9 @@ impl Session {
                 _ => false,
             };
             self.tx.open.locks.db_reads += 1;
+            if self.tx.open.locks.failed_insert_hook_get.is_some() {
+                self.note_failed_insert_hook_get(&t, &rec.borrow(), method, args);
+            }
             let locks = &mut self.tx.open.locks;
             match rec.borrow().read_isolation {
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
@@ -535,7 +538,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable).
-                let insert_kept = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
+                let insert_hook = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -737,7 +740,7 @@ impl Session {
                             self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
-                        self.note_failed_insert(&t, rec, &r, insert_kept);
+                        self.note_failed_insert(&t, rec, &r, insert_hook);
                         // A guarded Insert of the key whose statement-form Insert is pending drops that pending error: a Commit
                         // or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
                         // DK_AfterEvent_Statement_ThenGuardedInsert,
@@ -1335,7 +1338,7 @@ impl Session {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
-                            self.find_load = Some(self.next_version_how(rec, t.object, forward && args.is_empty()));
+                            self.find_load = Some(self.next_version_how(rec, &t, forward && args.is_empty()));
                             let loaded = self.load(rec, row);
                             self.find_load = None;
                             loaded?;
