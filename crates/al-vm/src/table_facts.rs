@@ -3,11 +3,17 @@
 //!
 //! `TableFacts`, what the VM asks of a table on every record operation (InitValue texts, SQLTimestamp
 //! and Blob field positions, SQLDataType, unqueued Inserts), worked out once when the engine is
-//! built. Entry points: `of_heads`.
+//! built; `extensions_of`, the table extension objects of a table, which the compile lists. Entry points: `of_heads`,
+//! `extensions_of`.
 
 use crate::blob_transfer::FieldKind;
 use al_builtins::value::RtType;
 use al_ir as ir;
+
+/// The table extension objects of table object `table` of `program`.
+pub(crate) fn extensions_of(program: &ir::Program, table: usize) -> &[usize] {
+    (program.objects[table].table.as_ref()).map_or(&[][..], |s| &s.extensions[..])
+}
 
 /// Facts about a table object that never change during a run.
 #[derive(Debug, Clone, Default)]
