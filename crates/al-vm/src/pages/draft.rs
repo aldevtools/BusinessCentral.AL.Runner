@@ -253,15 +253,25 @@ impl Session {
 
     /// Whether control `idx` shows a field of the page's source table outside its primary key.
     pub(super) fn control_outside_key(&self, st: &St, idx: usize) -> bool {
+        self.field_control_in_key(st, idx) == Some(false)
+    }
+
+    /// Whether control `idx` shows a field of the page's source table in its primary key.
+    pub(super) fn control_in_key(&self, st: &St, idx: usize) -> bool {
+        self.field_control_in_key(st, idx) == Some(true)
+    }
+
+    /// For a control that shows a field of the page's source table: whether the field is in the primary key.
+    fn field_control_in_key(&self, st: &St, idx: usize) -> Option<bool> {
         let engine = self.engine();
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
-            return false;
+            return None;
         };
         let table = self.page_rec(st).borrow().table as usize;
         engine.program.objects[table]
             .table
             .as_ref()
-            .is_some_and(|t| !t.keys[0].contains(&pos))
+            .map(|t| t.keys[0].contains(&pos))
     }
 
     /// SetValue on a field outside the key of a card whose OnNewRecord inserted the new row: the page inserts the row again

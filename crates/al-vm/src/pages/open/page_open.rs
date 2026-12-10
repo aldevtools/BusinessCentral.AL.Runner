@@ -322,6 +322,7 @@ impl Session {
             s.open_language = Some(language);
             s.ran = true;
             s.mode = mode;
+            s.opened_in = mode;
             s.cursor = Cursor::None;
             s.draft = false;
             s.new_row_inserted_by_trigger = false;

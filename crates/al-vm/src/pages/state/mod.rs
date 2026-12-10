@@ -923,6 +923,9 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// The mode the page opened in (`mode` follows the Edit and View actions): tells an OpenView page the Edit action turned
+    /// into an Edit page from one that opened for Edit (`pages/close_save_failed.rs`).
+    pub opened_in: PageMode,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
