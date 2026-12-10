@@ -606,7 +606,7 @@ pub trait Ctx: FormatCtx {
         Err(no_tenant_media_set())
     }
     /// Every set with a Tenant Media Set row, with its items.
-    fn media_sets(&mut self) -> Result<Vec<([u8; 16], Vec<[u8; 16]>)>, Signal> {
+    fn media_sets(&mut self) -> Result<crate::media::SetItems, Signal> {
         Err(no_tenant_media_set())
     }
     /// The media and media sets the stored rows hold in Media and MediaSet fields (`FindOrphans`).

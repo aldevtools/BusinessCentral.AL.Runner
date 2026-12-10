@@ -344,7 +344,7 @@ impl al_builtins::native::Ctx for Session {
     fn media_set_holds_item(&mut self, item: [u8; 16]) -> Result<bool, Signal> {
         Session::media_set_holds_item(self, item)
     }
-    fn media_sets(&mut self) -> Result<Vec<([u8; 16], Vec<[u8; 16]>)>, Signal> {
+    fn media_sets(&mut self) -> Result<al_builtins::media::SetItems, Signal> {
         Session::media_sets(self)
     }
     fn media_holders(&mut self) -> Result<al_builtins::media_orphans::MediaHolders, Signal> {

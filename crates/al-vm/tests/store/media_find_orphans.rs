@@ -5,6 +5,17 @@
 use al_testkit::{run, text};
 
 const SRC: &str = r#"
+// The platform table is not in the test workspace: a table of its id, name, fields and key stands in. The MediaSet methods keep
+// the items of a set in its rows.
+table 2000000183 "Tenant Media Set"
+{
+    fields
+    {
+        field(1; ID; Guid) { } field(2; "Media ID"; Media) { } field(3; "Company Name"; Text[30]) { }
+        field(4; "Media Index"; BigInteger) { }
+    }
+    keys { key(PK; ID, "Media ID") { } }
+}
 table 60040 "FO Row"
 {
     fields { field(1; Id; Integer) { } field(2; Pic; Media) { } field(3; Pics; MediaSet) { } }

@@ -2329,17 +2329,22 @@ impl Session {
                 && was != now
                 && *was != [0; 16]
             {
-                if *now == [0; 16] || *kind == LibraryKind::MediaSet {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-                }
+                use al_builtins::assumptions::{Assumption, assume};
                 match kind {
-                    // The probe's set has one holder. A set another row still holds keeps main's result: the write, nothing released.
+                    // The probe's set has one holder. A set another row still holds keeps main's result: the write, nothing
+                    // released, no assumption.
                     LibraryKind::MediaSet => {
                         if !self.media_set_held_by_a_row(cx, t, i, *was)? {
+                            assume(Assumption::MediaTextGuidAndTenantMedia);
                             self.release_media_set_items(*was)?;
                         }
                     }
-                    _ => self.release_media(cx, t, i, *was)?,
+                    _ => {
+                        if *now == [0; 16] {
+                            assume(Assumption::MediaTextGuidAndTenantMedia);
+                        }
+                        self.release_media(cx, t, i, *was)?
+                    }
                 }
             }
         }

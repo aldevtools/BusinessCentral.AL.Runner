@@ -326,6 +326,9 @@ pub struct SetRows {
     pub runtime_indexed: bool,
 }
 
+/// Every set with a Tenant Media Set row, with its items (`Ctx::media_sets`).
+pub type SetItems = Vec<(Id, Vec<Id>)>;
+
 /// Whether a MediaSet method of this session made the set `set`.
 fn session_made_set(c: &mut dyn Ctx, set: Id) -> Result<bool, Signal> {
     Ok(store(c)?.issued.borrow().keys().any(|(s, _)| *s == set))

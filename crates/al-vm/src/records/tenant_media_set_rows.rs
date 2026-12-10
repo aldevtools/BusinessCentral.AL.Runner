@@ -96,8 +96,8 @@ impl Session {
         Ok(self.tenant_media_set_rows(None)?.iter().any(|(_, i, _)| *i == item))
     }
 
-    pub(crate) fn media_sets(&self) -> Result<Vec<(Id, Vec<Id>)>, Signal> {
-        let mut sets: Vec<(Id, Vec<Id>)> = Vec::new();
+    pub(crate) fn media_sets(&self) -> Result<al_builtins::media::SetItems, Signal> {
+        let mut sets = al_builtins::media::SetItems::new();
         // In key order (ID, Media ID): the rows of a set follow each other.
         for (set, item, _) in self.tenant_media_set_rows(None)? {
             match sets.last_mut() {
@@ -154,7 +154,7 @@ impl Session {
             | O::CopyLinks
             | O::DeleteLink
             | O::DeleteLinks
-            | O::HasLinks => unsupported(format!("{method:?} on Tenant Media Set (not measured)")),
+            | O::HasLinks => unsupported(format!("{method} on Tenant Media Set (not measured)")),
             // A call that reads and writes no row.
             _ => Ok(()),
         }

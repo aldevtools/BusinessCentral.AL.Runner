@@ -1,4 +1,15 @@
 # key	entry
+LT FieldRef Media Read Back::MediaSet_Forms_AssignText	REFUSED conversion of a Text to MediaSet in a form other than a GUID
+LT FieldRef Media Read Back::MediaSet_Forms_ValidateText	REFUSED conversion of a Text to MediaSet in a form other than a GUID
+LT FieldRef Media Read Back::MediaSet_Held_Reads	REFUSED conversion of Media to Guid
+LT FieldRef Media Read Back::MediaSet_Null_Reads	REFUSED conversion of Media to Guid
+LT FieldRef Media Read Back::MediaSet_Unheld_Reads	REFUSED conversion of Media to Guid
+LT FieldRef Media Read Back::Media_Forms_AssignText	REFUSED conversion of a Text to Media in a form other than a GUID as
+LT FieldRef Media Read Back::Media_Forms_ValidateText	REFUSED conversion of a Text to Media in a form other than a GUID as
+LT FieldRef Media Read Back::Media_Held_Reads	REFUSED conversion of Media to Guid
+LT FieldRef Media Read Back::Media_Null_Reads	REFUSED conversion of Media to Guid
+LT FieldRef Media Read Back::Media_Unheld_Exports	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT FieldRef Media Read Back::Media_Unheld_Reads	REFUSED conversion of Media to Guid
 LT FieldRef Media Zero Guid::MediaSet_Stored_Imported_OwnAndRandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT FieldRef Media Zero Guid::MediaSet_Stored_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT FieldRef Media Zero Guid::MediaSet_Stored_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
@@ -18,12 +29,29 @@ LT FieldRef Media Zero Guid::Media_TempVar_Imported_OwnKinds	ASSUMED media-text-
 LT FieldRef Media Zero Guid::Media_TempVar_Imported_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT FieldRef Media Zero Guid::Media_TempVar_RandomKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT FieldRef Media Zero Guid::Media_TempVar_ZeroKinds	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
-LT MN Neighbor Shapes::TMS_DeleteAllOfAnImportedSetRow_IsRefused	REFUSED DeleteAll on virtual table 'Tenant Media Set' that matches r
+LT MN Neighbor Shapes::TMS_DeleteAllOfAnImportedSetRow_RemovesTheRow	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
 LT MN Neighbor Shapes::TMS_FilterTextOnMediaId_IsRefused	REFUSED FieldRef.SetFilter with these arguments on the Media ID of T
-LT MN Neighbor Shapes::TMS_ModifyOfAStoredRow_IsRefused	REFUSED Modify on virtual table 'Tenant Media Set': its rows are com
-LT MN Neighbor Shapes::TMS_RenameOfAStoredRow_IsRefused	REFUSED Rename on virtual table 'Tenant Media Set': its rows are com
-LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetCount_IsRefused	REFUSED a MediaSet one of whose Tenant Media rows was deleted by a D
-LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetRows_IsRefused	REFUSED Tenant Media Set: a Tenant Media Set row of a MediaSet one o
+LT MN Neighbor Shapes::TMS_ModifyOfARowAnALInsertStored_KeepsTheIndex	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Neighbor Shapes::TMS_RenameOfAStoredRow_IsRefused	REFUSED Rename on Tenant Media Set (not measured)
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_RolledBack_SetReadsAsBefore	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_SecondDeleteFails_SetReadsAsBefore	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetCount_CountsTheItem	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT MN Neighbor Shapes::TenantMediaDeleteOfASetItem_ThenSetRows_KeepsTheRow	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step corpus PR 2085
+LT TMS Index And Writes::MediaIndex_AfterRemoveOfFirstItem	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::MediaIndex_ThreeItems	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::MediaIndex_TwoItems	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::MediaIndex_TwoSets	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::SetRow_Delete_One	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::SetRow_Insert_IntoHeldSet	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::SetRow_MediaIdFilterOnRecord	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Index And Writes::SetRow_Modify	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::AfterItemRowDelete_BothItems	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::AfterItemRowDelete_FirstItem	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::AfterItemRowDelete_SecondItem	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::Import_Committed_RowsStay	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::Import_ThenAssertError_RowsAfterRollback	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::Import_ThenCodeunitError_RowsAfterRollback	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT TMS Rollback And Delete::UnfilteredRead_NoImport	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT Tenant Media Set Reads::TMS_ImportIntoTempRecord	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT Tenant Media Set Reads::TMS_ImportedSet_Filters	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT Tenant Media Set Reads::TMS_ImportedSet_FindSetLoop	ASSUMED media-text-guid-and-tenant-media corpus PR 2085

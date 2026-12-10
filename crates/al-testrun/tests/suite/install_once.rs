@@ -102,7 +102,9 @@ fn failures(rt: &CorpusRuntime) -> Vec<(u32, String)> {
     v
 }
 
-const ROW: &str = "table 60500 \"Io Row\" { fields { field(1; Code; Code[20]) { } field(2; Value; Text[2048]) { } field(3; Pic; Media) { } field(4; Pics; MediaSet) { } field(5; B; Blob) { } field(6; G; Guid) { } } keys { key(PK; Code) { } } }";
+// Tenant Media Set: the platform table is not in the test workspace; the MediaSet methods keep the items of a set in its rows.
+const ROW: &str = "table 60500 \"Io Row\" { fields { field(1; Code; Code[20]) { } field(2; Value; Text[2048]) { } field(3; Pic; Media) { } field(4; Pics; MediaSet) { } field(5; B; Blob) { } field(6; G; Guid) { } } keys { key(PK; Code) { } } }
+    table 2000000183 \"Tenant Media Set\" { fields { field(1; ID; Guid) { } field(2; \"Media ID\"; Media) { } field(3; \"Company Name\"; Text[30]) { } field(4; \"Media Index\"; BigInteger) { } } keys { key(PK; ID, \"Media ID\") { } } }";
 
 /// Install code `install` (the body of OnInstallAppPerCompany, with locals `locals`), then two test codeunits whose test
 /// fails with `Error(<read>)`; `on_run`: the codeunit's OnRun sets the global `Saw` first, which `read` may use.
