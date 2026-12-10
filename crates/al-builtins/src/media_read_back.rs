@@ -14,6 +14,7 @@
 //!   field or a field of the other kind raises (`fld text`, `fld guid`, `fld other kind`, `val ...`); BC 27 words that error
 //!   `Invalid Conversion. Source: NavMedia, Destination: NavGuid.` (code Argument), BC 28 and later `The value "{id}" can't be
 //!   evaluated into type GUID.` (code Evaluate:Argument).
+//!
 //! Every other reader (the builtins that take the Joker: `IsNullGuid`, `Get`, `SetRange`, `StrSubstNo`, ...) gets the Guid, as
 //! main gave it before: those readers are not measured and keep main's result (`conv::text_constant`).
 //!
