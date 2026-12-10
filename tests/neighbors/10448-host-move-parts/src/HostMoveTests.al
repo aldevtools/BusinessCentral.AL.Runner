@@ -835,6 +835,40 @@ codeunit 62647 "NB HM Table Tests"
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Error('new %1', Seen);
     end;
+
+    [Test]
+    procedure InsDoc_NewLastStays()
+    var
+        Host: TestPage "NB HM Ins Doc";
+        Seen: Text;
+    begin
+        // Cell 40 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure ExtDoc_NewLastStays()
+    var
+        Host: TestPage "NB HM Ext Doc";
+        Seen: Text;
+    begin
+        // Cell 40 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
 }
 
 // Main and head panic on the first-call GoToKey here too ("page with a source table"); a codeunit of its own.
