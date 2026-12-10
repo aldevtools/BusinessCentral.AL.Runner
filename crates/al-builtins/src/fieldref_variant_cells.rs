@@ -250,13 +250,13 @@ pub struct FieldWrite {
 /// Both frames measured the same values, so one match serves both. A Variant is served by the Integer 0, 1 or 31 it
 /// holds when written, whatever filled it. The measured sources: a literal (corpus PRs 1629 and 1984 above); the member
 /// constant B of a local option and of a record Option field, corpus PR 2088 (merged at 245ca3a4, not yet pinned),
-/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (open draft, at 9bb2fc35, observe run
-/// 48495340149), FvcVariantIntegerSourcesIntoDate.al:158-1090: a typed Integer local (1 and 31), `I * 1`, a stored
-/// row's Integer field, an Integer procedure result, `FieldRef.Value` of an Integer field, `Row.O::A`, a Variant set to
-/// an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to 1 (that frame only). Each
-/// holds an Integer at the write and writes as the typed Integer does. An Option variable and an Enum fill a Variant
-/// with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option field's value, as no
-/// `Value::Integer`, so this answer does not take them.
+/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (open draft, at 781720a7, observe run
+/// 48495340149, assert run 48504322887), FvcVariantIntegerSourcesIntoDate.al:168-1437: a typed Integer local (1 and
+/// 31), `I * 1`, a stored row's Integer field, an Integer procedure result, `FieldRef.Value` of an Integer field,
+/// `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to
+/// 1 (that frame only). Each holds an Integer at the write and writes as the typed Integer does. An Option variable and
+/// an Enum fill a Variant with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option
+/// field's value, as no `Value::Integer`, so this answer does not take them.
 /// The record state and the steps before the write are no
 /// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the

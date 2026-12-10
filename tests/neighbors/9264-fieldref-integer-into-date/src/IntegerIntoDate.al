@@ -8,11 +8,11 @@
 // RecordRef.Open. Corpus PR 2088 (merged at 245ca3a4, FvcOptionMemberVariantIntoDate.al:121-397) measured a Variant filled
 // with an Option member constant, the record's (V := Row.O::B) or a local option's (V := LocalO::B): it holds the Integer 1
 // and its write gives the same answers (OptionMember_ tests). Corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al at
-// 9bb2fc35, run 48495340149) measured nine other sources of the Integer (a typed Integer, an expression, a stored field, a
-// procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or inside the TryFunction): each writes
-// as the Integer does (Reached_Variant tests). Head gives the error on BC 28 and 29, typed and in a Variant,
-// flagged with fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. A Variant that holds no
-// Integer (Same_Variant tests) keeps main's answer.
+// 781720a7, observe run 48495340149, assert run 48504322887) measured nine other sources of the Integer (a typed Integer,
+// an expression, a stored field, a procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or
+// inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Head gives the error on BC 28 and 29,
+// typed and in a Variant, flagged with fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every
+// test. A Variant that holds no Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
 // the six RecordRef states of corpus PR 2084. Reached_ tests:
@@ -2074,7 +2074,7 @@ codeunit 50331 "FND Tests"
     end;
 
     // Other sources of the Integer in the Variant, in the shape of corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al
-    // at 9bb2fc35): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1 after
+    // at 781720a7): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1 after
     // an Option. The Variant copied from another Variant is no source 2097 wrote. The write reads only the Integer the
     // Variant holds, so head serves each.
     [Test]

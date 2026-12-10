@@ -10,10 +10,10 @@
 //! (FvcIntegerIntoDateSteps.al:52-319) measured six steps between the Open and the write in both frames with the same
 //! answer, so the record state and the steps are no fact. Corpus PR 2088 (FvcOptionMemberVariantIntoDate.al:121-397)
 //! measured a Variant filled with an Option member constant: it holds the Integer 1 and writes as it. Corpus PR 2097
-//! (FvcVariantIntegerSourcesIntoDate.al:158-1090, open draft) measured nine other sources of the Integer in the Variant
-//! (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a Variant reassigned
-//! after an Option or in the TryFunction) with the same answer. Every other operand, value, field, record kind, frame,
-//! major and session keeps main's answer.
+//! (FvcVariantIntegerSourcesIntoDate.al:168-1437 at 781720a7, open draft) measured nine other sources of the Integer in
+//! the Variant (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a
+//! Variant reassigned after an Option or in the TryFunction) with the same answer. Every other operand, value, field,
+//! record kind, frame, major and session keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
