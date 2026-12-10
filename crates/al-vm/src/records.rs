@@ -25,8 +25,10 @@ mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
+mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
+mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
@@ -49,14 +51,16 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
-mod validate_event_xrec;
+pub(crate) mod transfer_removed;
+pub(crate) mod validate_event_xrec;
+pub(crate) mod whole_write_cells;
+pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
+use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
-pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
@@ -97,7 +101,7 @@ pub(crate) const BR: &str = "\\";
 pub(crate) const RUN_PAGE_LINK_OPEN: &str = "in the OnOpenPage of a page an action opens through RunPageLink: real BC fills the linked fields of Rec and GetFilters() reads '' there, the runtime holds the link as a filter (corpus issue 712)";
 
 /// The `RecordState::unpinned_buffer` reason of Rec of a part page reached through a page the test client closed (set in
-/// pages/held_page_part.rs): its fields read and `Count()` counts (pages/parts/HeldSenderPartAccess.al:286-323 HS01, HS02
+/// pages/held_page_part.rs): its fields read and `Count()` counts (corpus:"LT HS Tests"/HS01_HeldSender_WhileOpenAndAfterClose, corpus:"LT HS Tests"/HS02_HeldSender_NextTest_BeforeAnyOpen HS01, HS02
 /// `read=id=1 name=one count=1`); no other method of it is measured there, so they refuse. A field write runs and marks the
 /// assumption `held-page-part-after-testpage-close` ([`held_part_field_write`]).
 pub(crate) const HELD_PART_REC: &str =
@@ -143,7 +147,7 @@ pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
 
 /// The `RecordState::unpinned_buffer` reason of a table element record after an export under `SourceTableView` (set in
 /// xmlports.rs `xp_export_table`). The export order is pinned (xmlports/shapes-properties/RaXmlPortExport.al:416, :448, :474,
-/// metadata/platform-tables/AgXmlPortImport.al:312); the key, order, filters and position the record has afterwards are not,
+/// corpus:"LT AG XP Import"/TableElement_SourceTableView_Export); the key, order, filters and position the record has afterwards are not,
 /// so every read of them refuses until `Reset` or `SetView` gives the record a view of its own ([`XP_BUFFER_AFTER_EXPORT`]
 /// then). Its methods in [`Session::xp_view_after_export_op`].
 pub(crate) const XP_VIEW_AFTER_EXPORT: &str = "the table element record's view after an export under SourceTableView is not pinned (its key, order, filters and position)";
@@ -153,14 +157,14 @@ pub(crate) const XP_VIEW_AFTER_EXPORT: &str = "the table element record's view a
 pub(crate) const XP_BUFFER_AFTER_EXPORT: &str = "the table element record's buffer after an export under SourceTableView is not pinned (the row the export left there)";
 
 /// The `RecordState::unpinned_buffer` reason of a table element record with MaxOccurs = Once after an export that found three
-/// or more rows with export triggers: only the first row is written (QrXpContainerOccurs.al TS_Again_TrMember on branch
+/// or more rows with export triggers: only the first row is written (corpus:"LT QR XP Container Tests" TS_Again_TrMember on branch
 /// al-runtime-rs-staging-pub-ts), the row the record holds afterwards is not pinned (generic rules,
 /// [`Session::unpinned_buffer_op`]).
 pub(crate) const XP_ROW_AFTER_ONCE: &str = "the row a MaxOccurs = Once table element record holds after an export of three or more rows with export triggers, or below another table element without LinkTable, is not pinned";
 
 /// The `RecordState::unpinned_buffer` reason, while an export runs, of a table element record with LinkTable, no LinkFields and
 /// MaxOccurs = Once below another table element after a pass that found two or more rows: only the first row is written
-/// (QrXpContainerOccurs.al TT_Confirm_Export_NoPreFilter on corpus writer TT's branch al-runtime-rs-staging-tt), the row the record
+/// (corpus:"LT QR XP Container Tests" TT_Confirm_Export_NoPreFilter on corpus writer TT's branch al-runtime-rs-staging-tt), the row the record
 /// holds afterwards is not pinned. Its view is the export's own again at the next pass, so the view reads of [`XP_BUFFER_AFTER_EXPORT`]
 /// run; after the export it becomes [`XP_ROW_AFTER_ONCE`].
 pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
@@ -171,6 +175,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -186,31 +191,31 @@ pub(crate) const RUN_PAGE_LINK_OPEN_FILLED: &str = "in the OnOpenPage of a page 
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy of Rec of a page an action opened through `RunPageLink`
 /// (`RecordState::run_page_link`): the copy holds Rec's fields and no link filter; only its fields and `GetFilters` are pinned
-/// (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `Describe(Child: Record ...)` in QzRunPageLinkOnOpen.al).
+/// (corpus:"ARLG Tests", `Describe(Child: Record ...)` in QzRunPageLinkOnOpen.al).
 pub(crate) const RUN_PAGE_LINK_COPY: &str = "a by-value copy of Rec of a page an action opened through RunPageLink: real BC hands it Rec's fields and no link filter, whether it reads rows without the link is not pinned";
 
 /// [`RUN_PAGE_LINK_COPY`] for a copy taken in the OnOpenPage of the page: it holds Rec's fields and no link filter
-/// (TestActionRunPageLinkFilterGroup.al:292-369), but whether it reads rows without the link was probed only after the page opened
+/// (corpus:"ARLG Tests"), but whether it reads rows without the link was probed only after the page opened
 /// (R7138RunPageLinkCopyGet.al, OnAfterGetCurrRecord), so its `Count` and `Get` stay refused.
 pub(crate) const RUN_PAGE_LINK_OPEN_COPY: &str = "a by-value copy of Rec in the OnOpenPage of a page an action opened through RunPageLink: real BC hands it Rec's fields and no link filter, whether it reads rows without the link is not pinned";
 
 /// The `RecordState::unpinned_buffer` reason of Rec of a page an action opened through `RunPageLink` handed to a Variant parameter:
 /// the Variant holds Rec with the link filter. Only `RecordRef.GetTable` of it is pinned (the RecordRef carries the link filter and
-/// answers as any RecordRef, corpus testpage/R7138RunPageLinkCopyGet.al:117-134 `rr[Project Code: P2] n=2`); every record
+/// answers as any RecordRef, corpus:page:"TP R7138 Order List"/FromVariant `rr[Project Code: P2] n=2`); every record
 /// method and field read on it refuses.
 pub(crate) const RUN_PAGE_LINK_VARIANT: &str =
     "Rec of a page an action opened through RunPageLink handed to a Variant: only RecordRef.GetTable of it is pinned";
 
 /// The `RecordState::unpinned_buffer` reason of a record after `SetCurrentKey` on Media or MediaSet fields that no key holds, and
-/// of a by-value copy of it. Only `CurrentKey` is pinned: the record answers the fields (streams/ArRecordProbes.al:198-229
-/// SetCurrentKey_Media `Pic`, SetCurrentKey_MediaSet `Pics`), a by-value copy answers the primary key (record/W4SortKeys.al:440-471
+/// of a by-value copy of it. Only `CurrentKey` is pinned: the record answers the fields (corpus:"LT AR Record Probes"/SetCurrentKey_Media, corpus:"LT AR Record Probes"/SetCurrentKey_MediaSet
+/// SetCurrentKey_Media `Pic`, SetCurrentKey_MediaSet `Pics`), a by-value copy answers the primary key (corpus:"W4 Key Tests"/TryKeyMedia, corpus:"W4 Key Tests"/Outcome, corpus:"W4 Key Tests"/SetCurrentKey_NotStoredFields
 /// SetCurrentKey_NotStoredFields `media` `ok:[Id]`, read in `Outcome(Ok, R: Record)`). Its methods in [`Session::media_key_op`].
 pub(crate) const MEDIA_KEY: &str = "after SetCurrentKey on a Media or MediaSet field only CurrentKey is pinned (the record answers the field, a by-value copy the primary key): the order of the rows and the rest of the view are not";
 
 /// The `RecordState::unpinned_buffer` reason of a record after `SetCurrentKey` on a FlowField whose value depends on the row (a
 /// `field()` condition), alone or after normal fields. Only `CurrentKey` is pinned: it names the fields
-/// (record/Y8SetCurrentKeyNotStored.al:84-106 `flowfield` `key=Total`, `name_then_flowfield` `key=Name,Total`;
-/// record/keys-sorting/SetCurrentKeyFlowFieldOrder.al:109-113 `currentKey` `Cnt`). The finds and the order of the rows
+/// (corpus:"LT Y8 SetCurrentKey Not Stored"/Y8_SetCurrentKey_NotStoredFields `flowfield` `key=Total`, `name_then_flowfield` `key=Name,Total`;
+/// corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder `currentKey` `Cnt`). The finds and the order of the rows
 /// run for a sum or count FlowField first in the key (`flowfield_key`); the rest refuses, as for [`MEDIA_KEY`].
 pub(crate) const FLOWFIELD_KEY: &str = "after SetCurrentKey on a FlowField whose value depends on the row only CurrentKey is pinned: the order of the rows by the FlowField's value is not built";
 
@@ -223,6 +228,7 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 /// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
 pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
@@ -295,7 +301,7 @@ pub(crate) fn arg_pos(args: &[Value], i: usize) -> Result<usize, Signal> {
     }
 }
 
-/// The error an Insert into the platform table Device raises (al-language-onprem/metadata/PtOnPremTables.al:184).
+/// The error an Insert into the platform table Device raises (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete).
 pub(crate) const DEVICE_LICENSE_ERROR: &str = "The new devices do not meet the terms of the current license. The current \
      license allows 0 full devices, 0 limited devices, 0 ISV devices, 0 ISV functional devices and 1 devices.";
 
@@ -307,10 +313,10 @@ pub(crate) struct RecSlots {
 }
 
 impl Session {
-    /// The platform takes Insert on Tenant License State and refuses Modify and Delete (al-language-onprem/session-system/PZPlatformSurvey.al:
+    /// The platform takes Insert on Tenant License State and refuses Modify and Delete (corpus:"PZ Platform Survey":
     /// PlatformTable_TenantLicenseState: `It is not possible to modify any record in the Tenant License State table.`, code `DB:Ok`).
     /// Modify, Delete and DeleteAll of Document Service with triggers: what the platform's triggers do is not pinned
-    /// (al-language-onprem/metadata/PtOnPremTables.al:103-123 pins them without triggers only).
+    /// (corpus:"LT PT OnPrem Tables"/DocumentService_InsertModifyDelete pins them without triggers only).
     fn document_service_trigger_refused(&self, t: &TableDef, rec: &Rec, run: bool, verb: &str) -> Result<(), Signal> {
         if run && !rec.borrow().temporary && self.engine.program.objects[t.object as usize].id == Some(2_000_000_114) {
             return unsupported(format!(
@@ -347,9 +353,9 @@ impl Session {
     }
 
     /// A Modify of a Feature Key row that changes one read-only column (every column but Enabled) raises the error naming the
-    /// column's caption, code `DB:Ok` (record/load-fields/P81FeatureKeyModify.al:51-63;
-    /// record/TestFeatureKeyTable.al:64-78). A change to two of them, or to one together with Enabled, is not pinned: the store
-    /// refuses it. The error comes before the table events: P81FeatureKeyModify.al passes on real BC with Microsoft's
+    /// column's caption, code `DB:Ok` (corpus:"LT P81 Feature Key Modify"/FeatureKey_Modify_ReadOnlyColumns;
+    /// corpus:"Test Feature Key Table"/Record_FeatureKey_ModifyingAReadOnlyColumn_RaisesNamingTheField). A change to two of them, or to one together with Enabled, is not pinned: the store
+    /// refuses it. The error comes before the table events: corpus:"LT P81 Feature Key Modify" passes on real BC with Microsoft's
     /// subscribers to the Feature Key events loaded.
     fn feature_key_read_only_change(&self, t: &TableDef, rec: &Rec, stored: Option<&[Value]>) -> Result<(), Signal> {
         let Some(old) = stored else { return Ok(()) };
@@ -384,8 +390,8 @@ impl Session {
     }
 
     /// A write of the platform table Device (2000000130): an Insert with triggers raises the license error of a fresh
-    /// tenant and stores nothing (al-language-onprem/metadata/PtOnPremTables.al:172-190, Device_InsertModifyDelete: the
-    /// text at :184; its code is not pinned). A guarded Codeunit.Run does not trap it (:177, `transactions.rs`); whether a
+    /// tenant and stores nothing (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete, Device_InsertModifyDelete: the
+    /// text at corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete; its code is not pinned). A guarded Codeunit.Run does not trap it (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete, `transactions.rs`); whether a
     /// TryFunction does is not pinned. Every other write, and an Insert that event subscribers would see, is not pinned.
     /// Answers the signal the write ends with.
     fn device_write(&mut self, t: &TableDef, method: RecordOp, args: &[Value]) -> Result<Signal, Signal> {
@@ -504,7 +510,7 @@ impl Session {
 
     /// The related table's caption in the TableRelation error of a Validate: [`Self::caption`] (a table one tableextension gives a
     /// Caption over its own is named by the extension's caption: al-runner issue 5955; corpus writer Y5, branch
-    /// al-runtime-rs-staging-y5, recordref-fieldref/Y5TestFieldExtCaption.al, codeunit 90986).
+    /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986).
     pub(crate) fn relation_error_caption(&self, t: &TableDef) -> String {
         self.caption(t)
     }
@@ -525,8 +531,8 @@ impl Session {
 
     /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
     /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
-    /// does (corpus recordref-fieldref/recordref/TestRecordRefKeys.al:48). The Record form is pinned for a row that exists
-    /// (record/TestSetAutoCalcFieldsOnGet.Codeunit.al:68-79; Base Application's Item Category Management does
+    /// does (corpus:"Test RecordRef Keys"/RecordRef_Get_ByPrimaryKey_FindsRecord). The Record form is pinned for a row that exists
+    /// (corpus:"Test SetAutoCalcFields On Get"/SetAutoCalcFields_ThenGetByRecordId_Calculates; Base Application's Item Category Management does
     /// `ItemCategory.Get(RecId)`).
     pub(crate) fn get_record_id_key(
         &mut self,
@@ -558,17 +564,17 @@ impl Session {
                 }))
             }
             // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-            // GetRecordId.al: P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
+            // corpus:"LT P98 GetRecordId": P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
             L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
             _ => Continue(None),
         }
     }
 
-    /// `Get` with the RecordId of table `other` (record/crud/GetRecordId.al:123-164, al-runner
+    /// `Get` with the RecordId of table `other` (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, al-runner
     /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
     /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one
-    /// (Y8GetRecordIdCaption.al:65-86). Unused, also in a TryFunction, it raises the error below with code `DB:Ok`
-    /// (P98_Get_RecordId_OtherTable), naming both tables by their captions (Y8GetRecordIdCaption.al:48-63).
+    /// (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Used_LastError). Unused, also in a TryFunction, it raises the error below with code `DB:Ok`
+    /// (P98_Get_RecordId_OtherTable), naming both tables by their captions (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
     fn get_other_tables_record_id(&mut self, t: &TableDef, other: usize) -> Result<Value, Signal> {
         if self.ret_used {
             return Ok(Value::Boolean(false));
@@ -584,7 +590,7 @@ impl Session {
         let o = &self.engine.program.objects[object];
         // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
         // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
-        // al-runtime-rs-staging-y5, recordref-fieldref/Y5TestFieldExtCaption.al, codeunit 90986, measured on Base
+        // al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986, measured on Base
         // Application's Machine Center). AllObjWithCaption of such a table is not measured and stays refused there.
         let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
         if !ext_over_own && let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::CAPTION_REFUSED) {
@@ -666,7 +672,7 @@ impl Session {
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
     /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and the order of
     /// the install routines that write the table is not known (ADR-046 amendment 1, A2 item d; the row version orders
-    /// rows across tables: record/BfInstallTests.al:8-9, :196-241).
+    /// rows across tables: the file header of corpus:"LT BF Install Tests", corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder).
     pub(crate) fn install_row_order(
         &self,
         table: u32,
@@ -700,7 +706,7 @@ impl Session {
     }
 
     /// ADR-046 decision 4a: a default run refuses a Company-table read that could list a company it does not know
-    /// (record/BfInstallTests.al:60-62). Declared companies and an explicitly bounded backup selection make enumeration
+    /// (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder). Declared companies and an explicitly bounded backup selection make enumeration
     /// safe; a read filtered to one known name is also answered.
     pub(crate) fn company_table_read(&self, rec: &Rec, what: &str) -> Result<(), Signal> {
         // A declared company list or an explicit backup selection makes enumeration complete.
@@ -796,7 +802,7 @@ impl Session {
                 "DB:RecordNotFound",
             )
         };
-        // A missing row: the flag hides the key (P86LastError.al:309, :316, :319, P70_02LastErrFlag.al:76, :82, :88). A row that
+        // A missing row: the flag hides the key (corpus:"LT P86 Last Error"/RuntimeError_NotFound, corpus:"LT P70 LastErr Flag Rt"/Flag_ModifyDeleteGetMissing). A row that
         // exists is not pinned.
         let origin = if exists {
             al_builtins::native::ErrorOrigin::Unknown
@@ -816,9 +822,9 @@ impl Session {
 
     /// The table-level trigger `name` (`OnBeforeInsert`, `OnInsert`, ...) of every table extension that declares it,
     /// in the order of the extensions' object ids (the order they run in: `Session::ext_triggers_in_order`): two extensions run the same trigger one after the other
-    /// (corpus events/TestProbeEventContracts.al:ExtensionTriggers_TwoExtensionsSameTrigger_Order, ids 69800 and 69801).
+    /// (corpus:"PA Event Contracts"/ExtensionTriggers_TwoExtensionsSameTrigger_Order, ids 69800 and 69801).
     /// A table extension of an app that is not installed yet (an app installs after the one whose install code runs) is not
-    /// active: its table triggers do not run (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, row 1 that XApp A's
+    /// active: its table triggers do not run (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, row 1 that XApp A's
     /// install writes with Insert(true) has Note 'A', without XApp B's '+BX').
     pub(crate) fn ext_triggers(&self, t: &TableDef, name: &str) -> Vec<(usize, usize)> {
         let mut found = Vec::new();
@@ -862,10 +868,10 @@ impl Session {
 
     /// Raises table event `event` (lower-case, e.g. `onbeforeinsertevent`) for
     /// `rec`. Table events fire whether or not the trigger runs
-    /// (record/TestStorageLayerFieldWriteRoutes.al: Insert(false)).
+    /// (corpus:"Test Storage Write Routes": Insert(false)).
     /// `Rec` and `xRec` are passed by reference, so subscribers' changes show
     /// in the caller and in later subscribers
-    /// (record/TestTableEventByRefMutation.al).
+    /// (corpus:"Test Event ByRef Mut").
     fn table_event(
         &mut self,
         t: &TableDef,
@@ -875,7 +881,7 @@ impl Session {
         run_trigger: bool,
         element: Option<&str>,
     ) -> Result<(), Signal> {
-        // NavApp.LoadPackageData raises no table event (corpus install-upgrade/install-triggers/Y88PackageData.al,
+        // NavApp.LoadPackageData raises no table event (corpus:"LT Y88 Package Data",
         // Y88_Events_LoadRaisesNoTableEvent).
         if self.package_load {
             return Ok(());
@@ -885,7 +891,7 @@ impl Session {
             return Ok(());
         }
         // A temporary record raises the table events and runs the triggers like any other
-        // (corpus record/TestTableEventSequenceContracts.al:TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
+        // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
             "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
                 &["Rec", "RunTrigger"],
@@ -898,8 +904,8 @@ impl Session {
                 (&["Rec", "xRec", "RunTrigger"], Value::Boolean(run_trigger))
             }
             // CurrFieldNo is 0 for a Validate called from code (the field's own OnValidate
-            // sees 0: testpage/TestPageCurrFieldNo_Tests.al); docs/probes-needed.md for the event.
-            // Through a TestPage write it is the field's number (record/load-fields/P81PageValidateEvents.al:
+            // sees 0: corpus:"TP CurrFieldNo Tests"); docs/probes-needed.md for the event.
+            // Through a TestPage write it is the field's number (corpus:"LT P81 Page Validate":
             // `cur=2`).
             "onbeforevalidateevent" | "onaftervalidateevent" => {
                 (&["Rec", "xRec", "CurrFieldNo"], Value::Integer(self.curr_field_of(rec)))
@@ -939,10 +945,10 @@ impl Session {
         snapshot: Vec<Value>,
     ) -> Result<(), Signal> {
         // Before event (Rec holds the new value, xRec the old row), the field's OnValidate,
-        // After event: record/TestTriggerDispatchOrder.al:TriggerOrder_Validate_FieldPipeline_IsStable.
+        // After event: corpus:"Test Trigger Dispatch Order"/TriggerOrder_Validate_FieldPipeline_IsStable.
         // That the Before event sees the new value is docs/probes-needed.md.
         // An error in an OnBeforeValidateEvent or OnAfterValidateEvent subscriber puts the record back too, as one in the
-        // field's OnValidate below (events/binding-senders/DbtEvents.al:623 Validate_ErrorInSubscriber, `name`, `name3`).
+        // field's OnValidate below (corpus:"LT DbT Events"/Validate_ErrorInSubscriber, `name`, `name3`).
         let restore = |rec: &Rec, e: Signal, snapshot: Vec<Value>| {
             if matches!(e, Signal::Error(_)) {
                 rec.borrow_mut().fields = snapshot.into();
@@ -953,7 +959,7 @@ impl Session {
             return Err(restore(rec, e, snapshot));
         }
         // The triggers table extensions attach to the field bracket its own OnValidate
-        // (record/TestTriggerDispatchOrder.al:TriggerOrder_Validate_FieldPipeline_IsStable).
+        // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Validate_FieldPipeline_IsStable).
         let (before, after) = self.ext_validate_order(t, field)?;
         // An error in an OnBeforeValidate or OnAfterValidate trigger a table extension adds to the field puts the whole record
         // back too (al-runner issue 6978; corpus
@@ -969,9 +975,9 @@ impl Session {
                 let snapshot = snapshot.clone();
                 // The whole record is back at its values from before the Validate when the
                 // field's OnValidate raises, not only the validated field
-                // (record/TestValidateRaisesAndHandlerAsserterrorContracts.al:68,
+                // (corpus:"Probe Validate Rollback Tests"/Validate_ThatRaises_RestoresTheWholeRecord,
                 // Validate_ThatRaises_RestoresTheWholeRecord; the validated field alone:
-                // record/TestTriggerRollback.al:OnValidate_Throws_FieldValueRolledBack).
+                // corpus:"Test Trigger Rollback"/OnValidate_Throws_FieldValueRolledBack).
                 if matches!(e, Signal::Error(_)) {
                     rec.borrow_mut().fields = snapshot.into();
                 }
@@ -989,7 +995,7 @@ impl Session {
 
     /// A Modify or Delete let go of media `id` that field `pos` of table `t` held: the media leaves Tenant Media unless another
     /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
-    /// the Delete of that row; streams/ArRecordProbes.al:141-143: removed when no row holds it). A media another
+    /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
     /// table or field holds is not pinned and refused. The removal is undone by a rollback (`Session::rollback_transaction`).
     fn release_media(
         &mut self,
@@ -1005,6 +1011,7 @@ impl Session {
         }
         let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
             let filters = [FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr: FilterExpr::Eq(Value::Guid(id)),
@@ -1035,7 +1042,7 @@ impl Session {
         Ok(())
     }
 
-    /// `Delete()` and `Delete(true)` of a Tenant Media row (streams/media/TestMediaPngImport.al TP_TenantMedia_Delete,
+    /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
     /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
     /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
     /// HasValue false and ExportStream false. A missing id returns false, or in the statement form fails with
@@ -1076,7 +1083,7 @@ impl Session {
         }
     }
 
-    /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (TestMediaPngImport.al:340-378). What happens
+    /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
     /// when another row still holds the same set is not pinned: refused.
     fn release_media_set(
         &mut self,
@@ -1086,6 +1093,7 @@ impl Session {
         set: [u8; 16],
     ) -> Result<(), Signal> {
         let filters = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr: FilterExpr::Eq(Value::Guid(set)),
@@ -1118,11 +1126,11 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+    /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
-        // A Delete through a stale buffer follows the rule of a Modify (record/TestRecordStaleBufferWrite.al:662, :676); with
+        // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
             let pk = Self::sql_key(rec, t, &rec.borrow().fields);
@@ -1145,7 +1153,7 @@ impl Session {
                     // A stale own-Insert buffer deleted after the new transaction deleted other rows of the table only (the
                     // neighbour shape, written): the row is deleted and the table's OnDelete trigger, OnBeforeDeleteEvent,
                     // OnAfterDeleteEvent and the OnDatabaseDelete global trigger run as for a fresh buffer
-                    // (al-language-testlibraries/test-framework/stale-delete-triggers/WbStaleDeleteTests.al:13-53, al-runner issue 6286). A table
+                    // (corpus:"LT WB P5 Stale Delete"/DatabaseTriggerDeleteFalseDeleted, corpus:"LT WB P5 Stale Delete"/OnDeleteTriggerDeleteTrueDeleted, corpus:"LT WB P5 Stale Delete"/DeleteEventsDeleteFalseDeleted, al-runner issue 6286). A table
                     // extension's delete triggers and a RecordChanged verdict are not pinned.
                     let company = rec.borrow().company.clone();
                     let pinned = verdict == StaleVerdict::Written
@@ -1156,7 +1164,7 @@ impl Session {
                     // OnDelete trigger, then DB:RecordChanged; OnAfterDeleteEvent never runs and the row stays. When another
                     // variable Modified that row in the new transaction (the Modify rule writes the buffer), the row is deleted
                     // and the trigger and the events run as for a fresh buffer (record/crud/
-                    // Y32StaleDeleteTests.al Y32_2C_*, Y32_3C_*, al-runner issue 6546). A table
+                    // corpus:"LT Y32 Stale Delete" Y32_2C_*, Y32_3C_*, al-runner issue 6546). A table
                     // extension's delete triggers and the OnDatabaseDelete global trigger are not pinned.
                     let own_insert = {
                         let r = rec.borrow();
@@ -1168,7 +1176,7 @@ impl Session {
                     let y32 = own_insert && !ext && !self.global_enabled(t, GlobalOp::Delete)?;
                     let untouched_tx =
                         self.tx.open.writes.is_empty() && !self.tx.rolled_back && !self.tx.open.locks.any();
-                    // record/crud/Y32StaleDeleteTests.al (al-runner issue 6546).
+                    // corpus:"LT Y32 Stale Delete" (al-runner issue 6546).
                     if y32 && verdict == StaleVerdict::Refused && untouched_tx {
                         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
                         if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
@@ -1193,15 +1201,15 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
-        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
+        self.before_delete_event(t, rec, run, &call)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let by = ByStatement::of(call.as_ref().ok(), of_al && delete_all.is_none());
+            self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
+            let by = ByStatement::of(&call, of_al && delete_all.is_none());
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
-            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
+            self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
@@ -1212,7 +1220,7 @@ impl Session {
             self.profile_before_delete(t, &rec.borrow().fields)?;
         }
         let row = rec.borrow().fields.clone();
-        // A key value the column rounds finds the rounded row (P130DateFilters.al:653-658, `delete unrounded`).
+        // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
         let pk = Self::sql_key(rec, t, &row);
         let company = if self.is_company_table(t) && !rec.borrow().temporary {
             let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
@@ -1222,7 +1230,7 @@ impl Session {
             None
         };
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
-        // (streams/media/TestMediaPngImport.al:326-332).
+        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia).
         let mut media_sets: Vec<(usize, [u8; 16])> = Vec::new();
         let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
             Vec::new()
@@ -1245,7 +1253,7 @@ impl Session {
                         .get(&cx, t, &pk)
                         .map_err(|e| Signal::unsupported(format!("{e}")))?;
                     // The Delete removes the Tenant Media rows of the items still in a MediaSet; an item removed from the set
-                    // earlier keeps its row (streams/media/TestMediaPngImport.al:340-378 MediaSet_Remove_KeepsTheTenantMediaRow:
+                    // earlier keeps its row (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow:
                     // 'removed_item_after_delete' Yes, 'kept_item_after_delete' No).
                     media_sets = sets
                         .iter()
@@ -1291,12 +1299,12 @@ impl Session {
                 }
                 // The platform deletes the user's User Property row with the User, after the
                 // OnBeforeDelete subscribers and before the OnAfterDelete ones
-                // (permissions/access-control/TestUserDeleteCascadeOrder.al:26-84 in the OnPrem app).
+                // (corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnBeforeDeleteSubscriberStillSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnAfterDeleteSubscriberNoLongerSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_DeleteAllOnBeforeDeleteSubscriberStillSeesUserProperty in the OnPrem app).
                 if user_row {
                     self.user_after_delete(t, rec)?;
                 }
                 if run {
-                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.as_ref())?;
+                    self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
                 self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
                 Ok(Value::Boolean(true))
@@ -1308,8 +1316,8 @@ impl Session {
     /// The row as the store keeps it: FlowFields and FlowFilters hold no data, whatever the
     /// buffer shows after CalcFields or an assignment.
     /// The FlowFilter fields of `t`. A temporary row keeps the FlowFilter values its Insert wrote, and a Modify keeps them as
-    /// the Insert left them (record/flowfields/DiFwWriteTests.al:937 SF_FlowFilter_TemporaryTableType_InsertThenRead,
-    /// :975 SF_FlowFilter_TemporaryVariable_InsertThenRead; al-runner issue 5857).
+    /// the Insert left them (corpus:"LT DI FW Write Tests"/SF_FlowFilter_TemporaryTableType_InsertThenRead,
+    /// corpus:"LT DI FW Write Tests"/SF_FlowFilter_TemporaryVariable_InsertThenRead; al-runner issue 5857).
     fn flow_filter_positions(&self, t: &TableDef) -> Vec<usize> {
         let schema = self.engine.program.objects[t.object as usize]
             .table
@@ -1378,6 +1386,7 @@ impl Session {
             let filters: Vec<FieldFilter> = t.keys[k]
                 .iter()
                 .map(|&f| FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: f,
                     expr: FilterExpr::Eq(row[f].clone()),
@@ -1416,7 +1425,7 @@ impl Session {
     }
 
     /// [`Session::fail_unique`] of an Insert. The flag hides the values of a unique index an Insert into a database table with
-    /// a Blob field breaks (errors/last-error/InsertDuplicateKeyExcludeFlag.al:121). Other tables are not pinned.
+    /// a Blob field breaks (corpus:"LT DUP Insert Flag"/InsertDuplicate_UniqueSecondaryKey_ExcludeFlag). Other tables are not pinned.
     fn fail_unique_insert(&mut self, rec: &Rec, t: &TableDef, key: usize, row: &[Value]) -> Result<Value, Signal> {
         let r = self.fail_unique(t, key, row);
         if self.has_blob_field(t) && !rec.borrow().temporary {
@@ -1576,13 +1585,13 @@ impl Session {
                 // In a procedure that no operation of the record variable called (a plain call), xRec
                 // is a blank record, not a copy of the row: Get, Insert, Modify and edits of the
                 // variable do not reach it; only the globals it was given stay (corpus
-                // record/PWTableGlobals.al:196-260, XRecPlainProc_*).
+                // corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals, XRecPlainProc_*).
                 let table = rec.borrow().table as usize;
                 let fields = self.initial_fields(table);
                 let mut st = state_with_fields(&rec, fields);
                 st.globals = rec.borrow().globals.xrec();
                 // The blank xRec of a record that a partial fetch filled loads nothing from the row: every field reads empty, the
-                // key too (record/load-fields/XRecUnloadedFieldRead.al PartialGet_XRecFields_ReadInTableMethod,
+                // key too (corpus:"XL XRec Unloaded Tests" PartialGet_XRecFields_ReadInTableMethod,
                 // PartialGet_RowChangedAfterGet_XRecReadFirst, PartialGet_KeyAssignedAfterGet_ReadInTableMethod, al-runner issue
                 // 7375). It is marked as after an Init, which loads no field from the row.
                 crate::partial::note_init(&mut st);
@@ -1666,10 +1675,10 @@ impl Session {
     }
 
     /// Gives the row its SystemId: the one in the buffer when `keep` (`Insert(_, true)`) and it is
-    /// set, otherwise a fresh one (corpus record/TestRecordInsert.al:84-110).
+    /// set, otherwise a fresh one (corpus:"Test Record Insert"/Record_Insert_InsertWithSystemId_PreservesGuid, corpus:"Test Record Insert"/Record_Insert_InsertWithoutSystemId_GeneratesNonEmptyGuid).
     fn assign_system_id(&mut self, t: &TableDef, rec: &Rec, keep: bool) {
         // A temporary record has no SystemId: it stays the null Guid
-        // (record/TestSystemFieldStampsContracts.al:115, TemporaryRecord_HasNoStampsAndNoSystemId).
+        // (corpus:"Probe System Field Stamps"/TemporaryRecord_HasNoStampsAndNoSystemId, TemporaryRecord_HasNoStampsAndNoSystemId).
         if rec.borrow().temporary {
             return;
         }
@@ -1702,8 +1711,8 @@ impl Session {
     }
 
     /// A scan in the order `SetAscending(Field, false)` gives: the fields marked descending run backwards and the rest
-    /// of the key, then the primary key, forwards (record/W4SortKeys.al:SetAscending_SingleFieldKey: key Txt, ids
-    /// `4,2,3,1,5`, where `Ascending(false)` and a view give `4,3,2,5,1`; record/filters/P68D_Ascending.al). The rows are read in key order and sorted
+    /// of the key, then the primary key, forwards (corpus:"W4 Sort Tests"/SetAscending_SingleFieldKey: key Txt, ids
+    /// `4,2,3,1,5`, where `Ascending(false)` and a view give `4,3,2,5,1`; corpus:"LT P68 Ascending"). The rows are read in key order and sorted
     /// again, so a walk over a big table costs more than one in the key's own order.
     fn scan_first_field_reversed(
         &mut self,
@@ -1775,7 +1784,7 @@ impl Session {
                 )
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
-                // MarkedOnly narrows the set to the marked rows (corpus record/TestRecordFind.al:258-290).
+                // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
                 Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
@@ -1835,6 +1844,7 @@ impl Session {
         };
         let id = rec.borrow().fields[i].clone();
         let filters = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: i,
             expr: FilterExpr::Eq(id),
@@ -1858,7 +1868,7 @@ impl Session {
         let id = rec.borrow().fields[i].clone();
         let shown = al_builtins::format::try_format(&id, 0, 0, self).map_err(Signal::unsupported)?;
         Err(Signal::Error(Box::new(AlError {
-            // record/TestSystemFieldStampsContracts.al:153 (SystemId_Duplicate_And_ModifyAll_Texts;
+            // corpus:"Probe System Field Stamps"/SystemId_Duplicate_And_ModifyAll_Texts (SystemId_Duplicate_And_ModifyAll_Texts;
             // the caption of the field is "System ID").
             message: format!(
                 "There is already a record in table {} that has the same values in a unique index for the following fields: System ID='{}'",
@@ -1873,12 +1883,12 @@ impl Session {
 
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database
     /// table hands out its own copy of every Blob, not yet loaded
-    /// (streams/TestBlobUncommittedWriteIsolation.al, TestBlob.al Blob_Get_WithoutCalcFields_InStreamReadsEmpty);
+    /// (corpus:"Test Blob Uncomm Isolation", corpus:"Test Blob" Blob_Get_WithoutCalcFields_InStreamReadsEmpty);
     /// a temporary table's rows hold the record's own Blob objects
     /// (TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite).
     pub(crate) fn load(&mut self, rec: &Rec, mut row: Vec<Value>) -> Result<(), Signal> {
         // A temporary table keeps whole milliseconds; only a write to a database table rounds them to 1/300 s
-        // (record/filters/P130DateFilters.al:324, :402).
+        // (corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_InsertGetModify, corpus:"LT P130 Date Filters"/QA_TempRecord_Milliseconds_ToAndFromDatabaseRecord).
         let t = self.table(rec)?;
         if rec.borrow().temp_id.is_none() {
             for (pos, v) in row.iter_mut().enumerate() {
@@ -1894,7 +1904,7 @@ impl Session {
             }
         } else {
             // A Blob a Modify persisted reads empty after a Get until CalcFields, as a database record's does; one still being
-            // written keeps its content (record/PnABlobAssignRename.al:Assign_Temporary `regot-source = ''`).
+            // written keeps its content (corpus:"LT PnA Blob AssignRename"/Assign_Temporary `regot-source = ''`).
             let measured = self.measured_temp_read();
             for v in &mut row {
                 if let Value::Blob(b) = v {
@@ -1910,28 +1920,24 @@ impl Session {
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
         let via_find = std::mem::take(&mut self.find_load);
+        // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
+        rec.borrow_mut().failed_insert_id = false;
+        let fresh = rec.borrow().load.buffer.is_none();
+        let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
-        // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
+        // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary, partial_name and partial_qty after FindFirst and Get).
+        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
+            if let Some(b) = &mut rec.borrow_mut().load.buffer {
+                b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
+            }
         } else {
-            let mut r = rec.borrow_mut();
-            r.load.buffer = Some(al_builtins::value::Buffer {
-                have: al_builtins::value::FieldSet::All,
-                unsure: al_builtins::value::FieldSet::Of(Vec::new()),
-                row: None,
-                cleared: false,
-                assigned: Vec::new(),
-                missing_loaded: false,
-                fetched: Default::default(),
-                init: false,
-            });
-            r.load.partial = false;
+            crate::partial::note_full_fetch(&mut rec.borrow_mut());
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
-        // (record/TestFindSetSortKeyModify.al:OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
-        // PnC02Filters.al:FindEqual_OutsideFilter and record/crud/RcAMisc.al:MarkedOnly_With_Find_Get_And_Order).
+        // (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
+        // corpus:"LT PnC Find Forms"/FindEqual_OutsideFilter and corpus:"LT RcA CountMark"/MarkedOnly_With_Find_Get_And_Order).
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
@@ -1985,7 +1991,7 @@ impl Session {
                 crate::decimal_column::store(t, schema, row, write, self.is_al_record_call(op, rec))?;
                 Ok(None)
             }
-            crate::sqltime::Stored::Bad(bad) => Ok(Some(bad)),
+            crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),
         }
     }
 
@@ -2025,7 +2031,7 @@ impl Session {
 
     /// `CalcFields` of Blob fields: a database record's Blob is fetched from the stored row unless
     /// the buffer already holds it (an in-memory write is kept:
-    /// streams/TestBlobCalcFieldsUncommittedWrite.al); a temporary record's Blob is always loaded.
+    /// corpus:"Test Blob CalcFields Uncomm"); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
         self.note_row_code_read();
         let t = self.table(rec)?;
@@ -2039,13 +2045,14 @@ impl Session {
                 _ => return unsupported("CalcFields of a Blob field that holds no Blob"),
             };
             // A temporary record's row that was never inserted has no stored content: CalcFields empties a Blob a stream
-            // wrote (P94XpDelim.al:Export_NothingDeclared exports into such a Blob and reads back nothing). A Blob of a row read
+            // wrote (corpus:"LT P94 Xp Delim"/Export_NothingDeclared exports into such a Blob and reads back nothing). A Blob of a row read
             // with `Get` and written in memory is read back from the row too (record/flowfields/
-            // BlobCalcFieldsLength.al:BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
+            // corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
-            // reads empty (types/ProbeTypeFormsAndFilters.al:228-250 FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
+            // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
             let copied_write = buf.borrow().refetch && buf.borrow().written;
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
@@ -2067,37 +2074,37 @@ impl Session {
                 continue;
             }
             // A row this variable inserted and that is gone (an error inside ASSERTERROR rolled the Insert back) leaves the Blob empty, whatever a
-            // stream wrote since (recordref-fieldref/PnE08RecordMisc.al:TestField_Blob `af219`).
+            // stream wrote since (corpus:"LT PnE Record Misc"/TestField_Blob `af219`).
             // A buffer that holds no unsaved write and differs from the stored row was left behind by another variable's
             // Modify (Copy Document's report writes the new order's Work Description through its own copy of the header;
             // Tests-ERM ERM Copy Purch/Sales Doc.CopyWorkDescriptionSalesArchiveShipment reads it back through the caller's
-            // record). CalcFields then reads the row. Pinned by streams/CalcFieldsBlobStaleBuffer.al.
+            // record). CalcFields then reads the row. Pinned by corpus:"LT Blob CalcFields Stale".
             // An unsaved stream write is replaced the same way when the row changed since the write began
-            // (streams/CalcFieldsBlobStaleBuffer.al:75-98); `BlobBuf::written_base` says what the row held then.
+            // (corpus:"LT Blob CalcFields Stale"/Stale_UnsavedWriteInA_OtherModifies_CalcFields); `BlobBuf::written_base` says what the row held then.
             let stale = keeps_content
                 && match stored.as_ref().map(|row| &row[pos]) {
                     Some(Value::Blob(src)) => {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            (Some(base), true) => src.bytes != *base && src.bytes != buf.bytes,
+                            (Some(_), true) => al_builtins::stream_self_copy::write_is_gone(&src, &buf),
                             (None, true) => false,
                         }
                     }
                     _ => false,
                 };
             // An assigned Blob that nothing saved or wrote since is kept, as an unsaved stream write is, when the stored row's
-            // Blob is empty (al-runner issue 7961; tests/al-language/streams/BlobAssignThenCalcFields.al:244-256 (Assign_Ins_FromTmpIns)).
+            // Blob is empty (al-runner issue 7961; corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)).
             let stored_empty =
                 matches!(stored.as_ref().map(|row| &row[pos]), Some(Value::Blob(src)) if src.borrow().bytes.is_empty());
             if keeps_content && stored_empty && buf.borrow().assigned_unsaved {
                 continue;
             }
             if stale {
-                // Pinned: streams/CalcFieldsBlobStaleBuffer.al (empty, loaded-earlier and unsaved-write buffers).
+                // Pinned: corpus:"LT Blob CalcFields Stale" (empty, loaded-earlier and unsaved-write buffers).
             } else if copied_write {
                 if keeps_content && stored.is_some() {
-                    // Pinned: streams/BlobWriteThenRecordCopy.al:48-155 (Stored_*), the unsaved write survives the copy.
+                    // Pinned: corpus:"LT Blob Write Then Copy" (Stored_*), the unsaved write survives the copy.
                     continue;
                 }
             } else if keeps_content && (stored.is_some() || !rec.borrow().inserted) {
@@ -2117,7 +2124,7 @@ impl Session {
             }
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
-            // (types/ProbeTypeFormsAndFilters.al:FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
+            // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
             let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
@@ -2135,7 +2142,7 @@ impl Session {
             };
             let mut b = buf.borrow_mut();
             b.inserted = inserted;
-            b.bytes = bytes;
+            al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
             b.written_base = None;
@@ -2146,6 +2153,8 @@ impl Session {
             b.render_pending = pending;
             b.loaded = true;
             b.refetch = false;
+            drop(b);
+            al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())
     }
@@ -2160,7 +2169,7 @@ impl Session {
                 b.assigned_unsaved = false;
                 b.assigned_write = AssignedWrite::No;
                 // A Blob the record read without CalcFields stays as stored by the save (record/load-fields/
-                // P81LoadFields.al:700-711) and stays unloaded: a later CalcFields fetches it (streams/TestBlob.al
+                // corpus:"LT P81 LoadFields"/Modify_AfterPartialLoad_KeepsUnloadedFields) and stays unloaded: a later CalcFields fetches it (corpus:"Test Blob"
                 // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), it does not keep the empty view the buffer shows.
                 if b.loaded {
                     b.fetched = true;
@@ -2172,11 +2181,11 @@ impl Session {
     /// The platform's agent tables Agent (2000000260), Agent Access Control (2000000261), Agent Task (2000000262) and Agent
     /// Task Message (2000000263): in a test session on the corpus containers every read and every insert fails with the agent
     /// service's error, code DB:Ok, and leaves no write transaction, whatever app calls it (onprem
-    /// metadata/session-system/Y35AgentDirect.al C302_AgentDirect_FindSetFiltered, _Reads, _Inserts: FindSet with a filter,
-    /// FindFirst, IsEmpty, Count, FindLast, Get, Insert(true), Insert() on Agent; metadata/session-system/Y35AgentApi.al
+    /// corpus:"LT Y35 Agent Direct" C302_AgentDirect_FindSetFiltered, _Reads, _Inserts: FindSet with a filter,
+    /// FindFirst, IsEmpty, Count, FindLast, Get, Insert(true), Insert() on Agent; corpus:"LT Y35 Agent Api"
     /// C302_AgentTaskDirect_Reads, _Inserts: FindSet, Count, Get and Insert on Agent Task, FindSet and Insert on Agent Task
     /// Message, FindSet on Agent Access Control; C302_AgentApi_Create, _Activate, _TaskCreate through the System Application;
-    /// metadata/session-system/RhAgentSession.al:74-145 for IsEmpty on Agent Task and Get on Agent). Every other
+    /// corpus:"LT RH Agent Session"/RH_AgentTask_TaskExistsUnknownAgent, corpus:"LT RH Agent Session"/TryDisplayName, corpus:"LT RH Agent Session"/RV_Agent_GetDisplayNameUnknownAgent, corpus:"LT RH Agent Session"/RV_Agent_UnknownAgentTryAndOtherReads for IsEmpty on Agent Task and Get on Agent). Every other
     /// operation stays refused by the provider ("has no provider").
     fn agent_task_check(&self, t: &TableDef, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
         if rec.borrow().temporary {
@@ -2221,7 +2230,7 @@ impl Session {
     }
 
     /// A `LinkedObject = true` table has no SQL table behind it in a test database: Insert and Count raise the SQL error
-    /// (record/table-properties/XTablePropsTests.al:720-737, text and code). The other database operations are not pinned.
+    /// (corpus:"LT X Table Props Tests"/LinkedObject_Table_InsertAndReadBehavior, text and code). The other database operations are not pinned.
     fn linked_object_check(&self, t: &TableDef, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
         if rec.borrow().temporary {
             return Ok(());
@@ -2373,7 +2382,7 @@ impl Session {
     }
 
     /// A record method on a table element record after an export under `SourceTableView` ([`XP_VIEW_AFTER_EXPORT`]). What corpus
-    /// writer TS pinned runs (former assumption `xmlport-export-again` (pinned on corpus master since bump 1030); QrXpContainerOccurs.al TS_Again_* and TS_View_* on branch
+    /// writer TS pinned runs (former assumption `xmlport-export-again` (pinned on corpus master since bump 1030); corpus:"LT QR XP Container Tests" TS_Again_* and TS_View_* on branch
     /// al-runtime-rs-staging-pub-ts): `Count` and `GetView(false)` (the view's key, the code's filters; the view's own filters
     /// count but do not show), `SetCurrentKey`, `SetRange` and `SetFilter` in filter group 0 (kept by a later export), `Init`
     /// (primary key kept, SystemId null), `TransferFields(From, true)` from the same table (SystemId not copied), and `Reset`
@@ -2381,7 +2390,7 @@ impl Session {
     /// ([`XP_BUFFER_AFTER_EXPORT`]); the table's names and `FieldNo` run; every other method refuses.
     fn xp_view_after_export_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let group0 = rec.borrow().filter_group == 0;
-        // GetFilters reads '' while only the view's own filters are set (corpus PR 896, streams/Np4XmlPort.al
+        // GetFilters reads '' while only the view's own filters are set (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10|filters=`: a linked element with a SourceTableView).
         if method == RecordOp::GetFilters
             && args.is_empty()
@@ -2417,7 +2426,7 @@ impl Session {
         if !runs {
             return unsupported(format!("Record.{}(): {XP_VIEW_AFTER_EXPORT}", method.name()));
         }
-        // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+        // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
         let flag = rec.borrow_mut().unpinned_buffer.take();
         let r = self.record_op_inner(method, rec, args);
         rec.borrow_mut().unpinned_buffer = match method {
@@ -2429,11 +2438,11 @@ impl Session {
     }
 
     /// A record method on a by-value copy of Rec of a page an action opened through `RunPageLink` ([`RUN_PAGE_LINK_COPY`]):
-    /// `GetFilters` of a copy that holds no filter reads '' (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=`),
+    /// `GetFilters` of a copy that holds no filter reads '' (corpus:"ARLG Tests", `filters=`),
     /// the names of its table run. On such a copy `Count` counts every row of the table and `Get` finds the current row and a
-    /// row outside the link (testpage/R7138RunPageLinkCopyGet.al:136-151, :218 `copy[] n=4;copy.get own O3;copy.get O1 O1`, in
+    /// row outside the link (corpus:page:"TP R7138 Order List"/FromCopy, corpus:"TP R7138 Probe"/TP7138_RunPageLinkList_WalkFirstNext_CopyGet `copy[] n=4;copy.get own O3;copy.get O1 O1`, in
     /// OnAfterGetCurrRecord; not for a copy taken in OnOpenPage, [`RUN_PAGE_LINK_OPEN_COPY`]). `TestField` reads only the copy's
-    /// fields, which TestActionRunPageLinkFilterGroup.al:292-369 and R7138RunPageLinkCopyGet.al pin as Rec's. Every other
+    /// fields, which corpus:"ARLG Tests" and corpus:"TP R7138 Probe" pin as Rec's. Every other
     /// method refuses.
     fn run_page_link_copy_op(
         &mut self,
@@ -2484,11 +2493,22 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
+        self.pull_xrec_view(rec);
+        for a in args.iter() {
+            if let Value::Record(r) = a {
+                self.pull_xrec_view(r);
+            }
+        }
         self.appended_key_record_op(method, rec)?;
+        if !reads_table_metadata(method) {
+            write_call_xrec::note_buffer_read(rec);
+        }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec, args);
+        self.note_write_call_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
@@ -2696,9 +2716,9 @@ impl Session {
     }
 
     /// Whether `rec` is of a shape whose buffered Inserts and Count the corpus measured: the shape of
-    /// [`Session::sql_copy_shape`] (session-system/session/SkSqlBudget.al:14-29), or a database table of one Integer key
+    /// [`Session::sql_copy_shape`] (corpus:table:"LT SK Rule Line"), or a database table of one Integer key
     /// field and one Text field (SkSqlBudget.al:380-400, SqlCounters.al:7-20) and a record with no state set but at most one
-    /// filter, on the key field (SkSqlBudget.al:474).
+    /// filter, on the key field (corpus:"LT SZ Sql Budget"/Buffered).
     fn sql_buffer_shape(&mut self, rec: &Rec, copy: crate::sqlcount::CopyShape) -> bool {
         if copy != crate::sqlcount::CopyShape::No {
             return true;
@@ -2715,7 +2735,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2742,7 +2762,7 @@ impl Session {
                 .all(|k| k.iter().all(|&i| t.fields[i].id >= 2_000_000_000))
     }
 
-    /// Whether `rec` is of the shape whose copy sizes the corpus measured (session-system/session/SkSqlBudget.al:14-29,
+    /// Whether `rec` is of the shape whose copy sizes the corpus measured (corpus:table:"LT SK Rule Line",
     /// `sqlcount::CopyShape`): a database table of the fields Code[20], Integer, Text[50], Integer, keyed on the first two,
     /// and a record with no state set but at most one filter, on the first field.
     fn sql_copy_shape(&mut self, rec: &Rec) -> crate::sqlcount::CopyShape {
@@ -2759,7 +2779,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2794,7 +2814,7 @@ impl Session {
     }
 
     /// The rows of `rec`'s table, when the record and the table are of the shape whose SQL counter sizes the corpus measured
-    /// (session-system/session/SqlCounters.al:7-20, :204-276): a database table of one Integer key field and one Text
+    /// (corpus:table:"LT BL Sql Row", corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure): a database table of one Integer key field and one Text
     /// field, and a record with no filter, mark, key, order, load fields, auto-calculated fields, isolation or company set.
     fn sql_sized_rows(&mut self, rec: &Rec) -> Option<usize> {
         {
@@ -2810,7 +2830,7 @@ impl Session {
                 && s.adhoc.is_none()
                 && s.ascending
                 && s.field_descending == 0
-                && s.load.request.is_none()
+                && s.load.list.request().is_none()
                 && s.auto_calc.is_empty()
                 && s.run_page_link.is_none()
                 && s.unpinned_buffer.is_none();
@@ -2867,7 +2887,7 @@ impl Session {
     }
 
     /// What a filter does in a negative filter group other than -1, the OR group, is not pinned (only reading the group back is:
-    /// P68F_FilterGroup.al RecordRef_Setter_Negative_And_Large).
+    /// corpus:"LT P68 FilterGroup Set" RecordRef_Setter_Negative_And_Large).
     fn refuse_filter_in_unpinned_group(method: RecordOp, rec: &Rec) -> Result<(), Signal> {
         let sets_filter = matches!(
             method,
@@ -2895,7 +2915,7 @@ fn _uses(_: RtType, a: &[Value], b: &[Value]) -> std::cmp::Ordering {
 }
 
 /// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
-/// unevaluable (record/TestDateTimeInitValue.Codeunit.al): `0DT` on a DateTime, and a closing-date
+/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
 /// literal (`C20260101D`) on a Date. Every other form is `None`.
 pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
     use al_builtins::value::RtType;

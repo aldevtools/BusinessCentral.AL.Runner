@@ -1,9 +1,9 @@
 //! Two Worksheet opens where BC runs the DataCaptionExpression once at the open, after OnOpenPage and before the Trap's first
-//! read or the handler (al-language/pages/properties/DataCaptionKeptOpen.al:553, :577, :640, :652), and main keeps its own open,
+//! read or the handler (corpus:"DKO Tests"/N_Logged_Trap_Empty, corpus:"DKO Tests"/N_Logged_Trap_OneRow, corpus:"DKO Tests"/O_Logged_Modal_Empty, corpus:"DKO Tests"/O_Logged_Modal_OneRow), and main keeps its own open,
 //! which does not run it. The same file pins that the test's reads after the open equal those of the same page without the
-//! expression (:436-533 shape N, :584-630 shape O), on pages whose only trigger is OnOpenPage (:97-149, :253-307). Each shape
+//! expression (corpus:"DKO Tests"/N_Pure_Trap_Empty, corpus:"DKO Tests"/N_Pure_Trap_OneRow, corpus:"DKO Tests"/N_Plain_Trap_Empty, corpus:"DKO Tests"/N_Plain_Trap_OneRow shape N, corpus:"DKO Tests"/O_Pure_Modal_Empty, corpus:"DKO Tests"/O_Pure_Modal_OneRow, corpus:"DKO Tests"/O_Plain_Modal_Empty, corpus:"DKO Tests"/O_Plain_Modal_OneRow shape O), on pages whose only trigger is OnOpenPage (corpus:page:"DKO Nav Pure", corpus:page:"DKO Lines Pure"). Each shape
 //! is required here by equality:
-//! - `TrappedVariableRun`: a Page variable's procedures, then `Run()`, into a TestPage Trap (:443-446); its expression is a page procedure that returns StrSubstNo of a label with one `%1` and a
+//! - `TrappedVariableRun`: a Page variable's procedures, then `Run()`, into a TestPage Trap (corpus:"DKO Tests"/N_Pure_Trap_Empty); its expression is a page procedure that returns StrSubstNo of a label with one `%1` and a
 //!   Text field of Rec when that field is not empty, else ''.
 //! - `ModalVariableAfterView`: a Page variable's procedure, then `SetTableView` of a fresh temporary record whose only filter is
 //!   `SetRange("Entry No.", 1)` on its one-field primary key, and `RunModal()` as a statement, for a ModalPageHandler
@@ -12,7 +12,7 @@
 //!
 //! Both pages are temporary Worksheets with InsertAllowed = false (`kept_page` lists every page fact). Neither expression can
 //! raise an error or write anything, so skipping its run at the open changes only the caption; a TestPage's Caption() on such
-//! a page refuses (`refuse_kept_open_caption`), and CurrPage.Caption keeps main's page caption alone (P82CurrPage.al:376-378)
+//! a page refuses (`refuse_kept_open_caption`), and CurrPage.Caption keeps main's page caption alone (corpus:"LT P82 CurrPage"/Caption_ReadAndAssign)
 //! except on the assumption cells below (`refuse_assumed_open_curr_page_caption`). Every other page keeps the refusal of
 //! `data_caption_open_neighbor`.
 //!
@@ -44,10 +44,10 @@ use al_ir::{Arg, Const, Expr, Place, Stmt};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeptRun {
     /// A Page variable's `Run()` after only calls of the page's own procedures, caught by a TestPage Trap
-    /// (DataCaptionKeptOpen.al:443-446).
+    /// (corpus:"DKO Tests"/N_Pure_Trap_Empty).
     TrappedVariableRun,
     /// A Page variable's `SetTableView` of the view, then its `RunModal()`, answered by a ModalPageHandler
-    /// (DataCaptionKeptOpen.al:661-666).
+    /// (corpus:"DKO Tests"/LinesPure).
     ModalVariableAfterView(KeptView),
 }
 
@@ -55,33 +55,33 @@ enum KeptRun {
 /// order, without marks, in filter group 0, with these filters (`kept_view`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeptView {
-    /// `SetRange("Entry No.", 1)` on the only field of the primary key, alone (DataCaptionKeptOpen.al:659-665, its table :18-32).
+    /// `SetRange("Entry No.", 1)` on the only field of the primary key, alone (corpus:"DKO Tests"/LinesPure, its table corpus:table:"DKO Entry").
     EntryNoOne,
     /// Three one-value `SetRange` filters on distinct fields outside the primary key: an Enum, a Code and an Integer field
     /// (DataCaptionKeptOpenWide.al, Prom_Pure_Modal).
     ThreeNonKey,
 }
 
-/// The calls of the pinned modal run (DataCaptionKeptOpen.al:659-666), noted on the page at each call; `kept_run` reads them
+/// The calls of the pinned modal run (corpus:"DKO Tests"/LinesPure), noted on the page at each call; `kept_run` reads them
 /// only when `SetTableView` and `RunModal` were the page variable's only calls, so each was made once.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct KeptModalCalls {
     /// The view `SetTableView` handed, when it is one of `KeptView`.
     view: Option<KeptView>,
-    /// `RunModal()` ran as a statement, its result not used (:666).
+    /// `RunModal()` ran as a statement, its result not used (corpus:"DKO Tests"/LinesPure).
     statement: bool,
 }
 
 /// The cell a kept open was in, noted on the page (`PageState::data_caption_open_kept`) until its next open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeptOpen {
-    /// A cell of DataCaptionKeptOpen.al.
+    /// A cell of corpus:"DKO Tests".
     Pinned,
     /// A cell of this assumption entry.
     Assumed(Assumption),
 }
 
-/// The expression of a pinned page (DataCaptionKeptOpen.al:143-148, :260 with :83-86).
+/// The expression of a pinned page (corpus:page:"DKO Nav Pure"/GetCaptionText, corpus:page:"DKO Lines Pure" with corpus:"DKO Mgt"/GetCaption).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeptExpression {
     /// `Proc()`, a procedure of the page whose body is `if Rec.F <> '' then exit(StrSubstNo(Lbl, Rec.F)); exit('');`.
@@ -93,7 +93,7 @@ enum KeptExpression {
 /// The properties of the expression's codeunit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeptCodeunit {
-    /// None (DataCaptionKeptOpen.al:73-95, DataCaptionKeptOpenTriggers.al:83-105): no SingleInstance.
+    /// None (corpus:"DKO Mgt", DataCaptionKeptOpenTriggers.al:83-105): no SingleInstance.
     Plain,
     /// `Permissions` alone (DataCaptionKeptOpenWide.al, codeunit DKW Mgt).
     Permissions,
@@ -267,7 +267,7 @@ impl Session {
     }
 
     /// The `KeptView` `r` is, if any: a temporary record with fresh fields, on its primary key in ascending order, without
-    /// marks, in filter group 0, with the filters of one of `KeptView` (DataCaptionKeptOpen.al:659-665, its table :18-32;
+    /// marks, in filter group 0, with the filters of one of `KeptView` (corpus:"DKO Tests"/LinesPure, its table corpus:table:"DKO Entry";
     /// DataCaptionKeptOpenWide.al Prom_Pure_Modal).
     fn kept_view(&mut self, r: &Rec) -> Option<KeptView> {
         let t = self.table(r).ok()?;
@@ -324,7 +324,7 @@ impl Session {
     }
 
     /// A TestPage's Caption() of open page `st`: refused where its expression's run at the open was skipped
-    /// (`data_caption_open_kept`), as that caption shows what the run returns (DataCaptionKeptOpen.al:451, :477).
+    /// (`data_caption_open_kept`), as that caption shows what the run returns (corpus:"DKO Tests"/N_Pure_Trap_Empty, corpus:"DKO Tests"/N_Pure_Trap_OneRow).
     pub(super) fn refuse_kept_open_caption(&self, st: &St) -> Result<(), Signal> {
         if st.borrow().data_caption_open_kept.is_some() {
             return unsupported(
@@ -336,7 +336,7 @@ impl Session {
     }
 
     /// A CurrPage.Caption read of open page `st`: the page caption alone on a pinned cell, as on every page with a
-    /// DataCaptionExpression (pages/run-modal/P82CurrPage.al:376-378, main's answer); refused on a cell of an assumption
+    /// DataCaptionExpression (corpus:"LT P82 CurrPage"/Caption_ReadAndAssign, main's answer); refused on a cell of an assumption
     /// entry, where no probe read it after the open.
     pub(super) fn refuse_assumed_open_curr_page_caption(&self, st: &St) -> Result<(), Signal> {
         if let Some(KeptOpen::Assumed(a)) = st.borrow().data_caption_open_kept {
@@ -371,9 +371,9 @@ impl Session {
         }
     }
 
-    /// The page facts both pinned pages share (DataCaptionKeptOpen.al:97-105, :253-261): a Worksheet with a source
+    /// The page facts both pinned pages share (corpus:page:"DKO Nav Pure", corpus:page:"DKO Lines Pure"): a Worksheet with a source
     /// table and a DataCaptionExpression of its own, SourceTableTemporary = true, InsertAllowed = false, no Editable and no
-    /// DelayedInsert, OnOpenPage its only page trigger (DataCaptionKeptOpen.al:97-149, :253-307), and `kept_page_shared` for
+    /// DelayedInsert, OnOpenPage its only page trigger (corpus:page:"DKO Nav Pure", corpus:page:"DKO Lines Pure"), and `kept_page_shared` for
     /// these properties.
     fn kept_page(&self, st: &St) -> bool {
         const GATED: [&str; 5] = [
@@ -405,7 +405,7 @@ impl Session {
 
     /// The page facts every cell requires: a Worksheet with a source table and a DataCaptionExpression of its own; no page
     /// extension sets a property `gated` takes (lower case; an extension's value is the one BC applies,
-    /// pages/extensions/UPageProps.al:275) or adds a page trigger, and no subscriber listens to the page's OnOpenPageEvent
+    /// corpus:"LT U Page Props Tests"/PageExt_PageLevel_Editable_And_DataCaptionExpression) or adds a page trigger, and no subscriber listens to the page's OnOpenPageEvent
     /// (none of the measured pages has either).
     fn kept_page_shared(&self, st: &St, gated: impl Fn(&str) -> bool) -> bool {
         let engine = self.engine();

@@ -1,6 +1,6 @@
 //! A Record assigned to a RecordRef or passed to a by-value RecordRef parameter: the RecordRef holds a copy of the record's
-//! table, filters and current row, not shared with the record (types/variant/CxVariants.al:174-210
-//! RecordToRecordRef_Implicit). A temporary record converts the same way, through the assumption entry
+//! table, filters and current row, not shared with the record (corpus:"LT CX Variants"/RecordToRecordRef_Implicit).
+//! A temporary record converts the same way, through the assumption entry
 //! `temporary-record-into-recordref` (open corpus PR 1889, RecordToRecordRefTemp.al:258).
 
 use al_builtins::native::Signal;

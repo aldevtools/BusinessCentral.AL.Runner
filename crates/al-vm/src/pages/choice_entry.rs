@@ -5,7 +5,7 @@
 use super::*;
 
 /// The Option or Enum field a report's request page control is bound to, when the control has the shape
-/// reports/request-page/RequestPageOptionFieldOfGlobalRecord.al pins (:93-101, BC 27.5, 28.5 and 29.0): the report's own field
+/// corpus:"RPT RpOpt Tests" pins (corpus:report:"RPT RpOpt List", BC 27.5, 28.5 and 29.0): the report's own field
 /// control, directly in the content area, with no property but ApplicationArea and no trigger of its own, bound to an Option or
 /// Enum field of a global record variable of the report that is not temporary and is no data item (`MySetup."Logo Position"`),
 /// or to an Option field of an element of a global record array (`SetupArr[2]."Logo Position"`; `array_element_field` is set
@@ -45,9 +45,9 @@ impl Session {
         record_choice_field(&engine.program, report, &page_of(&engine, st).controls[idx])
     }
 
-    /// The entries such a request page control takes, as RequestPageOptionFieldOfGlobalRecord.al pins them: an Integer (in a
-    /// Variant or not, :186-198, :262-322, :388-440), `true` in a Variant on an Option field (:288-291 `boolean value Left`), the Enum
-    /// value itself in a Variant on an Enum field (:347-354), and a Text in a Variant (`variant_choice_text`). Anything else is
+    /// The entries such a request page control takes, as corpus:"RPT RpOpt Tests" pins them: an Integer (in a
+    /// Variant or not, corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueInteger, corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused), `true` in a Variant on an Option field (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused `boolean value Left`), the Enum
+    /// value itself in a Variant on an Enum field (corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueForms), and a Text in a Variant (`variant_choice_text`). Anything else is
     /// refused. `true` becomes the ordinal 1.
     pub(super) fn request_record_choice_entry(
         &self,
@@ -76,12 +76,12 @@ impl Session {
 
     /// A Text inside a Variant on an Enum or Option control goes by ordinal digits: '1' selects the value of ordinal 1, as an
     /// Integer does; ' ', '' and 'Alpha' fail to evaluate, the control keeps its value and holds no validation error. BC 27.5
-    /// names NavOption instead (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597 table field, Enum with a blank
+    /// names NavOption instead (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank table field, Enum with a blank
     /// caption; the FStrict, FPlain, FOpt and V* twins). Pinned on a card with a row for digits of a value and for empty,
     /// blank or all-letter texts. On a request page control bound to a field of a global record (`request_record_choice_type`)
     /// the digits of an Option value select it, and a text of letters fails to evaluate the same way: member names in any case,
-    /// a prefix, a name with a space, a caption, the empty text (RequestPageOptionFieldOfGlobalRecord.al:205-259, :280-287,
-    /// :339-346, :406-413, :465-468; words of ASCII letters with single spaces between them). Other texts (punctuation, other
+    /// a prefix, a name with a space, a caption, the empty text (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueMemberNames, corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused,
+    /// corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueForms, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfArrayElement_AndPlainVariables_SetValue; words of ASCII letters with single spaces between them). Other texts (punctuation, other
     /// spacing) and other shapes are refused. Turns digits into the Integer.
     pub(super) fn variant_choice_text(&self, st: &St, idx: usize, ty: &RtType, arg: &mut Value) -> Result<(), Signal> {
         let t: String = match &*arg {

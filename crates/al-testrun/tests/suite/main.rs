@@ -57,6 +57,7 @@ mod login_work_date_lean;
 mod media_export_file_lazy;
 mod memory_threads;
 mod modify_without_change;
+mod moved_stub_runtime;
 mod no_client_geturl;
 mod no_client_session;
 mod observer_cells;
@@ -188,3 +189,4 @@ fn no_module_of_the_suite_changes_a_setting_of_the_process() {
 }
 mod enum_caption_ml_readers;
 mod layout_files_legacy;
+mod manifest_listed_dependencies;

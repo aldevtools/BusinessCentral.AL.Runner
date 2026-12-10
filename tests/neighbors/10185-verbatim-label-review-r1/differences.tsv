@@ -1,0 +1,12 @@
+# key	entry
+LT VL Properties::Caption_RecordRef_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::Caption_Table_And_Field_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::EnumValue_Caption_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::EventSubscriber_Names_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::HandlerFunctions_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::OptionCaption_InitValue_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::Page_Captions_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::Report_Column_And_Label_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Properties::TableRelation_CalcFormula_Const_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Review Neighbors::AtSignInsidePlainCaption	ASSUMED verbatim-literal-positions corpus PR 1892: same result as main; flagged by the program-wide mark (the app has verbatim captions)
+LT VL Review Neighbors::ScopeOnPremVerbatimKeepsMain	ASSUMED verbatim-literal-positions corpus PR 1892: same result as main; flagged by the program-wide mark (the app has verbatim captions)

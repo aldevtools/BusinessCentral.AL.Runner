@@ -1,0 +1,11 @@
+{
+  "id": "0c7b2e54-9a41-4d1e-b6f3-3e8f5a2d7c94",
+  "name": "Neighbors xRec copy at the call, review round 4",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 52930, "to": 52949 }],
+  "dependencies": []
+}

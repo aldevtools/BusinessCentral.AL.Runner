@@ -1,7 +1,7 @@
 //! A denied ModifyAll or DeleteAll whose filter matches no row of a table that holds rows (ADR-062 probe P2).
 //!
-//! BC denies it as it denies one that matches rows: record/Y19PermWrites.al:294-307 pins one shape, and
-//! tests/al-language/record/Y19PermNoMatchShapes.al:139-269 and tests/al-language/record/Y19PermNoMatchTriggers.al:180-303
+//! BC denies it as it denies one that matches rows: corpus:"LT Y19 Perm Writes"/Op pins one shape, and
+//! corpus:"LT NM No Match Shapes" and corpus:"LT NT No Match Triggers"
 //! pin the denial in each shape they change. The measured shapes are allowlists of their facts here; every other no-match
 //! shape is refused.
 
@@ -151,8 +151,8 @@ impl Session {
     ) -> Result<bool, Signal> {
         let target = self.no_match_target(rec, rows)?;
         // Facts every measured shape shares: a Record variable (not a RecordRef), code whose object grants nothing on the
-        // table, a table that runs no trigger (Y19PermObjects.al:9-27 "LT Y19 Row"; Y19PermNoMatchShapes.al:15-26 "LT NM
-        // Target", Y19PermNoMatchTriggers.al:19-34 "LT NT Target").
+        // table, a table that runs no trigger (corpus:table:"LT Y19 Row" "LT Y19 Row"; corpus:table:"LT NM Target" "LT NM
+        // Target", corpus:table:"LT NT Target" "LT NT Target").
         let table = rec.borrow().table as usize;
         if caller != RecordCaller::Record || indirect || !self.table_runs_no_trigger(table) {
             return Ok(false);
@@ -201,7 +201,7 @@ impl Session {
     /// record/Y19PermWrites.al:294-307 (Y19_P2_SetR, Y19_P2_SetRI; BC 27, 28, 29): `Row.SetRange(Id, 100)` then
     /// `DeleteAll()`, `DeleteAll(true)`, `ModifyAll(Value, 99)` or `ModifyAll(Value, 99, true)` in local procedure `Op` of
     /// test codeunit 91950, called by the test method (RunCase, :257-265). The table "LT Y19 Row" has an Integer primary
-    /// key Id and an Integer field Value (Y19PermObjects.al:9-18) and two rows (Seed, Y19PermObjects.al:443-462); the sets
+    /// key Id and an Integer field Value (corpus:table:"LT Y19 Row") and two rows (Seed, Y19PermObjects.al:443-462); the sets
     /// are R and RI on it (Y19_P2_SetR :57, Y19_P2_SetRI :85).
     fn pinned_no_match(&self, method: RecordOp, args: &[Value], access: Access, by: usize, t: &Target) -> bool {
         let Some((field, value)) = &t.filter else {
@@ -228,40 +228,55 @@ impl Session {
     }
 
     /// The sets the no-match probes measured: `Permissions Mock.Set(X)` assigned 'All Objects' and then one set X, declared by
-    /// the app that declares table `table` (Y19PermNoMatchShapes.al:112-126, :296; Y19PermNoMatchTriggers.al:158-167, :314),
+    /// the app that declares table `table` (Y19PermNoMatchShapes.al:112-126, :296; corpus:permissionset:"LT NT R", corpus:"LT NT No Match Triggers"/Run),
     /// in a test codeunit with `TestPermissions = Disabled` (Y19PermNoMatchShapes.al:131, Y19PermNoMatchTriggers.al:172).
     pub(crate) fn probed_sets(&self, table: usize) -> bool {
-        let [all, set] = self.permission_roles.as_slice() else {
-            return false;
-        };
         let heads = self.engine.program.objects.heads();
-        let mut declaring = heads
-            .iter()
-            .filter(|o| o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set);
-        let set_app = match (declaring.next(), declaring.next()) {
-            (Some(o), None) => Some(o.app),
-            _ => None,
+        let set_app = self.mock_set_one().map(|s| heads[s].app);
+        set_app == Some(heads[table].app) && self.test_permissions_disabled()
+    }
+
+    /// The one set X of `Permissions Mock.Set(X)`: the session's roles are 'All Objects' and then X, and one permission set
+    /// object declares X. Its object index.
+    pub(crate) fn mock_set_one(&self) -> Option<usize> {
+        let [all, set] = self.permission_roles.as_slice() else {
+            return None;
         };
-        let disabled = self.frames.get(self.test_frame_base()).is_some_and(|&t| {
+        if all != "ALL OBJECTS" {
+            return None;
+        }
+        let heads = self.engine.program.objects.heads();
+        let mut declaring = heads.iter().enumerate().filter(|(_, o)| {
+            o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set
+        });
+        match (declaring.next(), declaring.next()) {
+            (Some((i, _)), None) => Some(i),
+            _ => None,
+        }
+    }
+
+    /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
+    pub(crate) fn test_permissions_disabled(&self) -> bool {
+        let heads = self.engine.program.objects.heads();
+        self.frames.get(self.test_frame_base()).is_some_and(|&t| {
             heads[t]
                 .properties
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
-        });
-        all == "ALL OBJECTS" && set_app == Some(heads[table].app) && disabled
+        })
     }
 
     /// The code that makes the access in a shape the no-match probes measured:
     /// - a procedure of the test codeunit, with only procedures of it below, while no record method runs
-    ///   (Y19PermNoMatchShapes.al:342-371, ops 1-6);
+    ///   (corpus:"LT NM No Match Shapes"/Op, ops 1-6);
     /// - a procedure of a codeunit of the app without properties, called by procedures of the test codeunit while no record
-    ///   method runs (Y19PermNoMatchShapes.al:93-110, :392-395, ops 21 and 22);
+    ///   method runs (corpus:"LT NM App Writer", corpus:"LT NM No Match Shapes"/Op, ops 21 and 22);
     /// - the OnDelete trigger of a table, called by procedures of the test codeunit through one of the record calls in
-    ///   [`probed_delete_start`], the one record method that runs (Y19PermNoMatchShapes.al:372-391, ops 11-14;
-    ///   Y19PermNoMatchTriggers.al:386-458, ops 31-34, 51-102, 131);
+    ///   [`probed_delete_start`], the one record method that runs (corpus:"LT NM No Match Shapes"/Op, ops 11-14;
+    ///   corpus:"LT NT No Match Triggers"/Op, ops 31-34, 51-102, 131);
     /// - a subscriber of a codeunit without properties to the OnBeforeDeleteEvent of a table and to no other event, raised by
     ///   the statement `Delete(true)` of a Record variable of that table in a procedure of the test codeunit, the one record
-    ///   method that runs (Y19PermNoMatchTriggers.al:146-156, :447-451, op 122).
+    ///   method that runs (corpus:"LT NT P12 Subscriber", corpus:"LT NT No Match Triggers"/Op, op 122).
     fn probed_no_match_caller(&self, by: usize) -> bool {
         if self.test_codeunit_code(by) {
             return true;
@@ -317,15 +332,15 @@ impl Session {
     }
 
     /// The access is made by a procedure of test codeunit `by` with only its procedures below, while no record method runs
-    /// (record/Y19PermWrites.al:257-265, :294-307; Y19PermNoMatchShapes.al:274-371).
+    /// (corpus:"LT Y19 Perm Writes"/RunCase, corpus:"LT Y19 Perm Writes"/Op; corpus:"LT NM No Match Shapes"/RunAll, corpus:"LT NM No Match Shapes"/RunCase, corpus:"LT NM No Match Shapes"/Seed, corpus:"LT NM No Match Shapes"/Op).
     pub(crate) fn test_codeunit_code(&self, by: usize) -> bool {
         self.record_calls.is_empty() && self.only_test_codeunit_frames(by, 0)
     }
 
     /// Whether every frame of the test, but the last `skip`, is a procedure of one test codeunit, which is `by` when `skip`
     /// is 0: the first frame the test method, with the one attribute `[Test]`, and each frame above it a procedure without
-    /// attributes (no subscriber, handler or try function), as the measured RunCase and Op (record/Y19PermWrites.al:257-265;
-    /// Y19PermNoMatchShapes.al:274-398; Y19PermNoMatchTriggers.al:180-330).
+    /// attributes (no subscriber, handler or try function), as the measured RunCase and Op (corpus:"LT Y19 Perm Writes"/RunCase;
+    /// corpus:"LT NM No Match Shapes"/RunAll, corpus:"LT NM No Match Shapes"/RunCase, corpus:"LT NM No Match Shapes"/Seed, corpus:"LT NM No Match Shapes"/Op; corpus:"LT NT No Match Triggers"/NT_31_ParentFilteredDeleteAllTrue, corpus:"LT NT No Match Triggers"/NT_32_ParentDeleteAllTrue, corpus:"LT NT No Match Triggers"/NT_33_RecordRefDeleteTrue, corpus:"LT NT No Match Triggers"/NT_34_TemporaryParentDeleteTrue, corpus:"LT NT No Match Triggers"/NT_51_TargetUsedBeforeModifyAll, corpus:"LT NT No Match Triggers"/NT_61_BlankParentCode, corpus:"LT NT No Match Triggers"/NT_71_SecondaryKeyFilterField, corpus:"LT NT No Match Triggers"/NT_81_Code20FilterField, corpus:"LT NT No Match Triggers"/NT_91_CommitBeforeAssign, corpus:"LT NT No Match Triggers"/NT_101_LiteralFilter, corpus:"LT NT No Match Triggers"/NT_102_OtherFieldOfParentFilter, corpus:"LT NT No Match Triggers"/NT_121_TableExtensionOnDelete, corpus:"LT NT No Match Triggers"/NT_122_OnBeforeDeleteSubscriber, corpus:"LT NT No Match Triggers"/NT_131_DeleteFalseInsertDeleteTrue, corpus:"LT NT No Match Triggers"/Run, corpus:"LT NT No Match Triggers"/Seed).
     pub(crate) fn only_test_codeunit_frames(&self, by: usize, skip: usize) -> bool {
         self.only_test_codeunit_frames_with(
             by,
@@ -371,10 +386,10 @@ impl Session {
 }
 
 /// The record calls the no-match probes measured as the start of the OnDelete trigger of table `table`, each a statement on that
-/// table with RunTrigger true: `Delete(true)` of a Record variable (Y19PermNoMatchShapes.al:372-391,
-/// Y19PermNoMatchTriggers.al:407-458), also of a temporary one (Y19PermNoMatchTriggers.al:401-406, op 34); `DeleteAll(true)`
-/// of a Record variable, filtered or not (Y19PermNoMatchTriggers.al:387-393, ops 31 and 32); `Delete(true)` of a RecordRef
-/// (Y19PermNoMatchTriggers.al:394-400, op 33).
+/// table with RunTrigger true: `Delete(true)` of a Record variable (corpus:"LT NM No Match Shapes"/Op,
+/// corpus:"LT NT No Match Triggers"/Op), also of a temporary one (corpus:"LT NT No Match Triggers"/Op, op 34); `DeleteAll(true)`
+/// of a Record variable, filtered or not (corpus:"LT NT No Match Triggers"/Op, ops 31 and 32); `Delete(true)` of a RecordRef
+/// (corpus:"LT NT No Match Triggers"/Op, op 33).
 fn probed_delete_start(c: &RecordCall, table: usize) -> bool {
     let call = |method, caller, temporary| RecordCall {
         method,
@@ -394,7 +409,7 @@ fn probed_delete_start(c: &RecordCall, table: usize) -> bool {
 }
 
 /// The record call the no-match probes measured as the start of an OnBeforeDeleteEvent subscriber: the statement `Delete(true)`
-/// of a Record variable, not temporary, of table `table` (Y19PermNoMatchTriggers.al:447-451, op 122).
+/// of a Record variable, not temporary, of table `table` (corpus:"LT NT No Match Triggers"/Op, op 122).
 fn probed_subscriber_start(table: usize) -> RecordCall {
     RecordCall {
         method: RecordOp::Delete,
@@ -406,13 +421,13 @@ fn probed_subscriber_start(table: usize) -> RecordCall {
     }
 }
 
-/// The written shape of a no-match bulk write the probes measured (Y19PermNoMatchShapes.al:15-26 "LT NM Target", one
-/// key; Y19PermNoMatchTriggers.al:19-34 "LT NT Target", a second key on the Code[10] field "Parent Code"; both an Integer
-/// primary key Id as first field; per company), one or two rows, none matching (Seed, Y19PermNoMatchShapes.al:302-330),
+/// The written shape of a no-match bulk write the probes measured (corpus:table:"LT NM Target" "LT NM Target", one
+/// key; corpus:table:"LT NT Target" "LT NT Target", a second key on the Code[10] field "Parent Code"; both an Integer
+/// primary key Id as first field; per company), one or two rows, none matching (Seed, corpus:"LT NM No Match Shapes"/Seed),
 /// and one filter, a range of one value in filter group 0, on a field of FieldClass Normal:
 /// - the primary key to 100 (ops 1, 13, 22: `SetRange(Id, 100)`), or a Code[10] or Code[20] field outside the primary key
-///   to 'P1' or '' (the other ops: the parent's Code 'P1', Y19PermNoMatchShapes.al:322-328, Y19PermNoMatchTriggers.al:352-369;
-///   blank in Y19PermNoMatchTriggers.al op 61, :358; Code[20] op 81);
+///   to 'P1' or '' (the other ops: the parent's Code 'P1', corpus:"LT NM No Match Shapes"/Seed, corpus:"LT NT No Match Triggers"/Seed;
+///   blank in corpus:"LT NT No Match Triggers" op 61, corpus:"LT NT No Match Triggers"/Seed; Code[20] op 81);
 /// - `DeleteAll()` (ops 6 and 14), or `ModifyAll` of a field of FieldClass Normal outside the primary key: an Integer field
 ///   to 99 (ops 1, 2, 13, 22: `ModifyAll(Value, 99)`), or a Code[10] or Code[20] field to '' or 'Y' (ops 3, 4, 11, 12, 21,
 ///   81); with RunTrigger true as third argument (op 5) or no third argument.

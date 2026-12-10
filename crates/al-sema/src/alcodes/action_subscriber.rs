@@ -1,6 +1,6 @@
 //! AL0271 for an event subscriber of `OnBeforeActionEvent` or `OnAfterActionEvent` whose element names no action of the page
 //! (must-not-compile 3113-page-action-subscriber-unknown-action: `The action 'NoSuchAction' is not found in the target '<page>'`;
-//! corpus events/page-events/PageActionEventsWithoutTrigger.al header; al-runner issue 7519).
+//! corpus:"LT PAN Action Events" header; al-runner issue 7519).
 //!
 //! Only a page of the workspace is judged, named by a plain name or an id, that resolves to one page. The actions are those the
 //! page declares and those its page extensions of the workspace add. A page of a dependency is not judged (its source is not
@@ -15,10 +15,11 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 fn literal(n: &SyntaxNode) -> String {
     let t = n.text_string();
     let t = t.trim();
-    t.strip_prefix('\'')
-        .and_then(|r| r.strip_suffix('\''))
-        .map(|r| r.replace("''", "'"))
-        .unwrap_or_default()
+    if t.starts_with('\'') || ast::is_verbatim_lit(t) {
+        ast::string_lit_text(t)
+    } else {
+        String::new()
+    }
 }
 
 /// The first four arguments of an `[EventSubscriber]` written `ObjectType::K, K::Name, 'Event', 'Element'`, the publisher a

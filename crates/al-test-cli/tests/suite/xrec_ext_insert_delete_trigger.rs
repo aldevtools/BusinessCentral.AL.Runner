@@ -3,7 +3,7 @@
 //! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
 //! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
 //! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
-//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
+//! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
 //! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
 //! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
 use al_testrun::Outcome;
@@ -27,12 +27,13 @@ tableextension 50402 "Z Ext" extends "Z Row"
     trigger OnBeforeDelete() begin end;
     trigger OnAfterDelete() begin end;
     trigger OnAfterInsert()
-    var Mode: Codeunit "Z Mode"; Other: Record "Z Row";
+    var Mode: Codeunit "Z Mode"; Other: Record "Z Row"; Via: Codeunit "Z Via";
     begin
         case Mode.Get() of
             'read': Mode.Add(Format(xRec.Serial));
             'rec': Mode.Add(Format(Rec.Serial));
             'proc': Mode.Add(Format(Rec.BaseX()));
+            'cuproc': Mode.Add(Format(Via.BaseX(Rec)));
             'copy': begin Other.Copy(xRec); Mode.Add('c'); end;
             'write': begin xRec.Serial := 1; Mode.Add('w'); end;
             'get': begin xRec.Get(Rec.Id); Mode.Add(Format(xRec.Serial)); end;
@@ -66,6 +67,8 @@ codeunit 50403 "Z Steps"
         exit(Mode.Take());
     end;
 }
+codeunit 50420 "Z Via" { procedure BaseX(var R: Record "Z Row"): Integer begin exit(R.BaseX()); end; }
+codeunit 50421 "Z CuProc" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('cuproc'); end; }
 codeunit 50404 "Z Read" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('read'); end; }
 codeunit 50405 "Z Proc" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('proc'); end; }
 codeunit 50406 "Z Copy" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('copy'); end; }
@@ -117,15 +120,17 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
 }
 
 /// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
-/// trigger's xRec run; a copy, a field write, a table procedure called straight from the trigger and a Validate that reads xRec
-/// refuse.
+/// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
+/// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
+/// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
+/// copy, a field write and a table procedure called through a codeunit refuse.
 #[test]
 fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
-    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count"] {
+    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count", "Z Proc", "Z Validate"] {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
-    for codeunit in ["Z Proc", "Z Copy", "Z Write", "Z Validate"] {
+    for codeunit in ["Z CuProc", "Z Copy", "Z Write"] {
         let o = run(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
@@ -170,7 +175,7 @@ fn the_refusal_names_the_fact_that_failed() {
         "(a record method ran on Rec since the call)",
     );
     not_run(
-        &run("Z Proc"),
+        &run("Z CuProc"),
         "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
     );
 }
