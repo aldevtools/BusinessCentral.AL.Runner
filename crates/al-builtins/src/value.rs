@@ -2593,8 +2593,8 @@ mod tests {
     #[test]
     fn utf16_length() {
         assert_eq!(Value::text_len("abc"), 3);
-        assert_eq!(Value::text_len("Ã¤"), 1);
-        assert_eq!(Value::text_len("ðŸ˜€"), 2, "a surrogate pair counts as two");
+        assert_eq!(Value::text_len("ä"), 1);
+        assert_eq!(Value::text_len("😀"), 2, "a surrogate pair counts as two");
     }
 
     #[test]
