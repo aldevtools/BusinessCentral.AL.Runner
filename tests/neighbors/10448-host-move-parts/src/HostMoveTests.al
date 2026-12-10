@@ -186,21 +186,6 @@ codeunit 62640 "NB HM Tests"
     // Neighbors outside the measured shapes: main's answer, shown in the message.
 
     [Test]
-    procedure List_GoToKeyOtherRowThenGoToKey()
-    var
-        Host: TestPage "NB HM List Host";
-    begin
-        // The first GoToKey goes to another row (main's way), so the GoToKey after the First is not served either.
-        Data.Seed(3, 2);
-        Host.OpenView();
-        Host.GoToKey(2);
-        Host.First();
-        Log.Take();
-        Host.GoToKey(3);
-        Error('gotokey %1', Log.Take());
-    end;
-
-    [Test]
     procedure Card_FilterTwoRowsFirstClear()
     var
         Host: TestPage "NB HM Card Host";
@@ -264,19 +249,6 @@ codeunit 62640 "NB HM Tests"
     end;
 
     [Test]
-    procedure Wks_SingleRowLastNext()
-    var
-        Host: TestPage "NB HM Wks Host";
-    begin
-        // The Next onto the new line after one Last only (the cell has First, Last).
-        Data.Seed(1, 2);
-        Host.OpenView();
-        Host.Last();
-        Log.Take();
-        Error('next %1|%2', Format(Host.Next()), Log.Take());
-    end;
-
-    [Test]
     procedure ListDesc_ViewNext()
     var
         Host: TestPage "NB HM List Desc Host";
@@ -301,19 +273,6 @@ codeunit 62640 "NB HM Tests"
         Log.Take();
         Host.First();
         Error('first %1', Log.Take());
-    end;
-
-    [Test]
-    procedure List_GoToKeyOtherRowFirstCall()
-    var
-        Host: TestPage "NB HM List Host";
-    begin
-        // A GoToKey onto another row as the host's first call.
-        Data.Seed(3, 2);
-        Host.OpenView();
-        Log.Take();
-        Host.GoToKey(2);
-        Error('gotokey %1', Log.Take());
     end;
 
     [Test]
@@ -387,6 +346,8 @@ codeunit 62640 "NB HM Tests"
     begin
         Data.Seed(3, 2);
         Host.OpenEdit();
+        Host.GoToKey(1);
+        Host.First();
         Log.Take();
         Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
@@ -399,6 +360,8 @@ codeunit 62640 "NB HM Tests"
     begin
         Data.Seed(3, 2);
         Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
         Log.Take();
         Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
@@ -426,8 +389,10 @@ codeunit 62640 "NB HM Tests"
         Data.Seed(3, 2);
         Host.OpenView();
         Host.Next();
+        Host.GoToKey(1);
+        Host.First();
         Log.Take();
-        Host.GoToKey(3);
+        Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
     end;
 
@@ -438,6 +403,8 @@ codeunit 62640 "NB HM Tests"
     begin
         Data.Seed(3, 2);
         Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
         Log.Take();
         Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
@@ -450,6 +417,8 @@ codeunit 62640 "NB HM Tests"
     begin
         Data.Seed(3, 2);
         Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
         Log.Take();
         Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
@@ -525,6 +494,19 @@ codeunit 62640 "NB HM Tests"
         Host.Previous();
         Error('previous %1', Log.Take());
     end;
+
+    [Test]
+    procedure Wks_SingleRowLastNext()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // The Next onto the new line after one Last only (the cell has First, Last): refused, so it runs last here.
+        Data.Seed(1, 2);
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Error('next %1|%2', Format(Host.Next()), Log.Take());
+    end;
 }
 
 // The part linked by a const term only: main refused the host move, which flags every later test of its codeunit
@@ -588,5 +570,55 @@ codeunit 62641 "NB HM Const Tests"
         Log.Take();
         Host.Next();
         Error('next %1', Log.Take());
+    end;
+}
+
+// Main and head panic in this shape ("page with a source table"), which stops the rest of a codeunit, so it sits alone.
+codeunit 62642 "NB HM Panic Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure List_GoToKeyOtherRowThenGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // The first GoToKey goes to another row (main's way), so the GoToKey after the First is not served either.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.GoToKey(2);
+        Host.First();
+        Log.Take();
+        Host.GoToKey(3);
+        Error('gotokey %1', Log.Take());
+    end;
+}
+
+// Main and head panic here too ("page with a source table"); a codeunit of its own, as 62642.
+codeunit 62643 "NB HM Panic Tests 2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure List_GoToKeyOtherRowFirstCall()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // A GoToKey onto another row as the host's first call.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
     end;
 }

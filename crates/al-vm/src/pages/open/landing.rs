@@ -38,6 +38,7 @@ impl Session {
         let shown = offered && self.repeater_line(st)? != RepeaterLine::Denied;
         if shown && measured_worksheet_view {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
+            st.borrow_mut().view_line_measured = true;
         }
         Ok(shown)
     }

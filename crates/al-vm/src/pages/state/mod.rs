@@ -802,6 +802,9 @@ pub struct PageState {
     pub next_answered_no: bool,
     /// The host's GoToKey and SetFilter calls `host_moves_quiet_parts.rs` served as measured since it opened.
     pub quiet_moves_served: u8,
+    /// The page is the measured Worksheet opened with OpenView that offers its new line (`host_moves_quiet_parts.rs`
+    /// `worksheet_view_new_line`): only the cells' host calls follow (`refuse_view_line_step`).
+    pub view_line_measured: bool,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -1437,6 +1440,7 @@ impl PageState {
         self.stay_answered = false;
         self.next_answered_no = false;
         self.quiet_moves_served = 0;
+        self.view_line_measured = false;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
