@@ -31,8 +31,8 @@ page 50803 "PRP Host Seen"
 
 pageextension 50804 "PRP Host Seen Ext" extends "PRP Host Seen"
 {
-    var Ran: Boolean;
     actions { addlast(Processing) { action(Arm) { ApplicationArea = All; trigger OnAction() begin Ran := true; CurrPage.Update(false); end; } } }
+    var Ran: Boolean;
     trigger OnAfterGetCurrRecord() begin if Ran then CurrPage.Fact.Page.Bump(); end;
 }
 
