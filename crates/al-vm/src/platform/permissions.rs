@@ -863,7 +863,7 @@ pub(crate) fn object_grants(engine: &crate::Engine, object: usize) -> Result<cra
 }
 
 /// One `[InherentPermissions(Type, Id, 'Mask'[, Scope])]` attribute: what it grants, as (object type ordinal, object id,
-/// levels). `Ok(None)` for scope Entitlements, which grants nothing (corpus:"LT CP Permission Leads"/Inherent_PlainMethod, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_AttributeMethod, corpus:"LT CP Permission Leads"/Inherent_AttributeThenPlain, corpus:"LT CP Permission Leads"/Inherent_NestedSameCodeunit, corpus:"LT CP Permission Leads"/Inherent_NestedOtherCodeunit, corpus:"LT BI IP Tests").
+/// levels). `Ok(None)` for scope Entitlements, which grants nothing (CpPermLeads.al:155-189, BiInherentPerms.al:172-288).
 pub(crate) fn inherent_attribute(engine: &crate::Engine, text: &str) -> Result<Option<(i32, u32, [u8; 5])>, String> {
     let bad = || format!("the attribute `{text}` is not read here");
     let inner = text

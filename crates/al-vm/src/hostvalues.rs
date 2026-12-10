@@ -340,7 +340,7 @@ impl Session {
     }
 
     /// `WorkDate()` answers the date set, or today until AL sets one; `WorkDate(Date)` sets it
-    /// (corpus:"Test Session Functions"/Session_WorkDate_ReturnsDate, corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate, corpus:"Test DateTime Contracts"/WorkDate_IsSetableAndGettable). The
+    /// (session-system/TestSessionFunctions.al:53-65, session-system/TestDateTimeContracts.al:150-158). The
     /// date is the session's, so a new session starts at today again (ADR-001).
     /// The work date as a day number: the date set, or today.
     pub(crate) fn work_date_day(&self) -> Option<i32> {
@@ -428,7 +428,7 @@ impl Session {
     /// the user's security id, the same instant in both pairs (corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp).
     /// They are written below the trigger, so `OnInsert` and `OnBeforeInsertEvent` still see the
     /// default values and the buffer holds the stamps when `Insert` returns
-    /// (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_RecSystemStampsNotYetWrittenInOnInsert, corpus:"Test Storage Write Routes"/StorageWrite_InsertTrue_BeforeEventSeesNothingWritten_AfterEventSeesTheWrite).
+    /// (record/TestXRecStampFields.al:75-99, TestStorageLayerFieldWriteRoutes.al:114-125).
     ///
     /// A temporary record is not stamped: the stamps are written by the SQL layer, which a
     /// temporary record never reaches (docs/probes-needed.md; unpinned).

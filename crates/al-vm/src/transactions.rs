@@ -239,7 +239,7 @@ impl Session {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));
         }
         // Inside a TryFunction whose result is used, after the `[CommitBehavior]` checks (misc/lt-cu-odd-leads/
-        // corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner, corpus:"LT CU Commit Tests"/TryFunction_WithCommitBehavior TryFunction_WithCommitBehavior, corpus:"LT CU Commit Tests"/Commit_InTryFunction Commit_InTryFunction).
+        // corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner, corpus:"LT CU Commit Tests"/TryFunction_WithCommitBehavior, corpus:"LT CU Commit Tests"/Commit_InTryFunction).
         self.gate_used_try_write("COMMIT")?;
         // A table `Consistent(false)` marked fails the Commit (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit
         // Consistent_False_ThenCommit); `Consistent(true)` lifts the mark (corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit).
@@ -727,7 +727,7 @@ impl Session {
             // (corpus:"PA Misc Contracts"/CodeunitRun_TableNo_NoRecord, CodeunitRun_TableNo_TemporaryRecord).
             self.ensure_initialized(&inst);
             // A record of another table fails before the run, and the guarded form does not trap it
-            // (corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable, corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable_Guarded, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TableNoCodeunit_RecordOfAnotherTable_BP).
+            // (session-system/isolated-storage/CuWriteTxTests.al:203-233, codeunits/TestCodeunitRunErrorTextsAndModels.al:273-297).
             if let (Some(Value::Record(rc)), Value::Record(own)) = (record_arg, &inst.borrow().globals[slot]) {
                 let (given, wanted) = (rc.borrow().table as usize, own.borrow().table as usize);
                 if given != wanted {

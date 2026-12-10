@@ -1857,7 +1857,7 @@ impl Session {
     }
 
     /// Refuses an explicit SystemId another row already holds. The wording after the pinned
-    /// fragments is docs/probes-needed.md (corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_Refused, corpus:"Test Record SystemId"/Record_Insert_DifferentSystemIds_BothSucceed, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorNamesFieldByCaption, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorQuotesTheFormattedValue, corpus:"Test AutoInc Counter Edge"/AutoInc_UniqueKeyRefusedInsert_UnderAsserterror_LeavesTheKeyZeroOnTheRecord).
+    /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
     fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return Ok(());
@@ -2109,7 +2109,7 @@ impl Session {
                 }
             } else if keeps_content && (stored.is_some() || !rec.borrow().inserted) {
                 // An assigned copy of an in-memory write in a record never inserted and without filters reads empty
-                // (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted, corpus:"LT BC4 Sequences"/CalcFields_AfterAssign_ByValueAndCopy, `AssignedNeverInserted`; no cell sets a filter).
+                // (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316, `AssignedNeverInserted`; no cell sets a filter).
                 let never_inserted = stored.is_none() && !rec.borrow().inserted;
                 let unfiltered = rec.borrow().filters.is_empty();
                 match buf.borrow().assigned_write {
@@ -2717,7 +2717,7 @@ impl Session {
 
     /// Whether `rec` is of a shape whose buffered Inserts and Count the corpus measured: the shape of
     /// [`Session::sql_copy_shape`] (corpus:table:"LT SK Rule Line"), or a database table of one Integer key
-    /// field and one Text field (corpus:"LT SZ Sql Budget"/Delta, corpus:"LT SZ Sql Budget"/Stmt, corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:table:"LT BL Sql Row") and a record with no state set but at most one
+    /// field and one Text field (SkSqlBudget.al:380-400, SqlCounters.al:7-20) and a record with no state set but at most one
     /// filter, on the key field (corpus:"LT SZ Sql Budget"/Buffered).
     fn sql_buffer_shape(&mut self, rec: &Rec, copy: crate::sqlcount::CopyShape) -> bool {
         if copy != crate::sqlcount::CopyShape::No {
@@ -2980,7 +2980,7 @@ fn redact_error(s: Signal, redacted: String) -> Signal {
 }
 
 /// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
-/// (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
+/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
 fn record_id_of_other_table(other: &str, own: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),

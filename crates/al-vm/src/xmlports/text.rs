@@ -321,7 +321,7 @@ impl Session {
             _ => None,
         };
         // A leaf text element is a column of a VariableText export of one table element with no nested one
-        // (corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
+        // (corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
         // elements or a nested one with a text column are not pinned.
         let text_column = |f: &usize| schema.node(*f).kind == ir::XmlNodeKind::Text;
         if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) && (tables.len() != 1 || nested.is_some()) {

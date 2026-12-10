@@ -585,7 +585,7 @@ impl Providers {
 
     /// The Feature Key rows: the served ones, with the rows a Modify stored (`Enabled`) over them.
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
-    /// (corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertCopy_FoundByGetElsewhere, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertTrue_FoundByGet, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertInitRow_ColumnsReadBack, corpus:"LT RV Active Session Writes"/RV_ActiveSession_ModifyAndDeleteInsertedRow, corpus:"LT RV Active Session Writes"/RV_ActiveSession_InsertRolledBackByAssertError).
+    /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);

@@ -355,8 +355,8 @@ pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
 /// A root table element of an Xml export port with `MaxOccurs = Once` and `MinOccurs = Zero`, whose nodes are leaf field elements and
 /// leaf text elements without triggers or MaxOccurs, and whose only trigger, if any, is OnAfterGetRecord. Its export writes the root
 /// with its elements for the first row only, and the XML declaration alone for no row (xmlports/shapes-properties/
-/// corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow ROZ_Fields_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Fields_NoRow ROZ_Fields_NoRow, corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows ROZ_Fields_TwoRows with field elements
-/// only; corpus:"XP ROZ Tests"/ROZ_Warning_SetRecFilterOneRow ROZ_Warning_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Warning_NoRow ROZ_Warning_NoRow, corpus:"XP ROZ Tests"/ROZ_Warning_TwoRows ROZ_Warning_TwoRows with a text element set in
+/// corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Fields_NoRow, corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows with field elements
+/// only; corpus:"XP ROZ Tests"/ROZ_Warning_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Warning_NoRow, corpus:"XP ROZ Tests"/ROZ_Warning_TwoRows with a text element set in
 /// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export, a
 /// table element that is not UseTemporary, no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or
 /// attributes; any other port keeps the refusal. The rows, flow requests and record state the pass in `pass.rs` serves beyond those six

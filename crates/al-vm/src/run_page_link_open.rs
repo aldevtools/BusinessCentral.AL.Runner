@@ -68,7 +68,7 @@ impl Session {
         // Count() counts the linked rows of the view, Find() looks for the buffer's primary key (No for a List whose key is
         // blank, Yes on a Card linked on its own key, reading the row), FindFirst() and FindLast() move Rec to the first or
         // last linked row of the view, and leave the buffer as it was when there is none
-        // (the file header of corpus:"LT SJ RunPageLink Open Find", corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Trap_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_DescFind_Handler_I3_NoRows, corpus:"LT SJ RunPageLink Open Find"/SJ_PositiveDescFind_Handler_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_DescFindLast_Handler_I1, corpus:"LT SJ RunPageLink Open Find"/SJ_ItemCard_Find_Trap_I2, corpus:"LT SJ RunPageLink Open Find"/OpenOn).
+        // (testpage/SjRunPageLinkOpenFind.al:14-21, :314-334, :353-365, :397-425, :427-450).
         let filled = rec.borrow().unpinned_buffer == Some(RUN_PAGE_LINK_OPEN_FILLED);
         let find_read = filled
             && match method {

@@ -501,7 +501,7 @@ impl Session {
                     // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched assigned,
                     // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert Init and Validate, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch Insert and Modify, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary temporary).
                     // Any assignment counts, a field assigned its own default value too
-                    // (corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValue, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValueTextAndBoolean, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterInitAndAssigningTheDefaultValue). Insert, Modify and
+                    // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
                     return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
                 };

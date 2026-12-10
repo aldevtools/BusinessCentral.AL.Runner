@@ -983,7 +983,7 @@ impl Session {
             }
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
-        // corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers, corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        // corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers, corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
         if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
             return answer;
         }

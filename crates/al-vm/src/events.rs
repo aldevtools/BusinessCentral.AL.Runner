@@ -109,7 +109,7 @@ pub struct Registry {
     pub absent: Vec<(String, Unraised)>,
     /// Subscribers (object, routine, lower-case event) to `OnInstallAppPerCompany` and `OnInstallAppPerDatabase` of the
     /// platform codeunit `Extension Triggers` (2000000010), in program order. BC raises them when the subscriber's own app
-    /// is installed (corpus:"LT V Subs"/ExtInstallPerCompany, corpus:"LT V Subs"/ExtInstallPerDatabase, corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted;
+    /// is installed (events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284;
     /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder), so the install run calls them with the app's install
     /// codeunits (`al-testrun` `install.rs`, ADR-046 decision 1).
     pub install_subscribers: Vec<(usize, usize, String)>,
@@ -1178,7 +1178,7 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
-            // corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingBeta.
+            // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
             ir::PublisherRef::Unpicked(twins) => {
                 let w = written();

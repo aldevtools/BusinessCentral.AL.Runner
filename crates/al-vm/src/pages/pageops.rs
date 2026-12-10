@@ -963,7 +963,7 @@ impl Session {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls
                     // included, read-only; Editable(true) there does not widen a View page. Calls
                     // from later triggers leave TestPage.Editable() alone (corpus
-                    // corpus:"CER Tests"/CurrPageEditableTrue_OpenView, corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit, corpus:"Test Page Editable Tests"/ActionEnabledBoundToPageVariable_FollowsTheRow, corpus:"Test Page Editable Tests"/CurrPageEditable_TestPageGetterIgnoresTheRuntimeToggle;
+                    // testpage/TestPageControlEditableRoutes.al:536-555, TestPageEditable_Tests.al:150-180;
                     // their effect on Rec-bound controls is docs/probes-needed.md).
                     Some(v) => {
                         let on = ops::truthy(v)?;

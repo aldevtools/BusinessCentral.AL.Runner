@@ -105,7 +105,7 @@ impl Session {
 
     /// A Page variable whose Page-typed ModalPageHandler called SetRecord, after the run: SetSelectionFilter hands the key filter on
     /// that row as on a row the page stands on, after LookupOK and LookupCancel, and replaces the record's filters, group 2 too
-    /// (corpus:"LT Y41 Sel After Close"/SetRecordCancelHandler G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_LookupOK
+    /// (ui-handlers/Y41SelectionAfterClose.al:198 G401_PageVar_HandlerSetRecord_LookupOK `Id: 3`, count 1, :221
     /// _FilterGroup2View, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_FilterGroup2View _Cancel).
     pub(super) fn closed_on_handler_set_record(&self, st: &St) -> bool {
         let s = st.borrow();

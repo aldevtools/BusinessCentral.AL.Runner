@@ -543,7 +543,7 @@ impl Session {
                 }
                 // A SystemId that an OnBeforeInsertEvent subscriber, the table's OnInsert or a table extension's OnBeforeInsert or
                 // OnInsert sets is kept in the variable and the stored row, without InsertWithSystemId, also through
-                // RecordRef.Insert and on a temporary record (corpus:"LT QR SystemId Events"/QR_TableExt_OnBeforeInsert, corpus:"LT QR SystemId Events"/QR_TableExt_OnInsert, corpus:"LT QR SystemId Events"/QR_RecordRef_Insert_TableExtOnBeforeInsert, corpus:"LT QR SystemId Events"/QR_Temporary_TableExtOnInsert;
+                // RecordRef.Insert and on a temporary record (record/system-fields/QrSystemIdTests.al:56-78, :150-196;
                 // corpus:"LT AT SystemId OnInsert"/AT_SystemId_OnInsert_InsertTrue, corpus:"LT AT SystemId OnInsert"/AT_SystemId_OnInsert_Preset_InsertTrue; corpus:"LT AF SystemId BeforeInsert").
                 if let (false, Some(i), Some(platform), Some(set)) = (keep_id, id_slot, assigned, set_by_code) {
                     let same = |a: &Value, b: &Value| matches!((a, b), (Value::Guid(x), Value::Guid(y)) if x == y);
@@ -803,7 +803,7 @@ impl Session {
                     return Ok(answer);
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
-                // (corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, corpus:"Test Record SystemId"/Record_Modify_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId, corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain).
+                // (corpus record/TestRecordSystemId.al:176-215, :285-330).
                 let (audit, kept) = self.modify_audit(&t, rec, stored.as_deref(), run);
                 // One xRec handle for the events, the triggers and the global trigger, so a change a
                 // subscriber makes to it reaches the rest. When code drives the Modify, xRec equals
