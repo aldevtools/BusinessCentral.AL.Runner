@@ -1,0 +1,9 @@
+# key	entry
+# Main marked every nest it served with the retired assumption xrec-one-across-nested-validate; since the pin of 600cb732 the nest is
+# measured (corpus:"XNV Tests") and runs unflagged. RecTouchedBefore_KeepsMain and RangeInOnInsert_KeepsMain pass on main and head, flagged on neither.
+XVR Tests::Range_Measured	PINNED corpus:"XNV Tests"/Validate_OneProcInnerFilters_ReachesRec xRec.SetRange in the nested trigger shows on Rec (main failed)
+XVR Tests::MarkedOnlyTrue_Measured	PINNED corpus:"XNV Tests"/Validate_OneProcInnerMarkedOnly_ReachesRec xRec.MarkedOnly(true) shows on Rec (main failed)
+XVR Tests::MarkedOnlyFalse_KeepsMain	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec only the shared xRec of the nest; MarkedOnly(false) changes no view and passes as on main, now unflagged
+XVR Tests::SetFilter_KeepsMain	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec only the shared xRec of the nest; SetFilter is not served to Rec (main's result), now unflagged
+XVR Tests::RangeOnOtherVariable_KeepsMain	PINNED corpus:"XNV Tests"/Validate_OtherVarCopy_OwnXRec the other variable has its own xRec; its range does not reach Rec
+XVR Tests::TwoRanges_SecondKeepsMain	PINNED corpus:"XNV Tests"/Validate_OneProcInnerFilters_ReachesRec the first range reaches Rec; the second keeps main's result, so the test still fails (Rec lacks the second filter), now unflagged
