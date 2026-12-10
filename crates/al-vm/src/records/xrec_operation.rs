@@ -177,6 +177,30 @@ impl Session {
         Some(copy)
     }
 
+    /// The events and triggers of a `Rename` of `rec` (table `t`), in BC's order, with `xrec`; `no_call`: the Rename opened no call,
+    /// so its xRec is the one xRec of the operation for a procedure the triggers call ([`XrecOperation::unmeasured_rename_runs`]).
+    pub(crate) fn run_rename_triggers(
+        &mut self,
+        t: &al_data::TableDef,
+        rec: &Rec,
+        xrec: &Rec,
+        no_call: bool,
+    ) -> Result<(), Signal> {
+        if no_call {
+            self.xrec_operation.unmeasured_rename_runs(xrec, true);
+        }
+        let ran = (|| {
+            self.table_event(t, "onbeforerenameevent", rec, Some(xrec), true, None)?;
+            self.run_ext_trigger(t, "OnBeforeRename", rec, Some(xrec))?;
+            if let Some(tr) = self.table_trigger(t, "OnRename") {
+                self.run_trigger(t.object as usize, tr, rec, Some(xrec))?;
+            }
+            self.run_ext_trigger(t, "OnRename", rec, Some(xrec))
+        })();
+        self.xrec_operation.unmeasured_rename_runs(xrec, false);
+        ran
+    }
+
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
     /// variable's slot (clause (2)) when AL code called the Rename (`from_al`) on a table outside Microsoft's apps; else the
     /// variable keeps no slot. Answers what the arm returns.
