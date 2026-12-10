@@ -177,7 +177,9 @@ impl Session {
         let served = start.served && replaced.is_none() && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
-            ReportInherent::Entitlements if served => self.plain_start(start.kind, object),
+            ReportInherent::Entitlements if served && self.entitlements_start_measured(start.kind, object) => {
+                self.plain_start(start.kind, object)
+            }
             _ => {
                 if let Some(asked) = replaced {
                     self.permission_gate_execute_refusing(asked)?;
@@ -185,6 +187,14 @@ impl Session {
                 self.permission_gate_execute_refusing(object)
             }
         }
+    }
+
+    /// The measured calls of an `InherentEntitlements = X` start under a denying set: one assigned set (ae_ of the probe assigns one),
+    /// and a SaveAs not called from an event subscriber, whose calls the routine check skips so OnPreReport would run (the probe
+    /// calls directly). Where the set grants Execute nothing is decided here.
+    fn entitlements_start_measured(&mut self, kind: StartKind, object: usize) -> bool {
+        !matches!(self.execute_verdict(object), Verdict::Deny { .. })
+            || (self.permission_roles.len() == 1 && (kind == StartKind::Run || !self.permission_caller_is_subscriber()))
     }
 
     /// Main's start of a report: a Run raises the Execute denial, a SaveAs goes on (its OnPreReport call is denied).

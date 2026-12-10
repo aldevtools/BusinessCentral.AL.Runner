@@ -369,6 +369,9 @@ codeunit 51623 "RX T93" { Subtype = Test; TestPermissions = Disabled; var Cell: 
 codeunit 51633 "RX T04" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_Plain_Denied() begin asserterror Cell.Lowered('RX A', '', 4); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
 codeunit 51634 "RX T05" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_Entitlements_Denied() begin asserterror Cell.Lowered('RX A', '', 5); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
 codeunit 51635 "RX T06" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_X_TwoSets() begin Cell.Lowered('RX A', 'RX A2', 1); end; }
+codeunit 51695 "RX T95" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_Ent_TwoSets() begin Cell.Lowered('RX A', 'RX A2', 5); end; }
+codeunit 51696 "RX T96" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure RunModal_Ent_TwoSets() begin Cell.Lowered('RX A', 'RX A2', 39); end; }
+codeunit 51697 "RX T97" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure SaveAs_Ent_TwoSets() begin Cell.Lowered('RX A', 'RX A2', 37); end; }
 codeunit 51636 "RX T07" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_X_RequestWindow() begin Cell.Lowered('RX A', '', 6); end; }
 codeunit 51637 "RX T08" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Execute_X() begin Cell.Lowered('RX A', '', 7); end; }
 codeunit 51638 "RX T09" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure Run_X_Variable() begin Cell.Lowered('RX A', '', 8); end; }
@@ -401,9 +404,15 @@ codeunit 51682 "RX T51682" { Subtype = Test; TestPermissions = Disabled; var Cel
 codeunit 51694 "RX T94" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure RunModal_Entitlements_Denied() begin asserterror Cell.Lowered('RX A', '', 39); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
 "#;
 
+/// The runs of this file lower the session's permissions; they do not overlap.
+static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn results() -> &'static CorpusRuntime {
     static RT: std::sync::OnceLock<CorpusRuntime> = std::sync::OnceLock::new();
-    RT.get_or_init(|| run_main(MAIN, &RunOptions::default()))
+    RT.get_or_init(|| {
+        let _one_at_a_time = RUN_LOCK.lock();
+        run_main(MAIN, &RunOptions::default())
+    })
 }
 
 fn result(test: &str) -> &'static al_testrun::runtime::TestResult {
@@ -508,6 +517,9 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
         "SaveAs_X_EntLower",
         "Run_PostReport_X",
         "Run_ItemTrigger_X",
+        "Run_Ent_TwoSets",
+        "RunModal_Ent_TwoSets",
+        "SaveAs_Ent_TwoSets",
     ] {
         refused(test);
     }
@@ -584,11 +596,76 @@ codeunit 51692 "RX T92" { Subtype = Test; TestPermissions = Disabled; var Cell: 
 
 #[test]
 fn a_static_saveas_after_a_substitution_is_refused_for_a_report_with_the_property() {
+    let _one_at_a_time = RUN_LOCK.lock();
     let rt = run_main(SUBSTITUTED, &RunOptions::default());
     let r = rt
         .results()
         .iter()
         .find(|r| r.test == "SaveAs_Substituted_X")
+        .expect("ran");
+    match &r.outcome {
+        Outcome::NotRun(why) => assert!(why.contains("InherentEntitlements"), "{why}"),
+        o => panic!("{o:?}"),
+    }
+}
+
+/// The used-result static SaveAs of an `InherentEntitlements = X` report, called from an event subscriber under a set that grants
+/// Execute on codeunits and not on the report: the routine check skips a subscriber's call, so OnPreReport would run. Not measured
+/// (the probe calls directly), so the start refuses.
+const SUBSCRIBER: &str = r#"
+table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+permissionset 51603 "RX D" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X; }
+report 51612 "RX Entitlements"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'e'; Log.Insert(); end;
+}
+codeunit 51663 "RX Pub"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnGo() begin end;
+}
+codeunit 51664 "RX Sub"
+{
+    var OutS: OutStream; Row: Record "RX Row" temporary;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RX Pub", 'OnGo', '', false, false)]
+    local procedure Go()
+    var Result: Boolean;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        Result := Report.SaveAs(Report::"RX Entitlements", '', ReportFormat::Xml, OutS);
+    end;
+}
+codeunit 51620 "RX Cell"
+{
+    var Mock: Codeunit "Permissions Mock"; Pub: Codeunit "RX Pub";
+    procedure Lowered()
+    var Seeded: Record "RX Row";
+    begin
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Mock.Start();
+        Mock.SetExactPermissionSet('RX D');
+        Pub.OnGo();
+    end;
+}
+codeunit 51692 "RX T92" { Subtype = Test; TestPermissions = Disabled; var Cell: Codeunit "RX Cell"; [Test] procedure SaveAs_Entitlements_FromSubscriber() begin Cell.Lowered(); end; }
+"#;
+
+#[test]
+fn an_entitlements_only_saveas_called_from_a_subscriber_is_refused() {
+    let _one_at_a_time = RUN_LOCK.lock();
+    let rt = run_main(SUBSCRIBER, &RunOptions::default());
+    let r = rt
+        .results()
+        .iter()
+        .find(|r| r.test == "SaveAs_Entitlements_FromSubscriber")
         .expect("ran");
     match &r.outcome {
         Outcome::NotRun(why) => assert!(why.contains("InherentEntitlements"), "{why}"),

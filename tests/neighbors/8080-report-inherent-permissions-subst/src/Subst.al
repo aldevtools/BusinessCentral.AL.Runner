@@ -98,6 +98,67 @@ report 50921 "RSU To"
     end;
 }
 
+report 50922 "RSU Ent"
+{
+    // InherentEntitlements = X: the probe's ae_ shape, started directly and from an event subscriber.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RSU Log";
+    begin
+        Log.Name := 'RSU Ent';
+        Log.Insert();
+    end;
+}
+
+codeunit 50952 "RSU Pub"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnStart(Which: Integer)
+    begin
+    end;
+}
+
+codeunit 50953 "RSU Ent Sub"
+{
+    var
+        OutS: OutStream;
+        Row: Record "RSU Row" temporary;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RSU Pub", 'OnStart', '', false, false)]
+    local procedure OnStart(Which: Integer)
+    var
+        Result: Boolean;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        if Which = 1 then
+            Report.Run(Report::"RSU Ent")
+        else
+            Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+    end;
+}
+
 codeunit 50950 "RSU Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
@@ -145,7 +206,7 @@ codeunit 50960 "RSU Cells"
         Log: Record "RSU Log";
         OutS: OutStream;
 
-    procedure Observe(Role: Code[20]): Text
+    procedure Observe(Role: Code[20]; Which: Integer): Text
     var
         Seeded: Record "RSU Row";
         ErrorText: Text;
@@ -158,7 +219,7 @@ codeunit 50960 "RSU Cells"
         Commit();
         Row.Data.CreateOutStream(OutS);
         Lower.SetExact(Role);
-        asserterror Op();
+        asserterror Op(Which);
         ErrorText := GetLastErrorText();
         ErrorCode := GetLastErrorCode();
         Lower.Restore();
@@ -166,11 +227,23 @@ codeunit 50960 "RSU Cells"
         exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
     end;
 
-    local procedure Op()
+    local procedure Op(Which: Integer)
     var
         Result: Boolean;
+        Pub: Codeunit "RSU Pub";
     begin
-        Result := Report.SaveAs(Report::"RSU From", '', ReportFormat::Xml, OutS);
+        case Which of
+            1:
+                Report.Run(Report::"RSU Ent");
+            2:
+                Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+            3:
+                Pub.OnStart(1);
+            4:
+                Pub.OnStart(2);
+            else
+                Result := Report.SaveAs(Report::"RSU From", '', ReportFormat::Xml, OutS);
+        end;
         Commit();
         Error('RSU no error %1', Result);
     end;
@@ -186,6 +259,62 @@ codeunit 50961 "RSU Tests"
     var
         Cells: Codeunit "RSU Cells";
     begin
-        Error(Cells.Observe('RSU D'));
+        Error(Cells.Observe('RSU D', 0));
+    end;
+}
+
+codeunit 50962 "RSU Tests 2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Entitlements_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 1));
+    end;
+}
+
+codeunit 50963 "RSU Tests 3"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 2));
+    end;
+}
+
+codeunit 50964 "RSU Tests 4"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Entitlements_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 3));
+    end;
+}
+
+codeunit 50965 "RSU Tests 5"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 4));
     end;
 }

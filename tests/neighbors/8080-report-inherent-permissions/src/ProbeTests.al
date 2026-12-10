@@ -338,6 +338,12 @@ codeunit 50851 "RIP Cells X"
                 Report.Run(Report::"RIP IT");
             42:
                 Report.RunModal(Report::"RIP EN");
+            43:
+                Report.Run(Report::"RIP AE");
+            44:
+                Report.RunModal(Report::"RIP AE");
+            45:
+                Result := Report.SaveAs(Report::"RIP AE", '', ReportFormat::Xml, OutS);
         end;
         Commit();
         Error('RIP no error %1', Result);
@@ -949,5 +955,47 @@ codeunit 50897 "RIP NC 38"
     begin
         Observed := Cells.Observe('RIP A', '', 42);
         Error(Observed);
+    end;
+}
+
+codeunit 50898 "RIP NC 39"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_Entitlements_TwoSets()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', 'RIP A2', 43));
+    end;
+}
+
+codeunit 50899 "RIP NC 40"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RunModal_Entitlements_TwoSets()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', 'RIP A2', 44));
+    end;
+}
+
+codeunit 50900 "RIP NC 41"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SaveAs_Entitlements_TwoSets()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', 'RIP A2', 45));
     end;
 }

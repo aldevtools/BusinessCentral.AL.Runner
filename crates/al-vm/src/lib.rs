@@ -1463,6 +1463,8 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
+        // A session starts with no assigned set, whatever a refused test left on this thread (the instances it makes are unrestricted).
+        al_builtins::value::set_born_restricted(false);
         // The session of a run with test data works in the restored company.
         let host = match &engine.test_data {
             Some(td) => host.in_company(td.provider.company()),
