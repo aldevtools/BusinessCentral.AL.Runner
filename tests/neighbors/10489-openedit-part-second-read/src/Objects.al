@@ -1386,3 +1386,261 @@ page 51480 "NB10489 Own Card Host"
         Once: Codeunit "NB10489 Once";
 }
 
+
+// One-fact flips of the measured cells that keep main's single read (review of runner PR 10509, rounds 1 and 2): a host or
+// part trigger no cell has, a second part, a plain part on a Card host or ending with Get.
+
+page 51483 "NB10489 Curr Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Find Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+
+page 51484 "NB10489 Open Page Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Find Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+
+    trigger OnOpenPage()
+    begin
+    end;
+}
+
+page 51485 "NB10489 Curr Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10489 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Walker.Add('PC');
+    end;
+
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    var
+        i: Integer;
+    begin
+        Walker.Add('U(' + Who + ')');
+        if not Walker.KeepsRows() then
+            Rec.DeleteAll();
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+page 51486 "NB10489 Two Part Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Find Part") { ApplicationArea = All; }
+            part(Other; "NB10489 Curr Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 51487 "NB10489 Curr Part Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Curr Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 51488 "NB10489 Plain Card Host"
+{
+    PageType = Card;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Plain Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 51489 "NB10489 Plain Get Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB10489 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 60 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.Get(Walker.DayOf(2));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('P' + Format(Rec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB10489 Walker";
+
+    procedure Ask(Who: Text)
+    var
+        i: Integer;
+    begin
+        Walker.Add('U(' + Who + ')');
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+page 51490 "NB10489 Plain Get Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB10489 Day Host";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB10489 Plain Get Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}

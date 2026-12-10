@@ -478,6 +478,150 @@ codeunit 51481 "NB10489 Tests"
         Host.Close();
         Check('close', Walker.Take(), '');
     end;
+
+    // Round 1: the test opens no TestPage itself (RunModal), so no cell.
+    [Test]
+    [HandlerFunctions('ListHostHandler')]
+    procedure RunModal_ListHost_MainsRead()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+    begin
+        Seed(1, 1, false);
+        HostRow.Get('A');
+        Page.RunModal(Page::"NB10489 List Host", HostRow);
+        Check('open', Walker.Take(), OneRead('G'));
+    end;
+
+    [ModalPageHandler]
+    procedure ListHostHandler(var Host: TestPage "NB10489 List Host")
+    begin
+        Host.OK().Invoke();
+    end;
+
+    // Round 1: a trapped Page.Run, no cell.
+    [Test]
+    procedure TrapPageRun_ListHost_MainsRead()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 1, false);
+        HostRow.Get('A');
+        Host.Trap();
+        Page.Run(Page::"NB10489 List Host", HostRow);
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 1: the host has an (empty) OnAfterGetCurrRecord.
+    [Test]
+    procedure OpenEdit_CurrHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Curr Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 2, MED 1, kept: the host has an empty OnOpenPage, and OnAfterGetRecord still asks.
+    [Test]
+    procedure OpenEdit_EmptyHostOnOpenPage_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Open Page Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 1: the host has a second part; the first part's read is main's.
+    [Test]
+    procedure OpenEdit_TwoPartHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Two Part Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', CopyStr(Walker.Take(), 1, StrLen(OneRead('G'))), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 1: the part has an OnAfterGetCurrRecord; no second Find('=>') after the open read.
+    [Test]
+    procedure OpenEdit_PartWithCurrRecord_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Curr Part Host";
+        Log: Text;
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Log := Walker.Take();
+        if StrPos(Log, 'F(=>)') <> 0 then
+            Error('open: %1', CopyStr(Log, 1, 250));
+        Host.Close();
+    end;
+
+    // Round 1: three asks (the cells ask once or twice).
+    [Test]
+    procedure OpenEdit_ThreeUpdates_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 3, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), OneRead('G'));
+        Host.Close();
+    end;
+
+    // Round 1: the plain part asked Update(true) (its cells ask Update(false)).
+    [Test]
+    procedure OpenEdit_PlainPartUpdateTrue_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Host";
+    begin
+        Seed(1, 1, true);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U(G);' + PlainRead());
+        Host.Close();
+    end;
+
+    // Round 1: the plain part on a Card host.
+    [Test]
+    procedure OpenEdit_PlainPartCardHost_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Card Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U(G);' + PlainRead());
+        Host.Close();
+    end;
+
+    // Round 1: the plain part's OnOpenPage ends with Get on day 2 (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2). Main
+    // reads it from day 1, unlike BC (issue 10534).
+    [Test]
+    procedure OpenEdit_PlainGetPart_MainsRead()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 Plain Get Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Check('open', Walker.Take(), 'U(G);' + PlainRead());
+        Host.Close();
+    end;
 }
 
 // Calls after the second read at the open that no cell made (review of runner PR 10509, round 2, H5): main reads as after its
