@@ -1,44 +1,96 @@
-//! Execute on a report under lowered permissions, where a report declares `InherentPermissions = X`: `Report.Run(Id)`,
-//! `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` of a report with an RDLC layout, a dataset, no request
-//! page and no reportextension, whose InherentPermissions is exactly `X`. Measured by corpus PR 2075 (`corpus-pr2075:"LT RI Report Execute"`, BC 27.5, 28.5, 29.0) under
-//! `SetExactPermissionSet` of one set (assumption `report-inherent-permissions-execute`). Every other start of such a report
-//! is refused where the Execute denial would be raised (`permission_gate_execute_decided`), and so is a report with any other
-//! value of the property; every SaveAs start of such a report reaches that check (`report_save_gate`). A report without the property
-//! keeps the denial.
+//! Execute on a report under lowered permissions, where a report declares `InherentPermissions` or `InherentEntitlements`.
+//! Served: `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no
+//! SubstituteReport, of a report of the probe's shape (`measured_report`: an RDLC layout, one data item, no request page, no
+//! reportextension, OnPreReport its only trigger), whose properties are exactly one of: `InherentPermissions = X` alone or
+//! with `InherentEntitlements = X` (Execute is granted, OnPreReport runs), or `InherentEntitlements = X` alone (main's Execute
+//! denial: Run and RunModal raise it, SaveAs answers false). Measured by corpus PR 2075 (`corpus-pr2075:"LT RI Report Execute"`,
+//! three BC versions) under `SetExactPermissionSet` of one set (assumption `report-inherent-permissions-execute`). Everything
+//! else a report declaring either property is started with refuses where an Execute denial would be raised, before any routine
+//! of the report runs (`report_start_gate` on every Run and every SaveAs start; `report_denial_refused` at the denial).
+//! A report without either property keeps the denial.
 
 use super::*;
 use crate::permissions::Verdict;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::Born;
 
-/// The shape of the probe's reports: an RDLC layout, a dataset, no request page, no reportextension.
-fn measured_report(report: &ir::Report) -> bool {
+/// The shape of the probe's reports (ReportInherentObjects.al): an RDLC layout, a dataset of one data item with no trigger
+/// of its own, no request page, no reportextension, OnPreReport the only trigger (OnInitReport, OnPostReport and
+/// OnPreRendering are not measured) and no procedure.
+fn measured_report(engine: &crate::Engine, object: usize) -> bool {
+    let o = &engine.program.objects[object];
+    let Some(report) = o.report.as_ref() else {
+        return false;
+    };
+    let column_routines = report.items.iter().flat_map(|i| &i.columns).filter(|c| c.routine.is_some()).count();
     report.layout == ir::ReportLayout::Rdlc
         && !report.processing_only
         && report.use_request_page == Some(false)
-        && !report.items.is_empty()
+        && !report.has_request_page
         && report.extensions.is_empty()
+        && report.on_pre.is_some()
+        && report.on_init.is_none()
+        && report.on_post.is_none()
+        && report.on_pre_rendering.is_none()
+        && report.items.len() == 1
+        && report.items.iter().all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
+        && o.routines.len() == 1 + column_routines
 }
 
-/// What a report's `InherentPermissions` decides for its Execute: this is the one owner of the rule. Only the text `X` is
-/// measured (corpus-pr2075:"LT RI Report Execute"); any other value (`x`, `RX`, `R`, `RIMD`) is not.
+/// What a report's two properties decide for its Execute: this is the one owner of the rule. Only the texts `X` are measured
+/// (corpus-pr2075:"LT RI Report Execute"); any other value of either property (`x`, `RX`, `R`, `RIMD`) is not.
 #[derive(PartialEq)]
 pub(crate) enum ReportInherent {
-    /// No property, or `InherentEntitlements` alone (an_ and ae_ of the probe): the plain Execute check decides.
+    /// Neither property: the plain Execute check decides.
     Absent,
-    /// `InherentPermissions = X`, alone or with `InherentEntitlements` (ap_ and ab_): granted only for the served starts.
+    /// `InherentEntitlements = X` alone (ae_ of the probe): the plain denial, for the served starts only.
+    Entitlements,
+    /// `InherentPermissions = X` alone or with `InherentEntitlements = X` (ap_ and ab_): granted for the served starts only.
     X,
-    /// Any other value: not measured, so every Execute denial on the report refuses.
+    /// Any other value or combination (`InherentPermissions = X` with another `InherentEntitlements`): not measured.
     Other,
 }
 
+/// Which kind of start asks: a Run (Run, RunModal, Execute, Print) raises the denial, a SaveAs answers false from the denial of
+/// its OnPreReport call (an_save and ae_save of the probe).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum StartKind {
+    Run,
+    Save,
+}
+
+/// How a start of a report was made: the facts `report_start_gate` compares with the probe's calls.
+#[derive(Clone, Copy)]
+pub(super) struct ReportStart {
+    pub kind: StartKind,
+    /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone, or `Report.SaveAs(Id, '', Xml, OutStream)` with the
+    /// result used.
+    pub served: bool,
+    /// A SubstituteReport subscriber replaced the report of the SaveAs: the report that was asked for.
+    pub replaced: Option<usize>,
+}
+
 impl Session {
-    /// The property of the report (`ReportInherent`).
+    /// The properties of the report (`ReportInherent`).
     pub(crate) fn report_inherent(&self, object: usize) -> ReportInherent {
-        match crate::platform::inherent_text(&self.engine, object).as_deref() {
-            None => ReportInherent::Absent,
-            Some("X") => ReportInherent::X,
-            Some(_) => ReportInherent::Other,
+        let permissions = crate::platform::inherent_text(&self.engine, object, "InherentPermissions");
+        let entitlements = crate::platform::inherent_text(&self.engine, object, "InherentEntitlements");
+        match (permissions.as_deref(), entitlements.as_deref()) {
+            (None, None) => ReportInherent::Absent,
+            (None, Some("X")) => ReportInherent::Entitlements,
+            (Some("X"), None | Some("X")) => ReportInherent::X,
+            _ => ReportInherent::Other,
+        }
+    }
+
+    /// The Execute denial on the report refuses instead of raising BC's denial: the report declares a property, and it is not
+    /// an `Entitlements` report of the probe's shape. Such a report raises the denial, because every start of it passes
+    /// `report_start_gate` before a routine of the report runs, and that gate refuses the starts the probe did not make.
+    pub(crate) fn report_denial_refused(&self, object: usize) -> bool {
+        match self.report_inherent(object) {
+            ReportInherent::Absent => false,
+            ReportInherent::Entitlements => !measured_report(&self.engine, object),
+            ReportInherent::X | ReportInherent::Other => true,
         }
     }
 
@@ -46,9 +98,7 @@ impl Session {
     /// grants it (corpus-pr2075:"LT RI Report Execute"/Report_Run_ExactSetWithoutExecute, ap_run and ab_run). The calls of
     /// the report's own triggers are not checked again (OnPreReport ran in those cells), so the instance is marked unchecked.
     fn grant_execute_by_inherent_x(&mut self, inst: &Inst, object: usize) -> bool {
-        let granted = self.permission_roles.len() == 1
-            && self.report_inherent(object) == ReportInherent::X
-            && matches!(self.execute_verdict(object), Verdict::Deny { .. });
+        let granted = self.permission_roles.len() == 1 && matches!(self.execute_verdict(object), Verdict::Deny { .. });
         if granted {
             assume(Assumption::ReportInherentPermissionsExecute);
             inst.borrow_mut().born = Born(false);
@@ -56,36 +106,44 @@ impl Session {
         granted
     }
 
-    /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run).
-    /// `static_by_id`: the call is `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone and no SubstituteReport
-    /// number. Of a report of the probe's shape (`measured_report`) with `InherentPermissions = X` it goes on where the one
-    /// assigned set grants no Execute; of a report without the property, or with `InherentEntitlements` alone, it raises
-    /// the denial (corpus-pr2075:"LT RI Report Execute"/Report_Run_ExactSetWithoutExecute, an_run, ae_run, an_modal, ae_modal).
-    pub(super) fn report_run_gate(&mut self, inst: &Inst, schema: &Schema, static_by_id: bool) -> Result<(), Signal> {
+    /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
+    /// decided at the start of every Run, RunModal, Execute, Print and SaveAs, before a routine of the report runs. Of a report
+    /// that declares neither property it is main's: a Run raises the denial and a SaveAs goes on. Of a report that declares
+    /// one, under one assigned set that grants no Execute on it (corpus-pr2075:"LT RI Report Execute"):
+    /// - a served start (`ReportStart::served`, no SubstituteReport) of a report of the probe's shape (`measured_report`) with
+    ///   `InherentPermissions = X` alone or with `InherentEntitlements = X` goes on, its triggers unchecked
+    ///   (Report_Run_ExactSetWithoutExecute, Report_Modal_ExactSetWithoutExecute and Report_Save_ExactSetWithoutExecute: ap_ and ab_);
+    /// - a served start of such a report with `InherentEntitlements = X` alone is main's (the Run raises the denial, the
+    ///   SaveAs answers false: ae_run, ae_modal, ae_save);
+    /// - every other start refuses: another start form, another value of either property, a report outside the probe's
+    ///   shape, and a SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one.
+    pub(super) fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         if self.permissions.is_none() || !inst.borrow().born.0 {
             return Ok(());
         }
-        if static_by_id && measured_report(schema.report()) && self.grant_execute_by_inherent_x(inst, schema.object) {
-            return Ok(());
+        let object = schema.object;
+        let inherent = self.report_inherent(object);
+        let replaced_declares = start.replaced.is_some_and(|o| self.report_inherent(o) != ReportInherent::Absent);
+        if inherent == ReportInherent::Absent && !replaced_declares {
+            return match start.kind {
+                StartKind::Run => self.permission_gate_execute(object),
+                StartKind::Save => Ok(()),
+            };
         }
-        self.permission_gate_execute(schema.object)
-    }
-
-    /// Every `Report.SaveAs` start of a report that declares `InherentPermissions`, whatever the value, reaches an Execute
-    /// check here, so a start that runs no trigger of the report cannot run silently. The served start (`served`, from
-    /// `served_save`) is `Report.SaveAs(Id, '', Xml, OutStream)` of a report of the probe's shape with the result used, under
-    /// one assigned set: the report with `InherentPermissions = X` runs where the set grants no Execute on it, and its
-    /// triggers are not checked again (corpus-pr2075:"LT RI Report Execute"/Report_Save_ExactSetWithoutExecute, ap_save and
-    /// ab_save). A report without the property is not decided here: its OnPreReport call is refused the Execute
-    /// (`permission_gate_call`), and the call answers false with the result used, as the probe measured (an_save, ae_save).
-    pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, served: bool) -> Result<(), Signal> {
-        if self.permissions.is_none() || !inst.borrow().born.0 || !self.report_declares_inherent(schema.object) {
-            return Ok(());
+        let served = start.served && start.replaced.is_none() && measured_report(&self.engine, object);
+        match inherent {
+            ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
+            ReportInherent::Entitlements if served => match start.kind {
+                StartKind::Run => self.permission_gate_execute(object),
+                StartKind::Save => Ok(()),
+            },
+            _ => {
+                if let Some(asked) = start.replaced {
+                    self.permission_gate_execute_refusing(asked)?;
+                }
+                self.permission_gate_execute_refusing(object)
+            }
         }
-        if served && measured_report(schema.report()) && self.grant_execute_by_inherent_x(inst, schema.object) {
-            return Ok(());
-        }
-        self.permission_gate_execute(schema.object)
     }
 
     /// The form of the served SaveAs: an Xml save with no parameters and no RecordRef to a stream.
@@ -97,10 +155,5 @@ impl Session {
         target: &SaveTarget,
     ) -> bool {
         format == "Xml" && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_))
-    }
-
-    /// The report declares `InherentPermissions` with any value.
-    pub(crate) fn report_declares_inherent(&self, object: usize) -> bool {
-        self.report_inherent(object) != ReportInherent::Absent
     }
 }

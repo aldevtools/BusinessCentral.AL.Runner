@@ -1327,7 +1327,8 @@ impl Session {
         record_ref: Option<Value>,
         static_by_id: bool,
     ) -> Result<(), Signal> {
-        self.report_run_gate(inst, schema, static_by_id)?;
+        let start = permission_gates::ReportStart { kind: permission_gates::StartKind::Run, served: static_by_id, replaced: None };
+        self.report_start_gate(inst, schema, start)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -2323,6 +2324,8 @@ impl Session {
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
+        // The report asked for, when a SubstituteReport subscriber replaced it (`permission_gates::ReportStart`).
+        let mut replaced = None;
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
@@ -2350,6 +2353,7 @@ impl Session {
                 && schema.report().processing_only
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
+                    replaced = Some(schema.object);
                     (inst, schema) = self.report_by_number(id, Some(&n))?;
                 }
             }
@@ -2384,6 +2388,7 @@ impl Session {
                             s.name()
                         ));
                     }
+                    replaced = Some(schema.object);
                     (inst, schema) = (i, s);
                 }
                 document_ready = true;
@@ -2391,7 +2396,7 @@ impl Session {
             (inst, schema, false)
         };
         let served = at != 0 && result_used && self.served_save(&format, &parameters, record_ref, &target);
-        self.report_save_gate(&inst, &schema, served)?;
+        self.report_start_gate(&inst, &schema, permission_gates::ReportStart { kind: permission_gates::StartKind::Save, served, replaced })?;
         let custom = (format != "Xml")
             .then(|| self.custom_layout(&schema))
             .transpose()?

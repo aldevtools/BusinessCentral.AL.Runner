@@ -1164,6 +1164,17 @@ impl Session {
     #[cold]
     #[inline(never)]
     pub(crate) fn permission_gate_execute_decided(&mut self, object: usize) -> Result<(), Signal> {
+        self.execute_decided(object, false)
+    }
+
+    /// `permission_gate_execute_decided` where a denial on a report refuses, whatever the report declares (`report_start_gate`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn permission_gate_execute_refusing_decided(&mut self, object: usize) -> Result<(), Signal> {
+        self.execute_decided(object, true)
+    }
+
+    fn execute_decided(&mut self, object: usize, refuse_report: bool) -> Result<(), Signal> {
         if self.permission_caller.or_else(|| self.frames.last().copied()) == Some(object) {
             return Ok(());
         }
@@ -1171,11 +1182,11 @@ impl Session {
         match self.execute_verdict(object) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
-            // The report's InherentPermissions = X grants its Execute only for the entries `reports/permission_gates.rs` serves.
-            Verdict::Deny { .. } if access.kind == 3 && self.report_declares_inherent(object) => {
+            // A report's InherentPermissions or InherentEntitlements decide its Execute only for the starts `reports/permission_gates.rs` serves.
+            Verdict::Deny { .. } if access.kind == 3 && (refuse_report || self.report_denial_refused(object)) => {
                 Err(Signal::unsupported(unpinned_denial(
                     access,
-                    "an Execute denial on a report that declares InherentPermissions, outside the starts served for the value X (Report.Run(Id), Report.RunModal(Id), Report.SaveAs(Id, '', Xml, OutStream))",
+                    "an Execute denial on a report that declares InherentPermissions or InherentEntitlements, outside the starts served (Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) of the measured report with InherentPermissions = X or InherentEntitlements = X)",
                 )))
             }
             Verdict::Deny { by, .. } => {
