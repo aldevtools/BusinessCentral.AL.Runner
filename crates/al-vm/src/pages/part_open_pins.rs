@@ -27,6 +27,9 @@ pub(super) enum OpenRead {
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
+    /// The plain part opens on the row its OnOpenPage left Rec on and reads again from the row it stands on
+    /// (`part_refill_at_open.rs` `reread_part_from_its_row`).
+    PlainOnRec,
 }
 
 /// The test's own call that opened the host.
@@ -118,6 +121,13 @@ const CELLS: &[Cell] = &[
         read: OpenRead::Plain,
     },
     Cell {
+        host: PLAIN_HOST,
+        part: GET_PART,
+        callees: GET_CALLEES,
+        opens: &[OPEN_EDIT],
+        read: OpenRead::PlainOnRec,
+    },
+    Cell {
         host: LIST_PLUS_HOST,
         part: EMPTY_PART,
         callees: EMPTY_CALLEES,
@@ -153,17 +163,51 @@ impl Session {
         asks: &[bool],
         host_own: bool,
     ) -> Result<Option<OpenRead>, Signal> {
+        let on_row = {
+            let p = part.borrow();
+            p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
+        };
+        if !on_row {
+            return Ok(None);
+        }
+        self.cell_of(host, part, asks, host_own)
+    }
+
+    /// At the open read of part `part`, before it reads: whether the asks its host's read made so far, the host and the part
+    /// are the cell whose part opens on the row its OnOpenPage left Rec on (`OpenRead::PlainOnRec`). The part holds no edit.
+    pub(super) fn part_opens_on_rec_for_cell(&mut self, part: &St) -> Result<bool, Signal> {
+        let Some((host, idx)) = part
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, i)| h.upgrade().map(|h| (h, *i)))
+        else {
+            return Ok(false);
+        };
+        let Some((asks, host_own)) = host
+            .borrow()
+            .open_read_asks
+            .from_host_read()
+            .map(|(asks, own)| (asks.to_vec(), own))
+        else {
+            return Ok(false);
+        };
+        let clean = {
+            let p = part.borrow();
+            p.open && !p.draft && !p.dirty
+        };
+        if !clean || asks.iter().any(|(i, _)| *i != idx) {
+            return Ok(false);
+        }
+        let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
+        Ok(self.cell_of(&host, part, &saves, host_own)? == Some(OpenRead::PlainOnRec))
+    }
+
+    /// `open_cell` for a part whose own state the caller checked.
+    fn cell_of(&mut self, host: &St, part: &St, asks: &[bool], host_own: bool) -> Result<Option<OpenRead>, Signal> {
         let route = {
             let h = host.borrow();
-            let p = part.borrow();
-            let state = h.still_as_opened()
-                && h.cursor == Cursor::Row
-                && !h.draft
-                && !h.dirty
-                && p.open
-                && p.cursor == Cursor::Row
-                && !p.draft
-                && !p.dirty;
+            let state = h.still_as_opened() && h.cursor == Cursor::Row && !h.draft && !h.dirty;
             match (state, h.test_open_edit(), h.test_open_view()) {
                 (true, true, _) => Route::OpenEdit,
                 (true, _, true) => Route::OpenView,
@@ -369,6 +413,23 @@ const PLAIN_PART: &[&str] = &[
     "trigger onaftergetrecord: begin Walker.Add(('P' + Format(Rec.\"Day No.\"))); end",
 ];
 
+/// Probe PR 2071 page 69913 "PAG OP Plain Get Part": a plain part whose OnOpenPage fills 30 days and ends with Get on day 2
+/// (its host, page 69918 "PAG OP Plain Get Host", reads as `PLAIN_HOST`).
+const GET_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    "trigger onopenpage: var No: Integer; begin for No := 1 to 30 do begin Rec.Init(); Rec.\"Day\" := \
+     Walker.DayOf(No); Rec.\"Day No.\" := No; Rec.Insert(); end; Rec.Get(Walker.DayOf(2)); Walker.Add(('O' + \
+     Format(Walker.DayNo(Rec.\"Day\")))); end",
+    "trigger onaftergetrecord: begin Walker.Add(('P' + Format(Walker.DayNo(Rec.\"Day\")))); end",
+];
+
 /// Probe PR 2071 page 69919 "PAG OP Own After Host": the host asks its own `Update(false)` after the part's procedure,
 /// once (codeunit 69921 "PAG OP Once").
 const OWN_AFTER_HOST: &[&str] = &[
@@ -422,6 +483,14 @@ const FIND_CALLEES: &[&str] = &[
      Found then begin Pos := DayOf(No); Fill(Row, Pos); end; Add(((((('F(' + Which) + ')=') + YesNo(Found)) + \
      ':') + Format(DayNo(Pos)))); exit(Found); end",
     "\"«W»\".YesNo: begin if Value then begin exit('Y'); end; exit('N'); end",
+];
+
+/// The procedures of `GET_PART` and its host: the part's Ask and codeunit 69924 "PAG OP Walker".
+const GET_CALLEES: &[&str] = &[
+    "\"«P»\".Ask: begin Walker.Add((('U(' + Who) + ')')); CurrPage.Update(false); end",
+    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+    "\"«W»\".DayNo: begin exit(((Day - DMY2Date(1, 1, 2030)) + 1)); end",
+    "\"«W»\".DayOf: begin exit(((DMY2Date(1, 1, 2030) + No) - 1)); end",
 ];
 
 /// The same for the part with the empty OnOpenPage: its own Ask and the walker.

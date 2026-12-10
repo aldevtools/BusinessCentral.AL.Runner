@@ -32,6 +32,13 @@ impl OpenReadAsks {
         self.own = true;
     }
 
+    /// The asks of the host's read so far and whether the host asked an `Update` of its own, as `take_from_host_read`
+    /// takes them, without taking them (the part's open read, before the open ends: `part_open_pins.rs`
+    /// `part_opens_on_rec_for_cell`).
+    pub fn from_host_read(&self) -> Option<(&[(usize, bool)], bool)> {
+        (!self.from_host_read.is_empty() && !self.other).then_some((&self.from_host_read[..], self.own))
+    }
+
     /// The asks of the host's read, when no other code asked a part's `Update` after them, and whether the host asked an
     /// `Update` of its own during the open; `None` when nothing was noted or other code asked too. Leaves the record empty.
     pub fn take_from_host_read(&mut self) -> Option<(Vec<(usize, bool)>, bool)> {

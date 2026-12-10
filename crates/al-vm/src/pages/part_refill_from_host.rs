@@ -59,6 +59,9 @@ pub enum RefillFrom {
     Open,
     /// The host's Next after that (`part_refill_at_open.rs` `calls_after_open_refill_measured`).
     NextAfterOpen,
+    /// The plain part's second read on the row its OnOpenPage left Rec on at the open (`part_refill_at_open.rs`
+    /// `reread_part_from_its_row`).
+    PlainOnRec,
 }
 
 impl Session {

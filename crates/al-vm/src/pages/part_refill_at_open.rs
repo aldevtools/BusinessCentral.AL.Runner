@@ -41,7 +41,7 @@
 
 use super::code_close_veto::TriggerKind;
 use super::part_open_pins::OpenRead;
-use super::part_refill_from_host::RefillFrom;
+use super::part_refill_from_host::{HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -116,7 +116,31 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+            OpenRead::PlainOnRec => self.reread_part_from_its_row(&part),
         }
+    }
+
+    /// The plain part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
+    /// `open_part_on_row_left_by_onopenpage`) reads again from the row it stands on as it opened, without the read of that row
+    /// after the rows above; its host's close reads it (probe PR 2071 `OpenEdit_ListPlus_PlainPartGetDay2` `open`
+    /// `2|O2;U(G);P2;...;P21;P2;P1;P2;P2;...;P21;P2;P1;`, `close` `P2;`).
+    fn reread_part_from_its_row(&mut self, part: &St) -> Result<(), Signal> {
+        assume(Assumption::PlainPartGetLaterRow);
+        {
+            let mut p = part.borrow_mut();
+            p.refresh.cancel();
+            p.window.clear();
+            p.part_reads_again_on_row = true;
+        }
+        let r = self.open_part_on_host_row(part);
+        let mut p = part.borrow_mut();
+        p.part_reads_again_on_row = false;
+        p.host_refill = if r.is_ok() {
+            HostRefill::Done(RefillFrom::PlainOnRec)
+        } else {
+            HostRefill::None
+        };
+        r
     }
 
     /// The host asked its own `Update(false)` in the OnAfterGetRecord that asked the part's (probe PR 2071
@@ -166,6 +190,8 @@ impl Session {
         match from {
             RefillFrom::Open => matches!(moves[..], [] | [(true, TestCall::Page(First | Last | Next | Previous))]),
             RefillFrom::NextAfterOpen => matches!(moves[..], [(false, TestCall::Page(Next))]),
+            // After the plain part's second read on its row: no call (`OpenEdit_ListPlus_PlainPartGetDay2` `close` `P2;`).
+            RefillFrom::PlainOnRec => moves.is_empty(),
             RefillFrom::Validate => false,
         }
     }

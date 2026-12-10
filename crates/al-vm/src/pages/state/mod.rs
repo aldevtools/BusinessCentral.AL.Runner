@@ -543,6 +543,9 @@ pub struct PageState {
     pub gone_row_settled: bool,
     /// A list part opens on the row the host's code left its Rec on (`part_rec_row.rs`): its open read reads the rows above.
     pub part_on_host_row: bool,
+    /// With `part_on_host_row`: the part reads again from the row it stands on at its host's open
+    /// (`part_refill_at_open.rs` `reread_part_from_its_row`): after the rows above, the client reads that row no more.
+    pub part_reads_again_on_row: bool,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
