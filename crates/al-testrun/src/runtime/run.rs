@@ -1262,27 +1262,13 @@ fn run_codeunit_inner(
                         let unexecuted = session.end_ui_scope();
                         let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
-                        // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
-                        // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
-                        // test the runner raises it: the test fails with the error, whose AL call stack has no frame of the
-                        // test, and is rolled back (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone,
-                        // T8-T11, under TestIsolation = Codeunit and Function, oracle of BC 28.5). A row committed before stays
-                        // under Codeunit; under Function the checkpoint restore removes it (T11). Measured for the default
-                        // TransactionModel only: AutoRollback is not run. TestIsolation = Disabled is refused before the run.
-                        let result = match result {
-                            Ok(_) if unexecuted.is_empty() => match session.deferred_insert_table() {
-                                Some(_) if model == al_vm::TxModel::AutoCommit => {
-                                    let mut e = session.take_deferred_insert_error().expect("checked");
-                                    e.call_stack.clear();
-                                    Err(Signal::Error(Box::new(e)))
-                                }
-                                Some(t) => Err(Signal::unsupported(format!(
-                                    "the test ends while the error of a duplicate-key Insert into table {t} is deferred: whether the test runner raises it at the end of the test is measured only for the default TransactionModel"
-                                ))),
-                                None => result,
-                            },
-                            r => r,
-                        };
+                        let result = super::deferred_end::deferred_insert_at_end(
+                            session,
+                            result,
+                            model,
+                            isolation,
+                            unexecuted.is_empty(),
+                        );
                         let outcome = match result {
                             // AutoRollback rolls the test's work back the moment it finishes, pass
                             // or fail (record/TestTransactionModelAutoRollback.al:Test01-Test03).
@@ -1467,9 +1453,7 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                if !e.call_stack.is_empty() {
-                    stacks.push((name.clone(), e.call_stack.clone()));
-                }
+                scratch.keep_stack(&name, e, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
@@ -1512,6 +1496,7 @@ fn run_codeunit_inner(
                     test: name.clone(),
                     outcome: outcome.clone(),
                     call_stack: last_stack(stacks, &name),
+                    frames: scratch.frames_of(&name),
                     time: took,
                     slept_ms,
                     coverage: cov.clone(),
@@ -1628,7 +1613,7 @@ fn discover(
 }
 
 /// The call stack recorded last for test `name` (empty when none was).
-fn last_stack(stacks: &[(String, String)], name: &str) -> String {
+pub(super) fn last_stack(stacks: &[(String, String)], name: &str) -> String {
     stacks
         .iter()
         .rev()
@@ -1654,6 +1639,7 @@ fn not_run_after_panic(
                 test: name.clone(),
                 outcome: outcome.clone(),
                 call_stack: String::new(),
+                frames: Vec::new(),
                 time: std::time::Duration::ZERO,
                 slept_ms: 0,
                 coverage: Vec::new(),
@@ -2507,6 +2493,9 @@ fn start_isolation(
     onrun_from: u64,
 ) -> (Option<Checkpoint>, Option<crate::isolation::CodeunitSequences>) {
     let checkpoint = (isolation == TestIsolation::Function).then(|| Checkpoint::take(session));
+    // What the SaveValues pages hold, for the end of each test (al-vm `pages/open/values_test_end.rs`); not in a scratch run.
+    let page_values = session.begin_page_values(checkpoint.is_some() && !execute);
+    let checkpoint = checkpoint.map(|c| c.with_page_values(page_values));
     // The transaction ends an earlier codeunit noted for its sequences (CodeunitSequences::begin) end here.
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)

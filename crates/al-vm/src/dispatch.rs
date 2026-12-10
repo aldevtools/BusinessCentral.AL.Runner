@@ -3,23 +3,23 @@
 //!
 //! Semantics, with the corpus tests that pin them:
 //! - Subscriber parameters are matched to the publisher's by name; a
-//!   subscriber may declare any subset (codeunits/TestCodeunitEventSenderPosition.al:
+//!   subscriber may declare any subset (corpus:"Test Codeunit Evt SenderPos":
 //!   a trailing parameter may be omitted), and with `IncludeSender` the
 //!   one parameter that matches no publisher parameter is the sender, at any
 //!   position (same file, SenderFirst/Middle/Last).
 //! - `var` parameters write back to the publisher (codeunits/TestEventContracts.al:12,
 //!   record/TestTableEventByRefMutation.al:23).
 //! - An error in a subscriber reaches the publisher's caller
-//!   (codeunits/TestEventUnderscoreName.al, UnderscoredEvent_SubscriberError_Propagates).
+//!   (corpus:"Test Event Underscore Name", UnderscoredEvent_SubscriberError_Propagates).
 //! - A `Manual` subscriber fires only on instances bound by `BindSubscription`
-//!   (codeunits/TestEventManualBinding.al, Contracts 1-3), once per bound
+//!   (corpus:"Test Event Manual Binding", Contracts 1-3), once per bound
 //!   instance (Contract 7), on the bound instance itself (Contract 2). A
 //!   binding lasts until `UnbindSubscription` or until the last reference to
-//!   the instance is gone (TestEventManualBinding.al Contract 10,
-//!   TestEventManualBindingByValue.al); a `SingleInstance` codeunit is its
+//!   the instance is gone (corpus:"Test Event Manual Binding" Contract 10,
+//!   corpus:"Test Manual Bind By Value"); a `SingleInstance` codeunit is its
 //!   session-wide instance, so it is never gone.
 //! - Isolated events: each subscriber is its own transaction when nothing is
-//!   pending (codeunits/TestIsolatedEventSubscriberError.al).
+//!   pending (corpus:"Test Isolated Event Sub Error").
 //!
 //! Event dispatch: publishers run their subscribers; EventCall; isolated events. Entry points:
 //! `publish`, `raise`, `event_targets`, `has_listeners`, `subscription`.
@@ -134,7 +134,7 @@ impl Session {
                     copy
                 }
                 // A Notification handed by value to an event is the caller's own notification: a subscriber's SetData and Message
-                // reach the publisher's caller (events/binding-senders/NotificationByValue.al:Event_ByValueArgument_SubscriberChanges).
+                // reach the publisher's caller (corpus:"LT NBV Tests"/Event_ByValueArgument_SubscriberChanges).
                 (a @ Value::Library(al_builtins::library_kind::LibraryKind::Notification, _), false) => a,
                 // An unknown event argument a subscriber passes on to its own event stays unknown (see `call_inner`).
                 (a @ Value::Unknown(_), false) => a,
@@ -159,7 +159,7 @@ impl Session {
             match (o.kind, o.rec_slot) {
                 // The sender of a reportextension's event is the report variable the extension belongs to: the subscriber
                 // calls the report's procedures and the extension's, and sees the state the caller set before the raise
-                // (ReportExtensionSender.al:Sender_IsTheRaisingReportVariable, Sender_TwoReportVariables, Sender_FreshReportVariable).
+                // (corpus:"LT RS Report Extension Sender"/Sender_IsTheRaisingReportVariable, Sender_TwoReportVariables, Sender_FreshReportVariable).
                 (al_ir::ObjKind::ReportExtension, _) => {
                     match instance.borrow().base.as_ref().and_then(std::rc::Weak::upgrade) {
                         Some(base) => Some(Value::Codeunit(base)),
@@ -174,7 +174,7 @@ impl Session {
                 }
                 // The sender of a page extension's event is the page instance the extension runs on, as a `Page` variable: the
                 // subscriber calls base and extension procedures through it, which read that instance's live Rec and variables
-                // (PageExtensionSender.al:Card_SubscriberSeesSender, Card_HeldSender_CallsWhileOpen, Card_TwoPagesTwoSenders,
+                // (corpus:"LT PES Page Extension Sender"/Card_SubscriberSeesSender, Card_HeldSender_CallsWhileOpen, Card_TwoPagesTwoSenders,
                 // List_SenderPerRow, Document_HeaderAndLinesSenders).
                 (al_ir::ObjKind::PageExtension, _) => {
                     let base = instance.borrow().base.as_ref().and_then(std::rc::Weak::upgrade);
@@ -195,13 +195,13 @@ impl Session {
                 (al_ir::ObjKind::Codeunit, _) => Some(Value::Codeunit(instance)),
                 // The sender of a page's event is the page (a `Page` variable), not its Rec: Item Tracking Lines
                 // publishes with IncludeSender and Asm. Item Tracking Mgt. takes `var sender: Page "Item Tracking
-                // Lines"`. Pinned by pages/triggers/PageEventSender.al:PageEvent_FromOpenPage_SenderIsTheOpenedPage, PageEvent_FromPageVariable_SenderIsTheVariable.
+                // Lines"`. Pinned by corpus:"LT PgSender Tests"/PageEvent_FromOpenPage_SenderIsTheOpenedPage, PageEvent_FromPageVariable_SenderIsTheVariable.
                 (al_ir::ObjKind::Page, _) => match o.globals.iter().position(|g| g.name == "CurrPage") {
                     Some(slot) => Some(instance.borrow().globals[slot].clone()),
                     None => return unsupported(format!("{}: IncludeSender on a page without CurrPage", r.name)),
                 },
                 // The sender of a report's event is the running report, as a Report variable: the subscriber calls the
-                // report's procedures and sees its state (pages/triggers/P84ReportSender.al).
+                // report's procedures and sees its state (corpus:"LT P84 RptSnd Tests").
                 (al_ir::ObjKind::Report, _) => Some(Value::Codeunit(instance)),
                 (_, Some(slot)) => Some(instance.borrow().globals[slot].clone()),
                 _ => return unsupported(format!("{}: IncludeSender on a {}", r.name, o.kind)),
@@ -219,7 +219,7 @@ impl Session {
             sender,
         };
         // The publisher's event frame stands below its subscribers' (corpus
-        // session-system/TestSessionInformationCallstackContracts.al:187).
+        // corpus:"Probe Session Callstack"/CharAt).
         self.frames.push(object);
         self.call_stack.push(crate::CallFrame {
             event: true,
@@ -264,11 +264,11 @@ impl Session {
     pub(crate) fn raise(&mut self, ev: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         let from_publisher = std::mem::take(&mut self.events.publish_frame);
         // A table event (OnAfterInsertEvent and the others the platform raises) puts no frame of its own
-        // between the subscriber and the code that raised it (session-system/TestSessionCallstackSourcesContracts.al:
+        // between the subscriber and the code that raised it (corpus:"Probe Callstack Sources":
         // Callstack_FromTablePageReportAndExtensionCode, `table event`); page events and Global Triggers are
         // not measured, except these page events, whose subscriber stands right above the code that raised them as well
-        // (events/P128CallstackPageEvents.al:189-193, lt-ms-refusals-129/P129CallstackEvents.al:269-272,
-        // lt-ms-refusals-135/P135CallstackPage.al:244-246).
+        // (corpus:"LT P128 PE Tests"/P128_Callstack_PagePlatformEvents, corpus:"LT P129 CS Events"/P129_Callstack_IntegrationEventOfATableAndOfAPage,
+        // corpus:"LT P135 CS Tests Page"/P135_Callstack_PagePlatformEvents).
         let pinned_page_event = matches!(
             ev.event,
             "onopenpageevent"
@@ -382,7 +382,7 @@ impl Session {
             // An Isolated event runs each subscriber in its own transaction: with nothing pending
             // in the caller's, a subscriber's error is swallowed and only its writes are rolled
             // back; with a write pending the event is not isolated and the error propagates
-            // (codeunits/TestIsolatedEventSubscriberError.al). The swallowed error becomes the last
+            // (corpus:"Test Isolated Event Sub Error"). The swallowed error becomes the last
             // error, and a subscriber that succeeds has its writes committed (corpus
             // record/TestTableEventSequenceContracts.al:IsolatedEvent_SubscriberError_BecomesTheLastError_...).
             *self
@@ -443,8 +443,9 @@ impl Session {
             });
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
-            self.runner_log_op(None);
+            self.runner_log_subscriber(isolate, true);
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
             self.events.next_option_carried.clear();
@@ -627,7 +628,7 @@ impl Session {
         }
         // Inside one app, subscribers run in ascending codeunit id, a bound manual one among them (corpus
         // record/TestTableEventSequenceContracts.al:Subscribers_RunInAscendingCodeunitIdOrder_...;
-        // events/subscriber-order/BwSubscriberOrderTests.al:66-67 for five codeunits whose names, namespaces and
+        // corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfThisApp_FiveSubscriberCodeunits for five codeunits whose names, namespaces and
         // files predict other orders); the sort is stable, so one codeunit's subscribers keep their declaration order.
         let program = &engine.program;
         let id_of = |s: &crate::events::Subscriber| program.objects[s.object].id.unwrap_or(0);
@@ -636,9 +637,9 @@ impl Session {
             targets.sort_by_key(|(s, _)| id_of(s));
             return Ok(targets);
         }
-        // Across apps, app by app in dependency order (BwSubscriberOrderTests.al:52-56: `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on
+        // Across apps, app by app in dependency order (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfADependencyApp_AcrossFourApps: `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on
         // BC 27.5, 28.5 and 29.0, where A, B, C and the main app depend on each other in that order), also where an app
-        // has lower subscriber codeunit ids than an app it depends on (BwSubscriberOrderTests.al:150: `A;B1;B2;C;M;`, B
+        // has lower subscriber codeunit ids than an app it depends on (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_DependentAppsWithLowerSubscriberIds_AcrossFourApps: `A;B1;B2;C;M;`, B
         // and C with lower ids than A). The probes cannot tell dependency order from publish order (CI publishes in
         // dependency order). Apps that do not depend on each other: see `outside` below.
         let mut lowest: Vec<(usize, u32)> = Vec::new();
@@ -697,7 +698,7 @@ impl Session {
 
     /// The instance a static (automatic) subscriber runs on: the session's one instance for a
     /// `SingleInstance` codeunit, else a fresh one per event, so its globals start at their defaults
-    /// every time (corpus record/TestTableEventSequenceContracts.al:Insert_EventsAndTrigger_WithAndWithoutRunTrigger,
+    /// every time (corpus:"Probe Table Events"/Insert_EventsAndTrigger_WithAndWithoutRunTrigger,
     /// where the After event sees `hits=0` after the Before event counted 1).
     fn static_instance(&mut self, object: usize) -> Result<Inst, Signal> {
         let fresh = al_builtins::instance_cycles::shared(Instance {
@@ -825,13 +826,13 @@ impl Session {
             .iter()
             .position(|b| b.instance.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
         if bind {
-            // Not Manual: false, no error (codeunits/TestEventManualBinding.al Contract 5, the
+            // Not Manual: false, no error (corpus:"Test Event Manual Binding" Contract 5, the
             // Boolean form only; the statement form is not pinned).
             if !manual {
                 return if ret_used {
                     Ok(Value::Boolean(false))
                 } else {
-                    // corpus record/TestTableEventSequenceContracts.al:BindSubscription_Manual_Twice_And_Static_Errors
+                    // corpus:"Probe Table Events"/BindSubscription_Manual_Twice_And_Static_Errors
                     Err(binding_error(
                         crate::object_ids::declared_id(self.engine.program.objects[object].id)?,
                         "The codeunit does not use manual binding",
@@ -874,7 +875,7 @@ impl Session {
             self.sync_active_instances();
             Ok(Value::Boolean(true))
         } else if ret_used {
-            // The corpus pins only that it does not raise (TestEventContracts.al Contract 6).
+            // The corpus pins only that it does not raise (corpus:"Test Event Contracts" Contract 6).
             Ok(Value::Boolean(false))
         } else {
             Ok(Value::Null)
@@ -902,14 +903,14 @@ const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 const TESTS_TESTLIBRARIES: &str = "5d86850b-0d76-4eca-bd7b-951ad998e997";
 
 /// Measured on BC 27.5, 28.5 and 29.0, not derived from a rule (the order of apps that do not depend on each other is not
-/// predictable across the probes: corpus PR 883 and BwSubscriberOrderTests.al:253). Base Application's
+/// predictable across the probes: corpus PR 883 and corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder). Base Application's
 /// GlobalTriggerManagement (codeunit 49) .OnAfterGetDatabaseTableTriggerSetup, in the corpus TestLibraries job:
 /// - XApp D (e92be076-...) runs, then Tests-TestLibraries' 130011 "Backup Management", then the main corpus app
 ///   (a1b2c3d4-...): corpus PR 883, tests/al-language-testlibraries/test-framework/setup-order/Y3SetupOrderTests.al:38-46
 ///   (`M: seq=2 in=YesYesYesYes | D: seq=1 in=NoNoNoNo`);
 /// - 130011 runs before the corpus testlibraries app (a93b8636-...): tests/al-language-testlibraries/test-framework/trigger-setup/
-///   BiTriggerSetup.al:21-22;
-/// - XApp C (0df0fadc-...) runs before 130011: Y3SetupOrderTests.al:22-25 (`C: seq=2 in=NoNoNoNo | A: seq=1 in=NoNoNoNo`,
+///   the file header of corpus:"LT BI Trigger Setup";
+/// - XApp C (0df0fadc-...) runs before 130011: corpus:"LT Y3 Setup Order"/SetupOrder_MicrosoftTestLibrariesAgainstPartnerApps (`C: seq=2 in=NoNoNoNo | A: seq=1 in=NoNoNoNo`,
 ///   neither saw 130011's flags). XApp A and XApp D come before C through C's dependencies.
 /// - XApp A (cd6a4292-...) runs before 130011 too: the same line, A runs first and does not see 130011's flags (the order
 ///   that lets the corpus install routine "LT UT Install" run in the TestLibraries job, al-runner issue 6665).
@@ -980,7 +981,7 @@ fn app_order(
     }
     // Apps under test that do not depend on each other. BC visits the apps in ascending app id and places each
     // app's dependencies before it (depth first, post-order), the dependencies themselves in ascending app id:
-    // - corpus branch al-runtime-rs-staging-ua (bump PR 794), events/subscriber-order/BwSubscriberOrderTests.al
+    // - corpus branch al-runtime-rs-staging-ua (bump PR 794), corpus:"LT BW Subscriber Order Tests"
     //   SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps and
     //   SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp: A runs before F (lower app id; F has the
     //   earlier name, the lower subscriber ids and was published first);
@@ -998,10 +999,10 @@ fn app_order(
         return measured;
     }
     // Every app in ascending app id, each app's dependencies before it (depth first, post-order). Pinned for apps that do
-    // not depend on each other by events/subscriber-order/TtSubscriberOrderTests.al:37-44 (`N;A;M;T;` on every major:
+    // not depend on each other by corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps (`N;A;M;T;` on every major:
     // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
     // issue 6924).
-    // Pinned by events/subscriber-order/BwSubscriberOrderTests.al SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
+    // Pinned by corpus:"LT BW Subscriber Order Tests" SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
     let models = visit_orders(&program.apps, graph);
     models[0].1.iter().copied().filter(|a| order.contains(a)).collect()
 }

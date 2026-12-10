@@ -1,6 +1,6 @@
 //! A read of an unloaded field of a partial record in the context of its own Delete(true): the OnAfterDeleteEvent subscriber reads a
 //! field the SetLoadFields did not load (al-runner issue 6924, waldo's 'Quantity to Ship' case). Delete(true) loads the whole row first,
-//! so the subscriber and the caller's buffer afterwards read the stored value (record/load-fields/P170JitLoadGone.al WA_Delete_*,
+//! so the subscriber and the caller's buffer afterwards read the stored value (corpus:"LT PG Jit Load Gone" WA_Delete_*,
 //! WA_Delete_Control_PlainTable, WA_Delete_Control_TriggerTable). A row deleted through ANOTHER variable keeps the pinned JIT error.
 
 const SRC: &str = r#"

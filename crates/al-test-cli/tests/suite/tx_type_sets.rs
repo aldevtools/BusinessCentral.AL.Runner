@@ -39,8 +39,8 @@ fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
     let want = |n: &str| -> Vec<&str> {
         let no: u32 = n[3..5].parse().unwrap();
         match no {
-            // Pinned: UpdateNoLocks then Update and Report (ProbeSystemEnumMembers.al:114-141), Snapshot and Browse
-            // (PlTDatabase.al:143-171); Update then Snapshot (TestClearAllTransactionTypeContracts.al:274-286); a set to the
+            // Pinned: UpdateNoLocks then Update and Report (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows), Snapshot and Browse
+            // (corpus:"LT PlT Database"/CurrentTransactionType_ReadsWorkInBrowseAndReport); Update then Snapshot (corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored); a set to the
             // type the transaction has after a write. After a read the set to the type it has rests on the open probe.
             1..=5 | 7 | 8 | 35 => vec![],
             6 | 9..=15 => vec![SET_AFTER_START],

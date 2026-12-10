@@ -97,6 +97,12 @@ pub struct Manifest {
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
     /// `Dependencies::add_implied_to_folders`, al-runner issue 10028); empty for every other app.
     pub implied_dependencies: Vec<String>,
+    /// `propagateDependencies` of the app's own app.json (absent is `false`); `None` for a dependency package, whose
+    /// manifest's value is not read (al-sema `Workspace::set_propagate_dependencies`).
+    pub propagate_dependencies: Option<bool>,
+    /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
+    /// `None` when not read.
+    pub listed_dependencies: Option<al_ir::ListedDependencies>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -196,8 +202,9 @@ pub fn load_manifest(dir: &std::path::Path) -> Result<Manifest, String> {
 pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std::path::PathBuf>), String> {
     let mut outside = Vec::new();
     let is_outside = |p: &std::path::Path| !lexical(p).starts_with(&lexical(dir));
-    let manifest: serde_json::Value = serde_json::from_str(&al_deps::load::read_text(&dir.join("app.json"))?)
-        .map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
+    let text = al_deps::load::read_text(&dir.join("app.json"))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}/app.json: {e}", dir.display()))?;
     let s = |k: &str| manifest[k].as_str().unwrap_or_default().to_string();
     let mut resources = Vec::new();
     for folder in manifest["resourceFolders"]
@@ -242,6 +249,11 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         web_services: al_deps::load::web_services_xml(dir),
         // Set by the corpus run (`Manifest::set_implied_dependencies`, al-test-cli `run_version_inner`).
         implied_dependencies: Vec::new(),
+        propagate_dependencies: Some(manifest["propagateDependencies"].as_bool().unwrap_or(false)),
+        // The one app.json reader of al-deps; a manifest it cannot read keeps the graph list (al-vm module_dependencies.rs).
+        listed_dependencies: al_deps::load::parse_app_json(&text)
+            .ok()
+            .map(|j| j.listed_dependencies()),
         translation_files: translation_files(dir),
         translation_source: None,
         id_ranges: manifest["idRanges"]
@@ -389,6 +401,8 @@ pub struct TestResult {
     /// For a failure with an AL error: the call stack of the error, innermost frame first, one per
     /// line (`GetLastErrorCallStack` form). Empty otherwise.
     pub call_stack: String,
+    /// The frames of `call_stack`, each with its file, line and column where the program has its source (issue 9985).
+    pub frames: Vec<crate::events::FrameAt>,
     /// The unprobed assumptions the test ran through (`al_builtins::assumptions`), in registry order. A test
     /// that passed with a non-empty list is a flagged pass.
     pub assumptions: Vec<Assumption>,
@@ -454,6 +468,7 @@ impl TestResult {
             test,
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             slept_ms: 0,
@@ -801,6 +816,8 @@ pub(crate) struct Scratch {
     messages: Vec<(String, Vec<String>)>,
     /// What the capture saw.
     captured: Vec<(String, crate::events::CapturedAt)>,
+    /// The frames of the call stack of each test that failed (`TestResult::frames`).
+    frames: Vec<(String, Vec<crate::events::FrameAt>)>,
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
@@ -938,6 +955,7 @@ impl Scratch {
             order: Default::default(),
             messages: Default::default(),
             captured: Default::default(),
+            frames: Default::default(),
             trace: Default::default(),
             traces: Default::default(),
             stubbed: Default::default(),
@@ -1128,63 +1146,41 @@ fn run_unit(
     }))
     .map_err(|p| panic_text(&*p));
     let result = result.map(|done| accounted::accounted(lowered, u, done));
-    // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now.
+    // Tests the loop did not report as they finished (a codeunit refused as a whole, a panic) are reported now. They
+    // carry no call stack, time or coverage: the loop keeps those of a test in the same iteration that reports it.
     if crate::events::wants_events() {
         let have = crate::events::reported();
         let name = lowered.program.objects[u.oi].name.clone();
-        let event =
-            |test: &str, outcome: Outcome, call_stack: String, time, coverage, assumptions| crate::events::TestEvent {
-                codeunit: u.id,
-                codeunit_name: name.clone(),
-                test: test.to_string(),
-                outcome,
-                call_stack,
-                time,
-                coverage,
-                captured: None,
-                stubs: Vec::new(),
-                ui_answered: Vec::new(),
-                entry: None,
-                slept_ms: 0,
-                assumptions,
-                ran_after_refused: None,
-                refusal: None,
-            };
+        let event = |test: &str, outcome: Outcome, assumptions| crate::events::TestEvent {
+            codeunit: u.id,
+            codeunit_name: name.clone(),
+            test: test.to_string(),
+            outcome,
+            call_stack: String::new(),
+            frames: Vec::new(),
+            time: std::time::Duration::ZERO,
+            coverage: Vec::new(),
+            captured: None,
+            stubs: Vec::new(),
+            ui_answered: Vec::new(),
+            entry: None,
+            slept_ms: 0,
+            assumptions,
+            ran_after_refused: None,
+            refusal: None,
+        };
         match &result {
-            Ok((done, stacks, times, hits, covs, _)) => {
+            Ok((done, _, _, hits, _, _)) => {
                 for (test, outcome) in done.iter().filter(|(t, _)| !have.contains(t)) {
-                    let stack = stacks.iter().find(|(n, _)| n == test).map(|(_, s)| s.clone());
-                    let time = times
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map_or(std::time::Duration::ZERO, |(_, d)| *d);
-                    let cov = covs
-                        .iter()
-                        .find(|(n, _)| n == test)
-                        .map(|(_, c)| c.clone())
-                        .unwrap_or_default();
+                    // A method the runner's OnBeforeTestRun skipped keeps its marks on its Skipped row (`keep_skip_marks`).
                     let marks = hits.iter().find(|(n, _)| n == test).map(|(_, h)| h.clone());
-                    crate::events::report(event(
-                        test,
-                        outcome.clone(),
-                        stack.unwrap_or_default(),
-                        time,
-                        cov,
-                        marks.unwrap_or_default(),
-                    ));
+                    crate::events::report(event(test, outcome.clone(), marks.unwrap_or_default()));
                 }
             }
             Err(msg) => {
                 for r in test_routines(&lowered.program.objects[u.oi]).filter(|r| !have.contains(&r.name)) {
                     let why = Outcome::NotRun(format!("runtime panic (bug): {msg}"));
-                    crate::events::report(event(
-                        &r.name,
-                        why,
-                        String::new(),
-                        std::time::Duration::ZERO,
-                        Vec::new(),
-                        Vec::new(),
-                    ));
+                    crate::events::report(event(&r.name, why, Vec::new()));
                 }
             }
         }
@@ -1383,6 +1379,7 @@ mod compile_halt;
 mod compiled;
 mod corpus;
 mod data_driven;
+mod deferred_end;
 #[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]

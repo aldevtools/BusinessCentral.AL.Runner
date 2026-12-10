@@ -1,5 +1,5 @@
 //! Export shapes of e-invoice ports (PEPPOL, Fin. Results) beyond the container trees of `container_tree.rs`
-//! (streams/Y72XpEInvoiceShapes.al; the same shapes as al-sema xmlports/containers.rs `attributed_leaf_shape`
+//! (corpus:"LT Y72 XP EInvoice Shapes"; the same shapes as al-sema xmlports/containers.rs `attributed_leaf_shape`
 //! and `table_container_shape`).
 
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 /// A text element whose nodes are only text attributes, with its own value, inside a container (`container_tree` or
 /// `table_container`) that stands, through containers, below a table element: written as a text element right below a table element
 /// is (its OnBeforePassVariable first, Skip there leaves it out with its attributes, whose triggers do not run; an attribute whose
-/// trigger skips is left out alone). Pinned by Y72XpEInvoiceShapes.al DeepAttrLeaf_AllFilled, DeepAttrLeaf_SkipVariants (EndpointID,
+/// trigger skips is left out alone). Pinned by corpus:"LT Y72 XP EInvoice Shapes" DeepAttrLeaf_AllFilled, DeepAttrLeaf_SkipVariants (EndpointID,
 /// CompanyID with its own attribute trigger, two and three containers below the table element), DeepAttrLeaf_RealTableRoot_*.
 pub(super) fn attributed_leaf(schema: &Schema, c: usize) -> bool {
     let Some(p) = schema.node(c).parent else {
@@ -37,7 +37,7 @@ fn below_table(schema: &Schema, c: usize) -> bool {
 /// attributes, container trees and table elements without LinkTable (at least one table element and one other node): TaxTotal,
 /// Item and Price of the PEPPOL ports. Its OnBeforePassVariable runs first and Skip there leaves it out with all below it (the inner
 /// table elements' triggers do not run); then its nodes in schema order, an inner table element with its OnPreXmlItem once and its
-/// rows (Break ends it, Skip leaves out the row); with no inner row it is still written with its leaves (Y72XpEInvoiceShapes.al
+/// rows (Break ends it, Skip leaves out the row); with no inner row it is still written with its leaves (corpus:"LT Y72 XP EInvoice Shapes"
 /// TableContainer_TaxTotal, TableContainer_ItemAndPrice, TableContainer_SkipContainer, TableContainer_BreakAndSkipInInnerTable).
 pub(super) fn table_container(schema: &Schema, c: usize) -> bool {
     let n = schema.node(c);
@@ -56,7 +56,7 @@ pub(super) fn table_container(schema: &Schema, c: usize) -> bool {
 }
 
 /// A `container_tree` that holds, at any depth, an `attributed_leaf` with a trigger (Supplier > Party > EndpointID): written as a
-/// triggered container is, so the leaf's trigger runs (Y72XpEInvoiceShapes.al DeepAttrLeaf_AllFilled: AccountingSupplierParty).
+/// triggered container is, so the leaf's trigger runs (corpus:"LT Y72 XP EInvoice Shapes" DeepAttrLeaf_AllFilled: AccountingSupplierParty).
 pub(super) fn tree_with_triggered_leaf(schema: &Schema, c: usize) -> bool {
     fn holds(schema: &Schema, c: usize) -> bool {
         schema.children(c).into_iter().any(|k| {

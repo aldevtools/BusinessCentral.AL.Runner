@@ -57,7 +57,7 @@ fn a_maxlength_label_true_branch_takes_the_field() {
     assert_eq!(text(run_in(SRC, "C", "LabelFirst")), "Field text value|DEFAULT TEXT");
 }
 
-/// Y66TernaryLabel.al:293-368 `FCode10 : LblMax No`.
+/// corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_4, corpus:"LT Y66 Ternary Label"/Pair4, corpus:"LT Y66 Ternary Label"/Pair4Variant, corpus:"LT Y66 Ternary Label"/Pair4Into `FCode10 : LblMax No`.
 #[test]
 fn a_code10_true_branch_makes_the_label_too_long() {
     assert_eq!(

@@ -1,4 +1,4 @@
-//! `Record.IsDirty` (BC 29): the sequences of record/ACRecordIsDirty.al (codeunit 77504), and the refusals of what the
+//! `Record.IsDirty` (BC 29): the sequences of corpus:"LT AC Record Is Dirty" (codeunit 77504), and the refusals of what the
 //! corpus does not pin.
 
 use al_testkit::{run, text};
@@ -33,7 +33,7 @@ fn refused(src: &str) -> String {
     }
 }
 
-// ACRecordIsDirty.al:31-87 AC_IsDirty_Lifecycle.
+// corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle AC_IsDirty_Lifecycle.
 #[test]
 fn lifecycle_matches_the_corpus() {
     let got = yn(r#"
@@ -76,7 +76,7 @@ fn lifecycle_matches_the_corpus() {
     assert_eq!(got, "NoNoYesNoNoYesNoNoNoYesNoYesYesNoNo");
 }
 
-// ACRecordIsDirty.al:90-123 AC_IsDirty_FindAndRename.
+// corpus:"LT AC Record Is Dirty"/AC_IsDirty_FindAndRename AC_IsDirty_FindAndRename.
 #[test]
 fn find_and_rename_match_the_corpus() {
     let got = yn(r#"
@@ -108,7 +108,7 @@ fn find_and_rename_match_the_corpus() {
 fn unpinned_paths_are_refused() {
     let seed = "        Row.Id := 1;\n        Row.Insert();\n";
     for (case, body) in [
-        // Copy of a record into itself (Y8RecordIsDirtyShapes.al pins Copy from another variable only).
+        // Copy of a record into itself (corpus:"LT Y8 Record Is Dirty Shapes" pins Copy from another variable only).
         ("copy from itself", "        Row.Get(1);\n        Row.Copy(Row);\n"),
         ("failed get", "        if Row.Get(2) then;\n"),
     ] {
@@ -135,7 +135,7 @@ fn another_variable_writing_the_row_is_refused() {
 
 #[test]
 fn a_read_then_a_field_write_is_dirty_and_a_write_back_is_not() {
-    // The snapshot of a read is the buffer itself until the first field write copies it (ACRecordIsDirty.al:46-56).
+    // The snapshot of a read is the buffer itself until the first field write copies it (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle).
     let got = yn(r#"
         Row.Id := 1;
         Row.Name := 'a';

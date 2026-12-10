@@ -4,16 +4,16 @@
 //! In-session: BC keeps a group 1 filter on every record of the table for the rest of the session
 //! ([`Session::set_global_group_filter`], [`Session::group1_use`]).
 //!
-//! Across sessions (pinned by tests/al-language/install-upgrade/G1sInstallSessionTests.al with
-//! tests/al-language-xapp-a/G1sXaInstall.al and tests/al-language-xapp-b/G1sXbInstall.al, BC 27 to 29): a filter that a
+//! Across sessions (pinned by corpus:"LT G1S Install Session Tests" with
+//! tests/al-language-xapp-a/G1sXaInstall.al and corpus:"LT G1S XB Install", BC 27 to 29): a filter that a
 //! Record variable set with SetFilter or SetRange in filter group 1, in the per-company part of an app's install session
 //! in the session company, in the body of one of two routines ([`Group1InstallShape`]; the innermost AL frame is that
 //! routine): the install codeunit's OnInstallAppPerCompany trigger (G1sXaInstall.al:131-155, the filters at :142-144
 //! and :151-153), or a "System Initialization".OnAfterLogin subscriber that the session's Company Triggers raise
 //! (:116-124); and the install trigger, or the Company Triggers that raised the subscriber, ran to its end (the probe's
-//! routines all do). It is not there in the next app's install session (G1sInstallSessionTests.al:55-63, B after A;
-//! :65-73, the main app after B) nor in the test session after the install sessions (:75-85); the same for a per-company
-//! table (:107-123, table 98485). An OnAfterLogin subscriber sets it again in each session (:87-105). Only an entry set
+//! routines all do). It is not there in the next app's install session (corpus:"LT G1S Install Session Tests"/G1S_B_OtherAppInstallSession, B after A;
+//! corpus:"LT G1S Install Session Tests"/G1S_Main_InstallSession, the main app after B) nor in the test session after the install sessions (corpus:"LT G1S Install Session Tests"/G1S_TestSession); the same for a per-company
+//! table (corpus:"LT G1S Install Session Tests"/G1S_PerCompany_AllSessions, table 98485). An OnAfterLogin subscriber sets it again in each session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). Only an entry set
 //! in that shape ends; every other entry stays, and a record without it reads it only for the calls
 //! [`Session::group1_use`] allows.
 //!
@@ -25,10 +25,10 @@
 //!
 //! The filters in filter group 1 (the global group) a session holds, per table: what another variable
 //! of the table reads of them (the calls, setter and reader kinds tests/al-
-//! language/record/filters/FilterGroupOtherVariable.al measured, `measured_read`; everything else is
+//! corpus:"REC FG1 Other Variable" measured, `measured_read`; everything else is
 //! refused), and their end with an app's install session (pinned by tests/al-language/install-
-//! upgrade/G1sInstallSessionTests.al:55-123 with tests/al-language-xapp-a/G1sXaInstall.al:116-124 and
-//! :131-155): what the runner's install sessions set (`Group1InstallShape`) and which filters end; a
+//! corpus:"LT G1S Install Session Tests" with corpus:"LT G1S XA Log"/OnAfterLogin and
+//! corpus:"LT G1S XA Install"/OnInstallAppPerCompany): what the runner's install sessions set (`Group1InstallShape`) and which filters end; a
 //! page background task's worker runs with none of the test session's filters and its own end with it
 //! (assumption `bg-task-worker-filter-group-one`, corpus PR 1507, BgTaskWorkerFilterGroup1.al). Entry
 //! points: `Session::set_global_group_filter`, `group1_use`, `with_group1`,
@@ -58,10 +58,10 @@ pub enum Group1InstallShape {
     #[default]
     Off,
     /// The install codeunit's OnInstallAppPerCompany trigger, as (object, routine): only a filter its body sets ends
-    /// (G1sXaInstall.al:131-155).
+    /// (corpus:"LT G1S XA Install"/OnInstallAppPerCompany).
     InstallTrigger((usize, usize)),
     /// The session's Company Triggers: only a filter the body of one of these routines, the "System Initialization".
-    /// OnAfterLogin subscribers, sets ends (G1sXaInstall.al:116-124).
+    /// OnAfterLogin subscribers, sets ends (corpus:"LT G1S XA Log"/OnAfterLogin).
     Login(Rc<[(usize, usize)]>),
 }
 
@@ -88,7 +88,7 @@ struct Entry {
     /// The kind of variable that set the filters; `None` for a temporary RecordRef, which no test measured.
     setter: Option<VarKind>,
     /// The readers whose FindSet read the filters and found a row, and whose Next calls since then found one: only such a
-    /// reader's Next reads the filters (`Fresh*`, FilterGroupOtherVariable.al:169-172).
+    /// reader's Next reads the filters (`Fresh*`, corpus:"REC FG1 Other Variable"/Fresh1).
     find_set_readers: Vec<Weak<RefCell<RecordState>>>,
     /// The temporary Record that set the measured `<>@` sequence still has this many of its two SetRange clears to run
     /// (AtSignAloneMethods.al:507 `ClearKinds`); it remains when the first clear empties the entry.
@@ -132,7 +132,7 @@ impl<F> ImagedEntries<F> {
     }
 }
 
-/// The kinds of variable FilterGroupOtherVariable.al set a group 1 filter with and read it through, each with its own
+/// The kinds of variable corpus:"REC FG1 Other Variable" set a group 1 filter with and read it through, each with its own
 /// readers ([`measured_read`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum VarKind {
@@ -177,9 +177,9 @@ pub(crate) struct Group1Filters {
     /// The tables whose group 1 filter a page background task's worker set or took back, ended with the worker
     /// (`leave_worker`).
     worker_ended: Vec<u32>,
-    /// A worker runs and the test session held no group 1 entry when it started (`enter_worker`): what is in group 1 now is
-    /// the worker's.
-    worker_alone: bool,
+    /// While a worker runs: the tables the test session held a group 1 entry on when it started (`enter_worker`). What is in
+    /// group 1 now on any other table is the worker's.
+    worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
 }
@@ -201,7 +201,7 @@ impl Group1Filters {
             worker_kept_aside,
             worker_filtered,
             worker_ended,
-            worker_alone,
+            worker_parked,
             sharing,
         } = self;
         filters.by_table.is_empty()
@@ -209,7 +209,7 @@ impl Group1Filters {
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
-            && !worker_alone
+            && worker_parked.is_none()
             && !sharing
     }
 
@@ -223,14 +223,14 @@ impl Group1Filters {
             worker_kept_aside,
             worker_filtered,
             worker_ended,
-            worker_alone,
+            worker_parked,
             sharing,
         } = self;
         let alone = matches!(shape, Group1InstallShape::Off)
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
-            && !worker_alone
+            && worker_parked.is_none()
             && !sharing;
         if !alone {
             return None;
@@ -290,7 +290,7 @@ impl Group1Filters {
     /// record took back holds none, and the worker runs there as on a table with no entry, as main does.
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
-        self.worker_alone = parked.by_table.is_empty();
+        self.worker_parked = Some(parked.by_table.keys().copied().collect());
         self.worker_kept_aside = (parked.by_table.iter())
             .filter(|(_, e)| !e.signature.is_empty())
             .map(|(&t, e)| (t, e.worker))
@@ -302,7 +302,7 @@ impl Group1Filters {
     /// were (:489, :521), also where the worker took them back in its session (tests/neighbors/8670-bg-worker-filter-group1,
     /// "G1N Worker Clears", Business Central 29.1). Later calls on those tables run through the assumption.
     pub(crate) fn leave_worker(&mut self, parked: Filters) {
-        self.worker_alone = false;
+        self.worker_parked = None;
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
@@ -313,11 +313,14 @@ impl Group1Filters {
         }
     }
 
-    /// The read running is a worker's, on a record whose group 1 filters it set itself while the test session held no group 1
-    /// entry: the shape BgTaskQueryCache.al:3391 measures (open corpus PR 1495). Not a record that reads another record's
-    /// filters.
-    pub(crate) fn worker_owns_group1(&self) -> bool {
-        self.worker_alone && !self.sharing
+    /// The read running is a worker's, on a record of table `table` whose group 1 filters it set itself while the test session
+    /// held no group 1 entry of that table: the shape BgTaskQueryCache.al:3391 measures (corpus PR 1495, merged, measured by
+    /// corpus 4623dffc, next bump), also with filter group 1 among other groups (:4188 7710 filters, :4205 26214, :4226 and
+    /// :4771 the key or a FlowField in group 1). In those runs the test session holds the entry an OnAfterLogin subscriber
+    /// set on another table (corpus:"LT G1S XA Log"/OnAfterLogin), which the worker starts without
+    /// (BgTaskWorkerFilterGroup1.al:322-:471). Not a record that reads another record's filters.
+    pub(crate) fn worker_owns_group1(&self, table: u32) -> bool {
+        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && !self.sharing
     }
 
     /// What the worker may do on table `table`, when the worker runs without the test session's entry of it.
@@ -403,7 +406,7 @@ impl Session {
 
     /// A routine the runner ran returned (`ran_to_end`: it returned Ok), whether it ran in a [`Group1InstallShape`] or
     /// not: the filters it set in the measured shape end with their install session only if it ran to its end (the probe
-    /// measured routines that do, G1sXaInstall.al:116-124, :131-155); otherwise they stay for the session. The shape is
+    /// measured routines that do, corpus:"LT G1S XA Log"/OnAfterLogin, corpus:"LT G1S XA Install"/OnInstallAppPerCompany); otherwise they stay for the session. The shape is
     /// `Off` again.
     pub fn end_group1_install_routine(&mut self, ran_to_end: bool) {
         self.settle_group1_entries(ran_to_end);
@@ -425,7 +428,7 @@ impl Session {
     }
 
     /// An app's install session begins, or the test session follows the install sessions: the group 1 filters set in
-    /// the shape of an earlier install session end (G1sInstallSessionTests.al:55-63, :65-73, :75-85; module
+    /// the shape of an earlier install session end (corpus:"LT G1S Install Session Tests"/G1S_B_OtherAppInstallSession, corpus:"LT G1S Install Session Tests"/G1S_Main_InstallSession, corpus:"LT G1S Install Session Tests"/G1S_TestSession; module
     /// documentation).
     pub fn end_group1_install_session(&mut self) {
         let g = &mut self.global_group1;
@@ -472,7 +475,7 @@ impl Group1Op<'_> {
     }
 }
 
-/// The calls tests/al-language/record/filters/FilterGroupOtherVariable.al (codeunit 97452) measured on a variable that holds
+/// The calls corpus:"REC FG1 Other Variable" (codeunit 97452) measured on a variable that holds
 /// no filter of its own while another variable's filter is in group 1, by the kind of variable that set the filter and the
 /// kind that reads it; `group`: the reader's current filter group; `args`: the number of arguments of the call (each
 /// measured call passes no optional argument: no RunTrigger, no Steps, no UpdateKey).
@@ -548,7 +551,7 @@ fn rr_probe_state_measured(op: Group1Op, r: &RecordState) -> bool {
 }
 
 /// The view every measured reader had: no filter in any group, the primary key ascending, no marks, the session company
-/// (each reader of FilterGroupOtherVariable.al is a fresh variable, or one after Reset or Clear: :611-621, :733, :745).
+/// (each reader of corpus:"REC FG1 Other Variable" is a fresh variable, or one after Reset or Clear: corpus:"REC FG1 Other Variable"/Group1_OtherVariable_CountGetDeleteAll, corpus:"REC FG1 Other Variable"/Group1_SetterOutOfScope_ReadsAndWrites).
 fn reader_view_measured(r: &RecordState) -> bool {
     r.filters.is_empty() && reader_order_measured(r)
 }
@@ -570,7 +573,7 @@ fn outside_key(t: &TableDef, field: usize) -> bool {
 }
 
 /// SetRange of one Integer value on an Integer field outside the primary key (SetRange(Tag, 1) at
-/// FilterGroupOtherVariable.al:193, :604, :823, :855, :893; SetRange(Tag, 7) at BgTaskWorkerFilterGroup1.al:290-295; Tag is no
+/// corpus:"REC FG1 Other Variable"/SetGroup1In1, corpus:"REC FG1 Other Variable"/Group1_OtherVariable_CountGetDeleteAll, corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables, corpus:"REC FG1 Other Variable"/Group1_ThroughRecordRef_OtherVariables, corpus:"REC FG1 Other Variable"/Group1_OnRecordVariable_RecordRefAndTemporary; SetRange(Tag, 7) at BgTaskWorkerFilterGroup1.al:290-295; Tag is no
 /// key field of the tables).
 fn one_integer_outside_key(t: &TableDef, f: &FieldFilter) -> bool {
     let one_integer = match &f.expr {
@@ -605,7 +608,7 @@ pub(crate) enum Group1Use {
 /// How a SetFilter or SetRange in filter group 1 changes the session's entry ([`Session::set_global_group_filter`]).
 #[derive(Clone, Copy)]
 enum Group1Set {
-    /// A database record with no entry for its table, or that holds the entry's filters: main's path, P145PageRunView.al.
+    /// A database record with no entry for its table, or that holds the entry's filters: main's path, corpus:"LT P145 Page Run View".
     Setter,
     /// A record that holds no group 1 filter takes back the entry's one filter: SetRange(Field) on the field the entry
     /// filters (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh
@@ -621,7 +624,7 @@ impl Session {
     /// SetFilter or SetRange in filter group 1 (the global group): BC keeps the filter on every record of the table for the
     /// rest of the session, through Reset and Clear (types/text-code-char/P145PageRunView.al:232-235, SfSeed :236-268,
     /// seed_before = 4 at :283), the temporary records of the table and its RecordRefs included
-    /// (FilterGroupOtherVariable.al:802-874). The session notes what group 1 holds now.
+    /// (corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables, corpus:"REC FG1 Other Variable"/Group1_ThroughRecordRef_OtherVariables). The session notes what group 1 holds now.
     #[cold]
     #[inline(never)]
     pub(crate) fn set_global_group_filter(
@@ -703,7 +706,7 @@ impl Session {
     }
 
     /// SetRange(Field, Value) of one Integer value on an Integer field: the form a temporary record set in group 1
-    /// (FilterGroupOtherVariable.al:822-824, SetRange(Tag, 1)).
+    /// (corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables, SetRange(Tag, 1)).
     fn integer_value(&self, rec: &Rec, args: &[Value]) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
@@ -777,7 +780,7 @@ impl Session {
         )
     }
 
-    /// The entry form FilterGroupOtherVariable.al measured: one filter, SetRange of one Integer value on an Integer field
+    /// The entry form corpus:"REC FG1 Other Variable" measured: one filter, SetRange of one Integer value on an Integer field
     /// outside the primary key ([`one_integer_outside_key`]).
     fn entry_pinned(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
@@ -787,7 +790,7 @@ impl Session {
     }
 
     /// A shared write runs no code: no event subscriber of the table, and its global trigger known to be off (the tables of
-    /// FilterGroupOtherVariable.al have no subscriber, :622, :736-746; RunTrigger is not passed, [`measured_read`]).
+    /// corpus:"REC FG1 Other Variable" have no subscriber, corpus:"REC FG1 Other Variable"/Group1_OtherVariable_CountGetDeleteAll, corpus:"REC FG1 Other Variable"/Group1_SetterOutOfScope_ReadsAndWrites; RunTrigger is not passed, [`measured_read`]).
     fn shared_write_runs_no_code(&self, rec: &Rec, op: Group1Op) -> bool {
         let global = match op {
             Group1Op::Record(RecordOp::DeleteAll) => GlobalOp::Delete,
@@ -804,7 +807,7 @@ impl Session {
 
     /// What `rec`, of table `table`, reads for the call `op` while group 1 of the table holds an entry. A record that holds
     /// the entry's filters (the setter, or a copy of it such as the record of Page.Run(Page, Rec), P145PageRunView.al:232-235)
-    /// reads its own, on a database table; on a temporary one Count is measured (FilterGroupOtherVariable.al:825), and FindSet for
+    /// reads its own, on a database table; on a temporary one Count is measured (corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables), and FindSet for
     /// `<>@` alone (AtSignAloneMethods.al:507). A
     /// record that holds no group 1 filter reads the entry's filters as well for the calls [`measured_read`] lists, with the
     /// view every measured reader had ([`reader_view_measured`]), a Next only inside the reader's FindSet loop, a write only
@@ -848,7 +851,7 @@ impl Session {
             return Ok(Group1Use::Own);
         }
         // A temporary record outside the measured `<>@` entry keeps main's Count-only own-read path
-        // (FilterGroupOtherVariable.al:825).
+        // (corpus:"REC FG1 Other Variable"/Group1_OnTemporaryRecord_OtherVariables).
         let own_read = !temporary || matches!(op, Group1Op::Record(RecordOp::Count));
         if !taken_back && own == entry.signature && own_read {
             return Ok(Group1Use::Own);

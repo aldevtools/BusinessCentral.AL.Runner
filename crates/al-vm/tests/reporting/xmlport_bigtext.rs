@@ -1,5 +1,5 @@
 //! A text element with `TextType = BigText`: its variable is a BigText, an export writes its whole text and an import fills
-//! it without the 2048-character limit of a Text (corpus xmlports/shapes-properties/XmlPortBigText.al:178, :198, :218).
+//! it without the 2048-character limit of a Text (corpus:"LT XmlPort BigText"/Export_BigText_LongValue_Length, corpus:"LT XmlPort BigText"/Import_BigText_ShortAndEmpty, corpus:"LT XmlPort BigText"/Import_BigText_LongValues_Length).
 
 use al_testkit::run;
 

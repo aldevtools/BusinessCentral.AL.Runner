@@ -1,16 +1,16 @@
-//! The table code record/filters/SqlDateFloor1753.al ran around a write of a value the SQL
+//! The table code corpus:"LT SD Floor 1753" ran around a write of a value the SQL
 //! column cannot hold. The error rolls back what that code wrote to the database; the record variable keeps what a trigger set
 //! on it (Kept_RecordAfterModifyError: `Hits` 10 in the variable, 0 in the row). `records/sql_range.rs` takes a table with code
 //! only when that code has a measured body, statement for statement; every other body keeps the table out of the measured
 //! cells.
 //!
-//! - The table's own trigger (`LT SD Floor Trig`, SqlDateFloor1753.al:38-61): `Hits += 1` and `Hits += 10`, an Integer field
+//! - The table's own trigger (`LT SD Floor Trig`, corpus:table:"LT SD Floor Trig"): `Hits += 1` and `Hits += 10`, an Integer field
 //!   of Rec outside the primary key added to.
-//! - The OnModify trigger that logs (`LT SD Floor Trig Log`, :120-140): `Log.Add('<text>' + Format(Dt, 0, 9))` on a local of
+//! - The OnModify trigger that logs (`LT SD Floor Trig Log`, corpus:table:"LT SD Floor Trig Log"): `Log.Add('<text>' + Format(Dt, 0, 9))` on a local of
 //!   the log codeunit, Dt a Date field of Rec.
-//! - The OnModify trigger that sets a Date (`LT SD Floor Trig SetDt`, :162-183): `if Dt = <date> then Dt := <date> else
+//! - The OnModify trigger that sets a Date (`LT SD Floor Trig SetDt`, corpus:table:"LT SD Floor Trig SetDt"): `if Dt = <date> then Dt := <date> else
 //!   Dt := <date>`.
-//! - The subscribers (`LT SD Floor Subscribers`, :223-255): one static subscriber per event, whose body is `Log.Add('<text>')`
+//! - The subscribers (`LT SD Floor Subscribers`, corpus:"LT SD Floor Subscribers"): one static subscriber per event, whose body is `Log.Add('<text>')`
 //!   on a local of a codeunit whose procedure appends its Text parameter to a Text global (`LT SD Floor Log`, :200-221).
 //! - The After insert subscriber that reads Rec (`LT SD Floor Sub Read`, :257-264): `Log.Add('<text>' + Format(Rec.Dt, 0, 9))`.
 

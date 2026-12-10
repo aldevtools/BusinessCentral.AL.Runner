@@ -4,7 +4,7 @@
 //! `fieldref-value-temporal-into-number`). Into an Integer, BigInteger, Decimal, Byte or Char the conversion error
 //! naming the .NET type, in every place the probe measured; into a Duration, Option or Boolean the Variant conversion,
 //! except a DateTime. The same value through a Variant converts as pinned
-//! (types/date-time/Y62UndefinedDate.al:292,295).
+//! (corpus:"LT Y62 Undefined Date"/VariantHoldingUndefined_IntoNumbers).
 
 const SRC: &str = r#"
 table 50716 TemporalRow

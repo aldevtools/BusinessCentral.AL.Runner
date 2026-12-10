@@ -291,13 +291,18 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// Whether every table has the four user-name system FlowFields (`members::USER_NAME_FIELDS`): the target is BC 29 or
-    /// later. The default is the corpus symbol of the gate's BC major (`BC<major>PLUS`); a compile with a target sets it from the target's runtime
-    /// ([`Workspace::set_user_name_fields_for`]).
-    user_name_fields: bool,
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`], which every compile with a
+    /// target calls), else the highest `BC<major>PLUS` of the `symbols` the load was given, else none. Only a compile
+    /// without a target reads the symbols: al-test-cli's must-not-compile check and the unit tests pass
+    /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
+    /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
+    bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
+    /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
+    /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
+    propagate_dependencies: Vec<(String, bool)>,
     /// The dependencies the caller added for the apps' floors, and whether the compile used one (`implied_use.rs`).
     implied: implied_use::ImpliedUse,
 }
@@ -327,13 +332,18 @@ impl Workspace {
 
     /// Whether every table has the user-name system FlowFields (SystemCreatedByUserName and the others, BC 29 and later).
     pub fn user_name_fields(&self) -> bool {
-        self.user_name_fields
+        self.bc_major.is_some_and(|m| m >= USER_NAME_FIELDS_GATE.since_bc())
     }
 
-    /// Sets [`Workspace::user_name_fields`] from the run target's BC major; `None` (no target) keeps the default.
-    pub fn set_user_name_fields_for(&mut self, bc_major: Option<u16>) {
-        if let Some(m) = bc_major {
-            self.user_name_fields = m >= USER_NAME_FIELDS_GATE.since_bc();
+    /// The BC major the compile targets, if known (see the field).
+    pub fn bc_major(&self) -> Option<u16> {
+        self.bc_major
+    }
+
+    /// Sets [`Workspace::bc_major`] to the run target's; `None` (no target) keeps the one of the load's symbols.
+    pub fn set_bc_major(&mut self, bc_major: Option<u16>) {
+        if bc_major.is_some() {
+            self.bc_major = bc_major;
         }
     }
 
@@ -469,8 +479,9 @@ impl Workspace {
             loaders,
             lazy_text: Vec::new(),
             loaded_files: 0,
-            user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
+            bc_major: al_version::corpus_symbols_major(symbols),
             internals_granted: Vec::new(),
+            propagate_dependencies: Vec::new(),
             implied: Default::default(),
         };
         let all: Vec<&AppSource> = apps.iter().collect();
@@ -679,6 +690,7 @@ impl Workspace {
                 }
             })
             .collect();
+        let mut duplicates = Vec::new();
         for ((ai, file_in_app, lazy, path, _), (file, added)) in inputs.into_iter().zip(parsed) {
             for e in &file.errors {
                 ws.diagnostics.push(Diagnostic {
@@ -722,7 +734,7 @@ impl Workspace {
                 });
             }
             for (ordinal, o) in file.objects.into_iter().enumerate() {
-                ws.add_object(ObjectSym {
+                duplicates.extend(ws.add_object(ObjectSym {
                     app: ai,
                     file: fi,
                     kind: o.kind,
@@ -739,7 +751,7 @@ impl Workspace {
                     scanned_layouts: o.layouts,
                     install: o.install,
                     manual_subscribers: o.manual_subscribers,
-                });
+                }));
             }
         }
         ws.apps.extend(apps);
@@ -748,10 +760,12 @@ impl Workspace {
         ws.usable_cache
             .extend((first_object..ws.objects.len()).map(|_| OnceLock::new()));
         ws.index_extensions_and_subscribers(first_object);
+        // A stored compile's diagnostics already hold the AR0001 clashes of the full load.
         if let Some(stored) = diagnostics {
             ws.diagnostics = stored;
             return;
         }
+        ws.report_duplicates(duplicates);
         ws.resolve_references(first_object);
         let mut diagnostics = std::mem::take(&mut ws.diagnostics);
         ws.file_order().sort(&mut diagnostics);
@@ -896,7 +910,7 @@ impl Workspace {
 
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
-    /// codeunits/TestInterfaceRuntimeContracts.al: `Probe IBar extends Probe IFoo` (:19) for one base; two or more bases
+    /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
     /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
@@ -953,6 +967,16 @@ impl Workspace {
     /// The object `i` extends, if it is an extension and the target is in the workspace.
     pub fn extension_target(&self, i: usize) -> Option<usize> {
         self.ext_target[i]
+    }
+
+    /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
+    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    pub fn base_page(&self, i: usize) -> Option<usize> {
+        if self.objects[i].kind == ObjKind::PageExtension {
+            return self.extension_target(i);
+        }
+        let parts = self.object_ast(i).customizes_parts()?;
+        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
     }
 
     /// The extensions of object `i`, in object order.
@@ -1196,12 +1220,19 @@ impl Workspace {
         self.flakes.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// The byte ranges of file `fi`'s parsed text that the compiler added (page expression routines).
+    /// The byte ranges of file `fi`'s parsed text that the workspace added: the routines of expression properties and
+    /// of report columns, which the AL compilers never see.
     pub fn synthetic(&self, fi: usize) -> &[ByteRange] {
         if self.files[fi].synthetic.get().is_none() {
             self.green(fi);
         }
         self.files[fi].synthetic.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether byte `at` of file `fi`'s parsed text lies in text the workspace added ([`Self::synthetic`]): a check
+    /// that walks the author's members passes over such a node.
+    pub fn is_synthetic_at(&self, fi: usize, at: usize) -> bool {
+        self.synthetic(fi).iter().any(|&(start, end)| start <= at && at < end)
     }
 
     /// Why the objects of file `fi` cannot be used: its source does not parse cleanly.
@@ -1309,7 +1340,7 @@ impl Workspace {
     /// alias `C` declared in namespace `A.B`, never a .NET full type name (Microsoft's System
     /// Application declares `type("System.DateTime"; "DateTime")` in `namespace System;` and its AFS
     /// Format Helper `DotNet System.DateTime`; al-runner issue 6488, corpus writer Y20,
-    /// al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al, must-not-compile 2357, 2358).
+    /// corpus:"LT Y20 DotNet Full Type Name", must-not-compile 2357, 2358).
     pub fn resolve_dotnet(&self, file: usize, alias: &str) -> Option<usize> {
         let app = self.files[file].app;
         let (namespace, name) = match alias.rsplit_once(crate::types::QUAL_SEP) {
@@ -1335,41 +1366,59 @@ impl Workspace {
         })
     }
 
-    fn add_object(&mut self, o: ObjectSym) {
+    /// Adds object `o` to the indexes. Returns its AR0001 clashes, each with the earlier objects it clashes with; the
+    /// caller reports them once every object is loaded (`report_duplicates`).
+    fn add_object(&mut self, o: ObjectSym) -> Vec<moved_tables::Duplicate> {
         let oi = self.objects.len();
         let file = self.files[o.file].path.clone();
+        let mut clashes = Vec::new();
         // The AL compiler has already vetted a dependency app; its clashes are not ours to report.
         let report = self.kinds[o.app] != AppKind::Dependency;
         if let Some(id) = o.id {
             let ids = self.by_id.entry((o.kind, id)).or_default();
             if !ids.is_empty() && report {
-                self.diagnostics.push(Diagnostic {
+                let diagnostic = Diagnostic {
                     file: file.clone(),
                     app: o.app,
                     offset: o.offset,
                     code: "AR0001",
                     message: format!("duplicate {} id {id}", o.kind.label()),
+                };
+                clashes.push(moved_tables::Duplicate {
+                    object: oi,
+                    with: ids.clone(),
+                    diagnostic,
                 });
             }
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
         let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
-        let clash = names.iter().any(|&j| {
-            let other = &self.objects[j];
-            other.app == o.app || eq_ns(&other.namespace, &o.namespace)
-        });
-        if clash && report {
-            self.diagnostics.push(Diagnostic {
+        let with: Vec<usize> = names
+            .iter()
+            .copied()
+            .filter(|&j| {
+                let other = &self.objects[j];
+                other.app == o.app || eq_ns(&other.namespace, &o.namespace)
+            })
+            .collect();
+        if !with.is_empty() && report {
+            let diagnostic = Diagnostic {
                 file,
                 app: o.app,
                 offset: o.offset,
                 code: "AR0001",
                 message: format!("duplicate {} name `{}`", o.kind.label(), o.name),
+            };
+            clashes.push(moved_tables::Duplicate {
+                object: oi,
+                with,
+                diagnostic,
             });
         }
         names.push(oi);
         self.objects.push(o);
+        clashes
     }
 
     /// Whether `app` is a dependency app that stands on a workspace app, directly or through other dependency apps
@@ -1500,7 +1549,7 @@ impl Workspace {
     /// when no tier above it could hold a Base Application object of that name. That is the
     /// file's own namespace; the `using`s when the file has no namespace of its own; the global
     /// namespace when it has neither. Anything else is `Missing`, never a guess (corpus fieldref/
-    /// TestRelationTargetNamespaceScope.al and TestRelationOwnNamespaceDependency.al: an
+    /// corpus:"Test Relation Target NS Scope" and corpus:"Test Relation Own NS Dep": an
     /// imported or global workspace table must not stand in for a Base Application one).
     pub fn resolve_ref_certain(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         self.resolve_in_scope(file, kind, parts, Tiers::Certain, true)
@@ -1519,12 +1568,12 @@ impl Workspace {
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
     /// saw (`visible`), as BC fixed it when the app compiled: a same-named table of a dependent app
-    /// is not a candidate (corpus recordref-fieldref/fieldref/TestRelationTargetNameCollision.al). The file of a
+    /// is not a candidate (corpus:"Test Relation Name Collision"). The file of a
     /// workspace app resolves it the same way when no app it could see is absent: when it sees Base Application, or
     /// when every app it could see is loaded ([`no_app_absent`](Self::no_app_absent)). The name then means what it
-    /// means to the compiler: its own namespace, its usings (TestRelationTargetNamespaceScope.al:235, a table of the app
+    /// means to the compiler: its own namespace, its usings (corpus:"Test Relation Target NS Scope"/RelationScope_Third_RelationAnswersTheLocalTableThroughUsing, a table of the app
     /// reached through a using), the global namespace, and a unique match in any namespace only from a file without a
-    /// namespace (types/PZMisc.al:27, :31 `Field."No."` and metadata/CmInstallObjects.al:217 `AllObj."Object ID"`, a
+    /// namespace (corpus:table:"PZ Rel Row" `Field."No."` and corpus:table:"LT Y64 Install Setup" `AllObj."Object ID"`, a
     /// platform table named from a file without namespace or using). A file with a namespace does not reach a table of
     /// another namespace without a using (must-not-compile 2081-namespace-record-integer-without-using.al, AL0185).
     /// Otherwise it resolves as `resolve_ref_certain` does.
@@ -1559,6 +1608,7 @@ impl Workspace {
         if parts.len() == 1 {
             if let Ok(id) = name.parse::<u32>() {
                 return self.pick_real(
+                    Some(f.app),
                     self.by_id
                         .get(&(kind, id))
                         .into_iter()
@@ -1580,6 +1630,7 @@ impl Workspace {
         if parts.len() > 1 {
             let ns = Some(parts[..parts.len() - 1].join("."));
             return self.pick_real(
+                Some(f.app),
                 cands
                     .into_iter()
                     .filter(|&i| eq_ns(&self.objects[i].namespace, &ns))
@@ -1617,7 +1668,7 @@ impl Workspace {
         ];
         for tier in tiers {
             if !tier.is_empty() {
-                return self.pick_real(tier);
+                return self.pick_real(Some(f.app), tier);
             }
         }
         Resolution::Missing
@@ -1634,13 +1685,20 @@ impl Workspace {
     /// removed and a real candidate names the real one (Subscription Billing's SubContrAnalysisEntry.Table.al,
     /// no namespace and no `using`, `TableRelation = "Dimension Set Entry"`: Base Application's table and Power BI
     /// Report embeddings' removed table 36950 of that name).
-    fn pick_real(&self, tier: Vec<usize>) -> Resolution {
-        pick(self.without_moved_stubs(tier))
+    ///
+    /// From an app that BC lets see a moved stub's app and not its live table's app, the name binds the stub
+    /// ([`Self::binds_moved_stub`]).
+    fn pick_real(&self, from: Option<usize>, tier: Vec<usize>) -> Resolution {
+        pick(self.without_moved_stubs(from, tier))
     }
 
     /// The candidates of `tier` without the stubs that give way (see [`Self::pick_real`]): unchanged when it holds one candidate
     /// or only stubs.
-    fn without_moved_stubs(&self, tier: Vec<usize>) -> Vec<usize> {
+    fn without_moved_stubs(&self, from: Option<usize>, tier: Vec<usize>) -> Vec<usize> {
+        if let Some(stub) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_stub(from, i))) {
+            let live = self.moved_table_of_dependency(stub);
+            return tier.into_iter().filter(|&i| Some(i) != live).collect();
+        }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
                 n.eq_ignore_ascii_case("ObsoleteState")
@@ -1674,7 +1732,7 @@ impl Workspace {
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
         let first = seen.next()?;
-        match self.pick_real(std::iter::once(first).chain(seen).collect()) {
+        match self.pick_real(from_app, std::iter::once(first).chain(seen).collect()) {
             Resolution::Found(i) => Some(i),
             _ => Some(first),
         }
@@ -1694,6 +1752,13 @@ impl Workspace {
     pub fn object_ast(&self, i: usize) -> ast::Object {
         self.object_node(&self.objects[i])
             .expect("object node at recorded offset")
+    }
+
+    /// Whether object `i` sets its own `Caption` or `CaptionML` property.
+    pub(crate) fn sets_caption(&self, i: usize) -> bool {
+        self.object_ast(i)
+            .properties()
+            .any(|p| p.name().eq_ignore_ascii_case("Caption") || p.name().eq_ignore_ascii_case("CaptionML"))
     }
 
     /// Objects are direct children of the file's root, so look there rather than

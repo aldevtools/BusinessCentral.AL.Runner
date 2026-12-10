@@ -13,7 +13,7 @@ const FIXTURE: &str = include_str!("../fixtures/own-area-literal-open.al");
 
 /// What main gives the literal Card test of the fixture: the first read resolves the text, the second reuses it.
 const MAIN_LITERAL: &str = "open=none r1=[R[2,1]] ev=(TSTL|2,1) r2=[R[2,1]] ev=none";
-/// What the pinned Card gives it (CaptionClassOwnArea.al:622-626).
+/// What the pinned Card gives it (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice).
 const PINNED_LITERAL: &str = "open=(TSTL|2,1)(TSTM|2,1) r1=[R[2,1]] ev=none r2=[R[2,1]] ev=none";
 
 const BEFORE_LITERAL_OPEN: &str = "        Log.Take();\n        Card.OpenEdit();\n        Got := 'open='";
@@ -200,8 +200,8 @@ fn own_area_literal_classes_with_a_silent_subscriber_bound_before_the_open_resol
     assert!(hits.contains(&Assumption::OwnAreaCaptionBoundSubscriber), "{hits:?}");
 }
 
-/// OpenView as the first open of the Card raises at the open too (record/captions/WcExtFieldAfterResolve.al:391-413
-/// WcPageOpen_UndisplayedFieldOfTheSameTable `log-open`; CaptionClassOwnArea.al:610-628 OpenView as the second open).
+/// OpenView as the first open of the Card raises at the open too (corpus:"LT WC Ext Caption Resolve"/WcPageOpen_UndisplayedFieldOfTheSameTable
+/// WcPageOpen_UndisplayedFieldOfTheSameTable `log-open`; corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice OpenView as the second open).
 #[test]
 fn own_area_literal_classes_resolve_at_a_first_open_view_of_the_pinned_card() {
     let source = changed(
@@ -245,7 +245,7 @@ fn own_area_literal_open_that_would_refuse_keeps_main_open() {
     );
 }
 
-/// After the pinned open, `Caption()` reads the open's translation only after the pinned calls (CaptionClassOwnArea.al:599-608:
+/// After the pinned open, `Caption()` reads the open's translation only after the pinned calls (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice:
 /// Caption, Caption, SetValue, Caption, Close). Any other call before the read, a failed SetValue, a language or binding change
 /// and a translation the session dropped are not measured: refused.
 #[test]
@@ -378,7 +378,7 @@ fn own_area_expression_caption_outside_the_pinned_pages_keeps_the_refusal() {
 }
 
 /// The open of a page whose CaptionClass expressions leave nothing behind (al-runner issue 7431's Card,
-/// record/captions/CaptionClassOwnArea.al:543-583, two expression fields with different texts) runs the empty-record runs with no
+/// corpus:"CCA Own Area Tests"/OwnArea_Issue7431_Card_StrSubstNoOverLabel, two expression fields with different texts) runs the empty-record runs with no
 /// reader of their count: the pass is not flagged with `page-open-caption-class-empty-record-count`.
 #[test]
 fn own_area_expression_open_whose_runs_leave_nothing_is_not_flagged() {

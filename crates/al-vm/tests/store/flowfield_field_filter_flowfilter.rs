@@ -1,6 +1,6 @@
 //! `field(filter(F))` in a CalcFormula over a FlowFilter F: the caller's filter on F applies (record/flowfields/
-//! FfmSumAverage.al:66, :780-844; FfmCountExist.al:66, :640-712; al-runner issue 7433). On a Date FlowFilter the forms of
-//! record/flowfields/FlowFilterDateFilterForms.al are pinned (the corpus runs them); `>=` is not.
+//! corpus:table:"FFM SumAvg Header", corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereFieldFilter_UnsetAndSet; corpus:table:"FFM CountExist Header", corpus:"FFM CountExist Tests"/FlowFieldCount_WhereConstFieldFilter_Values, corpus:"FFM CountExist Tests"/FlowFieldCount_WhereFieldFilter_UnsetAndSet; al-runner issue 7433). On a Date FlowFilter the forms of
+//! corpus:"REC FfDate Tests" are pinned (the corpus runs them); `>=` is not.
 
 use al_testkit::{run_in, text};
 
@@ -120,7 +120,7 @@ fn with_text(routine: &str, value: &str) -> Result<al_builtins::value::Value, al
 }
 
 // A Text field over a Date source field: one date, a range, an open range, two quotes and `abc` (an error) are pinned
-// (record/flowfields/FlowFilterDateFilterForms.al:342-353). A text of digits only, a date formula and any text of a Code field
+// (corpus:"REC FfDate Tests"/FieldFilterOverNormalTextField_DateFilterText). A text of digits only, a date formula and any text of a Code field
 // are not: they keep the earlier refusal.
 #[test]
 fn a_text_field_date_filter_serves_the_pinned_forms() {
