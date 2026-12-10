@@ -29,10 +29,23 @@ const CORPUS_OTHER_COMPANY: &str = "My Company";
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
 
-/// The Base Application tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]): Company
-/// Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection Setup, CRM Connection
-/// Setup.
-const EMPTY_IN_CORPUS_OTHER_COMPANY: [u32; 6] = [79, 98, 242, 311, 5330, 7200];
+/// The id of the app System Application, which holds the table User Login.
+const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
+
+/// The (app id, table id) of the tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]):
+/// of Base Application Company Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection
+/// Setup and CRM Connection Setup, and of System Application User Login (9008): install-upgrade/UlInstallUserLoginTests.al
+/// (`CompanyOpen_ChangeCompany_UserLoginRows`, `InstallPerCompany_ChangeCompany_UserLoginRows`, `InstallPerDatabase_UserLoginRows`,
+/// `TestSession_Control_UserLoginRows`: IsEmpty Yes, Count 0, FindFirst and Get find no row in "My Company", on BC 27.5, 28.5 and 29.0).
+const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
+    (BASE_APPLICATION_APP_ID, 79),
+    (BASE_APPLICATION_APP_ID, 98),
+    (BASE_APPLICATION_APP_ID, 242),
+    (BASE_APPLICATION_APP_ID, 311),
+    (BASE_APPLICATION_APP_ID, 5330),
+    (BASE_APPLICATION_APP_ID, 7200),
+    (SYSTEM_APPLICATION_APP_ID, 9008),
+];
 
 impl Session {
     /// The Company table, if the program compiled it.
@@ -260,8 +273,11 @@ impl Session {
             }
             None => {
                 company == CORPUS_OTHER_COMPANY
-                    && app_id.is_some_and(|a| a.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
-                    && obj.id.is_some_and(|id| EMPTY_IN_CORPUS_OTHER_COMPANY.contains(&id))
+                    && app_id.zip(obj.id).is_some_and(|(a, id)| {
+                        EMPTY_IN_CORPUS_OTHER_COMPANY
+                            .iter()
+                            .any(|(app, table)| a.eq_ignore_ascii_case(app) && *table == id)
+                    })
             }
         }
     }
