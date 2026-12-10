@@ -41,7 +41,7 @@ impl Session {
     /// fact required.
     /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
     ///   (`part_steps`, else refused below): the part lands as the host opens.
-    /// - The pages are the cell's (`PAGES`). The part control declares nothing but ApplicationArea: no SubPageLink,
+    /// - The pages are the cell's (`PAGES`), the part declaring all four of its triggers. The part control declares nothing but ApplicationArea: no SubPageLink,
     ///   SubPageView or Provider.
     /// - The part's view holds a row and Rec has no filter. The host declares no trigger and the part no OnInit, and neither
     ///   page has an extension or a subscriber, so only the part's own OnOpenPage can have put a row in its table (the cell's
@@ -72,7 +72,8 @@ impl Session {
                 .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
                 && c.props.iter().all(|(k, _)| k == "applicationarea")
         };
-        if !route || !plain_control || !self.part_pages_are(st, &PAGES)? {
+        let cell_triggers = PAGES.part_triggers.iter().all(|t| self.declares(st, t));
+        if !route || !plain_control || !cell_triggers || !self.part_pages_are(st, &PAGES)? {
             return Ok(false);
         }
         let rec = self.page_rec(st);

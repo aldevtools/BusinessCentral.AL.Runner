@@ -150,6 +150,18 @@ codeunit 79670 "NB HNR Tests"
     end;
 
     [Test]
+    procedure Card_OpenView_PartWithOnlyOnOpenPage_NoRow()
+    var
+        H: TestPage "NB HNR Card Open Only Part";
+    begin
+        Log.Clear();
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    [Test]
     procedure Card_OpenEdit_SelfFilledPart()
     var
         H: TestPage "NB HNR Card";

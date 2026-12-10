@@ -427,3 +427,49 @@ page 79665 "NB HNR Card Stored Part"
         }
     }
 }
+
+// The part fills itself in OnOpenPage and declares no other trigger.
+page 79666 "NB HNR Part Open Only"
+{
+    PageType = ListPart;
+    SourceTable = "NB HNR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB HNR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+}
+
+page 79667 "NB HNR Card Open Only Part"
+{
+    PageType = Card;
+    SourceTable = "NB HNR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB HNR Part Open Only") { ApplicationArea = All; }
+        }
+    }
+}
