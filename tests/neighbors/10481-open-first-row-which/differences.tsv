@@ -17,3 +17,13 @@ NB OFR Tests::List_OpenView_OneRowNoFind_Measured	ASSUMED onopenpage-first-row-f
 NB OFR Tests::List_OpenView_OneRowFindFirst_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_OneRowFirstRow)
 NB OFR Tests::List_OpenView_ReverseInsertNoFind_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_ReverseInsertFirstRow)
 NB OFR Tests::AgrHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 HostEmptyAfterGetRecord_OpenView_PartFirstRow)
+# Review round 2 of runner PR 10506: the cells of corpus PR 2072 round 2 (`=>` on 27.5, 28.5 and 29.0); main asks `=><`.
+NB OFR Tests::List_OpenView_FindMinus_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_FindMinusFirstRow)
+NB OFR Tests::List_OpenView_FindSet_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_FindSetFirstRow)
+NB OFR Tests::List_OpenView_FindLastBack_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_FindLastBackToFirstRow)
+NB OFR Tests::List_OpenView_GetBySystemId_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_GetBySystemIdFirstRow)
+NB OFR Tests::List_OpenView_ReverseFindEq_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_ReverseInsertFindEqFirstRow)
+NB OFR Tests::List_OpenView_CopyShared_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 List_OpenView_CopySharedBufferFirstRow)
+NB OFR Tests::RealInitList_OnOpenPageKeepsRec_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 RealListInit_OpenView_FirstRow_OnOpenPageKeepsRec)
+NB OFR Tests::RealInitList_OnOpenPageFindsFirst_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 RealListInit_OpenView_FirstRow_OnOpenPageFindsFirst)
+NB OFR Tests::TwoPartsHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 HostTwoParts_OpenView_PartFirstRow)

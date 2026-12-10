@@ -24,9 +24,10 @@ codeunit 79601 "NB OFR Log"
 
     var
         Entries: Text;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind;
+        FirstRowId: Guid;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly)
     begin
         Mode := NewMode;
     end;
@@ -57,7 +58,15 @@ codeunit 79601 "NB OFR Log"
     // The modes after FilteredByName fill the rows their own way: one row (Rec on it by Insert, or by FindFirst after it),
     // or R3, R2, R1 inserted in that order (Rec on R1, the first row, by Insert alone).
     procedure Fill(var Row: Record "NB OFR Row")
+    var
+        Buffer: Record "NB OFR Row" temporary;
     begin
+        if Mode = Mode::CopyShared then begin
+            InsertRows(Buffer);
+            Buffer.FindFirst();
+            Row.Copy(Buffer, true);
+            exit;
+        end;
         case Mode of
             Mode::OneRowNoFind:
                 Insert(Row, 'R1', 'charlie');
@@ -66,11 +75,13 @@ codeunit 79601 "NB OFR Log"
                     Insert(Row, 'R1', 'charlie');
                     Row.FindFirst();
                 end;
-            Mode::ReverseNoFind:
+            Mode::ReverseNoFind, Mode::ReverseFindEq:
                 begin
                     Insert(Row, 'R3', 'bravo');
                     Insert(Row, 'R2', 'alpha');
                     Insert(Row, 'R1', 'charlie');
+                    if Mode = Mode::ReverseFindEq then
+                        Row.Find('=');
                 end;
             else begin
                 InsertRows(Row);
@@ -110,7 +121,31 @@ codeunit 79601 "NB OFR Log"
                     Row.SetRange(Name, 'alpha', 'bravo');
                     Row.FindFirst();
                 end;
+            Mode::FindMinus:
+                Row.Find('-');
+            Mode::FindSetFirst:
+                Row.FindSet();
+            Mode::LastBack:
+                begin
+                    Row.FindLast();
+                    Row.Next(-1);
+                    Row.Next(-1);
+                end;
+            Mode::BySystemId:
+                Row.GetBySystemId(FirstRowId);
+            // R1's primary key assigned with no read: Rec's buffer is not the stored row (Name stays blank).
+            Mode::AssignNo:
+                begin
+                    Row.Init();
+                    Row."No." := 'R1';
+                end;
         end;
+    end;
+
+    // The OnOpenPage of 79615 finds again, except in mode InitOnly.
+    procedure FindsInOpen(): Boolean
+    begin
+        exit(Mode <> Mode::InitOnly);
     end;
 
     local procedure Insert(var Row: Record "NB OFR Row"; No: Code[10]; RowName: Text[30])
@@ -119,6 +154,8 @@ codeunit 79601 "NB OFR Log"
         Row."No." := No;
         Row.Name := RowName;
         Row.Insert();
+        if No = 'R1' then
+            FirstRowId := Row.SystemId;
     end;
 
     procedure Find(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
@@ -580,5 +617,204 @@ page 79614 "NB OFR Updating Host"
     trigger OnAfterGetRecord()
     begin
         CurrPage.Lines.Page.UpdatePart();
+    end;
+}
+
+// The measured List over a database table that moves Rec in OnInit (corpus PR 2072 RealListInit_*): the test inserts the rows.
+page 79615 "NB OFR Real Init List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Rec.FindFirst();
+        Log.Add('I:' + Rec."No.");
+    end;
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('O');
+        if Log.FindsInOpen() then
+            Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// The measured Card host with a field whose source expression asks the part's CurrPage.Update(false).
+page 79616 "NB OFR Field Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            field(PartUpdate; AskPartUpdate()) { ApplicationArea = All; Caption = 'Part Update'; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    local procedure AskPartUpdate(): Text
+    begin
+        CurrPage.Lines.Page.UpdatePart();
+        exit('U');
+    end;
+}
+
+// The measured Card host with a second, unlinked part after the first (corpus PR 2072 HostTwoParts_OpenView_PartFirstRow).
+page 79617 "NB OFR Two Parts Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// The second part of 79617: unlinked, temporary, one row its OnOpenPage inserts, no log.
+page 79618 "NB OFR Part B"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+// The measured List with one more trigger, OnAfterGetCurrRecord, which no cell has.
+page 79619 "NB OFR CurrRec List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
     end;
 }

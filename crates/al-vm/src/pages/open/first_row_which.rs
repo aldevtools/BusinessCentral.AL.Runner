@@ -1,7 +1,7 @@
 //! The Which of the first OnFindRecord of an open whose OnOpenPage left Rec on a row of its view (al-runner issue 10481).
 //!
-//! A page that declares OnFindRecord is asked `=><` when it opens (`page_first_row`). When its own OnOpenPage left Rec on a
-//! stored row it is asked `=>` instead, in two shapes:
+//! A page that declares OnFindRecord is asked `=><` when it opens (`page_first_row`). When its own code (OnOpenPage, or
+//! OnInit on a database source) left Rec on a stored row it is asked `=>` instead, in two shapes:
 //! - pinned: a List (no host) whose Rec is past the first row of its view (pages/list-order/AiListOrderTests.al:851, :871):
 //!   `onopenpage_left_rec_past_the_first_row`;
 //! - assumed until corpus PR 2044 (merged as 01525ff) and corpus PR 2072 are in the corpus pin
@@ -57,38 +57,34 @@ impl Session {
         ))
     }
 
-    /// Rec left on the first row of its view by the page's own OnOpenPage, in the shapes corpus PR 2044 measured
-    /// (merged as 01525ff, not yet in the corpus pin; pages/onopenpage-moves-rec/OpenFirstRowWhich.al at 01525ff, the
-    /// same on 27.5, 28.5 and 29.0): `F:=>=Yes;R:R1;...` for :472 List_OpenView_FirstRow, :502 List_OpenEdit_FirstRow,
-    /// :519 List_Run_FirstRow (`Page.Run` behind `TestPage.Trap`), :538 List_RunModal_FirstRow (static `Page.RunModal`
-    /// under a ModalPageHandler) and :557 Host_OpenView_PartFirstRow (the page as a ListPart of a plain Card opened
-    /// with OpenView), all over a temporary source left on R1 by `FindFirst`; :576 List_OpenView_GetFirstRow (left on
-    /// R1 by `Get`, which leaves the runner's Rec as `FindFirst` does); :586 List_OpenView_FilteredFirstRow
-    /// (`SetRange("No.", 'R2', 'R3')` on the primary key field, then `FindFirst`: `F:=>=Yes;R:R2;...`); :596
-    /// RealList_OpenView_FirstRow (a database source with no filter). Each page is unextended and has no subscriber,
-    /// declares OnOpenPage, OnFindRecord, OnNextRecord and OnAfterGetRecord, runs in its primary key, ascending, with
-    /// no mark, and was opened without a record; its OnOpenPage moved Rec. The first open of the page in the session
-    /// asks the same as a later one (:440 List_OpenView_FirstRow_NoWarmOpen; the control on R2, :456
-    /// List_OpenView_SecondRow_NoWarmOpen, is the past-the-first-row rule's), so the runner, which does not tell them
-    /// apart, needs no fact for it. How Rec reached the first row, and whether rows follow it, asks the same: corpus PR
-    /// 2072 (open; the same file at e81beea3, the same on 27.5, 28.5 and 29.0) :768 List_OpenView_OneRow (one row, left
-    /// there by Insert), :778 List_OpenView_OneRowFirstRow (one row, then `FindFirst`) and :788
-    /// List_OpenView_ReverseInsertFirstRow (R3, R2, R1 inserted, Rec on R1 by Insert).
+    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff) and 2072
+    /// (open) measured, neither in the corpus pin yet. Lines of pages/onopenpage-moves-rec/OpenFirstRowWhich.al at 8d5ae2c4
+    /// (2072's assert round, which holds 2044's cells), the same on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets
+    /// `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the first row and whatever the route:
+    /// - routes: :814 List_OpenView_FirstRow, :844 List_OpenEdit_FirstRow, :861 List_Run_FirstRow (`Page.Run` behind
+    ///   `TestPage.Trap`), :880 List_RunModal_FirstRow (static `Page.RunModal` under a ModalPageHandler), the hosts of
+    ///   `first_row_route_measured`; the first open of the page in the session too (:782 List_OpenView_FirstRow_NoWarmOpen),
+    ///   so the runner, which does not tell them apart, needs no fact for it;
+    /// - sources, on a temporary source: `FindFirst` (:814), `Get` (:918), `Find('-')` (:1065), `FindSet` (:1075),
+    ///   `FindLast` and `Next(-1)` twice (:1085), `GetBySystemId` (:1095), Insert alone (:959 one row, :979 R3, R2, R1),
+    ///   `FindFirst` in a view of one row (:969), `Find('=')` (:1105), `Rec.Copy(Buffer, true)` with no read on Rec
+    ///   (:1115); on a database source `FindFirst` in OnOpenPage (:938) or in OnInit, OnOpenPage leaving Rec or finding
+    ///   again (:1125, :1146);
+    /// - views: no filter, or on the temporary source `SetRange("No.", 'R2', 'R3')` on the one-field primary key (:928,
+    ///   `F:=>=Yes;R:R2;...`).
+    ///
+    /// The facts every cell shares, each checked: the page unextended with no subscriber, declaring OnOpenPage,
+    /// OnFindRecord, OnNextRecord and OnAfterGetRecord and no other trigger but an OnInit on a database source; on a
+    /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending, with no
+    /// mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source above leaves.
     fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let page_measured = self.unextended_unsubscribed(st)
-            && ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"]
-                .iter()
-                .all(|t| self.declares(st, t))
-            && !st.borrow().onopenpage_kept_rec;
-        if !page_measured || !self.first_row_route_measured(st) {
+        if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
         let pk = self.table(&rec)?.keys[0].clone();
         let view_measured = {
             let r = rec.borrow();
-            // No filter (a temporary or a database source), or on a temporary source one SetRange of both ends on its
-            // one-field primary key (List_OpenView_FilteredFirstRow).
             let filters_measured = match r.filters.as_slice() {
                 [] => true,
                 [f] => {
@@ -102,7 +98,10 @@ impl Session {
             };
             r.key == 0 && r.ascending && filters_measured && r.marks.is_empty() && !r.marked_only
         };
-        let served = view_measured && self.rec_on_a_stored_row(st)? && self.on_first_row_of_view(&rec)?;
+        let served = view_measured
+            && self.rec_on_a_stored_row(st)?
+            && self.rec_holds_its_stored_row(&rec)?
+            && self.on_first_row_of_view(&rec)?;
         if served {
             // Not pinned yet: corpus PRs 2044 and 2072 (`onopenpage-first-row-find-forward`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
@@ -110,16 +109,40 @@ impl Session {
         Ok(served)
     }
 
-    /// The open of `st` is one of the measured routes of corpus PR 2044: a List of its own opened by the test's OpenView or
-    /// OpenEdit, by a trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own
-    /// read; or a ListPart without a SubPageLink, at its first fill after its own OnOpenPage, in a plain Card over a temporary
-    /// source that the test opened with OpenView. The host declares at most an OnOpenPage and an OnAfterGetRecord whose body
-    /// is empty: the cells' hosts (an OnOpenPage that inserts the host's row; corpus PR 2072 at e81beea3 :798
-    /// HostNoRow_OpenView_PartFirstRow, no trigger and no row; :817 HostEmptyAfterGetRecord_OpenView_PartFirstRow). A host
-    /// OnAfterGetRecord with code runs it before the part's first fill (review of runner PR 10506, H2): :836 and :855
-    /// measure a Get and a `CurrPage.Update(false)` of the part there, whose reads the runner does not give yet. The host
-    /// stands on a row: on no row the runner reads no row of the part (`page_first_row_from`, the pinned
-    /// PartLineBeforeHostKey.al:1797), so no Which is asked, though :798 measures a read from `=>` there.
+    /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and
+    /// OnAfterGetRecord, and no other trigger but an OnInit on a database source (:1125, :1146): the triggers of the cells.
+    fn page_code_measured(&self, st: &St) -> bool {
+        const ROW_TRIGGERS: [&str; 4] = ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
+        let temporary = self.page_rec(st).borrow().temporary;
+        let engine = self.engine();
+        let triggers = &page_of(&engine, st).triggers;
+        let others_measured = triggers
+            .iter()
+            .all(|(n, _)| ROW_TRIGGERS.contains(&n.as_str()) || (n == "oninit" && !temporary));
+        drop(engine);
+        others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
+    }
+
+    /// Rec's buffer holds its row as stored (found again on a copy): what every source of the cells leaves, a read, an
+    /// Insert or a shared `Copy`. A buffer changed since, or a primary key assigned with no read, is not measured.
+    fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(false);
+        }
+        let same = Self::same_values(&probe.borrow().fields, &rec.borrow().fields);
+        Ok(same)
+    }
+
+    /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by a
+    /// trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own read; or
+    /// a ListPart without a SubPageLink, at its first fill after its own OnOpenPage, in a plain Card over a temporary source
+    /// that the test opened with OpenView and that stands on a row (:899 Host_OpenView_PartFirstRow), with the host code
+    /// and controls of `host_measured`.
     fn first_row_route_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let host = st.borrow().host.clone();
@@ -131,36 +154,65 @@ impl Session {
             return page_type == Some(al_ir::PageType::List) && s.before_first_open_row && route;
         };
         let Some(host) = host.upgrade() else { return false };
-        let (unlinked, host_code_measured) = {
-            let engine = self.engine();
-            let page = page_of(&engine, &host);
-            let unlinked = page.controls[control]
-                .part_link
-                .as_ref()
-                .is_none_or(|l| l.entries.is_empty());
-            let routines = &self.engine.program.objects[host.borrow().object as usize].routines;
-            let measured_trigger = |(name, r): &(String, usize)| {
-                name == "onopenpage"
-                    || name == "onaftergetrecord"
-                        && routines[*r]
-                            .body
-                            .stmts()
-                            .iter()
-                            .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
-            };
-            (unlinked, page.triggers.iter().all(measured_trigger))
-        };
         let h = host.borrow();
         st.borrow().part_first_fill
             && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
-            && unlinked
-            && host_code_measured
             && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
             && h.host.is_none()
             && h.opened_by_test
             && h.mode == PageMode::View
+            // On no row the runner reads no row of the part (`page_first_row_from`, the pinned
+            // PartLineBeforeHostKey.al:1797), so no Which is asked, though :989 HostNoRow_OpenView_PartFirstRow measures a
+            // read from `=>` there.
             && h.cursor == Cursor::Row
             && self.page_rec(&host).borrow().temporary
             && self.unextended_unsubscribed(&host)
+            && self.host_measured(h.object as usize, control)
+    }
+
+    /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
+    /// most an OnOpenPage and an OnAfterGetRecord with an empty body (:899 one OnOpenPage that inserts the host's row; :989
+    /// none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with no
+    /// trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts whose page
+    /// declares no trigger but OnOpenPage (:1186 HostTwoParts_OpenView_PartFirstRow). Host code that runs before the part's
+    /// first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a
+    /// Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
+    /// expression, whose reads the runner does not give yet.
+    fn host_measured(&self, object: usize, control: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let o = &objects[object];
+        let Some(page) = o.page.as_ref() else { return false };
+        let empty = |r: usize| {
+            o.routines[r]
+                .body
+                .stmts()
+                .iter()
+                .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
+        };
+        let triggers_measured = page
+            .triggers
+            .iter()
+            .all(|(n, r)| n == "onopenpage" || (n == "onaftergetrecord" && empty(*r)));
+        let unlinked = |c: &al_ir::Control| c.part_link.as_ref().is_none_or(|l| l.entries.is_empty());
+        let controls_measured = page.controls.iter().enumerate().all(|(i, c)| {
+            let plain = c.triggers.is_empty()
+                && c.ext_triggers.is_empty()
+                && c.props.iter().all(|(_, v)| matches!(v, al_ir::PropVal::Lit(_)));
+            plain
+                && match c.kind {
+                    al_ir::ControlKind::Group => true,
+                    al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(_)),
+                    al_ir::ControlKind::Part => {
+                        unlinked(c)
+                            && (i == control
+                                || (i > control
+                                    && c.part_page
+                                        .and_then(|p| objects[p].page.as_ref())
+                                        .is_some_and(|p| p.triggers.iter().all(|(n, _)| n == "onopenpage"))))
+                    }
+                    _ => false,
+                }
+        });
+        triggers_measured && controls_measured
     }
 }
