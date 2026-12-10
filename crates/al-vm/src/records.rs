@@ -1060,9 +1060,20 @@ impl Session {
         let Value::Guid(id) = rec.borrow().fields[key].clone() else {
             return unsupported("Delete of a Tenant Media row whose key is not a Guid");
         };
+        if self.media.outside_tenant.borrow().contains(&id) {
+            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
+        }
+        // The row of an item a MediaSet holds is deleted like any other and its Tenant Media Set row stays (corpus PR 2085
+        // TenantMediaSetIndexWritesAndRollback.al:907 AfterItemRowDelete_FirstItem 'after snapshot' `count=2 rows=2 tm1=No`,
+        // assumption `media-text-guid-and-tenant-media`). Only a Delete that removes a row runs through it: a missing row
+        // keeps the pinned result below.
+        let in_a_set = self.media_set_holds_item(id)?;
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {
             Some(obj) => {
+                if in_a_set {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                }
                 self.media.removed.borrow_mut().insert(id);
                 self.media_removed.0.push((id, obj));
                 Ok(Value::Boolean(true))

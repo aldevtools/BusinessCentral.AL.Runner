@@ -26,7 +26,7 @@ codeunit 75860 "LT MN Neighbor Shapes"
     end;
 
     [Test]
-    procedure TMS_ModifyOfAStoredRow_IsRefused()
+    procedure TMS_ModifyOfARowAnALInsertStored_KeepsTheIndex()
     var
         TMS: Record "Tenant Media Set";
         SetId: Guid;
@@ -38,6 +38,9 @@ codeunit 75860 "LT MN Neighbor Shapes"
         TMS.Insert();
         TMS."Media Index" := 6;
         TMS.Modify();
+        TMS.Get(SetId, TMS."Media ID");
+        if TMS."Media Index" <> 6 then
+            Error('index: %1', TMS."Media Index");
     end;
 
     [Test]
@@ -54,7 +57,7 @@ codeunit 75860 "LT MN Neighbor Shapes"
     end;
 
     [Test]
-    procedure TMS_DeleteAllOfAnImportedSetRow_IsRefused()
+    procedure TMS_DeleteAllOfAnImportedSetRow_RemovesTheRow()
     var
         Row: Record "LT MZ Row";
         TMS: Record "Tenant Media Set";
@@ -62,6 +65,8 @@ codeunit 75860 "LT MN Neighbor Shapes"
         Import(Row, 'pics');
         TMS.SetRange(ID, Row.Pics.MediaId());
         TMS.DeleteAll();
+        if not TMS.IsEmpty() then
+            Error('the set row is still there');
     end;
 
     [Test]
@@ -91,23 +96,64 @@ codeunit 75860 "LT MN Neighbor Shapes"
     end;
 
     [Test]
-    procedure TenantMediaDeleteOfASetItem_ThenSetCount_IsRefused()
+    procedure TenantMediaDeleteOfASetItem_ThenSetCount_CountsTheItem()
     var
         Row: Record "LT MZ Row";
         TM: Record "Tenant Media";
         TMS: Record "Tenant Media Set";
-        Count: Integer;
     begin
         Import(Row, 'pics');
         TMS.SetRange(ID, Row.Pics.MediaId());
         TMS.FindFirst();
         TM.Get(TMS."Media ID");
         TM.Delete();
-        Count := Row.Pics.Count();
+        if Row.Pics.Count() <> 1 then
+            Error('count: %1', Row.Pics.Count());
+    end;
+
+    // The Delete of a Tenant Media row that is not there (the second Delete) returns false and leaves the set as it was.
+    [Test]
+    procedure TenantMediaDeleteOfASetItem_SecondDeleteFails_SetReadsAsBefore()
+    var
+        Row: Record "LT MZ Row";
+        TM: Record "Tenant Media";
+        Item: Guid;
+    begin
+        Import(Row, 'pics');
+        Item := Row.Pics.Item(1);
+        TM.Get(Item);
+        TM.Delete();
+        TM.ID := Item;
+        if TM.Delete() then
+            Error('the second Delete found a row');
+        if Row.Pics.Count() <> 1 then
+            Error('count: %1', Row.Pics.Count());
+        if Row.Pics.Item(1) <> Item then
+            Error('item 1 is another media');
+    end;
+
+    // A Delete of a Tenant Media row that is not there, of an id no set holds, before any read of the set: the set is not
+    // marked and reads as main reads it.
+    [Test]
+    procedure TenantMediaDeleteOfAMissingRow_ThenSetReads_AsOnMain()
+    var
+        Row: Record "LT MZ Row";
+        TM: Record "Tenant Media";
+        Item: Guid;
+    begin
+        Import(Row, 'pics');
+        Item := Row.Pics.Item(1);
+        TM.ID := CreateGuid();
+        if TM.Delete() then
+            Error('the Delete found a row');
+        if Row.Pics.Count() <> 1 then
+            Error('count: %1', Row.Pics.Count());
+        if Row.Pics.Item(1) <> Item then
+            Error('item 1 is another media');
     end;
 
     [Test]
-    procedure TenantMediaDeleteOfASetItem_ThenSetRows_IsRefused()
+    procedure TenantMediaDeleteOfASetItem_ThenSetRows_KeepsTheRow()
     var
         Row: Record "LT MZ Row";
         TM: Record "Tenant Media";
@@ -118,8 +164,8 @@ codeunit 75860 "LT MN Neighbor Shapes"
         TMS.FindFirst();
         TM.Get(TMS."Media ID");
         TM.Delete();
-        if TMS.Count() < 0 then
-            Error('never');
+        if TMS.Count() <> 1 then
+            Error('set rows: %1', TMS.Count());
     end;
 
     [Test]
