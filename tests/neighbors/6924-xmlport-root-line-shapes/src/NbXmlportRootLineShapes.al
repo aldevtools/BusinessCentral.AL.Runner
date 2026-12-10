@@ -2398,19 +2398,19 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
-    procedure Refused_U16RootConstField()
+    procedure Served_U16RootConstField()
     begin
         Run(Xmlport::"NB RL U16 Root Const Field");
     end;
 
     [Test]
-    procedure Refused_U16RootSetsSender()
+    procedure Served_U16RootSetsSender()
     begin
         Run(Xmlport::"NB RL U16 Root Sets Sender");
     end;
 
     [Test]
-    procedure Refused_U16LineSetsStatus()
+    procedure Served_U16LineSetsStatus()
     begin
         Run(Xmlport::"NB RL U16 Line Sets Status");
     end;
@@ -2492,7 +2492,7 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
-    procedure Refused_U16ThreeHeads()
+    procedure Served_U16ThreeHeads()
     var
         Head: Record "NB RL Head";
         TempBlob: Codeunit "NB RL Temp Blob";
