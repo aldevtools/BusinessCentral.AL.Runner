@@ -1,0 +1,9 @@
+{
+  "id": "6d2e8a41-3c7b-4f19-9a05-100000006925",
+  "name": "Neighbors GetUrl page record and Guid key",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [{ "from": 76340, "to": 76360 }]
+}
