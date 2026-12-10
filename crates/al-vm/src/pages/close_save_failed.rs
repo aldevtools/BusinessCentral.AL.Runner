@@ -15,8 +15,9 @@
 //! the changed row at the Close at all, clean or failing (`no_save_action`), and an API page denies `New()`
 //! (`api_new_denied`); the probe measured those cells (codeunit "LT Y67 CS Tests 3"). Any other cell or page type, a page run modally or by a handler, a page with a host or
 //! parts, a page opened with OpenNew, a DelayedInsert page whose insert fails and another error code keep the earlier
-//! behavior of `page_close`. Only the steps above are served: any other TestPage call on such a page is refused, and so is a
-//! SetValue of a control that runs a validate trigger.
+//! behavior of `page_close`. After a failed Close on those page types only the steps above are served (a field read, a
+//! SetValue of a control without a validate trigger, a second Close): any other call, and a new open, forget the failure
+//! (`forget_assumed_failed_save`) and take the earlier path. The Card keeps its refusals of those calls.
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -108,11 +109,15 @@ impl Session {
         let cell = self.close_cell(st)?;
         let page_type = page_type.map(al_ir::PageType::lower);
         let saves = Measured::Assumed;
+        // The probe's pages state no DelayedInsert in these cells and read a stored table, but the PromptDialog's.
+        if self.states_delayed_insert(object) || self.source_temporary(object) != (page_type == Some("promptdialog")) {
+            return None;
+        }
         match (page_type, cell) {
             // The eight types: Y67CloseSaveError.al:2883 "LT Y67 CS Tests 2" List_, Worksheet_, ListPlus_, Document_,
             // ListPart_, CardPart_, Navigate_ and StdDialog_ cells (the tests of the rounds before are in codeunit 93648).
             (Some(t), CloseCell::Modify | CloseCell::ViewModify) if EIGHT.contains(&t) => Some(saves),
-            (Some(t), CloseCell::Insert) if EIGHT.contains(&t) && !self.states_delayed_insert(object) => Some(saves),
+            (Some(t), CloseCell::Insert) if EIGHT.contains(&t) => Some(saves),
             // Edit action on a list: refused by main (TestAction.Invoke of the built-in Edit of a list without a card).
             (Some("document"), CloseCell::ViewEditModify) => Some(saves),
             // A page without a PageType, a HeadlinePart and a ConfigurationDialog: the Modify cell only.
@@ -143,8 +148,8 @@ impl Session {
             Some((last, rest)) if *last == TestCall::Page(PageMethod::Close) => (rest, true),
             _ => (all.as_slice(), false),
         };
-        let outside = |c: &TestCall| matches!(c, TestCall::Write(i) if self.control_outside_key(st, *i));
-        let in_key = |c: &TestCall| matches!(c, TestCall::Write(i) if self.control_in_key(st, *i));
+        let outside = |c: &TestCall| matches!(c, TestCall::Write(i) if self.measured_write(st, *i, false));
+        let in_key = |c: &TestCall| matches!(c, TestCall::Write(i) if self.measured_write(st, *i, true));
         let page = |m: PageMethod| TestCall::Page(m);
         use PageMode::{Edit, View};
         let cell = match (opened_in, mode, calls) {
@@ -164,7 +169,37 @@ impl Session {
             }
             _ => return None,
         };
+        // A row that holds the values it was stored with is a change the probe did not make.
+        let modifies = matches!(
+            cell,
+            CloseCell::Modify | CloseCell::ViewModify | CloseCell::ViewEditModify
+        );
+        if modifies && Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)) {
+            return None;
+        }
         Some((cell, closing))
+    }
+
+    /// The field a SetValue of control `idx` writes is the one the probe wrote (Y67CloseSaveError.al:2883 on, tables 93645 and
+    /// 93675): the Code field of a single-field primary key (`in_key`) or the first field outside the key, a Text field
+    /// (`outside`), without a TableRelation, and the control and the field run no validate trigger.
+    fn measured_write(&self, st: &St, idx: usize, in_key: bool) -> bool {
+        use al_builtins::value::RtType;
+        let Some(field) = self.control_field(st, idx) else {
+            return false;
+        };
+        let engine = self.engine();
+        let table = self.page_rec(st).borrow().table as usize;
+        let single_key = engine.program.objects[table]
+            .table
+            .as_ref()
+            .is_some_and(|t| t.keys[0].len() == 1);
+        let place = if in_key {
+            self.control_in_key(st, idx) && matches!(field.ty, RtType::Code(_))
+        } else {
+            self.control_first_outside_key(st, idx) && matches!(field.ty, RtType::Text(_))
+        };
+        single_key && place && !field.relation && self.control_runs_no_validate(st, idx)
     }
 
     /// The page is at the top level: not modal, not run by a handler, no host and no parts.
@@ -179,8 +214,9 @@ impl Session {
     /// `queryclose OK R1;close R1;`, with and without OnModifyRecord, and the failing saves of codeunit "LT Y67 CS Tests 2"
     /// A_ConfirmDlg_* and A_Api_*): on a ConfirmationDialog after OpenEdit, GoToRecord and a SetValue of a field outside the
     /// key, or after New(), a SetValue of a field of the key and one outside it; on an API page that states DelayedInsert = true after OpenEdit, GoToRecord and
-    /// a SetValue of a field outside the key. The controls written are a field of the key or the first field outside it, with no
-    /// validate trigger, and a Close after the same value as the stored one keeps the earlier behavior. In these states the SetValue that
+    /// a SetValue of a field outside the key. The writes are the measured ones (`measured_write`, `cell_of`); the page states no
+    /// DelayedInsert (an API page states it) and reads no temporary table; a new row is served only where neither the table
+    /// nor the page has an insert trigger (`insert_could_fail`: a failing insert is not measured). In these states the SetValue that
     /// would insert the new row and the Close save nothing; an API page whose `New()` failed asks OnQueryClosePage with OK at
     /// the Close that follows (E_Api_CleanInsert_Close, `queryclose OK R1;close R1;`). Any other state of these page types
     /// keeps the earlier behavior. The answer is flagged.
@@ -200,23 +236,27 @@ impl Session {
             (Some("api"), None) if self.delayed_insert_true(object) && Self::new_denied_then_close(st) => "OK",
             _ => return None,
         };
-        // The writes are the ones the probe made: a field of the key, or the first field outside it, with no validate trigger.
-        let measured_write = |i: usize| {
-            self.control_runs_no_validate(st, i)
-                && (self.control_in_key(st, i) || self.control_first_outside_key(st, i))
-        };
-        let writes_measured = Self::test_calls_all_succeeded(st).is_none_or(|calls| {
-            calls
-                .iter()
-                .all(|c| !matches!(c, TestCall::Write(i) if !measured_write(*i)))
-        });
-        // A row that holds the values it was stored with is a change the probe did not make.
-        let changed = !matches!(cell, Some((CloseCell::Modify, _)))
-            || !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
-        (writes_measured && changed).then(|| {
+        // The probe's pages read a stored table; its ConfirmationDialog states no DelayedInsert. A new row is served only where
+        // no trigger of the table or the page could fail the insert: the probe measured a clean insert only.
+        let page_measured = !self.source_temporary(object)
+            && (page_type == Some("api") || !self.states_delayed_insert(object))
+            && (cell.is_none_or(|(c, _)| c != CloseCell::InsertThenModify) || !self.insert_could_fail(st, object));
+        page_measured.then(|| {
             assume(Assumption::CloseSaveErrorPageTypes);
             action
         })
+    }
+
+    /// The table declares an OnInsert trigger or the page an OnInsertRecord (or a subscriber of its event could): the insert
+    /// the client would run could fail, and a failing insert is not measured.
+    fn insert_could_fail(&self, st: &St, object: usize) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        self.declares(st, "oninsertrecord")
+            || self.engine.events.is_subscribed(object, "oninsertrecordevent")
+            || self.engine.program.objects[table]
+                .routines
+                .iter()
+                .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("oninsert"))
     }
 
     /// The calls of the test since the page opened are a `New()` that failed and the Close that runs now, on a page opened by
@@ -275,16 +315,20 @@ impl Session {
             .any(|(k, _)| k.eq_ignore_ascii_case("DelayedInsert"))
     }
 
+    /// The page states `SourceTableTemporary = true`.
+    fn source_temporary(&self, object: usize) -> bool {
+        self.engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("SourceTableTemporary") && v.trim().eq_ignore_ascii_case("true"))
+    }
+
     /// The page is the PromptDialog the probe measured (Y67CloseSaveError.al:9117 page "LT Y67 CS R2 Prompt"): a temporary
     /// source table and one field in `area(Prompt)`, no page extension. Another layout fails in BC with an exception of the client.
     fn prompt_layout_measured(&self, object: usize) -> bool {
-        let temporary = self.engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("SourceTableTemporary") && v.trim().eq_ignore_ascii_case("true"));
         let engine = self.engine();
         let page = engine.program.objects[object].page.as_ref();
-        temporary
+        self.source_temporary(object)
             && page.is_some_and(|p| {
                 p.extensions.is_empty()
                     && matches!(p.prompt_controls.as_slice(), [n]
@@ -311,6 +355,19 @@ impl Session {
         Some(Ok(Value::Null))
     }
 
+    /// A page whose failed save at Close was on a page type only the probe measured forgets the failure: a later call the
+    /// probe did not measure, and a new open, are as on a page that never failed. `true` when it did.
+    pub(super) fn forget_assumed_failed_save(&self, st: &St) -> bool {
+        let assumed = {
+            let s = st.borrow();
+            s.close.save_failed() && s.close.save_failed_assumed()
+        };
+        if assumed {
+            st.borrow_mut().close.save_failure_cleared();
+        }
+        assumed
+    }
+
     /// Whether a SetValue of control `idx` runs no validate trigger: the control has none, nor its field, nor an extension.
     fn control_runs_no_validate(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
@@ -322,6 +379,10 @@ impl Session {
 
     /// Refuses a TestPage call on a page whose save failed at Close (only a second Close is pinned).
     pub(super) fn refuse_after_failed_close_save(&self, st: &St) -> Result<(), Signal> {
+        // A page type only the probe measured: a call it did not measure takes the earlier path, as on a page without the mark.
+        if self.forget_assumed_failed_save(st) {
+            return Ok(());
+        }
         if st.borrow().close.save_failed() {
             return unsupported(
                 "a TestPage call on a page whose save failed at TestPage.Close(), other than Close (not pinned)",
@@ -334,6 +395,11 @@ impl Session {
     /// SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
     pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_swallowed_part_insert(&c.page, None)?;
+        let measured_call = matches!(method.method(), PageMethod::Value | PageMethod::SetValue)
+            && matches!(c.target, ControlTarget::Control(idx) if self.control_runs_no_validate(&c.page, idx));
+        if !measured_call {
+            self.forget_assumed_failed_save(&c.page);
+        }
         if c.page.borrow().close.save_failed() {
             let ControlTarget::Control(idx) = c.target else {
                 return self.refuse_after_failed_close_save(&c.page);

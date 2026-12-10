@@ -534,6 +534,143 @@ page 51984 "NLC ConfirmV"
     }
 }
 
+table 51985 "NLC RowI"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Qty; Integer) { }
+        field(3; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        if Rec.Qty = 99 then
+            Error('Table modify refused for %1.', Rec."Code");
+    end;
+}
+
+table 51986 "NLC RowP"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+page 51987 "NLC ListV"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'validated';
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 51988 "NLC ListI"
+{
+    PageType = List;
+    SourceTable = "NLC RowI";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 51989 "NLC ListT"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec."Code" := 'R1';
+        Rec.Name := 'start';
+        Rec.Insert();
+    end;
+}
+
+page 51990 "NLC ConfirmP"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowP";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
 page 51977 "NLC Api"
 {
     PageType = API;
@@ -1202,7 +1339,8 @@ codeunit 51961 "NLC Tests"
         P.GoToRecord(Row);
         P.Note.SetValue('FAILNOTE');
         asserterror P.Close();
-        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        P.Note.SetValue('fixed');
         P.Close();
         Steps.Check('stored', Steps.StoredName(), 'start');
     end;
@@ -1284,42 +1422,6 @@ codeunit 51961 "NLC Tests"
         asserterror Value := P.Name.Value();
         Steps.Check('read after close', GetLastErrorCode(), 'TestPageNotOpened');
         ClearLastError();
-    end;
-
-    [Test]
-    procedure Confirm_CleanInsert_SavesNothing()
-    var
-        Steps: Codeunit "NLC Steps";
-        P: TestPage "NLC Confirm";
-        Row: Record "NLC Row";
-        Value: Text;
-    begin
-        Steps.Seed();
-        Row.Get('R1');
-        P.OpenEdit();
-        P.New();
-        P."Code".SetValue('N1');
-        P.Name.SetValue('x');
-        P.Close();
-        Steps.Check('stored', Steps.StoredCodes(), 'R1');
-    end;
-
-    [Test]
-    procedure Confirm_FailingInsert_SavesNothing()
-    var
-        Steps: Codeunit "NLC Steps";
-        P: TestPage "NLC Confirm";
-        Row: Record "NLC Row";
-        Value: Text;
-    begin
-        Steps.Seed();
-        Row.Get('R1');
-        P.OpenEdit();
-        P.New();
-        P."Code".SetValue('BADINS');
-        P.Name.SetValue('x');
-        P.Close();
-        Steps.Check('stored', Steps.StoredCodes(), 'R1');
     end;
 
     [Test]
@@ -1636,6 +1738,280 @@ codeunit 51973 "NLC Kept Tests"
         P.Name.SetValue('FAILMOD');
         asserterror P.Close();
         Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+    end;
+    [Test]
+    procedure ListV_ValidateTrigger_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListV";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+    end;
+
+    [Test]
+    procedure ListI_IntegerField_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListI";
+        Row: Record "NLC RowI";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.GoToKey('R1');
+        P.Qty.SetValue(99);
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+    end;
+
+    [Test]
+    procedure ListD_Modify_TableModifyError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListD";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+    end;
+
+    [Test]
+    procedure ListT_TemporarySource_Close()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListT";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToKey('R1');
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+    end;
+
+    [Test]
+    procedure List_SameValue_Close()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('start');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+    [Test]
+    procedure Confirm_Insert_WithTriggers_InsertsAtSecondSetValue()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC Confirm";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Steps.StoredCodes(), 'N1 R1');
+    end;
+
+    [Test]
+    procedure Confirm_FailingInsert_WithTriggers()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC Confirm";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('BADINS');
+        asserterror P.Name.SetValue('x');
+        Steps.Check('set error', Steps.LastError(), 'Table insert refused for BADINS.|Dialog');
+    end;
+
+    [Test]
+    procedure List_FailedClose_OpenAgain()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        asserterror P.OpenEdit();
+        Steps.Check('open error', Steps.LastError(), 'The TestPage is already open.|TestPageAlreadyOpen');
+    end;
+
+    [Test]
+    procedure List_FailedClose_AssertEquals()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        P.Name.AssertEquals('FAILMOD');
+    end;
+
+    [Test]
+    procedure List_FailedClose_Next()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        asserterror if P.Next() then;
+        Steps.Check('next error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+    end;
+
+    [Test]
+    procedure List_FailedClose_GoToKey()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        asserterror P.GoToKey('R1');
+        Steps.Check('gotokey error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+    end;
+
+    [Test]
+    procedure List_FailedClose_ValidateSetValue()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListV";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        P.Name.SetValue('x');
+    end;
+
+    [Test]
+    procedure List_FailedClose_Editable()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        Steps.Check('editable', Format(P.Name.Editable()), 'Yes');
+    end;
+
+    [Test]
+    procedure List_FailedClose_SetValueThenOpenAgain()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+        Value: Text;
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
+        ClearLastError();
+        P.Name.SetValue('x');
+        asserterror P.OpenEdit();
+        Steps.Check('open error', Steps.LastError(), 'The TestPage is already open.|TestPageAlreadyOpen');
+    end;
+    [Test]
+    procedure Confirm_CleanInsert_NoTriggers_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmP";
+        Row: Record "NLC RowP";
+    begin
+        Row.DeleteAll();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '0');
     end;
 }
 
