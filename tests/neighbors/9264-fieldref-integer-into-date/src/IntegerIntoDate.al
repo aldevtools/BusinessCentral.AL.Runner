@@ -5,9 +5,11 @@
 // TryFunction the routine that built the record state passed its FieldRef to by var, after `FR := RR.Field(n);
 // ClearLastError();`, as the tests here do. Corpus PR 1984 (FvcIntegerIntoDateAssertError.al:42-293) measured the issue's own
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
-// RecordRef.Open. Head gives the error on BC 28 and 29 for the typed Integer, flagged with fieldref-value-integer-into-date;
-// a Variant keeps main's refusal (the write cannot tell its Integer from an Option member constant); BC 27 keeps main's
-// conversion error on every test.
+// RecordRef.Open. Corpus PR 2088 (merged at 245ca3a4, FvcOptionMemberVariantIntoDate.al:121-397) measured a Variant filled
+// with an Option member constant, the record's (V := Row.O::B) or a local option's (V := LocalO::B): it holds the Integer 1
+// and its write gives the same answers (OptionMember_ tests). Head gives the error on BC 28 and 29, typed and in a Variant,
+// flagged with fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. A Variant that holds no
+// Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
 // the six RecordRef states of corpus PR 2084. Reached_ tests:
@@ -26,6 +28,7 @@ table 50330 "FND Row"
         field(5; DFilter; Date) { FieldClass = FlowFilter; }
         field(6; DFlow; Date) { FieldClass = FlowField; CalcFormula = max("FND Row".D); }
         field(7; N; Integer) { }
+        field(8; O; Option) { OptionMembers = A,B,C; }
     }
     keys { key(PK; K) { Clustered = true; } }
 }
@@ -282,7 +285,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_VariantInt1_Assign()
+    procedure VariantInt1_Assign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -298,7 +301,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_VariantInt0_ValueCall()
+    procedure VariantInt0_ValueCall()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -314,7 +317,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_VariantInt31_Assign()
+    procedure VariantInt31_Assign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -564,7 +567,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_VariantInt31_AssertErrorAssign()
+    procedure VariantInt31_AssertErrorAssign()
     var
         RR: RecordRef;
         FR: FieldRef;
@@ -1657,7 +1660,7 @@ codeunit 50331 "FND Tests"
 
     // Values and calls no cell measured in that state.
     [Test]
-    procedure Unmeasured_VariantInt1_GetTableFreshRecord()
+    procedure Reached_VariantInt1_GetTableFreshRecord()
     var
         Row: Record "FND Row";
         RR: RecordRef;
@@ -1993,6 +1996,78 @@ codeunit 50331 "FND Tests"
         ClearLastError();
         LoneAssertInTry(FR, 1);
         Lib.Expect(Lib.DateText('1'));
+    end;
+
+    // Corpus PR 2088 (FvcOptionMemberVariantIntoDate.al:159-397): V := Row.O::B or V := LocalO::B, then FR.Value := V or
+    // FR.Value(V) on a fresh RR.Open, in a used TryFunction (TryVar, the Variant by value) or as a lone asserterror in the test method.
+    [Test]
+    procedure OptionMember_Record_TryFunction_Assign()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        V := Row.O::B;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure OptionMember_Record_AssertError_Value()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := Row.O::B;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure OptionMember_Local_TryFunction_Value()
+    var
+        LocalO: Option A,B,C;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        V := LocalO::B;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure OptionMember_Local_AssertError_Assign()
+    var
+        LocalO: Option A,B,C;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := LocalO::B;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
     // A lone asserterror and a used TryFunction in the OnRun of a Codeunit.Run whose result is used.
@@ -2539,4 +2614,110 @@ codeunit 50334 "FND Same Tests"
         if Format(FR.Value, 0, 9) <> '' then
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
+
+}
+
+// A Variant that holds no Integer: main's answers, kept. A codeunit of its own, so the refusals of Byte and BigInteger,
+// on both binaries, flag no test of another codeunit.
+codeunit 50335 "FND Variant Same Tests"
+{
+    Subtype = Test;
+
+    [TryFunction]
+    local procedure TryVar(var FR: FieldRef; Call: Text; V: Variant)
+    begin
+        if Call = 'value' then
+            FR.Value(V)
+        else
+            FR.Value := V;
+    end;
+
+    // A Variant that holds no Integer, written the same way: main's answer. The write fails on both binaries or refuses on both.
+    local procedure VariantNoInteger(Kind: Text; Frame: Text)
+    var
+        Row: Record "FND Row";
+        LocalO: Option A,B,C;
+        E: Enum "FND Enum";
+        B: Byte;
+        Bi: BigInteger;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        case Kind of
+            'option_variable':
+                begin
+                    LocalO := LocalO::B;
+                    V := LocalO;
+                end;
+            'option_field':
+                begin
+                    Row.O := Row.O::B;
+                    V := Row.O;
+                end;
+            'enum':
+                begin
+                    E := E::B;
+                    V := E;
+                end;
+            'byte':
+                begin
+                    B := 1;
+                    V := B;
+                end;
+            'biginteger':
+                begin
+                    Bi := 1;
+                    V := Bi;
+                end;
+        end;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        if Frame = 'try' then
+            Ok := TryVar(FR, 'assign', V)
+        else
+            asserterror FR.Value := V;
+        if Ok then
+            Error('no error');
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Same_VariantOptionVariable_TryFunction()
+    begin
+        VariantNoInteger('option_variable', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantOptionField_AssertError()
+    begin
+        VariantNoInteger('option_field', 'asserterror');
+    end;
+
+    [Test]
+    procedure Same_VariantEnum_TryFunction()
+    begin
+        VariantNoInteger('enum', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantByte_AssertError()
+    begin
+        VariantNoInteger('byte', 'asserterror');
+    end;
+
+    [Test]
+    procedure Same_VariantBigInteger_TryFunction()
+    begin
+        VariantNoInteger('biginteger', 'try');
+    end;
+}
+
+enum 50330 "FND Enum"
+{
+    value(0; A) { }
+    value(1; B) { }
 }
