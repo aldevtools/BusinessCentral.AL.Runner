@@ -288,7 +288,7 @@ impl Session {
         self.field_obsolete_state_is(t, pos, "Removed")
     }
 
-    /// Whether the field at `pos` declares `ObsoleteState = state` (a field `Pending` removal is live).
+    /// Whether the field at `pos` declares `ObsoleteState = state` (a field declared Pending is live).
     pub(crate) fn field_obsolete_state_is(&self, t: &TableDef, pos: usize, state: &str) -> bool {
         self.field_property(t, pos, "ObsoleteState")
             .is_some_and(|v| v.trim().eq_ignore_ascii_case(state))

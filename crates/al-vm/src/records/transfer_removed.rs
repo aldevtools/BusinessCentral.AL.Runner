@@ -215,8 +215,9 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
 
 /// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at b3905ddd1, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number, records
-/// built in memory in every argument form (:264-:464, :504-:944, :984-:1184 the five forms of each target), or a temporary
-/// source after Insert and the default form (:464, :704, :944, :1184). The arguments are not read for built-in-memory records.
+/// built in memory in every argument form (per target table five tests, the first at :264, :504, :744 and :984), or a
+/// temporary source after Insert and the default form (:464, :704, :944, :1184). The arguments are not read for records
+/// built in memory.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
     use RtType as T;
     use layouts::{ONE_APP, ONE_APP_EXT_FIELDS};
