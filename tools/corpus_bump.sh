@@ -32,10 +32,14 @@
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
 # running it can strike the rows the new probes settle.
 #
-#   tools/corpus_bump.sh [--dry-run] RUN_ID
+#   tools/corpus_bump.sh [--dry-run] [--windows-run N] RUN_ID
 #   tools/corpus_bump.sh [--dry-run] [--body FILE] --from-pr N[,N...]
 #
 # --dry-run checks the run and prints what it would do, changing nothing.
+# --windows-run N records the BC 28 isolation oracle from the corpus Windows nightly run N
+# (tools/record_windows_oracle.sh) right after the pin moved. Needed when the new pin changes the isolation probe app:
+# the old pin's pass-rate report reads the old isolation oracle, the list passes the new one. In a dry run the
+# recording is a dry run against the run's commit.
 # --from-pr (owner decision 2026-11-05) does not wait for the corpus master run: the pin moves to the merge commit of
 # the given corpus pull requests, and the oracle is the current oracle with the codeunits each pull request's own CI
 # run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Steps 6 and 7 are the same.
@@ -45,6 +49,7 @@
 # checks of decision 5. They run in a dry run too, on the downloaded files.
 # For tests: CORPUS_BUMP_GH (the gh to call), CORPUS_BUMP_CORPUS (the corpus repository),
 # CORPUS_BUMP_NO_FETCH=1 (do not fetch the corpus branch), CORPUS_BUMP_LISTS=0 (do not update the not-passing lists),
+# CORPUS_BUMP_RECORD_WINDOWS (the script --windows-run calls),
 # CORPUS_BUMP_PIN (the old pin, default the corpus commit HEAD pins) and CORPUS_BUMP_ORACLE (the oracle folder the
 # provenance checks compare with, default oracle/).
 set -euo pipefail
@@ -56,7 +61,7 @@ repo="aldevtools/BusinessCentral.AL.Language.Tests"
 branch="master"
 legs="27.5 28.5 29.0"
 
-usage() { echo "usage: tools/corpus_bump.sh [--dry-run] RUN_ID | [--dry-run] [--body FILE] --from-pr N[,N...]" >&2; exit 2; }
+usage() { echo "usage: tools/corpus_bump.sh [--dry-run] [--windows-run N] RUN_ID | [--dry-run] [--body FILE] --from-pr N[,N...]" >&2; exit 2; }
 die() { echo "corpus_bump: refused: $*" >&2; exit 1; }
 # A setup error of al-test-cli (its output in $1) that is a suite oracle recorded for an older corpus commit whose app
 # the pin changed (src/pin.rs): the isolation probe's oracle comes from the corpus Windows nightly, which this script
@@ -75,12 +80,14 @@ dry=0
 run=""
 prs=""
 body=""
+wrun=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --from-pr) [ $# -ge 2 ] || usage; prs="$2"; shift ;;
     --from-pr=*) prs="${1#--from-pr=}" ;;
     --body) [ $# -ge 2 ] || usage; body="$2"; shift ;;
+    --windows-run) [ $# -ge 2 ] || usage; wrun="$2"; shift ;;
     -*) usage ;;
     *) [ -z "$run" ] || usage; run="$1" ;;
   esac
@@ -88,12 +95,21 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$prs" ]; then
   [ -z "$run" ] || usage
+  [ -z "$wrun" ] || usage
   [[ "$prs" =~ ^[0-9]+(,[0-9]+)*$ ]] || usage
 else
   [ -z "$body" ] || usage
   [ -n "$run" ] || usage
   [[ "$run" =~ ^[0-9]+$ ]] || usage
+  [ -z "$wrun" ] || [[ "$wrun" =~ ^[0-9]+$ ]] || usage
 fi
+# The isolation oracle of --windows-run. Arguments: those of tools/record_windows_oracle.sh before the run id.
+record_windows() {
+  [ -n "$wrun" ] || return 0
+  RECORD_WINDOWS_ORACLE_GH="${RECORD_WINDOWS_ORACLE_GH:-$gh}" \
+    bash "${CORPUS_BUMP_RECORD_WINDOWS:-$here/record_windows_oracle.sh}" "$@" "$wrun" \
+    || die "recording the isolation oracle from Windows run $wrun failed (above)"
+}
 
 probe_rows() { grep -c '^| ' "$root/docs/probes-needed.md" || true; }
 # ADR-081: the pass-rate report of the old pin, written before the pin moves. Its flagged passes tell the true passes
@@ -475,6 +491,7 @@ fi
 echo "docs/probes-needed.md table rows before: $(probe_rows)"
 
 if [ "$dry" = 1 ]; then
+  record_windows --dry-run --pin "$sha"
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
   echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
   echo "suite artifacts for oracle.toml:${suite_ids:- none}"
@@ -498,6 +515,7 @@ done
 # 3. The submodule, after the old pin's pass-rate report (ADR-081).
 old_pin_report
 git -C "$corpus" checkout -q "$sha"
+record_windows
 
 # 4. The oracle files, copied unchanged.
 for leg in $legs; do

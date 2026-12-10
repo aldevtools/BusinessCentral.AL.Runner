@@ -200,6 +200,48 @@ fn a_green_run_on_the_branch_passes_the_checks_in_a_dry_run() {
     assert!(out.contains("dry run: nothing changed"), "{out}");
 }
 
+/// `--windows-run N` records the BC 28 isolation oracle (tools/record_windows_oracle.sh) inside the bump, right after
+/// the pin moved: the old pin's pass-rate report needs the old isolation oracle and the list passes need the new one
+/// (the bump to corpus 245ca3a4 changed the isolation probe app). A dry run runs the recording as a dry run against
+/// the run's commit.
+#[test]
+fn a_windows_run_is_recorded_for_the_new_pin_and_dry_run_in_a_dry_run() {
+    let f = fixture();
+    let gh = fake_gh(
+        f.dir.path(),
+        &run_json("success", &f.on_branch),
+        &artifacts(&["27.5", "28.5", "29.0"], 2),
+    );
+    let rec = f.dir.path().join("record.sh");
+    let log = f.dir.path().join("record.log");
+    std::fs::write(&rec, format!("#!/bin/sh\necho \"$*\" >> {}\n", log.display())).unwrap();
+    let o = Command::new("bash")
+        .arg(root().join("tools/corpus_bump.sh"))
+        .args(["--dry-run", "--windows-run", "77", "123"])
+        .env("CORPUS_BUMP_GH", &gh)
+        .env("CORPUS_BUMP_CORPUS", f.dir.path().join("corpus"))
+        .env("CORPUS_BUMP_NO_FETCH", "1")
+        .env("CORPUS_BUMP_RECORD_WINDOWS", &rec)
+        .output()
+        .unwrap();
+    let out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(o.status.code(), Some(0), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap_or_default().trim(),
+        format!("--dry-run --pin {} 77", f.on_branch),
+        "{out}"
+    );
+    // Not with --from-pr, and not without a number.
+    let (code, _) = bump(&f, &gh, &["--windows-run", "77", "--from-pr", "5"]);
+    assert_eq!(code, 2);
+    let (code, _) = bump(&f, &gh, &["--windows-run", "x", "123"]);
+    assert_eq!(code, 2);
+}
+
 /// A staging commit merged into `master` with a merge commit, the way a bump pull request lands
 /// (ruleset of the corpus repo: master takes pull requests only). With `outside`, master first gets a
 /// commit staging does not have (an outside contributor's merge), so the merge commit's files differ
