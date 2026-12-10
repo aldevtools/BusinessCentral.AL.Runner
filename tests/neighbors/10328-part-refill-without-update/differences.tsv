@@ -1,7 +1,3 @@
 # key	entry
-NQR Tests::QuietLogCard_SetTwiceOnI1_Log	ASSUMED part-link-again-after-host-refill,part-opened-view-without-update (corpus PR 1953, merged, not pinned: PartRefillCurrRec.al SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill)
-NQR Tests::QuietLogPlainCard_SetTwiceOnI1_Log	ASSUMED part-link-again-after-host-refill,part-opened-view-without-update (corpus PR 1953, merged, not pinned: PartRefillCurrRec.al SetTwice_QuietLogPlainCard_RefillOnI1_LogsSecondRefill)
-# Guards: the later steps are unmeasured and keep main's path; only the open runs through the opened view.
-NQR Tests::QuietLogPlainCard_PartWrite_SetTwiceOnI1_MainsPathAfterOpen	ASSUMED part-opened-view-without-update (the open only; the part typed into keeps main's path at the field)
-NQR Tests::QuietLogPlainCard_PartFiltered_SetTwiceOnI1_MainsPathAfterOpen	ASSUMED part-opened-view-without-update (the open only; the filtered part keeps main's path at the field)
-NQR Tests::QuietLogPlainCard_GoToRecordI2_ThenSet_MainsPathAfterOpen	ASSUMED part-opened-view-without-update (the open only; the move and the field keep main's path)
+# The fix landed in main through merge train #10376 (at 888c07ada0). This folder now checks the follow-up of review
+# round 1 (the opened view compared once): main and head give the same result on every test, so no row.

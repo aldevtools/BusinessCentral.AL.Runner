@@ -110,10 +110,10 @@ fn import_layout_triggered(layout: &Layout, i: usize) -> Option<usize> {
     shared.then(|| siblings.iter().filter(|&&k| !triggers(layout, k).is_empty()).count())
 }
 
-/// Field node `i` in the import layout with OnAfterAssignField (XpAfterAssignTableRelation.al ports 77702-77706, 77709-77711,
+/// Field node `i` in the import layout with OnAfterAssignField (corpus:"XP AAR Tests" ports 77702-77706, 77709-77711,
 /// 77713, 77715, 77730-77731, 77734-77735, 77737-77738 and 77740): the facts of `import_layout_triggered`, and exactly one node of the table
-/// element has a trigger: node `i`, with OnAfterAssignField only, declaring nothing (:155), only `FieldValidate = No` (:253,
-/// :1031) or only `FieldValidate = Yes` (:855).
+/// element has a trigger: node `i`, with OnAfterAssignField only, declaring nothing (corpus:xmlport:"XP AAR Attr"), only `FieldValidate = No` (corpus:xmlport:"XP AAR Attr NoVal",
+/// corpus:xmlport:"XP AAR Elem NoVal") or only `FieldValidate = Yes` (corpus:xmlport:"XP AAR Attr FVYes").
 ///
 /// What al-vm `xmlports/after_assign.rs` checks on top: the field, its relation and validate code, and the record.
 pub(super) fn after_assign_layout(layout: &Layout, i: usize) -> bool {

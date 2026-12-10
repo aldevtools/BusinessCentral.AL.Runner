@@ -1,20 +1,20 @@
 //! The platform table Tenant Report Layout (2000000232), a stored table with these pinned limits
-//! (reports/runtime/Y6TenantReportLayoutRows.al and TrlResourceRows.al, corpus master, BC 27, 28 and 29):
+//! (corpus:"LT Y6 Tenant Report Layout" and corpus:"LT TRL Resource Rows", corpus master, BC 27, 28 and 29):
 //!
-//! - A fresh tenant holds no row (TrlResourceRows.al:84-97 FreshTenant_AllRows: Count 0 and an empty FindSet, no filter), so
+//! - A fresh tenant holds no row (corpus:"LT TRL Resource Rows"/FreshTenant_AllRows: Count 0 and an empty FindSet, no filter), so
 //!   the reads (Find*, Next, Count, IsEmpty, Get) and Delete or DeleteAll answer from the rows the session inserted.
 //!   ModifyAll stays limited to a filter on the Report ID of one report of an app that is not Microsoft's; Modify, Rename and
 //!   the other writes are not pinned: refused.
 //! - Insert of a row whose Layout holds a stream, for a report that has layouts, with Layout Format RDLC, Word, Excel or
-//!   Custom: true for Microsoft report 1305 and own reports (TrlResourceRows.al:228-388, Insert_*); the row reads back with
+//!   Custom: true for Microsoft report 1305 and own reports (corpus:"LT TRL Resource Rows", Insert_*); the row reads back with
 //!   a blank Company Name, MIME Type and Description, the null App ID, and Layout.HasValue Yes. A second Insert of the key
-//!   answers false (Y6TenantReportLayoutRows.al:76). Custom with an empty or unknown Custom Type reads back as Layout Format
-//!   External (the table's own name for the option's fourth member) with the bytes unchanged (:360-388); RDLC, Word and Excel store bytes BC rewrites (the length differs from
-//!   the file and by version, :243-343): the Layout media is marked and any look at its bytes is refused.
+//!   answers false (corpus:"LT Y6 Tenant Report Layout"/Insert_WithRdlcLayoutOfTheReport). Custom with an empty or unknown Custom Type reads back as Layout Format
+//!   External (the table's own name for the option's fourth member) with the bytes unchanged (corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_AppIdOfBaseApplication, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_AppIdOfCorpusApp); RDLC, Word and Excel store bytes BC rewrites (the length differs from
+//!   the file and by version, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_AllFields, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_WordLayout, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_ItsOwnWordLayoutStream, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_CompanyNameSet): the Layout media is marked and any look at its bytes is refused.
 //! - Every other Insert is refused: a blank row and one with an empty layout raise errors whose text the corpus pins only in
-//!   part (ScReportMetadataViews.al:95-134, Y6TenantReportLayoutRows.al:457-467), a processing-only or unknown report
-//!   (:474-509), and layout bytes that are no XML (RDLC) or no zip package (Word, Excel), which BC answers with an uncatchable
-//!   exception (Y6TenantReportLayoutRows.al:11-13).
+//!   part (corpus:"LT SC Report Metadata Views"/TenantReportLayout_FreshTenant_FieldsAndInsert, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_WordWithoutLayout), a processing-only or unknown report
+//!   (corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_DependencyAppReport, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_UnknownReportId, corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_ReportIdZero), and layout bytes that are no XML (RDLC) or no zip package (Word, Excel), which BC answers with an uncatchable
+//!   exception (the file header of corpus:"LT Y6 Tenant Report Layout").
 
 use crate::Session;
 use al_builtins::native::{Signal, unsupported};
@@ -149,7 +149,7 @@ impl Session {
         // A second Insert of the same row finds the mark the first one put on the media.
         let marked = object.pending.as_deref() == Some(al_builtins::stream::TENANT_LAYOUT_STORED);
         // The layout file the compiler generated, of the row's format, as `Report.<Kind>Layout` gave it: the Insert succeeds
-        // (reports/layouts-saveas/UserDefinedWordExcelLayoutRows.al:61, :95 `insert Yes`; UserDefinedLayoutAppIdAndNames.al:180
+        // (corpus:"LT UDL Tests"/UDL_UserDefinedWordLayout_ReportLayoutListRow, corpus:"LT UDL Tests"/UDL_UserDefinedExcelLayout_ReportLayoutListRow `insert Yes`; corpus:"LT UDA Tests"/AddLayout
         // for RDLC, Word and Excel), and the stored media refuses any look like another stored layout.
         let kind = match format {
             RDLC => "RDLC",

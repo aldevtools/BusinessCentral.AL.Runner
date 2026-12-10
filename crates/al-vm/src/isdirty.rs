@@ -1,20 +1,20 @@
 //! `Record.IsDirty` (BC 29, runtime 18.0): whether the buffer of a record variable differs from what the variable last
-//! read or wrote. Pinned by record/ACRecordIsDirty.al (codeunit 77504). The snapshot lives in `RecordState::is_dirty_base`
+//! read or wrote. Pinned by corpus:"LT AC Record Is Dirty" (codeunit 77504). The snapshot lives in `RecordState::is_dirty_base`
 //! and is kept by [`Session::record_op_tracked`], around every record method.
 //!
 //! What the corpus pins, and so what is implemented:
 //! - a declared variable is compared with a fresh buffer: not dirty, also after Init and DeleteAll; dirty after a field
-//!   assignment (ACRecordIsDirty.al:37-43);
+//!   assignment (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle);
 //! - Get, FindFirst, FindLast, Insert, Modify and Rename take a snapshot (ACRecordIsDirty.al:44-51, 59-60, 103-110);
 //! - values are compared, not writes: assigning the value a field holds, or setting a field back, is not dirty
-//!   (ACRecordIsDirty.al:52-56); Validate is a write like any other (ACRecordIsDirty.al:61-62);
-//! - Init and Reset keep the snapshot (ACRecordIsDirty.al:111-115);
-//! - `:=` copies it (ACRecordIsDirty.al:63-64);
+//!   (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle); Validate is a write like any other (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle);
+//! - Init and Reset keep the snapshot (corpus:"LT AC Record Is Dirty"/AC_IsDirty_FindAndRename);
+//! - `:=` copies it (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle);
 //! - TransferFields and Delete give a result where both readings (the snapshot stays, or the buffer becomes the snapshot)
-//!   agree (ACRecordIsDirty.al:65-71); where they differ IsDirty is refused. Whether system fields count is not pinned
+//!   agree (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle); where they differ IsDirty is refused. Whether system fields count is not pinned
 //!   either: an answer that depends on them is refused.
 //!
-//! - record/Y8RecordIsDirtyShapes.al (codeunit 91415) adds: a temporary record behaves like a database record; Find, FindSet,
+//! - corpus:"LT Y8 Record Is Dirty Shapes" (codeunit 91415) adds: a temporary record behaves like a database record; Find, FindSet,
 //!   Next and GetBySystemId clean like Get; a read or write that answers false keeps the snapshot; Insert(true) and Modify(true)
 //!   clean, Delete(true) keeps the snapshot; inside the write's own trigger Rec (and xRec in OnModify) answer the caller's state;
 //!   Copy and a by-value parameter copy the state, RecordRef.SetTable takes the ref's; Clear makes a fresh variable;
@@ -44,23 +44,23 @@ type Rec = Rc<RefCell<RecordState>>;
 enum Effect {
     /// Neither reads nor writes the buffer.
     Keep,
-    /// Changes the stored rows but not the variable (Y8RecordIsDirtyShapes.al:410-421 ModifyAll and DeleteAll after a read,
-    /// clean and dirty; ACRecordIsDirty.al:37-38 on a fresh variable).
+    /// Changes the stored rows but not the variable (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_ModifyAllDeleteAll ModifyAll and DeleteAll after a read,
+    /// clean and dirty; corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle on a fresh variable).
     KeepStore,
-    /// Writes fields, keeps the snapshot (Validate, ACRecordIsDirty.al:61-62; SetPosition keeps a dirty record dirty and
-    /// changes only the key, Y8RecordIsDirtyShapes.al:256-260). AL code that runs inside sees no snapshot.
+    /// Writes fields, keeps the snapshot (Validate, corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle; SetPosition keeps a dirty record dirty and
+    /// changes only the key, corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields). AL code that runs inside sees no snapshot.
     Write,
     /// A successful read or write without triggers: the buffer becomes the snapshot. A read that answers false keeps the
-    /// snapshot (Y8RecordIsDirtyShapes.al:278-297).
+    /// snapshot (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FailedReadsAndWrites).
     Snapshot,
     /// The buffer after the call is a second candidate (TransferFields, Delete).
     Alt,
-    /// `Copy`: the record takes the source's snapshot (Y8RecordIsDirtyShapes.al:236-242 `copy_of_dirty` Yes,
+    /// `Copy`: the record takes the source's snapshot (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields `copy_of_dirty` Yes,
     /// `copy_of_clean` No).
     Copy,
-    /// `Clear`: a fresh variable again (Y8RecordIsDirtyShapes.al:243-245 `after_clear` No).
+    /// `Clear`: a fresh variable again (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields `after_clear` No).
     Clear,
-    /// `CalcFields` does not count (Y8RecordIsDirtyShapes.al:246-248 a FlowField, :394-396 a Blob, both right after a Get).
+    /// `CalcFields` does not count (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields a FlowField, corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_PartialAndBlob a Blob, both right after a Get).
     CalcFields,
     /// Not pinned: IsDirty is refused until the next snapshot.
     Lose,
@@ -69,7 +69,7 @@ enum Effect {
 fn effect(method: RecordOp) -> Effect {
     use RecordOp as O;
     match method {
-        // Find, FindSet, Next and GetBySystemId clean the record like Get (Y8RecordIsDirtyShapes.al:160-177, :251-255).
+        // Find, FindSet, Next and GetBySystemId clean the record like Get (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FindForms, corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields).
         O::Get
         | O::FindFirst
         | O::FindLast
@@ -153,8 +153,8 @@ fn run_trigger(method: RecordOp, args: &[Value]) -> bool {
 }
 
 /// A write with triggers (`Insert(true)`, `Modify(true)`, `Delete(true)`) that is running: inside its trigger, `Rec` and, in
-/// OnModify, `xRec` report the caller's state before the call (Y8RecordIsDirtyShapes.al:209 `trigger_log`
-/// `ins:Yes;mod:Yes/x:Yes;mod:No/x:No;del:No;`, :332-335 `modify_trigger_log`). Pinned only while the trigger has not
+/// OnModify, `xRec` report the caller's state before the call (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_WritesWithTriggers#'trigger_log' `trigger_log`
+/// `ins:Yes;mod:Yes/x:Yes;mod:No/x:No;del:No;`, corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `modify_trigger_log`). Pinned only while the trigger has not
 /// changed the record yet: a buffer that differs from `pre` is refused.
 pub(crate) struct DirtyFrame {
     rec: Rec,
@@ -278,7 +278,7 @@ impl Session {
         s.is_dirty_base = match (&r, effect) {
             (Err(_), _) => DirtyBase::Unknown("after a record method that failed (not pinned)"),
             // A read or write that answers false keeps the snapshot; pinned only on a buffer that differs from it
-            // (Y8RecordIsDirtyShapes.al:278-297, :175-177 Next at the end).
+            // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FailedReadsAndWrites, corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FindForms Next at the end).
             (Ok(_), Effect::Snapshot | Effect::Alt) if answered_false => match saved {
                 DirtyBase::Row { base, alt: None, .. } => DirtyBase::Row {
                     base,
@@ -290,12 +290,12 @@ impl Session {
                     "after a read or write that returned false on a record that had not changed (not pinned)",
                 ),
             },
-            // Insert(true) and Modify(true) take the buffer after the trigger as the snapshot (Y8RecordIsDirtyShapes.al:
+            // Insert(true) and Modify(true) take the buffer after the trigger as the snapshot (corpus:"LT Y8 Record Is Dirty Shapes":
             // 196-205 `insert_true` and `modify_true` No, with the trigger's change in the buffer).
             (Ok(_), Effect::Snapshot) if triggers && matches!(method, RecordOp::Insert | RecordOp::Modify) => {
                 DirtyBase::Synced
             }
-            // Delete(true) keeps the snapshot: the trigger's change makes the record dirty (Y8RecordIsDirtyShapes.al:206-208
+            // Delete(true) keeps the snapshot: the trigger's change makes the record dirty (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_WritesWithTriggers
             // `delete_true` Yes). Without a change the answer is not pinned.
             (Ok(_), Effect::Alt) if triggers && method == RecordOp::Delete => match saved {
                 DirtyBase::Row { base, .. } => DirtyBase::Row {
@@ -373,11 +373,11 @@ impl Session {
         let t = self.table(rec)?;
         let (fields, base, alt, dirty_only, stale_store, partial) = {
             let s = rec.borrow();
-            // A temporary record behaves like a database record (Y8RecordIsDirtyShapes.al:119-151).
+            // A temporary record behaves like a database record (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Temporary).
             if s.company.is_some() {
                 return refuse("after ChangeCompany (not pinned)");
             }
-            // A partial record: a read is clean, an unloaded field assigned makes it dirty (Y8RecordIsDirtyShapes.al:
+            // A partial record: a read is clean, an unloaded field assigned makes it dirty (corpus:"LT Y8 Record Is Dirty Shapes":
             // 382-388). An unloaded field assigned its stored value is not pinned (`assigned_unloaded`).
             let partial = s.load.partial;
             let assigned_unloaded = partial && s.load.buffer.as_ref().is_some_and(|b| !b.assigned.is_empty());
@@ -407,7 +407,7 @@ impl Session {
             Some(b) => b,
             None => {
                 // A declared variable of a table with InitValue fields is compared with a buffer that holds them
-                // (Y8RecordIsDirtyShapes.al:353-358, a Decimal and a Boolean InitValue). A date or time InitValue is not pinned.
+                // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_SystemAndInitValueFields, a Decimal and a Boolean InitValue). A date or time InitValue is not pinned.
                 let timed = schema.fields.iter().zip(&t.fields).any(|(f, d)| {
                     f.init_text.is_some() && matches!(d.ty, RtType::Date | RtType::Time | RtType::DateTime)
                 });
@@ -426,12 +426,12 @@ impl Session {
                 if skip(i) {
                     continue;
                 }
-                // SystemId does not count (Y8RecordIsDirtyShapes.al:359-361 `systemid_assigned` No).
+                // SystemId does not count (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_SystemAndInitValueFields `systemid_assigned` No).
                 if f.id == SYSTEM_ID {
                     continue;
                 }
                 if !f.stored {
-                    // A FlowField does not count (Y8RecordIsDirtyShapes.al:249-250 `flowfield_assigned` No); a FlowFilter
+                    // A FlowField does not count (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields `flowfield_assigned` No); a FlowFilter
                     // is not pinned.
                     if !schema.fields[i].flow_filter {
                         continue;
@@ -442,8 +442,8 @@ impl Session {
                     continue;
                 }
                 let equal = match (&fields[i], &other[i]) {
-                    // A Blob a stream wrote counts (Y8RecordIsDirtyShapes.al:390-393 `blob_written` Yes); one no stream wrote
-                    // does not (:394-396 `blob_calcfields` No). Two loaded buffers with other content are not pinned. Against the
+                    // A Blob a stream wrote counts (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_PartialAndBlob `blob_written` Yes); one no stream wrote
+                    // does not (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_PartialAndBlob `blob_calcfields` No). Two loaded buffers with other content are not pinned. Against the
                     // stored row (`stored`) only the stream write counts.
                     (Value::Blob(p), Value::Blob(_)) if stored => !p.borrow().written,
                     (Value::Blob(p), Value::Blob(q)) => {
@@ -481,7 +481,7 @@ impl Session {
         match alt {
             None if any != dirty => return refuse("where only system fields differ from the snapshot (not pinned)"),
             None => {}
-            // After TransferFields or Delete the snapshot may be kept or may become the buffer. ACRecordIsDirty.al:65-68
+            // After TransferFields or Delete the snapshot may be kept or may become the buffer. corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle
             // (`after_transferfields` No, after Init, where TransferFields leaves the system fields empty) rules out
             // "the snapshot is kept and system fields count"; the other three readings must agree.
             Some(alt) => {

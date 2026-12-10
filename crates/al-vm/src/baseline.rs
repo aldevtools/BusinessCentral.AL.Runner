@@ -465,7 +465,7 @@ impl Session {
         let old = std::mem::replace(&mut self.cx.company, company.into()).to_string();
         if old != company {
             // The per-company part of an install asks for the setup again in each company
-            // (install-upgrade/install-triggers/UgInstallTests.al:59 "asked once for each company").
+            // (corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart "asked once for each company").
             self.events.global_setups.clear();
             self.events.failed_asks.clear();
         }
@@ -584,7 +584,7 @@ impl Session {
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
-        // first test would otherwise be stamped hours after CurrentDateTime (corpus record/TestSystemFieldStampsContracts.al:
+        // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
         self.last_stamp = b.last_stamp.min(self.now_millis());
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
@@ -926,7 +926,7 @@ mod tests {
 
     // Issue 9233: install code that deletes a company the test data holds rows of (`MemStore::drop_company`) leaves a
     // company that holds none: a company inserted again under that name starts empty
-    // (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456). A baseline read back from its bytes
+    // (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty). A baseline read back from its bytes
     // and the thawed shared one hold what the captured one holds, so the test data's rows stay gone there too.
     #[test]
     fn a_baseline_read_back_from_bytes_keeps_the_companies_install_code_deleted() {
@@ -997,7 +997,7 @@ mod tests {
         assert!(ordered_read_refused(&thawed), "the shared baseline");
     }
 
-    // corpus record/TestSystemFieldStampsContracts.al:Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
+    // corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
     // the install ran on a clock its Sleep calls had moved forward; a session restored from its baseline stamps on the real clock.
     #[test]
     fn a_restored_session_does_not_stamp_ahead_of_the_clock() {

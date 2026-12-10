@@ -1,7 +1,7 @@
 //! TransferFields between two tables of one app whose fields of one number come from different apps (al-runner issue 6982:
 //! Base Application's `Contact.TransferFields(Cust)` with a Boolean of one app and a Code[20] of another under one number).
 //! Real BC's values: corpus master 3eb812ed, record/transferfields-cross-app/
-//! TransferFieldsFieldApps.al:131-206 with tests/al-language-xapp-a|b|c|d/Tfx*.al (BC 27.5, 28.5 and 29.0).
+//! corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Forward, corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Backward, corpus:"REC TFX Field Apps Tests"/TrySameApp, corpus:"REC TFX Field Apps Tests"/SameApp, corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp with tests/al-language-xapp-a|b|c|d/Tfx*.al (BC 27.5, 28.5 and 29.0).
 
 use al_builtins::value::Value;
 use al_testkit::AppSource;
@@ -174,7 +174,7 @@ fn call(b: &mut al_testkit::Built, routine: &str, args: Vec<Value>) -> String {
     al_testkit::text(Ok(v))
 }
 
-/// TransferFieldsFieldApps.al:131-149 (TransferFields_FieldsOfOtherApps_Forward): a field of another kind from another app is
+/// corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Forward (TransferFields_FieldsOfOtherApps_Forward): a field of another kind from another app is
 /// skipped in every mode (the target keeps its value, no error), whether the two apps depend on each other (C on B) or not (B
 /// and D), and against the target table's own field (A); an Integer moves into an Integer and a Text into a Code (upper case)
 /// across apps; a Text too long for the Code field is skipped.
@@ -210,7 +210,7 @@ fn fields_of_other_apps_forward() {
     );
 }
 
-/// TransferFieldsFieldApps.al:151-163 (TransferFields_FieldsOfOtherApps_Backward): the same the other way round; a Code moves
+/// corpus:"REC TFX Field Apps Tests"/TransferFields_FieldsOfOtherApps_Backward (TransferFields_FieldsOfOtherApps_Backward): the same the other way round; a Code moves
 /// into a Text across apps.
 #[test]
 fn fields_of_other_apps_backward() {
@@ -221,7 +221,7 @@ fn fields_of_other_apps_backward() {
     assert_eq!(call(&mut b, "Backward", vec![Value::Integer(3)]), want("T1"));
 }
 
-/// TransferFieldsFieldApps.al:198-207 (TransferFields_TwoFieldsOfOneExtensionApp): two fields of one app (B) on two tables of
+/// corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp (TransferFields_TwoFieldsOfOneExtensionApp): two fields of one app (B) on two tables of
 /// another app (A) fail with DB:TypeMisMatch, the primary key already copied; SkipFieldsWithoutCheck skips the field.
 #[test]
 fn two_fields_of_one_extension_app() {

@@ -1,0 +1,23 @@
+{
+  "id": "42c93eaf-9353-4f95-ab1e-cf6b2b128cfc",
+  "name": "Neighbors page member rules",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50199
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "85a3a26a-cf4a-4ac7-b2b5-59cfac0189c3",
+      "name": "Neighbors page member rules base",
+      "publisher": "AL Runner",
+      "version": "1.0.0.0"
+    }
+  ]
+}

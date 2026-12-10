@@ -764,10 +764,10 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
 const FALLBACK_BC: &str = "30.0.0.0";
 
 // Windows Language: the file header of corpus:"Test Windows Language Table" pins the columns of the culture (Language ID, Primary Language
-// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). metadata/platform-tables/AgWindowsLanguage.al pins more: the row
+// ID, Name, Abbreviated Name, Primary CodePage, Language Tag). corpus:"LT AG Win Lang" pins more: the row
 // of each of the DemoTool's 54 codes, found by Abbreviated Name with a count of 1 (QX_WindowsLanguage_ByAbbreviatedName_Part1-3),
-// "Globally Enabled" true on every row (its count is the table's, :116-118) and "STX File Exist" true for 1030, 1031, 1033,
-// 1036 and 2057 (:110-114), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
+// "Globally Enabled" true on every row (its count is the table's, corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist) and "STX File Exist" true for 1030, 1031, 1033,
+// 1036 and 2057 (corpus:"LT AG Win Lang"/QX_WindowsLanguage_GloballyEnabledAndStxFileExist), "Localization Exist" true for 1031, 1033, 1036, 1040 and 2057
 // (corpus:"LT P128 Win Lang"/P128_WindowsLanguage_FlagsPerRow). Any other column, and "STX File Exist" of any other row, is refused, not answered with a blank
 // (the DemoTool's Demo Data Setup."Data Language ID" TableRelation filters on both).
 #[test]
@@ -3132,6 +3132,59 @@ fn feature_key_rows_follow_the_platform_build() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+// al-runner issue 9942: `--bc-version 29.1` resolves to build 29.1.57326.59053, platform 29.0.59011, which no corpus case
+// measured. Company-Initialize reads the Feature Key table (`Feature Management Impl.`.IsEnabled, al-runner issue 8192),
+// so on main that install root stopped ("18 of 19 install roots") and every test reading the table was not run. The
+// platform build inherits the nearest measured one below it, 29.0.58337 (owner 2026-12-01, assumption
+// version-inherits-nearest-measured): the install root runs to its end and the test passes, both flagged.
+#[test]
+fn an_unmeasured_platform_build_runs_company_initialize_and_feature_key_reads_flagged() {
+    let dep = r#"table 50001 "Init Marker" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { } } }
+codeunit 2 "Company-Initialize" { trigger OnRun() var K: Record "Feature Key"; M: Record "Init Marker"; begin
+    if K.IsEmpty() then Error('no feature keys');
+    M.Code := 'DONE'; M.Insert(); end; }"#;
+    let src = r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Bar() var K: Record "Feature Key"; begin
+    if not K.Get('NewNotificationBar') then Error('no row'); end; }"#;
+    let inherits = "version-inherits-nearest-measured";
+    let roots = al_sema::check::Roots {
+        baseline: true,
+        ..Default::default()
+    };
+    let (engine, l) = engine_on_platform(
+        "main",
+        src,
+        Some(dep),
+        roots,
+        "29.1.0.0",
+        Vec::new(),
+        None,
+        "29.0.59011.0",
+    );
+    let run = al_testrun::baseline::run(&engine, &l, None, al_testrun::host::RunClock::begin()).expect("baseline");
+    assert_eq!((run.ran, run.total), (1, 1), "{:?}", run.notes);
+    let ids = al_testrun::baseline::assumption_ids(&run.notes);
+    assert!(ids.iter().any(|i| i == inherits), "{:?}", run.notes);
+    let oi = l.program.objects.iter().position(|o| o.name == "T").expect("T");
+    let mut hits = Vec::new();
+    let out = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        al_testrun::isolation::TestIsolation::Disabled,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    assert_eq!(out, vec![("Bar".to_string(), Outcome::Pass)]);
+    let marks: Vec<&str> = hits.iter().flat_map(|(_, m)| m.iter().map(|a| a.info().id)).collect();
+    assert!(marks.contains(&inherits), "{marks:?}");
 }
 
 // al-runner issue 5786: a control with `Editable = Rec."Allow Edit"`: its row and its Visible column are served, and the

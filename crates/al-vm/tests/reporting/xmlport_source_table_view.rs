@@ -1,7 +1,7 @@
 //! `SourceTableView` on a table element. On import it changes nothing: a row the view's filter leaves out is imported
-//! as any other (corpus metadata/platform-tables/AgXmlPortImport.al:62-80, :298-309); a filtered view on a linked element is
+//! as any other (corpus:xmlport:"LT AG XP Source Table View", corpus:"LT AG XP Import"/TableElement_SourceTableView_Import); a filtered view on a linked element is
 //! not pinned on import. On export the rows are read in the view's order and through its filter
-//! (xmlports/shapes-properties/RaXmlPortExport.al:622-805); a filter on an element that is not linked is not pinned there.
+//! (corpus:"LT RA XP Export Tests"/RA_TempTableElement_SourceTableViewSorting_ExportOrder, corpus:"LT RA XP Export Tests"/RA_TempTableElement_SourceTableViewSorting_WithSetTableView, corpus:"LT RA XP Export Tests"/RA_TempChildTableElement_Linked_SourceTableViewSorting_ExportOrder, corpus:"LT RA XP Export Tests"/RdSeed, corpus:"LT RA XP Export Tests"/RdLine, corpus:"LT RA XP Export Tests"/RdColumn, corpus:"LT RA XP Export Tests"/RdWipe, corpus:"LT RA XP Export Tests"/RdExport, corpus:"LT RA XP Export Tests"/RD_LinkedTableElement_SourceTableViewSorting_Export, corpus:"LT RA XP Export Tests"/RD_LinkedTableElement_SourceTableViewWhere_Export, corpus:"LT RA XP Export Tests"/RD_LinkedTableElement_SourceTableView_ExportWithRecord); a filter on an element that is not linked is not pinned there.
 
 use al_builtins::native::Signal;
 use al_testkit::run;
@@ -63,7 +63,7 @@ const FILTERED: &str = "sorting(Id) order(descending) where(Active = const(true)
 
 #[test]
 fn an_import_ignores_the_source_table_view() {
-    // AgXmlPortImport.al:303: the inactive row is imported too.
+    // corpus:"LT AG XP Import"/TableElement_SourceTableView_Import: the inactive row is imported too.
     assert_eq!(al_testkit::text(run(&src(FILTERED, false, false), "F")), "3:Yes,4:No,");
     // A view of sorting only, on a linked element (Base App xmlport 1225 "Imp / Exp Data Exch Def & Map").
     assert_eq!(
@@ -159,7 +159,7 @@ codeunit 69999 C
 
 #[test]
 fn an_export_reads_a_linked_element_in_the_order_and_through_the_filter_of_its_view() {
-    // RaXmlPortExport.al:781 (sorting), :793 (sorting and where).
+    // corpus:"LT RA XP Export Tests"/RD_LinkedTableElement_SourceTableViewSorting_Export (sorting), corpus:"LT RA XP Export Tests"/RD_LinkedTableElement_SourceTableViewWhere_Export (sorting and where).
     let r = run(&export_src("", "SourceTableView = sorting(HeadCode, Seq);"), "F");
     assert_eq!(
         al_testkit::text(r),
@@ -186,7 +186,7 @@ fn an_export_reads_a_linked_element_in_the_order_and_through_the_filter_of_its_v
 
 #[test]
 fn an_export_reads_an_element_that_is_not_linked_in_the_order_of_its_view() {
-    // RaXmlPortExport.al:622 (sorting, order(descending)).
+    // corpus:"LT RA XP Export Tests"/RA_TempTableElement_SourceTableViewSorting_ExportOrder (sorting, order(descending)).
     let r = run(&export_src("SourceTableView = sorting(Rank);", ""), "F");
     assert_eq!(
         al_testkit::text(r),
@@ -201,7 +201,7 @@ fn an_export_reads_an_element_that_is_not_linked_in_the_order_of_its_view() {
 
 #[test]
 fn the_sorting_of_the_view_replaces_the_key_and_direction_of_a_set_table_view() {
-    // RaXmlPortExport.al:654 (`SetTableView sorting(Seq) descending` exports in the view's ascending order).
+    // corpus:"LT RA XP Export Tests"/RA_TempTableElement_SourceTableViewSorting_WithSetTableView (`SetTableView sorting(Seq) descending` exports in the view's ascending order).
     let r = run(&export_src("SourceTableView = sorting(Rank);", ""), "G");
     assert!(al_testkit::text(r).starts_with(r#"<Root><Head Code="B">"#));
 }

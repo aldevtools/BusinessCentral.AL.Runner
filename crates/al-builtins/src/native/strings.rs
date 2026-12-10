@@ -181,7 +181,12 @@ pub(super) fn group_thousands(n: i64) -> String {
 
 pub(super) fn strsubstno(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let template = text_arg(args, 0)?;
-    let values = super::messages::composite_args(ctx, &args[1..])?;
+    let mut values = super::messages::composite_args(ctx, &args[1..])?;
+    for v in &mut values {
+        if let Value::PlaceholderSize(mark, _) = v {
+            *v = crate::placeholder_output::size_text(mark, &template)?;
+        }
+    }
     Ok(Value::Text(substitute_fields(&template, &values, ctx)?.into()))
 }
 

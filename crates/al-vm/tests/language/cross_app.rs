@@ -1,5 +1,5 @@
 //! Objects of one app used by another: table extensions of another app's table (corpus
-//! table-objects/extensions/BwCrossAppTests.al with the cross-app fixtures tests/al-language-xapp-a, -b).
+//! corpus:"LT BW Cross App Tests" with the cross-app fixtures tests/al-language-xapp-a, -b).
 
 use al_sema::workspace::AppSource;
 use al_testkit::text;
@@ -53,8 +53,8 @@ fn built() -> al_testkit::Built {
 
 /// A table extension of another app declares a procedure with the name and parameters of one of the base table
 /// (BC compiles it with warning AL0523). A bare call in the table's own code runs the table's procedure, one in the
-/// extension's code the extension's (BwCrossAppTests.al:34-39); overloads that differ in parameter type are picked by
-/// the argument (BwCrossAppTests.al:36-41).
+/// extension's code the extension's (corpus:"LT BW Cross App Tests"/TableExt_SameProcedureNameInAnotherApp_WhichBodyRuns); overloads that differ in parameter type are picked by
+/// the argument (corpus:"LT BW Cross App Tests"/TableExt_SameProcedureNameInAnotherApp_WhichBodyRuns).
 #[test]
 fn a_bare_call_runs_the_procedure_of_the_object_whose_code_makes_it() {
     let mut b = built();
@@ -91,7 +91,7 @@ codeunit 83952 TC
 }
 
 /// A third table extension in the app of the extension that declares the twin (app B's 61114 next to its 61113): a bare
-/// call and one through `Rec` run that app's extension body (BwCrossAppTests.al:214, `extension of app B` for both).
+/// call and one through `Rec` run that app's extension body (corpus:"LT BW Cross App Tests"/TableExt_ThirdExtensionInSameAppCallsSameName_WhichBodyRuns, `extension of app B` for both).
 #[test]
 fn a_call_in_a_third_extension_of_the_twin_extensions_app_runs_that_extension() {
     let third = r#"
@@ -186,7 +186,7 @@ fn rename_built() -> al_testkit::Built {
 }
 
 /// A Blob that another app's table extension adds, written before the Insert: after a Rename the record variable shows
-/// no value, while the renamed row keeps the bytes (BwCrossAppTests.al:89-115, `blob in variable after rename = <none>`,
+/// no value, while the renamed row keeps the bytes (corpus:"LT BW Cross App Tests"/Rename_BlobOnlyExtensionOfAnotherApp_BlobAndOldKey, `blob in variable after rename = <none>`,
 /// `NEW blob = blob of OLD`).
 #[test]
 fn a_rename_leaves_no_value_in_another_apps_extension_blob_of_the_variable() {
@@ -198,7 +198,7 @@ fn a_rename_leaves_no_value_in_another_apps_extension_blob_of_the_variable() {
 
 /// Every Blob of the variable, the table's own and another app's extension's alike, has no value right after a Rename,
 /// also after a write since the last Insert; CalcFields and the row read the variable's content from before the Rename,
-/// the unsaved write included (BwCrossAppTests.al:234, :258, :282; a table of the caller's own app: :309).
+/// the unsaved write included (corpus:"LT BW Cross App Tests"/Rename_UnsavedBlobWrites_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobsWrittenBeforeInsert_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_UnsavedOverwriteOfInsertedBlobs_OwnFieldAndTwoExtensionFields; a table of the caller's own app: corpus:"LT BW Cross App Tests"/Rename_BlobOfTableOfThisApp_VariableAfterRename).
 #[test]
 fn a_rename_after_an_unsaved_blob_write_saves_it_and_clears_every_blob_of_the_variable() {
     assert_eq!(

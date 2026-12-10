@@ -1,4 +1,4 @@
-//! Audit fields assigned by AL code, then written (record/system-fields/AssignedAuditFields.al). The corpus pins the measured
+//! Audit fields assigned by AL code, then written (corpus:"REC Audit Assign Tests"). The corpus pins the measured
 //! cells; these tests repeat each cell once and hold the neighbor shapes, each one fact away from its cell, at the result
 //! they had before the rules.
 
@@ -1044,7 +1044,7 @@ fn answers(routines: &[&str], expected: &str) {
     assert!(wrong.is_empty(), "expected {expected}: {wrong:#?}");
 }
 
-/// AssignedAuditFields.al:271-283: the buffer keeps the assigned SystemModifiedAt, the stored row does not take it.
+/// corpus:"REC Audit Assign Tests"/Modify_ModifiedAtAssigned_NothingElse: the buffer keeps the assigned SystemModifiedAt, the stored row does not take it.
 #[test]
 fn the_no_change_modify_cell_keeps_the_assigned_value_in_the_buffer_only() {
     answers(&["ModifyPinned"], "Yes|No");
@@ -1090,7 +1090,7 @@ fn no_change_modify_neighbors_take_the_stored_modified_pair() {
     answers(&["ModifyStaleBuffer"], "Yes");
 }
 
-/// AssignedAuditFields.al:568-590: the stored row keeps its created pair.
+/// corpus:"REC Audit Assign Tests"/Rename_AfterCreatedAtAssigned: the stored row keeps its created pair.
 #[test]
 fn the_rename_cell_keeps_the_stored_created_pair() {
     answers(&["RenamePinned"], "No");
@@ -1119,7 +1119,7 @@ fn rename_neighbors_write_the_buffer_created_pair() {
     );
 }
 
-/// ModifyAll on an audit field: the measured cell (AssignedAuditFields.al:594-631) raises the "cannot change" error, every
+/// ModifyAll on an audit field: the measured cell (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt) raises the "cannot change" error, every
 /// neighbor refuses (`Session::modify_all_audit_field`; more neighbors in `modify_all_audit_fields.rs`).
 #[test]
 fn modifyall_of_an_audit_field_raises_the_measured_error_or_refuses() {
@@ -1140,7 +1140,7 @@ fn modifyall_of_an_audit_field_raises_the_measured_error_or_refuses() {
     }
 }
 
-/// AssignedAuditFields.al:638-666: the row takes the blank SystemCreatedAt.
+/// corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay: the row takes the blank SystemCreatedAt.
 #[test]
 fn the_temporary_modify_cell_writes_the_blank_created_at() {
     answers(&["TempPinned"], "Yes");
