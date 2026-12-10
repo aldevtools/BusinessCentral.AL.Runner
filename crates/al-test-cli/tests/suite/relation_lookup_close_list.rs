@@ -495,8 +495,6 @@ fn an_error_of_the_handler_after_a_cancel_from_a_new_row_is_refused() {
 #[test]
 fn a_lookup_from_a_new_row_of_a_list_in_a_mode_no_cell_measures_keeps_the_earlier_path() {
     // A related table of three rows has no cell for the plain page from a new row (the earlier path writes and stores the row).
-    for (mode, rows, want) in [(1, 3, "OBS v=C1 n=2")] {
-        let got = new_row(mode, rows, "none", false);
-        assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
-    }
+    let got = new_row(1, 3, "none", false);
+    assert!(fails_with(&got, "OBS v=C1 n=2"), "{got:?}");
 }
