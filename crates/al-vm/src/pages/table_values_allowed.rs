@@ -8,8 +8,8 @@
 //!   ordinal (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList); a member name as a Text in a Variant (`'None'`, `'published only'`, `'D'`) is `The value "<t>" can't be
 //!   evaluated into type Option.` (Evaluate:Format) and the control keeps its value (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger);
 //! - an Integer field: `Value '3' is not a valid value. The following values can be used: 1;5.` (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger);
-//! - a Decimal field: `Value '2.00' ...: 1.5;2.` although 2 is listed, and `Value '1.70' ...` (pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:292-306);
-//! - an Enum field whose control has a ValuesAllowed of its own: the control's list replaces the field's (pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:292-306).
+//! - a Decimal field: `Value '2.00' ...: 1.5;2.` although 2 is listed, and `Value '1.70' ...` (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList);
+//! - an Enum field whose control has a ValuesAllowed of its own: the control's list replaces the field's (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList).
 //!
 //! A NavigatePage adds no Refresh hint, a Card does, a List does not (`validation_suffix`). What the file does not pin stays
 //! refused.

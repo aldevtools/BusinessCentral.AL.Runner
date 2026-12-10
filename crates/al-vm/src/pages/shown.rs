@@ -370,7 +370,7 @@ impl Session {
                 }
                 // An action of a Document page whose parts are ListParts linked to it by fields refreshes the page and its
                 // parts, also when it calls a procedure of a part that writes the part's rows, with or without
-                // `CurrPage.Update(false)` (Y17ExprRefresh.al:653 RF_CardAction_CallsPartProcedure, :682 _Update: `invoke log`
+                // `CurrPage.Update(false)` (corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure RF_CardAction_CallsPartProcedure, corpus:"LT Y17 RF Tests"/RF_CardAction_CallsPartProcedure_Update _Update: `invoke log`
                 // `proc;card agcr;find;agr 10000;...;agcr 10000`, totals recomputed).
                 if on_root
                     && page_type(st) == Some(ir::PageType::Document)

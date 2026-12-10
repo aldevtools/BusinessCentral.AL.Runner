@@ -5,7 +5,7 @@
 //! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (corpus:"Test xRec Contracts",
 //! corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert) and in a table extension's `OnAfterModify` (table-objects/extensions/
 //! corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec). The table extension fixture that logs its insert and delete triggers
-//! (_fixtures/tables/ALTTriggeredOrder.TableExt.al:52-89, :139-176) does not read xRec there. Before this rule `OnAfterInsert` got the
+//! (corpus:tableextension:"ALT Triggered Order Ext"/OnBeforeInsert, corpus:tableextension:"ALT Triggered Order Ext"/OnInsert, corpus:tableextension:"ALT Triggered Order Ext"/OnAfterInsert, corpus:tableextension:"ALT Triggered Order Ext"/OnBeforeDelete, corpus:tableextension:"ALT Triggered Order Ext"/OnDelete, corpus:tableextension:"ALT Triggered Order Ext"/OnAfterDelete) does not read xRec there. Before this rule `OnAfterInsert` got the
 //! blank xRec of a plain call, and an outside report (al-runner issue 8986) shows BC code that needs xRec to equal Rec there.
 //!
 //! The trigger gets a blank xRec marked with an [`ExtXrecMiss`] (`RecordState::unpinned_buffer`; the text names the first fact

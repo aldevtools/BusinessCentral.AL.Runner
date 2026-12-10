@@ -681,7 +681,7 @@ impl Session {
     /// The subscriber of an event calls a procedure of the table or of one of its table extensions on a record the event hands it
     /// by `var` while a Validate runs on that record: the Validate's xRec. Composed of measured steps, the call stack not read:
     /// - the source, a call into a table procedure from other code on a record whose field OnValidate runs, shares that
-    ///   trigger's xRec (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722, :796, :886-922);
+    ///   trigger's xRec (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_AfterGet, corpus:"XRS Tests"/Subscriber_VarRec_FreshRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord, corpus:"XRS Tests"/Subscriber_TwoVarParams_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindLast, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindFirst, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindSet, corpus:"XRS Tests"/Subscriber_VarRec_ReadByFindEqual, corpus:"XRS Tests"/Subscriber_VarRec_ReadByNext);
     /// - the transfer that brings the record to the subscriber: the raise of an `[IntegrationEvent(false, false)]` procedure of
     ///   the table (a platform event, such as a table event of a Modify, is a source of its own), handled by a subscriber of a
     ///   codeunit not bound manually that declares the publisher's parameters with their `var` marks, its first parameter `rc`
@@ -693,7 +693,7 @@ impl Session {
     ///   `manual_binding_measured` reads, as the one subscriber that runs (`sole_running_subscriber`);
     /// - the Validate is the newest on the record's handle (`validate_sites`), its trigger the table's field OnValidate; either
     ///   the one `Record.Validate` AL code called on the record, or one `nested_by_own_code` nested
-    ///   (record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718, :750, :813, :832, :1084, :1098, :1112, :1126) with
+    ///   (corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterEarlierValidate, corpus:"XRS Tests"/Subscriber_ByValueRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInFirstTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterGet, corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Subscriber_VarRec_NestedReadByFindLast, corpus:"XRS Tests"/Subscriber_VarRec_NestedFoundThenInitNewLine, corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedOneArgumentValidate, corpus:"XRS Tests"/Subscriber_VarRec_NestedOnTemporaryRecord, corpus:"XRS Tests"/Subscriber_VarRec_NestedOnFreshRecord) with
     ///   `nested_xrecs_untouched`.
     ///
     /// Whatever the buffer: the xRec is the record before the Validate, not the stored row, on every buffer the probes tried
@@ -893,7 +893,7 @@ impl Session {
     }
 
     /// Whether the parameters of event `publisher` of table `table` are the ones the cells measured
-    /// (record/validate/XRecTableProcThroughSubscriber.al:528-576, :722): one or two, all `var`, the
+    /// (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_AfterGet, corpus:"XRS Tests"/Subscriber_VarRec_FreshRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord, corpus:"XRS Tests"/Subscriber_TwoVarParams_AfterInsert): one or two, all `var`, the
     /// second a record of another table.
     fn pinned_event_params(publisher: &Routine, table: usize) -> bool {
         let second_is_other_table = publisher.params < 2
@@ -988,7 +988,7 @@ impl Session {
 
     /// The outer and the inner Validate when the Validate of the record at `handle` whose trigger runs in frame
     /// `inner` was nested by the table's own code in one other Validate of the record, the shape
-    /// record/validate/XRecTableProcThroughSubscriber.al:590-618, :663-718 measured: two Validates of the record run, both
+    /// corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterEarlierValidate, corpus:"XRS Tests"/Subscriber_ByValueRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInFirstTableProcedure, corpus:"XRS Tests"/Subscriber_VarRec_NestedAfterGet measured: two Validates of the record run, both
     /// `Record.Validate` from AL code (corpus:"XRS Tests"/Subscriber_VarRec_NestedOneArgumentValidate with one argument); the outer one's trigger is a field OnValidate of the table, of
     /// another field; between the two triggers run at most [`NESTING_PROCEDURES_MEASURED`] procedures of the table that are no
     /// triggers, each called on the outer trigger's own record: unqualified (corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTableProcedure), as `Rec.Proc()` (corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure) or as
@@ -1056,7 +1056,7 @@ impl Session {
 
     /// The buffers the chain straight from the trigger (`straight_from_trigger`) was measured on: `AfterInsert`
     /// (record/validate/XRecTableProcThroughSubscriber.al:498-507; `Codeunit_BaseProc_AfterInsert` :764) and `AfterGet`
-    /// (record/validate/XRecTableProcThroughCodeunit.al `CodeunitFromTriggerDirectly_AfterGet` :417). The other buffers of
+    /// (corpus:"XTC XRec Through Cu Tests" `CodeunitFromTriggerDirectly_AfterGet` corpus:"XTC XRec Through Cu Tests"/CodeunitFromTriggerDirectly_AfterGet). The other buffers of
     /// `measured_buffer` were measured on the chain through a procedure of the table only. From a table extension's field
     /// OnValidate (`ext_field`): `AfterGet` only (corpus:"XTC XRec Through Cu Tests"/ExtField_Codeunit_BaseProc, corpus:"XTC XRec Through Cu Tests"/ValidateExtAndObserve).
     fn straight_chain_buffer(&self, r: &RecordState, ext_field: bool) -> bool {

@@ -1,5 +1,5 @@
 //! Previous on the top row a list holds after its open read stepped back, on a page whose close runs code (al-runner issue 10469;
-//! corpus PR 2038, testpage/PnF06FindListMoves.al writer WD, measured on a local BC of every supported major; assumption
+//! corpus PR 2038, corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of every supported major; assumption
 //! list-previous-on-top-held-row-close-code-reads-first). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! The read Close makes of the cursor row comes before every close trigger (`R10;Q;C;`). A close that OnQueryClosePage vetoes

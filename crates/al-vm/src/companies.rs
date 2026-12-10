@@ -238,7 +238,7 @@ impl Session {
     /// - With test data, the restored database says (`TableProvider::holds_rows_in`): BC has what that database holds.
     /// - Without test data the run models the corpus CI database, whose "My Company" holds no row of these Base
     ///   Application tables, the same on the three supported majors: CDS Connection Setup
-    ///   (record/BfInstallTests.al `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
+    ///   (corpus:"LT BF Install Tests" `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
     ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at corpus:"LT BF Install Tests"/SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany,
     ///   corpus issue 811), General Ledger Setup, Sales & Receivables Setup and Company Information (the same file,
     ///   `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany`), Source Code Setup

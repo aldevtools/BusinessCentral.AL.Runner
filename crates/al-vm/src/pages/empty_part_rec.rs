@@ -164,7 +164,7 @@ impl Session {
     ///   step, `Session::part_steps`);
     /// - the store is as the landing found it (`landing_store_state`), and no call on the host or its parts since the host
     ///   opened has raised (no cell writes, rolls back or fails between the landing and its read; the probe's action only
-    ///   appends to a codeunit's text, EmptyPartRecLinkList.al:630).
+    ///   appends to a codeunit's text, corpus:"PG EPL Log"/AddAction).
     fn measured_read(&self, st: &St, landing: &EmptyListLanding, call: Option<TestCall>) -> bool {
         let read = TestCall::Other(PageMethod::Invoke);
         let (at, last) = (landing.steps, landing.steps + landing.reads);

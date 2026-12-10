@@ -1244,7 +1244,7 @@ impl Session {
 
     /// Before a read or a write of global `i` of the frame's instance by its own name while a procedure that got the same
     /// global by `var` runs. In the frame of that procedure, when it is of the same instance, the parameter and the global
-    /// are one variable (codeunits/procedures/VarGlobalAlias.al:96-110, :160-169): the parameter's value goes to the
+    /// are one variable (corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Var Global Alias"/VarGlobal_IntegerAndTextInsideP): the parameter's value goes to the
     /// global first. Refused: a procedure of another instance got it (not pinned), or code that the procedure did not call
     /// (a trigger a builtin runs) reaches it while the parameter holds the value.
     #[inline]

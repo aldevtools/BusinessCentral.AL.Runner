@@ -4,7 +4,7 @@
 //! `PermissionTestHelper`: `Clear`/`Dispose` and the constructor leave no set assigned, `AddEffectivePermissionSet(RoleId)`
 //! adds one. With no set assigned the user's own permissions apply, and the test user is SUPER: everything is allowed
 //! (corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed). With sets assigned the session has exactly their union
-//! (TestPermissionsMockEnforcement.al:28-72, lt-permissions-mock-indirect/TestMockBasics.al:20-79).
+//! (corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert, corpus:"Test Perm Mock Enforcement"/MockedSet_WithTheGrant_AllowsInsert, corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet).
 //!
 //! The content of each set comes from its source (ADR-062 section 3): the grants it declares, wildcards included, and
 //! the sets it includes. When the union grants every object kind at Yes by wildcard (SUPER, which System Application

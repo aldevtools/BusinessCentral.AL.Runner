@@ -8,8 +8,8 @@
 //!   load (corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse). `AddLoadFields` adds to a request that exists.
 //! - A record that fetched nothing reports nothing loaded, the primary key included (corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue).
 //! - A fetch loads the request, the fields of the current key and the fields of every active
-//!   filter (record/TestRecordPartialLoad.al:193-285).
-//! - Reading an omitted field loads it (record/TestRecordPartialLoad.al:144-190).
+//!   filter (corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded, corpus:"Test Record Partial Load"/PartialLoad_FilteredFields_AreForceLoaded, corpus:"Test Record Partial Load"/PartialLoad_SetLoadFields_UnknownFieldNo_Throws).
+//! - Reading an omitted field loads it (corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded).
 //! - The loaded set only grows until `Clear`: a narrower request after a full fetch keeps the
 //!   fields in hand, even across a re-fetch of the row, and a wider one loads nothing until the
 //!   next fetch (corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_NoRefetch_ReportsBufferInHand, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterNarrowFetch_WidenNoRefetch_StaysUnloaded, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_WithRefetch_KeepsTheFieldLoaded).
@@ -184,7 +184,7 @@ impl Session {
         let key = &t.keys[r.key.min(t.keys.len() - 1)];
         have.extend(key.iter().copied());
         have.extend(r.filters.iter().map(|f| f.field));
-        // SystemId and the four audit fields are always loaded (record/load-fields/P81LoadFields.al:172-190
+        // SystemId and the four audit fields are always loaded (corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags
         // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich `key_before_loaded_System*`).
         have.extend((0..t.fields.len()).filter(|&p| system_field(&t, p)));
         have.sort_unstable();
@@ -501,7 +501,7 @@ impl Session {
                     // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched assigned,
                     // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert Init and Validate, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch Insert and Modify, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary temporary).
                     // Any assignment counts, a field assigned its own default value too
-                    // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
+                    // (corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValue, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterAssigningTheDefaultValueTextAndBoolean, corpus:"LT AFL Tests"/AreFieldsLoaded_AfterInitAndAssigningTheDefaultValue). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
                     return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
                 };

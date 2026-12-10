@@ -2315,7 +2315,7 @@ impl Session {
 
     /// A call reaches part `child` of a Document host that is a new, unsaved record: a read of a part field, the part's First,
     /// Visible() or Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read their rows
-    /// again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
+    /// again, with or without rows of the blank key (corpus:"LT DL Tests"/QH_ConstLink_Exists_OpenNew
     /// QH_BlankRows_ReadPart_Stored, corpus:"LT DL Tests"/QH_NoRows_ReadPartControl, corpus:"LT DL Tests"/QH_OtherKeyRows_ReadPartControl, corpus:"LT DL Tests"/QH_BlankRows_PartFirst
     /// QH_BlankRows_PartFirst, corpus:"LT DL Tests"/QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a field-linked part of a host
     /// nothing was typed into, reached the first time; any other call on such a part while it shows rows of the blank key is

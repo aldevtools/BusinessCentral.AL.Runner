@@ -143,7 +143,7 @@ impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, if it is one: a Text variable
     /// given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError), a table field's overlong text
     /// (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
-    /// says the same (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_TextThatDoesNotFit_Errors :258 `railcar 21
+    /// says the same (corpus:"TP NoSource GlobalRec SetValue" SetValue_TextThatDoesNotFit_Errors corpus:"TP NoSource GlobalRec SetValue"/SetValue_TextThatDoesNotFit_Errors `railcar 21
     /// chars`, an upper-case entry). Whether it shows a lower-case entry upper-cased
     /// is not pinned.
     fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Result<Option<String>, Signal> {
@@ -449,7 +449,7 @@ impl Session {
         if let (RtType::Enum(id), Value::Text(t) | Value::Code(t)) = (&ty, &arg) {
             if !t.is_empty() && t.chars().all(|c| c == ' ') {
                 let o = &engine.program.objects[*id as usize];
-                // A value without a Caption shows its name (the `" "` member of QzNotBlankEnumList.al, BeEnumSetValueBlank.al:4021);
+                // A value without a Caption shows its name (the `" "` member of QzNotBlankEnumList.al, corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List);
                 // pinned in that list shape and on a card with a row (corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs
                 // BlankMember_NoCaption_ValueAndSetValueInputs `Value := Format(member)` accepted, shows `[ ]/0`).
                 let blank = o
@@ -983,7 +983,7 @@ impl Session {
             }
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
-        // testpage/TestPageRuntimeContracts.al:179-194 TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        // corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers, corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
         if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
             return answer;
         }
@@ -1960,7 +1960,7 @@ impl Session {
     }
 
     /// An error with an empty text out of a validation ends the SetValue quietly: the test goes on and the last error has the
-    /// empty text and code `NSValidateField:<code>` (pages/empty-error-text/QiEmptyErrorPages.al:253, :342-414).
+    /// empty text and code `NSValidateField:<code>` (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror).
     pub(super) fn end_set_value_quietly(&mut self, mut e: al_builtins::native::AlError) -> Result<Value, Signal> {
         e.code = format!("NSValidateField:{}", e.code);
         self.hold_error(e)?;

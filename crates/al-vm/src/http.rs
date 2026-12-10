@@ -63,7 +63,7 @@ impl Session {
         // After UseServerCertificateValidation only a request a handler answers is pinned (al-language-onprem/http/
         // corpus:"LT S Http Client After Config"/RequestAfterEachConfiguration): with no handler, or a relative path the handler never sees, it is refused.
         // A request no handler answers, after `false` or `true`, under BlockOutboundRequests with an absolute uri is blocked as
-        // any other (http/client/HttpClientPropertyAssign.al:33-35,40-41; Y6HttpSettingChanges.al:134-163,
+        // any other (corpus:"LT SC HttpClient Prop Assign"/UseServerCertificateValidation_PropertyAssign; corpus:"LT Y6 Http Setting Changes"/Request_AfterEachSetting_IsBlocked,
         // corpus master, also a relative uri joined to a base address).
         let blocked_after_off =
             !self.has_http_handler() && policy == Some("BlockOutboundRequests") && request.url.contains("://");
@@ -194,7 +194,7 @@ fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
 
 /// A response whose handler set a status but no `ReasonPhrase` gets the status's reason phrase: 200 keeps "OK"
 /// (corpus:"PZ Http Handler"/EmptyHandler_AnswersADefaultResponse), 404 gives "Not Found" (corpus:"LT AY Http Handler"/Handler_OnlyStatus404), and
-/// the statuses of AyHttpHandler.al:PY_ReasonPhrase_1 to _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the same values,
+/// the statuses of corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the same values,
 /// Windows check 2026-10-22) give theirs. Another status's phrase is not measured: reading it is refused (`reason_unpinned`).
 fn with_reason_phrase(mut s: TestHttpResponseState) -> Result<TestHttpResponseState, Signal> {
     if !s.reason_set {

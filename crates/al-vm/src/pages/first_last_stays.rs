@@ -7,7 +7,7 @@
 //! (`parts_show_a_stay`). Nothing here refuses: every other stay re-reads the parts as main did, also where a part the test
 //! moved stands off its first row and the re-read takes it back to it. A measured stay over parts that run no code and that
 //! stand where the test left them re-reads them as well; that shows neither in a trigger nor in a row
-//! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it), only in the host answers above, which then stay main's.
+//! (corpus:"LT Y15 SK Reapply Tests"/Y15_SK_FirstAfterExternalRefresh passes through it), only in the host answers above, which then stay main's.
 //! Entry points: `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
 //! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
 

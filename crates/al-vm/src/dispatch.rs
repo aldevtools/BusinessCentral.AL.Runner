@@ -795,9 +795,9 @@ impl Session {
     }
 
     /// Whether the live manual bindings are none, or exactly the ones the test session's login left
-    /// ([`Session::note_login_end`]). BC's test session always runs the login (LgnLoginChecklistTests.al:13, :140), where
+    /// ([`Session::note_login_end`]). BC's test session always runs the login (the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), where
     /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
-    /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
+    /// (corpus:"Test Server Setting Contracts"/ServerSetting_Flags_AsConfigured); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
     pub(crate) fn only_login_bindings(&self) -> bool {
         let live: Vec<_> = self.live_binding_instances().collect();
         let login = &self.events.login_bindings;

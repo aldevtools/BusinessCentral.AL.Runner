@@ -203,7 +203,7 @@ impl Session {
                 nested_after = true;
             }
         } else if once_zero_root {
-            // The root with MaxOccurs = Once and MinOccurs = Zero (xmlports/shapes-properties/XpRootTableOnceZeroExport.al:204-274):
+            // The root with MaxOccurs = Once and MinOccurs = Zero (corpus:"XP ROZ Tests"):
             // the first row is written; the record OnPostXmlPort reads is the last row read, the row after the first when there are
             // two or more (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016,
             // XpRootTableOnceZeroRows.al ROR_NoTrigger_ZeroToThreeRows, ROR_LoggingTrigger_ZeroToThreeRows, assumption

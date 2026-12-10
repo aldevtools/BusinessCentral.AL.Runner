@@ -769,7 +769,7 @@ impl Session {
         // A table of TableType CRM can only be opened through a registered table connection; with none
         // registered the open fails (session-system/TestCrmTableNoConnectionContracts.al:111-118, BC 27.5).
         // With one registered, what the open does is not pinned. A temporary open needs none: its field walk and FieldExist
-        // answer (metadata/platform-tables/FieldTimestampRowTableTypes.al:54-66, :221 on table 5341). Other table types are
+        // answer (corpus:"LT FTS Timestamp Row Types"/Rows, corpus:"LT FTS Timestamp Row Types"/TryRecordRef, corpus:"LT FTS Timestamp Row Types"/FieldTable_TimestampRow_CdsTable on table 5341). Other table types are
         // not pinned.
         let table_type = self.engine.object_facts[table].table_type.as_ref();
         match table_type {
@@ -2027,10 +2027,10 @@ fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
 }
 
 /// Whether the setter `Value(v)` / `Value := v` on a FieldRef that holds no field raises NotInitialized for the value `v`.
-/// - Pinned, a clean pass: an Integer (recordref-fieldref/fieldref/PnD05_UnassignedFieldRef.al:31 Unassigned_ValueSetter `Value(5)`,
-///   `Value := 7`; :158 Unassigned_AfterRecordRefFindFoundNothing `Value(5)`; recordref/W4UnassignedFieldRefSetters.al:68 value_assign
-///   `Value := 5`; recordref/RfTValues.al:261 Value_Unassigned_FieldRef `Value := 1`) and a non-empty Text (PnD05 :31 `Value('x')`,
-///   :158 `Value('abc')`).
+/// - Pinned, a clean pass: an Integer (corpus:"LT PnD Unassigned FieldRef"/Unassigned_ValueSetter Unassigned_ValueSetter `Value(5)`,
+///   `Value := 7`; corpus:"LT PnD Unassigned FieldRef"/Unassigned_AfterRecordRefFindFoundNothing Unassigned_AfterRecordRefFindFoundNothing `Value(5)`; corpus:"W4 FieldRef Setter Tests"/UnassignedFieldRef_WritingMembers value_assign
+///   `Value := 5`; corpus:"LT RfT Values"/Value_Unassigned_FieldRef Value_Unassigned_FieldRef `Value := 1`) and a non-empty Text (PnD05 corpus:"LT RfT Values"/Value_Get_Defaults `Value('x')`,
+///   corpus:"LT RfT Values"/Value_Rounding_Decimal `Value('abc')`).
 /// - Measured by the open probe, a flagged pass (assumption `unassigned-setters`, corpus PR 2015,
 ///   recordref-fieldref/recordref/P10419UnassignedSetters.al codeunit 58413: Never_Assign and Never_Call for a never assigned
 ///   FieldRef, Cleared_Assign and Cleared_Call for one assigned and cleared), the same on BC 27.5, 28.5 and 29.0: an empty Text, a

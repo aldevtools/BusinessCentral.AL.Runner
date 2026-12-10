@@ -525,7 +525,7 @@ impl Session {
                 return Ok(Value::Text("".into()));
             }
             if args.len() > 4 {
-                // A record of another object kind than a page: no address (GetUrlShape.al:152-163 `table_record`;
+                // A record of another object kind than a page: no address (corpus:"LT GetUrl Shape"/GetUrl_Web_ObjectTypesAndIds, corpus:"LT GetUrl Shape"/GetUrl_Web_WithRecord `table_record`;
                 // the report and query forms are pinned only to have no '?', corpus:"LT GUB GetUrl Bookmark Filter":`report`, `query`).
                 let rec = record_arg(self, args.get(4))?;
                 if key == "report" || key == "query" {

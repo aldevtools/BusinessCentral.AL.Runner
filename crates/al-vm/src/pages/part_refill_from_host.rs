@@ -268,7 +268,7 @@ impl Session {
     /// Host `host` closes: a part it refilled reads the row it stands on when its OnAfterGetRecord ran for another row last
     /// (`agr_row`), as BC's client does at any close (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `after` `R31;`,
     /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
-    /// `R51;`; corpus PR 1823 testpage/PnF06FindListMoves.al WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
+    /// `R51;`; corpus PR 1823 corpus:"LT PnF Find List Moves" WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
     /// after the open read). Before the host's OnQueryClosePage and OnClosePage
     /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {

@@ -382,7 +382,7 @@ impl Session {
                 PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
             ) || (st.borrow().trapped_blank_part_edit && name != PageMethod::Close))
         {
-            // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
+            // A new host whose part shows rows of the blank key: Close and New() are pinned (corpus:"LT DL Tests"/QH_ConstLink_Missing_OpenNew_Events
             // QH_BlankRows_OpenNew_CloseOnly, corpus:"LT DL Tests"/QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
             // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
             // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
@@ -963,7 +963,7 @@ impl Session {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls
                     // included, read-only; Editable(true) there does not widen a View page. Calls
                     // from later triggers leave TestPage.Editable() alone (corpus
-                    // testpage/TestPageControlEditableRoutes.al:536-555, TestPageEditable_Tests.al:150-180;
+                    // corpus:"CER Tests"/CurrPageEditableTrue_OpenView, corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit, corpus:"Test Page Editable Tests"/ActionEnabledBoundToPageVariable_FollowsTheRow, corpus:"Test Page Editable Tests"/CurrPageEditable_TestPageGetterIgnoresTheRuntimeToggle;
                     // their effect on Rec-bound controls is docs/probes-needed.md).
                     Some(v) => {
                         let on = ops::truthy(v)?;

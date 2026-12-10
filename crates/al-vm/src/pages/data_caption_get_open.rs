@@ -159,8 +159,8 @@ impl Session {
     ///   Rec)` with the page's id, as a statement (corpus:"DCG Tests"/Get_None_RunModal), or `Page.Run(Id, Rec)` after the test's `Trap` (corpus:"DCG Tests"/Get_None_Trap); a top-level
     ///   page, open, not opened by the test; the record as `data_caption_handed` requires;
     /// - the page: a Worksheet without DelayedInsert (corpus:page:"DCG WS Get", corpus:page:"DCG WS Miss", corpus:page:"DCG WS Own"), its own DataCaptionExpression calling a procedure of the
-    ///   page with no argument (DataCaptionGetOpen.al:59), no property but the plain ones and DataCaptionExpression, the trigger OnOpenPage and no other
-    ///   (DataCaptionGetOpen.al:100), no extension, no subscriber; controls bound to fields of Rec or to page variables, no control trigger (DataCaptionGetOpen.al:64-75);
+    ///   page with no argument (corpus:page:"DCG WS Get"), no property but the plain ones and DataCaptionExpression, the trigger OnOpenPage and no other
+    ///   (corpus:page:"DCG WS Get"/OnOpenPage), no extension, no subscriber; controls bound to fields of Rec or to page variables, no control trigger (corpus:page:"DCG WS Get");
     /// - the expression and what it calls do only what the measured bodies do, and under RunModal do not read Rec
     ///   (`data_caption_body_in_cells`);
     /// - what OnOpenPage did (`data_caption_open_left`, editable: corpus:page:"DCG WS Get"/OnOpenPage sets nothing); the expression has not run;

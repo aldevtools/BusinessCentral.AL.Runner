@@ -316,7 +316,7 @@ impl Header {
         out.push_str("    </ReportRequest>\r\n");
         if self.company_block {
             // BC 29: the company information is a sibling of `ReportRequest`, the address lines one element of their
-            // own (text/PnBReportSaveAs.al:558-596, reports/W3ReportDataset.al:532-590). The captions
+            // own (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines19To36, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines37To54, corpus:"W3 Dataset Probe"/PW_DumpPlain_Lines55To72). The captions
             // are the texts those probes read (en-US); the values are the fields of the Company Information record.
             out.push_str("    <CompanyMetadata>\r\n");
             element(out, 6, "CompanyName", &self.company_name)?;
