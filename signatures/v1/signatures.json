@@ -91,6 +91,15 @@
       "signed_at": "2026-12-10T00:00:00Z",
       "received": "email to the contact address, 2026-12-10 (listed by commit email bergdoktor@bergpredigten.de; owner mapped it to this account)",
       "repoId": 1206772003
+    },
+    {
+      "name": "arguri",
+      "id": 65528566,
+      "entity": "Kraftwerk Software Holding GmbH, Blücherstr. 24, 06120 Halle",
+      "signer": "Kai Sölter, Managing Director (Geschäftsführer)",
+      "signed_at": "2026-12-10T00:00:00Z",
+      "received": "email to the contact address, 2026-12-10; added by the owner 2026-12-10: kraftwerk.io commit email (christian.berg@kraftwerk.io); confirm with Kai",
+      "repoId": 1206772003
     }
   ]
 }
