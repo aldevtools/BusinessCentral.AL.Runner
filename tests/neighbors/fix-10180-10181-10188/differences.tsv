@@ -10,7 +10,7 @@ NSR Temp RecordRef::TempVar_Param_InsertSeenByRecord	ASSUMED temporary-record-in
 NSR Boolean Format::Length_Format2_NegativeLonger_1033_Served	ASSUMED format-boolean-number-codes (corpus PR 1889, FMBooleanNumber.al:340)
 NSR Collections::GetRange_IndexZeroCountTwo_LastErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
 NSR Collections::GetRange_IntegerPastEnd_LastErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
-NSR Collections::ListSetOld_TextFarPastEnd_LastErrorText	REFUSED GetLastErrorText of an error whose text is not pinned
+NSR Collections::ListSetOld_TextFarPastEnd_LastErrorText	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:105-162)
 NSR Boolean Format::Compose_NumberComma_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:111)
 NSR Boolean Format::Compose_NumberNumber_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:160)
 NSR Boolean Format::Compose_TextWithLength_1031_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:1063)
@@ -28,7 +28,7 @@ NSR Collections::GetRange_DecimalItems	ASSUMED collection-set-getrange-result,ra
 NSR Collections::GetRange_EmptyDecimalList_Served	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:907)
 NSR Collections::ListSetOld_DecimalItems	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:755)
 NSR Collections::ListSet_TwoArgs_DateCountPlusFive_LastErrorCode	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:2005)
-NSR Collections::ListSet_TwoArgs_DateCountPlusSix_LastErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
+NSR Collections::ListSet_TwoArgs_DateCountPlusSix_LastErrorCode	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:2005)
 NSR Collections::ListSet_TwoArgs_IntegerItems	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:380)
 NSR Collections::ListSet_TwoArgs_TextIndexZero_LastErrorCode	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:55)
 NSR Temp RecordRef::TempTable_ArrayElement_SharesTable	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefReturn.al:495)

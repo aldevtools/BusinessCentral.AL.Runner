@@ -110,7 +110,7 @@ fn collections_used_result() {
 #[test]
 fn collections_used_result_unread_last_error_refuses() {
     let src = code(
-        "procedure F(): Text var L: List of [Text]; Old: Text; begin L.Add('a'); if L.Set(5, 'b', Old) then; exit(GetLastErrorText()); end;",
+        "procedure F(): Text var L: List of [Text]; R: List of [Text]; begin L.Add('a'); if L.GetRange(1, 3, R) then; exit(GetLastErrorText()); end;",
     );
     match al_testkit::run_with(&src, "C", "F", vec![]) {
         Err(Signal::Unsupported(_)) => {}

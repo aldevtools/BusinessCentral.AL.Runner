@@ -8,7 +8,8 @@
 //! - List.Set (both forms) and List.GetRange answer true in range. Out of range they do not raise: they answer false and leave
 //!   OldValue and Result as they were (CollSetResult.al:157-379; CollSetResultTypes.al:55-3324). GetRange of no items from the
 //!   index Count + 1 is in range. The last error of a false answer is the list error (text `LIST_INVALID`): code
-//!   ArgumentOutOfRange for Set at index 0, -1, Count + 1 and Count + 5 (and Count + 2 on an empty list), and for GetRange (0, 1),
+//!   ArgumentOutOfRange for Set at any index outside 1..Count (measured at -1, 0, Count + 1, 3 or 4 past Count and, on an empty
+//!   list, 1 and 2; the index is the only thing Set checks), and for GetRange (0, 1),
 //!   (1, -1) and, on an empty list, (0, 0); code Argument for GetRange (Count + 1, 1), (Count, 2) and (Count + 2, 0). After any
 //!   other false answer the last error is one whose text and code are not pinned (`unpinned_error_for`).
 //! - The runner does not know the declared item type of an empty list; the empty-list cells are answered for it, and the probe
@@ -91,9 +92,7 @@ pub(super) fn list_set(
             Ok(Value::Boolean(true))
         }
         None => {
-            let (n, len) = (i64::from(n), len as i64);
-            let measured = [0, -1, len + 1, len + 5].contains(&n) || (len == 0 && n == 2);
-            c.set_last_error(last_error(measured.then_some("ArgumentOutOfRange")));
+            c.set_last_error(last_error(Some("ArgumentOutOfRange")));
             Ok(Value::Boolean(false))
         }
     }

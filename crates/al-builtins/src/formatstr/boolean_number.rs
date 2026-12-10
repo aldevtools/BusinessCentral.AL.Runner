@@ -5,11 +5,14 @@
 //!   to N with blanks, or with the character of a `<Filler Character,*>` before or after it; N 0 and 1 do not pad. Literal
 //!   text around it stays, `<Text>` next to it is `Yes`/`No` (`Ja`/`Nein` in 1031), `<Standard Format,2>` next to it is 1 or 0
 //!   (:84-138, :140-194, :490-516).
-//! - With a length the string `<Number>`, also with literal text around it, and the string `<Text>` are padded on the right with
-//!   blanks or cut to a positive length (5, 2, 1); a negative length (-5) leaves a shorter text (:320-362).
-//! - Alone: `<Number` (no `>`), `<Numbers>`, `<Foo>` and the date, time and number codes of `OTHER_CODES` raise
-//!   InvalidFormatString; `<Standard Format,N>` for N 5 to 8 and 10 raises InvalidStandardFormat naming the type 'Char';
-//!   `<Comma,.>` and `<Precision,0:0>` give an empty text (:196-256, :258-318).
+//! - FMBooleanCompose.al (:47-1437, true and false, 1033 and 1031) measured the codes composed: the string splits into literal
+//!   text and codes, the pieces join in order, a positive length pads the joined text on the right with blanks or cuts it, a
+//!   negative length neither pads nor cuts. `<Filler Character,*>`, `<Comma,.>` and `<Precision,0:0>` are empty pieces. A date,
+//!   time or number code (`OTHER_CODES`) anywhere raises InvalidFormatString with the whole string, with or without a length;
+//!   `<Standard Format,5>` raises InvalidStandardFormat in any position (under 1033, where its text is English).
+//!   `<Standard Format,2>` after a digit piece gives a control character or raises in BC: not served.
+//! - Alone: `<Number` (no `>`), `<Numbers>` and `<Foo>` raise InvalidFormatString; `<Standard Format,N>` for N 6 to 8 and 10
+//!   raises InvalidStandardFormat naming the type 'Char'; `<Comma,.>` and `<Precision,0:0>` give an empty text (:196-318).
 //!
 //! Any other string, length, language or region is `None`: the caller answers as before.
 //! Entry point: `serve`.
@@ -92,10 +95,17 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
             ))
         });
     }
-    let is_number = |c: &&str| c.eq_ignore_ascii_case("Number") || number_width(c).is_some();
-    // `<Text>` alone is measured with a length (:213-380: 5, 2, 1, -5); without one it keeps main's answer.
-    let text_in_length = length != 0 && template == "<Text>";
-    if !codes.iter().any(is_number) && !text_in_length {
+    let has_number = codes
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case("Number") || number_width(c).is_some());
+    // Without a `<Number..>` code only `<Text>`, `<Filler Character,*>`, `<Comma,.>` and `<Precision,0:0>` are served, and `<Text>`
+    // alone without a length keeps main's answer (pinned there).
+    let text_codes = !codes.is_empty()
+        && codes
+            .iter()
+            .all(|c| matches!(*c, "Text" | "Filler Character,*" | "Comma,." | "Precision,0:0"))
+        && !(length == 0 && template == "<Text>");
+    if !has_number && !text_codes {
         return None;
     }
     let filler = if codes.contains(&"Filler Character,*") {
@@ -115,7 +125,7 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
             out.push_str(digit);
             out.extend(std::iter::repeat_n(filler, w.saturating_sub(1)));
             digit_before = true;
-        } else if t == "Standard Format,2" && !digit_before {
+        } else if t == "Standard Format,2" && !digit_before && has_number {
             // After a digit BC gives a control character or raises (`<Number><Standard Format,2>`, FMBooleanCompose.al:469):
             // not served. Before a `<Number>` it is the digit (:470).
             out.push_str(digit);
@@ -134,9 +144,8 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
         Ok(0) => out,
         Ok(l) if l >= n => format!("{out:<l$}"),
         Ok(l) => out.chars().take(l).collect(),
-        // A negative length pads nothing; a text longer than it is not measured.
-        Err(_) if n <= length.unsigned_abs() as usize => out,
-        Err(_) => return None,
+        // A negative length neither pads nor cuts (`<Number,10>` with -5 keeps its pad, FMBooleanCompose.al:277-281).
+        Err(_) => out,
     };
     Some(Ok(out))
 }

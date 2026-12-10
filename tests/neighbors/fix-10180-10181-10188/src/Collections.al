@@ -56,7 +56,7 @@ codeunit 71880 "NSR Collections"
         Old: Text;
     begin
         L.Add('a');
-        Check(Format(L.Set(5, 'b', Old)) + GetLastErrorText(), 'No');
+        Check(Format(L.Set(5, 'b', Old)) + GetLastErrorText(), 'NoAn invalid argument was passed to a ''List'' data type method.');
     end;
 
     [Test]
@@ -200,7 +200,7 @@ codeunit 71880 "NSR Collections"
         L: List of [Date];
     begin
         L.Add(0D);
-        Check(Format(L.Set(7, 0D)) + GetLastErrorCode(), 'No');
+        Check(Format(L.Set(7, 0D)) + GetLastErrorCode(), 'NoArgumentOutOfRange');
     end;
 
     [Test]
