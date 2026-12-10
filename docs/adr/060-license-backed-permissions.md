@@ -186,7 +186,7 @@ What the corpus pins today:
 
 - Permission sets with Indirect, plus a `Permissions` property: allowed; without the property: the error text
   `Sorry, the current permissions prevented the action. (TableData N <name> IndirectInsert: <app name>)`, code
-  `DB:ClientInsertDenied` (`permissions/permission-sets/TestIndirect.al:80-81, 102-103`). The corpus also
+  `DB:ClientInsertDenied` (`corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty`). The corpus also
   pins Read, Modify and Delete (`DB:ClientReadDenied`, `DB:ClientModifyDenied`, `DB:ClientDeleteDenied`) and
   `IndirectRead` and `IndirectModify` texts.
 - A license gap on a System object: `DB:ExecuteObjDenied` (`corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`).

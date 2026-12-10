@@ -33,7 +33,7 @@ pub(super) fn declared_prefix(h: &Handle, uri: &str) -> Option<String> {
 }
 
 /// The `Name` of an element or attribute that has a namespace but no prefix of its own (made by `Create`): the prefix a
-/// declaration in scope gives it, else a colon alone (xml/xml/XmlNsPrefixes.al:Decl7208_* `*_name`, `*_k2`,
+/// declaration in scope gives it, else a colon alone (corpus:"LT TF Xml Ns Prefixes" Decl7208_* `*_name`, `*_k2`,
 /// Attribute_PrefixNumbering `names_after_add`). An attribute that has no parent yet is named with `p0`
 /// (Attribute_PrefixNumbering `detached`); one that is attached and finds a declaration is not pinned.
 pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: bool) -> Result<String, Signal> {

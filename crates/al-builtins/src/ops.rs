@@ -727,7 +727,7 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
             None => unsupported(format!("conversion of {} to {t}", v.describe(), t = t.describe())),
         },
         // A Variant holding an empty Text or two letters or more assigned to an Integer raises TypeConversion:Format, also into an Integer
-        // parameter (types/variant/VaTConvert.al:13-38, 310-338; ScT70063 Variant_Types `text_to_int`); digits are read
+        // parameter (corpus:"LT VaT Convert Errors"/TextVariant_To_Integer, corpus:"LT VaT Convert Errors"/Param_Variant_Into_Integer_Text; ScT70063 Variant_Types `text_to_int`); digits are read
         // in `convert` (assumption text-digits-to-integer). Other forms, a single letter included (a Char literal may stand there),
         // are refused.
         (Value::Text(s) | Value::Code(s), RtType::Integer)
@@ -1738,9 +1738,9 @@ fn compare_general(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Option(a, _), V::BigInteger(b)) => i64::from(*a).cmp(b),
         (V::BigInteger(a), V::Option(b, _)) => a.cmp(&i64::from(*b)),
         // An Option against a Decimal compares the ordinal with the Decimal, a fraction included, in both orders and for
-        // variables, members and fields (types/PROptionInteger.al:175-218 QS_OptionVariable_VersusDecimal `Quantity vs 1.5`
-        // is `<`, :220-251 QS_OptionMember_VersusDecimalConstant, :253-271 QS_OptionField_VersusDecimalField); `case D of
-        // O::X:` too (:273-305, 1.5 matches no member).
+        // variables, members and fields (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_OptionVariable_VersusDecimal, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant QS_OptionVariable_VersusDecimal `Quantity vs 1.5`
+        // is `<`, corpus:"PR Option Integer Probe"/QS_OptionMember_VersusDecimalConstant, corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionMember_VersusDecimalConstant, corpus:"PR Option Integer Probe"/QS_OptionField_VersusDecimalField QS_OptionField_VersusDecimalField); `case D of
+        // O::X:` too (corpus:"PR Option Integer Probe"/QS_Case_DecimalSelector_OptionLabel, where 1.5 matches no member).
         (V::Option(a, _), V::Decimal(b)) => Decimal::from(*a).cmp(b),
         (V::Decimal(a), V::Option(b, _)) => a.cmp(&Decimal::from(*b)),
         // An Option column against an Enum value compares by ordinal (corpus:"LT P85 Enum Option Var"/SetFilter_FlowField_And_Compare).
@@ -2464,7 +2464,7 @@ mod tests {
 
     #[test]
     fn a_decimal_with_a_fraction_into_a_duration_raises() {
-        // types/duration/D_Duration.al:211-212, 217-218 (af186, af191).
+        // corpus:"LT P85 Duration Convert"/Duration_Via_Variant (af186, af191).
         for (d, text) in [(Decimal::new(25007, 1), "2500.7"), (Decimal::new(-25007, 1), "-2500.7")] {
             let Err(Signal::Error(e)) = convert(Value::Decimal(d), &RtType::Duration) else {
                 panic!("{text} into a Duration raises");

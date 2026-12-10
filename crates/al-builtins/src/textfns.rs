@@ -1142,7 +1142,7 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
     let u = s.units();
     let (start, count) = (int(a, 0)?, int(a, 1)?);
     // A start of 0 reads from the first character: `ToText(0, 10)` of ten characters is all of them, `ToText(0, 0)` of an empty
-    // builder is empty (text/textbuilder-bigtext/TxCTextBuilderEdit.al:312-330, 365-380).
+    // builder is empty (corpus:"LT TxC TB ToText"/ToText_Overloads, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder).
     let start = if start == 0 && (0..=u.len() as i64).contains(&count) {
         1
     } else {

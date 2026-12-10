@@ -43,11 +43,11 @@ pub(super) enum Tolerated {
 
 impl Parser<'_> {
     /// Whether `shape` was measured at the place the parser stands, standing `at` (for a value) at the current depth.
-    /// json/JsonReadFrom.al (ObjectDuplicateAndOrder `dup_keys` :131/:141, NumberTextsRoundtrip `infinity` :181/:204 and
-    /// `too_big_exp` :183/:206, ArrayReadFrom `leading_comma` and `double_comma` :217-218/:228-229) and
+    /// corpus:"LT JsT ReadFrom" (ObjectDuplicateAndOrder `dup_keys` corpus:"LT JsT ReadFrom"/ObjectDuplicateAndOrder#'dup_keys', corpus:"LT JsT ReadFrom"/ObjectDuplicateAndOrder, NumberTextsRoundtrip `infinity` corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip#'infinity' and
+    /// `too_big_exp` corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip#'too_big_exp', ArrayReadFrom `leading_comma` and `double_comma` corpus:"LT JsT ReadFrom"/ArrayReadFrom) and
     /// corpus:"LT AY Json ReadFrom Tolerant" (ReadFrom_LineComments_1/_2 corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LineComments_1, ReadFrom_EmptyElementsAndSpecialNumbers_1/_2
-    /// corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2, ReadFrom_LeadingZerosWithFraction_1/_2 corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2); json/JsonReadFrom.al NumberTextsRoundtrip `dot_start`,
-    /// `dot_end`, `hex` (:178-182/:201-205) and TokenReadFromScalars `undefined` (:254/:272).
+    /// corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2, ReadFrom_LeadingZerosWithFraction_1/_2 corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2); corpus:"LT JsT ReadFrom" NumberTextsRoundtrip `dot_start`,
+    /// `dot_end`, `hex` (corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip) and TokenReadFromScalars `undefined` (corpus:"LT JsT ReadFrom"/TokenReadFromScalars#'undefined').
     pub(super) fn tolerated(&self, shape: Tolerated, at: Option<StringAt>) -> bool {
         use ReadInto::{Array, Object, Token};
         use StringAt::{Element, Member, Root};

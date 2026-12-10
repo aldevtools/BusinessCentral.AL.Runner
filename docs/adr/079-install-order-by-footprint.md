@@ -303,11 +303,11 @@ the type keeps touching everything.
 
 - `System.Net.Mail.MailAddress`: the constructor with one argument (valid and invalid text, the invalid one caught by a
   TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()` (corpus
-  `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
+  `corpus:"LT AF MailAddress"/TryCreate, corpus:"LT AF MailAddress"/TryCreateWithName`, `:48-128`). Email Account Impl.
   `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
   unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
   arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
-  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  the error of an invalid text: that error's text depends only on the argument (`corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_NoAt`, `:93`, `:104`),
   so the install order cannot change it.
 
 The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as
@@ -360,13 +360,13 @@ Status: Accepted (owner, 2026-11-30).
 Install code that reads AllObj (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) or Feature
 Key (2000000211) sees the test session's rows with the test session's values, for every object type, row kind and
 column, by any read method and with filters on any column. The one exception is the rows of an app not installed yet:
-they are not there (corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). So one listing serves
+they are not there (corpus PR 1608 AoCheck, Y79InstallUnrelated.al:751-797; corpus PR 1756). So one listing serves
 both sessions: the test session's, without the rows of the apps the session has not installed (owner, 2026-12-01: no
 install-only path; with ADR-082 each app installs once in a fixed order, so these reads note nothing to an order proof).
 
 This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
 decision. Corpus PRs 1608, 1730, 1752, 1756 and 1760 measure parts of it (none in the pinned corpus yet; corpus PR 1760,
-AllObjInstallColumns.al :485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
+AllObjInstallColumns.al:485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
 the rest is the owner's default. Every test that runs through it is a flagged pass of one registry entry,
 `install-platform-tables-as-session` (al-vm `platform/installed_rows.rs`, its one owner). The per-table and per-object-type
 lists that kept unmeasured shapes at main's answer are gone. A row whose values are not known (a poisoned listing row)

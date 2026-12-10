@@ -955,7 +955,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         _ => unsupported("JsonArray.IndexOf on a JSON value that is not an array"),
     })?;
     let needle = &a[0];
-    // A JsonToken never assigned is in no array that holds no null (json/JsonArrayBasics.al:229/:245 `indexof_foreign` -1).
+    // A JsonToken never assigned is in no array that holds no null (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_foreign' `indexof_foreign` -1).
     let unassigned_token = matches!(needle, Value::Library(name, h)
         if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
     if unassigned_token

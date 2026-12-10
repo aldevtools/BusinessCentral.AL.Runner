@@ -314,7 +314,7 @@ impl From<String> for FormatFail {
 
 /// `Err` names the value whose format is not pinned yet.
 /// The ordinal values of the Field table's `Type` option (`OptionOrdinalValues` of System.app's table 2000000041), by
-/// member index: Integer is 34559 and Text 31488 (metadata/W6FieldKeyRows.al:Field_Type_*, BC 27.5 and 29.0).
+/// member index: Integer is 34559 and Text 31488 (corpus:"W6 Field Key Rows" Field_Type_*, BC 27.5 and 29.0).
 const FIELD_TABLE_TYPE_ORDINALS: [i32; 21] = [
     4912, 4988, 11519, 11775, 11776, 11797, 12799, 26207, 26208, 31488, 31489, 33791, 33793, 34047, 34559, 35071,
     35583, 36095, 36863, 37119, 37375,
@@ -394,10 +394,9 @@ fn unnamed_member_text(members: &[String], o: i32) -> String {
 
 /// The text of a value whose declared type is IsolationLevel (`sysenum::is_declared_isolation_level`) in standard format 2 or 9 (an
 /// arm of [`option_text`]): its member name. The sources: a literal, a variable, `Record.ReadIsolation` and `RecordRef.ReadIsolation`.
-/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members,
-///   format-evaluate/PnAPlatformOptions.al:81-88), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format,
-///   format-evaluate/AxFormatOption.al:221,226; corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:44).
-/// - Format 9 with Length 0: Default and ReadUncommitted (AxFormatOption.al:221-227); ReadCommitted, RepeatableRead and UpdLock through
+/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format;
+///   corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate).
+/// - Format 9 with Length 0: Default and ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format); ReadCommitted, RepeatableRead and UpdLock through
 ///   the assumption `isolation-level-format-xml-names` (al-runner issue 9685).
 /// - A Length other than 0: no cell measures it. ReadUncommitted refuses, as main did; the other members keep main's answer (the name, cut
 ///   by [`format_value`]).
@@ -1021,7 +1020,7 @@ fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, Fo
         return Ok(plain);
     }
     // Format 4 is format 1 and 3 is format 0 with the sign behind the number: a trailing blank when it is not negative, a
-    // trailing minus when it is (format-evaluate/P86FormatDecimal.al:Num_*; text/
+    // trailing minus when it is (corpus:"LT P86 Format Decimal" Num_*; text/
     // corpus:"PA Text Date Format"/Format_FormatStrings_Number). Numbers 5 to 8 do not exist for a Decimal.
     if (5..=8).contains(&standard) {
         return Err(no_such_format(standard, "Decimal"));
@@ -1178,7 +1177,7 @@ fn format_datetime(ms: i64, standard: i32) -> Result<String, FormatFail> {
     );
     // The year has two digits from 1950 to 2049 and four otherwise (format 2 for 1753 to 5000, and formats 0 to 3 in 9998 and
     // 9999: types/date-time/Y49DateTime9999.al:64-209; the largest DateTime is `12/31/9999 11:59 PM`,
-    // types/date-time/Format.al:377, 396).
+    // corpus:"LT DtT Format"/DateTime_Format_Values).
     let date = if TWO_DIGIT_YEARS.contains(&y) {
         format!("{m:02}/{d:02}/{:02}", y.rem_euclid(100))
     } else {
@@ -1554,7 +1553,7 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
     };
     Ok(match standard {
         // The year has two digits from 1950 to 2049 and four otherwise
-        // (pages/controls/W2ValueControls.al:Date_SessionFormatTwoDigitYear_*: 1929 and 1930 give 10 characters, 1999
+        // (corpus:"W2 Value Tests" Date_SessionFormatTwoDigitYear_*: 1929 and 1930 give 10 characters, 1999
         // to 2030 give 8, BC 27.5 and 29.0; format 1: 1949 and 2050 four digits, 1950 and 2049 two,
         // types/date-time/Y49DateTime9999.al:172-209).
         0 | 1 if TWO_DIGIT_YEARS.contains(&y) => format!("{c}{m:02}/{d:02}/{yy:02}"),

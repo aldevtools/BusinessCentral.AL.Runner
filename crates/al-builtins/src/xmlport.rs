@@ -242,7 +242,7 @@ fn write_elem(e: &Elem, level: usize, out: &mut String) {
     }
     out.push('>');
     // Text next to elements (a field element's value before the nodes below it) puts the whole element on one line, without
-    // indentation inside it (xmlports/shapes-properties/AfXmlPortAttrChildren.al:285, 313: `<Name>Alpha<Child>c1</Child></Name>`).
+    // indentation inside it (corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_TextElement_Child, corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_FieldElement_Child: `<Name>Alpha<Child>c1</Child></Name>`).
     let mixed = e.children.iter().any(|c| matches!(c, Node::Text(t) if !t.is_empty()))
         && e.children.iter().any(|c| matches!(c, Node::Elem(_)));
     if mixed {

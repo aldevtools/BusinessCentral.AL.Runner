@@ -75,7 +75,7 @@ fn get_archive_record_ref(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value
 }
 
 /// `DeleteArchiveData`, `RestoreArchiveData` and `LoadPackageData` outside install and upgrade code: no error for table 0
-/// and an unknown table (P94NavApp.al:93-109, 138-154, 165-181). For a table of the workspace Delete and Restore do nothing
+/// and an unknown table (corpus:"LT P94 NavApp Archive"/DeleteArchiveData_ZeroTable, corpus:"LT P94 NavApp Archive"/DeleteArchiveData_UnknownTable, corpus:"LT P94 NavApp Archive"/RestoreArchiveData_OwnTableRunTriggerFalse, corpus:"LT P94 NavApp Archive"/RestoreArchiveData_ZeroTable, corpus:"LT P94 NavApp Archive"/RestoreArchiveData_UnknownTable, corpus:"LT P94 NavApp Archive"/LoadPackageData_OwnTable, corpus:"LT P94 NavApp Archive"/LoadPackageData_ZeroTable, corpus:"LT P94 NavApp Archive"/LoadPackageData_UnknownTable). For a table of the workspace Delete and Restore do nothing
 /// too: there is no archive (GetArchiveRecordRef of the same table answers false, corpus:"LT P94 NavApp Archive"/GetArchiveRecordRef_OwnTable; corpus:"LT P94 NavApp Archive"/DeleteArchiveData_OwnTable,
 /// 111-136). `LoadPackageData` outside install code does nothing either, with or without a data file in the app
 /// (corpus:"LT P94 NavApp Archive"/RestoreArchiveData_UnknownTable, corpus:"LT P94 NavApp Archive"/LoadPackageData_OwnTable; corpus:"LT Y85 Package Data" Y85_Outside_*). In install code Delete and Restore are

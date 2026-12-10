@@ -124,7 +124,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                     | "SessionSettings"
                     | "Notification"
                     // A cleared XML document, document type or declaration is an unassigned one (xml/xml/
-                    // DocTypeErrors.al:Uninitialised_*, corpus:"LT P83 DocType Read": `Clear(Doc)`).
+                    // corpus:"LT P83 DocType Errors" Uninitialised_*, corpus:"LT P83 DocType Read": `Clear(Doc)`).
                     | "XmlDocument"
                     | "XmlDocumentType"
                     | "XmlDeclaration"
@@ -463,7 +463,7 @@ pub(super) fn primitive_to_text(
         }
         // The text of a Time, DateTime, Duration, Boolean and Decimal is `Format` with the default format, and with `true` the
         // round-trip form (Format standard 9): `13:45:01`, `2024-03-15T13:45:01Z`, `true`, `1234567.891`, and the Duration words
-        // `1 hour 2 minutes 3 seconds` (types/operators-expressions/P142ToTextLang.al:131-135, 156-160, 175-190,
+        // `1 hour 2 minutes 3 seconds` (corpus:"LT P142 ToText Lang"/P142_Boolean_Language, corpus:"LT P142 ToText Lang"/P142_TimeDateTimeDuration_Language,
         // 237-253).
         Some(
             v @ (Value::Time(_) | Value::DateTime(_) | Value::Duration(_) | Value::Boolean(_) | Value::Decimal(_)),

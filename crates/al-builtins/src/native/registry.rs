@@ -425,7 +425,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsInStream#1", |_, r, _| is(r, "InStream")),
     ("Variant.IsOutStream#1", |_, r, _| is(r, "OutStream")),
     // `IsBinary` is No for every value the corpus puts in a Variant: numbers, text, a record, a Blob field's value, an InStream,
-    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (types/variant/LTP89IsMisc.al:Binary_*).
+    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (corpus:"LT P89 Is Misc" Binary_*).
     ("Variant.IsBinary#1", |_, _, _| Ok(Value::Boolean(false))),
     ("Variant.IsBoolean#1", |_, r, _| is(r, "Boolean")),
     ("Variant.IsInteger#1", |_, r, _| is(r, "Integer")),
