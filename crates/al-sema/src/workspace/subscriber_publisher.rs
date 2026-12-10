@@ -66,8 +66,8 @@ impl Workspace {
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
     /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
     /// Table twins are picked by the same shapes except a file of a twin's namespace with a `using` of another twin's, which no
-    /// corpus case measures for tables (corpus:"LT SN Using Tests"/TableSubscriberViaUsing_PingAlpha,
-    /// corpus:"LT SN Own Ns Tests"/TableSubscriberViaOwnNamespace_PingAlpha).
+    /// corpus case measures for tables (corpus:"LT SN Using Tests",
+    /// corpus:"LT SN Own Ns Tests").
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
