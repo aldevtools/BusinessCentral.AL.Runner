@@ -146,11 +146,12 @@ impl Session {
         if !lines || callees.iter().any(|&(o, _)| o != log) {
             return Ok(false);
         }
-        // FirstRow is the first member of `Mode`: its ordinal 0 is also what the global holds before the log's first use.
-        let mode = engine.program.objects[log]
-            .globals
-            .iter()
-            .position(|g| g.name.eq_ignore_ascii_case("Mode"));
+        // `Mode` declares FirstRow as its first member, so its ordinal 0 is FirstRow, and 0 is also what the global holds
+        // before the log's first use. The callees' lines do not include the global's declaration, so its members are read here.
+        let mode = engine.program.objects[log].globals.iter().position(|g| {
+            g.name.eq_ignore_ascii_case("Mode")
+                && matches!(&g.ty, RtType::Option(m) if m.first().is_some_and(|f| f.eq_ignore_ascii_case("FirstRow")))
+        });
         Ok(mode.is_some_and(|g| match self.single_global(log, g) {
             None => true,
             Some(Value::Option(ordinal, _)) => ordinal == 0,
