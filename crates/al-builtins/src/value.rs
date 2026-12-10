@@ -991,7 +991,6 @@ impl VersionEntry {
 }
 
 /// What the failed Insert or the following Modify observed in its database callback.
-/// rest is the copy's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatabaseHookEffect {
     Unmeasured,
@@ -999,6 +998,7 @@ pub enum DatabaseHookEffect {
     OneReadOrFilter,
 }
 
+/// The shared version source and the facts that belong to this particular copy.
 #[derive(Debug, Clone)]
 pub struct HeldVersion {
     pub source: Rc<VersionSource>,
