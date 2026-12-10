@@ -239,7 +239,7 @@ impl Session {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));
         }
         // Inside a TryFunction whose result is used, after the `[CommitBehavior]` checks (misc/lt-cu-odd-leads/
-        // corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner, corpus:"LT CU Commit Tests"/TryFunction_WithCommitBehavior, corpus:"LT CU Commit Tests"/Commit_InTryFunction).
+        // CuCommitTests.al:203-264 TryFunction_WithCommitBehavior, :361-381 Commit_InTryFunction).
         self.gate_used_try_write("COMMIT")?;
         // A table `Consistent(false)` marked fails the Commit (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit
         // Consistent_False_ThenCommit); `Consistent(true)` lifts the mark (corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit).
