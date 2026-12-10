@@ -1,0 +1,5 @@
+{ "id": "7914a000-0000-4000-8000-0000000000d4", "name": "NB Stub Runtime Main", "publisher": "Neighbor 7914", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "15.0",
+  "idRanges": [ { "from": 50394, "to": 50394 } ],
+  "dependencies": [ { "id": "7914a000-0000-4000-8000-0000000000d1", "name": "NB Stub Runtime Live", "publisher": "Neighbor 7914", "version": "1.0.0.0" },
+    { "id": "7914a000-0000-4000-8000-0000000000d3", "name": "NB Stub Runtime Consumer", "publisher": "Neighbor 7914", "version": "1.0.0.0" } ] }

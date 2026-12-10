@@ -10,7 +10,7 @@ impl Session {
         guarded: bool,
         static_form: bool,
     ) -> Result<Value, Signal> {
-        // An import ignores the SourceTableView of an element that is not linked (metadata/platform-tables/AgXmlPortImport.al:62-80);
+        // An import ignores the SourceTableView of an element that is not linked (corpus:xmlport:"LT AG XP Source Table View");
         // a filter on a linked one is not pinned on import. An XML import refuses it when it reaches an element of that table element
         // (`xp_import_record`): an import never touches the record of a table element the document has no element of.
         if let Some(n) = schema.xp().nodes.iter().find(|n| {
@@ -26,8 +26,8 @@ impl Session {
             ));
         }
         // A second Import on an instance that imported reads nothing and stores nothing: only OnPreXmlPort and OnPostXmlPort run
-        // again, also after SetSource on the same or a new stream, with or without Codeunit.Run (xmlports/import/XpTStaticAndInstance.al:74 Instance_ImportTwiceSameSource:
-        // nothing stored again; QrXpContainerOccurs.al
+        // again, also after SetSource on the same or a new stream, with or without Codeunit.Run (corpus:"LT XpT Static And Instance"/Instance_ImportTwiceSameSource:
+        // nothing stored again; corpus:"LT QR XP Container Tests"
         // TT_ImportTwice_SameSource, _SameStreamAgain, _NewSourceOtherRows, _NewSourceSameRows, _Direct on corpus writer TT's
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-again` (pinned on corpus master since bump 1030)). Pinned for an unguarded XML import after one that
         // succeeded; the rest is refused.
@@ -42,9 +42,9 @@ impl Session {
                     "a second Import on the same XmlPort instance after an Import that failed (not pinned)",
                 );
             }
-            // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TT_ImportTwice_SameSource, TT_ImportTwice_SameStreamAgain, TT_ImportTwice_NewSourceOtherRows, TT_ImportTwice_NewSourceSameRows, TT_ImportTwice_Direct (was assumption `xmlport-import-again`).
+            // Pinned by corpus:"LT QR XP Container Tests" TT_ImportTwice_SameSource, TT_ImportTwice_SameStreamAgain, TT_ImportTwice_NewSourceOtherRows, TT_ImportTwice_NewSourceSameRows, TT_ImportTwice_Direct (was assumption `xmlport-import-again`).
             // A schema without a table element reads the new source again, its globals kept (al-runner issue 6657;
-            // xmlports/shapes-properties/Y66XmlPortVarMembers.al:235-277 `got = a;a;`).
+            // corpus:"LT Y66 XmlPort Var Members"/Y66_XmlPortVar_Twice `got = a;a;`).
             if schema.xp().nodes.iter().any(|n| n.table.is_some()) {
                 return Ok(Value::Null);
             }
@@ -53,7 +53,7 @@ impl Session {
             // A guarded import needs a transaction world of its own, which BC refuses to open
             // while the caller holds an uncommitted write; the static form turns the refusal
             // into false, the instance form raises it
-            // (xmlports/TestXmlPortImportWriteTx.al:StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing,
+            // (corpus:"Test XmlPort Import Write Tx"/StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing,
             // :InstanceGuardedImport_WithUncommittedWrite_IsRefused_AndImportsNothing).
             if static_form && self.xp_static_import_blocked()? {
                 return Ok(Value::Boolean(false));
@@ -90,20 +90,20 @@ impl Session {
             Ok(()) if guarded => {
                 // The import's own transaction ends with it, so a second guarded import is not
                 // blocked by the first one's rows
-                // (xmlports/TestXmlPortImportWriteTx.al:GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport).
+                // (corpus:"Test XmlPort Import Write Tx"/GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport).
                 if self.tx_model != TxModel::AutoRollback {
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 Ok(Value::Boolean(true))
             }
             Ok(()) => {
                 if began_world {
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 Ok(Value::Null)
             }
             // A guarded import that fails returns false and loses its writes; the error stays
-            // readable (xmlports/TestXmlPortImportWriteTx.al:StaticGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow).
+            // readable (corpus:"Test XmlPort Import Write Tx"/StaticGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow).
             Err(Signal::Error(e)) if guarded => {
                 self.rollback_failed_run();
                 self.hold_error(*e)?;
@@ -115,8 +115,8 @@ impl Session {
 
     /// Whether a guarded static `Xmlport.Import` is turned into false because the caller holds an uncommitted write: a guarded
     /// import needs a transaction world of its own, which BC refuses to open then
-    /// (xmlports/TestXmlPortImportWriteTx.al:StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing). No
-    /// object trigger runs (xmlports/shapes-properties/XpRootTableNoChildren.al:438 `triggers import log` empty, a port with
+    /// (corpus:"Test XmlPort Import Write Tx"/StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing). No
+    /// object trigger runs (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Import_MinZeroTriggersAttribute `triggers import log` empty, a port with
     /// OnPreXmlPort and OnPostXmlPort): `xp_run_body` asks before OnPreXmlPort.
     pub(super) fn xp_static_import_blocked(&mut self) -> Result<bool, Signal> {
         if !self.in_write_transaction()? {
@@ -146,7 +146,7 @@ impl Session {
         };
         // `xp_import` answers a second Import before it gets here.
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
-        // xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_MalformedXml_Throws
+        // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
             return Err(xerr(
                 "Cannot import the specified XML document because the file is empty.",
@@ -158,8 +158,8 @@ impl Session {
             return unsupported("XmlPort import with more than one top-level element (not pinned)");
         };
         // With Namespaces and UseDefaultNamespace = true BC fails every import, whatever the document and the root of the port: the
-        // rows stay (corpus xmlports/shapes-properties/XpUseDefaultNsPrefixes.al XUD_*_Import; with a DefaultNamespace
-        // XpUseDefaultNsWithDefault.al XDN_TextLeaf_Import, XDN_Item_Import, XDN_TableRoot_Import, XDN_AttrDefault_Import,
+        // rows stay (corpus:"LT XUD Namespace Tests" XUD_*_Import; with a DefaultNamespace
+        // corpus:"LT XDN Namespace Tests" XDN_TextLeaf_Import, XDN_Item_Import, XDN_TableRoot_Import, XDN_AttrDefault_Import,
         // XDN_AttrNoDefault_Import; BC 27.5, 28.5 and 29.0 alike).
         if xp.udn_root_prefix {
             return Err(prefixed_import::empty_prefix_error());
@@ -168,12 +168,12 @@ impl Session {
             return unsupported("XmlPort import into a VariableText port with TextEncoding = MSDOS (not pinned)");
         }
         // An import of a text port whose root is a table element is refused by BC, an export is not
-        // (xmlports/import/XpTVariableText.al:Csv_ImportBasic and the other Csv_Import tests).
+        // (corpus:"LT XpT Variable Text"/Csv_ImportBasic and the other Csv_Import tests).
         if xp.format != ir::XmlFormat::Xml && xp.nodes[top].kind == ir::XmlNodeKind::Table {
             return Err(root_type_error());
         }
-        // The root error above is pinned for WINDOWS and UTF16 (XpTEncoding.al:165-205); an import that gets further is pinned for
-        // WINDOWS into a VariableText port (`import_encoding`, XpVarTextWindowsImport.al), not for UTF16.
+        // The root error above is pinned for WINDOWS and UTF16 (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf8IntoWindowsXmlport); an import that gets further is pinned for
+        // WINDOWS into a VariableText port (`import_encoding`, corpus:"XP VTW Tests"), not for UTF16.
         if let Some(enc) = xp
             .text_encoding
             .as_ref()
@@ -185,8 +185,8 @@ impl Session {
             ));
         }
         // A root table element with a leaf text element and a table element is pinned for the export only
-        // (`value_then_table_root`, plain_tree.rs; xmlports/shapes-properties/XpTextValueNestedTable.al:1535, :1559, :1571).
-        // What its import assigns and inserts nothing pins: the nearest import, XpTableRootNestedText.al:534
+        // (`value_then_table_root`, plain_tree.rs; corpus:"LT X63 Tests"/XTT_RootTextAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootTableAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootValueOnly_Export).
+        // What its import assigns and inserts nothing pins: the nearest import, corpus:"LT XNT Table Root Tests"/XNT_TextTbl_Import
         // XNT_TextTbl_Import, has the text and the table inside a text element.
         if value_then_table_root(schema, top) {
             return unsupported(
@@ -216,7 +216,7 @@ impl Session {
             return unsupported("XmlPort import whose root is not a text element with content (not pinned)");
         }
         // A table view (Xmlport.SetTableView, a record with filters) does not stop an import: the rows are inserted as without it,
-        // also one the filter does not match (xmlports/shapes-properties/Y83XpMiscTests.al:RequestFilterFields_Import `import
+        // also one the filter does not match (corpus:"LT Y83 Misc Tests"/RequestFilterFields_Import `import
         // with view`, a filter on the key of the first table element; needs the corpus bump).
         if xp.format != ir::XmlFormat::Xml {
             return self.xp_import_text(inst, schema, top, &text);
@@ -227,7 +227,7 @@ impl Session {
                 return result;
             }
         }
-        // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, streams/Np4XmlPort.al
+        // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
             None => al_builtins::xmlport::parse(&text),
@@ -236,10 +236,10 @@ impl Session {
         let root = match parsed {
             Ok(r) => r,
             // A port without namespaces does not find a root element that is in one, by a default namespace or a prefix
-            // (xmlports/import/XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput and, for a
+            // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithNamespacedInput and, for a
             // port whose DefaultNamespace is not used, Import_DefaultNsMatching, _DefaultNsWrong, _DefaultNsViaPrefixDeclaration;
-            // xmlports/shapes-properties/BdXmlPort.al:315 BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
-            // 06-xmlport-dnsfalse.al:45). Pinned for a text element root of the document's local name.
+            // corpus:"BD XmlPort Tests"/BdDefaultNamespace_OnRoot, strict and lax; pages/properties/
+            // corpus:"LT P121 XP DefNsFalse Test"/P121_ExportImport). Pinned for a text element root of the document's local name.
             Err(ReadFailure::RootInNamespace { prefix, local, ns }) => {
                 if prefixed_import::empty_prefix_port(xp, top) {
                     return Err(prefixed_import::empty_prefix_error());
@@ -247,7 +247,7 @@ impl Session {
                 if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
                     return Err(e);
                 }
-                // Named prefixes on field elements do not change it (xmlports/shapes-properties/Y83XpNsTests.al:Ns_DnNsprefix,
+                // Named prefixes on field elements do not change it (corpus:"LT Y83 Namespace Tests"/Ns_DnNsprefix,
                 // Ns_PwsPrefix `import dn`, needs the corpus bump).
                 if xp.namespaces.iter().all(|(p, _)| !p.is_empty())
                     && xp.nodes.iter().all(|n| {
@@ -262,7 +262,7 @@ impl Session {
             }
             Err(failure) => return Err(read_failure(failure)),
         };
-        // InlineSchema changes nothing for an import of a document without a schema element (Y83XpNsTests.al:Ns_DnInline,
+        // InlineSchema changes nothing for an import of a document without a schema element (corpus:"LT Y83 Namespace Tests"/Ns_DnInline,
         // Ns_UdnInline `import plain`, `import own ns`, needs the corpus bump). A document that carries a schema element is not
         // pinned.
         fn has_schema(e: &Elem) -> bool {
@@ -274,9 +274,9 @@ impl Session {
             );
         }
         // XmlVersionNo = V11 imports as V10 does: a `1.1` declaration is refused by the reader, a control character reference
-        // under `1.0` is imported (Y83XpMiscTests.al:Xml_ControlChar_Declarations, Ns_DnV11, Ns_UdnV11, needs the corpus bump;
+        // under `1.0` is imported (corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Declarations, Ns_DnV11, Ns_UdnV11, needs the corpus bump;
         // YXmlPortProps.al:621).
-        // With PreserveWhiteSpace, white space between elements is passed over (corpus PR 896, streams/Np4XmlPort.al
+        // With PreserveWhiteSpace, white space between elements is passed over (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace: indented rows import as `rows=3`); other text between them is not
         // pinned.
         if xp.preserve_whitespace {
@@ -294,16 +294,16 @@ impl Session {
             }
         }
         // An import port with the empty prefix `""` among its Namespaces fails on BC with a schema error that names an element
-        // (xmlports/shapes-properties/Y17XmlPortNamespacesTests.al:178, `The 'urn:lt-d:Name' element is not declared.`); which
+        // (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Import, `The 'urn:lt-d:Name' element is not declared.`); which
         // element it names is not modelled.
-        // With UseDefaultNamespace and DefaultNamespace the default namespace takes its place (Y83XpNsTests.al:Ns_UdnDnEprefixUtf8,
+        // With UseDefaultNamespace and DefaultNamespace the default namespace takes its place (corpus:"LT Y83 Namespace Tests"/Ns_UdnDnEprefixUtf8,
         // needs the corpus bump).
         if xp.default_ns.is_none() && xp.namespaces.iter().any(|(p, _)| p.is_empty()) {
             return unsupported("XmlPort import with the empty prefix \"\" among its Namespaces (not modelled)");
         }
         // A prefix on both the root text element and a table element fails every import with an empty prefix in the text
-        // (XpTNamespaces.al:44-97 Import_Prefixed*, :231 Import_PrefixedAsExported); other layouts are pinned for the export only
-        // (Y17XmlPortNamespacesTests.al:60).
+        // (corpus:"LT XpT Namespaces"/Import_PrefixedMatching, corpus:"LT XpT Namespaces"/Import_PrefixedDifferentPrefix, corpus:"LT XpT Namespaces"/Import_PrefixedNoNamespace, corpus:"LT XpT Namespaces"/Import_PrefixedWrongNamespace Import_Prefixed*, corpus:"LT XpT Namespaces"/Import_PrefixedAsExported); other layouts are pinned for the export only
+        // (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export).
         if prefixed_import::empty_prefix_port(xp, top) {
             return Err(prefixed_import::empty_prefix_error());
         }
@@ -315,7 +315,7 @@ impl Session {
             return unsupported("XmlPort import with a NamespacePrefix on a text or table element (not pinned)");
         }
         // A port without namespaces ignores a prefix that the root declares and no element uses
-        // (XpTNamespaces.al:Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
+        // (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithUnusedPrefixDecl, `xmlns:z` on the root: imported).
         let mut root = prefixed_import::fields_only_rows(xp, root);
         if xp.namespaces.is_empty() {
             fn uses_prefix(e: &Elem, p: &str) -> bool {
@@ -351,7 +351,7 @@ impl Session {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
         }
         // A table element as the root is one row: its fields are validated and the row is inserted, an empty element
-        // fails the schema check (metadata/platform-tables/AgXmlPortImport.al:514 QX_RootTableElement_Import).
+        // fails the schema check (corpus:"LT AG XP Import"/QX_RootTableElement_Import).
         if nested_root {
             return self.xp_import_root_holding_table(inst, schema, top, &root);
         }
@@ -366,7 +366,7 @@ impl Session {
             return unsupported("XmlPort import error in a port whose Namespaces no element uses (not pinned)");
         }
         walked?;
-        // The root's OnAfterAssignVariable runs after everything (xmlports/shapes-properties/Y83XpMiscTests.al
+        // The root's OnAfterAssignVariable runs after everything (corpus:"LT Y83 Misc Tests"
         // ContainerTriggers_Nested 'import full': `...hdr-aav;root-aav;`). After a Break or Quit it is not pinned.
         if root_triggers {
             if Self::xp_import_stopped(inst) || Self::xp_flow(inst).is_some() {
@@ -380,7 +380,7 @@ impl Session {
     }
 
     /// The root element of an import into a port with `UseDefaultNamespace = true` and no `DefaultNamespace`, whose elements
-    /// are all in BC's namespace of the port (xmlports/shapes-properties/BdXmlPort.al:499 SqUseDefaultNamespace_NoDefaultNamespace,
+    /// are all in BC's namespace of the port (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace,
     /// xmlport 89580): a root in that namespace, by default or by a prefix, is read with local names; a root in another
     /// namespace or in none is not found; a first child in no namespace below a root with one child fails the schema check.
     /// Pinned for a text element root whose name the document's root has.
@@ -414,7 +414,7 @@ impl Session {
             }
             // An attribute of the root prefixed into the port's namespace is not the port's attribute, which is in no namespace:
             // the schema check fails before anything is imported (writer TF's branch al-runtime-rs-staging-pub-tf,
-            // xmlports/shapes-properties/SgXmlPortOccurs.al TF_NsAttr_Import_Qualified `prefixed attributes`, a declared
+            // corpus:"LT SG XP Occurs Tests" TF_NsAttr_Import_Qualified `prefixed attributes`, a declared
             // text attribute of the root). Pinned for a port without DefaultNamespace (BC's own namespace), the case
             // `xmlport-udn-text-attribute` registers.
             Ok(InNamespace::RootAttributeInNamespace(attr))
@@ -456,8 +456,9 @@ impl Session {
         let LibraryValue::InStream(st) = &mut *g else {
             return unsupported("XmlPort import without SetSource (a file dialog is not supported)");
         };
+        al_builtins::stream_live_view::follow_for_read(st)?;
         // An XML import reads the whole stream, also one read to its end before SetSource, and leaves its read position where it
-        // was (QrXpContainerOccurs.al TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
+        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
         // pinned. A text-format import takes the bytes from the read position on (as before those pins).
         let bytes = if xp.format == ir::XmlFormat::Xml {
@@ -465,7 +466,7 @@ impl Session {
             if pos != 0 && pos < len {
                 return unsupported("XmlPort import of a source stream read partly before (not pinned)");
             }
-            // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
+            // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
             st.pos = 0;
             let all = st.rest();
             st.pos = pos;
@@ -488,7 +489,7 @@ impl Session {
         }
         // A UTF-16 little endian document without a byte order mark that starts with `<` is read as UTF-16 (a TextEncoding::UTF16
         // OutStream writes no byte order mark and the document declares encoding="UTF-16": xmlports/import/
-        // XmlPortLinkTableNoLinkFields.al, Import runner at line 395 and BothTemporary_Import_OneParentOneChild).
+        // corpus:"LT XLT Tests", Import runner at line 395 and BothTemporary_Import_OneParentOneChild).
         if bytes.len() >= 2 && bytes[0] == b'<' && bytes[1] == 0 {
             let units: Vec<u16> = bytes
                 .chunks_exact(2)
@@ -498,7 +499,7 @@ impl Session {
         }
         // A UTF-16 big endian document, with the byte order mark FE FF or without one when it starts with `<`, is read as UTF-16
         // when it declares utf-16 or (without a mark) nothing; one without a mark that declares utf-8 fails at the first NUL after
-        // the declaration (xmlports/shapes-properties/AhXmlPort.al:543-597, BigEndian_*: `'.', hexadecimal value 0x00, is an invalid
+        // the declaration (corpus:"LT AH XmlPort Utf16 Tests", BigEndian_*: `'.', hexadecimal value 0x00, is an invalid
         // character. Line 1, position 39.` after the 38 characters of the declaration). Other declarations are not pinned.
         let bom_be = bytes.starts_with(&[0xFE, 0xFF]);
         if bom_be || (bytes.len() >= 2 && bytes[0] == 0 && bytes[1] == b'<') {
@@ -536,7 +537,7 @@ impl Session {
         let rest = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
         match std::str::from_utf8(rest) {
             // A document that declares utf-16 in bytes without a UTF-16 byte order mark cannot be read
-            // (xmlports/import/XpTImportBasic.al:Import_PrologUtf16Declared).
+            // (corpus:"LT XpT Import Basic"/Import_PrologUtf16Declared).
             Ok(t)
                 if t.starts_with("<?xml")
                     && t.split_once("?>").is_some_and(|(decl, _)| {
@@ -550,10 +551,10 @@ impl Session {
                 ))
             }
             Ok(t) => Ok(t.to_string()),
-            // A document that declares iso-8859-1 is read as Latin-1 (XpTEncoding.al:235 Encoding_ImportXmlDeclaredLatin1: a Windows
+            // A document that declares iso-8859-1 is read as Latin-1 (corpus:"LT XpT Encoding"/Encoding_ImportXmlDeclaredLatin1: a Windows
             // stream with `Mü` imports as `Mü`). Other declarations are not pinned.
             // A VariableText import under UTF-8 (declared, or set over a declared WINDOWS) reads each byte that is not UTF-8 as
-            // U+FFFD (xmlports/import/XpVarTextWindowsImport.al:385 VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, :481
+            // U+FFFD (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Utf8_WindowsFile_Import
             // VTW_Fields_Utf8_WindowsFile_Import: `caf� M�ller �5` for the Windows-1252 bytes E9, FC, 80).
             Err(_) if text_encoding == Some(al_builtins::stream::Encoding::Utf8) => {
                 Ok(String::from_utf8_lossy(rest).into_owned())
@@ -644,7 +645,7 @@ impl Session {
     }
 
     /// Runs the trigger `name` of `node` and answers what it asked for with Skip, Break or BreakUnbound. Quit ends the run: the
-    /// request stays set and the error unwinds to `xp_run` (corpus pages/pages-xmlports-upload-members/P112XpXml.al:
+    /// request stays set and the error unwinds to `xp_run` (corpus:"LT P112 Xml Tests":
     /// P112_Export_Quit, P112_Import_Quit).
     pub(super) fn xp_site(
         &mut self,
@@ -772,23 +773,23 @@ impl Session {
         elem: &Elem,
         mut assigned: Option<&mut Vec<usize>>,
     ) -> Result<FieldFlow, Signal> {
-        // A field attribute of the schema has to be there (xmlports/import/XpTImportOptions.al:
+        // A field attribute of the schema has to be there (corpus:"LT XpT Import Options":
         // Import_AttributesMissing, Import_AttributesAsElements); the first one the element lacks is named. So has a text
         // attribute declared `Occurrence = Required`, also when its value is empty (xmlports/shapes-properties/
-        // QrXpContainerOccurs.al:QS_TextAttr_Import_Root, QS_TextAttr_Import_Rows; reports/runtime/UPropertyTests.al:336).
+        // corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Root, QS_TextAttr_Import_Rows; corpus:"LT U Property Tests"/XmlPort_Import_MissingAndInvalid).
         // A text attribute without `Occurrence` may be missing, as before these pins. A field attribute declared
         // `Occurrence = Optional` may be missing and leaves its field as it is, one declared Required may not
         // (metadata/platform-tables/AgXmlPortImport.al:248 FieldAttribute_Occurrence_RequiredAndOptional_Import).
         // A text attribute of the root text element without `Occurrence` is required too
-        // (xmlports/import/XpTImportOptions.al:282 Import_TextElementsMissingAttribute, xmlport 73421).
+        // (corpus:"LT XpT Import Options"/Import_TextElementsMissingAttribute, xmlport 73421).
         // So is a text attribute without `Occurrence` of a text element right below a table element in a pinned shape
-        // (`text_in_table`; QrXpContainerOccurs.al TO_AttrItem_Trigger_Import `attribute missing`, TO_TextContent_Import
+        // (`text_in_table`; corpus:"LT QR XP Container Tests" TO_AttrItem_Trigger_Import `attribute missing`, TO_TextContent_Import
         // `no kind`, on branch al-runtime-rs-staging-pub-to); beside a field attribute it is pinned only in the nested shape
         // (`TextInTable::Nested`; TP_Nested_Import_Shapes `status missing`, on branch al-runtime-rs-staging-pub-tp).
         let root_text = root_text(schema, node);
         let in_table = text_in_table(schema, node).is_some();
         // Also a text attribute without `Occurrence` of a text element that holds only text attributes and stands below text elements
-        // alone (an e-document `Endpoint` below the root): xmlports/shapes-properties/Y83XpMiscTests.al:1088
+        // alone (an e-document `Endpoint` below the root): corpus:"LT Y83 Misc Tests"/ContainerTriggers_AttributeOnly
         // ContainerTriggers_AttributeOnly `import no scheme`. How many attributes, how deep, and with a table element elsewhere in the
         // port are not pinned beyond that shape.
         let outside_table = attributed_outside_table(schema, node);
@@ -817,14 +818,14 @@ impl Session {
                         || (n.required.is_none() && (root_text || in_table || outside_table)))))
                 && lacks(n)
         });
-        // A declaration of a namespace of the port is no attribute (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes).
+        // A declaration of a namespace of the port is no attribute (corpus:"LT Y XmlPort Tests"/NodeProperties_Import_NamesPrefixes).
         let declares_ns = |name: &str, value: &str| {
             name.strip_prefix("xmlns:")
                 .is_some_and(|p| schema.xp().namespaces.iter().any(|(q, u)| q == p && u == value))
         };
         // An attribute the schema lacks on the root or on a table element fails the schema check (xmlport/
-        // lt-xmlport-query-datatransfer/XpTImportBasic.al:668 Import_AttributeOnRootIgnored, :682 Import_AttributeOnItem;
-        // QrXpContainerOccurs.al:QS_TextAttr_Import_Root, an element with text attributes of its own). Not pinned: a prefixed
+        // corpus:"LT XpT Import Basic"/Import_AttributeOnRootIgnored, corpus:"LT XpT Import Basic"/Import_AttributeOnItem;
+        // corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Root, an element with text attributes of its own). Not pinned: a prefixed
         // name, below a field element, with UseLax, and an element that also lacks a required attribute (which error wins).
         let unknown = elem.attrs.iter().find(|(name, value)| {
             !declares_ns(name, value) && Self::xp_child_named(schema, node, name, true).is_none()
@@ -834,7 +835,7 @@ impl Session {
                 return Err(e);
             }
             // An attribute written with the prefix of the port's namespace is not the port's attribute, which is in no namespace,
-            // when a field attribute of that prefix and name is declared (xmlports/shapes-properties/Y83XpNsTests.al:
+            // when a field attribute of that prefix and name is declared (corpus:"LT Y83 Namespace Tests":
             // Ns_PrefixAttrOnly `import prefixed`, needs the corpus bump; it wins over the missing required attribute); the declaration on the
             // root was checked above.
             if let Some((prefix, local)) = name.split_once(':') {
@@ -883,7 +884,7 @@ impl Session {
             };
             match schema.node(a).kind {
                 // A text attribute is trimmed without PreserveWhiteSpace (`" "` is empty, `"  p  "` is `p`: xmlport/
-                // lt-y91-xmlport-probes/Y91XpTests.al:82-83 `att_space`, `att_padded`) and kept with it (:184-185).
+                // corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Default_2 `att_space`, `att_padded`) and kept with it (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_2).
                 ir::XmlNodeKind::TextAttr if !schema.xp().preserve_whitespace => {
                     self.xp_assign_variable(inst, schema, a, value.trim_matches(XML_SPACE).to_string())?
                 }
@@ -901,7 +902,7 @@ impl Session {
     }
 
     /// Text element or attribute: the text goes into its variable, then `OnAfterAssignVariable`
-    /// (xmlports/TestXmlPortAdvanced.al:XmlPort_TextVariableTriggers_ImportMutatesAssignedValues).
+    /// (corpus:"Test XmlPort Advanced"/XmlPort_TextVariableTriggers_ImportMutatesAssignedValues).
     pub(super) fn xp_assign_variable(
         &mut self,
         inst: &Inst,
@@ -910,7 +911,7 @@ impl Session {
         text: String,
     ) -> Result<(), Signal> {
         let slot = schema.node(node).slot.expect("text nodes have a slot");
-        // A BigText element gets the whole text, past 2048 characters (xmlports/shapes-properties/XmlPortBigText.al:218).
+        // A BigText element gets the whole text, past 2048 characters (corpus:"LT XmlPort BigText"/Import_BigText_LongValues_Length).
         inst.borrow_mut().globals[slot] = if schema.node(node).big_text {
             Value::Library(
                 al_builtins::library_kind::LibraryKind::BigText,
@@ -926,7 +927,7 @@ impl Session {
 
     /// A leaf text element (no attributes or elements in the schema) read from `ce`: `<x />` runs its OnAfterAssignVariable
     /// twice, `<x></x>`, `<x> </x>` and `<x>v</x>` once, below the root, below a table element and inside a text element below a
-    /// table element (QrXpContainerOccurs.al TR_EmptyLeaf_Import; deeper text elements run on the assumption
+    /// table element (corpus:"LT QR XP Container Tests" TR_EmptyLeaf_Import; deeper text elements run on the assumption
     /// `xmlport-self-closed-leaf-assign-twice`). The variable is set to the empty text again before the second run (the corpus
     /// triggers only read it). A Break or Quit in the first run ends the import before the second run would come: not pinned.
     pub(super) fn xp_assign_leaf_text(
@@ -938,7 +939,7 @@ impl Session {
     ) -> Result<(), Signal> {
         // `<x> </x>` gives the empty text (TR_EmptyLeaf_Import `space`: `top=[];`).
         // Other white space: kept with PreserveWhiteSpace, each run made one space and the ends trimmed without it (corpus PR
-        // 896, streams/Np4XmlPort.al Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace `note=[  lead  inner\n gap\t ]`,
+        // 896, corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace `note=[  lead  inner\n gap\t ]`,
         // Y9_XmlPort_Import_DefaultWhiteSpace_NoNamespace `note=[lead inner gap]`, with a default namespace the same).
         let text = ce.text();
         let text = if schema.xp().preserve_whitespace
@@ -956,7 +957,7 @@ impl Session {
             text
         };
         // `<x />` does not assign the variable: it keeps the value it had, and the trigger sees that value both times
-        // (xmlports/shapes-properties/Y83XpMiscTests.al:1070 ContainerTriggers_Nested 'import empty leaf':
+        // (corpus:"LT Y83 Misc Tests"/ContainerTriggers_Nested 'import empty leaf':
         // `hcode-aav(hc);hcode-aav(hc);` after OnPreXmlPort set `hc`; with an empty variable this reads `top=[];top=[];` as before).
         // `<x></x>` and `<x> </x>` with a non-empty old value are not pinned and assign the empty text as they did.
         if ce.self_closed {
@@ -1017,8 +1018,8 @@ impl Session {
     }
 
     /// Whether the white space only text of `ce` is a CDATA section, which an import with PreserveWhiteSpace keeps
-    /// (xmlports/Y91XpTests.al:149 `cdata_space`, :214 `n_cdata_space`). White space of plain text and of
-    /// both kinds together: plain is dropped (:145 `space`); the mix is not pinned.
+    /// (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1#'cdata_space' `cdata_space`, corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_3#'n_cdata_space' `n_cdata_space`). White space of plain text and of
+    /// both kinds together: plain is dropped (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1 `space`); the mix is not pinned.
     pub(super) fn xp_blank_cdata(ce: &Elem) -> Result<bool, Signal> {
         match ce.text_source {
             al_builtins::xmlport::TextSource::CData => Ok(true),
@@ -1054,7 +1055,7 @@ impl Session {
         keep_blank: bool,
         written: Written,
     ) -> Result<(usize, Option<Flow>), Signal> {
-        // White space around a value is dropped, for text too (xmlports/import/XpTImportBasic.al:
+        // White space around a value is dropped, for text too (corpus:"LT XpT Import Basic":
         // Import_WhitespaceAroundValues).
         let raw = text;
         let text = text.trim();
@@ -1077,9 +1078,9 @@ impl Session {
                 None => return unsupported("XmlPort import into a table without a schema"),
             }
         };
-        // With PreserveWhiteSpace a Text field element keeps it (XpTImportOptions.al:406 Import_PreserveWhitespace, `  a  b  `);
+        // With PreserveWhiteSpace a Text field element keeps it (corpus:"LT XpT Import Options"/Import_PreserveWhitespace, `  a  b  `);
         // around another value or in an attribute that is not pinned.
-        // A value of white space only is the empty text with and without it (corpus PR 896, streams/Np4XmlPort.al
+        // A value of white space only is the empty text with and without it (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_NoNamespace `[]`). Without it an Xml import makes each run of white space inside a
         // Text field element one space (Y9_XmlPort_Import_DefaultWhiteSpace_NoNamespace, _WithNamespace `[a b]`).
         let collapsed;
@@ -1110,7 +1111,7 @@ impl Session {
         };
         // A field element bound to a FlowFilter is skipped by an Xml import: its OnAfterAssignField does not run and the import
         // goes on (xmlports/shapes-properties/XmlPortFlowFilterElement.al:224 Import_FlowFilterElement_AssignedWithoutSave,
-        // `log` empty; xmlports/shapes-properties/XmlPortFlowFieldSumCount.al:326 `no error`). The other formats and
+        // `log` empty; corpus:"LT XpFS FlowField"/Import_Xml_FlowFieldElementNoSave_Result `no error`). The other formats and
         // a text that is no value of the type are not pinned.
         if flow_filter {
             if schema.xp().format != al_ir::XmlFormat::Xml {
@@ -1128,8 +1129,8 @@ impl Session {
             return Ok((pos, None));
         }
         // A field element bound to a FlowField is skipped by an import: the field keeps its value and OnAfterAssignField
-        // does not run. Xml: every method, with the trigger or without (xmlports/shapes-properties/AyXmlPortLookupFlowField.al:
-        // Import_AutoCalc and Import_NoAutoCalc for Lookup, `before-insert=;`; :364 PYD_Import_Xml_ExistMinMaxAverage for Exist,
+        // does not run. Xml: every method, with the trigger or without (corpus:"LT AY Lk FlowField Tests":
+        // Import_AutoCalc and Import_NoAutoCalc for Lookup, `before-insert=;`; corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_ExistMinMaxAverage for Exist,
         // Min, Max, Average, Lookup and Count with triggers; xmlports/shapes-properties/XmlPortFlowFieldSumCount.al:
         // 326-372 for Sum and Count). VariableText: Lookup, Count and Min (:415); FixedText: Lookup and Count (:439). A text that
         // is no value of the type is skipped too for a Decimal or Boolean element (:389, :402); for an Integer one the schema
@@ -1197,7 +1198,7 @@ impl Session {
                 Err(Signal::Error(first)) => match self.xp_value_xml(text, &ty, None) {
                     Ok(v) => v,
                     // The caption of an Enum or Option member, which this port's export writes, reads back as that member
-                    // (xmlports/import/XpEnumOptionRoundTrip.al:221-257; al-runner issue 7781). The shapes that file does not
+                    // (corpus:"XP EOR Tests"; al-runner issue 7781). The shapes that file does not
                     // measure keep the error (`xp_caption_import_pinned`, `xp_value_by_caption`).
                     Err(Signal::Error(_)) if self.xp_caption_import_pinned(schema, &ty) => {
                         match self.xp_value_by_caption(&rec, pos, text, &ty) {
@@ -1205,7 +1206,7 @@ impl Session {
                             None => return Err(Signal::Error(first)),
                         }
                     }
-                    // A Date that neither reads gives the long text with the code Evaluate (XpTImportBasic.al: Import_BadDate,
+                    // A Date that neither reads gives the long text with the code Evaluate (corpus:"LT XpT Import Basic": Import_BadDate,
                     // Import_DateWrongFormat).
                     Err(Signal::Error(_)) if matches!(ty, RtType::Date) => return Err(self.xp_date_format_error(text)),
                     Err(Signal::Error(_)) => return Err(Signal::Error(first)),
@@ -1223,7 +1224,7 @@ impl Session {
                 );
             }
             // A BigInteger element with digit groups passes Evaluate and fails the schema's `long` check
-            // (xmlports/PWXmlPortFormatEvaluateMoreTypes.al:Import_Legacy_BigInteger `big_thousands`, :656).
+            // (corpus:"LT AI XmlPort Types"/Import_Legacy_BigInteger `big_thousands`, corpus:"LT AI XmlPort Types"/Import_Legacy_BigInteger#'big_thousands').
             if ty == RtType::BigInteger && super::value_forms::legacy_big_thousands(text) {
                 if n.kind != ir::XmlNodeKind::Field {
                     return unsupported(
@@ -1238,8 +1239,8 @@ impl Session {
             }
             match self.xp_value(text, &ty, false) {
                 // FormatEvaluate = Legacy reads a Date in the form yyyy-mm-dd too (xmlports/import/
-                // XpTImportOptions.al:337 Import_FormatEvaluateLegacy_XmlValues, `2024-01-15`). Other XML forms are not pinned
-                // here (TestXmlPortFormatEvaluateContracts.al:192 refuses the document as a whole).
+                // corpus:"LT XpT Import Options"/Import_FormatEvaluateLegacy_XmlValues, `2024-01-15`). Other XML forms are not pinned
+                // here (corpus:"Probe XmlPort FormatEvaluate"/Import_LegacyXmlPort_TakesTheDisplayText_AndRefusesTheXmlDate refuses the document as a whole).
                 Err(Signal::Error(e))
                     if matches!(ty, RtType::Date)
                         && text.len() == 10
@@ -1252,7 +1253,7 @@ impl Session {
                         Err(_) => return Err(Signal::Error(e)),
                     }
                 }
-                // A DateTime in the XML form without a zone fails with this text (TestXmlPortFormatEvaluateContracts.al:192-194,
+                // A DateTime in the XML form without a zone fails with this text (corpus:"Probe XmlPort FormatEvaluate"/Import_LegacyXmlPort_TakesTheDisplayText_AndRefusesTheXmlDate,
                 // `2024-03-05T12:34:56` beside a Date the line above reads); its code is not pinned.
                 Err(Signal::Unsupported(_) | Signal::Error(_))
                     if matches!(ty, RtType::DateTime)
@@ -1275,7 +1276,7 @@ impl Session {
             }
         };
         rec.borrow_mut().fields[pos] = value.clone();
-        // One blank names member 0 of an Enum or Option as the empty text does (Y72XpTextTypeBlankEnum.al:847 `one blank attributes`).
+        // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {
             return self.xp_after_assign_then_validate(inst, schema, node, &rec, pos, shape, blank);
@@ -1329,7 +1330,7 @@ impl Session {
         }
         let xp = schema.xp();
         // A VariableText port with `DefaultFieldsValidation = false` does not validate a field element that does not say
-        // FieldValidate (metadata/platform-tables/AgXmlPortImport.al:678, xmlport 87567: the Iso field's OnValidate never runs).
+        // FieldValidate (corpus:"LT AG XP Import"/QX_VariableText_TextElementEvaluateAndShortLines, xmlport 87567: the Iso field's OnValidate never runs).
         if xp.format == al_ir::XmlFormat::VariableText
             && xp.no_default_fields_validation
             && n.kind == al_ir::XmlNodeKind::Field
@@ -1344,8 +1345,8 @@ impl Session {
             ));
         }
         // A field attribute is validated as a field element is: FieldValidate = Yes always, No never, left out when
-        // DefaultFieldsValidation is true or left out (pages/properties/06-xmlport-fvat.al:118-119;
-        // xmlports/import/BjXmlPortDefaultValidation.al:625, :657, :689, :721: OnValidate runs with
+        // DefaultFieldsValidation is true or left out (corpus:"LT P121 XP FieldValAttr Test"/P121_Import;
+        // corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn, corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvFalse_AutoSaveOn, corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOff, corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvFalse_AutoSaveOff: OnValidate runs with
         // xRec already holding the new value, a value the related table lacks fails the import).
         if !matches!(n.kind, al_ir::XmlNodeKind::Field | al_ir::XmlNodeKind::FieldAttr) {
             return unsupported(format!(
@@ -1354,7 +1355,7 @@ impl Session {
             ));
         }
         // A blank field attribute runs no OnAfterAssignField where the port validates by default
-        // (XpAfterAssignTableRelation.al:1437, :1463); with DefaultFieldsValidation = false it is not
+        // (corpus:"XP AAR Tests"/AAR_FieldAttribute_TableRelation_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign); with DefaultFieldsValidation = false it is not
         // measured.
         if xp.no_default_fields_validation
             && n.kind == al_ir::XmlNodeKind::FieldAttr
@@ -1372,8 +1373,8 @@ impl Session {
         // A blank field attribute is not validated, even with FieldValidate = Yes, where a blank field element is
         // (BjXmlPortDefaultValidation.al:625 'AttrDef blank'/'AttrYes blank' against :641 'ElDef blank'). Pinned for a field
         // with a TableRelation, and for an Enum or Option field with OnValidate, an empty or one-blank attribute giving member 0
-        // (streams/Y72XpTextTypeBlankEnum.al:847 BlankAttribute_Import_Literal `ins 5 res=0 plain=0 opt=0`,
-        // :881 with FieldValidate = Yes and DefaultFieldsValidation = false).
+        // (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `ins 5 res=0 plain=0 opt=0`,
+        // corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal_ValidateYes_And_Off with FieldValidate = Yes and DefaultFieldsValidation = false).
         if n.kind == al_ir::XmlNodeKind::FieldAttr && blank {
             if field.relation || matches!(t.fields[pos].ty, RtType::Enum(_) | RtType::Option(_)) {
                 return Ok(());
@@ -1396,7 +1397,7 @@ impl Session {
 
 /// A document read as UTF-16 whose declaration says `utf-8`: the reader switches to UTF-8 after the declaration and meets the
 /// zero byte that follows the next `<`: `Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position N.`
-/// with N two past the end of the declaration (xmlports/shapes-properties/AfXmlPortEncoding.al:
+/// with N two past the end of the declaration (corpus:"LT AF XmlPort Encoding":
 /// AF_Encoding_Import_Utf8Property_Utf16DocDeclaredUtf8, a declaration followed at once by the root element). Any other
 /// shape after the declaration is not pinned.
 pub(super) fn utf16_declared_utf8(text: String) -> Result<String, Signal> {
@@ -1419,7 +1420,7 @@ pub(super) fn utf16_declared_utf8(text: String) -> Result<String, Signal> {
     ))
 }
 
-/// Only the prefixes the port declares are pinned (YXmlPortProps.al:NodeProperties_Import_NamesPrefixes): whether an
+/// Only the prefixes the port declares are pinned (corpus:"LT Y XmlPort Tests"/NodeProperties_Import_NamesPrefixes): whether an
 /// element or a declaration of the tree uses another.
 fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
     e.name
@@ -1432,7 +1433,7 @@ fn foreign_prefix(e: &Elem, declared: &[(String, String)]) -> bool {
         || e.elements().any(|c| foreign_prefix(c, declared))
 }
 
-/// The error of a document whose root element the port does not find (XpTNamespaces.al:Import_NoNamespaceXmlportWithNamespacedInput).
+/// The error of a document whose root element the port does not find (corpus:"LT XpT Namespaces"/Import_NoNamespaceXmlportWithNamespacedInput).
 pub(super) fn element_not_found(name: &str) -> Signal {
     xerr(
         format!("The element <{name}> cannot be found in the object description."),
@@ -1441,7 +1442,7 @@ pub(super) fn element_not_found(name: &str) -> Signal {
 }
 
 /// The signal of a document the import cannot read: the .NET message of a malformed one
-/// (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_MalformedXml_Throws), else a refusal.
+/// (corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws), else a refusal.
 pub(super) fn read_failure(failure: ReadFailure) -> Signal {
     match failure {
         ReadFailure::Malformed(Some(message)) => xerr(message, "XmlPortImport:Xml"),
@@ -1456,11 +1457,11 @@ pub(super) fn read_failure(failure: ReadFailure) -> Signal {
 }
 
 impl Session {
-    /// The error of a Date text that the import does not read: the long text with the code Evaluate (XpTImportBasic.al:
+    /// The error of a Date text that the import does not read: the long text with the code Evaluate (corpus:"LT XpT Import Basic":
     /// Import_BadDate, Import_DateWrongFormat, without FormatEvaluate; with FormatEvaluate = Xml in a `Prefixed` port,
     /// `prefixed_import::long_date_error`). In German the same text
-    /// in German (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_XML_German, needs the corpus bump; the text as
-    /// Evaluate gives it, format-evaluate/EvalLastError.al:463-481).
+    /// in German (corpus:"LT Y83 Misc Tests"/DateDecimal_XML_German, needs the corpus bump; the text as
+    /// Evaluate gives it, corpus:"LT SyT Evaluate"/BT_Evaluate_DottedDate_Language1031).
     pub(super) fn xp_date_format_error(&self, text: &str) -> Signal {
         let message = if self.global_language() == 1031 {
             format!(

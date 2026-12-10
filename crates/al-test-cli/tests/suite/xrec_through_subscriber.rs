@@ -198,7 +198,7 @@ fn issue_8284_reporter_repro_hands_the_validate_xrec_through_a_subscriber_and_a_
     }
 }
 
-/// The cells of record/validate/XRecTableProcThroughSubscriber.al (pinned at corpus 8fcde9a6; measured on a local Business Central
+/// The cells of corpus:"XRS Tests" (pinned at corpus 8fcde9a6; measured on a local Business Central
 /// container) and their neighbors. Each test validates a record whose stored row holds 0/OLD/I1 and whose variable holds
 /// 0/NEW/I1 (Mode ordinal/Series/"Item No."), and checks the log of xRecs against what BC logged; a neighbor that is not
 /// measured refuses a read of xRec.
@@ -833,9 +833,9 @@ codeunit 50207 "XS Tests"
     end;
 
     [Test] procedure Refused_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', ''); end;
-    [Test] procedure Refused_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', ''); end;
+    [Test] procedure Composed_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', 'T x=0/NEW/I1;XB x=0/NEW/I1;'); end;
     [Test] procedure Refused_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', ''); end;
-    [Test] procedure Refused_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', ''); end;
+    [Test] procedure Composed_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Refused_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', ''); end;
     [Test] procedure Refused_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', ''); end;
     [Test] procedure Refused_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', ''); end;
@@ -892,7 +892,7 @@ codeunit 50207 "XS Tests"
 /// The refusal reason of a read of the running call's xRec in a shape no corpus cell measured.
 const XREC_REFUSED: &str = "xRec in a table procedure called through other code";
 /// The refusal reason of a change to the xRec a procedure shares under a Validate the table's own code nested: BC shows it
-/// to both triggers (record/validate/XRecTableProcThroughSubscriber.al:750, :1070), the runner keeps the outer trigger's
+/// to both triggers (corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec), the runner keeps the outer trigger's
 /// apart.
 const ASSIGN_REFUSED: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber";
 
@@ -909,6 +909,10 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
         } else if name.starts_with("OneXrec_") {
             // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
+        } else if name.starts_with("Composed_") {
+            // The event raised by a procedure the trigger called, or with another parameter by value: shapes only the open
+            // probe of assumption xrec-sites-composed measured (corpus PR 1885).
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecSitesComposed]
         } else if name.starts_with("Assumed_") {
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
         } else {

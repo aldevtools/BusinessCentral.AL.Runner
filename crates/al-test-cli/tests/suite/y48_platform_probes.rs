@@ -10,6 +10,9 @@ use al_test_cli::report::Outcome;
 use al_test_cli::runtime::run_codeunit;
 use al_vm::Engine;
 
+/// The build the helpers run as unless a test names another.
+const BC: &str = "27.5.0.0";
+
 fn system_app_files() -> Vec<(String, String)> {
     let bytes = std::fs::read(al_testfiles::system_app()).unwrap();
     read_package(&bytes).expect("System.app reads").1
@@ -86,6 +89,36 @@ pub(crate) fn outcomes_with_hits_app_alone(
 
 fn with_hits(app_id: &str, main: &str, codeunit: &str, alone: bool) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let (engine, l) = compile_on_system(app_id, main);
+    run_with_hits(&engine, &l, codeunit, alone)
+}
+
+/// The tests of every codeunit of `main` whose name `pick` takes, compiled once and run as the BC build `bc` (for example
+/// "28.5.0.0"), each codeunit with its own isolation, with the assumptions each test went through.
+pub(crate) fn outcomes_with_hits_on(
+    bc: &str,
+    main: &str,
+    pick: impl Fn(&str) -> bool,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    let (engine, l) = compile_on_system_edited(bc, "main", main, |_| {});
+    let names: Vec<String> = l
+        .program
+        .objects
+        .iter()
+        .map(|o| o.name.clone())
+        .filter(|n| pick(n))
+        .collect();
+    names
+        .iter()
+        .flat_map(|n| run_with_hits(&engine, &l, n, false))
+        .collect()
+}
+
+fn run_with_hits(
+    engine: &std::sync::Arc<Engine>,
+    l: &al_sema::lower::Lowered,
+    codeunit: &str,
+    alone: bool,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -95,16 +128,16 @@ fn with_hits(app_id: &str, main: &str, codeunit: &str, alone: bool) -> Vec<(Stri
     let mut hits = Vec::new();
     let o = if alone {
         al_testrun::runtime::run_codeunit_each_test_alone(
-            &engine,
-            &l,
+            engine,
+            l,
             oi,
             al_testrun::isolation::TestIsolation::Codeunit,
             &mut hits,
         )
     } else {
         al_testrun::runtime::run_codeunit_full(
-            &engine,
-            &l,
+            engine,
+            l,
             oi,
             None,
             al_testrun::isolation::TestIsolation::Codeunit,
@@ -130,7 +163,7 @@ fn with_hits(app_id: &str, main: &str, codeunit: &str, alone: bool) -> Vec<(Stri
 
 /// `main` as the app `app_id` on the System app, compiled, and an engine for it that runs as BC 27.5.
 fn compile_on_system(app_id: &str, main: &str) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
-    compile_on_system_edited(app_id, main, |_| {})
+    compile_on_system_edited(BC, app_id, main, |_| {})
 }
 
 /// [`outcomes`] of a program changed by `edit` before the engine is made, with `skipped` as the dependency apps the run
@@ -141,13 +174,14 @@ pub(crate) fn outcomes_edited(
     edit: impl FnOnce(&mut al_ir::Program),
     skipped: Vec<String>,
 ) -> Vec<(String, Outcome)> {
-    let (mut engine, l) = compile_on_system_edited("main", main, edit);
+    let (mut engine, l) = compile_on_system_edited(BC, "main", main, edit);
     std::sync::Arc::get_mut(&mut engine).expect("not shared").skipped_apps = skipped;
     // Each test alone: its users pin one test's result, not what an earlier refused test leaves (ADR-083).
     tests_of(&engine, &l, "T", true)
 }
 
 fn compile_on_system_edited(
+    bc: &str,
     app_id: &str,
     main: &str,
     edit: impl FnOnce(&mut al_ir::Program),
@@ -184,9 +218,7 @@ fn compile_on_system_edited(
     let engine = Engine::with_target(
         std::sync::Arc::new(program),
         blocked,
-        Some(al_version::Target::for_bc(
-            al_version::BcVersion::parse("27.5.0.0").unwrap(),
-        )),
+        Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
 }
@@ -204,8 +236,8 @@ fn passes_app(app_id: &str, src: &str) {
 
 // G5-02: Feature Key Get matches the ID case-insensitively and shows the listed casing; SetRange stays case-sensitive; Insert
 // (with and without triggers, of an unknown or a listed ID) and Delete of a listed row raise "The Feature Key table is
-// read-only." code DB:Ok and change nothing (record/keys-sorting/Y48FeatureKeyWrites.al:104 FK_Get_OtherCasing,
-// :126 FK_Insert_UnknownId, :151 FK_Insert_UnknownId_RunTrigger, :167 FK_Insert_ListedId, :188 FK_Delete_ListedRow).
+// read-only." code DB:Ok and change nothing (corpus:"LT Y48 Feature Key Writes"/FK_Get_OtherCasing FK_Get_OtherCasing,
+// corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId FK_Insert_UnknownId, corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId_RunTrigger FK_Insert_UnknownId_RunTrigger, corpus:"LT Y48 Feature Key Writes"/FK_Insert_ListedId FK_Insert_ListedId, corpus:"LT Y48 Feature Key Writes"/FK_Delete_ListedRow FK_Delete_ListedRow).
 #[test]
 fn feature_key_get_ignores_case_and_writes_raise_read_only() {
     passes(
@@ -241,7 +273,7 @@ codeunit 50000 T { Subtype = Test;
 
 // G5-02: Intelligent Cloud is an ordinary table: empty, Insert stores a row Get then finds, Modify of Enabled sticks, a second
 // Insert answers false without an error, Delete empties it, another key is insertable (al-language-onprem/metadata/
-// lt-y48-intelligent-cloud/Y48IntelligentCloudWrites.al: IC_InsertModifyGet, IC_Standard).
+// corpus:"LT Y48 Intelligent Cloud": IC_InsertModifyGet, IC_Standard).
 #[test]
 fn intelligent_cloud_is_an_ordinary_table() {
     passes(
@@ -258,7 +290,7 @@ fn intelligent_cloud_is_an_ordinary_table() {
 }
 
 // G5-03: "Security Filter" (12) of an Expanded Permission row of a permissionset object is blank, plain and with format 9, and
-// copies into a Tenant Permission as blank (permissions/permission-sets/Y48ExpandedSecurityFilter.al:120
+// copies into a Tenant Permission as blank (corpus:"LT Y48 Expanded Sec Filter"/EP_SecurityFilter_MetadataSet
 // EP_SecurityFilter_MetadataSet; in the corpus pin since bump 588aa27e, so pinned_columns.rs lists column 12).
 #[test]
 fn expanded_permission_security_filter_of_a_metadata_set_is_blank() {
@@ -331,7 +363,7 @@ codeunit 50000 T { Subtype = Test;
     );
 }
 
-// G5-01 pins columns 10, 14, 16 to 19, 22, 25, 34 and 36 to 41 of Published Application (Y48PublishedApplication.al), so
+// G5-01 pins columns 10, 14, 16 to 19, 22, 25, 34 and 36 to 41 of Published Application (corpus:"LT Y48 Published App"), so
 // pinned_columns.rs lists them. The runtime serves them only for the Application row (application_row.rs): on the row of any
 // other app they are unknown, and a read is refused (never a blank BC does not show: its Brief is the manifest's).
 #[test]

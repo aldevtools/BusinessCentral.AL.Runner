@@ -1,4 +1,5 @@
 use super::*;
+use crate::text::Txt;
 
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
 
@@ -33,8 +34,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterTyped#1", r, a)
     }),
+    ("FieldRef.SetFilterLabel#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterLabel#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
+    }),
+    ("FieldRef.SetFilterFieldRefValue#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterFieldRefValue#1", r, a)
     }),
     ("FieldRef.SetRangeFieldRefValue#1", |c, r, a| {
         c.ref_op("FieldRef.SetRangeFieldRefValue#1", r, a)
@@ -47,7 +54,23 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setrange_variant_fieldref_value(r, a)
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
+    ("Record.SetRangeText#1", |c, r, a| c.record_setrange_text(r, a)),
+    ("Record.SetFilterText#1", |c, r, a| c.record_setfilter_text(r, a)),
+    ("Record.SetFilterFieldRefValue#1", |c, r, a| {
+        c.record_setfilter_fieldref_value(r, a)
+    }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
+    // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
+    ("FieldRef.ValueInteger#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {
@@ -462,13 +485,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                     Some(Value::Integer(m)) => usize::try_from(*m).ok(),
                     _ => None,
                 };
-                let text = match max {
-                    Some(max) => c
-                        .translated_label_unit(app, what, xliff)?
-                        .map(|(text, width)| label_within_max_length(&*c, text, max, width)),
-                    None => c.translated_app_text(app, what, xliff)?,
-                };
-                return Ok(text.map_or_else(|| value.clone(), |text| Value::Text(text.into())));
+                let text = c.translated_app_text(app, what, xliff)?.map(|text| match max {
+                    Some(max) => label_within_max_length(text, max),
+                    None => Txt::new(text),
+                });
+                return Ok(text.map_or_else(|| value.clone(), Value::Text));
             }
             _ => {}
         }
@@ -559,6 +580,21 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         _ => Ok(Value::Boolean(false)),
     }),
 ];
+
+/// `id` with `w` set while it runs (`Ctx::set_written_arg`) and cleared after, whatever it returns (the
+/// `FieldRef.Value*` entries above).
+fn with_written_arg(
+    c: &mut dyn Ctx,
+    w: crate::fieldref_variant_cells::WrittenArg,
+    id: &str,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
+    c.set_written_arg(Some(w));
+    let out = c.ref_op(id, r, a);
+    c.set_written_arg(None);
+    out
+}
 
 pub(super) fn all() -> impl Iterator<Item = &'static (&'static str, NativeFn)> {
     REGISTRY
@@ -720,22 +756,20 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The translated text of a Label with MaxLength `max` whose unit has `maxwidth` `width`: a longer text is cut to its first
-/// `max` characters (assumption `xliff-label-cut-to-maxlength`, corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength:
-/// `Abcdef` with MaxLength 3 reads `Abc`, a 7-character text with MaxLength 6 its first 6) only in the shape every cell has:
-/// the session language is `TRANSLATED_CAPTIONS_PROBE_LANGUAGE`, the unit's `maxwidth` equals MaxLength (3, 6, 6, 10 in the
-/// cells), and every character of the text is in the BMP (the cells' targets are ASCII). The lowering passes `max` only for a
-/// global Label of a codeunit (`al_sema` `label_unit`). Every other shape keeps the whole text (main's answer).
-fn label_within_max_length(c: &dyn Ctx, text: String, max: usize, width: Option<u32>) -> String {
-    let shape = crate::format::under_probe_language(c.language())
-        && width.and_then(|w| usize::try_from(w).ok()) == Some(max)
-        && text.chars().all(|ch| ch.len_utf16() == 1);
-    match shape && text.chars().count() > max {
+/// The translated `text` of a Label with MaxLength `max`, from the unit of the language in force: a text of more than `max`
+/// UTF-16 units reads its first `max` units, a split surrogate pair keeping its high half (ADR-068), whatever the language.
+/// Measured under 1030 for every declaration, maxwidth and target the probes read, under 1031 with a de-DE unit and under 1043
+/// with an nl-NL unit (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength;
+/// corpus PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 at 425afaf5 LabelMaxLengthGeneralDa.al:483-789 for 1030,
+/// :791-802 for 1031 and :804-819 for 1043).
+pub(super) fn label_within_max_length(text: String, max: usize) -> Txt {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    match units.len() > max {
         true => {
             crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
-            text.chars().take(max).collect()
+            Txt::from_units(&units[..max])
         }
-        false => text,
+        false => Txt::new(text),
     }
 }
 

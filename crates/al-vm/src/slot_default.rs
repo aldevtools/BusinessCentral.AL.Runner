@@ -11,10 +11,10 @@ use super::*;
 
 impl Session {
     /// The initial value of slot `s`. A record declared with `[SecurityFiltering(x)]` starts with x
-    /// (al-language/reports/runtime/ACAttributes.al:176-179; a codeunit's global: :432, :451-458) and keeps x as the value
+    /// (corpus:"LT AC Attributes"/AC_Attr_SecurityFiltering_Variable; a codeunit's global: corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_Global, corpus:"LT PX SecFilter Holder"/GlobalFiltering) and keeps x as the value
     /// `Clear` sets back (`clear_record`). A plain record starts Validated (`default_value`). ClearAll gives a codeunit's
-    /// globals these values again (:436-438, :471-479), and a table's, a page's and a report's
-    /// (al-language/reports/runtime/SFSecurityFilteringFlow.al:406-424).
+    /// globals these values again (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_Global, corpus:"LT PX SecFilter Holder"/ClearAllThenRead), and a table's, a page's and a report's
+    /// (corpus:"LT SF Flow"/SF_ObjectGlobals).
     pub fn slot_default(&mut self, s: &al_ir::Slot) -> Value {
         let v = self.default_value(&s.ty);
         if s.security_filtering_not_kept {
@@ -25,7 +25,7 @@ impl Session {
             return v;
         };
         // Every element of an array of records declared with the attribute starts with x and keeps it as the value Clear of
-        // the element and of the array sets back (al-language/reports/runtime/SFSecurityFilteringFlow.al:429-459).
+        // the element and of the array sets back (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable).
         let in_array = matches!(v, Value::Array(_));
         for_each_record(&v, |r| {
             r.security_filtering = x;

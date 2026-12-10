@@ -1,7 +1,7 @@
 //! The columns of a Report Layout List row of a layout declared in AL: CaptionML (4), Runtime Package ID (5), Report Name
 //! (12), Layout Publisher (13), User Defined (14), ReportIsInstalled (15), Layout Status (18) and, for a layout without a
 //! Subtype, Layout Subtype (19), HeaderFooterPart (20) and ThemePart (21); Custom Type (8) and MIME Type (9). Pins: metadata/platform-tables/
-//! UgReportLayoutList.al:94-150 (an RDLC and a Word layout) and metadata/platform-tables/AwTests.al:220-300 (Excel
+//! UgReportLayoutList.al:94-150 (an RDLC and a Word layout) and corpus:"LT AW Layout Tests" (Excel
 //! layouts). The platform table is not in the test workspace: a table of its number and name stands in.
 
 use al_builtins::native::Signal;
@@ -89,7 +89,7 @@ fn refused(r: Result<al_builtins::value::Value, Signal>, what: &str) {
     assert!(matches!(&r, Err(Signal::Unsupported(m)) if m.contains(what)), "{r:?}");
 }
 
-// UgReportLayoutList.al:101-118, :135-152 and AwTests.al:228 (Excel): CaptionML blank, Runtime Package ID a non-null guid
+// UgReportLayoutList.al:101-118, :135-152 and corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue (Excel): CaptionML blank, Runtime Package ID a non-null guid
 // other than the app id, Report Name the report's name (it declares no Caption), Layout Publisher "<app> by <publisher>",
 // User Defined No, ReportIsInstalled Yes, Layout Status Approved, and Default with blank parts for a layout without a Subtype.
 #[test]
@@ -107,7 +107,7 @@ fn the_pinned_columns_of_a_layout_declared_in_al() {
     assert_eq!(text(call(&mut b, "Xl14")), "No|Approved|RL Probe");
 }
 
-// UgReportLayoutList.al Y17_ReportLayoutList_ReportName_WithCaption (corpus master 97c29f86): "Report Name" is the report's
+// corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption (corpus master 97c29f86): "Report Name" is the report's
 // Caption, not its name.
 #[test]
 fn report_name_is_the_caption_of_a_report_that_declares_one() {
@@ -116,7 +116,7 @@ fn report_name_is_the_caption_of_a_report_that_declares_one() {
 }
 
 // Not pinned: CaptionML of a layout that declares one, Layout Status of a layout part, and Report Name of a report that
-// declares a CaptionML (UgReportLayoutList.al reads reports without a caption and one with a Caption).
+// declares a CaptionML (corpus:"LT UG Report Layout List" reads reports without a caption and one with a Caption).
 #[test]
 fn the_columns_no_pin_covers_stay_refused() {
     let mut b = built();

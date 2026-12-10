@@ -216,7 +216,7 @@ fn a_list_of_a_family_with_default_members_is_refused() {
 }
 
 /// Lowers `apps` (id, the ids it depends on, source, kind), the first one the app of the code the tests read.
-fn lower_apps(apps: &[(&str, &[&str], &str, crate::workspace::AppKind)]) -> Lowered {
+pub(super) fn lower_apps(apps: &[(&str, &[&str], &str, crate::workspace::AppKind)]) -> Lowered {
     use crate::workspace::AppSource;
     let ws = Workspace::load_apps(
         apps.iter()
@@ -237,7 +237,7 @@ fn lower_apps(apps: &[(&str, &[&str], &str, crate::workspace::AppKind)]) -> Lowe
 
 /// "Another app" is another app id, whatever its kind (review round 6): each test below runs with the other app as a
 /// dependency app and as a second workspace app (a main app and a test app both passed as APP).
-const OTHER_APP_KINDS: [crate::workspace::AppKind; 2] = [
+pub(super) const OTHER_APP_KINDS: [crate::workspace::AppKind; 2] = [
     crate::workspace::AppKind::Dependency,
     crate::workspace::AppKind::Workspace,
 ];

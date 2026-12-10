@@ -1,8 +1,8 @@
 //! A page whose open cannot tell which row it opens on (al-runner issue 10012): the open goes on, and the refusal waits for
 //! the first call that can observe that row. The open sites that do not pin the row (`pages/open/page_open.rs`
-//! `rec_moved_by_onopenpage`, `request_rec_moved_by_onopenpage`, `read_rec_in_its_key`, `open_on_rec_moved_by_onopenpage`,
-//! `pages/open/temp_list_key.rs`) call `leave_opening_row_unmeasured` with the refusal they raised before, and open on the
-//! first row of the view, which nothing reads while the mark stands.
+//! `rec_moved_by_onopenpage`, `read_rec_in_its_key`, `open_on_rec_moved_by_onopenpage`, `pages/open/temp_list_key.rs`) call `leave_opening_row_unmeasured` with the refusal they raised before, and open on the
+//! first row of the view, which nothing reads while the mark stands. An open on a Rec whose primary key no row has, and the
+//! request page (`request_rec_moved_by_onopenpage`), keep their refusal at the open: no pin and no assumption entry covers them.
 //!
 //! What observes the opening row, each refused with that reason (`refuse_unmeasured_opening_row`):
 //! - page code: every routine of the page or of a part of it run by the test client (`Session::page_call`: triggers,
@@ -14,7 +14,10 @@
 //!   (`opening_row_call`), but First, Last, GoToKey and GoToRecord on the page itself when it shows no part: their row does
 //!   not depend on the row they start from, and when they answer true the mark ends; a false answer or an error keeps it;
 //! - its close (`close_with`): OnQueryClosePage and OnClosePage read Rec, and the record goes back to the caller and to
-//!   the page variable; also the close after its page handler raised an error (`answer_page` in `rows.rs`).
+//!   the page variable; the close after its page handler raised an error (`close_modal_after_handler_error`: BC runs the close triggers and subscribers there on the row the page opened on, the runner does not);
+//! - a TestPage a test leaves open at its end (`test_end.rs`): nothing reads its row, but no corpus case tells that a page
+//!   without a close trigger stays unobserved there, so it keeps main's refusal;
+//! - any read after a close: the mark outlives the close until the next open.
 //!
 //! Entry points: `leave_opening_row_unmeasured`, `opening_row_call`, `refuse_unmeasured_opening_row`. State:
 //! `PageState::opening_row` (`pages/state/opening_row.rs`).
@@ -48,14 +51,13 @@ impl Session {
         Ok(())
     }
 
-    /// The reason the row `st`, or the page it is a part of, opened on is not pinned, while that page is open and still on it.
+    /// The reason the row `st`, or the page it is a part of, opened on is not pinned, until the page opens again or a move
+    /// leaves it. A close, also the close after a handler error, does not end it: Rec still holds the guessed first row.
     fn unmeasured_opening_row(st: &St) -> Option<String> {
         let mut page = Some(st.clone());
         while let Some(p) = page {
             let s = p.borrow();
-            if s.open
-                && let Some(why) = s.opening_row.unmeasured()
-            {
+            if let Some(why) = s.opening_row.unmeasured() {
                 return Some(why.to_string());
             }
             page = s.host.as_ref().and_then(|(h, _)| h.upgrade());

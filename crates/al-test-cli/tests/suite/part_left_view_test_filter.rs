@@ -255,3 +255,134 @@ fn issue_8537_two_rows_left_by_the_filter_stay_refused() {
         "First",
     );
 }
+
+/// al-runner issue 10256: a Card host's OnAfterGetRecord and its action call the part's `Refill` (Reset, DeleteAll, Insert,
+/// SetRange on the host's item, `CurrPage.Update(false)`); the test filtered the part on a non-key field before the action and
+/// sets the filter again after it. The corpus probe pages/parts/PartRefillCardAction.al (corpus pull request 1918, open), one
+/// copy in the neighbor app of this change, and the reporter's repro (green on Business Central 29.0).
+const CARD_PROBE: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Probe.al");
+const CARD_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Neighbors.al");
+const REPRO_10256: &str = include_str!("../fixtures/outside-fb/Issue10256.al");
+
+#[test]
+fn issue_10256_reporters_repro_passes() {
+    let src = format!(
+        "{REPRO_10256}\n{}",
+        include_str!("../fixtures/outside-fb/LibraryAssert.al")
+    );
+    let list = al_testkit::outcomes_and_marks_alone_in(&src, "Repro Part Filter Update Test");
+    assert_flagged_pass(
+        &list,
+        "FirstFindsTheFilteredRowAfterTheActionWhenThePartWasFilteredBefore",
+    );
+    let (_, o, marks) = outcome_of(
+        &list,
+        "FirstFindsTheFilteredRowAfterTheActionWhenThePartWasNotFilteredBefore",
+    );
+    assert!(*o == Outcome::Pass && marks.is_empty(), "{o:?} {marks:?}");
+}
+
+/// The probe's tests that filter the part before the action meet the refusal and pass through the assumption (the held row
+/// first in the view, and a write to the held row before the action too, on the Card and on the Select Card); the controls without that filter, or with another filter or none
+/// after the action (in the copy's codeunit "LT PFU Controls"), never meet it and pass unmarked, as on main.
+#[test]
+fn issue_10256_the_card_cells_find_the_filtered_row() {
+    let list = outcomes(CARD_PROBE, "LT PFU Tests");
+    for name in [
+        "CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow",
+        "CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsHeldRowFirstInView_FirstFindsRefilledRow",
+        "CardPartRefill_SelectedBeforeActionOpenEdit_FirstFindsRefilledRow",
+        "CardPartRefill_SelectedBeforeActionOpenView_SetValue",
+        "CardPartRefill_HeldRowFirstInViewOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow",
+    ] {
+        assert_flagged_pass(&list, name);
+    }
+    let controls = outcomes(CARD_PROBE, "LT PFU Controls");
+    for name in [
+        "CardPartRefill_NoFilterBeforeActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_RoundsNoFilterBeforeActionOpenEdit_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsOtherFilterAfterAction_FirstFindsRefilledRow",
+        "CardPartRefill_RoundsNoFilterAgain_FirstAfterAction",
+        "CardPartRefill_OtherFilterAfterActionOpenEdit_FirstFindsFilteredRow",
+        "CardPartRefill_NoFilterAgainOpenEdit_FirstAfterAction",
+    ] {
+        let (_, o, marks) = outcome_of(&controls, name);
+        assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
+    }
+    // The probe reads the part's fields after Invoke, before the test's filter: a read no Card cell admits, refused alike
+    // on main.
+    assert_refused(
+        &controls,
+        "CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst",
+        "Value",
+    );
+}
+
+/// A call or a fact no Card cell measured keeps the refusal: a move or read the cells did not make after the filter, another
+/// filter, a test call on the host between the filter and First, a host the test did not open itself, and a write to the part
+/// before the action other than the one its cell made (a code inside the filter or in lowercase, another control, two writes,
+/// a write on the Round Card, Selected set to false, the Select Card without its write).
+#[test]
+fn issue_10256_shapes_no_card_cell_measured_stay_refused() {
+    let list = outcomes(&format!("{CARD_PROBE}\n{CARD_NEIGHBORS}"), "LT PFU Neighbors");
+    for (name, how) in [
+        ("NextAfterFirst", "Next"),
+        ("LastAfterTheFilter", "Last"),
+        ("ValueOfLineNoAfterFirst", "Value"),
+        ("ValueBeforeFirst", "Value"),
+        ("FilterOnLineNo", "First"),
+        ("FilterAsAPattern", "First"),
+        ("TestFilterOnItemNoToo", "First"),
+        ("HostReadBetweenFilterAndFirst", "First"),
+        ("HostRunByPageRun", "First"),
+        ("WriteKeepsTheRowInTheFilter", "First"),
+        ("WriteOfALowercaseCode", "First"),
+        ("TwoWrites", "First"),
+        ("WriteOnTheRoundCard", "First"),
+        ("SelectedSetToFalse", "First"),
+        ("SelectCardWithoutAWrite", "First"),
+    ] {
+        assert_refused(&list, name, how);
+    }
+    // A write to the key moves the row: the action's save of it refuses first, as on main.
+    match &outcome_of(&list, "WriteOnLineNo").1 {
+        Outcome::NotRun(why) => assert!(
+            why.contains("a page saves a changed row that is no longer stored"),
+            "{why}"
+        ),
+        other => panic!("WriteOnLineNo: expected a refusal, got {other:?}"),
+    }
+}
+
+/// The Card cells' objects are compared as written: the part's `Refill` without its `SetRange`, the host with one more
+/// control, or the part's table with one more field keeps the refusal at the probe's First.
+#[test]
+fn issue_10256_the_card_cell_changed_in_its_code_stays_refused() {
+    for (what, from, to) in [
+        ("part procedure", "        Rec.SetRange(\"Item No.\", ItemNo);\n", ""),
+        (
+            "host control",
+            "            part(Lines; \"LT PFU Lines\")",
+            "            field(Again; Rec.\"No.\")\n            {\n                ApplicationArea = All;\n            }\n            part(Lines; \"LT PFU Lines\")",
+        ),
+        (
+            "part table field",
+            "        field(3; \"Component No.\"; Code[20])\n        {\n            DataClassification = CustomerContent;\n        }\n    }",
+            "        field(3; \"Component No.\"; Code[20])\n        {\n            DataClassification = CustomerContent;\n        }\n        field(9; Note; Text[30]) { }\n    }",
+        ),
+    ] {
+        assert!(CARD_PROBE.contains(from), "{what}");
+        let src = CARD_PROBE.replacen(from, to, 1);
+        let list = outcomes(&src, "LT PFU Tests");
+        assert_refused(
+            &list,
+            "CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow",
+            "First",
+        );
+    }
+}

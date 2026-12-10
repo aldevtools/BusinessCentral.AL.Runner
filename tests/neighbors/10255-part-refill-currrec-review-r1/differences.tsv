@@ -1,0 +1,5 @@
+# key	entry
+NKV R1 Tests::Card_RefillOnI1_PartValueReadBeforeMove_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_PartValueReadBeforeMove_PartFindsNoRow)
+NKV R1 Tests::Card_RefillOnI1_PartLastBeforeMove_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillOnI1_PartLastBeforeMove_PartFindsNoRow)
+NKV R1 Tests::Card_RefillTwiceOnI1_GoToRecordI2_NoRow	ASSUMED part-view-kept-at-host-move (corpus PR 1924, open: PartRefillCurrRec.al GoToRecord_CurrRecCard_RefillTwiceOnI1_PartFindsNoRow)
+NKV R1 Tests::Card_RefillOnI1_GoToRecordI2Twice_NoRow	REFUSED a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on

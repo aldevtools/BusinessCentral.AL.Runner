@@ -174,23 +174,6 @@ codeunit 81252 "OR Pass Tests"
         Doc.Close();
     end;
 
-    [Test]
-    procedure Document_OpenView_TestEndWithoutMove()
-    var
-        Doc: TestPage "OR Doc";
-    begin
-        SeedDb();
-        Doc.OpenView();
-    end;
-
-    [Test]
-    [HandlerFunctions('ErrorAtOnceHandler')]
-    procedure Lookup_LastMarked_HandlerErrors()
-    begin
-        asserterror RunPick(true, false);
-        Expect(0, RowsSeen, 'rows');
-    end;
-
     [ModalPageHandler]
     procedure FirstThenCountHandler(var PickList: TestPage "OR Pick List")
     begin
@@ -265,12 +248,6 @@ codeunit 81252 "OR Pass Tests"
             until not P.Next();
         end;
         P.OK().Invoke();
-    end;
-
-    [ModalPageHandler]
-    procedure ErrorAtOnceHandler(var PickList: TestPage "OR Pick List")
-    begin
-        Error('handler error');
     end;
 
     [Test]

@@ -273,7 +273,6 @@ fn danish(name: &str, units: Vec<(String, String)>) -> al_ir::TranslationFile {
         units,
         error: None,
         states: Vec::new(),
-        max_widths: Vec::new(),
     }
 }
 

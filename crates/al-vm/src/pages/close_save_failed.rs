@@ -52,8 +52,8 @@ impl Session {
         Some(Err(Signal::Error(Box::new(wrapped))))
     }
 
-    /// A second `Close()` of a page whose save failed at Close: it closes, with no trigger and no save (Y67CloseSaveError.al:239,
-    /// :256).
+    /// A second `Close()` of a page whose save failed at Close: it closes, with no trigger and no save (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose,
+    /// corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
     pub(super) fn close_after_failed_save(&mut self, st: &St) -> Option<Result<Value, Signal>> {
         if !st.borrow().close.save_failed() {
             return None;
@@ -78,7 +78,7 @@ impl Session {
     }
 
     /// The check of `refuse_unpinned_state` for a control call: on a page whose save failed at Close, only a field read and a
-    /// SetValue of a control that runs no validate trigger are pinned (Y67CloseSaveError.al:239, :256).
+    /// SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
     pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_swallowed_part_insert(&c.page, None)?;
         if c.page.borrow().close.save_failed() {
@@ -90,7 +90,8 @@ impl Session {
                 && self.control_field(&c.page, idx).is_some_and(|f| {
                     f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
                 });
-            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && plain) {
+            let set_value_pinned = plain && !c.page.borrow().close.save_failed_at_set_value();
+            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && set_value_pinned) {
                 return unsupported(format!(
                     "TestField.{} on a page whose save failed at TestPage.Close() (not pinned)",
                     method.method()

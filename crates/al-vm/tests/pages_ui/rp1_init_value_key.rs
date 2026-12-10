@@ -1,8 +1,7 @@
 //! A page whose SourceTableView sorts by a secondary key, over a table whose primary key has an InitValue: Rec stands on a
 //! primary key no row has when the page opens and OnOpenPage does not touch it. A List or Card opened for edit or view opens
-//! on the first row of the view (corpus testpage/RmInitValueKey.al:231, :250, :330, :349; al-runner issue
-//! 5760). OnOpenPage that moves Rec onto a primary key no row has is not pinned: the page opens, and the first read of its row
-//! or its close refuses (al-runner issue 10012, al-vm pages/opening_row.rs).
+//! on the first row of the view (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit, corpus:"LT RM Init Key Tests"/RM_List_OpenView, corpus:"LT RM Init Key Tests"/RM_ListDesc_OpenEdit, corpus:"LT RM Init Key Tests"/RM_Card_OpenEdit; al-runner issue
+//! 5760). OnOpenPage that moves Rec onto a primary key no row has stays refused (not pinned).
 
 use al_testkit::{run_in, text};
 
@@ -95,20 +94,6 @@ codeunit 69975 C
         Seed();
         P.OpenEdit();
     end;
-    procedure MovedRead(): Text
-    var P: TestPage "IK Moved";
-    begin
-        Seed();
-        P.OpenEdit();
-        exit(P.LineNo.Value());
-    end;
-    procedure MovedClose()
-    var P: TestPage "IK Moved";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.Close();
-    end;
 }
 "#;
 
@@ -134,18 +119,9 @@ fn a_card_opens_on_the_first_row_of_its_view() {
 }
 
 #[test]
-fn an_onopenpage_that_moves_rec_onto_a_key_no_row_has_opens_and_refuses_the_first_read_and_the_close() {
-    assert!(
-        run_in(SRC, "C", "Moved").is_ok(),
-        "nothing reads the row the page opened on"
-    );
-    for method in ["MovedRead", "MovedClose"] {
-        assert!(
-            matches!(
-                run_in(SRC, "C", method),
-                Err(al_builtins::native::Signal::Unsupported(_))
-            ),
-            "{method}"
-        );
-    }
+fn an_onopenpage_that_moves_rec_onto_a_key_no_row_has_is_refused() {
+    assert!(matches!(
+        run_in(SRC, "C", "Moved"),
+        Err(al_builtins::native::Signal::Unsupported(_))
+    ));
 }

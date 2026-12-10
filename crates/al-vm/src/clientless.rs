@@ -1,9 +1,9 @@
 //! What a session without a client does with a dialog: a page background task worker, and the test session itself under
 //! `--no-client` (al-runner issue 7564, `Session::set_clientless_session`).
 //!
-//! In the worker every answer is pinned: GuiAllowed, Message and Confirm from pages/background-tasks/BjNoGuiDialogs.al:8-10
-//! (`ui.rs`, `hostvalues.rs`), the other dialogs from pages/background-tasks/BjNoClientDialogs.al:168-199
-//! RunPageBackgroundTask_Dialogs and :214-260 RunPageBackgroundTask_Dialogs_WithHandlers.
+//! In the worker every answer is pinned: GuiAllowed, Message and Confirm from the file header of corpus:"LT BJ NoGui Tests"
+//! (`ui.rs`, `hostvalues.rs`), the other dialogs from corpus:"LT BJ NoClient Tests"/RunPageBackgroundTask_Dialogs
+//! RunPageBackgroundTask_Dialogs and corpus:"LT BJ NoClient Tests Handlers"/RunPageBackgroundTask_Dialogs_WithHandlers.
 //!
 //! The test session under `--no-client` stands for a web-service session: Microsoft's test runner called over OData. Its
 //! answers are the reporter's measurements on BC 28.4 (al-runner issues 8154, 8158 and 8028), outside the pinned corpus: the
@@ -342,7 +342,7 @@ impl Session {
     /// test session under `--no-client` (`clientless_test_page_reason`). So is every other call on a TestPage, TestPart,
     /// TestField, TestAction, TestFilter or TestRequestPage there: no TestPage can be open in that session, and the answer
     /// on a page that is not open ("The TestPage is not open.") is pinned only with a client
-    /// (testpage/lifecycle/TestPageTeardown.al:3-24). In a page background task worker without `--no-client` these calls
+    /// (the file header of corpus:"TPT Teardown Tests"). In a page background task worker without `--no-client` these calls
     /// go on as before: the measurement is of a web-service session only.
     pub(crate) fn clientless_page_guard(
         &self,
@@ -520,7 +520,7 @@ impl Session {
     }
 
     /// Refuses the request window of an xmlport run in a session without a client (not probed; no handler can take that
-    /// page, xmlports/shapes-properties/Y40XmlPortRequestPage.al:383-423).
+    /// page, corpus:"LT Y40 XRP Tests").
     pub(crate) fn clientless_xmlport_window_guard(&self, name: &str) -> Result<(), Signal> {
         if self.without_client() {
             return Err(self.no_client_refusal(&format!("the request page of xmlport \"{name}\"")));

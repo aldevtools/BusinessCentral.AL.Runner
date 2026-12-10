@@ -551,3 +551,199 @@ codeunit 81216 "OR Open Sub"
         Seen.Put('opensub', Rec.Id);
     end;
 }
+
+// Review round 1 of the opening-row PR: the close after a handler error, and reads after it.
+
+page 81217 "OR Close Q"
+{
+    PageType = List;
+    SourceTable = "OR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Grp, 'A');
+        if Rec.FindSet() then
+            repeat
+                Rec.Mark(true);
+            until Rec.Next() = 0;
+        Rec.SetRange(Grp);
+        Rec.MarkedOnly(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(true);
+    end;
+
+    procedure SetRows(var Src: Record "OR Row")
+    begin
+        Rec.DeleteAll();
+        if Src.FindSet() then
+            repeat
+                Rec := Src;
+                Rec.Insert();
+            until Src.Next() = 0;
+    end;
+}
+
+page 81218 "OR Close C"
+{
+    PageType = List;
+    SourceTable = "OR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Grp, 'A');
+        if Rec.FindSet() then
+            repeat
+                Rec.Mark(true);
+            until Rec.Next() = 0;
+        Rec.SetRange(Grp);
+        Rec.MarkedOnly(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    procedure SetRows(var Src: Record "OR Row")
+    begin
+        Rec.DeleteAll();
+        if Src.FindSet() then
+            repeat
+                Rec := Src;
+                Rec.Insert();
+            until Src.Next() = 0;
+    end;
+}
+
+page 81219 "OR Close S"
+{
+    PageType = List;
+    SourceTable = "OR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Grp, 'A');
+        if Rec.FindSet() then
+            repeat
+                Rec.Mark(true);
+            until Rec.Next() = 0;
+        Rec.SetRange(Grp);
+        Rec.MarkedOnly(true);
+    end;
+
+    procedure SetRows(var Src: Record "OR Row")
+    begin
+        Rec.DeleteAll();
+        if Src.FindSet() then
+            repeat
+                Rec := Src;
+                Rec.Insert();
+            until Src.Next() = 0;
+    end;
+}
+
+page 81220 "OR Close X"
+{
+    PageType = List;
+    SourceTable = "OR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Grp, 'A');
+        if Rec.FindSet() then
+            repeat
+                Rec.Mark(true);
+            until Rec.Next() = 0;
+        Rec.SetRange(Grp);
+        Rec.MarkedOnly(true);
+    end;
+
+    procedure SetRows(var Src: Record "OR Row")
+    begin
+        Rec.DeleteAll();
+        if Src.FindSet() then
+            repeat
+                Rec := Src;
+                Rec.Insert();
+            until Src.Next() = 0;
+    end;
+}
+
+pageextension 81221 "OR Close X Ext" extends "OR Close X"
+{
+    trigger OnClosePage()
+    begin
+    end;
+}
+
+codeunit 81222 "OR Close Sub"
+{
+    EventSubscriberInstance = StaticAutomatic;
+
+    [EventSubscriber(ObjectType::Page, Page::"OR Close S", 'OnClosePageEvent', '', false, false)]
+    local procedure OnClose(var Rec: Record "OR Row")
+    begin
+    end;
+}

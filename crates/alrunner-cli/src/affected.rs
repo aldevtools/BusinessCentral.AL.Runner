@@ -384,6 +384,7 @@ impl Report {
                     test: s.test.clone(),
                     outcome: Outcome::NotRun(format!("not affected by the change; stored outcome: {stored}")),
                     call_stack: String::new(),
+                    frames: Vec::new(),
                     assumptions: Vec::new(),
                     time: std::time::Duration::ZERO,
                     slept_ms: 0,
