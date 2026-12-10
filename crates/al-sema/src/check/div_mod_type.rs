@@ -3,7 +3,7 @@
 //!
 //! BC types `a div b` and `a mod b` from the two operand types (al-runner issue 10643). Measured over every pair of
 //! Integer, BigInteger, Decimal, Char, Byte, Option, Enum and Duration operands and the literals `7`, `7L` and `7.0`, on
-//! BC 27.5, 28.5 and 29.0 (corpus pull request `probe-10643-div-mod-type-matrix`, tests/al-language/types/operators-expressions/
+//! every measured major (corpus pull request `probe-10643-div-mod-type-matrix`, tests/al-language/types/operators-expressions/
 //! div-mod-result-type/Div*.al and Mod*.al, assumption `div-mod-result-type`); Char, Byte, Option and Enum act as Integer:
 //! - `div`: Decimal if an operand is Decimal; else BigInteger if both are Durations; else Decimal if one is a Duration; else
 //!   BigInteger if an operand is BigInteger; else Integer.
