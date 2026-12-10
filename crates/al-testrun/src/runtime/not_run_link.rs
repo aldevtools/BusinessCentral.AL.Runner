@@ -27,8 +27,8 @@
 //! these leaves the state it was given.
 //!
 //! The static reach of a write includes the subscribers of the `Global Triggers` database events. BC raises them when
-//! `GetDatabaseTableTriggerSetup` enabled them for the table (record/TestTriggerDispatchOrder.al:125-165), and not
-//! when it did not (events/W4GlobalTriggers.al:322-349; al-vm `globaltriggers.rs`). So for a codeunit that ran
+//! `GetDatabaseTableTriggerSetup` enabled them for the table (corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime, corpus:"Test Trigger Dispatch Order"/Initialize), and not
+//! when it did not (corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable; al-vm `globaltriggers.rs`). So for a codeunit that ran
 //! ([`note_stopped`]), the writes are those of its own reach without those subscribers when a scratch session, started
 //! from the codeunit's start state as its session was, answers for each of them that the write raises no `Global
 //! Triggers` event, and that answer is the one BC's write would get: the ask changed no row, hit no assumption, read or

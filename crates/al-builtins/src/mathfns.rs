@@ -27,9 +27,9 @@ fn dec(v: &Value) -> Option<Decimal> {
 /// default precision is 0.01 (same test). A precision of 0 or -1 raises (corpus:"PA Scalar Contracts"/Round_PrecisionAndPower),
 /// a smaller one is refused.
 ///
-/// A Duration rounds its milliseconds the same way and gives a Decimal (types/duration/BcRoundDuration.al:51-143: zero,
+/// A Duration rounds its milliseconds the same way and gives a Decimal (corpus:"BC Round Duration": zero,
 /// positive and negative durations by 1, 1000 with each direction, 0.5 and 60000; no precision; the result type). Its errors are
-/// pinned for a precision of 0 and -1000 (shown as `1,000`) and the direction `x` (:91-109). Any direction text other than `=`, `>`
+/// pinned for a precision of 0 and -1000 (shown as `1,000`) and the direction `x` (corpus:"BC Round Duration"/Round_Duration_DefaultPrecision_And_Errors). Any direction text other than `=`, `>`
 /// and `<` raises InvalidValue (corpus:"LT SyT Round"/Round_InvalidDirection, corpus:"LT SyT Round"/RO_Round_InvalidDirection_Texts, corpus:"LT SyT Round"/RO_Round_InvalidDirection_CodeunitRun; BcRoundDuration.al:163-190).
 fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if let (Value::SqlCount(_), 2) = (&a[0], a.len()) {

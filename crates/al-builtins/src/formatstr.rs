@@ -940,9 +940,9 @@ const WIDE_PRECISIONS: [(u32, u32); 5] = [(2, 26), (0, 19), (0, 26), (0, 28), (2
 
 /// `<Precision,A:B>` then `<Standard Format,N>` on a Decimal: the value rounded half away from zero to B decimals, written in
 /// standard format N, with zeros added up to A decimals (corpus:"LT P175 Prec Std En", codeunit
-/// 71576, the same under GlobalLanguage 1031 in FormatPrecStdDe.al, codeunit 71577): format 0 groups thousands, 1, 2 and 9 do
+/// 71576, the same under GlobalLanguage 1031 in corpus:"LT P175 Prec Std De", codeunit 71577): format 0 groups thousands, 1, 2 and 9 do
 /// not, 3 and 4 are 0 and 1 with the sign behind the number (`1,234.50 `, `0.50-`), 5 to 8 raise the error of `Format(x, 0, N)`
-/// (:52-55); and corpus:"LT AT Precision Std Format 2" (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
+/// (corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos); and corpus:"LT AT Precision Std Format 2" (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
 /// values). Other precisions under format 9: `0:0` gives `1235` and `-1`, `2:5` `1234.50`, `0:3` `1234.5`, `7:7` `0.0000001`
 /// (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions). `<Precision,N>` acts as `N:N`: N = 2 under formats 0, 1, 2, 9 (corpus:"LT AT Precision Std Format 2"
 /// QS_P2S0/1/2/9, `0` gives `0.00`) and N = 3 under format 9 (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions `1234.500`); another N or format with a

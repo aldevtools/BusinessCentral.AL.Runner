@@ -325,7 +325,7 @@ pub const OPTION_NEGATIVE: &str = "Option filter value that is a negative number
 pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
 
 /// Whether `word` is words of letters with one blank between them (`Nonsense`, `Closed Cap`): the words an Option filter
-/// reports as [`OPTION_NOT_MEMBER`] (record/filters/FilterNonMemberOptionEnum.al:137; corpus PR 1861,
+/// reports as [`OPTION_NOT_MEMBER`] (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033; corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:984).
 pub fn words_of_letters(word: &str) -> bool {
     word.split(' ')

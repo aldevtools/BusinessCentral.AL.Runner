@@ -17,7 +17,7 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 }
 
 /// The error of `WriteTo` for the character `bad` names. Pinned for a document without a declaration whose only child is an
-/// element without a namespace, prefix or attributes that holds one text with U+0001 or U+000B (xml/XmlDocReadWrite.al:878,
+/// element without a namespace, prefix or attributes that holds one text with U+0001 or U+000B (corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml,
 /// corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml); every other shape [`serialize_checked`] stops at is assumed
 /// (`xml-invalid-chars`).
 fn unwritable(h: &Handle, bad: &Unwritable) -> Signal {

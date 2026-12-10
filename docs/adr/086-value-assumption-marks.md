@@ -159,10 +159,10 @@ The owner chose the middle path: step 3 with a coarse step 4.
   a Blob and its streams, a List, a Dictionary, a Json value, a .NET object, a RecordRef, an array (`CompressArray` and
   `HttpHeaders.GetValues` write the caller's array in place) and a record (a builtin gets the caller's record, not a
   copy: `RecordRef.SetTable` writes it, and so does the lookup row `Page.RunModal(Id, Rec)` hands back,
-  pages/run-modal/PageRunModalRecAfterClose.al:138-143). No list of writers decides this: every such argument joins. Only a
+  corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk). No list of writers decides this: every such argument joins. Only a
   source the runtime only reads stays as it was: the source of `TransferFields`, `CopyFilters`, `CopyArray` and a
   record's `Copy`, and the record of `RecordRef.GetTable`, which copies it and leaves it alone
-  (recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60). An assignment or move reads the source's
+  (corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_FieldValuesAreDefault_NoCopyFromBuffer, corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_RecordGetByPk_LoadsData). An assignment or move reads the source's
   buffer marks. An OutStream write, an InStream read, `CopyStream`, a Blob assignment, a stored row and a
   TempBlob-style holder are one transfer.
 - Every write joins (review round 4, supervisor decision 2026-12-06): a variable, a buffer and a row keep the marks
@@ -170,11 +170,11 @@ The owner chose the middle path: step 3 with a coarse step 4.
   part's marks, and AL's whole writes keep parts:
   - a record's `:=`, and every other write of another record's fields (`RecordRef.SetTable`, `Page.GetRecord`,
     `Page.SetSelectionFilter`), copies the fields; the target keeps its filters, key and marks
-    (codeunits/procedures/P69ProcResultField.al:389);
-  - `Clear` keeps the loaded fields and a temporary record's rows (session-system/TestProbeSessionMiscContracts.al:
-    1259-1285, types/ProbeTypeFormsAndFilters.al:254);
+    (corpus:"LT P69 Proc Result Field"/RnBareExit);
+  - `Clear` keeps the loaded fields and a temporary record's rows (corpus:"PA Misc Contracts":
+    1259-1285, corpus:"Probe Type Forms"/Clear_TemporaryRecordWithRows_ThenCount);
   - `Copy` keeps the target's company and SecurityFiltering (record/TestChangeCompanyFiltersCopyDeleteContracts.al:
-    124-126, reports/runtime/ACAttributes.al:386-387).
+    124-126, corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
 
   So no write resets marks, `Clear` and `Copy` included, and a scalar variable joins too (one rule, no list of
   writers). Only the register of an instruction's result, above the routine's variables, takes its marks alone: it
@@ -192,10 +192,10 @@ The owner chose the middle path: step 3 with a coarse step 4.
   (`Pairs := ''`, `Clear(Ignored)`, `Calls := ''`), and the next test's checks jump on it. The rest of the first
   head's count: read-only tests that still reach a real sink
   (43 / 42 / 84; for example an Assert, a `foreach` over a marked list, a character loop), and on BC 29 the report
-  dataset tests that assert the dataset text (BdRegionTests.al and others). Their source is the Company Information
+  dataset tests that assert the dataset text (corpus:"BD Region Tests" and others). Their source is the Company Information
   row: Company-Initialize `InitSetupTables` writes it in install code after reads of
   `allobjwithcaption-tabledata-columns` and `install-platform-tables-as-session`, so the row carries both ids. The
-  BC 29 dataset header reads that row (reports/W3ReportDataset.al:174), the header text goes through the report's
+  BC 29 dataset header reads that row (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress), the header text goes through the report's
   stream and Blob into the text the test checks, and the check's jumps flag. BC 27 and 28 have no company block in
   the header, and those tests discard the dataset there.
 

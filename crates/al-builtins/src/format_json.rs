@@ -38,14 +38,14 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
             JsonNode::Scalar(Scalar::Val(Value::BigInteger(n))) if name == "JsonToken" && standard == 0 => {
                 n.to_string()
             }
-            // A JsonToken holding a number with a fraction formats as its digits (json/AyJsonReadFromTolerant.al:163
+            // A JsonToken holding a number with a fraction formats as its digits (corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2
             // `neg_zero_one_point_five`, `Format(T)` of -1.5). A whole number read as a double (`1.0`) is not pinned.
             JsonNode::Scalar(Scalar::Val(Value::Decimal(d)))
                 if name == "JsonToken" && standard == 0 && !d.fract().is_zero() =>
             {
                 d.normalize().to_string()
             }
-            // A JsonToken holding an infinite number formats as its written text (json/AyJsonReadFromTolerant.al:137
+            // A JsonToken holding an infinite number formats as its written text (corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2
             // `arr_neg_infinity`, `Format(T)` of `[-Infinity]`).
             JsonNode::Scalar(Scalar::Infinite { negative }) if name == "JsonToken" && standard == 0 => {
                 crate::json::infinite_text(*negative).to_string()

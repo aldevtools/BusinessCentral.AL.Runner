@@ -1,8 +1,8 @@
 //! Members of an XmlElement nothing assigned (or cleared: a cleared one is an unassigned one, corpus:"LT UL Clear Xml Ref"/ClearXmlElement_NeverAssigned)
-//! that tests/al-language/xml/UhUnassignedXmlElement.al:94-221 measures (codeunit 66992; al-runner issue 7760). Every other
+//! that corpus:"LT UH Unassigned XmlElement" measures (codeunit 66992; al-runner issue 7760). Every other
 //! member, form and argument goes on to its native, which refuses an unassigned element (`dom.rs` `node_of`).
 //!
-//! `AsXmlNode` is not in [`measured`]: the probe's step (:45-50, test :134) is `N := E.AsXmlNode(); N.WriteTo(T)`, so it
+//! `AsXmlNode` is not in [`measured`]: the probe's step (corpus:"LT UH Unassigned XmlElement"/Try, test corpus:"LT UH Unassigned XmlElement"/Unassigned_AsXmlNode) is `N := E.AsXmlNode(); N.WriteTo(T)`, so it
 //! does not show which call raised; corpus:"LT UH AsXmlNode Unassigned" measures that `AsXmlNode` returns. See
 //! [`as_xml_node`].
 
@@ -23,7 +23,7 @@ pub(super) enum Member {
 /// How far the corpus measures the arguments of `SetAttribute` on an unassigned XmlElement.
 #[derive(PartialEq)]
 enum SetAttributeShape {
-    /// A valid name and a non-empty value, both Text: the pinned shape (tests/al-language/xml/UhUnassignedXmlElement.al:32
+    /// A valid name and a non-empty value, both Text: the pinned shape (corpus:"LT UH Unassigned XmlElement"/Try
     /// `('a', 'b')`). An invalid name has its own error on an assigned element and no pin says which check comes first.
     Pinned,
     /// Two or three Text or Code arguments with any value (an empty one, an invalid name, a namespace, an empty namespace):

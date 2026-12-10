@@ -89,7 +89,7 @@ pub(crate) struct Resolved {
 /// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
 /// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
 /// (:160, :167, :181, :187). Neither name is part of the other: with such names BC does not
-/// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
+/// report the handler it did not run (the file header of corpus:"LT BJ NC2 Tests"). Anything else keeps main's refusal.
 fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
     let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
     let mut lists = test

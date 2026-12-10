@@ -1,7 +1,7 @@
 //! `Page.Run(Page, Rec)` for a page that declares `SourceTableView`: Microsoft's "Assembly Orders"
 //! (`SourceTableView = where("Document Type" = filter(Order))`) is run on a temporary record by
 //! `Assemble-to-Order Link.ShowAsmOrders`; 31 tests of one bucket were refused. How the record and the view combine
-//! is pinned by corpus:"LT P145 Page Run View" (the page alone: testpage/TestPageSourceTableView.al):
+//! is pinned by corpus:"LT P145 Page Run View" (the page alone: corpus:"Test Page Source Table View"):
 //! the page shows the rows of the record that the view admits.
 
 use al_sema::workspace::AppSource;

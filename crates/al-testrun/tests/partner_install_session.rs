@@ -1,6 +1,6 @@
 //! The install session of a partner dependency app raises the Company Triggers before its per-company install code, as the
-//! install session of an app under test does (al-testrun `baseline_roots.rs` `RootRun::run_app`; record/BfInstallTests.al:125-140,
-//! install-upgrade/G1sInstallSessionTests.al:99). A Microsoft dependency app keeps the plain run of its install code. When
+//! install session of an app under test does (al-testrun `baseline_roots.rs` `RootRun::run_app`; corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
+//! corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). A Microsoft dependency app keeps the plain run of its install code. When
 //! the Company Triggers cannot run there, they are rolled back and the install code runs without them, as before.
 
 use al_testrun::runtime::{CorpusRuntime, Manifest};
@@ -251,7 +251,7 @@ codeunit 63106 P2Install
 "#;
 
 // Review of PR 9620, round 1, H4: each app's install is a session of its own, and a SingleInstance codeunit starts from
-// its initial state there (record/BfInstallTests.al:21-22, :125 `fixture counter=0`). P2's subscriber and install code
+// its initial state there (the file header of corpus:"LT BF Install Tests", corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder `fixture counter=0`). P2's subscriber and install code
 // share that session: the subscriber counts 1, the install code 2.
 #[test]
 fn a_partner_dependency_apps_install_session_starts_with_fresh_single_instance_state() {
@@ -461,7 +461,7 @@ fn a_stop_that_left_a_committed_task_is_refused() {
     assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
 }
 
-// Same stop, the task created and not committed: the stop's rollback removes it (tasks.rs, PlTTaskScheduler.al:198-215),
+// Same stop, the task created and not committed: the stop's rollback removes it (tasks.rs, corpus:"LT PlT TaskScheduler"/CreateTask_RolledBackWithTransaction),
 // so nothing is left and the install code runs as on main.
 #[test]
 fn a_stop_whose_task_its_rollback_removed_keeps_mains_install_run() {
@@ -477,7 +477,7 @@ fn a_stop_whose_task_its_rollback_removed_keeps_mains_install_run() {
 }
 
 // Same stop as the Random case, install code that calls `Randomize(seed)` before it draws: the sequence is the seed's
-// (types/TestRandomSeededContracts.al:111-131), so the draw runs, main's answer.
+// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest), so the draw runs, main's answer.
 #[test]
 fn install_code_that_reseeds_random_after_a_stopped_subscriber_moved_it_runs() {
     let dep = dependency("Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);").replacen(
@@ -1105,7 +1105,7 @@ fn a_stop_by_a_failed_zero_date_view_is_refused() {
 }
 
 /// Partner app A's `TableType = CRM` table, over the platform's test connection (session-system/
-/// TestDatabaseTableConnectionCrm.al:128-170).
+/// corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
 const A_CRM: &str = r#"
 table 63205 ACrm
 {
@@ -1153,7 +1153,7 @@ fn a_stop_after_a_local_binding_keeps_mains_install_run() {
     ]));
 }
 
-/// A table whose primary key is one Date field, as record/filters/SqlDateFloor1753.al:2468 renames it.
+/// A table whose primary key is one Date field, as corpus:"LT SD Floor 1753"/Rename_DateKey_1 renames it.
 const DATE_KEY: &str = r#"
 table 63110 DateKey
 {
@@ -1164,7 +1164,7 @@ table 63110 DateKey
 "#;
 
 // Review of PR 9620, round 6 (H3): the stopped subscriber's Rename to a Date its SQL column cannot hold raised the
-// platform's error (record/filters/SqlDateFloor1753.al:2468-2500), which stopped it; the renamed record died with its
+// platform's error (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2), which stopped it; the renamed record died with its
 // frame, so no catch can reach it (`tx.failed_sql_rename` compares what still lives). The install code runs as on main
 // (red: refused as "tx.failed_sql_rename").
 #[test]

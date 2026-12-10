@@ -983,7 +983,7 @@ fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit()
 // Triggers in every company, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there
 // (corpus PR 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's Company Triggers subscriber runs only
 // in the session company (decision 5). A table of the app whose rows in the other company depend on such a subscriber is
-// refused there; a row the per-company install code writes on its own keeps main's answer, BC's (record/BfInstallTests.al:125-140).
+// refused there; a row the per-company install code writes on its own keeps main's answer, BC's (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder).
 const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { } } }
     table 60902 Shared { DataPerCompany = false; fields { field(1; K; Code[40]) { } } }
     codeunit 60905 Inst { Subtype = Install;
@@ -1117,7 +1117,7 @@ fn a_microsoft_install_on_a_backup_keeps_mains_run_beside_an_unrelated_microsoft
 
 // Review of PR 9620, round 2, H1: reliance is worked out per write. A constant row the install code writes beside a read of
 // the dependency's SingleInstance flag depends on it in neither control flow nor value: it keeps main's answer, BC's
-// (record/BfInstallTests.al:125-140). A row after `if F.IsSet() then exit;` depends on the flag and stays refused.
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder). A row after `if F.IsSet() then exit;` depends on the flag and stays refused.
 const FLAG_DEP: &str = "codeunit 60802 DepFlag { SingleInstance = true; var Flag: Boolean;
         procedure Set() begin Flag := true; end; procedure IsSet(): Boolean begin exit(Flag); end; }
     codeunit 60801 DepSubs {

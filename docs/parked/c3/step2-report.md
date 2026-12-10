@@ -14,7 +14,7 @@ meaning of a flag. ADR-086 does not decide them.
 - ADR-086 section 1 names "an assert's arguments" and "an `Error` text that ends the test". It does not define an assert.
 - On a pass, an assert codeunit never reaches its `Error`: `if not Equal(a, b) then Error(..)` takes no branch. So the
   `Error` sink catches nothing on a pass. Only the call's arguments, or the condition, can carry the marks.
-- The corpus uses its own codeunit: `codeunit 60021 Assert` (`corpus/tests/al-language/_fixtures/Assert.al:1`, 756
+- The corpus uses its own codeunit: `codeunit 60021 Assert` (`corpus:"Assert"`, 756
   declarations `Assert: Codeunit Assert`). Microsoft uses 130000/130002. Partner suites use their own helpers. A sink
   by codeunit id or name misses these. Each miss is a false clean pass (hard rule 3).
 - Options:

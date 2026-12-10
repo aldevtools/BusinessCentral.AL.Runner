@@ -47,8 +47,8 @@ itself. Two bounds: "set again" counts only `assume` and marked uses (upper boun
 | 29 | 184 | 184 / 184 | 0 |
 
 - All 184 carry their login ids only through OnRun (`Cleanup.Initialize()` in the codeunit's OnRun, for example
-  TestTypeSystemContracts.al:6-9). No read-only or reach test leaves: each of them sets the ids again in the test (its
-  own `Initialize` -> `Cleanup.Initialize`, TestRecordDelete.al:216-219).
+  corpus:"Test Type System Contracts"/OnRun). No read-only or reach test leaves: each of them sets the ids again in the test (its
+  own `Initialize` -> `Cleanup.Initialize`, corpus:"Test Record Delete"/Initialize).
 - A real fix is a behavior change and is not applied. It would run the codeunit's OnRun as a marking scope (as install
   routines run under `al_builtins::assumptions::carrying`): its marks go onto the rows and globals it writes, not onto
   every test. The test start then drops `on_run_marks`. What it needs first: absence marks (ADR-086 step 4), because
@@ -128,7 +128,7 @@ Reach an assert:
 
 Read-only:
 1. 60052 `Record_DeleteAll_AllRecordsDeleted_TableIsEmpty` (1, 0, 0, 0, 0): `Initialize` -> `Cleanup.Initialize`
-   (TestRecordDelete.al:216-219) makes one Global Triggers setup take; its value decides nothing.
+   (corpus:"Test Record Delete"/Initialize) makes one Global Triggers setup take; its value decides nothing.
 2. 60050 `Record_Insert_DuplicateKey_ReturnsFalse` (1, 0, 0, 0, 0): one use, no sink.
 3. 60022 `TestPageControl_BoundToExtField_Get_ReturnsRecValue` (1, 0, 0, 0, 0): one use, no sink.
 4. 52003 `SaveXml_ExplicitParentLinks_SelectRelatedRows` (2, 0, 0, 0, 0): two uses, no sink.
@@ -137,7 +137,7 @@ Read-only:
 
 No counted use:
 1. 60153 `Boolean_AND_FalseLeftOperand_RightOperandIsStillEvaluated` (0, 0, 0, 0, 0): the codeunit's `OnRun` calls
-   `Cleanup.Initialize()` (TestTypeSystemContracts.al:6-9) before the first test; the flag is carried, not used.
+   `Cleanup.Initialize()` (corpus:"Test Type System Contracts"/OnRun) before the first test; the flag is carried, not used.
 2. 60161 `Abs_NegativeDecimal_ReturnsPositive`: same pattern, a pure language test.
 3. 60162 `CalcDate_CM_ReturnsEndOfCurrentMonth`: same.
 4. 60164 `Dictionary_Add_ExistingKey_Throws`: same.
