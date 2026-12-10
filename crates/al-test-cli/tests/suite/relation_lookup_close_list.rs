@@ -273,24 +273,20 @@ fn a_fixture_page_from_a_list_reports_lookup_ok_and_writes_only_on_ok() {
 
 #[test]
 fn a_page_without_trigger_is_served_for_the_handlers_of_the_issue() {
-    // The reporter of issue 10499 measured Base App's Customer Lookup (no trigger, CardPageID): return, Cancel, Close() and
-    // GoToKey then Close() leave the field unchanged, OK writes the row. Over four related rows the earlier path answers
-    // (Close() is refused there as before).
-    for (mode, rows, want) in [
-        (0, 2, "OBS v= q="),
-        (1, 3, "OBS v=C1 q="),
-        (2, 2, "OBS v= q="),
-        (3, 2, "OBS v= q="),
-        (11, 3, "OBS v= q="),
-    ] {
+    // Issue 10499 (Base App's Customer Lookup: no trigger, CardPageID): return and Cancel leave the field unchanged, OK writes the
+    // row. No corpus cell measures it (a probe is awaited), so only the modes where the earlier path answers as the plain
+    // page's cells do are served; Close() and GoToKey then Close() keep the earlier refusal, as does a count of rows of no row.
+    for (mode, rows, want) in [(0, 2, "OBS v= q="), (1, 3, "OBS v=C1 q="), (2, 2, "OBS v= q=")] {
         let got = outcome("OpenEdit", "RefB", mode, "none", rows, "", false);
         assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
     }
-    let got = outcome("OpenEdit", "RefB", 3, "none", 4, "", false);
-    assert!(
-        not_run_with(&got, "a TestPage.Close() in a ModalPageHandler"),
-        "{got:?}"
-    );
+    for (mode, rows) in [(3, 2), (11, 3), (3, 4)] {
+        let got = outcome("OpenEdit", "RefB", mode, "none", rows, "", false);
+        assert!(
+            not_run_with(&got, "a TestPage.Close() in a ModalPageHandler"),
+            "{mode} {rows}: {got:?}"
+        );
+    }
 }
 
 #[test]
@@ -342,7 +338,7 @@ fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
     for mode in [2, 3] {
         let got = outcome("OpenEdit", "RefD", mode, "none", 3, "C2", false);
         assert!(
-            not_run_with(&got, "whose lookup page has row triggers"),
+            not_run_with(&got, "closed after a call the cells do not make"),
             "{mode}: {got:?}"
         );
     }

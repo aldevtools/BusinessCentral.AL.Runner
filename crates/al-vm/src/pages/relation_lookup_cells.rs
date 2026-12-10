@@ -176,7 +176,8 @@ const CELLS: &[Cell] = &[
     // TT ListFieldGetRecord_Lookup_HoldsNoRowHandler{Returns,OkFirstRow,PicksSecondReturns}_NoError.
     cell(D, List, 3, NO_ROW_OF_3, R | OK | GR1),
     // TT ListFieldOpenPageFilter_* and ListFieldOpenPageFindLast_*: Returns, OkFirstRow, PicksSecondOk.
-    cell(E, List, 3, BLANK, R | OK | GO1),
+    // The filter leaves two rows in the window: the second row of the table is its position 0.
+    cell(E, List, 3, BLANK, R | OK | GO0),
     cell(F, List, 3, BLANK, R | OK | GO1),
     // TT ListFieldExtGetRecord_* and ListFieldSubscriberGetRecord_*: Returns, OkFirstRow, PicksSecondOk.
     cell(G, List, 3, BLANK, R | OK | GO1),
@@ -185,12 +186,11 @@ const CELLS: &[Cell] = &[
     cell(I, List, 3, BLANK, R | OK),
     // TT ListFieldCardPageId_*: Returns, OkFirstRow, Close, PicksSecondOk.
     cell(K, List, 3, BLANK, R | OK | CLOSE | GO1),
-    // No cell: a page without a trigger. The reporter of issue 10499 measured Base App's Customer Lookup (no trigger, CardPageID):
-    // return, Cancel, Close(), GoToKey then Close() leave the field unchanged, OK writes the row. The plain page's cells show the
-    // same modes over two or three related rows (the reporter's table size is not stated); served for those rows and modes as an
-    // assumption (probe wanted); every other mode keeps the earlier path.
-    cell(Bare, List, 2, BLANK, BASIC | GC0 | GC1),
-    cell(Bare, List, 3, BLANK, BASIC | GC0 | GC1),
+    // No cell: a page without a trigger (issue 10499, Base App's Customer Lookup). The modes where the earlier path answers as the
+    // plain page's cells do (return, OK, Cancel) are served for two or three related rows; Close() and GoToKey then Close() (the
+    // earlier path refuses them) wait for the probe. Assumption, probe wanted.
+    cell(Bare, List, 2, BLANK, R | OK | CANCEL),
+    cell(Bare, List, 3, BLANK, R | OK | CANCEL),
     // TT CardFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel}_NoError.
     cell(A, Card, 3, BLANK, R | OK | CANCEL),
     // TT CardFieldGetRecord_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}_NoError and the HoldsMiddle ones (Returns, OkFirstRow,
@@ -222,9 +222,11 @@ pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>) -> Option<Modes> 
     };
     match rest {
         [] => Some(by_row(R, GR0, GR1)),
-        [Page(Ok)] | [Page(Ok), Other(Invoke)] => Some(by_row(OK, GO0, GO1)),
+        // The action of the page without Invoke is a handler that returns.
+        [Page(Ok)] | [Page(Cancel)] => Some(by_row(R, GR0, GR1)),
+        [Page(Ok), Other(Invoke)] => Some(by_row(OK, GO0, GO1)),
         [Page(Close)] => Some(by_row(CLOSE, GC0, GC1)),
-        [Page(Cancel)] | [Page(Cancel), Other(Invoke)] if row.is_none() => Some(CANCEL),
+        [Page(Cancel), Other(Invoke)] if row.is_none() => Some(CANCEL),
         _ => None,
     }
 }
@@ -248,5 +250,24 @@ impl Cell {
     /// An error out of the close is measured for `mode` (`confirm`: the Confirm of OnClosePage that no handler took).
     pub(super) fn serves_close_error(&self, mode: Modes, confirm: bool) -> bool {
         has(if confirm { self.confirm_error } else { self.close_error }, mode)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use TestCall::{Other, Page};
+
+    /// The action of the page without `Invoke` is a handler that returns; with it, the OK or Cancel mode.
+    #[test]
+    fn an_action_without_invoke_is_a_return() {
+        use PageMethod::{Cancel, GoToKey, Invoke, OK as Ok};
+        assert_eq!(mode_of(&[Page(Ok)], None), Some(R));
+        assert_eq!(mode_of(&[Page(Cancel)], None), Some(R));
+        assert_eq!(mode_of(&[Page(Ok), Other(Invoke)], None), Some(OK));
+        assert_eq!(mode_of(&[Page(Cancel), Other(Invoke)], None), Some(CANCEL));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok)], Some(1)), Some(GR1));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1)), Some(GO1));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Cancel), Other(Invoke)], Some(1)), None);
     }
 }

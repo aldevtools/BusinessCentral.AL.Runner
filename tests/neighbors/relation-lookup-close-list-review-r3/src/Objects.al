@@ -367,6 +367,60 @@ table 52214 "NB3 Code Dhelp"
     }
 }
 
+table 52215 "NB3 Code Dprop"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes Dprop";
+    DrillDownPageId = "NB3 Codes Dprop";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 52216 "NB3 Code Bareprop"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes Bareprop";
+    DrillDownPageId = "NB3 Codes Bareprop";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 52217 "NB3 Code Kval"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes Kval";
+    DrillDownPageId = "NB3 Codes Kval";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
 page 52090 "NB3 Code Card"
 {
     PageType = Card;
@@ -396,6 +450,27 @@ codeunit 52091 "NB3 Other"
 
     procedure Closed(Where: Text)
     begin
+    end;
+}
+
+page 52099 "NB3 Card Trig"
+{
+    PageType = Card;
+    SourceTable = "NB3 Code Kval";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Message('card');
     end;
 }
 
@@ -1048,6 +1123,132 @@ page 52114 "NB3 Codes Dhelp"
     end;
 }
 
+page 52115 "NB3 Codes Dprop"
+{
+    PageType = List;
+    SourceTable = "NB3 Code Dprop";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; CaptionClass = GetCap(); }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-codesDprop');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Cfg.Add('R:' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Cfg.Add('C:' + Rec."Code");
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesDprop', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesDprop');
+    end;
+
+    local procedure GetCap(): Text
+    begin
+        Cfg.Add('cap');
+        exit('x');
+    end;
+}
+
+page 52116 "NB3 Codes Bareprop"
+{
+    PageType = List;
+    SourceTable = "NB3 Code Bareprop";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    CardPageID = "NB3 Code Card";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; CaptionClass = GetCap(); }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    local procedure GetCap(): Text
+    begin
+        Cfg.Add('cap');
+        exit('x');
+    end;
+}
+
+page 52117 "NB3 Codes Kval"
+{
+    PageType = List;
+    SourceTable = "NB3 Code Kval";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    CardPageID = "NB3 Card Trig";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-codesKval');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesKval', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesKval');
+    end;
+}
+
 table 52095 "NB3 Row"
 {
     DataClassification = SystemMetadata;
@@ -1070,6 +1271,9 @@ table 52095 "NB3 Row"
         field(14; RefBare; Code[10]) { TableRelation = "NB3 Code Bare"; }
         field(15; RefPext; Code[10]) { TableRelation = "NB3 Code Pext"; }
         field(16; RefDhelp; Code[10]) { TableRelation = "NB3 Code Dhelp"; }
+        field(17; RefDprop; Code[10]) { TableRelation = "NB3 Code Dprop"; }
+        field(18; RefBareprop; Code[10]) { TableRelation = "NB3 Code Bareprop"; }
+        field(19; RefKval; Code[10]) { TableRelation = "NB3 Code Kval"; }
     }
 
     keys
@@ -1107,6 +1311,9 @@ page 52096 "NB3 List"
                 field(RefBare; Rec.RefBare) { ApplicationArea = All; }
                 field(RefPext; Rec.RefPext) { ApplicationArea = All; }
                 field(RefDhelp; Rec.RefDhelp) { ApplicationArea = All; }
+                field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
+                field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
+                field(RefKval; Rec.RefKval) { ApplicationArea = All; }
             }
         }
     }
@@ -1154,6 +1361,9 @@ page 52097 "NB3 List Rec"
                 field(RefBare; Rec.RefBare) { ApplicationArea = All; }
                 field(RefPext; Rec.RefPext) { ApplicationArea = All; }
                 field(RefDhelp; Rec.RefDhelp) { ApplicationArea = All; }
+                field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
+                field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
+                field(RefKval; Rec.RefKval) { ApplicationArea = All; }
             }
         }
     }
@@ -1194,6 +1404,9 @@ page 52098 "NB3 Card"
             field(RefBare; Rec.RefBare) { ApplicationArea = All; }
             field(RefPext; Rec.RefPext) { ApplicationArea = All; }
             field(RefDhelp; Rec.RefDhelp) { ApplicationArea = All; }
+            field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
+            field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
+            field(RefKval; Rec.RefKval) { ApplicationArea = All; }
         }
     }
 }
@@ -1221,6 +1434,9 @@ codeunit 52099 "NB3 Help"
         CodeBare: Record "NB3 Code Bare";
         CodePext: Record "NB3 Code Pext";
         CodeDhelp: Record "NB3 Code Dhelp";
+        CodeDprop: Record "NB3 Code Dprop";
+        CodeBareprop: Record "NB3 Code Bareprop";
+        CodeKval: Record "NB3 Code Kval";
         i: Integer;
     begin
         CodeP.DeleteAll();
@@ -1298,6 +1514,21 @@ codeunit 52099 "NB3 Help"
             CodeDhelp."Code" := 'C' + Format(i);
             CodeDhelp.Insert();
         end;
+        CodeDprop.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeDprop."Code" := 'C' + Format(i);
+            CodeDprop.Insert();
+        end;
+        CodeBareprop.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeBareprop."Code" := 'C' + Format(i);
+            CodeBareprop.Insert();
+        end;
+        CodeKval.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeKval."Code" := 'C' + Format(i);
+            CodeKval.Insert();
+        end;
         Row.DeleteAll();
         Row."Code" := 'R1';
         Row.Insert();
@@ -1317,6 +1548,9 @@ codeunit 52099 "NB3 Help"
             Row.RefBare := CopyStr(Held, 1, 10);
             Row.RefPext := CopyStr(Held, 1, 10);
             Row.RefDhelp := CopyStr(Held, 1, 10);
+            Row.RefDprop := CopyStr(Held, 1, 10);
+            Row.RefBareprop := CopyStr(Held, 1, 10);
+            Row.RefKval := CopyStr(Held, 1, 10);
             Row.Modify();
         end;
         Commit();
@@ -1329,7 +1563,7 @@ codeunit 52099 "NB3 Help"
     begin
         if Row.FindSet() then
             repeat
-                Result += Row."Code" + '=' + Row.RefP + Row.RefA + Row.RefD + Row.RefG + Row.RefE + Row.RefK + Row.RefB + Row.RefPother + Row.RefDmod + Row.RefEother + Row.RefPvar + Row.RefNolog + Row.RefBare + Row.RefPext + Row.RefDhelp + ' ';
+                Result += Row."Code" + '=' + Row.RefP + Row.RefA + Row.RefD + Row.RefG + Row.RefE + Row.RefK + Row.RefB + Row.RefPother + Row.RefDmod + Row.RefEother + Row.RefPvar + Row.RefNolog + Row.RefBare + Row.RefPext + Row.RefDhelp + Row.RefDprop + Row.RefBareprop + Row.RefKval + ' ';
             until Row.Next() = 0;
         Result += '(' + Format(Row.Count()) + ')';
     end;
@@ -1412,6 +1646,21 @@ codeunit 52099 "NB3 Help"
                     L.RefDhelp.Lookup();
                     exit(L.RefDhelp.Value());
                 end;
+            'Dprop':
+                begin
+                    L.RefDprop.Lookup();
+                    exit(L.RefDprop.Value());
+                end;
+            'Bareprop':
+                begin
+                    L.RefBareprop.Lookup();
+                    exit(L.RefBareprop.Value());
+                end;
+            'Kval':
+                begin
+                    L.RefKval.Lookup();
+                    exit(L.RefKval.Value());
+                end;
         end;
     end;
 
@@ -1493,6 +1742,21 @@ codeunit 52099 "NB3 Help"
                     L.RefDhelp.Lookup();
                     exit(L.RefDhelp.Value());
                 end;
+            'Dprop':
+                begin
+                    L.RefDprop.Lookup();
+                    exit(L.RefDprop.Value());
+                end;
+            'Bareprop':
+                begin
+                    L.RefBareprop.Lookup();
+                    exit(L.RefBareprop.Value());
+                end;
+            'Kval':
+                begin
+                    L.RefKval.Lookup();
+                    exit(L.RefKval.Value());
+                end;
         end;
     end;
 
@@ -1573,6 +1837,21 @@ codeunit 52099 "NB3 Help"
                 begin
                     Card.RefDhelp.Lookup();
                     exit(Card.RefDhelp.Value());
+                end;
+            'Dprop':
+                begin
+                    Card.RefDprop.Lookup();
+                    exit(Card.RefDprop.Value());
+                end;
+            'Bareprop':
+                begin
+                    Card.RefBareprop.Lookup();
+                    exit(Card.RefBareprop.Value());
+                end;
+            'Kval':
+                begin
+                    Card.RefKval.Lookup();
+                    exit(Card.RefKval.Value());
                 end;
         end;
     end;
@@ -1674,6 +1953,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -1738,6 +2019,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -1802,6 +2085,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -1866,6 +2151,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -1930,6 +2217,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -1994,6 +2283,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2058,6 +2349,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2122,6 +2415,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2186,6 +2481,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2250,6 +2547,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2314,6 +2613,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2378,6 +2679,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2442,6 +2745,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2506,6 +2811,8 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin
@@ -2570,6 +2877,206 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Close();
                 end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalDprop(var P: TestPage "NB3 Codes Dprop")
+    var
+        Rl: Record "NB3 Code Dprop";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalBareprop(var P: TestPage "NB3 Codes Bareprop")
+    var
+        Rl: Record "NB3 Code Bareprop";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalKval(var P: TestPage "NB3 Codes Kval")
+    var
+        Rl: Record "NB3 Code Kval";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
             12:
                 begin
                     if Rl.Get('C2') then begin

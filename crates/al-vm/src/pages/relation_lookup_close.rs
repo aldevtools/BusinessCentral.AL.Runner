@@ -14,7 +14,7 @@
 //! `relation_open_runs_once` (by `lookup_pre_open`).
 
 use super::pinned_shape::{PinnedCode, TestCall};
-use super::relation_lookup_cells::{Cell, CellOrigin, Modes, cell_for, has, mode_of};
+use super::relation_lookup_cells::{Cell, CellOrigin, CodePage, Modes, cell_for, has, mode_of};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -174,22 +174,25 @@ impl Session {
                     RelationOrigin::ListView => CellOrigin::View,
                     _ => CellOrigin::Card,
                 };
-                let shape = self.relation_page_shape(related);
-                let rec = self.page_rec(related);
-                // At most four rows: the cells have two or three, a larger table has no row.
-                let rows = self.view_rows(&rec, 4)?;
-                let start = Self::lookup_start_of(holds_value, start, &rows);
-                shape
-                    .and_then(|page| cell_for(page, cell_origin, rows.len(), start))
-                    .map(|cell| {
-                        let mut r = related.borrow_mut();
-                        // A Card reads the row again at the close (TT CardFieldGetRecord_*); only a List defers the reads.
-                        if cell_origin == CellOrigin::List {
-                            r.relation_reads = Self::reads_of(cell.page, start);
-                        }
-                        r.relation_cell = Some(cell);
-                        origin
-                    })
+                // The shape first: a page that is no shape reads no related row.
+                match self.relation_page_shape(related) {
+                    None => None,
+                    Some(page) => {
+                        let rec = self.page_rec(related);
+                        // At most four rows: the cells have two or three, a larger table has no row.
+                        let rows = self.view_rows(&rec, 4)?;
+                        let start = Self::lookup_start_of(holds_value, start, &rows);
+                        cell_for(page, cell_origin, rows.len(), start).map(|cell| {
+                            let mut r = related.borrow_mut();
+                            // A Card reads the row again at the close (TT CardFieldGetRecord_*); only a List defers the reads.
+                            if cell_origin == CellOrigin::List {
+                                r.relation_reads = Self::reads_of(cell.page, start);
+                            }
+                            r.relation_cell = Some(cell);
+                            origin
+                        })
+                    }
+                }
             }
         };
         if served.is_some() && related.borrow().relation_cell.is_some() {
@@ -274,6 +277,8 @@ impl Session {
             Some((_, None)) => {
                 unsupported("OnQueryClosePage of a TableRelation lookup page refused the close (not pinned)")
             }
+            // A Card's first ask and close are the earlier path's: a veto stays the earlier path's too.
+            Some((_, Some((cell, _)))) if cell.origin == CellOrigin::Card => Ok(()),
             Some((_, Some((cell, mode)))) => {
                 if !has(cell.veto, mode) {
                     return unsupported(
@@ -363,6 +368,15 @@ impl Session {
             Some((_, None)) => Ok(true),
             Some((_, Some((cell, mode)))) => Ok(!st.borrow().relation_vetoed && cell.serves_close_error(mode, confirm)),
         }
+    }
+
+    /// Whether `st` is a lookup page with a row of the table of cells from a List or OpenView whose open ran the cells' way, so an
+    /// error the row does not have is refused (a Card, and a page without trigger, which opens as the earlier path does, keep it).
+    fn error_outside_row_refused(st: &St) -> bool {
+        matches!(
+            Self::served_mode(st),
+            Some((RelationOrigin::List | RelationOrigin::ListView, Some((cell, _)))) if cell.page != CodePage::Bare
+        )
     }
 
     /// A `TestPage.Close()` in the handler of the relation's list page, from a List opened with OpenEdit, that the page's
@@ -484,6 +498,15 @@ impl Session {
         } else {
             self.relation_errors_served(related)?
         };
+        // An AL error of the handler, or an error out of the close, that the row does not have.
+        if !served
+            && Self::error_outside_row_refused(related)
+            && (close_error || matches!(&e, Signal::Error(x) if x.code == "Dialog"))
+        {
+            return unsupported(
+                "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
+            );
+        }
         let (true, Signal::Error(mut e)) = (served, e.clone()) else {
             return Err(e);
         };
@@ -519,6 +542,12 @@ impl Session {
         let confirm = e.code == "MissingUIHandler";
         match self.relation_close_errors_served(st, confirm) {
             Ok(true) => {}
+            Ok(false) if Self::error_outside_row_refused(st) => {
+                return unsupported::<bool>(
+                    "an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
+                )
+                .err();
+            }
             Ok(false) => return None,
             Err(refused) => return Some(refused),
         }

@@ -2,13 +2,13 @@
 NB3 T01::P_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerOkFirstRow_NoError)
 NB3 T02::P_Edit_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerReturns_NoError)
 NB3 T03::K_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldCardPageId_Lookup_HandlerOkFirstRow_NoError)
-NB3 T04::Bare_Edit_Ok	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T05::Bare_Edit_Ok_ThreeRows	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T06::Bare_Edit_Returns	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T07::Bare_Edit_Cancel	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T08::Bare_Edit_Close	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T09::Bare_Edit_GoToSecondClose	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T10::Bare_Edit_GoToSecondOk	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
+NB3 T04::Bare_Edit_Ok	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
+NB3 T05::Bare_Edit_Ok_ThreeRows	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
+NB3 T06::Bare_Edit_Returns	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
+NB3 T07::Bare_Edit_Cancel	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
+NB3 T08::Bare_Edit_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card
+NB3 T09::Bare_Edit_GoToSecondClose	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card
+NB3 T10::Bare_Edit_GoToSecondOk	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
 NB3 T12::A_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_NoError)
 NB3 T13::D_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldGetRecord_Lookup_HandlerOkFirstRow_NoError)
 NB3 T14::P_View_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListFieldOpenView_Lookup_HandlerPicksC2Ok)
@@ -22,37 +22,42 @@ NB3 T21::D_Edit_Ok_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup p
 NB3 T22::G_Edit_Returns_VetoAlways	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
 NB3 T23::P_Edit_Held_Ok_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
 NB3 T24::P_Edit_GoToSecondOk_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
-NB3 T25::G_Edit_Cancel	REFUSED a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make
-NB3 T26::G_Edit_Close	REFUSED a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make
-NB3 T27::G_Edit_GoToSecond	REFUSED a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make
-NB3 T28::D_Edit_Held_GoToSecondOk	REFUSED a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make
-NB3 T29::D_Edit_Held_Cancel	REFUSED a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make
+NB3 T25::G_Edit_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T26::G_Edit_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T27::G_Edit_GoToSecond	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T28::D_Edit_Held_GoToSecondOk	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T29::D_Edit_Held_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB3 T30::E_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldOpenPageFilter_Lookup_HandlerOkFirstRow_NoError)
-NB3 T31::E_Edit_Cancel	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T32::E_Edit_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card
+NB3 T31::E_Edit_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T32::E_Edit_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
 NB3 T33::A_Card_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card
-NB3 T34::D_Card_GoToSecondOk	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T35::K_Edit_Cancel	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T36::D_Edit_Returns_QueryError	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T37::D_Edit_Ok_ClosePageError	REFUSED an error in OnClosePage at a close by an action or a handler while the page closes
-NB3 T38::G_Edit_Ok_ClosePageError	REFUSED an error in OnClosePage at a close by an action or a handler while the page closes
-NB3 T39::A_Edit_Cancel_ClosePageError	REFUSED an error in OnClosePage at a close by an action or a handler while the page closes
+NB3 T34::D_Card_GoToSecondOk	ASSUMED relation-lookup-close-list (a Card over page D in a mode outside the row: the earlier close; the open is the Card cells')
+NB3 T35::K_Edit_Cancel	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB3 T36::D_Edit_Returns_QueryError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T37::D_Edit_Ok_ClosePageError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T38::G_Edit_Ok_ClosePageError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T39::A_Edit_Cancel_ClosePageError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB3 T40::A_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerReturns_ClosePageError)
 NB3 T41::D_Card_Ok_ClosePageError	REFUSED an error in OnClosePage at a close by an action or a handler while the page closes
 NB3 T42::P_Edit_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerCancel_ClosePageError)
 NB3 T43::P_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerReturns_ClosePageError)
-NB3 T50::A_Edit_HandlerError	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T51::Bare_Edit_HandlerError	ASSUMED relation-lookup-close-list (no cell for a page without trigger: served as the plain page for a return and OK; the probe is wanted)
-NB3 T52::B_Edit_HandlerError	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T50::A_Edit_HandlerError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T51::Bare_Edit_HandlerError	ASSUMED relation-lookup-close-list (a page without trigger: the earlier path answers as the plain page's cells; no cell, a probe is awaited)
+NB3 T52::B_Edit_HandlerError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB3 T53::P_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerError_NoError)
-NB3 T54::D_Edit_HandlerError	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T54::D_Edit_HandlerError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB3 T55::A_Edit_OkThenError_Veto	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
 NB3 T56::P_Edit_OkThenError_VetoOnce	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
-NB3 T63::P_View_Returns_QueryMessage	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T64::P_View_Returns_QueryMessageHandled	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T65::P_View_Ok_QueryMessage	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T66::P_View_Ok_QueryMessageHandled	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T63::P_View_Returns_QueryMessage	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T64::P_View_Returns_QueryMessageHandled	ASSUMED relation-lookup-close-list (OpenView, the handler takes the message of OnQueryClosePage: no error, the cells' no-error close; no cell)
+NB3 T65::P_View_Ok_QueryMessage	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T66::P_View_Ok_QueryMessageHandled	ASSUMED relation-lookup-close-list (OpenView, the handler takes the message of OnQueryClosePage: no error, the cells' no-error close; no cell)
 NB3 T70::D_Edit_GoToSecondOk_Changed	REFUSED GoToKey on a TableRelation lookup page from a List after the handler changed a related row
 NB3 T71::D_Edit_GoToSecondOk_Deleted	REFUSED GoToKey on a TableRelation lookup page from a List after the handler changed a related row
-NB3 T72::P_Edit_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
-NB3 T73::P_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (no cell for this combination: the open is the cells' for every mode, OnOpenPage once, the close keeps main's)
+NB3 T72::P_Edit_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (plain page, GoToKey after a changed or deleted related row: the earlier GoToKey; no cell)
+NB3 T73::P_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (plain page, GoToKey after a changed or deleted related row: the earlier GoToKey; no cell)
+NB3 T82::Kval_Edit_Ok	ASSUMED relation-lookup-close-list (page K's cells; the CardPageID value is not read; no cell for another page behind it)
+NB3 T83::Kval_Edit_Close	ASSUMED relation-lookup-close-list (page K's cells; the CardPageID value is not read; no cell for another page behind it)
+NB3 T84::D_Edit_GoToKeyMissing	ASSUMED relation-lookup-close-list (page D's open; a key outside the window is the page's own TestRowNotFound; no cell)
+NB3 T85::A_Card_Ok_VetoOnce	UNKNOWN fail, flagged (relation-lookup-close-list): OBS v=C1 \| err=
+NB3 T86::D_Card_Returns_VetoAlways	ASSUMED relation-lookup-close-list (a Card over page D in a mode outside the row: the earlier close; the open is the Card cells')

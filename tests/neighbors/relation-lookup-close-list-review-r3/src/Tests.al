@@ -1857,3 +1857,219 @@ codeunit 52277 "NB3 T77"
         Handlers.ModalDhelp(P);
     end;
 }
+
+codeunit 52278 "NB3 T78"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Dprop_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Dprop', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Dprop")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalDprop(P);
+    end;
+}
+
+codeunit 52279 "NB3 T79"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Dprop_Edit_Returns()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Dprop', 0, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Dprop")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalDprop(P);
+    end;
+}
+
+codeunit 52280 "NB3 T80"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bareprop_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bareprop', 1, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bareprop")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBareprop(P);
+    end;
+}
+
+codeunit 52281 "NB3 T81"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bareprop_Edit_Close()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Bareprop', 3, 'none', '', 2));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bareprop")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBareprop(P);
+    end;
+}
+
+codeunit 52282 "NB3 T82"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Kval_Edit_Ok()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Kval', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Kval")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalKval(P);
+    end;
+}
+
+codeunit 52283 "NB3 T83"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Kval_Edit_Close()
+    begin
+        Error('OBS %1', Help.Look('edit', 'Kval', 3, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Kval")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalKval(P);
+    end;
+}
+
+codeunit 52284 "NB3 T84"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_GoToKeyMissing()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 14, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52285 "NB3 T85"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure A_Card_Ok_VetoOnce()
+    begin
+        Error('OBS %1', Help.Look('card', 'A', 1, 'vetoonce', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes A")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalA(P);
+    end;
+}
+
+codeunit 52286 "NB3 T86"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+        Cfg: Codeunit "NB3 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Card_Returns_VetoAlways()
+    begin
+        Error('OBS %1', Help.Look('card', 'D', 0, 'veto', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}

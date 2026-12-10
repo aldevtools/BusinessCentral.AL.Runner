@@ -133,6 +133,16 @@ impl Session {
             v
         }
         let own = sorted(page.triggers.iter().map(|(n, _)| n.as_str()).collect());
+        // The own triggers of every shape: a page with others never matches, and the scan of the subscribers is skipped.
+        let known: [&[&str]; 4] = [
+            &[],
+            &[CLOSE, QUERY],
+            &[CLOSE, OPEN, QUERY],
+            &[AGCR, AGR, CLOSE, OPEN, QUERY],
+        ];
+        if !known.contains(&own.as_slice()) {
+            return None;
+        }
         let mut ext_objects: Vec<usize> = page.ext_triggers.iter().map(|(_, e, _)| *e).collect();
         ext_objects.sort_unstable();
         ext_objects.dedup();
@@ -194,10 +204,11 @@ impl Session {
         };
         let facts_ok = super::pinned_shape::properties_within(&engine, object, &["editable", "cardpageid"])
             && self.controls_are_rec_fields(related, true)
-            && page
-                .controls
-                .iter()
-                .all(|c| c.owner.is_none() && c.ext_triggers.is_empty())
+            && page.controls.iter().all(|c| {
+                c.owner.is_none()
+                    && c.ext_triggers.is_empty()
+                    && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
+            })
             && page.ext_triggers.iter().all(|(n, _, _)| n != QUERY)
             && !engine.events.is_subscribed(object, "onqueryclosepageevent")
             && !engine.events.any_missing_of(object)
@@ -312,9 +323,7 @@ impl Session {
             .find(|w| Self::same_key(&w.key, want))
             .cloned();
         let Some(row) = row else {
-            return unsupported(
-                "GoToKey on a TableRelation lookup page from a List to a row it did not read at its open (not measured)",
-            );
+            return Ok(None);
         };
         // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before the
         // GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
@@ -340,15 +349,22 @@ impl Session {
     /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
     /// table of cells does not list for the page refuses (the open already left out its reads).
     pub(super) fn relation_current_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+        // One policy for a handler mode outside the row of a List or OpenView lookup, after the open of the cells: the close refuses
+        // (the first ask, the write and the reads of the earlier paths answer another open). A page without trigger opens as the
+        // earlier path does, so its other modes keep that path.
+        let from_list = matches!(
+            st.borrow().relation_origin,
+            Some(RelationOrigin::List | RelationOrigin::ListView)
+        ) && st.borrow().relation_cell.is_some_and(|c| c.page != CodePage::Bare);
+        if from_list && Self::pinned_origin(st).is_none() {
+            return unsupported(
+                "a TableRelation lookup from a List, closed after a call the cells do not make (not measured)",
+            );
+        }
         let LookupReads::Deferred(_) = st.borrow().relation_reads else {
             return Ok(());
         };
         let how = st.borrow().relation_close;
-        if Self::pinned_origin(st).is_none() {
-            return unsupported(
-                "a TableRelation lookup from a List whose lookup page has row triggers, closed after a call the cells do not make (not measured)",
-            );
-        }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let read_last = st
