@@ -1,4 +1,4 @@
-//! Where `WriteTo(OutStream)` without XmlWriteOptions writes and where it leaves the stream, as corpus PR 1867 measured it
+//! Where `WriteTo(OutStream)` without XmlWriteOptions writes and where it leaves the stream, as the corpus measured it
 //! (pinned, tests/al-language/xml/xml/XmlWriteToStreamWriters.al, codeunits 77584 "XML WriteTo Written
 //! Stream" and 77585 "XML WriteTo Encodings", the same values on BC 27.5, 28.5 and 29.0, through every OutStream encoding):
 //! - the bytes go to the stream's position, over what is there, in UTF-8 whatever the OutStream's encoding (ISO-8859-1 for a
@@ -265,7 +265,7 @@ fn main_after_stop(h: &Handle, w: Written, fresh: bool) -> Result<Option<Vec<u8>
 }
 
 /// Main appends a document or an element at the stream's position. After a `WriteTo` that left another state than main's
-/// ([`note_write_to`]) and something written since, that position is the one corpus PR 1867 measured, not main's, and what a
+/// ([`note_write_to`]) and something written since, that position is the one 77583-77587 measured, not main's, and what a
 /// later `WriteTo` outside [`measured_history`] does there is not measured: refused.
 pub(super) fn refuse_append_after_position_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
@@ -293,7 +293,7 @@ fn measured_after_text(recv: Receiver, h: &Handle, place: Place) -> bool {
     }
 }
 
-/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes corpus PR 1867
+/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes 77583-77587
 /// measured, the payload U+0001, into an OutStream made without an encoding on an empty Temp Blob: what was written up to the
 /// start of the value ([`Unwritable::value_start`]), none of it for an XmlAttribute without a namespace or prefix; in the
 /// document with a processing instruction first only the value of that instruction (form 31, :380). The streams:

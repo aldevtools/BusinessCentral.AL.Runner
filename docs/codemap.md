@@ -156,7 +156,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
-- `xml/read_stream_states.rs`: ReadFrom of streams corpus PR 1867 measured. Entry: `never_opened`.
+- `xml/read_stream_states.rs`: ReadFrom of the streams XmlReadFromStreamStates.al and XmlReadFromStreamEncodings.al measure. Entry: `never_opened`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: The document side of XmlPort import and export. Entry: `Elem`.
 

@@ -1,4 +1,4 @@
-//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams corpus PR 1867 measured beyond main's reads (pinned
+//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams the pinned corpus measured beyond main's reads (pinned
 //! tests/al-language/xml/xml/XmlReadFromStreamStates.al, XmlReadFromUntouchedInStream.al and
 //! XmlReadFromStreamEncodings.al, the same values on BC 27.5, 28.5 and 29.0): an InStream that was never opened, the statement
 //! form with XmlReadOptions of a read that fails, and bytes without a byte order mark that are no UTF-8 text.
