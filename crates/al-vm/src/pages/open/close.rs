@@ -216,6 +216,7 @@ impl Session {
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
+        self.relation_current_read_at_close(st)?;
         let page_run = self.page_run_close(st, action, via_action, test_close)?;
         let mapped = self.close_action(st, action);
         let action = mapped.as_str();

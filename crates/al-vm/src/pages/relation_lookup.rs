@@ -205,7 +205,7 @@ impl Session {
             None
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
-        let origin = self.relation_origin(st, idx, field, &related)?;
+        let origin = self.relation_origin(st, idx, field, &related, holds_value, start.as_ref())?;
         related.borrow_mut().relation_origin = origin;
         self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {

@@ -721,7 +721,11 @@ impl Session {
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
+        if (walked > 0 || self.reads_as_part(st))
+            && !single
+            && !one_row_read_once
+            && !Self::lookup_open_read_deferred(st, true)
+        {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
@@ -742,6 +746,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !Self::lookup_open_read_deferred(st, false)
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
@@ -1202,6 +1207,9 @@ impl Session {
     /// row of an opened page has a blank xRec); once it has run xRec is the row itself (corpus:"LT PnG GoTo Scan":
     /// GoToKeyFromTheFirstRow).
     pub(super) fn current_record_trigger(&mut self, st: &St, before: Option<Vec<Value>>) -> Result<(), Signal> {
+        if Self::lookup_reads_deferred(st) {
+            return Ok(());
+        }
         if let Some(prev) = before {
             self.set_xrec_fields(st, prev);
         }
@@ -2142,6 +2150,9 @@ impl Session {
             if first_is_cur && Self::same_key(&cur, &want) {
                 return Ok(Value::Boolean(true));
             }
+        }
+        if let Some(found) = self.relation_go_to_key(st, &want)? {
+            return Ok(found);
         }
         if st.borrow().read_up_from_last != ReadUpFromLast::Off {
             return self.go_to_key_from_the_last_row_read_up(st, &want);

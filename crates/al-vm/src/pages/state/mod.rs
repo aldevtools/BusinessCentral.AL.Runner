@@ -694,6 +694,8 @@ pub struct PageState {
     /// (`pages/relation_lookup_close.rs`).
     pub relation_origin: Option<crate::pages::relation_lookup_close::RelationOrigin>,
     pub relation_close: Option<crate::pages::relation_lookup_close::RelationClose>,
+    /// What the open of a relation lookup page from a List reads (`pages/relation_lookup_page.rs`).
+    pub relation_reads: crate::pages::relation_lookup_page::LookupReads,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.

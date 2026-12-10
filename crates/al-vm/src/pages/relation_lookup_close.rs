@@ -14,6 +14,7 @@
 //! `lookup_pre_open`).
 
 use super::pinned_shape::{PinnedCode, TestCall};
+use super::relation_lookup_page::{LookupStart, RowCode};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -77,11 +78,13 @@ impl Session {
     ///   are a repeater and fields of Rec without triggers (no action, no part), with no extension and no subscriber, over a
     ///   table that runs no code (`page_code_is`).
     pub(super) fn relation_origin(
-        &self,
+        &mut self,
         st: &St,
         idx: usize,
         field: &ir::Field,
         related: &St,
+        holds_value: bool,
+        start: Option<&Vec<Value>>,
     ) -> Result<Option<RelationOrigin>, Signal> {
         let engine = self.engine();
         let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
@@ -160,36 +163,56 @@ impl Session {
                 action_groups: false,
             },
         )?;
-        let served = match origin {
+        let shape = if matches!(origin, RelationOrigin::List | RelationOrigin::ListView | RelationOrigin::Card) {
+            self.relation_page_shape(related)
+        } else {
+            None
+        };
+        let served = match (origin, shape) {
+            (RelationOrigin::List | RelationOrigin::ListView, Some(shape)) => {
+                let rec = self.page_rec(related);
+                let rows = self.view_rows(&rec, usize::MAX)?;
+                let start = Self::lookup_start_of(holds_value, start, &rows);
+                let reads = Self::relation_reads_for(shape, start, rows.len());
+                // A List opened with OpenView is measured over the plain page, blank or holding the middle row of three
+                // (corpus-pr2059 CemLookupTests.al `ListFieldOpenView_*`, `ListFieldOpenViewHolds_*`).
+                let view_ok = plain && matches!(start, LookupStart::Blank | LookupStart::HeldRow { index: 1, of: 3 });
+                match (origin, reads) {
+                    (RelationOrigin::ListView, _) => view_ok.then_some(origin),
+                    (_, Some(reads)) => {
+                        related.borrow_mut().relation_reads = reads;
+                        Some(if plain { origin } else { RelationOrigin::ListCode })
+                    }
+                    (_, None) => None,
+                }
+            }
+            // A Card whose lookup page has code: the cells with OnOpenPage and an action (A) and with OnAfterGetRecord and
+            // OnAfterGetCurrRecord (D) over three rows, blank or holding the middle row for D (corpus-pr2059
+            // CemLookupPageTriggerTests.al:499-643 `CardFieldGetRecord_*`, `CardFieldActionOnOpen_*`).
+            (RelationOrigin::Card, Some(shape)) if !plain => {
+                let rec = self.page_rec(related);
+                let rows = self.view_rows(&rec, usize::MAX)?;
+                let start = Self::lookup_start_of(holds_value, start, &rows);
+                let measured = rows.len() == 3
+                    && shape.card_ok
+                    && match start {
+                        LookupStart::Blank => true,
+                        LookupStart::HeldRow { index: 1, of: 3 } => shape.rows == RowCode::Own,
+                        _ => false,
+                    };
+                measured.then_some(origin)
+            }
             _ if plain => Some(origin),
-            RelationOrigin::List if self.relation_page_code_measured(related) => Some(RelationOrigin::ListCode),
             _ => None,
         };
         if matches!(
             served,
             Some(RelationOrigin::List | RelationOrigin::ListCode | RelationOrigin::ListView)
-        ) {
+        ) || (served == Some(RelationOrigin::Card) && !plain)
+        {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationLookupCloseList);
         }
         Ok(served)
-    }
-
-    /// Whether the lookup page `related` of a List opened with OpenEdit, with more code than the plain pin, keeps the facts of
-    /// the cells with page code (assumption relation-lookup-close-list: corpus PR 2059, CemLookupPageCodeFixtures.al: CEM Codes
-    /// A with an action and OnOpenPage, CEM Codes B with a page extension that declares OnOpenPage and OnClosePage, CEM Codes C
-    /// with subscribers of OnOpenPageEvent and OnClosePageEvent; each a List with `Editable = false`): no property but the
-    /// plain ones and `Editable`, no part, OnQueryClosePage only of the page itself (no extension trigger, no
-    /// OnQueryClosePageEvent subscriber), and no subscriber that was not compiled. The code runs as written; an error out of it
-    /// is served only where those cells raise one (`relation_errors_served`, `relation_lookup_error`).
-    fn relation_page_code_measured(&self, related: &St) -> bool {
-        let engine = self.engine();
-        let object = related.borrow().object as usize;
-        let page = page_of(&engine, related);
-        super::pinned_shape::properties_within(&engine, object, &["editable"])
-            && page.controls.iter().all(|c| c.kind != ir::ControlKind::Part)
-            && page.ext_triggers.iter().all(|(n, _, _)| n != "onqueryclosepage")
-            && !engine.events.is_subscribed(object, "onqueryclosepageevent")
-            && !engine.events.any_missing_of(object)
     }
 
     /// Whether the lookup leaves out its own run of the lookup page's OnOpenPage before the open (`lookup_pre_open`): from a
@@ -207,7 +230,7 @@ impl Session {
     /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (corpus:"CEM Lookup Tests" `CemCodesModal` modes 0, 1, 2,
     /// 3, 11, 12, 13); from a List opened with OpenView without `GoToKey` (modes 0, 1, 2, 3 of corpus PR 2059
     /// `ListFieldOpenView_*`). After any other call the lookup closes and writes as before.
-    fn pinned_origin(st: &St) -> Option<RelationOrigin> {
+    pub(super) fn pinned_origin(st: &St) -> Option<RelationOrigin> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
         let origin = {
