@@ -122,5 +122,8 @@ fn the_neighbor_job_uploads_the_head_binary_it_builds() {
 fn a_neighbor_app_run_has_room_for_the_cold_dependency_compile() {
     let script = read("tools/neighbor-diff.sh");
     assert!(script.contains("app_run_cap=6G"), "tools/neighbor-diff.sh");
-    assert!(script.contains("cap \"$app_run_cap\" env \"${side_env[@]}\""), "tools/neighbor-diff.sh");
+    assert!(
+        script.contains("cap \"$app_run_cap\" env \"${side_env[@]}\""),
+        "tools/neighbor-diff.sh"
+    );
 }
