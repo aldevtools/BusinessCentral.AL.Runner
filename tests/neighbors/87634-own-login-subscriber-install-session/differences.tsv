@@ -1,0 +1,3 @@
+# key	entry
+NM Tests::GuardedExit_OtherCompany	ASSUMED login-own-registration-reads-alone (the session login of the test runs the subscriber; the served part is IsInstallSessionTests.al:65, :89)
+NM Tests::SoapExit_OtherCompany	ASSUMED login-own-registration-reads-alone (same)
