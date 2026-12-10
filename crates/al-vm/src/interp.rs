@@ -2490,8 +2490,8 @@ impl Session {
                 ir::Place::Local(i) => {
                     match self.engine.program.objects[f.object].routines[f.routine].locals.get(*i) {
                         Some(l) => Some(&l.ty),
-                        // A temporary that holds the array a call returned (`ir::Expr::IndexOf`, one index only): measured by
-                        // its length below.
+                        // A temporary that holds the array a call returned (`ir::Expr::IndexOf`): lowering emits it only for
+                        // a one-dimensional result and one index, so the array is read as one-dimensional.
                         None => {
                             n = 1;
                             None
