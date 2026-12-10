@@ -114,8 +114,8 @@ fn run_on(bc: &str, routine: &str) -> Result<al_builtins::value::Value, al_built
 
 /// Two to six deleted lines run OnNewRecord and OnAfterGetCurrRecord once on BC 28 and twice on BC 27 and from BC 29
 /// (corpus RtFilteredGoneRow.al:656 TD_LeavesKey_Line1WithUpdate_ThreeLines and :679 _TwoLines, `#if BC28PLUS and not BC29PLUS`;
-/// testpage/Y1WorksheetPostLog.al:161 Y1_Post_TwoLines, :177 Y1_Post_ThreeLines; al-runner issue 6292; four, five and six
-/// lines settle the same way: RtFilteredGoneRow.al:701 _FourLines, :724 _FiveLines, :747 _SixLines; al-runner issue 7197).
+/// corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines Y1_Post_ThreeLines; al-runner issue 6292; four, five and six
+/// lines settle the same way: corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FourLines _FourLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FiveLines _FiveLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_SixLines _SixLines; al-runner issue 7197).
 #[test]
 fn two_to_six_deleted_lines_run_the_triggers_as_the_major_does() {
     for routine in [

@@ -1,5 +1,5 @@
 //! A TestPage control over a table field whose AutoFormatExpression calls a procedure (al-runner issue 7850). The fills and
-//! steps of pages/controls/AutoFormatProcedureControl.al run it and a read takes what it gave; every other page and fetch keeps
+//! steps of corpus:"PG6 AF Procedure Control" run it and a read takes what it gave; every other page and fetch keeps
 //! main's answer (the procedure does not run, a read refuses), and after a pinned open a step outside the pinned ones refuses.
 
 /// The repro of al-runner issue 7850, unchanged.
@@ -364,7 +364,7 @@ fn the_issue_7850_repro_keeps_main_s_answer() {
 }
 
 // An OpenEdit runs its fill only when the next statement is the GoToRecord of the same TestPage: no AL code can read what the
-// OpenEdit alone ran (AutoFormatProcedureControl.al:239-241 counts both together).
+// OpenEdit alone ran (corpus:"PG6 AF Procedure Control"/RunBase counts both together).
 #[test]
 fn edit_open_with_code_before_the_go_to_record_keeps_main_s_answer() {
     main_kept(&[], "P.OpenEdit(); Check('openedit', 0); P.GoToRecord(T);");
@@ -404,7 +404,7 @@ fn a_procedure_that_writes_its_record_keeps_main_s_answer() {
 
 #[test]
 fn a_codeunit_procedure_that_calls_message_keeps_main_s_answer() {
-    // The probe's codeunit procedure only counts and exits (AutoFormatProcedureControl.al:161-165); one that also calls
+    // The probe's codeunit procedure only counts and exits (corpus:"PG6 AF Counter"/Next); one that also calls
     // Message is not measured.
     let next = [("NEXTBODY", "Calls += 1; Message('call %1', Calls); exit(FormatText);")];
     main_kept(&next, "P.OpenEdit(); P.GoToRecord(T);");

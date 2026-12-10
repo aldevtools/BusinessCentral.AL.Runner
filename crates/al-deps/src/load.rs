@@ -839,9 +839,9 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
-    // with a Description and a Logo (onprem session-system/PZPublishedApplicationColumns.al:46 and :150-160; onprem
-    // metadata/session-system/Y48PublishedApplication.al:161), and an app that depends on it has the dependency
-    // resolved (metadata/platform-tables/PlTNavApp.al:164). Only this id: any other package without source is skipped.
+    // with a Description and a Logo (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps, corpus:"PZ Published App Columns"/Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps; onprem
+    // corpus:"LT Y48 Published App"/PA_ApplicationRow_PackageIds), and an app that depends on it has the dependency
+    // resolved (corpus:"LT PlT NavApp"/Dependencies_Relations). Only this id: any other package without source is skipped.
     let listed = |c: &Candidate| c.has_source || c.id.eq_ignore_ascii_case(APPLICATION_APP_ID);
     let to_read: Vec<&PathBuf> = order
         .iter()

@@ -396,8 +396,8 @@ fn the_controls_pass_unmarked() {
 }
 
 /// A stand-in for the corpus fixture table "ALT Universal" with the code it has in a corpus run: no code of its own, one
-/// table extension whose field has an OnValidate (_fixtures/tables/ALTUniversalValidated.TableExt.al:5), and a manual
-/// OnAfterInsertEvent subscriber no test binds (_fixtures/events/ALTManualTableEventSubscriber.al), when `subscriber`.
+/// table extension whose field has an OnValidate (corpus:tableextension:"ALT Universal Validated Ext"), and a manual
+/// OnAfterInsertEvent subscriber no test binds (corpus:"ALT Manual Table Event Sub"), when `subscriber`.
 fn universal(subscriber: bool) -> String {
     let sub = if subscriber {
         r#"

@@ -165,7 +165,7 @@ fn run(vars: &str, body: &str) -> Result<Value, Signal> {
 
 #[test]
 fn sum_keeps_the_rows_whose_count_flowfield_passes() {
-    // Y17SumWhereFlowField.al:197 CalcSumWhereFlowField_Basic.
+    // corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_Basic CalcSumWhereFlowField_Basic.
     let r = run(
         "H: Record \"LT Y17 SW Header\"; T: Text; A: Code[20];",
         "foreach A in 'A,B,C'.Split(',') do begin H.Get(A); H.CalcFields(\"Sum No Detail\", \"Sum With Detail\"); \
@@ -176,7 +176,7 @@ fn sum_keeps_the_rows_whose_count_flowfield_passes() {
 
 #[test]
 fn negated_sum_average_min_and_max_over_the_passing_rows() {
-    // Y17SumWhereFlowField.al:227 CalcSumWhereFlowField_OtherMethods.
+    // corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_OtherMethods CalcSumWhereFlowField_OtherMethods.
     let r = run(
         "H: Record \"LT Y17 SW Header\"; T: Text; A: Code[20];",
         "foreach A in 'A,C'.Split(',') do begin H.Get(A); \
@@ -190,7 +190,7 @@ fn negated_sum_average_min_and_max_over_the_passing_rows() {
 
 #[test]
 fn a_filter_on_such_a_sum_selects_the_headers() {
-    // Y17SumWhereFlowField.al:272 CalcSumWhereFlowField_FilterOnHeader.
+    // corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_FilterOnHeader CalcSumWhereFlowField_FilterOnHeader.
     let r = run(
         "H: Record \"LT Y17 SW Header\"; T: Text;",
         "H.SetFilter(\"Sum With Detail\", '<>0'); if H.FindSet() then repeat T += H.\"Acct No.\" + ';'; until H.Next() = 0; \
@@ -201,7 +201,7 @@ fn a_filter_on_such_a_sum_selects_the_headers() {
 
 #[test]
 fn a_condition_flowfield_with_an_unset_flowfilter_and_a_sum_condition() {
-    // Y17SumWhereFlowField.al:303 CalcSumWhereFlowField_ConditionWithFlowFilter.
+    // corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_ConditionWithFlowFilter CalcSumWhereFlowField_ConditionWithFlowFilter.
     let r = run(
         "H: Record \"LT Y17 SW Header\";",
         "H.Get('A'); H.CalcFields(\"Sum In Period\", \"Sum Detail Amount NonZero\"); \
@@ -212,7 +212,7 @@ fn a_condition_flowfield_with_an_unset_flowfilter_and_a_sum_condition() {
 
 #[test]
 fn a_negated_count_with_such_a_condition_stays_refused() {
-    // Only a sign on sum is pinned (Y17SumWhereFlowField.al:227).
+    // Only a sign on sum is pinned (corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_OtherMethods).
     let src = format!(
         "{TABLES}\ntable 91815 \"LT Y17 SW Neg\" {{ fields {{ field(1; K; Code[20]) {{ }} \
          field(2; N; Integer) {{ FieldClass = FlowField; CalcFormula = - count(\"LT Y17 SW Entry\" where(\"Detail Count\" = const(0))); }} }} }}\n\

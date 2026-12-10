@@ -1,5 +1,5 @@
 //! `HttpClient.AddCertificate` reads the certificate when it is called. Pinned by
-//! http/client/P108Cert1.al:21-40 (Text) and P108Cert2.al:21-37 (SecretText): an empty
+//! corpus:"LT P108 Http Cert Text"/P108_AddCertificateText (Text) and corpus:"LT P108 Http Cert Secret"/P108_AddCertificateSecret (SecretText): an empty
 //! certificate raises HttpRequest:Argument, text that is not Base64 HttpRequest:Format, Base64 of a cut DER sequence
 //! (`MIIB`) HttpRequest:Cryptographic, each with the generic request error text. Every other certificate is not pinned and
 //! is refused (issue 6484).

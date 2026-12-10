@@ -42,7 +42,7 @@ macro_rules! base {
 
 #[test]
 fn write_text_then_read_text_round_trips_through_the_table() {
-    // streams/TestInOutStream.al InOutStream_WriteText_ReadText_Roundtrips.
+    // corpus:"Test InOutStream" InOutStream_WriteText_ReadText_Roundtrips.
     let t = text(
         BASE,
         "B.Code := 'T1'; B.Data.CreateOutStream(O); O.WriteText('Hello World'); B.Insert();
@@ -53,7 +53,7 @@ fn write_text_then_read_text_round_trips_through_the_table() {
 
 #[test]
 fn sequential_write_text_calls_are_concatenated() {
-    // streams/TestArrayStreamContracts.al InStream_Sequential_WriteText_ConcatenatesContent.
+    // corpus:"Test Array Stream Contracts" InStream_Sequential_WriteText_ConcatenatesContent.
     let t = text(
         BASE,
         "B.Code := 'S1'; B.Data.CreateOutStream(O); O.WriteText('First'); O.WriteText('Second'); B.Insert();
@@ -64,7 +64,7 @@ fn sequential_write_text_calls_are_concatenated() {
 
 #[test]
 fn an_unloaded_blob_reads_empty_until_calc_fields() {
-    // streams/TestBlob.al Blob_Get_WithoutCalcFields_InStreamReadsEmpty; TestInOutStream.al
+    // corpus:"Test Blob" Blob_Get_WithoutCalcFields_InStreamReadsEmpty; corpus:"Test InOutStream"
     // InOutStream_WriteText_BlobHasValue (HasValue is true after Get without CalcFields).
     let t = text(
         BASE,
@@ -77,7 +77,7 @@ fn an_unloaded_blob_reads_empty_until_calc_fields() {
 
 #[test]
 fn has_value_and_length() {
-    // streams/TestBlob.al Blob_HasValue_Empty_ReturnsFalse, _AfterWrite_ReturnsTrue, Blob_Length_AfterWrite_GreaterThanZero.
+    // corpus:"Test Blob" Blob_HasValue_Empty_ReturnsFalse, _AfterWrite_ReturnsTrue, Blob_Length_AfterWrite_GreaterThanZero.
     let t = text(
         BASE,
         "B.Code := 'B1'; B.Insert(); B.Get('B1'); exit(Format(B.Data.HasValue()));",
@@ -93,8 +93,8 @@ fn has_value_and_length() {
 
 #[test]
 fn eos_reset_position_and_binary_integers() {
-    // streams/TestInOutStream.al InOutStream_EOS_EmptyStream_ReturnsTrue, InOutStream_Write_Integer_ReadInteger;
-    // TestArrayStreamContracts.al InStream_EOS_AfterFullRead and InStream_ResetPosition_AllowsReread.
+    // corpus:"Test InOutStream" InOutStream_EOS_EmptyStream_ReturnsTrue, InOutStream_Write_Integer_ReadInteger;
+    // corpus:"Test Array Stream Contracts" InStream_EOS_AfterFullRead and InStream_ResetPosition_AllowsReread.
     let t = text(
         BASE,
         "B.Code := 'T4'; B.Data.CreateOutStream(O); O.WriteText(''); B.Insert(); B.Get('T4'); B.CalcFields(Data);
@@ -117,7 +117,7 @@ fn eos_reset_position_and_binary_integers() {
 
 #[test]
 fn copy_stream_copies_what_the_source_stream_holds() {
-    // streams/TestBlob.al Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty.
+    // corpus:"Test Blob" Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty.
     let t = text(
         base!("Src: Record \"ALT Blob\"; D: OutStream; DI: InStream; SI: InStream;"),
         "Src.Code := 'CS1'; Src.Data.CreateOutStream(O); O.WriteText('OriginalContent'); Src.Insert();
@@ -136,7 +136,7 @@ fn copy_stream_copies_what_the_source_stream_holds() {
 
 #[test]
 fn an_uncommitted_blob_write_stays_local_to_a_database_record() {
-    // streams/TestBlobUncommittedWriteIsolation.al: second instance reads empty, re-Get discards,
+    // corpus:"Test Blob Uncomm Isolation": second instance reads empty, re-Get discards,
     // Modify persists.
     let t = text(
         base!("R: Record \"ALT Blob\"; RI: InStream; RT: Text;"),
@@ -162,7 +162,7 @@ fn an_uncommitted_blob_write_stays_local_to_a_database_record() {
 
 #[test]
 fn a_temporary_record_holds_the_blob_by_reference() {
-    // streams/TestBlobUncommittedWriteIsolation.al TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite:
+    // corpus:"Test Blob Uncomm Isolation" TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite:
     // the temporary store holds the record's own Blob, so an unpersisted write is visible after Get.
     let t = text(
         "B: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; T: Text;",
@@ -174,7 +174,7 @@ fn a_temporary_record_holds_the_blob_by_reference() {
 
 #[test]
 fn calc_fields_keeps_an_uncommitted_in_memory_write() {
-    // streams/TestBlobCalcFieldsUncommittedWrite.al.
+    // corpus:"Test Blob CalcFields Uncomm".
     let t = text(
         BASE,
         "B.Init(); B.Code := 'UNCOMMITTED'; B.Insert(true); Clear(B.Data); B.Data.CreateOutStream(O); O.WriteText('HELLO-BYTES');
@@ -191,7 +191,7 @@ fn calc_fields_keeps_an_uncommitted_in_memory_write() {
 
 #[test]
 fn an_empty_blob_that_was_not_loaded_has_length_zero() {
-    // streams/TestProbeStreamContracts.al:BlobLength_EmptyUnloaded.
+    // corpus:"PA Stream Contracts"/BlobLength_EmptyUnloaded.
     let t = text(
         BASE,
         "B.Code := 'X'; B.Insert(); B.Get('X'); exit(Format(B.Data.Length()) + Format(B.Data.HasValue()));",
@@ -201,7 +201,7 @@ fn an_empty_blob_that_was_not_loaded_has_length_zero() {
 
 #[test]
 fn write_text_without_a_text_writes_carriage_return_line_feed() {
-    // streams/TestStreamsRuntimeContracts.al:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed.
+    // corpus:"Probe Streams Contracts"/OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed.
     let t = text(
         base!("V: Byte; N: Integer; H: Text;"),
         "B.Data.CreateOutStream(O); O.WriteText('abc'); O.WriteText(); O.WriteText('def'); B.Data.CreateInStream(I);
@@ -212,7 +212,7 @@ fn write_text_without_a_text_writes_carriage_return_line_feed() {
 
 #[test]
 fn the_default_encoding_is_code_page_437() {
-    // streams/TestStreamsRuntimeContracts.al:WriteText_DefaultEncodingIsWindows1252_NotUtf8 and
+    // corpus:"Probe Streams Contracts"/WriteText_DefaultEncodingIsWindows1252_NotUtf8 and
     // :WriteText_ExplicitEncodings_Bytes: e acute is the one byte 82 by default (code page 437), two in UTF8, and UTF16 is
     // two bytes per character with no byte order mark.
     let vars = base!("V: Byte; N: Integer; H: Text; E: Char;");
@@ -231,7 +231,7 @@ fn the_default_encoding_is_code_page_437() {
 
 #[test]
 fn read_text_ends_at_a_line_feed_and_drops_carriage_returns() {
-    // streams/TestStreamsRuntimeContracts.al:InStream_ReadText_SplitsAtLineFeed_AndDropsALoneCarriageReturn.
+    // corpus:"Probe Streams Contracts"/InStream_ReadText_SplitsAtLineFeed_AndDropsALoneCarriageReturn.
     let lines = |content: &str| {
         text(
             base!("Cr: Text[1]; Lf: Text[1]; L: Text;"),
@@ -252,7 +252,7 @@ fn read_text_ends_at_a_line_feed_and_drops_carriage_returns() {
 
 #[test]
 fn create_out_stream_keeps_the_content_and_an_in_stream_is_live() {
-    // streams/TestStreamsRuntimeContracts.al:BlobField_CreateOutStream_DoesNotEmptyExistingData and
+    // corpus:"Probe Streams Contracts"/BlobField_CreateOutStream_DoesNotEmptyExistingData and
     // :InStream_CreatedBeforeAWrite_SeesTheWrite.
     let t = text(
         base!("C: Text;"),
@@ -271,7 +271,7 @@ fn create_out_stream_keeps_the_content_and_an_in_stream_is_live() {
 
 #[test]
 fn binary_forms_of_the_types_the_probe_measured() {
-    // streams/TestStreamsRuntimeContracts.al:OutStream_Write_BinaryFormsOfEachType (Integer, Boolean,
+    // corpus:"Probe Streams Contracts"/OutStream_Write_BinaryFormsOfEachType (Integer, Boolean,
     // BigInteger, Time and Text).
     let hex = |write: &str| {
         text(
@@ -342,7 +342,7 @@ fn binary_forms_of_a_date_and_a_decimal() {
 
 #[test]
 fn array_helpers() {
-    // streams/TestArrayStreamContracts.al CompressArray / CopyArray / ArrayLen.
+    // corpus:"Test Array Stream Contracts" CompressArray / CopyArray / ArrayLen.
     let t = text(
         "A: array[5] of Text[50]; N: Integer;",
         "A[1] := 'first'; A[3] := 'third'; A[5] := 'fifth'; N := CompressArray(A); exit(Format(N) + A[1] + A[2] + A[3] + '[' + A[4] + A[5] + ']');",
@@ -360,16 +360,16 @@ fn array_helpers() {
     assert_eq!(t, "203040");
     let t = text("A: array[7] of Integer;", "exit(Format(ArrayLen(A)));");
     assert_eq!(t, "7");
-    // streams/TestArrayStreamContracts.al ArrayLen_2D_FirstDimension / _SecondDimension.
+    // corpus:"Test Array Stream Contracts" ArrayLen_2D_FirstDimension / _SecondDimension.
     let t = text(
         "A: array[3, 4] of Integer;",
         "exit(Format(ArrayLen(A, 1)) + Format(ArrayLen(A, 2)));",
     );
     assert_eq!(t, "34");
-    // streams/TestStreamsRuntimeContracts.al:ArrayLen_MultiDimensional_WithAndWithoutDimension: the total.
+    // corpus:"Probe Streams Contracts"/ArrayLen_MultiDimensional_WithAndWithoutDimension: the total.
     let t = text("A: array[2, 3] of Integer;", "exit(Format(ArrayLen(A)));");
     assert_eq!(t, "6");
-    // A dimension outside the array raises when the call runs (collections/Arrays.al:ArrayLen_Values).
+    // A dimension outside the array raises when the call runs (corpus:"LT SyT Arrays"/ArrayLen_Values).
     assert!(matches!(
         run("A: array[3, 4] of Integer;", "exit(Format(ArrayLen(A, 3)));"),
         Err(Signal::Error(_))
@@ -378,7 +378,7 @@ fn array_helpers() {
 
 #[test]
 fn pad_str_pads_on_the_right() {
-    // streams/TestInOutStream.al InOutStream_LongText_PreservesContent: PadStr('', 200, 'X').
+    // corpus:"Test InOutStream" InOutStream_LongText_PreservesContent: PadStr('', 200, 'X').
     let t = text(
         "S: Text;",
         "S := PadStr('', 5, 'X'); exit(S + Format(StrLen(PadStr('ab', 4))));",
@@ -388,10 +388,10 @@ fn pad_str_pads_on_the_right() {
 
 #[test]
 fn renaming_a_temporary_record_with_a_blob() {
-    // streams/TestBlobRenameIsolation.al TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue: a Blob persisted
+    // corpus:"Test Blob Rename Isolation" TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue: a Blob persisted
     // with Modify is lost across a temporary Rename, while an unpersisted write survives
     // (TempBlob_UncommittedWrite_Rename_SameInstanceReGet_KeepsWrite); a stream over the record's Blob reads nothing right
-    // after the Rename either way (streams/TestProbeStreamContracts.al:TempRename_UnpersistedBlobWrite, TempRename_PersistedBlobWrite).
+    // after the Rename either way (corpus:"PA Stream Contracts"/TempRename_UnpersistedBlobWrite, TempRename_PersistedBlobWrite).
     let vars = "B: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; T: Text;";
     let after = "B.Rename('B'); B.Get('B'); B.CalcFields(Data); B.Data.CreateInStream(I); I.ReadText(T); exit(Format(B.Data.HasValue()) + '|' + T);";
     assert_eq!(
@@ -428,7 +428,7 @@ fn renaming_a_temporary_record_with_a_blob() {
 
 #[test]
 fn text_encodings_decide_the_bytes_per_character() {
-    // text/TestTextEncodingWindows.al: TextEncoding::Windows writes one byte per representable character
+    // corpus:"TEW Tests": TextEncoding::Windows writes one byte per representable character
     // (cp1252: em dash, euro, e acute, no-break space) and round-trips them; UTF8 writes more bytes for the
     // same text and round-trips; ASCII costs one byte either way.
     let sample = "A' + Format(E1) + Format(E2) + Format(E3) + Format(E4) + 'Z";
@@ -443,13 +443,13 @@ fn text_encodings_decide_the_bytes_per_character() {
     };
     assert_eq!(text(vars, &write("Windows")), "6|Yes");
     assert_eq!(text(vars, &write("UTF8")), "12|Yes");
-    // UTF16 is two bytes per character (streams/TestStreamsRuntimeContracts.al:WriteText_ExplicitEncodings_Bytes).
+    // UTF16 is two bytes per character (corpus:"Probe Streams Contracts"/WriteText_ExplicitEncodings_Bytes).
     assert_eq!(text(vars, &write("UTF16")), "12|Yes");
 }
 
 #[test]
 fn json_write_to_an_out_stream_writes_utf8_whatever_the_stream_encoding() {
-    // streams/ProbeJsonAndInStreamBytes.al:WriteTo_OutStream_Windows_AsciiAndNonAscii, :..._Utf16_...,
+    // corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Windows_AsciiAndNonAscii, :..._Utf16_...,
     // :..._MsDos_...: the bytes are UTF-8 on every stream (BC 27.5).
     let read =
         "B.Data.CreateInStream(I); while not I.EOS() do begin I.Read(V); N := V; T += Format(N) + ','; end; exit(T);";
@@ -479,7 +479,7 @@ fn json_write_to_an_out_stream_writes_non_ascii_text_as_utf8_on_a_utf8_stream() 
 
 #[test]
 fn json_write_to_an_out_stream_writes_the_compact_text_the_text_overload_gives() {
-    // The text is pinned by json/TestJsonArray.al:90 and json/TestJsonRuntimeContracts.al
+    // The text is pinned by corpus:"Test JsonArray"/JsonArray_WriteTo_ProducesArray and corpus:"Probe Json Contracts"
     // (JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder); a stream receives the same characters.
     // The stream encoding is not pinned for JSON (docs/probes-needed.md), so only text that is
     // identical in UTF-8 and the single-byte code pages is written to a Windows stream.
@@ -503,7 +503,7 @@ fn json_write_to_an_out_stream_writes_the_compact_text_the_text_overload_gives()
 
 #[test]
 fn json_write_to_an_out_stream_does_not_move_the_stream_and_is_refused_after_other_writes() {
-    // streams/PnC20JsonStreams.al:WriteTo_DefaultStream_And_Appending: a second WriteTo writes over the
+    // corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending: a second WriteTo writes over the
     // first one's bytes, the blob is not emptied (`[1,2]1}`). After other writes the place is not pinned.
     let t = text(
         base!("A: JsonArray; J: JsonObject;"),
@@ -519,8 +519,8 @@ fn json_write_to_an_out_stream_does_not_move_the_stream_and_is_refused_after_oth
 
 #[test]
 fn json_read_from_an_in_stream_parses_what_the_stream_holds() {
-    // The same parse as ReadFrom(Text) (json/TestJsonObject.al, TestJsonArray.al); the stream's
-    // rest is read and the position does not move (streams/PnC20JsonStreams.al:ReadFrom_RestOfStream). The bytes are taken as UTF-8 only where that
+    // The same parse as ReadFrom(Text) (corpus:"Test JsonObject", corpus:"Test JsonArray"); the stream's
+    // rest is read and the position does not move (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream). The bytes are taken as UTF-8 only where that
     // equals the stream's own reading (docs/probes-needed.md).
     let vars = base!("A: JsonArray; J: JsonObject; Ok: Boolean;");
     assert_eq!(
@@ -550,7 +550,7 @@ fn json_read_from_an_in_stream_parses_what_the_stream_holds() {
         "B.Data.CreateOutStream(O, TextEncoding::UTF16); O.WriteText('[1]'); B.Data.CreateInStream(I, TextEncoding::UTF16); Ok := A.ReadFrom(I); exit('');"
     ));
     // UTF-8 bytes on a default stream parse, whatever the stream's encoding
-    // (streams/ProbeJsonAndInStreamBytes.al:ReadFrom_InStream_WithBomAndWithout).
+    // (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout).
     assert_eq!(
         text(
             vars,
@@ -575,7 +575,7 @@ fn json_write_to_then_read_from_a_stream_round_trips() {
 
 #[test]
 fn read_into_a_text_reads_back_what_write_of_a_text_wrote() {
-    // streams/TestStreamsRuntimeContracts.al:OutStream_Write_BinaryFormsOfEachType pins Write(Text)
+    // corpus:"Probe Streams Contracts"/OutStream_Write_BinaryFormsOfEachType pins Write(Text)
     // as the characters and a zero byte. Read(Text) takes the characters up to that zero byte; a
     // stream without one is refused (what BC reads then is not pinned).
     let t = text(
@@ -585,7 +585,7 @@ fn read_into_a_text_reads_back_what_write_of_a_text_wrote() {
     );
     assert_eq!(t, "abc|de|Yes");
     // A stream without a zero byte gives the rest, with no error
-    // (streams/ProbeJsonAndInStreamBytes.al:InStreamRead_Text_OnWriteTextContent_NoTerminator).
+    // (corpus:"Probe Json Stream Bytes"/InStreamRead_Text_OnWriteTextContent_NoTerminator).
     assert_eq!(
         text(
             base!("A: Text;"),
@@ -595,11 +595,11 @@ fn read_into_a_text_reads_back_what_write_of_a_text_wrote() {
     );
 }
 
-// streams/PnE04Streams.al:118 ReadText_Utf8_NonAscii (`7|wörld` with a zero byte after it) and, on corpus branch
+// corpus:"LT PnE Stream Read"/ReadText_Utf8_NonAscii ReadText_Utf8_NonAscii (`7|wörld` with a zero byte after it) and, on corpus branch
 // al-runtime-rs-staging-pub-to, TO_ReadText_NonAscii_NoTerminator (`7|wörld` without one, assumption
 // utf-eight-read-non-ascii-unterminated). A UTF-16 stream reads each unit as its character, the count two bytes per character
-// plus two (streams/instream-outstream/StreamReadMatrix.al:270 Matrix_EacuteUtf8 `u16 len -1`; session-system/
-// Y18NavAppResourceEncodings.al:73 `utf16 read` of the same bytes).
+// plus two (corpus:"LT TF Stream Read Matrix"/Matrix_EacuteUtf8#'u16 len -1' Matrix_EacuteUtf8 `u16 len -1`; session-system/
+// corpus:"LT Y18 Res Encodings"/Utf16LeWithoutBom#'utf16 read' `utf16 read` of the same bytes).
 #[test]
 fn read_into_a_text_takes_non_ascii_characters_on_a_utf8_stream() {
     let vars = base!("N: Integer;");
@@ -621,7 +621,7 @@ fn read_into_a_text_takes_non_ascii_characters_on_a_utf8_stream() {
     );
 }
 
-// streams/DdStreamLeads.al:502 (Item68_Utf8Bom `read utf8`): Read(Text) of a UTF-8 stream skips the mark.
+// corpus:"LT DD Stream Leads"/Item68_Utf8Bom#'read utf8' (Item68_Utf8Bom `read utf8`): Read(Text) of a UTF-8 stream skips the mark.
 // File Management.GetFileContents reads a report's SaveAsXml file (EF BB BF first) this way for Library - Report Dataset.
 #[test]
 fn read_into_a_text_of_a_utf8_stream_skips_a_byte_order_mark() {
@@ -679,8 +679,8 @@ fn a_blob_copied_from_an_unloaded_temporary_row_is_empty() {
 }
 
 // Gap C3-18: Write(Text) of Cyrillic and Japanese text: UTF-8 and UTF-16 bytes with the zero terminator, '?' for each character on a
-// Windows, MS-DOS or default stream (streams/instream-outstream/Y38Utf8Write.al N1, N2, N3; errors/lt-ms-refusals-132/
-// P132OutStreamUnicode.al:81-83, :127-134); Read(Text) on UTF-8 gives the text back and 1 at the end.
+// Windows, MS-DOS or default stream (corpus:"LT Y38 UW Tests" N1, N2, N3; errors/lt-ms-refusals-132/
+// corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin, corpus:"LT P132 OutStream Unicode"/P132_Write_PerEncoding_Japanese); Read(Text) on UTF-8 gives the text back and 1 at the end.
 #[test]
 fn write_text_of_cyrillic_writes_the_bytes_of_the_encoding() {
     let hex = "Ret: Integer; H: Text; By: Byte;";
@@ -716,7 +716,7 @@ fn write_text_of_cyrillic_writes_the_bytes_of_the_encoding() {
 
 #[test]
 fn read_text_of_utf8_cyrillic_gives_it_back_and_one_at_the_end() {
-    // Y38Utf8Write.al N3: Write('Привет') + Write('ab'), then three reads.
+    // corpus:"LT Y38 UW Tests" N3: Write('Привет') + Write('ab'), then three reads.
     let t = text(
         &format!("{BASE} N1: Integer; N2: Integer; N3: Integer; T2: Text; T3: Text;"),
         "B.Code := 'U'; B.Data.CreateOutStream(O, TextEncoding::UTF8); O.Write('Привет'); O.Write('ab'); B.Insert();
@@ -745,7 +745,7 @@ fn json_stream_text(vars: &str, json: &str, read: &str) -> String {
 
 #[test]
 fn json_value_read_from_a_stream_that_holds_one_whole_string() {
-    // json/json/P101Streams.al:71, :114-116: `read_ok` Yes, `read_back` "hello".
+    // corpus:"LT P101 Streams"/P101_ValueStreams#'read_ok', corpus:"LT P101 Streams"/P101_ValueStreams: `read_ok` Yes, `read_back` "hello".
     let t = json_stream_text(
         "V: JsonValue;",
         "\"hello\"",
@@ -763,7 +763,7 @@ fn json_value_read_from_a_stream_that_holds_one_whole_string() {
 
 #[test]
 fn json_token_read_from_a_stream_that_holds_a_string_and_more_text() {
-    // json/json/P101Streams.al:162-167: `"text"` written over `{"a":[1,2,{"b":null}]}` (CreateOutStream does not empty
+    // corpus:"LT P101 Streams"/P101_TokenStreams: `"text"` written over `{"a":[1,2,{"b":null}]}` (CreateOutStream does not empty
     // the Blob), `text_ok` Yes, `text_isvalue` Yes.
     let t = json_stream_text(
         "K: JsonToken;",
@@ -771,7 +771,7 @@ fn json_token_read_from_a_stream_that_holds_a_string_and_more_text() {
         "T := Format(K.ReadFrom(I)); exit(T + '|' + Format(K.IsValue()) + '|' + K.AsValue().AsText());",
     );
     assert_eq!(t, "Yes|Yes|text");
-    // The stream holds one whole string: json/json/JsonTokenValueReadFromStream.al:92, :112-115 (`string_json` "s").
+    // The stream holds one whole string: corpus:"LT P166 Json Token Stream"/JsonToken_ReadFromStream_Scalars (`string_json` "s").
     let t = json_stream_text(
         "K: JsonToken;",
         "\"s\"",
@@ -795,7 +795,7 @@ fn json_token_read_from_a_stream_keeps_a_raw_control_in_a_member_value() {
 fn json_read_from_a_stream_that_starts_with_a_string_refuses_what_is_not_pinned() {
     let refused =
         |vars: &str, json: &str, read: &str| matches!(json_stream(vars, json, read), Err(Signal::Unsupported(_)));
-    // The JsonObject statement form raises the error (streams/ProbeJsonAndInStreamBytes.al:146-170).
+    // The JsonObject statement form raises the error (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_AfterPartialRead_ReadsTheRest).
     match json_stream("J: JsonObject;", "\"a\":2}", "J.ReadFrom(I); exit('');") {
         Err(Signal::Error(e)) => assert_eq!(
             e.message,

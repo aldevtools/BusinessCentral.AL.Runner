@@ -122,6 +122,27 @@ impl Session {
         }
     }
 
+    /// `Op::StoreRecordOfVariant`: `v`, what a Variant gave a Record slot, into place `p`. A record goes in as
+    /// `var_option::Store::AssignRecordOfVariant`, which writes as `:=` does and tells `records/whole_write_cells.rs` that
+    /// the source is a Variant; any other value as `:=`.
+    #[inline(never)]
+    fn store_record_of_variant(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
+        let how = match v {
+            Value::Record(_) => crate::var_option::Store::AssignRecordOfVariant,
+            _ => crate::var_option::Store::Assign,
+        };
+        self.write_as(&chunk.places[p as usize], v, f, how)
+    }
+
+    /// `Op::StoreVarSectionValue` and `Op::StoreRecordOfVariant`: the two stores below, one arm of `run_range`.
+    fn store_pair(&mut self, chunk: &Chunk, op: Op, f: &mut Frame) -> Result<(), Signal> {
+        match op {
+            Op::StoreRecordOfVariant { p, a } => self.store_record_of_variant(chunk, p, take(f, a, chunk.nlocals), f),
+            Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, chunk.nlocals), f),
+            _ => unreachable!("run_range sends only the two store ops here"),
+        }
+    }
+
     /// `Op::StoreVarSectionValue`: `v`, a variable of the running routine's `var` section, into element place `p` of an
     /// array of memberless Options (`var_option::Store::AssignVarSection`).
     fn store_var_section(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
@@ -236,9 +257,6 @@ impl Session {
             pc < end
         } {
             let op = code[pc];
-            if let Some(why) = super::reach::step(chunk, &op, &f.locals) {
-                return Err(Signal::unsupported(why));
-            }
             pc += 1;
             match op {
                 Op::Move { d, a } => {
@@ -263,7 +281,7 @@ impl Session {
                     }
                 }
                 Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
-                Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
+                Op::StoreVarSectionValue { .. } | Op::StoreRecordOfVariant { .. } => self.store_pair(chunk, op, f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
                     let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
@@ -478,12 +496,16 @@ impl Session {
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
-                Op::JumpLt { a, b, t } | Op::JumpGt { a, b, t } => {
-                    let jump = match op {
-                        Op::JumpLt { .. } => std::cmp::Ordering::Less,
-                        _ => std::cmp::Ordering::Greater,
-                    };
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == jump {
+                Op::JumpLt { a, b, t } => {
+                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Less
+                    {
+                        pc = t as usize;
+                    }
+                }
+                Op::JumpGt { a, b, t } => {
+                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])?
+                        == std::cmp::Ordering::Greater
+                    {
                         pc = t as usize;
                     }
                 }
@@ -493,7 +515,7 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
+                Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -529,7 +551,6 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                super::reach::caught();
                 self.catch_error(*e)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
@@ -542,11 +563,22 @@ impl Session {
     /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
-    fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
+    fn op_assert(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        stop: usize,
+        from: u16,
+        lone: bool,
+    ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
+        // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
+        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
         let body = self.run_range::<true>(chunk, f, pc, stop);
+        self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
@@ -561,7 +593,6 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
-                super::reach::caught();
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 // The statements the error left open are closed.
@@ -620,7 +651,6 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
-        self.runner_log_op(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -792,7 +822,6 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.runner_log_op(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1402,7 +1431,6 @@ impl Session {
     /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        self.runner_log_op(Some(site.id));
         let v = match (site.plain, site.native, site.stream_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
             (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
@@ -1501,6 +1529,7 @@ impl Session {
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
+                    self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1585,6 +1614,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
         }
+        let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(
             native,
             site.id,
@@ -1601,6 +1631,7 @@ impl Session {
         }
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
+            self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;

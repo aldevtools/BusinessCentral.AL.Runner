@@ -1,5 +1,6 @@
 //! Writing a control and the `TestField` methods. Entry points: `control_set_value`,
 //! `test_control_op`.
+use super::ext_validate_part_reads::PartProbe;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
@@ -240,9 +241,11 @@ impl Session {
         if update_asked && st.borrow().lookup_setting_value {
             self.defer_lookup_refresh(st);
         }
+        let part_updates = Self::part_updates_in_validate(st);
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.link_again_after_host_validate(st)?;
+            self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -405,7 +408,11 @@ impl Session {
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
         // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
         let caption = self.control_caption(st, idx)?;
-        let fmt = self.set_value_format(st, idx)?;
+        let fmt = al_builtins::pagefmt::ControlFormat {
+            work_date: self.work_date_day(),
+            today: Some(self.today_day_number()),
+            ..self.control_format(st, idx)?
+        };
         let mut arg = args.first().cloned().unwrap_or(Value::Null);
         self.table_values_allowed_entry(st, idx, &ty, &mut arg, &current, from_variant)?;
         if self.request_record_choice_type(st, idx).is_some() {
@@ -2132,6 +2139,7 @@ impl Session {
                     hit(Assumption::ExtValidateVariableControlPageTypes)
                         && (!reads.property || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
                         && (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
+                        && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
                 }
                 None => false,
             },
@@ -2196,9 +2204,17 @@ impl Session {
         // ModifyVariableControl_AfterPartReads_ListPlus_OpenNew_VisibleOfPart `rows after read = 2`), which the test client here
         // does not do: refused.
         let new_host = s.mode == PageMode::New;
+        let host = s.object as usize;
+        let mut part_probes = Vec::new();
         let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
             && s.tree_calls.iter().all(|c| match c.part {
-                Some(_) => list_plus && !new_host && self.part_read_measured(page, c),
+                Some(_) => {
+                    let probe = (list_plus && !new_host)
+                        .then(|| self.part_read_measured(host, page, c))
+                        .flatten();
+                    part_probes.extend(probe);
+                    probe.is_some()
+                }
                 None => {
                     (!c.failed || property_read(c) && failed_as_measured(c))
                         && match c.call {
@@ -2210,7 +2226,8 @@ impl Session {
             });
         let reads = ReadsBefore {
             property: s.tree_calls.iter().any(|c| c.part.is_none() && property_read(c)),
-            part: s.tree_calls.iter().any(|c| c.part.is_some()),
+            part: part_probes.contains(&PartProbe::NoCodeParts),
+            load_part: part_probes.contains(&PartProbe::LoadParts),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2315,6 +2332,9 @@ impl Session {
 struct ReadsBefore {
     /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
     property: bool,
-    /// `Editable()` or `Visible()` of a part or of a column of a part (`part_read_measured`, corpus PR 2006).
+    /// `Editable()` or `Visible()` of a part or of a column of a part with no code (`part_read_measured`, corpus PR 2006).
     part: bool,
+    /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
+    /// 2039).
+    load_part: bool,
 }
