@@ -173,7 +173,6 @@ impl Session {
             unpinned_buffer: None,
             view_assumption: None,
             buffer_assumption: None,
-            xrec_stamp: None,
             failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
