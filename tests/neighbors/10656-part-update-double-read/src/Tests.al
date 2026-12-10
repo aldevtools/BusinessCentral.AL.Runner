@@ -1,6 +1,7 @@
 // Tests of the neighbor app of al-runner issue 10668 (open item 2, from 10656). Each test opens a host of Objects.al and checks the log of its open
-// against main's answer, or BC's for the cells' shape (corpus PR 2072). The part's first find is logged with the Which the
-// runner asks today: `Check` reads `=><` as `=>` so the rows read decide (the Which is al-runner issue 10481).
+// against main's answer, or BC's for the cells' shape (corpus PR 2072). The runner asks the part's first find with `=><`
+// where BC asks `=>` (al-runner issue 10481, served by runner PR 10506, not by this change): `Check` reads that first `=><`
+// as `=>`, and only that one, so the rows read and the Which of every later find decide.
 codeunit 70660 "NB10656 Tests"
 {
     Subtype = Test;
@@ -17,8 +18,12 @@ codeunit 70660 "NB10656 Tests"
     end;
 
     local procedure Check(Have: Text; Want: Text)
+    var
+        At: Integer;
     begin
-        Have := Have.Replace('F:=><=', 'F:=>=');
+        At := StrPos(Have, 'F:=><=');
+        if At > 0 then
+            Have := CopyStr(Have, 1, At - 1) + 'F:=>=' + CopyStr(Have, At + StrLen('F:=><='));
         if Have <> Want then
             Error('open log %1, want %2', Have, Want);
     end;

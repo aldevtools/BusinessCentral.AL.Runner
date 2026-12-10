@@ -200,7 +200,9 @@ impl Session {
     }
 
     /// Which cell's host `st` is, by its code alone: the host page, its part, their table and the procedures they call read
-    /// line for line as the probe's (`pinned_body`), with no extension or subscriber.
+    /// line for line as the probe's (`pinned_body`), with no extension or subscriber. It runs at every list open of a page
+    /// with one part, so the page triggers are compared first: they turn away almost every other page before the line-for-line
+    /// pins render anything.
     fn probe_host(&self, st: &St) -> Option<ProbeHost> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -212,14 +214,32 @@ impl Session {
             }
         };
         let program = &engine.program;
+        if !triggers_are(
+            program,
+            part,
+            &["onaftergetrecord", "onfindrecord", "onnextrecord", "onopenpage"],
+        ) {
+            return None;
+        }
         [
-            (ProbeHost::AfterGetRecord, &HOST_UPDATE_PAGE[..], &[][..]),
-            (ProbeHost::Field, &HOST_FIELD_PAGE[..], &HOST_FIELD_CODE[..]),
+            (
+                ProbeHost::AfterGetRecord,
+                &HOST_UPDATE_PAGE[..],
+                &[][..],
+                &["onaftergetrecord", "onopenpage"][..],
+            ),
+            (
+                ProbeHost::Field,
+                &HOST_FIELD_PAGE[..],
+                &HOST_FIELD_CODE[..],
+                &["onopenpage"][..],
+            ),
         ]
         .into_iter()
-        .find(|(_, page, code)| {
+        .find(|(_, page, code, triggers)| {
             let (mut callees, mut names) = (Callees::new(), Names::default());
-            page_is(&engine, object, page, &mut callees, &mut names)
+            triggers_are(program, object, triggers)
+                && page_is(&engine, object, page, &mut callees, &mut names)
                 && object_code_reads_as(program, object, code, &mut callees, &mut names)
                 && names.line_is(&program.objects[object].name, "«H»")
                 && page_is(&engine, part, &PART_PAGE, &mut callees, &mut names)
@@ -229,7 +249,7 @@ impl Session {
                 && table_is(&engine, table, &TABLE, &mut callees, &mut names)
                 && callee_tree_is(&engine, &callees, &CALLEES, &mut names)
         })
-        .map(|(host, _, _)| host)
+        .map(|(host, _, _, _)| host)
     }
 
     /// The state of the cells' open: the test's own OpenView of host `st`, still as opened, on its one row, after an earlier
@@ -312,4 +332,14 @@ impl Session {
             matches!(i.borrow().globals.get(slot), Some(Value::Option(0, members)) if members.first().is_some_and(|m| m == "FirstRow"))
         })
     }
+}
+
+/// Whether page `object` declares exactly the page triggers `want` (lower-case names, sorted), with no extension trigger.
+fn triggers_are(program: &ir::Program, object: usize, want: &[&str]) -> bool {
+    let Some(page) = program.objects[object].page.as_ref() else {
+        return false;
+    };
+    let mut have: Vec<&str> = page.triggers.iter().map(|(n, _)| n.as_str()).collect();
+    have.sort_unstable();
+    page.ext_triggers.is_empty() && have == want
 }
