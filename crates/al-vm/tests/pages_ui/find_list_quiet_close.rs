@@ -427,6 +427,38 @@ codeunit 50125 T3
         exit(Log.Take());
     end;
 
+    // The day list over a walker whose log is a Text[1024] (review of PR 10507, round 3): opens on day StartDayNo, drains the
+    // log, fills it to its bound when Full, then closes. What the log holds after the close: its length when Full.
+    procedure ShortLogClose(StartDayNo: Integer; Full: Boolean): Text
+    var
+        List: TestPage "Wide Day Short List";
+        ShortLog: Codeunit "Wide Day Short Log";
+        ShortWalker: Codeunit "Wide Day Short Walker";
+    begin
+        ShortWalker.SetDays(60, StartDayNo);
+        List.OpenView();
+        ShortLog.Take();
+        if Full then
+            ShortLog.Add(PadStr('', 1023, 'x'));
+        List.Close();
+        if Full then
+            exit(Format(StrLen(ShortLog.Take())));
+        exit(ShortLog.Take());
+    end;
+
+    // A call on the list that is no move and no value read: Editable.
+    procedure EditableClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day List";
+    begin
+        Walker.SetDays(60, StartDayNo);
+        List.OpenView();
+        Log.Take();
+        if List.Editable() then;
+        List.Close();
+        exit(Log.Take());
+    end;
+
     procedure PartClose(): Text
     var
         HostRow: Record "Wide Day Host";
@@ -449,7 +481,29 @@ codeunit 50125 T3
 "##;
 
 fn built() -> Built {
-    Built::from_source(&format!("{SRC}{MORE}"))
+    Built::from_source(&format!("{SRC}{MORE}{}", short_log_objects()))
+}
+
+/// The object of `SRC` that starts with `head`, to its closing brace.
+fn object_of(head: &str) -> &'static str {
+    let from = SRC.find(head).expect(head);
+    let to = from + SRC[from..].find("\n}\n").expect(head) + 3;
+    &SRC[from..to]
+}
+
+/// The log of `SRC` with its entries in a Text[1024], the walker over it and the day list over that walker.
+fn short_log_objects() -> String {
+    let log = object_of("codeunit 50110 \"Wide Day Log\"")
+        .replace("50110 \"Wide Day Log\"", "50126 \"Wide Day Short Log\"")
+        .replace("Entries: Text;", "Entries: Text[1024];");
+    let walker = object_of("codeunit 50111 \"Wide Day Walker\"")
+        .replace("50111 \"Wide Day Walker\"", "50127 \"Wide Day Short Walker\"")
+        .replace("Codeunit \"Wide Day Log\"", "Codeunit \"Wide Day Short Log\"");
+    let list = object_of("page 50112 \"Wide Day List\"")
+        .replace("50112 \"Wide Day List\"", "50124 \"Wide Day Short List\"")
+        .replace("Codeunit \"Wide Day Walker\"", "Codeunit \"Wide Day Short Walker\"");
+    assert!(log.contains("Text[1024]") && walker.contains("Short Log") && list.contains("Short Walker"));
+    format!("\n{log}\n{walker}\n{list}")
 }
 
 fn call(b: &mut Built, routine: &str, args: Vec<Value>) -> Result<Value, Signal> {
@@ -572,5 +626,42 @@ fn unmeasured_calls_and_bodies_keep_mains_close() {
     assert_eq!(on_day(&mut b, "RunObjectClose", 30), "T;|");
     assert_eq!(on_day(&mut b, "XRecListClose", 30), "");
     assert_eq!(on_day(&mut b, "ExprListClose", 30), "");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// The count of moves is no shape (CLAUDE.md rule 3; review of PR 10507, round 3): Close reads the cursor row after 15 and after
+// 16 Next and Previous pairs, more calls than the page's call list keeps.
+#[test]
+fn close_reads_the_cursor_row_after_more_calls_than_are_kept() {
+    let mut b = built();
+    for pairs in [15, 16] {
+        assert_eq!(
+            close(&mut b, 30, &"NP".repeat(pairs)),
+            ("30|R30;".to_string(), true),
+            "{pairs} pairs"
+        );
+    }
+}
+
+// A call on the list that is no move and no value read keeps main's Close, though the page, its code and its rows are the cells'
+// (review of PR 10507, round 3): the call history alone decides.
+#[test]
+fn a_call_that_is_no_move_keeps_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "EditableClose", 30), "");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// A log whose entries are a Text[1024] is not the cells' log: Close keeps main's behavior and adds nothing, with room in the log
+// and with the log full, where an Add would raise (review of PR 10507, round 3).
+#[test]
+fn a_bounded_log_keeps_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    let short =
+        |b: &mut Built, full: bool| text(call(b, "ShortLogClose", vec![Value::Integer(30), Value::Boolean(full)]));
+    assert_eq!(short(&mut b, false), "");
+    assert_eq!(short(&mut b, true), "1024");
     assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }

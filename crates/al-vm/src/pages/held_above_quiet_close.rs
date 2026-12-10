@@ -18,23 +18,35 @@
 //! list with its own OnQueryClosePage and OnClosePage the read comes before both
 //! (corpus-pr2038:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, `R30;Q;C;`).
 //!
-//! The pages of those cells, line for line (`pinned_body.rs`, review of al-runner PR 10507, round 2): the page, its source
-//! table, and the bodies of the code Close runs or the page ran on its own (OnAfterGetRecord, the close triggers, OnOpenPage)
-//! with every procedure they call. OnFindRecord and OnNextRecord do not run at Close (the cells' `close` logs hold no `F` or
-//! `N`): their lines are pinned, the walker's Find and Next they call are not. The test's calls since the open are only Next,
-//! Previous and value reads, each answered Yes, with no write by the test between two calls (`PageState::tree_calls`); an
-//! action, a SetValue, a RunObject target or any other call keeps the earlier behavior.
+//! The pages of those cells, line for line (`pinned_body.rs`, review of al-runner PR 10507, rounds 2 and 3): the page with
+//! its globals, its source table, and the bodies of the code Close runs or the page ran on its own (OnAfterGetRecord, the
+//! close triggers, OnOpenPage) with every procedure they call, each with its signature, in a walker and a log declared as the
+//! cells' (a `Text` log: one with a bound can raise where the cells' appends). OnFindRecord and OnNextRecord do not run at
+//! Close (the cells' `close` logs hold no `F` or `N`): their lines are pinned, the walker's Find and Next they call are not.
+//! The test's calls since the open are only Next, Previous and value reads, each answered Yes, with no write by the test
+//! between two calls, for any number of calls (`Session::test_calls_since_open_only`); an action, a SetValue, a RunObject
+//! target or any other call keeps the earlier behavior.
 //!
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close
 //! action, another page, table or body (a displayed FlowField, a control expression, a page extension, an event subscriber,
 //! another trigger or close trigger), a descending view, a page that read rows since the open (a read-on, First, a trigger),
-//! more calls than `tree_calls` keeps, and a cursor row in no row held.
+//! and a cursor row in no row held.
 
-use super::pinned_body::{Names, callees_with_calls_are, page_is, routine_text, table_is};
+use super::pinned_body::{
+    Names, callee_declarations_are, callees_with_calls_are, declaration_lines, page_is, routine_text, table_is,
+};
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
+
+/// The calls of the cells: Next, Previous and value reads since the open, then the running Close.
+const CALLS: &[TestCall] = &[
+    TestCall::Page(PageMethod::Next),
+    TestCall::Page(PageMethod::Previous),
+    TestCall::Read,
+    TestCall::Page(PageMethod::Close),
+];
 
 const FIND: &str = "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end";
 const NEXT: &str = "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end";
@@ -106,7 +118,23 @@ const CLOSE_DAY_LIST: &[&str] = &[
     "trigger onclosepage: begin Log.Add('C'); end",
 ];
 
-const PAGES: &[&[&str]] = &[DAY_LIST, EDITABLE_DAY_LIST, OPEN_DAY_LIST, CLOSE_DAY_LIST];
+/// The globals of the day list and the editable one: the walker and the page's own position.
+const LIST_GLOBALS: &[&str] = &["var Walker: Codeunit \"«W»\"", "var Pos: Date"];
+
+/// The globals of the list its OnOpenPage positions and of the close list: the walker, the log and the page's own position.
+const LOGGING_LIST_GLOBALS: &[&str] = &[
+    "var Walker: Codeunit \"«W»\"",
+    "var Log: Codeunit \"«L»\"",
+    "var Pos: Date",
+];
+
+/// Each page of the cells with its globals (`declaration_lines`).
+const PAGES: &[(&[&str], &[&str])] = &[
+    (DAY_LIST, LIST_GLOBALS),
+    (EDITABLE_DAY_LIST, LIST_GLOBALS),
+    (OPEN_DAY_LIST, LOGGING_LIST_GLOBALS),
+    (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS),
+];
 
 /// The source table of every cell: table:"LT SF Day Row" of testpage/PnF06FindListMoves.al.
 const DAY_ROW: &[&str] = &[
@@ -123,6 +151,21 @@ const CALLEES: &[&str] = &[
     "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
     "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
 ];
+
+/// How `CALLEES` are declared: their signatures, and the properties and globals of the walker and of the log (a `Text` log,
+/// with no bound to reach; review of al-runner PR 10507, round 3).
+const SIGNATURES: &[&str] = &[
+    "\"«W»\".Read(var Row: Record \"«T»\" temporary; var Pos: Date)",
+    "\"«W»\".DayNo(Day: Date): Integer",
+    "\"«L»\".Add(Entry: Text)",
+];
+const WALKER: &[&str] = &[
+    "SingleInstance = true",
+    "var Log: Codeunit \"«L»\"",
+    "var LastDayNo: Integer",
+    "var StartDayNo: Integer",
+];
+const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
 
 impl Session {
     /// `TestPage.Close()` (`test_close`) of `st`: reads the row the cursor stands on when the page is in a measured shape (the
@@ -152,7 +195,7 @@ impl Session {
     /// `st` read no row since its open read stepped back over the rows above it, and holds no unsaved row: no page trigger ran
     /// since (the moves over the rows held read nothing; a read-on, First and Previous on the top row held read rows), the rows
     /// the client holds are the ones that read took (no CurrPage.Update since), and the test called only Next, Previous and
-    /// value reads since the open, then this Close (`test_calls_since_open_read_nothing`).
+    /// value reads since the open, then this Close (`test_calls_since_open_only`, kept for any number of calls).
     fn read_nothing_since_open(&self, st: &St, held: HeldAbove) -> bool {
         let s = st.borrow();
         s.triggers_run == held.triggers_at_open
@@ -166,29 +209,13 @@ impl Session {
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
-            && Self::test_calls_since_open_read_nothing(st)
-    }
-
-    /// The test's calls on `st` since it opened (`test_calls_all_succeeded`: each answered Yes or nothing, no write by the test
-    /// between two calls) are Next, Previous and value reads, then the running Close: the calls of the cells.
-    fn test_calls_since_open_read_nothing(st: &St) -> bool {
-        let Some(calls) = Self::test_calls_all_succeeded(st) else {
-            return false;
-        };
-        let [earlier @ .., TestCall::Page(PageMethod::Close)] = calls.as_slice() else {
-            return false;
-        };
-        earlier.iter().all(|c| {
-            matches!(
-                c,
-                TestCall::Page(PageMethod::Next | PageMethod::Previous) | TestCall::Read
-            )
-        })
+            && Self::test_calls_since_open_only(st, CALLS)
     }
 
     /// `st` is the page of a cell, opened by the test's OpenView and still as it opened, with no parts, in an ascending view:
-    /// one of `PAGES` line for line, with nothing subscribed to it, over `DAY_ROW`, and every procedure its triggers but
-    /// OnFindRecord and OnNextRecord call reads as one of `CALLEES` (the module header).
+    /// one of `PAGES` line for line, globals too, with nothing subscribed to it, over `DAY_ROW`, and every procedure its
+    /// triggers but OnFindRecord and OnNextRecord call reads as one of `CALLEES`, declared as `SIGNATURES` in a `WALKER` or a
+    /// `LOG` (the module header).
     fn measured_close_page(&self, st: &St) -> Result<bool, Signal> {
         let shape = {
             let s = st.borrow();
@@ -201,9 +228,12 @@ impl Session {
         let object = st.borrow().object as usize;
         let table = self.table(&rec)?.object as usize;
         let engine = self.engine();
-        let Some(mut names) = PAGES.iter().find_map(|want| {
+        let globals = declaration_lines(&engine.program, object);
+        let Some(mut names) = PAGES.iter().find_map(|(want, want_globals)| {
             let mut names = Names::default();
-            page_is(&engine, object, want, &mut Vec::new(), &mut names).then_some(names)
+            let measured = page_is(&engine, object, want, &mut Vec::new(), &mut names)
+                && globals.as_deref().is_some_and(|g| names.lines_are(g, want_globals));
+            measured.then_some(names)
         }) else {
             return Ok(false);
         };
@@ -218,6 +248,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        Ok(callees_with_calls_are(&engine, &callees, CALLEES, &mut names))
+        Ok(callees_with_calls_are(&engine, &callees, CALLEES, &mut names)
+            && callee_declarations_are(&engine, &callees, SIGNATURES, &[WALKER, LOG], &mut names))
     }
 }

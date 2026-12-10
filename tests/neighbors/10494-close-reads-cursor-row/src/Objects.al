@@ -1140,3 +1140,195 @@ page 98137 "NB10494 Day List Expr"
         Log: Codeunit "NB10494 Log";
         Pos: Date;
 }
+
+// The probe's log with its entries in a Text[1024] (review of runner PR 10507, round 3).
+codeunit 98138 "NB10494 Short Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text[1024];
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take(): Text
+    var
+        Result: Text;
+    begin
+        Result := Entries;
+        Entries := '';
+        exit(Result);
+    end;
+}
+
+// The probe's walker over the log above.
+codeunit 98139 "NB10494 Short Walker"
+{
+    SingleInstance = true;
+
+    var
+        Log: Codeunit "NB10494 Short Log";
+        LastDayNo: Integer;
+        StartDayNo: Integer;
+
+    procedure SetDays(NewLastDayNo: Integer; NewStartDayNo: Integer)
+    begin
+        LastDayNo := NewLastDayNo;
+        StartDayNo := NewStartDayNo;
+    end;
+
+    procedure DayNo(Day: Date): Integer
+    begin
+        if Day = 0D then
+            exit(0);
+        exit(Day - 20291231D);
+    end;
+
+    local procedure FirstDay(): Date
+    begin
+        exit(20300101D);
+    end;
+
+    local procedure LastDay(): Date
+    begin
+        exit(20291231D + LastDayNo);
+    end;
+
+    local procedure StartDay(): Date
+    begin
+        exit(20291231D + StartDayNo);
+    end;
+
+    local procedure FindPos(var Pos: Date; Which: Text): Boolean
+    var
+        i: Integer;
+        Found: Boolean;
+    begin
+        if Pos = 0D then
+            Pos := StartDay();
+        for i := 1 to StrLen(Which) do
+            if not Found then
+                case Which[i] of
+                    '=':
+                        Found := (Pos >= FirstDay()) and (Pos <= LastDay());
+                    '>':
+                        if Pos < LastDay() then begin
+                            Pos := Pos + 1;
+                            Found := true;
+                        end;
+                    '<':
+                        if Pos > FirstDay() then begin
+                            Pos := Pos - 1;
+                            Found := true;
+                        end;
+                    '-':
+                        begin
+                            Pos := FirstDay();
+                            Found := true;
+                        end;
+                    '+':
+                        begin
+                            Pos := LastDay();
+                            Found := true;
+                        end;
+                end;
+        Log.Add('F(' + Which + ')=' + Format(Found) + ':' + Format(DayNo(Pos)));
+        exit(Found);
+    end;
+
+    local procedure NextPos(var Pos: Date; Steps: Integer): Integer
+    var
+        Target: Date;
+        Result: Integer;
+    begin
+        Target := Pos + Steps;
+        if Target < FirstDay() then
+            Target := FirstDay();
+        if Target > LastDay() then
+            Target := LastDay();
+        Result := Target - Pos;
+        Pos := Target;
+        Log.Add('N(' + Format(Steps) + ')=' + Format(Result) + ':' + Format(DayNo(Pos)));
+        exit(Result);
+    end;
+
+    procedure Find(var Row: Record "NB10494 Day Row" temporary; var Pos: Date; Which: Text): Boolean
+    begin
+        if not FindPos(Pos, Which) then
+            exit(false);
+        Fill(Row, Pos);
+        exit(true);
+    end;
+
+    procedure Next(var Row: Record "NB10494 Day Row" temporary; var Pos: Date; Steps: Integer): Integer
+    var
+        Result: Integer;
+    begin
+        Pos := Row.Day;
+        Result := NextPos(Pos, Steps);
+        if Result <> 0 then
+            Fill(Row, Pos);
+        exit(Result);
+    end;
+
+    procedure Read(var Row: Record "NB10494 Day Row" temporary; var Pos: Date)
+    begin
+        Pos := Row.Day;
+        Log.Add('R' + Format(DayNo(Row.Day)));
+    end;
+
+    local procedure Fill(var Row: Record "NB10494 Day Row" temporary; Day: Date)
+    begin
+        if not Row.Get(Day) then begin
+            Row.Init();
+            Row.Day := Day;
+            Row."Day No." := DayNo(Day);
+            Row.Insert();
+        end;
+    end;
+}
+
+// The probe's day list over the walker above.
+page 98140 "NB10494 Short Day List"
+{
+    PageType = List;
+    SourceTable = "NB10494 Day Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Read(Rec, Pos);
+    end;
+
+    var
+        Walker: Codeunit "NB10494 Short Walker";
+        Pos: Date;
+}

@@ -85,6 +85,19 @@ codeunit 98130 "NB10494 Probe Tests"
         VerifyClose(21, 'P', '20|R20;');
     end;
 
+    // More calls than the page's call list keeps (review of runner PR 10507, round 3): 15 and 16 Next and Previous pairs.
+    [Test]
+    procedure Hops_OpensOnDayThirty_FifteenNextAndPrevious_Close()
+    begin
+        VerifyClose(30, CopyStr('NPNPNPNPNPNPNPNPNPNPNPNPNPNPNP', 1, 30), '30|R30;');
+    end;
+
+    [Test]
+    procedure Hops_OpensOnDayThirty_SixteenNextAndPrevious_Close()
+    begin
+        VerifyClose(30, 'NPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNP', '30|R30;');
+    end;
+
     // The cells of corpus PR 2070 (open): on the top row held Close reads nothing, whether the step back stopped above the first
     // row of the view (day 30) or reached it (day 21 with a full window, day 15 before one). Main and head agree.
     [Test]
@@ -416,6 +429,38 @@ codeunit 98132 "NB10494 Neighbor Tests"
         Log.Take();
         List.Close();
         Error('observed: %1|%2', Before, Log.Take());
+    end;
+
+    // The log's entries in a Text[1024] with room for the Close (review of runner PR 10507, round 3; the Text log is the probe's
+    // CR_DayList_OpensOnDayThirty_NoMove_Close).
+    [Test]
+    procedure ShortLog_Room_Close()
+    var
+        List: TestPage "NB10494 Short Day List";
+        ShortLog: Codeunit "NB10494 Short Log";
+        ShortWalker: Codeunit "NB10494 Short Walker";
+    begin
+        ShortWalker.SetDays(60, 30);
+        List.OpenView();
+        ShortLog.Take();
+        List.Close();
+        Error('observed: %1', ShortLog.Take());
+    end;
+
+    // The same log filled to its bound before the Close: whether the Close raises, and the length of the log after it.
+    [Test]
+    procedure ShortLog_Full_Close()
+    var
+        List: TestPage "NB10494 Short Day List";
+        ShortLog: Codeunit "NB10494 Short Log";
+        ShortWalker: Codeunit "NB10494 Short Walker";
+    begin
+        ShortWalker.SetDays(60, 30);
+        List.OpenView();
+        ShortLog.Take();
+        ShortLog.Add(PadStr('', 1023, 'x'));
+        List.Close();
+        Error('observed: closed, %1', StrLen(ShortLog.Take()));
     end;
 
     // A control bound to an expression that logs X.
