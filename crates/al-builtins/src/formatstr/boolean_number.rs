@@ -7,10 +7,12 @@
 //!   (:84-138, :140-194, :490-516).
 //! - FMBooleanCompose.al (:47-1437, true and false, 1033 and 1031) measured the codes composed: the string splits into literal
 //!   text and codes, the pieces join in order, a positive length pads the joined text on the right with blanks or cuts it, a
-//!   negative length neither pads nor cuts. `<Filler Character,*>`, `<Comma,.>` and `<Precision,0:0>` are empty pieces. A date,
+//!   negative length cuts it to its size and never pads. `<Filler Character,*>`, `<Comma,.>` and `<Precision,0:0>` are empty pieces. A date,
 //!   time or number code (`OTHER_CODES`) anywhere raises InvalidFormatString with the whole string, with or without a length;
 //!   `<Standard Format,5>` raises InvalidStandardFormat in any position (under 1033, where its text is English).
-//!   `<Standard Format,2>` after a digit piece gives a control character or raises in BC: not served.
+//!   `<Standard Format,2>` right after a `<Number>` or a `<Standard Format,2>` digit is the control character 2 (:142, :144); after any
+//!   other digit piece it is not measured and not served. `<Number><Standard Format,5>`, `<Number><Standard Format,10>` (length 0)
+//!   raise AL:IndexOutOfRange (:138, :145), `<Number,5,3>` and `<Number,x>` (length 0) raise InvalidFormatString (:198, :199).
 //! - Alone: `<Number` (no `>`), `<Numbers>` and `<Foo>` raise InvalidFormatString; `<Standard Format,N>` for N 6 to 8 and 10
 //!   raises InvalidStandardFormat naming the type 'Char'; `<Comma,.>` and `<Precision,0:0>` give an empty text (:196-318).
 //!
@@ -50,6 +52,8 @@ pub(super) fn serve(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx)
     let out = match lone(template) {
         Some(r) if length == 0 => r,
         Some(_) => return None,
+        // `<Comma,.>` and `<Precision,0:0>` alone are empty pieces, padded or cut by the length like any other string
+        // (FMBooleanCompose.al:77, :246-248).
         None => composed(*b, length, template, v, ctx)?,
     };
     crate::assumptions::assume(crate::assumptions::Assumption::FormatBooleanNumberCodes);
@@ -58,10 +62,7 @@ pub(super) fn serve(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx)
 
 /// The strings measured alone and not made of closed codes: an error or the empty text.
 fn lone(template: &str) -> Option<Result<String, String>> {
-    if matches!(template, "<Number" | "<Numbers>" | "<Foo>") {
-        return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
-    }
-    matches!(template, "<Comma,.>" | "<Precision,0:0>").then(|| Ok(String::new()))
+    matches!(template, "<Number" | "<Numbers>" | "<Foo>").then(|| Err(format!("{INVALID_FORMAT_MARK}{template}")))
 }
 
 /// The width of `<Number,N>`: plain digits, N 0 to 30 (FMBooleanCompose.al:60-72, :376).
@@ -77,6 +78,18 @@ fn number_width(t: &str) -> Option<usize> {
 /// `<Precision,0:0>` and `<Standard Format,2>` after no digit; an invalid code anywhere raises InvalidFormatString; a lone
 /// `<Standard Format,N>` raises InvalidStandardFormat under 1033. Everything else is `None`.
 fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
+    // Two whole strings at length 0 raise as measured (FMBooleanCompose.al:138, :145 and :198, true and false, 1033 and 1031).
+    if length == 0 {
+        match template {
+            "<Number><Standard Format,5>" | "<Number><Standard Format,10>" => {
+                return Some(Err(format!(
+                    "{RAISE_MARK}AL:IndexOutOfRange{RAISE_MARK}Index was outside the bounds of the array."
+                )));
+            }
+            "<Number,5,3>" | "<Number,x>" => return Some(Err(format!("{INVALID_FORMAT_MARK}{template}"))),
+            _ => {}
+        }
+    }
     let pieces = super::split_pieces(template)?;
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
     if codes.iter().any(|c| OTHER_CODES.contains(c)) {
@@ -85,15 +98,20 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
     }
     if let [code] = codes[..]
         && let Some(n) = code.strip_prefix("Standard Format,")
+        && matches!(n, "5" | "6" | "7" | "8" | "10")
     {
-        // The text is English, so only 1033 serves it (format_fns.rs raises it as it is in every language). `<Standard Format,5>`
-        // is measured in any position and with a length (FMBooleanCompose.al:57-60, :229); 6 to 8 and 10 alone (FMBooleanNumber.al:258-318).
+        // `<Standard Format,5>` is measured in any position and with a length, in English under 1033 (FMBooleanCompose.al:57-60,
+        // :229) and in German under 1031 (:833-835, :945-947); 6 to 8 and 10 alone with length 0 under 1033 only (FMBooleanNumber.al:258-318).
         let alone = length == 0 && template == format!("<Standard Format,{n}>");
-        return (ctx.language() == 1033 && (n == "5" || alone && matches!(n, "6" | "7" | "8" | "10"))).then(|| {
-            Err(format!(
-                "{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}Standard format number {n} does not exist for the type 'Char'."
-            ))
-        });
+        let text = match (ctx.language(), n) {
+            (1033, "5") => format!("Standard format number {n} does not exist for the type 'Char'."),
+            (1031, "5") => "Die Standardformatnummer 5 ist für den Typ 'Char' nicht vorhanden.".to_string(),
+            (1033, "6" | "7" | "8" | "10") if alone => {
+                format!("Standard format number {n} does not exist for the type 'Char'.")
+            }
+            _ => return None,
+        };
+        return Some(Err(format!("{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}{text}")));
     }
     let has_number = codes
         .iter()
@@ -101,10 +119,14 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
     // Without a `<Number..>` code only `<Text>`, `<Filler Character,*>`, `<Comma,.>` and `<Precision,0:0>` are served, and `<Text>`
     // alone without a length keeps main's answer (pinned there).
     let text_codes = !codes.is_empty()
-        && codes
-            .iter()
-            .all(|c| matches!(*c, "Text" | "Filler Character,*" | "Comma,." | "Precision,0:0"))
-        && !(length == 0 && template == "<Text>");
+        && codes.iter().all(|c| {
+            matches!(
+                *c,
+                "Text" | "Filler Character,*" | "Comma,." | "Precision,0:0" | "Standard Format,2"
+            )
+        })
+        && !(length == 0 && template == "<Text>")
+        && template != "<Standard Format,2>";
     if !has_number && !text_codes {
         return None;
     }
@@ -114,21 +136,27 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
         ' '
     };
     let digit = if b { "1" } else { "0" };
-    let (mut out, mut digit_before) = (String::new(), false);
+    // `digit_before`: a digit piece came before; `plain_before`: the piece just before is a `<Number>` or a `<Standard Format,2>` digit.
+    let (mut out, mut digit_before, mut plain_before) = (String::new(), false, false);
     for (is_code, t) in pieces {
+        let plain_prev = std::mem::take(&mut plain_before);
         if !is_code {
+            // The empty text between two codes keeps the adjacency.
+            plain_before = plain_prev && t.is_empty();
             out.push_str(t);
         } else if t.eq_ignore_ascii_case("Number") {
             out.push_str(digit);
-            digit_before = true;
+            (digit_before, plain_before) = (true, true);
         } else if let Some(w) = number_width(t) {
             out.push_str(digit);
             out.extend(std::iter::repeat_n(filler, w.saturating_sub(1)));
             digit_before = true;
-        } else if t == "Standard Format,2" && !digit_before && has_number {
-            // After a digit BC gives a control character or raises (`<Number><Standard Format,2>`, FMBooleanCompose.al:469):
-            // not served. Before a `<Number>` it is the digit (:470).
+        } else if t == "Standard Format,2" && !digit_before {
             out.push_str(digit);
+            (digit_before, plain_before) = (true, true);
+        } else if t == "Standard Format,2" && plain_prev {
+            // Right after a `<Number>` or a `<Standard Format,2>` digit it is the control character 2 (FMBooleanCompose.al:142, :144).
+            out.push('\u{2}');
             digit_before = true;
         } else if t == "Text" {
             match format_value(v, 0, 0, ctx) {
@@ -144,8 +172,9 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
         Ok(0) => out,
         Ok(l) if l >= n => format!("{out:<l$}"),
         Ok(l) => out.chars().take(l).collect(),
-        // A negative length neither pads nor cuts (`<Number,10>` with -5 keeps its pad, FMBooleanCompose.al:277-281).
-        Err(_) => out,
+        // A negative length cuts to its size and never pads (`<Number,10>` with -5 is `1` and four blanks, FMBooleanCompose.al:277-281;
+        // `Bool: <Number>` with -5 is `Bool:`, :355; `<Number,5>` with -8 stays five wide, :357).
+        Err(_) => out.chars().take(length.unsigned_abs() as usize).collect(),
     };
     Some(Ok(out))
 }

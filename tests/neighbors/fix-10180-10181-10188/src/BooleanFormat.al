@@ -53,9 +53,9 @@ codeunit 71882 "NSR Boolean Format"
     end;
 
     [Test]
-    procedure Number_NegativeLengthShorterThanText()
+    procedure Number_NegativeLengthKeepsWidth()
     begin
-        Check(Format(true, -1, 'Bool: <Number>'), 'Bool: 1');
+        Check(Format(true, -8, '<Number,5>'), '1    ');
     end;
 
     [Test]
@@ -174,7 +174,7 @@ codeunit 71882 "NSR Boolean Format"
         R: Text;
     begin
         asserterror R := Format(true, 0, '<Number><Standard Format,5>');
-        Check(GetLastErrorCode(), 'IndexOutOfRange');
+        Check(GetLastErrorCode(), 'AL:IndexOutOfRange');
     end;
 
     [Test]
@@ -236,6 +236,54 @@ codeunit 71882 "NSR Boolean Format"
     [Test]
     procedure Compose_NumberNegativeLengthCut()
     begin
-        Check(Format(true, -3, 'Bool: <Number>'), 'Bool: 1');
+        Check(Format(true, -5, 'Bool: <Number>'), 'Bool:');
+    end;
+
+    [Test]
+    procedure StandardFormat2_AfterNumber_ControlChar_Served()
+    var
+        Want: Text[2];
+        C: Char;
+    begin
+        C := 2;
+        Want[1] := '1';
+        Want[2] := C;
+        Check(Format(true, 0, '<Number><Standard Format,2>'), Want);
+    end;
+
+    [Test]
+    procedure StandardFormat5_German_Served()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 5, '<Standard Format,5>');
+        GlobalLanguage(1033);
+        Check(GetLastErrorText(), 'Die Standardformatnummer 5 ist für den Typ ''Char'' nicht vorhanden.');
+    end;
+
+    [Test]
+    procedure Comma_WithLength_Served()
+    begin
+        Check(Format(true, 5, '<Comma,.>'), '     ');
+        Check(Format(true, -5, '<Comma,.>'), '');
+    end;
+
+    [Test]
+    procedure NumberX_Invalid_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 0, '<Number,x>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+    end;
+
+    [Test]
+    procedure NumberTwoWidths_Invalid_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(false, 0, '<Number,5,3>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
     end;
 }

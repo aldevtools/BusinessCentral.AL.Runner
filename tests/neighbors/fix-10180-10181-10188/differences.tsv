@@ -26,7 +26,7 @@ NSR Collections::DictionarySetOld_GuidKeyBooleanValue_Served	ASSUMED collection-
 NSR Collections::GetRange_CountPlusOneCountOne_LastErrorCode	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:1463)
 NSR Collections::GetRange_DecimalItems	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:813)
 NSR Collections::GetRange_EmptyDecimalList_Served	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:907)
-NSR Collections::ListSetOld_DecimalItems	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:755)
+NSR Collections::ListSetOld_DecimalItems	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:755)
 NSR Collections::ListSet_TwoArgs_DateCountPlusFive_LastErrorCode	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:2005)
 NSR Collections::ListSet_TwoArgs_DateCountPlusSix_LastErrorCode	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:2005)
 NSR Collections::ListSet_TwoArgs_IntegerItems	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:380)
@@ -37,3 +37,14 @@ NSR Temp RecordRef::TempVar_ArrayElement_SharesTable	ASSUMED temporary-record-in
 NSR Temp RecordRef::TempVar_ReturnByValue_EmptyNotShared	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefReturn.al:424)
 NSR Temp RecordRef::TempVar_ReturnLocal_HoldsRows	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefReturn.al:451)
 NSR Temp RecordRef::TempVar_ReturnVar_SharesTable	ASSUMED temporary-record-into-recordref (corpus PR 1889, RecordToRecordRefReturn.al:370)
+NSR Boolean Format::Compose_NumberNegativeLengthCut	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:355)
+NSR Boolean Format::Number_NegativeLengthKeepsWidth	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:357)
+NSR Collections::ListSet_TwoArgs_EnumNames	PINNED tests/al-language/collections/CsCollections.al:264
+NSR Collections::ListSet_TwoArgs_Statement_PastEnd	PINNED tests/al-language/collections/ListSweep.al:81
+NSR Boolean Format::Comma_WithLength_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:246-248)
+NSR Boolean Format::NumberTwoWidths_Invalid_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:198)
+NSR Boolean Format::NumberX_Invalid_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:199)
+NSR Boolean Format::StandardFormat2_AfterNumber	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:142)
+NSR Boolean Format::StandardFormat2_AfterNumber_ControlChar_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:142)
+NSR Boolean Format::StandardFormat5_AfterNumber	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:138)
+NSR Boolean Format::StandardFormat5_German_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:945)
