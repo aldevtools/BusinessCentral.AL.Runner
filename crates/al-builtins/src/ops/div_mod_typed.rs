@@ -126,33 +126,43 @@ mod tests {
         Value::Decimal(s.parse().unwrap())
     }
 
-    fn run(op: Arith, l: Value, r: Value) -> Value {
-        div_mod_typed(op, &l, &r).unwrap()
+    fn d(s: &str) -> String {
+        format!("Decimal {s}")
+    }
+
+    fn run(op: Arith, l: Value, r: Value) -> String {
+        show(&div_mod_typed(op, &l, &r).unwrap())
+    }
+
+    fn show(v: &Value) -> String {
+        match v {
+            Value::Integer(i) => format!("Integer {i}"),
+            Value::BigInteger(i) => format!("BigInteger {i}"),
+            Value::Decimal(d) => format!("Decimal {d}"),
+            _ => "other".into(),
+        }
     }
 
     #[test]
     fn div_has_the_result_type_of_the_operands() {
         use Arith::IntDiv;
-        assert_eq!(run(IntDiv, dec("7.5"), Value::Integer(2)), dec("3"));
-        assert_eq!(run(IntDiv, Value::Integer(-7), dec("2")), dec("-3"));
-        assert_eq!(
-            run(IntDiv, Value::Duration(7), Value::Duration(2)),
-            Value::BigInteger(3)
-        );
-        assert_eq!(run(IntDiv, Value::Duration(7), Value::Byte(2)), dec("3"));
-        assert_eq!(run(IntDiv, Value::Integer(7), Value::Duration(2)), dec("3"));
-        assert_eq!(run(IntDiv, Value::Enum(0, 7), Value::Char(2)), Value::Integer(3));
+        assert_eq!(run(IntDiv, dec("7.5"), Value::Integer(2)), d("3"));
+        assert_eq!(run(IntDiv, Value::Integer(-7), dec("2")), d("-3"));
+        assert_eq!(run(IntDiv, Value::Duration(7), Value::Duration(2)), "BigInteger 3");
+        assert_eq!(run(IntDiv, Value::Duration(7), Value::Byte(2)), d("3"));
+        assert_eq!(run(IntDiv, Value::Integer(7), Value::Duration(2)), d("3"));
+        assert_eq!(run(IntDiv, Value::Enum(0, 7), Value::Char(2)), "Integer 3");
         // A quotient past the Integer range stays a Decimal: it is the Decimal that BC divides.
-        assert_eq!(run(IntDiv, dec("3000000000"), Value::Integer(1)), dec("3000000000"));
+        assert_eq!(run(IntDiv, dec("3000000000"), Value::Integer(1)), d("3000000000"));
     }
 
     #[test]
     fn mod_has_the_result_type_of_the_operands() {
         use Arith::Mod;
-        assert_eq!(run(Mod, Value::Integer(7), Value::Duration(2)), Value::BigInteger(1));
-        assert_eq!(run(Mod, Value::Duration(7), dec("2")), dec("1"));
-        assert_eq!(run(Mod, Value::Duration(-7), Value::Byte(2)), Value::BigInteger(-1));
-        assert_eq!(run(Mod, Value::Char(7), Value::Enum(0, 2)), Value::Integer(1));
+        assert_eq!(run(Mod, Value::Integer(7), Value::Duration(2)), "BigInteger 1");
+        assert_eq!(run(Mod, Value::Duration(7), dec("2")), d("1"));
+        assert_eq!(run(Mod, Value::Duration(-7), Value::Byte(2)), "BigInteger -1");
+        assert_eq!(run(Mod, Value::Char(7), Value::Enum(0, 2)), "Integer 1");
     }
 
     #[test]
