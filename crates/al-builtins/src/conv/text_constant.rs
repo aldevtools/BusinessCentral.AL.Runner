@@ -51,10 +51,10 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     // other reader gets the Guid, as main gave it.
     if let Some(id) = crate::media_read_back::guid_of_read_back(&v) {
         if let Reader::VariantInto(t) = reader {
-            return match crate::media_read_back::into_variant_target(&v, t) {
-                Some(r) => r,
-                None => Ok(v),
-            };
+            if let Some(r) = crate::media_read_back::into_variant_target(&v, t) {
+                return r;
+            }
+            return Ok(if matches!(t, RtType::Variant) { v } else { Value::Guid(id) });
         }
         return Ok(Value::Guid(id));
     }

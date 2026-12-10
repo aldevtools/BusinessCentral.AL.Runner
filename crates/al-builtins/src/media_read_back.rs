@@ -79,8 +79,8 @@ pub fn is_kind_of_read_back(v: &Value, kind: &str) -> Option<bool> {
 }
 
 /// A Variant holding a Media or MediaSet value assigned to a typed slot of type `t` (`conv::variant_into`): a Guid raises
-/// TypeConversion (`var fr guid` for a [`read_back`] value, `var rec guid` for the value of a record field); any other type is not
-/// measured. `None` for another value, or when `t` is a Variant.
+/// TypeConversion (`var fr guid` for a [`read_back`] value, `var rec guid` for the value of a record field); any other type keeps main's
+/// answer (not measured). `None` for another value, for another type, or when `t` is a Variant.
 pub fn into_variant_target(v: &Value, t: &RtType) -> Option<Out> {
     let (Value::Library(LibraryKind::Media | LibraryKind::MediaSet, _), false) = (v, matches!(t, RtType::Variant))
     else {
@@ -93,11 +93,8 @@ pub fn into_variant_target(v: &Value, t: &RtType) -> Option<Out> {
             "TypeConversion",
         ));
     }
-    Some(unsupported(format!(
-        "a Variant holding a {} assigned to {} (not measured)",
-        v.describe(),
-        t.describe()
-    )))
+    // Any other target (Text, Code, ...): not measured by corpus PR 2085, so main's answer stays (no refusal main did not have).
+    None
 }
 
 /// A [`read_back`] value copied into a field of type `t` (`FieldRef.Value :=`, `Validate`; `from28`: the BC 28 error text).

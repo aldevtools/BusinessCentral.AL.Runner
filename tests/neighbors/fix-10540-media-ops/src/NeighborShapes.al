@@ -444,4 +444,26 @@ codeunit 75861 "LT MN Cleared Media Readers"
         if Row.Pic.HasValue() then
             Error('an id without a row has no value');
     end;
+
+    // A Variant holding the read-back of a Media field assigned to a Text: not measured by corpus PR 2085, main's answer (the Guid text) stays.
+    [Test]
+    procedure VariantOfMedia_AssignedToText_KeepsMain()
+    var
+        Row: Record "LT MZ Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+        V: Variant;
+        T: Text;
+    begin
+        Row.DeleteAll();
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(Row.FieldNo(Pic));
+        V := FRef.Value;
+        T := V;
+        if T = '' then
+            Error('main gives the Guid text');
+    end;
 }
