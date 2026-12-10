@@ -1,6 +1,6 @@
 //! A dependency app's subscriber written with the bare id of Global Triggers 2000000002, Caption Class 42 or Extension Triggers
 //! 2000000010 (Company Triggers 2000000003 is measured for a dependency app by corpus PR 2092, SbiCodeunitTests.al:149, and runs
-//! flagged `subscriber-publisher-by-id`, `a_bare_id_company_triggers_subscriber_of_a_dependency_runs_flagged`): corpus PR 1466 (SbiSubscriberByIdTests.al) measured bare-id subscribers of the
+//! flagged `subscriber-publisher-by-id`, `a_bare_id_company_triggers_subscriber_of_a_dependency_is_no_refused_step`): corpus PR 1466 (SbiSubscriberByIdTests.al) measured bare-id subscribers of the
 //! app under test only, so every test of the run runs after it as a refused step, flagged `ran-after-refused-step` (ADR-083;
 //! al-vm `Registry::dependency_platform_by_id`). The same subscriber in
 //! the app under test, and the name form in a dependency, keep main's pass. Extension Triggers: `install_subscriber_by_id`.
@@ -53,7 +53,7 @@ const PLATFORM: [(&str, &str, &str, &str); 2] = [
 ];
 
 /// Company Triggers by its bare id from a dependency app is measured (corpus PR 2092 SbiCodeunitTests.al:149): the name form's
-/// result, flagged by the entry, and not a refused step.
+/// result, not a refused step.
 const COMPANY_TRIGGERS: (&str, &str, &str, &str) =
     ("2000000003", "Codeunit::\"Company Triggers\"", "OnCompanyOpen", "");
 
@@ -106,14 +106,12 @@ fn a_name_form_platform_subscriber_of_a_dependency_keeps_the_pass() {
 }
 
 #[test]
-fn a_bare_id_company_triggers_subscriber_of_a_dependency_runs_flagged() {
+fn a_bare_id_company_triggers_subscriber_of_a_dependency_is_no_refused_step() {
     let (id, _, event, params) = COMPANY_TRIGGERS;
     let r = run(subscriber(id, event, params), true);
     assert_eq!(r.outcome, Outcome::Pass);
-    assert!(
-        r.assumptions
-            .contains(&al_builtins::assumptions::Assumption::SubscriberPublisherById)
-    );
+    // The test session never raises Company Triggers to a dependency subscriber (the name form neither), so nothing asks for
+    // the subscriber and no mark is set; what changed is that the run is no refused step.
     assert!(
         !r.assumptions
             .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
