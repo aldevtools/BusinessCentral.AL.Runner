@@ -4,7 +4,7 @@
 use super::*;
 
 impl Session {
-    /// Break, BreakUnbound, Quit and Skip end the trigger that calls them (metadata/session-system/P94XpPathFlow.al:
+    /// Break, BreakUnbound, Quit and Skip end the trigger that calls them (corpus:"LT P94 Xp Path", corpus:"LT P94 Xp Flow", corpus:"LT P94 Xp Run":
     /// Export_Break, Export_BreakUnbound, Export_Quit); what the run does next is `xp_flow`.
     pub(super) fn xp_flow_builtin(&mut self, id: al_ir::BuiltinId, receiver: Option<Value>) -> Result<Value, Signal> {
         let inst = self.xp_instance(receiver)?;
@@ -15,7 +15,7 @@ impl Session {
             .find(|(k, _)| *k == 9)
             .and_then(|(_, v)| v.parse::<usize>().ok());
         // From the trigger itself or from any procedure it calls: the whole trigger ends (corpus xml/xml/
-        // XmlPortFlowFromTrigger.al:P170_Flow_*ViaProcedure, the code after the call in the trigger does not run).
+        // corpus:"LT P170 Flow Tests":P170_Flow_*ViaProcedure, the code after the call in the trigger does not run).
         match trigger_depth {
             Some(d) if self.depth > d => {
                 self.report.flow_unwind = Some(d + 1);

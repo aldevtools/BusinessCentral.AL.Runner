@@ -1,0 +1,1 @@
+Comments only: old File.al:line corpus citations in crates/al-vm (second batch, on top of corpus-detach-12) become citation tokens by name; no runtime code changes.

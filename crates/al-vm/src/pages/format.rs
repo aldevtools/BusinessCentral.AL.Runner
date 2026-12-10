@@ -544,7 +544,7 @@ impl Session {
         }
     }
 
-    /// The places a decimal control with `AutoFormatType` 1, 2, 4 or 5 shows (corpus format-evaluate/autoformat/PWAutoFormatTypes.al,
+    /// The places a decimal control with `AutoFormatType` 1, 2, 4 or 5 shows (corpus:"PW AutoFormat Probe",
     /// BC 27.5; the setup does not matter in any of the three setups probed, so General Ledger Setup is not read):
     /// 1 and 4 are amounts, 2 and 5 unit amounts. A blank expression gives 2:2 for an amount and 2:5 for a unit
     /// amount (:98-175). A currency code that exists gives the currency's "Amount Decimal Places" or
@@ -1151,7 +1151,7 @@ impl Session {
             return unsupported(why);
         }
         // A CaptionClass of the source field that is an expression ran when the page filled (`fill_field_caption_expressions`);
-        // the read takes that caption and runs nothing (record/captions/QdCaptionClassAreas.al:422-481
+        // the read takes that caption and runs nothing (corpus:"LT QD CaptionClass Areas"/Page_ControlCaptions
         // Page_ControlCaptions, `exprId_again`; pages/extensions/TableExtCaptionClass.al:124-149).
         if let Some(raw) = field.as_ref().and_then(|f| {
             f.properties
@@ -1217,7 +1217,7 @@ impl Session {
             .any(|(i, t, _)| *i == idx && t == text)
         {
             // A later fill with the same class text keeps the caption and raises no OnResolveCaptionClass: the session keeps
-            // what it translated (types/PSCaptionClass.al:94-115; corpus:"W2 Caption Tests"/ExpressionFromPageVariable_FollowsTheVariable pins that a changed text is
+            // what it translated (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion; corpus:"W2 Caption Tests"/ExpressionFromPageVariable_FollowsTheVariable pins that a changed text is
             // resolved again).
             return Ok(());
         }
@@ -1329,7 +1329,7 @@ impl Session {
             }
         }
         // A card shows what the expression returned when the row arrived, and does not run it again
-        // (DataCaptionExprOrder.al DCE_RunModal_TableProcedure_Rows: no `DC` between `OnAfterGetCurrRecord` and `H open`). The
+        // (corpus:"LT DCE Tests"/DCE_RunModal_TableProcedure_Rows: no `DC` between `OnAfterGetCurrRecord` and `H open`). The
         // caption has its trailing blanks cut (DCE_RunModal_NoFilter_Rows `cap=LT DCE - Cap ctl=`).
         let kept = st.borrow().data_caption_value.clone();
         if let Some(value) = kept {
@@ -1785,7 +1785,7 @@ impl Session {
         // corpus:"LT P194 ReqGroup Test"/P194_ReportGroup_EditableEnabled, `disabled_enabled = No`), and so does a card's field
         // without an Enabled of its own in a group with `Enabled = false` (corpus:"LT AP TestPage Tests"/Ap16_GroupEnabledFalse_Card
         // Ap16_GroupEnabledFalse_Card, corpus:page:"LT AP Card"), and a card's field with `Enabled = true` or an expression of its own,
-        // also inside an inner group with `Enabled = true` (ApTestPageTests.al:1082 Ap16_GroupEnabledFalse_FieldEnabledTrue). Another
+        // also inside an inner group with `Enabled = true` (corpus:"LT AP TestPage Tests"/Ap16_GroupEnabledFalse_FieldEnabledTrue). Another
         // page type or a group whose Enabled is an expression: the same (assumption `group-enabled-disables-field`).
         let engine = self.engine();
         let object = st.borrow().object as usize;

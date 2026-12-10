@@ -191,7 +191,7 @@ const fn shape(
 }
 
 /// The shapes corpus PR 1546 (merged, not yet pinned; FieldRelationFieldNo.al:382-447, tables :516-591) and corpus PR
-/// 1688 (open; the named tests of FieldRelationFieldNo.al at a05f12d6) measured, each 0. The controls (:371 of 1546,
+/// 1688 (open; the named tests of corpus:"RFN Relation Field No Tests" at a05f12d6) measured, each 0. The controls (corpus:"RFN Relation Reader" of 1546,
 /// `FieldTable_NoField_CodeIntegerKeyedControlOutsideKey` of 1688: a Code[20] field outside its key onto one Code[20]
 /// key field) are pinned shapes of [`no_field_measured`]. Corpus PR 1745 (merged as d52e2063, not yet pinned;
 /// FieldRelationFieldNoIntKeySource.al, codeunit 75936) measured the last thirteen, each 0, the last one the control of
@@ -339,12 +339,12 @@ fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -
 ///   SystemRowVersion is lowered to no field and names the field after the table);
 /// - a Normal (corpus:table:"RFN Source") or FlowFilter (corpus:table:"RFN Source") field, declared by the table or a table extension of the table's app (corpus:tableextension:"RFN Source Ext");
 /// - the field has no ObsoleteState, Enabled or TestTableRelation other than the default (none in the probe;
-///   ValidateTableRelation = false is measured, :120-124);
+///   ValidateTableRelation = false is measured, corpus:table:"RFN Source");
 /// - source and target tables of TableType Normal, two different tables, the field outside the source's primary key
-///   (:80-131, key on Id);
-/// - a Code field onto a table of the table's app keyed by one Code field of the same length (Code[20], :88, :28) or by two
-///   Code fields of the same length (Code[10], :93, :62-63), with no where or one `const` where (:96, :97); an Integer field
-///   onto one keyed by one Integer field (:91, :46), no where; a Guid field onto the platform User table (:118), no where.
+///   (corpus:table:"RFN Source", key on Id);
+/// - a Code field onto a table of the table's app keyed by one Code field of the same length (Code[20], corpus:table:"RFN Source", corpus:table:"RFN Target One") or by two
+///   Code fields of the same length (Code[10], corpus:table:"RFN Source", corpus:table:"RFN Target Two Keys"), with no where or one `const` where (corpus:table:"RFN Source"); an Integer field
+///   onto one keyed by one Integer field (corpus:table:"RFN Source", corpus:table:"RFN Target Key Five"), no where; a Guid field onto the platform User table (corpus:table:"RFN Source"), no where.
 ///
 /// [`NoField::Assumed`] (issue 8592): a shape of [`ASSUMED_SHAPES`], with the facts above but for the keys, narrowed to what
 /// the probes had: a Normal field the table itself declares, no where, the target of the table's app.

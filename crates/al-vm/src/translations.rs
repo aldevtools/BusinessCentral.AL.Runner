@@ -156,7 +156,7 @@ impl Session {
     /// The caption `Format(RecordId, 0, 1)` names table `t` by: the caption as its source declares it, which no translation
     /// file changes (`TableCaption` reads the unit, `Self::caption_checked`). `None` where the format is refused. Where the
     /// language gate refuses the caption, only in the two measured shapes ([`Self::record_id_caption_shape`]; al-runner issue
-    /// 8135): localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:305-336 R8123_RecordIdFormat1_Dutch_SourceCaptions,
+    /// 8135): corpus:"LT R7184 Base App Caption"/R8123_RecordIdFormat1_Dutch_SourceCaptions,
     /// `LT TA Item: R8123` for the corpus app's own table whose unit gives `TableCaption` `LT TA Artikel`, and `Item: R8123` and
     /// `Sales Invoice Header: R8123` for the tables it extends. Any other refused caption, and an own table whose file could not be
     /// read for the language, keeps format 1 refused.

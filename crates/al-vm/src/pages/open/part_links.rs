@@ -27,14 +27,14 @@ impl Session {
 
     /// The blank line of a part that shows no row of an editable host, as the host opens or the part is linked afresh: the
     /// client runs the part's OnNewRecord three times, the link field validated before the first and the third
-    /// (pages/parts/PartLineBeforeHostKey.al:672 PYB_OpenNew_Document_LogOnly `L.OnValidate(Document No.): |
-    /// LP.OnNewRecord: | LP.OnNewRecord: | L.OnValidate(Document No.): | LP.OnNewRecord:`, :688 a host without OnNewRecord, :704
+    /// (corpus:"LT DL Tests"/PYB_OpenNew_Document_LogOnly `L.OnValidate(Document No.): |
+    /// LP.OnNewRecord: | LP.OnNewRecord: | L.OnValidate(Document No.): | LP.OnNewRecord:`, corpus:page:"LT QH DL Doc SetName" a host without OnNewRecord, corpus:page:"LT QH DL Doc SetName"/OnNewRecord
     /// an unlinked part (three runs, no validation), :738 without AutoSplitKey, :754 two linked parts one after the other, :770 a
-    /// Card host, :809 OpenEdit of a host without lines, :603 after the host key is typed). OnAfterGetCurrRecord runs right
-    /// after each OnNewRecord run (:1349 QH_EmptyPart_OpenNew_CurrRecordOrder `CP.OnNewRecord: below=Yes |
-    /// CP.OnAfterGetCurrRecord:/0`, three times; :1381 OpenEdit, :1418 after the host key is typed, :1495 host Next; :1439 and
-    /// :1455 a part that declares only OnAfterGetCurrRecord runs it three times). A host's New() runs only the host's
-    /// OnNewRecord, never the part's (:827 PYB_OpenEdit_HostWithoutLines `host_new`, :879 PYB_OpenEdit_ThenHostNew, :861
+    /// Card host, :809 OpenEdit of a host without lines, corpus:page:"LT QH DL Doc Trace"/OnAfterGetCurrRecord after the host key is typed). OnAfterGetCurrRecord runs right
+    /// after each OnNewRecord run (corpus:"LT DL Tests"/QH_EmptyPart_OpenNew_CurrRecordOrder `CP.OnNewRecord: below=Yes |
+    /// CP.OnAfterGetCurrRecord:/0`, three times; :1381 OpenEdit, corpus:"LT DL Tests"/QH_EmptyPart_OpenNew_TraceHost after the host key is typed, corpus:"LT DL Tests"/QH_EmptyPart_OpenNew_CurrRecordOnlyPart host Next; corpus:"LT DL Tests"/QH_EmptyPart_OpenEdit_CurrRecordOrder and
+    /// corpus:"LT DL Tests"/QH_EmptyPart_OpenEdit_TraceHost a part that declares only OnAfterGetCurrRecord runs it three times). A host's New() runs only the host's
+    /// OnNewRecord, never the part's (:827 PYB_OpenEdit_HostWithoutLines `host_new`, corpus:"LT DL Tests"/PYB_OpenEdit_ThenHostNew, :861
     /// PYB_OpenNew_ThenHostNew); whether its OnAfterGetCurrRecord runs then is not pinned, so a part that can observe it is refused.
     pub(super) fn land_on_part_open_line(&mut self, st: &St) -> Result<(), Signal> {
         self.land_on_part_open_line_runs(st, 3)
@@ -108,7 +108,7 @@ impl Session {
         // OnValidate), runs the part's OnNewRecord and OnAfterGetCurrRecord once, then the open fails with code TestWrapped and the
         // relation's text (PartLineBeforeHostKey.al:1819-1899 QH_ConstLink_Missing_OpenNew_Trace `[CP.OnOpenPage |
         // CP.OnNewRecord:D9 below=Yes | CP.OnAfterGetCurrRecord:D9/0]`, QH_ConstLink_Missing_OpenNew_Events `[LP.OnNewRecord:D9]`,
-        // QH_ConstLink_Missing_OpenEdit; :776 PYB_OpenNew_ConstLinkedPart).
+        // QH_ConstLink_Missing_OpenEdit; corpus:"LT DL Tests"/PYB_OpenNew_ConstLinkedPart).
         if let Some(e) = self.part_link_relation_error(st)? {
             self.stamp_from_filters(st, false)?;
             self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
@@ -119,10 +119,10 @@ impl Session {
             return Err(error_code(e.message.clone(), "TestWrapped"));
         }
         // OnNewRecord sees the xRec the part held before its first and third run, a blank one before the second, after any move
-        // of the host: GoToKey (pages/parts/QjPartPropagation.al QL_PartLastNew_NoLines `log-open`: `S.NEW(x=3
-        // x.ln=30000) S.AGCR(0 r=0 x=0) S.NEW(x=0 x.ln=0) S.AGCR(0 r=0 x=0) S.NEW(x=3 x.ln=30000)`), Next (:2468 QN_EmptyPart_HostNext),
-        // Previous (:2499), First (:2530), Last (:2561); a part that held no row before (OpenNew :2591 QN_EmptyPart_HostOpenNew,
-        // OpenEdit onto an empty first host :2441) sees a blank xRec all three times. The part's Last() and New() see it again
+        // of the host: GoToKey (corpus:"LT QJ Part Propagation Tests"/QL_PartLastNew_NoLines `log-open`: `S.NEW(x=3
+        // x.ln=30000) S.AGCR(0 r=0 x=0) S.NEW(x=0 x.ln=0) S.AGCR(0 r=0 x=0) S.NEW(x=3 x.ln=30000)`), Next (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext),
+        // Previous (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext), First (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostPrevious), Last (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostFirst); a part that held no row before (OpenNew corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostOpenNew,
+        // OpenEdit onto an empty first host corpus:"LT QJ Part Propagation Tests"/QN_Card_HostEdited_PartUpdate_HostRowUnchanged) sees a blank xRec all three times. The part's Last() and New() see it again
         // (`PageState::empty_part_xrec`).
         let held = self.page_xrec_fields(st);
         st.borrow_mut().empty_part_xrec = Some(held.clone());
@@ -134,8 +134,8 @@ impl Session {
         let blank_held = self.blank_held_xrec(st, &held);
         let table_blank = self.initial_fields(table);
         // A host opened for edit over an empty table shows no row and is not editable (`runs_on_blank_record`): its part stamps
-        // the link value without validating it (pages/parts/PartLineBeforeHostKey.al:2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
-        // :3868 R6920_CardIssue_NoRows_OpenEdit_VisibleFirst and the other R6920_*_OpenEdit_* tests
+        // the link value without validating it (corpus:"LT DL Tests"/R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
+        // corpus:"LT DL Tests"/R6920_CardIssue_NoRows_OpenEdit_VisibleFirst and the other R6920_*_OpenEdit_* tests
         // `open=[] fired at least once: LP.OnNewRecord`, no `L.OnValidate(Document No.)`, with and
         // without rows of the blank key). The corpus pins two runs or more; the three runs are kept from the editable host.
         let host_blank_on_open = st
@@ -311,7 +311,7 @@ impl Session {
         // the record while the first validates is not pinned. Every value goes on first; when code can see the order (an
         // OnValidate, a table relation, a table extension's validate trigger or a subscriber to the validate events of a
         // stamped field) that runs under Assumption::NewLineStampsAllBeforeValidating (kept, not pinned: refusing it costs
-        // 7 baseline cases, testpage/TestPageActionRunPageView.al and corpus:"LT PnG Refresh").
+        // 7 baseline cases, corpus:"ARPV Tests", corpus:"ARPV Precompiled Tests" and corpus:"LT PnG Refresh").
         //
         // Pinned since: two primary key fields linked by a part, each with an OnValidate (one with a TableRelation whose
         // where() names the other): both are on the record before either validates, and they validate in field order,

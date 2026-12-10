@@ -16,7 +16,7 @@ type GonePartial = (std::sync::Arc<TableDef>, Vec<Value>, FieldSet);
 
 impl Session {
     /// A read of field `p` that is not loaded, whose row was deleted and inserted again under the same key: the row has another
-    /// SystemId, so BC raises InconsistentRead instead of loading it (P170JitLoadGone.al:1006-1020
+    /// SystemId, so BC raises InconsistentRead instead of loading it (corpus:"LT PG Jit Load Gone"/PG_RowDeletedAndInsertedAgainWithSameKey
     /// PG_RowDeletedAndInsertedAgainWithSameKey). `None` when the SystemId is the same or either side has none.
     pub(crate) fn jit_inconsistent_read(
         &self,
@@ -71,7 +71,7 @@ impl Session {
     }
 
     /// A Validate of a field that is not loaded, on a partial record whose row is gone: the JIT error naming that field
-    /// (P170JitLoadGone.al:618-632 PG_Validate_FieldWithoutTrigger). While the row exists nothing happens here.
+    /// (corpus:"LT PG Jit Load Gone"/PG_Validate_FieldWithoutTrigger). While the row exists nothing happens here.
     pub(crate) fn validate_jit_gone(&mut self, rec: &Rec, pos: usize) -> Result<(), Signal> {
         let Some((t, fields, have)) = self.gone_partial(rec)? else {
             return Ok(());
@@ -84,7 +84,7 @@ impl Session {
     }
 
     /// A Rename of a partial record whose row is gone: BC loads every unloaded field first and raises the JIT error naming them all,
-    /// in field order (P170JitLoadGone.al:653-666 PG_Rename_AfterGone). Nothing happens while the row exists (that load is not
+    /// in field order (corpus:"LT PG Jit Load Gone"/PG_Rename_AfterGone). Nothing happens while the row exists (that load is not
     /// pinned here) or when the buffer does not hold the row's key.
     pub(crate) fn rename_jit_gone(&mut self, rec: &Rec) -> Result<(), Signal> {
         let Some((t, fields, have)) = self.gone_partial(rec)? else {

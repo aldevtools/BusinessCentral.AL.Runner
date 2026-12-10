@@ -1,14 +1,14 @@
 //! The parameters text of a report request page control bound to a place written as an expression: a field of a record
 //! variable (`Buf.Name`), of an element of an array of records (`BufArr[1].Name`) or of the data item's record (`D.Name`), or
-//! an element of a plain array (`TxtArr[2]`). Pinned by reports/request-page/R6960RequestParamBindings.al (al-runner
+//! an element of a plain array (`TxtArr[2]`). Pinned by corpus:"R6960 Param Bindings" (al-runner
 //! issue 6960):
 //! - `Report.RunRequestPage` writes each such control into `<Options>`, in control order, named by its source as written
-//!   (`Rrp_TypedValues_Text` :204, `Rrp_Defaults_Text` :221: an empty value is `<Field name="Buf.Name" />`);
+//!   (corpus:"R6960 Param Bindings"/Rrp_TypedValues_Text, corpus:"R6960 Param Bindings"/Rrp_Defaults_Text: an empty value is `<Field name="Buf.Name" />`);
 //! - `Report.Execute` and `Report.RunRequestPage(Id, Parameters)` with that text set each place again
-//!   (`Rrp_TypedValues_ThenExecute` :243, `Rrp_TypedValues_ThenSeededRequestPage` :266).
+//!   (corpus:"R6960 Param Bindings"/Rrp_TypedValues_ThenExecute, corpus:"R6960 Param Bindings"/Rrp_TypedValues_ThenSeededRequestPage).
 //!
 //! A control of a report extension that changes the run, bound to a field of a data item (`BindRow.Name`), is listed the same way
-//! (reports/extensions/W3RpExtRequestPage.al Bind_RunRequestPage_ParametersText_AllBindings); setting it through a parameters
+//! (corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings); setting it through a parameters
 //! text is not pinned. A control of such an extension bound to a field of the extension's own record variable (`Params.Factor`,
 //! `Params."Per Zone"`) is listed by its source as written, quotes kept, and a parameters text that names it so sets it
 //! (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText, corpus:"LT OR RpExt Own Record"/RunRequestPage_SeededByQuotedFieldName

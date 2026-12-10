@@ -51,7 +51,7 @@ impl Session {
     /// Field number 0 (recordref-fieldref/recordref/Y71RecRefLoadFields.al:293-525): SetLoadFields and AddLoadFields skip it
     /// silently, alone or among other numbers (SetLoadFields(0) loads the primary key only), and AreFieldsLoaded counts it as
     /// loaded. An unknown number among several raises FieldNotFound naming the first unknown one in SetLoadFields and
-    /// AddLoadFields (:347-403), and makes AreFieldsLoaded answer No without an error (:486-525). The result of SetLoadFields or
+    /// AddLoadFields (corpus:"LT Y71 RecRef LoadFields"/SetLoadFields_UnknownAmongKnown, corpus:"LT Y71 RecRef LoadFields"/AddLoadFields_ZeroAndUnknown), and makes AreFieldsLoaded answer No without an error (:486-525). The result of SetLoadFields or
     /// AddLoadFields with a 0, and 0 in LoadFields, are not pinned.
     pub(crate) fn recordref_load_fields(
         &mut self,
@@ -92,7 +92,7 @@ impl Session {
                     return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())));
                 }
                 // A FlowField or a FlowFilter field follows the Record rule in every state (record/load-fields/
-                // Y87RecordRefLoadFields.al, codeunit 94655: never fetched, after Get, after Get under SetLoadFields, after
+                // corpus:"LT Y87 RecordRef LoadFields", corpus:"LT Y87 AreFieldsLoaded Clear", codeunit 94655: never fetched, after Get, after Get under SetLoadFields, after
                 // FindFirst, key assigned; statement and function form).
                 self.load_fields_row(rec, t, &positions)
             }
@@ -126,8 +126,8 @@ impl Session {
         }
     }
 
-    /// `RecordRef.SetAutoCalcFields`: a read then calculates the fields as for a Record (corpus:"Test SetAutoCalcFields On Get":
-    /// 112-124 RecordRef_SetAutoCalcFields_ThenGet_Calculates pins Get with one FlowField; the other reads share the Record rule).
+    /// `RecordRef.SetAutoCalcFields`: a read then calculates the fields as for a Record (
+    /// corpus:"Test SetAutoCalcFields On Get"/RecordRef_SetAutoCalcFields_ThenGet_Calculates pins Get with one FlowField; the other reads share the Record rule).
     /// The numbers are checked in order (corpus:"LT Y71 RecRef LoadFields"/SetAutoCalcFields_ZeroAndUnknown, corpus:"LT Y71 RecRef LoadFields"/TryAreLoaded, corpus:"LT Y71 RecRef LoadFields"/AreLoaded): 0 names the timestamp field
     /// and raises `The timestamp field in the <table> table must be a FlowField.` (DB:Ok), an unknown number raises FieldNotFound,
     /// and a normal field the FlowField error that names it.

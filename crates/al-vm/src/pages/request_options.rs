@@ -192,8 +192,8 @@ fn written_layout(fields: &[&str]) -> String {
 
 /// The error of a parameters string without the XML declaration: BC reads the text as a filter on the Parameter Name field of
 /// the Object Options table and fails on the first character its filter syntax does not allow there. Pinned for two roots
-/// (reports/request-page/ReportParametersBareRoot.al:294-309 RPB_SaveAs_NoDeclaration, :329-339 RPB_Execute_NoDeclaration,
-/// :362-376 RPB_RunRequestPage_NoDeclaration; code `Filter:CSide`, `log` empty):
+/// (corpus:"LT RPB Bare Root"/RPB_SaveAs_NoDeclaration, corpus:"LT RPB Bare Root"/RPB_Execute_NoDeclaration,
+/// corpus:"LT RPB Bare Root"/RPB_RunRequestPage_NoDeclaration; code `Filter:CSide`, `log` empty):
 /// `<ReportParameters>` fails on `>` (SaveAs, Execute, RunRequestPage), `<ReportParameters name="` on `=` (SaveAs). The
 /// parameters are read after OnInitReport (:226-236 `bare self-closing` blanks the option OnInitReport set), so under SaveAs and
 /// Execute the error comes where they are applied; RunRequestPage raises it before the page opens (`run_request_page`). Any

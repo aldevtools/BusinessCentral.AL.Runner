@@ -1,13 +1,13 @@
 //! The measured cells of a write through a stale own-write buffer after a locking ReadIsolation read in the open transaction
 //! (al-runner issue 7795), and the note of each such read.
 //!
-//! The rule of `stale_rule.rs` does not decide these: only the exact cells record/crud/CodeunitRunTableNoWrites.al measures
+//! The rule of `stale_rule.rs` does not decide these: only the exact cells corpus:"CRT Codeunit Run Tests", corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests", corpus:"CRT Upsert Two Rows Tests" measures
 //! (BC 27.5, 28.5, 29.0) run, each with the result measured for it. A cell is: the write through the buffer, the Commits since
 //! the buffer's own write, the one database read of the open transaction (its isolation level and what it read), and the
 //! writes of the open transaction before that read. Anything else is refused by the caller.
 //!
 //! the exact cells of a write through a stale own-write buffer after a locking ReadIsolation read
-//! (al-runner issue 7795; record/crud/CodeunitRunTableNoWrites.al): ten cells, Modify only, each with
+//! (al-runner issue 7795; corpus:"CRT Codeunit Run Tests", corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests", corpus:"CRT Upsert Two Rows Tests"): ten cells, Modify only, each with
 //! its measured result; anything else is refused by `stale_rule.rs`. Entry points:
 //! `note_locking_read` (after each record operation, `records.rs`), `locking_read_cell` (by
 //! `stale_verdict`).
@@ -99,7 +99,7 @@ const fn cell(run_trigger: bool, commits: u64, level: i32, read: ReadOf, other_r
     }
 }
 
-/// record/crud/CodeunitRunTableNoWrites.al. The buffer wrote its row (Insert, or Get and Modify), another variable modified
+/// corpus:"CRT Codeunit Run Tests", corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests", corpus:"CRT Upsert Two Rows Tests". The buffer wrote its row (Insert, or Get and Modify), another variable modified
 /// the row, two Commits; one read; `Modify()`: DB:RecordChanged. The buffer did Insert(true) and Modify(true), a partial record
 /// modified the row, one Commit; another row inserted and modified, or not; one read; `Modify(true)`.
 const LOCKING_READ_CELLS: [Cell; 10] = [

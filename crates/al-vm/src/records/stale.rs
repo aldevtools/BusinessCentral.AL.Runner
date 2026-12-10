@@ -84,9 +84,9 @@ impl Session {
 
     /// What a database write does to `Database.LastUsedRowVersion` (`last_used_row_version`). BC keeps the rows an Insert
     /// wrote until a read of their table or a Modify sends them: the value does not grow after an Insert alone
-    /// (corpus:"PA RecordRef Contracts"/LastUsedRowVersion_StartsAndGrows `grows_after_insert` No, corpus:"LT PlT Database":
-    /// 220-245 `after_insert_greater` No), it covers the inserted row after a Get of its table (corpus master
-    /// PlTRowVersionValue.al:157-172 TV_MinimumActiveRowVersion_AcrossInsertModifyCommit, `insert open last > start last` and
+    /// (corpus:"PA RecordRef Contracts"/LastUsedRowVersion_StartsAndGrows `grows_after_insert` No,
+    /// corpus:"LT PlT Database"/LastUsedRowVersion_Relations `after_insert_greater` No), it covers the inserted row after a Get of its table (corpus master
+    /// corpus:"LT RV Tests"/TV_MinimumActiveRowVersion_AcrossInsertModifyCommit, `insert open last > start last` and
     /// `row version <= last` Yes) and grows after a Modify (corpus:"LT PlT Database"/LastUsedRowVersion_Relations#'after_modify_greater' `after_modify_greater`, corpus:"LT RV Tests"
     /// `modify open row version <= last`). A Delete, Rename or ModifyAll after an Insert moves it only in the shapes
     /// `row_version_after_write` lets through; every other one, a DeleteAll or Truncate after an Insert and row versions an

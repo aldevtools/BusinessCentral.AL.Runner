@@ -177,7 +177,7 @@ impl Session {
 
     /// The lookup page of a relation opens modally on a blank field and a confirmed pick is written back through the
     /// control: `pos` is the related field (`None`: the first primary key field). Pinned for a table field's relation
-    /// (testpage/TestPageFieldRelationLookup_Tests.al:104, :122, :142) and a control's own relation (corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK,
+    /// (corpus:"TRL Tests"/Lookup_TableRelationOnly_OpensTheRelatedTablesLookupPage, corpus:"TRL Tests"/Lookup_TableRelationOnly_WritesTheSelectedRowBack, corpus:"TRL Tests"/Lookup_TableRelationOnly_CancelLeavesTheFieldUnchanged) and a control's own relation (corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK,
     /// corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation).
     pub(super) fn lookup_through_page(
         &mut self,

@@ -29,8 +29,8 @@ impl Session {
     ///   trigger OnAfterGetRecord and one control's OnValidate; a repeater of fields of Rec; no part, no action, no page
     ///   extension, no subscriber (`page_code_is`); not a tree; on its own;
     /// - how it opened: `Run()` (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run, corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) or `RunModal()` (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_RunModal) of a Page variable from other code, not in lookup mode;
-    /// - the rows: a procedure of the page inserted them before the run (`temp_worksheet_set_before_open`), 2 (:998) to 4
-    ///   (:942), and Rec stands on the one inserted last, as it is stored: the first (:998) or the second (:942) row of the view.
+    /// - the rows: a procedure of the page inserted them before the run (`temp_worksheet_set_before_open`), 2 (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) to 4
+    ///   (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run), and Rec stands on the one inserted last, as it is stored: the first (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_LastInsertedIsFirstOfView_Run) or the second (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run) row of the view.
     pub(super) fn temp_ws_preloaded_without_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord"],
@@ -147,7 +147,7 @@ impl Session {
     }
 
     /// A control validation starts on field `pos` of Rec: whether it is the edit the pin of the page has
-    /// (PageVarOpenRow.al:947 `Ws.First(); Ws.Name.SetValue('changed')` in `ReadWs` at :903), noted for
+    /// (corpus:"PNL Page Var Open Row"/TempWs_SecondaryKeyView_FilledBeforeRun_Run `Ws.First(); Ws.Name.SetValue('changed')` in `ReadWs` at :903), noted for
     /// `refresh_temp_ws_preloaded`. All of it is required: the page opened by `open_temp_ws_preloaded`; the test read control
     /// values and called First and Next since (:906-:913), and this is the first value it types; the row held no unsaved edit;
     /// the field is in neither the primary key nor the view's key; the page stands on the first row of the view. On another

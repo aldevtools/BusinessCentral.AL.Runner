@@ -354,12 +354,12 @@ impl SetModel {
     }
 
     /// Whether assigned set `i` that includes set `t`, which excludes sets, is in the shape that
-    /// tests/al-language/permissions/testpermissions/Y19PermExtAndCompose.al:265-293 pins (sets :40-62, PC_A_Composition
-    /// ops 1-3, allowed, :269-287): `i` grants nothing
+    /// corpus:"LT PC Probes"/PC_A_Composition pins (sets :40-62, PC_A_Composition
+    /// ops 1-3, allowed, corpus:"LT PC Probes"/PC_A_Composition): `i` grants nothing
     /// itself, excludes nothing and includes exactly `t` and one more set `s`; `t` includes nothing and excludes exactly one
     /// set `e`, which includes and excludes nothing; `s` includes and excludes nothing and declares what `e` declares (`s` is
     /// `e`, or a set with the same grants); `t` and `e` grant no object in common (`LT PC Narrow` grants "LT PC B", `LT PC
-    /// Grant T` "LT PC T", :41-50). Then `t`'s exclusion takes only from `t`: `s` keeps its grants.
+    /// Grant T` "LT PC T", corpus:permissionset:"LT PC Grant T", corpus:permissionset:"LT PC Grant T Again", corpus:permissionset:"LT PC Narrow"). Then `t`'s exclusion takes only from `t`: `s` keeps its grants.
     fn exclusion_stays_in_include(&self, i: usize, t: usize) -> bool {
         let plain = |x: usize| {
             let x = &self.sets[x];
@@ -392,7 +392,7 @@ impl SetModel {
             && grants_apart(&inc.declared, &self.sets[e].declared)
     }
 
-    /// Whether the assigned sets `found` (Role IDs `roles`) are in the shape Y19PermExtAndCompose.al:265-293 pins
+    /// Whether the assigned sets `found` (Role IDs `roles`) are in the shape corpus:"LT PC Probes"/PC_A_Composition pins
     /// (sets :65-71, PC_A_Composition ops 4-6, allowed, :269-287, after `Mock.Set(X)` and `Mock.Assign(Y)` in
     /// both orders, :504-517): 'All Objects' and two sets, one of them `y` excluding exactly the other `x`; `x` and `y`
     /// include nothing and `x` excludes nothing. Then `y`'s exclusion takes nothing from `x`.

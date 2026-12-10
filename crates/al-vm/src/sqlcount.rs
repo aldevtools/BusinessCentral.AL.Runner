@@ -309,7 +309,7 @@ pub(crate) struct Muted {
 }
 
 /// Database Inserts a segment may hold and still be sized by the buffer rule: the most one measurement of SkSqlBudget.al
-/// made (:284, :497).
+/// made (corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly, :497).
 const BUFFER_RULE_MAX_INSERTS: usize = 20;
 /// A buffered Insert sends the buffer when it holds this many rows: one statement for the five (corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly,
 /// corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered; corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts).

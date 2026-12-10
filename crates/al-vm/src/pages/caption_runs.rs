@@ -166,18 +166,18 @@ impl Session {
         r
     }
 
-    /// The cells of record/captions/CaptionClassStateFreeCalls.al with their number of empty-record runs, three cycles alike on
+    /// The cells of corpus:"CCF State Free Tests" with their number of empty-record runs, three cycles alike on
     /// BC 27, 28 and 29. Every fact is the probe's, by equality:
     /// - the source table has six fields, of them the third to sixth with CaptionClass expressions of four different texts
-    ///   (table 62412 at :218-232);
-    /// - the page declares PageType and SourceTable, the Card also UsageCategory = None (:444-448, :463-466); no trigger, no
+    ///   (table 62412 at corpus:table:"CCF Count Row");
+    /// - the page declares PageType and SourceTable, the Card also UsageCategory = None (corpus:page:"CCF Count Card", corpus:page:"CCF Count Cues"); no trigger, no
     ///   action, no page extension and no event subscriber of the page;
-    /// - the test opened it itself on a row (`SeedCountRow` before the open; one row at :896, :924, :996, three at :947-949);
+    /// - the test opened it itself on a row (`SeedCountRow` before the open; one row at corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch, corpus:"CCF State Free Tests"/StateFree_CountCuePart_ThreeCycles_RunsPerField, three at corpus:"CCF State Free Tests"/StateFree_BranchNotTaken_Card_ThreeCycles_RunsPerField);
     /// - a Card opened with OpenEdit whose five field controls show the first field and the four expression fields in field order,
-    ///   directly in the content area, with ApplicationArea = All only (:454-458): 11 runs each (:907, :934, :980); its open's row run
-    ///   lets a Message (:889-915) and an Error with a text (:917-937) through;
+    ///   directly in the content area, with ApplicationArea = All only (corpus:page:"CCF Count Card"): 11 runs each (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch, corpus:"CCF State Free Tests"/StateFree_BranchNotTaken_Card_ThreeCycles_RunsPerField); its open's row run
+    ///   lets a Message (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch) and an Error with a text (:917-937) through;
     /// - a CardPart opened alone with OpenView whose one cuegroup holds one field control over the first expression field
-    ///   (:470-476): 6 runs each (:1013).
+    ///   (corpus:page:"CCF Count Cues"): 6 runs each (corpus:"CCF State Free Tests"/StateFree_CountCuePart_ThreeCycles_RunsPerField).
     fn caption_state_free_pin(&self, st: &St, exprs: &[(usize, String)]) -> Option<StateFreePin> {
         use al_ir::{ControlKind, PageType};
         let (card_open, part_open, on_row, object) = {

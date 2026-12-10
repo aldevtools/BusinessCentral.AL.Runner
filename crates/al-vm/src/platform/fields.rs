@@ -310,7 +310,7 @@ fn package_columns(c: &Catalog, table: &Object, t: &TableDef) -> Vec<(usize, Val
 /// App Package ID and App Runtime Package ID of the Field row of field `f` of `table` when a table extension adds it: the
 /// extension's AllObj ones, not the table's, after Get, FindFirst on the key and in a scan, and a filter on App Package ID <> the
 /// table's keeps only such fields (al-runner issue 8051; tests/al-language/metadata/platform-tables/
-/// PlatformMetadataColumnValues.al:360-376 FieldTable_AppPackageIds_OfTableExtensionField_AreTheExtensionApps and :388-405
+/// corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_OfTableExtensionField_AreTheExtensionApps and corpus:"LT PM Values Tests"/FieldTable_FilterAppPackageIdNotTheTables_KeepsOnlyExtensionFields
 /// FieldTable_FilterAppPackageIdNotTheTables_KeepsOnlyExtensionFields), in the measured shape: an extension of an app under
 /// test on a table of an app under test or of Base Application. Any other extension (of a dependency app, on another
 /// dependency app's table or on a platform table) leaves both columns unknown. `None` for a field the table declares itself,
@@ -431,8 +431,8 @@ fn rowversion_row_pinned(o: &Object, tid: u32) -> bool {
 }
 
 /// The FlowFields every table has under `Gate::PlatformMetadataColumnsFrom29`, with the columns the corpus pins: number, name, type Text, length and class
-/// FlowField (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord; their order after SystemModifiedBy: corpus:"W6 Field Key Rows":
-/// 267-268). The runtime's schema does not hold them (it keeps SystemRowVersion at 2000000005, where BC 27 and 28 have it;
+/// FlowField (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord; their order after SystemModifiedBy:
+/// corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). The runtime's schema does not hold them (it keeps SystemRowVersion at 2000000005, where BC 27 and 28 have it;
 /// where BC 29 keeps it is not pinned); RecordRef.Field reaches them through `LibraryValue::UserNameFieldRef` (refs.rs).
 pub(crate) const USER_NAME_SYSTEM_FIELDS: [(u32, &str, i32); 4] = [
     (2_000_000_005, "SystemCreatedByUserName", 50),
@@ -650,7 +650,7 @@ fn field_row(
     if let Some(col) = t.fields.iter().position(|x| x.id == 62) {
         if let Some(v) = fprop("OptimizeForTextSearch") {
             r[col] = match &f.ty {
-                // A Code field too (record/LtAkFulltext.al:141-170, PX_OptimizeForTextSearch_OnACodeField).
+                // A Code field too (corpus:"LT AK Fts Test"/PX_OptimizeForTextSearch_OnACodeField, PX_OptimizeForTextSearch_OnACodeField).
                 RtType::Text(_) | RtType::Code(_) => Value::Boolean(truthy(v)),
                 _ => super::unknown(
                     t,
@@ -782,7 +782,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 13)] = Value::Boolean(schema.unique_keys.get(n).copied().unwrap_or(false));
             out.push(Entry::ok(r));
         }
-        // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
+        // BC adds a unique key on the SystemId after the declared ones (corpus:table:"ALT Key Probe", corpus:"Test Key Virtual Table").
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
         r[pos(t, 2)] = Value::Integer(schema.keys.len() as i32 + 1);

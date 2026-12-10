@@ -1,6 +1,6 @@
 //! SetValue on a variable control of a Document that OpenNew started inserts the header before the control validates, so
 //! the control's OnValidate finds the row stored with the key the table's OnInsert assigned (corpus
-//! testpage/TestPageBlankKeyInsert.al:256 TestPage_OpenNew_VariableControlCanModifyDocument, page 67997; :272
+//! corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument, page 67997; corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocumentWithPart
 //! TestPage_OpenNew_VariableControlCanModifyDocumentWithPart, pages 67994 and 67995). `activate` (draft.rs) calls it.
 //!
 //! SetValue on a variable control of the pinned OpenNew Document (no part, or one empty linked
@@ -170,7 +170,7 @@ impl Session {
         self.measured_new_document_part(st)
     }
 
-    /// No part, or the one part of TestPageBlankKeyInsert.al:272 (page 67994's `Lines`, page 67995), every fact required:
+    /// No part, or the one part of corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocumentWithPart (page 67994's `Lines`, page 67995), every fact required:
     /// - one part control, in the content area (not a FactBox), with no property but ApplicationArea and a SubPageLink of
     ///   one `field(..)` entry on the header's whole primary key, no Provider and no SubPageView;
     /// - the part is an open ListPart on no row that declares no trigger and no property but the plain ones, has no page

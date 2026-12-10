@@ -82,16 +82,16 @@ impl Session {
     /// What deleting the stored set row `row` of `t` deletes with it. `None`: no row names it (the App ID is not zero, or
     /// no Tenant Permission row with App ID zero and its Role ID, and no Rel. row with App ID zero and its Role ID or Related
     /// App ID zero and its Related Role ID), and the delete keeps its result. Otherwise every fact of the probe's cell must
-    /// hold, else it refuses (TenantSetDeleteCascade.al):
+    /// hold, else it refuses (corpus:"XP TSDC Tests"):
     /// - no subscriber of the delete events of the three tables, no delete trigger of the set table, and the database delete
-    ///   trigger known to be off for the three (the probe binds a subscriber only in TSDC_DeleteAllPermSubscriber, :234-250,
+    ///   trigger known to be off for the three (the probe binds a subscriber only in TSDC_DeleteAllPermSubscriber, corpus:"XP TSDC Tests"/TSDC_DeleteAllPermSubscriber,
     ///   whose event arguments it does not log);
-    /// - the session grants everything (`TestPermissions = Disabled`, :16);
+    /// - the session grants everything (`TestPermissions = Disabled`, corpus:"XP TSDC Tests");
     /// - every Tenant Permission row with the set's Role ID has App ID zero, Object Type Table Data and Type Include (:41-50);
     /// - every Rel. row with the set's Role ID as Role ID or Related Role ID has App ID zero, Related App ID zero, Related
     ///   Scope Tenant and Type Include, and names on its other side another stored set with App ID zero (:53-63, :82-88).
     ///
-    /// Those rows go with the set (:121, :135, :149, :163, :179, :195: `perms gone=0 perms kept=1 rel of gone=0 rel of
+    /// Those rows go with the set (corpus:"XP TSDC Tests"/TSDC_Delete, corpus:"XP TSDC Tests"/TSDC_DeleteTrue, corpus:"XP TSDC Tests"/TSDC_DeleteAll, corpus:"XP TSDC Tests"/TSDC_DeleteAllTrue, corpus:"XP TSDC Tests"/TSDC_RecRefDelete, corpus:"XP TSDC Tests"/TSDC_RecRefDeleteAll: `perms gone=0 perms kept=1 rel of gone=0 rel of
     /// kept=0`).
     fn tenant_set_cascade(
         &mut self,

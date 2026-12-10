@@ -13,8 +13,8 @@
 //!   Application.`, corpus:"Test All Profile Table"/AllProfile_GetOnUndeclaredProfileId_Fails, corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication), and a rename that changes the key of such a row, or moves a tenant
 //!   row onto an installed app's id, is refused with `Cannot modify the Scope, Profile ID, or
 //!   RoleCenter fields on the <new id> profile because it is part of an installed app.` (corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfile_IsRefused, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfileToItsOwnKey_Succeeds);
-//!   a rename onto the row's own key succeeds (:150-166);
-//! - a tenant-owned row (empty App ID) can be inserted, read back and deleted (:200-232).
+//!   a rename onto the row's own key succeeds (TestAllProfileTable.al:150-166);
+//! - a tenant-owned row (empty App ID) can be inserted, read back and deleted (TestAllProfileTable.al:200-232).
 //!
 //! A profile extension that declares `Enabled` decides the column (Y88PageProbes.al:239-247, corpus:"LT U Page Props Tests"/ProfileExtension_EnabledFalse_ProfileLookup).
 //!

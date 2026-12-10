@@ -125,7 +125,7 @@ impl Session {
     /// - a call that takes an OutStream opened on a Blob field of a temporary record ([`Session::check_temp_out_stream`]);
     /// - `Blob.CreateOutStream`, `Blob.Import` or `Clear` on a Blob field of a temporary record. A buffer that stored rows share
     ///   under another key than the variable's: `CreateOutStream` on it in the measured shape ([`measured_detach`]) gives the
-    ///   variable a buffer of its own first, so the write does not reach those rows (streams/TempBlobEmptyInsertShare.al);
+    ///   variable a buffer of its own first, so the write does not reach those rows (corpus:"LT TBS Key Change", corpus:"LT TBS Sequence", corpus:"LT TBS Variants", corpus:"LT TBS Excel Read");
     ///   every other write into it refuses. A record handed by value whose buffer a row of the
     ///   caller's table, or a holder found nowhere, shares refuses too ([`Session::by_value_holders_found`]): the write would
     ///   reach the caller's rows, which BC was not measured on.
@@ -442,9 +442,9 @@ impl Session {
     }
 }
 
-/// The writes the cells of streams/TempBlobEmptyInsertShare.al make through a stream the measured detach opened: `WriteText`
-/// of one Text without a length (`Lib.Write`, :66-72), and `Write` of one Text argument (Excel Buffer's ParseCellValue, the
-/// cell at :527), each of a text that is not empty ('X', 'Y', a long cell text). A Text variable resolves to the first
+/// The writes the cells of corpus:"LT TBS Key Change", corpus:"LT TBS Sequence", corpus:"LT TBS Variants", corpus:"LT TBS Excel Read" make through a stream the measured detach opened: `WriteText`
+/// of one Text without a length (`Lib.Write`, corpus:"LT TBS Lib"/Write), and `Write` of one Text argument (Excel Buffer's ParseCellValue, the
+/// cell at corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText), each of a text that is not empty ('X', 'Y', a long cell text). A Text variable resolves to the first
 /// overload of `Write` (`Value: Any`), so the argument's value says it is a Text; a text literal or Label arrives as the same
 /// value and is not told apart.
 fn measured_detached_write(id: BuiltinId, values: &[Value]) -> bool {
@@ -459,21 +459,21 @@ fn refusal(t: &TableDef, pos: usize) -> Signal {
     ))
 }
 
-/// The facts of the cells of tests/al-language/streams/TempBlobEmptyInsertShare.al, each required by equality:
-/// - the buffer is empty: every cell writes after an empty Insert, with Clear (:142, :167, :206, :283, :366, :426, :447, :465)
-///   or without (:188, :226, :484), and nothing was written into it since;
+/// The facts of the cells of corpus:"LT TBS Key Change", corpus:"LT TBS Sequence", corpus:"LT TBS Variants", corpus:"LT TBS Excel Read", each required by equality:
+/// - the buffer is empty: every cell writes after an empty Insert, with Clear (corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeClearWriteInsert_RowsHold, corpus:"LT TBS Key Change"/ClearInsertEmpty_KeyChangeClearWriteInsert_RowsHold, corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeClearWrite_NoInsert_Row1Holds, corpus:"LT TBS Sequence"/TwoEmptyRows_ThirdClearWriteInsert_RowsHold, corpus:"LT TBS Variants"/ValidateKey_ClearWriteInsert_RowsHold, corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWriteInsert, corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWrite_NoInsert, corpus:"LT TBS Variants"/TempTable_KeyChangeClearWriteInsert_RowsHold)
+///   or without (corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeWriteInsert_NoClear_RowsHold, corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeWrite_NoClearNoInsert_Row1Holds, corpus:"LT TBS Variants"/TempTable_KeyChangeWriteInsert_NoClear_RowsHold), and nothing was written into it since;
 /// - every holder of the buffer is the variable, the operand, rows of the variable's own table under other keys or another
 ///   record state that shares the table: `all_found`; one or two such rows, and at most one other record state: the cells
-///   measured one row with no other state (:142 and the rest), one row with one (:426, :447), two rows with none (:283) and
-///   two rows with one (the Excel Buffer cell :527);
-/// - the record is a local, a parameter or a global, not an array element (`Lib.Write(var R)` :66-72, `Rec` in Excel Buffer's
-///   own procedures for :527);
-/// - the table has one Blob field, the one written (tables 75230 and 75231; Excel Buffer in :527);
-/// - the primary key is made of Integer fields (tables 75230 and 75231; Excel Buffer's Row No. and Column No. in :527);
+///   measured one row with no other state (corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeClearWriteInsert_RowsHold and the rest), one row with one (corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWriteInsert, corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWrite_NoInsert), two rows with none (corpus:"LT TBS Sequence"/TwoEmptyRows_ThirdClearWriteInsert_RowsHold) and
+///   two rows with one (the Excel Buffer cell corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText);
+/// - the record is a local, a parameter or a global, not an array element (`Lib.Write(var R)` corpus:"LT TBS Lib"/Write, `Rec` in Excel Buffer's
+///   own procedures for corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText);
+/// - the table has one Blob field, the one written (tables 75230 and 75231; Excel Buffer in corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText);
+/// - the primary key is made of Integer fields (tables 75230 and 75231; Excel Buffer's Row No. and Column No. in corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText);
 /// - no live xRec holds the buffer (`xrec`);
 /// - the record writing is the one whose Insert stored the empty row, and no `RecordRef.SetTable` wrote into a record of the
-///   table since: every cell writes through the variable that inserted, after its key moved by := or Validate (:142-:484;
-///   Excel Buffer's `Rec` in :527).
+///   table since: every cell writes through the variable that inserted, after its key moved by := or Validate (corpus:"LT TBS Key Change"/InsertEmpty_KeyChangeClearWriteInsert_RowsHold-corpus:"LT TBS Variants"/TempTable_KeyChangeWriteInsert_NoClear_RowsHold;
+///   Excel Buffer's `Rec` in corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText).
 fn measured_detach(
     b: &BlobRef,
     t: &TableDef,

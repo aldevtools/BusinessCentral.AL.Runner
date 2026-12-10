@@ -2,7 +2,7 @@
 //! "Disable Personalization" (13) of the All Profile row of the same App ID and Profile ID.
 //!
 //! Pinned by corpus:"LT Y35 Tenant Profile Setting" and
-//! lt-y59-tenant-profile-setting/Y59AllProfileGhostSetting.al (corpus master 9cf26907):
+//! corpus:"LT Y59 All Profile Ghost" (corpus master 9cf26907):
 //! - a fresh tenant with the Base Application holds two rows (O365 SALES: Default Role Center No, Disable Personalization Yes;
 //!   ORDER PROCESSOR: both No; :581); Insert of any App ID and Profile ID answers true with no check, a duplicate Insert false,
 //!   ModifyAll and DeleteAll work (:582-587);

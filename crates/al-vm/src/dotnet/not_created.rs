@@ -32,7 +32,7 @@ impl Session {
     /// raises a pinned error; `None` to go on (a static member of the type, or not pinned).
     ///
     /// - `X.GetType()` on an unassigned `System.Object` variable (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/
-    ///   corpus:"LT DotNetType OfDotNet"/GetDotNetType_DotNetVariable_FullNameNameFormatEqualsGetType#'Unassigned_error' `Unassigned_error`, after GetDotNetType(X) answered System.Object: dotnet/dotnet/BbGetDotNetType.al:364).
+    ///   DotNetTypeOfDotNet.al:224 `Unassigned_error`, after GetDotNetType(X) answered System.Object: dotnet/dotnet/BbGetDotNetType.al:364).
     /// - `CreateEntry(Path)`, the property `Entries` and `Dispose()` of System.IO.Compression.ZipArchive
     ///   (corpus:"LT Y44 Zip Create Mode"/Zip_CreateEntry_NoObject, corpus PR 962).
     /// - The property `Uri` of System.Security.Cryptography.Xml.Reference (corpus:"LT CSR Clear Xml Reference"/Clear_Reference_NeverAdded_NeverAssigned_Twice).
@@ -66,7 +66,7 @@ impl Session {
                 "System.Security.Cryptography.Xml.Reference.Uri"
             }
             // BC 29.0 reads NewLine of a variable never constructed; BC 27.5 and 28.5 raise
-            // (Y58ServerHelpers.al SystemEnvironment_NewLine_WithoutConstructor, `#if BC29PLUS`).
+            // (corpus:"LT Y58 ALSearch"/SystemEnvironment_NewLine_WithoutConstructor, `#if BC29PLUS`).
             (MemberKind::Call | MemberKind::Get, system_environment::TYPE)
                 if is("NewLine") && self.engine.target.as_ref().map_or(29, |t| t.bc.major) < 29 =>
             {

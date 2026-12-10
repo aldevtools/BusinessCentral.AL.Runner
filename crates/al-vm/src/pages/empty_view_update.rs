@@ -43,15 +43,15 @@ impl Session {
     /// After an action on a list opened for view that showed no row, which changed the filters so the view has rows and
     /// called `CurrPage.Update(false)`, while Rec stands on no row of the view: the client fills the page as when it opens,
     /// from the first row of the new view, which becomes current; a page with OnFindRecord asks `=><` and then `=`
-    /// (pages/list-order/AiListOrderTests.al QP_EmptyView_UpdateFalse_ShowAll_Nav, _ShowFromThree_Nav, _ShowAll_Plain,
-    /// _ShowFromThree_Plain; pages 87158, 87159 in QpUpdateEmptyList.al; the traces equal the open traces of :105 and :265).
+    /// (corpus:"LT AI List Paging Order"/QP_EmptyView_UpdateFalse_ShowAll_Nav, _ShowFromThree_Nav, _ShowAll_Plain,
+    /// _ShowFromThree_Plain; pages 87158, 87159 in corpus:page:"LT QP AI Empty Nav", corpus:page:"LT QP AI Empty Plain"; the traces equal the open traces of corpus:page:"LT QP AI Empty Plain" and :265).
     /// Pinned for views of 4 and 6 rows that the window holds. A view of one row is `empty_page_after_action`'s; Update(true),
     /// no Update, or Rec on a row of the view go on as before. On the blank row an earlier action left (`empty_after_action`)
     /// Update(true) fills the page the same way, read as at open from the first row (corpus:"PAG ActEmpty Tests"
     /// Action_NoRowsLeft_ThenCleared_UpdateTrue `cleared` `[1|1]:a0;u0;R1;R2;R3;R4;R1;R1;C1`, as _UpdateFalse).
     /// The pinned Worksheet opened for edit (`empty_edit_worksheet`) is filled the same way by Update(false) when the action
-    /// stored the one row of its view and left Rec as `empty_edit_worksheet_kept` requires (pages/currpage/SelectionFilterNoRow.al:372
-    /// TestPage_Update_NewWorksheetRow_IsSelectable and :385 TestPage_First_AfterWorksheetUpdate_FindsImportedRow: the
+    /// stored the one row of its view and left Rec as `empty_edit_worksheet_kept` requires (corpus:"LT SSN Tests"/TestPage_Update_NewWorksheetRow_IsSelectable
+    /// TestPage_Update_NewWorksheetRow_IsSelectable and corpus:"LT SSN Tests"/TestPage_First_AfterWorksheetUpdate_FindsImportedRow: the
     /// action after it selects that row, and First() finds it). After that fill the test may read values, invoke one action,
     /// move with First (which ends the limit) and close the page, as those two tests do (`PinnedEnd`).
     ///
@@ -148,7 +148,7 @@ impl Session {
     }
 
     /// The move from a control's OnValidate that `update_on_empty_list_view` serves, every fact by equality with the cells of
-    /// open corpus pull request 1962 (pages/list-order/AiListOrderTests.al QV_View_G0_Curr_Four, _Two, _One, QV_View_G0_Curr_Save_Two,
+    /// open corpus pull request 1962 (corpus:"LT AI List Update Order", corpus:"LT AI List Navigation Order", corpus:"LT AI List Paging Order" QV_View_G0_Curr_Four, _Two, _One, QV_View_G0_Curr_Save_Two,
     /// QV_View_G2_Curr_Two; page 76873 in QvUpdateEmptyValidate.al) and 1972 (pages/list-order/QvEmptyViewCells.al
     /// QV_View_G0_Curr_Many, _Stored_Two; page 87341), assumption `empty-view-header-validate-update`:
     /// - a page of PageType List over a database table, opened for view (`empty_list_view` holds before the SetValue: no
@@ -205,7 +205,7 @@ impl Session {
             && n >= 1
     }
 
-    /// The Worksheet of SelectionFilterNoRow.al:372 (page 67996) opened for edit by the test page and showing no row, every
+    /// The Worksheet of corpus:"LT SSN Tests"/TestPage_Update_NewWorksheetRow_IsSelectable (page 67996) opened for edit by the test page and showing no row, every
     /// fact required: not modal, not run by a handler, no draft, no part; it declares OnOpenPage and no other trigger, no
     /// property but the plain ones, SourceTableView, DelayedInsert = true and InsertAllowed = false, and has no page extension
     /// and no event subscriber; OnOpenPage is `open_page_filters_then_find`; Rec is a stored table filtered as

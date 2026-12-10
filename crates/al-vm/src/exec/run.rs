@@ -1405,7 +1405,7 @@ impl Session {
     }
 
     /// A media imported into a field of a Media Resources row: BC keeps no Tenant Media row for it once the row is
-    /// inserted (metadata/platform-tables/PtCloudTables.al:352 'tenant media' = 'no tenant media row'); before the
+    /// inserted (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob 'tenant media' = 'no tenant media row'); before the
     /// Insert it is not pinned. So the runtime's Tenant Media row of that media is refused (`MediaStore::outside_tenant`).
     fn note_media_resources_import(&mut self, site: &BuiltinSite, id: [u8; 16], f: &mut Frame) -> Result<(), Signal> {
         use al_builtins::builtin_id::ids;

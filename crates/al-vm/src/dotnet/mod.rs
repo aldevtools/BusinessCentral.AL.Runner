@@ -413,7 +413,7 @@ fn run_on_client_call(kind: MemberKind, member: &str, clr_type: Option<&str>, ar
         && member.eq_ignore_ascii_case("IsAvailable")
         && clr_type.is_some_and(al_builtins::dotnet_sigs::is_client_capability)
     {
-        // onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:99-120 (the seven types) and :244-280 (the Camera page's provider).
+        // corpus:"LT BG RunOnClient"/BG_RunOnClient_ClientFeatures_IsAvailable (the seven types) and :244-280 (the Camera page's provider).
         return Ok(Value::Boolean(false));
     }
     if kind == MemberKind::Call && al_builtins::dotnet_sigs::run_on_client_fails(member) {
@@ -433,7 +433,7 @@ impl Session {
     /// `Target := recv` where the target may be a `[RunOnClient]` variable (`ir::DotNetOp::ClientAssign`): `args` is empty when
     /// the target is one, else it holds the target's value. A service-tier object cannot go to the client: the error names
     /// the object's assembly with the .NET runtime of the BC major (corpus master 92fdde19,
-    /// onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:393-452, Y16_RunOnClient_AssignBetweenClientAndServerVariables). Only
+    /// corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, Y16_RunOnClient_AssignBetweenClientAndServerVariables). Only
     /// System.Text.StringBuilder is pinned; any other value is refused.
     fn run_on_client_assign(&mut self, recv: Value, args: &[Value]) -> Result<Value, Signal> {
         if args.first().is_some_and(|t| !is_run_on_client_null(t)) {
@@ -648,7 +648,7 @@ impl Session {
         // A folder AL code created in the company build's temporary folder: Config. XML Exchange.UpdateConfigPackageMediaSet
         // (ConfigXMLExchange.Codeunit.al:1505-1522) lists the Media folder MediaSet.ExportFile wrote into. Windows BC 29.0
         // lists those files, full path with no extension (windows-check-results 2026-10-23 RJ item B; corpus
-        // tests/al-language-onprem/streams/media/MediaFiles.al:776, RJ_MediaSet_ExportFile_ConfigPackageShape, cu 61286); the Linux
+        // corpus:"LT S Media Files"/RJ_MediaSet_ExportFile_ConfigPackageShape, RJ_MediaSet_ExportFile_ConfigPackageShape, cu 61286); the Linux
         // image listed none (bc-linux issue 181). Windows BC 29.0 lists in name order without case, never in creation order
         // (windows-check-results 2026-10-23 listing order, cu 61287 LO_ListingOrder), pinned on every major since corpus bump 62
         // (corpus:"LT S Media Files" RJ_GetServerDirectoryFilesList_ListingOrder). The join with `/` differs

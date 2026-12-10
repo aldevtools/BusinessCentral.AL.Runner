@@ -42,7 +42,7 @@ const NAVIGATE_TYPES: [&str; 4] = ["", "card", "list", "worksheet"];
 
 /// The page types on which an action after a SetValue on an expression control is pinned: the page refreshes after the action
 /// and the expression controls read as they are now (corpus:"W1 Controls Tests"/TempRecordControl_SetValue on a Card,
-/// testpage/no-source-controls/NoSourceArrayAndWizard.al:302 Wizard_SetValues_ThenNextAction_EnabledAndVisible on a NavigatePage).
+/// corpus:"PNL No Source Array Wizard"/Wizard_SetValues_ThenNextAction_EnabledAndVisible on a NavigatePage).
 const EXPR_SET_ACTION_TYPES: [&str; 3] = ["", "card", "navigatepage"];
 
 /// The page types on which a ModalPageHandler error closes the page with its close triggers (corpus:"LT PNS Events"/NoSourceNavPage_RunModal_Cancel_EventLog

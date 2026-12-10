@@ -4,16 +4,16 @@
 //! test codeunit wrote stays locked to it for the whole codeunit, also after Commit() and in a later test of the codeunit
 //! (corpus PR 1498, open: pages/background-tasks/BgTaskReadIsolationLock.al, assumption `bg-task-readisolation-lock`; a row an
 //! earlier test inserted and committed, :563; an earlier test's uncommitted write of Isolated Storage,
-//! session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:322-326):
+//! corpus:"LT ISB Written In Test"/WrittenNotCommitted_StatementForm):
 //! - a Get under ReadCommitted, RepeatableRead or UpdLock of such a row waits and fails with NDBCS:LockTimeout: a row the test
-//!   modified (:175, :190, :205), inserted and committed (:250, :368, :380), modified and committed (:264), or inserted without
+//!   modified (:175, :190, corpus:"LT ISB No Write"/NoWrite_FunctionForm_MissingKey), inserted and committed (corpus:"LT ISB No Write"/NoWrite_EnqueuedTask_StatementForm_MissingKey, corpus:"LT ISB Committed In Test"/WrittenCommitted_FunctionForm_OtherKey), modified and committed (:264), or inserted without
 //!   a commit (:352), from TestPage.RunPageBackgroundTask and from the page's own CurrPage.EnqueueBackgroundTask (:535);
 //! - a FindFirst and a Count under ReadCommitted filtered on a field outside the key scan the table and fail the same, also for
-//!   a group that holds no row (:294, :309, :324);
+//!   a group that holds no row (corpus:"LT ISB Written In Test"/WrittenNotCommitted_FunctionForm_SameKey, corpus:"LT ISB Written In Test"/WrittenNotCommitted_FunctionForm_OtherKey, corpus:"LT ISB Written In Test"/WrittenNotCommitted_StatementForm);
 //! - a Get under ReadCommitted of a key no row has answers not found at once (:280); under ReadUncommitted and without a
-//!   ReadIsolation the worker reads the row as it is (:220, :235, :339), which is what the reads do without this module;
+//!   ReadIsolation the worker reads the row as it is (corpus:"LT ISB No Write"/NoWrite_StatementForm_MissingKey_Module, corpus:"LT ISB No Write"/NoWrite_StatementForm_MissingKey_Company, :339), which is what the reads do without this module;
 //! - a row the test session's insert queue still holds (`records/insert_buffer.rs`) is not in the database and holds no lock:
-//!   the worker's ReadCommitted Count and Get read the table without it (:583, :606), on the view of the store without the
+//!   the worker's ReadCommitted Count and Get read the table without it (corpus:"LT ISB Earlier Uncommitted"/EarlierUncommitted_2_SameKeyOtherKeyStatement, :606), on the view of the store without the
 //!   queued rows (`hide_queued_from_worker`). Only when every row the codeunit wrote of the table is still queued; another
 //!   locking read of a table whose queue holds rows refuses.
 //!

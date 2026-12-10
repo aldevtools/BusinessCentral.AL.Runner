@@ -131,7 +131,7 @@ impl Session {
     ///   corpus:"LT AZ Error Texts"/PYD_MissingPage_OutsideTry). From any other frame not known (a read of the text refuses): corpus PR
     ///   1716 measures `Page.Run(Number)` from a helper and from a nested procedure only, served as runs by id.
     /// - Any other frame: the outermost object below the runner, the test codeunit (corpus:"W5 Missing Object Tests"/MissingCodeunit_FromHelperCodeunit a
-    ///   helper codeunit, corpus:"W5 Missing Object Tests"/MissingReport_Page_XmlPort a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
+    ///   helper codeunit, corpus:"W5 Missing Object Tests"/MissingReport_Page_XmlPort a try function; corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_FromLocalProcedure a local procedure, corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_InOnRunOfRunCodeunit the OnRun of
     ///   a codeunit the test runs). Under a test runner codeunit (ADR-066) its frames are below the test codeunit's.
     fn missing_object_caller(&self, kind: &str) -> Result<&str, String> {
         if matches!(kind, "CodeUnit" | "Report") && self.in_test_method_itself() {

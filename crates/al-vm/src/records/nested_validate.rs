@@ -615,7 +615,7 @@ impl Session {
     }
 
     /// The before-image of the innermost running Validate of the record at `handle`, when the Validate about to start is
-    /// nested in it by the table's own code: it then sees that before-image as xRec (record/TestXRecContracts.al:133, a
+    /// nested in it by the table's own code: it then sees that before-image as xRec (corpus:"Test xRec Contracts"/OnDelete_xRec_ReflectsPreDeleteRecord, a
     /// Validate that the table's OnValidate trigger nests). `None` when no Validate of the record runs, or when other code
     /// nests it (an event subscriber of the validate events, a codeunit that OnValidate calls): that Validate sees the
     /// record as it is when it starts, as an unnested one does (corpus:"LT VS Validate In Subscriber"

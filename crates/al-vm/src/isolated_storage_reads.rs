@@ -3,10 +3,10 @@
 //!
 //! A worker sees a key by who wrote it and whether that write is behind a commit
 //! (session-system/isolated-storage/IsolatedStorageInBackgroundTask.al, codeunits 75108-75114):
-//! - a key this test wrote and did not commit: not there (Contains false, Get false; :287-298);
+//! - a key this test wrote and did not commit: not there (Contains false, Get false; corpus:"LT ISB Written In Test"/WrittenNotCommitted_FunctionForm_SameKey);
 //! - a key this codeunit wrote that a commit or the end of an earlier test put behind it, with the same value since: Contains
-//!   answers true (:383-397), Get waits on the test's lock and fails with NDBCS:LockTimeout (:478-488 after an earlier test's
-//!   commit, :573-590 after an earlier test's write, :313-331 a write an earlier test also made; session-system/CnIsolatedStorageLeads.al:445-522);
+//!   answers true (corpus:"LT ISB Committed In Test"/WrittenCommitted_ContainsOnly_SameKey), Get waits on the test's lock and fails with NDBCS:LockTimeout (corpus:"LT ISB Earlier Test Committed"/EarlierCommitted_2_FunctionForm_SameKey after an earlier test's
+//!   commit, corpus:"LT ISB Earlier Uncommitted"/EarlierUncommitted_2_SameKeyOtherKeyStatement after an earlier test's write, corpus:"LT ISB Written In Test"/WrittenNotCommitted_StatementForm a write an earlier test also made; session-system/CnIsolatedStorageLeads.al:445-522);
 //! - any other missing key: not there; a Get as a statement raises DB:RecordNotFound (:214-240, :399-414, :501-512, :645-664;
 //!   a key a committed Delete removed: :513-526).
 //!

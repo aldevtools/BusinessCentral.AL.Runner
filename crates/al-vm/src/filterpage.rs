@@ -63,7 +63,7 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 }
 
 /// A copy of a builder for `:=`: the control collection is copied, the record behind each control
-/// is shared (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+/// is shared (corpus:"Test Filter Page Builder":FilterPageBuilder_Assignment_*).
 pub(crate) fn copy_for_assignment(cell: &Lib) -> Lib {
     let copy = match &*cell.borrow() {
         LibraryValue::FilterPageBuilder(s) => LibraryValue::FilterPageBuilder(s.clone()),

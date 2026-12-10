@@ -5,7 +5,7 @@
 //!   OnResolveCaptionClass for every field of the source table with such a text, in field order, also for the field without a
 //!   control (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`), once per session and text (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice, the second open raises nothing).
 //!   `Caption()` of the control raises nothing, before and after a SetValue (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice). A first OpenView raises at the open
-//!   too (record/captions/WcExtFieldAfterResolve.al:403, :411 `log-open`). Every other page keeps main's path: the caption is
+//!   too (corpus:"LT WC Ext Caption Resolve"/WcPageOpen_UndisplayedFieldOfTheSameTable `log-open`). Every other page keeps main's path: the caption is
 //!   resolved at the first `Caption()` (`read_literal_field_caption`).
 //! - An expression (:315-357 `ReadCard`, `ReadList`, :543-583 the Card of issue 7431): the control shows the subscriber's
 //!   caption on the Card opened with OpenEdit and the List opened with OpenView. Elsewhere it stays refused
@@ -163,8 +163,8 @@ impl Session {
     /// Whether a control of page `st` shows the caption a subscriber gave its field's own-area CaptionClass expression: a pinned
     /// Card (`own_area_pinned_page`) the test opened with OpenEdit (CaptionClassOwnArea.al:325, :555) or a pinned List it opened
     /// with OpenView (:347), in the pinned session (`own_area_session_pinned`), after only the pinned test calls
-    /// (`EXPRESSION_CARD_CALLS`, `EXPRESSION_LIST_CALLS`). The source table may declare procedures (table 62400's `DynCc` at :110)
-    /// but no trigger (:95-115, :117-141).
+    /// (`EXPRESSION_CARD_CALLS`, `EXPRESSION_LIST_CALLS`). The source table may declare procedures (table 62400's `DynCc` at corpus:table:"CCA Own Row"/DynCc)
+    /// but no trigger (:95-115, corpus:table:"CCA Own Issue Row").
     pub(super) fn own_area_control_caption_pinned(&mut self, st: &St) -> Result<bool, Signal> {
         let (edit, view) = {
             let s = st.borrow();
@@ -193,12 +193,12 @@ impl Session {
         ))
     }
 
-    /// Whether page `st` is one of the pages of CaptionClassOwnArea.al (pages 62400 to 62403 at :158-224), every fact required, and
+    /// Whether page `st` is one of the pages of corpus:"CCA Own Area Tests" (pages 62400 to 62403 at corpus:page:"CCA Own Card", corpus:page:"CCA Own List", corpus:page:"CCA Own Issue Card", corpus:page:"CCA Own Literal Card"), every fact required, and
     /// which type: a top-level page that declares PageType (Card or List), SourceTable and UsageCategory = None and nothing else, no
     /// trigger, no action, no page extension and no subscriber; a Card's controls are fields over Rec directly in the content area,
     /// a List's are one repeater with such fields under it, each with ApplicationArea = All alone and no trigger; the source table
-    /// declares DataClassification alone (:97, :119, :146), is not temporary, and holds one row (:274-281 `Seed`,
-    /// :550-552, :594-596), shown with no filter on its primary key.
+    /// declares DataClassification alone (corpus:table:"CCA Own Row", corpus:table:"CCA Own Issue Row", corpus:table:"CCA Own Literal Row"), is not temporary, and holds one row (corpus:"CCA Own Area Tests"/Seed,
+    /// corpus:"CCA Own Area Tests"/OwnArea_Issue7431_Card_StrSubstNoOverLabel, corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice), shown with no filter on its primary key.
     fn own_area_pinned_page(&mut self, st: &St) -> Result<Option<PageType>, Signal> {
         let (top, on_row, object) = {
             let s = st.borrow();

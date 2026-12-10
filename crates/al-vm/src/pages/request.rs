@@ -47,7 +47,7 @@ impl Session {
     /// report and is not offered otherwise; Cancel is always offered
     /// (corpus:"Test Report Run RequestPage"/Report_Run_NonProcessingOnlyRequestPageHasNoOKAction).
     /// The page `RunRequestPage` opens has OK whatever the report renders: it confirms the
-    /// parameters (reports/TestReportRunRequestPage.al:TestReport_CapturedParameters_ReplayThroughSaveAs_
+    /// parameters (corpus:"Test Report RunRequestPage":TestReport_CapturedParameters_ReplayThroughSaveAs_
     /// FilterTheDataset, a report with an RDLC layout).
     pub(super) fn request_builtin_offered(&self, st: &St, which: &str) -> bool {
         let object = st.borrow().object as usize;
@@ -86,7 +86,7 @@ impl Session {
     }
 
     /// The Preview and Print actions are pinned on the request page of a report that renders, started by `Report.Run`
-    /// (reports/W3ReportObjectIdPreviewLanguage.al:717-752 QV_Preview_Run_PreviewAction, QV_Preview_Run_PrintAction; :484-511
+    /// (corpus:"W3 ObjId Probe"/QV_Preview_Run_PreviewAction, QV_Preview_Run_PrintAction; corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction
     /// Preview_RequestPagePreviewAction). On a processing-only report, on the page `RunRequestPage` opens, in a `RunModal` and
     /// on a report with SaveValues they are not pinned and refused. The CloseAction they close with formats as their name
     /// (:731 `rp close Preview`, :750 `rp close Print`), a member the Action type here does not have: a request page with an
@@ -943,7 +943,7 @@ impl Session {
         for c in ordered {
             match (&c.kind, &c.binding) {
                 // A control of a reportextension on a variable of the base report that the base's own control shows too: the
-                // variable is in the text once (W3RpExtRequestPage.al Bind_RunRequestPage_ParametersText_AllBindings). With no
+                // variable is in the text once (corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings). With no
                 // base control on the variable it carries no mirror mark and is written under the variable's name, after the
                 // base's controls (:289 `HiddenText` after `MainVal`).
                 // With no base control and no extension control that writes it, what BC writes is not pinned; nor after a
@@ -1067,7 +1067,7 @@ impl Session {
             o.id.map_or(String::new(), |i| i.to_string())
         );
         // The parameters of another report (a SubstituteReport subscriber swapped the report the call named): nothing of them
-        // reaches this page, its values stay as they are (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap
+        // reaches this page, its values stay as they are (corpus:"LT Y14 Rep Tests"/Execute_SaveAs_Swap
         // `execute xmlA` -> `B-pre()`, corpus master; corpus:"W3 Params Probe"/RunRequestPage_SeededWithTextOfAnotherReport
         // RunRequestPage_SeededWithTextOfAnotherReport `opt=Alpha`).
         if xml.ends_with("</ReportParameters>") && !xml.starts_with(&head) {

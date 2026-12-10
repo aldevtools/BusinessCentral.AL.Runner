@@ -1,11 +1,11 @@
 //! `TestPage.Close()` of a Card whose save of the changed row fails with an AL Error (an error of the table's OnModify or of the
 //! page's OnModifyRecord), pinned by testpage/lifecycle/Y67CloseSaveError.al:239-428:
 //! - the Close raises the error with its own text and the code TestWrapped; OnQueryClosePage and OnClosePage do not run, and
-//!   the row stays as stored (:239 R1_TableModifyError_SecondClose, :336 R1_PageModifyError_SecondClose, :409
+//!   the row stays as stored (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, :336 R1_PageModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_NoCloseTriggers_TableModifyError
 //!   R1_NoCloseTriggers_TableModifyError on a Card without close triggers);
-//! - the page still answers a field read with the value set, and accepts a SetValue (:256 R1_TableModifyError_CorrectedThenClose);
-//! - a second Close() succeeds and runs no trigger and no save, also after a SetValue that removed the cause (:256);
-//! - a page left open so ends the test with nothing run again (:285 R1_TableModifyError_LeftOpen and :298 _Read, :311, :324,
+//! - the page still answers a field read with the value set, and accepts a SetValue (corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose);
+//! - a second Close() succeeds and runs no trigger and no save, also after a SetValue that removed the cause (corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose);
+//! - a page left open so ends the test with nothing run again (:285 R1_TableModifyError_LeftOpen and :298 _Read, corpus:"LT Y67 CS Tests"/R1_TableModifyError_LeftOpen_Read, corpus:"LT Y67 CS Tests"/R1_PageModifyError_LeftOpen,
 //!   :447 R1_NoCloseTriggers_LeftOpen_Read).
 //!
 //! Only these steps are pinned: any other TestPage call on such a page is refused, and so is a SetValue of a control that

@@ -187,7 +187,7 @@ impl Session {
                 }
                 ir::XmlNodeKind::Table => {
                     // The record is stored before the elements below it are read when they are linked to it by LinkTable (assumption:
-                    // docs/probes-needed.md; xmlports/import/XmlPortLinkTableNoLinkFields.al:BothTemporary_Import_*,
+                    // docs/probes-needed.md; corpus:"LT XLT Tests":BothTemporary_Import_*,
                     // PersistentChild_Import_*, with LinkTable and no LinkFields). Without LinkTable the elements below are imported first and
                     // the record is stored after them (same file, NoLinkTable_Import_OneParentOneChild, _TwoParents).
                     if mixed && !saved && schema.node(child).link_node.is_none() {
@@ -225,7 +225,7 @@ impl Session {
                     self.xp_import_text_in_table(inst, schema, child, ce, &mut assigned)?;
                 }
                 // A text element holding only attributes, of the row's fields or its own (xmlports/shapes-properties/
-                // SgXmlPortOccurs.al:114-175 SG_AttrBelowText_Import*): its attributes are read into the row as the row's own.
+                // corpus:"LT SG XP Occurs Tests"/SG_AttrBelowText_Import, corpus:"LT SG XP Occurs Tests"/SG_AttrBelowText_Import_Missing): its attributes are read into the row as the row's own.
                 // Its own text and elements below it, beside a field attribute, are not pinned.
                 ir::XmlNodeKind::Text if attr_container(schema, child) => {
                     if !ce.text().is_empty() || ce.elements().next().is_some() {
@@ -309,9 +309,9 @@ impl Session {
     ) -> Result<Saved, Signal> {
         let n = schema.node(node);
         // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
-        // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
-        // after the child rows, :399 Import_TriggerOrder_ExistingRows) and without it (:452 NoAutoReplace_NewParentTwoChildren,
-        // trace :462; on three levels each row after its own children, :535 ThreeLevels_NoAutoReplace). A parent without child
+        // the table's OnModify: with AutoReplace (corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
+        // after the child rows, corpus:"LT XmlPort Trigger Flow"/Import_TriggerOrder_ExistingRows) and without it (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren,
+        // trace corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren; on three levels each row after its own children, corpus:"LT XmlPort Trigger Flow"/ThreeLevels_NoAutoReplace). A parent without child
         // rows is not modified again (same traces). With AutoSave = false or AutoUpdate it is not pinned.
         if !n.auto_save || n.auto_update {
             return unsupported(
@@ -477,10 +477,10 @@ impl Session {
     }
 
     /// A container text element inside a table element that holds only table elements linked to it
-    /// (xmlports/shapes-properties/QrXpContainerOccurs.al:91-104, QR_Import_Present: `<lines>` in `<head>`).
+    /// (corpus:xmlport:"LT QR XP Containers", QR_Import_Present: `<lines>` in `<head>`).
     /// Every row of the container is linked to the record above: `H1/10=5;H1/20=7;H2/10=1` (QR_Import_Present). Right below a
     /// table element only the first row gets the link and a later one has 0 in a link field outside the primary key
-    /// (xmlports/TestXmlPortTriggersReplaceViewContracts.al:414). Both fit a link set once and kept by Init for the fields of the
+    /// (corpus:"Probe XmlPort More"/Import_AutoReplace_ReplacesTheWholeBuffer_KeepsSystemId). Both fit a link set once and kept by Init for the fields of the
     /// primary key, which is what this does; a link field outside the primary key in a container is not pinned and is refused.
     pub(super) fn xp_import_linked_container(
         &mut self,
@@ -583,7 +583,7 @@ impl Session {
     /// (corpus:"Probe XmlPort More"/Import_AutoReplace_ReplacesTheWholeBuffer_KeepsSystemId,
     /// :Import_AutoUpdate_ChangesOnlyTheCarriedFields_KeepsSystemId, corpus: .
     /// The `OnBefore...Record` and `OnAfter...Record` triggers bracket it, and `AutoSave = false`
-    /// leaves the storing to them (xmlports/TestXmlPortAdvanced.al:XmlPort_AutoSaveFalse_...).
+    /// leaves the storing to them (corpus:"Test XmlPort Advanced":XmlPort_AutoSaveFalse_...).
     /// `save`: the only save, or the second save of a row stored before its linked child rows, a Modify (see
     /// `xp_import_record`). Returns what the save did (`Saved`).
     pub(super) fn xp_save_record(
@@ -649,7 +649,7 @@ impl Session {
         let modify = stored.is_some() && (again || n.auto_update || n.auto_replace);
         // A temporary table element saves without the table's triggers: pinned for a nested one with AutoReplace
         // (corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace, trace corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace: no `tC+` or `tC~`) and for the insert of a new row
-        // (format-evaluate/Y14Small.al:419, a top-level element: no OnInsert, corpus master). The modify of a row a
+        // (corpus:"LT Y14 SM Tests"/XmlPortImport_TemporaryTableElement_Triggers, a top-level element: no OnInsert, corpus master). The modify of a row a
         // temporary table element already holds is not pinned: refused where the table has a trigger.
         let nested = n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table);
         let pinned_temp = nested && n.auto_replace;

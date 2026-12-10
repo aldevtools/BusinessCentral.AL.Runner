@@ -123,7 +123,7 @@ impl Session {
     ///   (`measured_validate_caller`);
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
-    ///   after Insert (:633), Get (:935), FindFirst (:1025), its own Modify (:1294), fresh (:952) and temporary (:1011). Or,
+    ///   after Insert (record/validate/XRecTableProcThroughSubscriber.al:633), Get (record/validate/XRecTableProcThroughSubscriber.al:935), FindFirst (record/validate/XRecTableProcThroughSubscriber.al:1025), its own Modify (record/validate/XRecTableProcThroughSubscriber.al:1294), fresh (record/validate/XRecTableProcThroughSubscriber.al:952) and temporary (record/validate/XRecTableProcThroughSubscriber.al:1011). Or,
     ///   through assumption `xrec-table-proc-routes`, in an OnAfterValidateEvent, the fields changed only after the
     ///   OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`);
     /// - on the routes of that assumption (a changed record or the helper), also: the event has one subscriber for the field

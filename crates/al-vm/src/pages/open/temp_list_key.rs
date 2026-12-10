@@ -22,13 +22,13 @@ pub(super) enum TempListKeyOpen {
 impl Session {
     /// A List over a temporary source, opened without a record, whose OnOpenPage filled it, changed its key (and maybe its
     /// direction) and left Rec on a row that is not the first of the view, or on a buffer no row has. Pinned by
-    /// pages/temp-list-descending-key/Y50TempListKeyDesc.al, by Page.Run after TestPage.Trap (and TestPage.OpenView for an
+    /// corpus:"LT Y50 TK Tests", by Page.Run after TestPage.Trap (and TestPage.OpenView for an
     /// empty view), a page with OnAfterGetRecord and OnAfterGetCurrRecord:
-    /// - :293 G519_Rows_LastInserted_KeyDesc: Rec on the last inserted row 4, the view 1,4,2,3: opens on 4, reading it first
-    ///   (`R:4;R:4;R:2;R:3;R:4;R:1;R:4;R:4;R:4;C:4`); :364 G519_Rows_LastInserted_KeyAsc the same in ascending order;
-    /// - :309 G519_Rows_BufferNotInserted_KeyDesc: the buffer holds row 2, not inserted, the view 1,3: opens on 3, `=><` from
+    /// - corpus:"LT Y50 TK Tests"/G519_Rows_LastInserted_KeyDesc: Rec on the last inserted row 4, the view 1,4,2,3: opens on 4, reading it first
+    ///   (`R:4;R:4;R:2;R:3;R:4;R:1;R:4;R:4;R:4;C:4`); corpus:"LT Y50 TK Tests"/G519_Rows_LastInserted_KeyAsc the same in ascending order;
+    /// - corpus:"LT Y50 TK Tests"/G519_Rows_BufferNotInserted_KeyDesc: the buffer holds row 2, not inserted, the view 1,3: opens on 3, `=><` from
     ///   the buffer (`R:3;R:1;R:3;R:3;R:3;C:3`);
-    /// - :271 G519_EmptyView_BufferFilled (Page.Run) and :325 _OpenView: no row is inserted: the page shows no row, GoToRecord
+    /// - :271 G519_EmptyView_BufferFilled (Page.Run) and corpus:"LT Y50 TK Tests"/G519_EmptyView_BufferFilled_OpenView: no row is inserted: the page shows no row, GoToRecord
     ///   and First answer false; Page.Run runs OnAfterGetCurrRecord on a blank Rec (`C:0`), OpenView runs no trigger.
     ///
     /// Run modally, in lookup mode, with OnFindRecord or OnNextRecord, or another page type is not pinned and is refused.
