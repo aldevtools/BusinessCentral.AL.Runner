@@ -1,8 +1,6 @@
-//! TransferFields from a removed Code or Text source field into a live Code or Text target field of the same number, source
-//! and target fields of one app (al-runner issues 10194, 10187 and 10001). The corpus probe record/TransferFieldsRemovedText.al
-//! measured on a local BC that nothing raises and the target keeps its value, for Code and Text of any length on both sides,
-//! every argument form, a temporary source, a Pending target, and table extension fields of one app on two tables of another
-//! app. The cells run on the assumption transferfields-removed-text-code; others keep main's refusal.
+//! TransferFields from a removed Code or Text source field into a live Code or Text target field of the same number, the cells
+//! of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al, al-runner issues 10194, 10187 and 10001): nothing raises and
+//! the target keeps its value, on the assumption transferfields-removed-text-code. Every other cell keeps main's refusal.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -40,25 +38,27 @@ table 95903 "RT Tgt Code5"
     fields { field(1; "No."; Code[20]) { } field(11; F11; Code[5]) { } field(12; F12; Code[5]) { } field(13; F13; Code[5]) { } field(14; F14; Code[5]) { } field(9; Keep; Integer) { } }
     keys { key(PK; "No.") { } }
 }
-table 95904 "RT Tgt Text140"
+table 95904 "RT Tgt Text2048"
 {
     fields
     {
         field(1; "No."; Code[20]) { }
-        field(11; F11; Text[140]) { } field(12; F12; Text[140]) { }
-        field(13; F13; Text[140]) { ObsoleteState = Pending; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
-        field(14; F14; Text[140]) { ObsoleteState = Pending; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+        field(11; F11; Text[2048]) { ObsoleteState = Pending; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+        field(12; F12; Text[2048]) { }
+        field(13; F13; Text[2048]) { ObsoleteState = Pending; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+        field(14; F14; Text[2048]) { }
         field(9; Keep; Integer) { }
     }
     keys { key(PK; "No.") { } }
 }
+table 95908 "RT Tgt Code20" { fields { field(1; "No."; Code[20]) { } field(11; F11; Code[20]) { } } keys { key(PK; "No.") { } } }
 table 95905 "RT Tgt Int" { fields { field(1; "No."; Code[20]) { } field(11; F11; Integer) { } } keys { key(PK; "No.") { } } }
 table 95906 "RT Tgt Date" { fields { field(1; "No."; Code[20]) { } field(13; F13; Date) { } } keys { key(PK; "No.") { } } }
 table 95907 "RT Tgt Other" { fields { field(1; "No."; Code[20]) { } field(5; F; Code[20]) { } } keys { key(PK; "No.") { } } }
 
 tableextension 95900 "RT Cust Ext" extends "RT Cust"
 {
-    fields { field(50000; "Company No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } }
+    fields { field(50000; "Company No."; Code[20]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } }
 }
 tableextension 95901 "RT Cont Ext" extends "RT Cont"
 {
@@ -69,7 +69,7 @@ codeunit 95900 T
 {
     procedure Into(Target: Integer; Mode: Integer): Text
     var
-        Src: Record "RT Src"; TempSrc: Record "RT Src" temporary; C5: Record "RT Tgt Code5"; T140: Record "RT Tgt Text140";
+        Src: Record "RT Src"; TempSrc: Record "RT Src" temporary; C5: Record "RT Tgt Code5"; T2k: Record "RT Tgt Text2048";
     begin
         Src."No." := 'A'; Src.Keep := 5;
         TempSrc."No." := 'A'; TempSrc.Keep := 5; TempSrc.Insert();
@@ -82,9 +82,9 @@ codeunit 95900 T
                 end;
             1:
                 begin
-                    T140."No." := 'T'; T140.F11 := 'K11'; T140.F12 := 'K12'; T140.F13 := 'K13'; T140.F14 := 'K14';
-                    case Mode of 0: T140.TransferFields(Src); 1: T140.TransferFields(Src, false); 2: T140.TransferFields(Src, true, true); 3: T140.TransferFields(Src, false, true); 4: T140.TransferFields(TempSrc); end;
-                    exit(T140."No." + ' ' + T140.F11 + T140.F12 + T140.F13 + T140.F14 + ' ' + Format(T140.Keep));
+                    T2k."No." := 'T'; T2k.F11 := 'K11'; T2k.F12 := 'K12'; T2k.F13 := 'K13'; T2k.F14 := 'K14';
+                    case Mode of 0: T2k.TransferFields(Src); 1: T2k.TransferFields(Src, false); 2: T2k.TransferFields(Src, true, true); 3: T2k.TransferFields(Src, false, true); 4: T2k.TransferFields(TempSrc); end;
+                    exit(T2k."No." + ' ' + T2k.F11 + T2k.F12 + T2k.F13 + T2k.F14 + ' ' + Format(T2k.Keep));
                 end;
         end;
     end;
@@ -99,12 +99,17 @@ codeunit 95900 T
     end;
 
     procedure Unmeasured(Which: Integer)
-    var Src: Record "RT Src"; Int: Record "RT Tgt Int"; Dt: Record "RT Tgt Date"; Other: Record "RT Other Src"; Tgt: Record "RT Tgt Other";
+    var
+        Src: Record "RT Src"; TempSrc: Record "RT Src" temporary; Int: Record "RT Tgt Int"; Dt: Record "RT Tgt Date";
+        Other: Record "RT Other Src"; Tgt: Record "RT Tgt Other"; C5: Record "RT Tgt Code5"; C20: Record "RT Tgt Code20";
     begin
+        TempSrc."No." := 'A'; TempSrc.Insert();
         case Which of
             0: Int.TransferFields(Src);
             1: Dt.TransferFields(Src);
             2: Tgt.TransferFields(Other);
+            3: C20.TransferFields(Src);
+            4: C5.TransferFields(TempSrc, false);
         end;
     end;
 }
@@ -127,7 +132,7 @@ fn built() -> al_testkit::Built {
     ]))
 }
 
-/// Code[10], Code[20], Text[30] and Text[140] removed sources into Code[5] targets and into Text[140] targets (two Pending),
+/// Code[10], Code[20], Text[30] and Text[140] removed sources into Code[5] targets and into Text[2048] targets (two Pending),
 /// in the probe's argument forms (`Mode`: 0 the default, 1 InitPrimaryKeyFields false, 2 true with SkipFieldsNotMatchingType,
 /// 3 false with it, 4 a temporary source): every target keeps its value, Keep is copied, the primary key only with
 /// InitPrimaryKeyFields true. Each call is flagged.
@@ -154,7 +159,7 @@ fn removed_code_and_text_sources_leave_code_and_text_targets_on_an_assumption() 
     }
 }
 
-/// Table extension fields of one app on two tables of another app (Customer into Contact, Sales Invoice Header into Sales
+/// Code[20] table extension fields of one app on two tables of another app (the probe's Sales Invoice Header into Sales
 /// Header), InitPrimaryKeyFields false.
 #[test]
 fn a_removed_extension_field_leaves_the_other_tables_extension_field() {
@@ -166,8 +171,9 @@ fn a_removed_extension_field_leaves_the_other_tables_extension_field() {
     assert!(take_hits().contains(&Assumption::TransferFieldsRemovedTextCode));
 }
 
-/// An Integer or Date target, and a removed field of another app than the target's: cells the probe did not measure,
-/// refused as on main (Integer and Date by main's type check, before the removed-field one).
+/// An Integer or Date target, a removed field of another app than the target's, a Code[10] source into a Code[20] target (the
+/// shape of al-runner issue 10194) and a temporary source with other than the default arguments: cells the probe did not
+/// measure, refused as on main (Integer and Date by main's type check, before the removed-field one).
 #[test]
 fn an_unmeasured_cell_is_refused() {
     let mut b = built();
@@ -176,6 +182,8 @@ fn an_unmeasured_cell_is_refused() {
         (0, "different types"),
         (1, "different types"),
         (2, "ObsoleteState = Removed"),
+        (3, "ObsoleteState = Removed"),
+        (4, "ObsoleteState = Removed"),
     ] {
         match b.call(oi, ri, vec![Value::Integer(which)]) {
             Err(Signal::Unsupported(why)) => assert!(why.contains(why_part), "{which}: {why}"),

@@ -1,6 +1,7 @@
-// Each test copies with TransferFields from a source whose Code or Text field is declared ObsoleteState = Removed and
-// checks that the live target field of that number kept its seeded value. One fact differs per test from the shape
-// Code[10] into Code[20], default arguments, one app.
+// Each test copies with TransferFields from a source with a removed Code or Text field and checks that the live target field of
+// that number kept its seeded value, the live fields being copied. The measured cells of corpus PR 2067, one app, built in
+// memory: Code[10] into Code[5] in the four argument forms and from a temporary source, other lengths and types, a Pending
+// target, and Code[20] extension fields of one app on two tables of another app. Served on the head, refused on main.
 codeunit 50480 "NRC Tests"
 {
     Subtype = Test;
@@ -12,119 +13,254 @@ codeunit 50480 "NRC Tests"
     end;
 
     [Test]
-    procedure Code20_Default()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt";
+    procedure Code10_IntoCode5_Default()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
     begin
-        Src."No." := 'A'; Src.Keep := 5;
-        Tgt."No." := 'T'; Tgt.C20 := 'KEEP';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.C20, 'A5KEEP');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure Code10_InitPkFalse()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt C10";
+    procedure Code10_IntoCode5_InitPkFalse()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
     begin
-        Src."No." := 'A'; Src.Keep := 5;
-        Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src, false);
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'T5KEEP');
     end;
 
     [Test]
-    procedure Code5_SkipTrue()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt C5";
+    procedure Code10_IntoCode5_SkipTrue()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
     begin
-        Src."No." := 'A'; Src.Keep := 5;
-        Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src, true, true);
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure Text30_InitPkFalseSkipTrue()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt T30";
+    procedure Code10_IntoCode5_InitPkFalseSkipTrue()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
     begin
-        Src."No." := 'A'; Src.Keep := 5;
-        Tgt."No." := 'T'; Tgt.F := 'Keep';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src, false, true);
-        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'T5Keep');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'T5KEEP');
     end;
 
     [Test]
-    procedure ExtensionFields_OtherAppTables()
+    procedure Code20_IntoCode250_Default()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T12 C250";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Text30_IntoText5_Default()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T13 Text5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Text140_IntoText2048_Default()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T14 Text2048";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoPendingText2048_Default()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Text2048 Pending";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_TemporarySource_Default()
+    var Src: Record "NRC Src" temporary; Tgt: Record "NRC T11 C5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Src.Insert();
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure ExtensionCode20_OtherAppTables_InitPkFalse()
     var Cust: Record "NRC Cust"; Cont: Record "NRC Cont";
     begin
         Cust."No." := 'C1'; Cust.Name := 'Probe';
         Cont."No." := 'K1'; Cont."Prior No." := 'KEEP';
-        Cont.TransferFields(Cust);
-        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'C1ProbeKEEP');
+        Cont.TransferFields(Cust, false);
+        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'K1ProbeKEEP');
+    end;
+}
+
+// The same shape with one fact changed per test, each a shape the probe did not measure: the head refuses it as main does
+// (no row in differences.tsv). A separate codeunit: a test that runs after a refused one of its codeunit is flagged.
+codeunit 50481 "NRC Neighbors"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got %1, want %2', Got, Want);
     end;
 
     [Test]
-    procedure RemovedCode20Source()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt Long";
+    procedure Code10_IntoLiveText2048_NotPending()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Text2048";
     begin
-        Tgt.Long := 'LONG';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt.Long, 'LONG');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure Text50Target()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt T50";
+    procedure Text140_IntoPendingText2048()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T14 Text2048 Pending";
     begin
-        Tgt.F := 'Keep';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt.F, 'Keep');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure Text140_PendingTarget()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt P140";
+    procedure Code10_IntoCode5_TemporarySource_InitPkFalse()
+    var Src: Record "NRC Src" temporary; Tgt: Record "NRC T11 C5";
     begin
-        Tgt.F := 'Keep';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Src.Insert();
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src, false);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'T5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_TemporaryTarget()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5" temporary;
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt.F, 'Keep');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure Text140_TemporarySource()
-    var Src: Record "NRC Src" temporary; Tgt: Record "NRC Tgt P140";
+    procedure Code10_IntoCode5_SourceReadByGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
     begin
-        Src."No." := 'A';
-        Src.Insert();
-        Tgt.F := 'Keep';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Src.Insert(); Clear(Src); Src.Get('A');
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt."No." + Tgt.F, 'AKeep');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
-    // Not measured: an Integer or Date target, a removed field of another app.
+    [Test]
+    procedure Code10_IntoCode5_TargetInserted()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T'; Tgt.Insert();
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src, false);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'T5KEEP');
+    end;
 
     [Test]
-    procedure DateTarget()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt Date";
+    procedure Code10_IntoCode20()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C20";
     begin
-        Tgt.F := 20260101D;
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Format(Tgt.F, 0, 9), '2026-01-01');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
     [Test]
-    procedure IntegerTarget()
-    var Src: Record "NRC Src"; Tgt: Record "NRC Tgt Int";
+    procedure Code10_IntoText30()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Text30";
     begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoInteger()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Int";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
         Tgt.F := 7;
         Tgt.TransferFields(Src);
-        Check(Format(Tgt.F), '7');
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F), 'A57');
     end;
 
     [Test]
-    procedure RemovedFieldOfOtherApp()
-    var Src: Record "NRC Other Src"; Tgt: Record "NRC Tgt";
+    procedure Text50_IntoCode5()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T15 C5";
     begin
-        Tgt.C20 := 'KEEP';
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
-        Check(Tgt.C20, 'KEEP');
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Text140_IntoText50()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T14 Text50";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoDate()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 Date";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt."No." := 'T';
+        Tgt.F := 20260101D;
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Format(Tgt.F, 0, 9), 'A52026-01-01');
+    end;
+
+    [Test]
+    procedure ExtensionCode10_IntoCode20_OtherAppTables_InitPkFalse()
+    var Cust: Record "NRC Cust2"; Cont: Record "NRC Cont2";
+    begin
+        Cust."No." := 'C1'; Cust.Name := 'Probe';
+        Cont."No." := 'K1'; Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust, false);
+        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'K1ProbeKEEP');
+    end;
+
+    [Test]
+    procedure OtherAppSource_Code10_IntoCode5()
+    var Src: Record "NRC Other Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt.F, 'KEEP');
     end;
 }

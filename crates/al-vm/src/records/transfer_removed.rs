@@ -2,12 +2,12 @@
 //! value and nothing raises. `recmeta.rs` `transfer_field` asks [`removed_pair_measured`] for the assumption entry of one
 //! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743),
 //! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
-//! (corpus PR 2026). A cell is the removed side, the type pair, the two arguments and the [`Layout`] of the apps of the tables
-//! and of the fields.
+//! (corpus PR 2026) or `transferfields-removed-text-code` (corpus PR 2067). A cell is the removed side, the type pair, the two
+//! arguments, the [`Layout`] of the apps of the tables and of the fields and, for the last, the [`MoveState`] of the records.
 //! Entry points: [`removed_pair_measured`], [`enum_facts`].
 
 use al_builtins::assumptions::Assumption;
-use al_builtins::value::RtType;
+use al_builtins::value::{RecordState, RtType};
 
 /// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -79,6 +79,39 @@ pub(crate) struct TransferApps<'a> {
     pub(crate) layout: &'a dyn Fn() -> Layout,
 }
 
+/// What the two records and the target field of one field move were in the cells of corpus PR 2067.
+#[derive(Clone, Copy)]
+pub(crate) struct MoveState {
+    pub(crate) rows: Rows,
+    /// The target field is declared ObsoleteState = Pending.
+    pub(crate) target_pending: bool,
+}
+
+/// The records of one field move: neither read or wrote a row (built in memory), a temporary source after Insert and a target
+/// built in memory, or any other state.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Rows {
+    InMemory,
+    TemporarySource,
+    Other,
+}
+
+impl Rows {
+    /// The state of the source and the target buffer of one TransferFields. `row_origin` is set by a Get, Find or Insert that
+    /// read or wrote a row; a temporary source after Insert holds one too, so only the target's must be unset there.
+    pub(crate) fn of(src: &RecordState, target: &RecordState) -> Rows {
+        if target.temporary || target.row_origin.is_some() {
+            Rows::Other
+        } else if src.temporary {
+            Rows::TemporarySource
+        } else if src.row_origin.is_none() {
+            Rows::InMemory
+        } else {
+            Rows::Other
+        }
+    }
+}
+
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
 /// Removed (`(source removed, target removed)`), or `None` for a cell no probe measured. Each cell is the type pair (with
 /// its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType and InitPrimaryKeyFields, as measured,
@@ -88,6 +121,7 @@ pub(crate) fn removed_pair_measured(
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
     apps: TransferApps<'_>,
+    state: MoveState,
     enums: impl Fn(u32, u32) -> EnumFacts,
 ) -> Option<Assumption> {
     if apps.one && removed_pair_pr1486(removed, from, to, args) {
@@ -101,6 +135,8 @@ pub(crate) fn removed_pair_measured(
         Some(Assumption::TransferFieldsRemovedSourceOtherApp)
     } else if removed == (true, false) && removed_source_types(from, to, apps, |e| enums(e, apps.table_apps.1)) {
         Some(Assumption::TransferFieldsRemovedSourceTypes)
+    } else if removed == (true, false) && removed_text_code(from, to, args, state, apps) {
+        Some(Assumption::TransferFieldsRemovedTextCode)
     } else {
         None
     }
@@ -172,6 +208,39 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
                         .names
                         .is_some_and(|n| n.iter().map(String::as_str).eq(m.iter().map(String::as_str)))
             }
+        }
+        _ => false,
+    }
+}
+
+/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at b3905ddd1, assumption
+/// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number, records
+/// built in memory in every argument form (:264-:464, :504-:944, :984-:1184 the five forms of each target), or a temporary
+/// source after Insert and the default form (:464, :704, :944, :1184). The arguments are not read for built-in-memory records.
+fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
+    use RtType as T;
+    use layouts::{ONE_APP, ONE_APP_EXT_FIELDS};
+    let rows = match state.rows {
+        Rows::InMemory => true,
+        Rows::TemporarySource => args == (false, true),
+        Rows::Other => false,
+    };
+    if !rows {
+        return false;
+    }
+    match (from, to) {
+        // Tables and fields of one app: each of six source fields into each of four target types. The Text[2048] target fields
+        // of the removed Code[10] and Text[30] sources are declared Pending (:114, :116), the others live.
+        (
+            T::Code(Some(10 | 20 | 100)) | T::Text(Some(30 | 140 | 2048)),
+            T::Code(Some(5 | 250)) | T::Text(Some(5 | 2048)),
+        ) => {
+            let pending = matches!(to, T::Text(Some(2048))) && matches!(from, T::Code(Some(10)) | T::Text(Some(30)));
+            state.target_pending == pending && (apps.layout)() == ONE_APP
+        }
+        // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (:1225-:1346).
+        (T::Code(Some(20)), T::Code(Some(20))) => {
+            state.rows == Rows::InMemory && !state.target_pending && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
         _ => false,
     }
