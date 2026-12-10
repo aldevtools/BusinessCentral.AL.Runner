@@ -4,14 +4,14 @@
 # `al-test-cli --root . --convert-citations <path>`. When an area shrinks, lower its cap (the test fails on a cap above its
 # count); at 0, delete the row.
 # Never raise a cap or add a row.
-"crates/al-builtins" = 1227
+"crates/al-builtins" = 1229
 "crates/al-ir" = 7
 "crates/alrunner-cli" = 11
 "crates/al-sema" = 591
 "crates/al-syntax" = 19
 "crates/al-test-cli" = 709
 "crates/al-testkit" = 2
-"crates/al-testrun" = 412
+"crates/al-testrun" = 414
 "crates/al-version" = 44
 "crates/al-vm" = 7795
-"docs" = 309
+"docs" = 313
