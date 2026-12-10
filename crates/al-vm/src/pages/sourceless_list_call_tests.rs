@@ -105,7 +105,10 @@ fn the_declared_arguments_of_a_call_site() {
     let of = |args: &[ir::Arg]| {
         StaticRunArgs::of_site(ids::PAGE_RUNMODAL_3, args, declared).map(|a| (a.page, a.record, a.field))
     };
-    assert_eq!(of(&[id.clone()]), Some((PageArg::Integer, RecordArg::Absent, false)));
+    assert_eq!(
+        of(std::slice::from_ref(&id)),
+        Some((PageArg::Integer, RecordArg::Absent, false))
+    );
     assert_eq!(
         of(&[load(0), load(1)]),
         Some((PageArg::Integer, RecordArg::RecordVariable, false))
