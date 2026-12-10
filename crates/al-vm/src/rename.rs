@@ -119,6 +119,24 @@ impl Session {
         Ok(refs)
     }
 
+    /// The Rename of `rec` that was noted at `writes_before` has propagated its key to the rows of other tables that relate to
+    /// it (and moved the record's links): those store writes follow the Rename's note unnoted (`TxWrite::related_rows`), unless
+    /// a table that relates to `t` is `t` itself, whose rows the log of `t` then misses.
+    pub(crate) fn note_related_rows_rewritten(&mut self, t: &TableDef, refs: &[RenameRef], writes_before: usize) {
+        let own = refs
+            .iter()
+            .any(|r| self.engine.tables[r.table].as_deref().is_some_and(|c| c.object == t.object));
+        if own {
+            return;
+        }
+        if self.tx.open.writes.len() == writes_before + 1
+            && let Some(w) = self.tx.open.writes.last_mut()
+            && w.kind == crate::state::TxWriteKind::Rename
+        {
+            w.related_rows = true;
+        }
+    }
+
     /// After the row at `old` became `new`: rewrites every referencing row. `statement_from_al`: AL code called the
     /// statement form of Rename (read in the Rename arm before the triggers run).
     pub(crate) fn propagate_rename(

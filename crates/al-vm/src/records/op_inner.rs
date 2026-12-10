@@ -2138,6 +2138,7 @@ impl Session {
                         }
                         if !same_key {
                             self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
+                            self.note_related_rows_rewritten(&t, &refs, rename_note.0);
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).

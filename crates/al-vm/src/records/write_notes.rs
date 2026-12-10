@@ -120,21 +120,22 @@ pub(crate) fn inserted_unwritten(writes: &[TxWrite], table: u32, company: &Optio
 
 /// The log of the open transaction's `writes` to `table` in `company`, as the database cells of corpus PR 1870 hold them
 /// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`: `H.Stored` :193 clears the table and inserts, `Rename_*` :675,
-/// :714 rename once or twice, `Caller_*_AfterModifySubscriber` :490 modifies once): the same log type as a temporary table's
-/// (`TemporaryWrites`). The Insert and the Modify are those of the record variable `writer`, a Rename is none through a
-/// RecordRef and none from the key `pk` the buffer holds now (another variable's Rename of the row), and only Deletes and
-/// DeleteAlls come before the Insert. Every other write to the table gives `Other`. Whether every store write is in `writes`
-/// is the caller's question (`Session::stale_writes_noted`).
+/// :714 rename once or twice, :757 once with a related row, `Caller_*_AfterModifySubscriber` :490 modifies once): the same log
+/// type as a temporary table's (`TemporaryWrites`). The Insert and the Modify are those of the record variable `writer` (any
+/// variable when `None`: the record a RecordRef hands the event is a copy of the variable that wrote), a Rename is none through
+/// a RecordRef and none from the key `pk` the buffer holds now (another variable's Rename of the row). Only Deletes and
+/// DeleteAlls come before the Insert. Every other write to the table gives `Other`. Whether every store write is in `writes` is the caller's question
+/// (`Session::writes_noted_past_related_rows`).
 pub(crate) fn own_write_log(
     writes: &[TxWrite],
     table: u32,
     company: &Option<String>,
     pk: &[Value],
-    writer: usize,
+    writer: Option<usize>,
 ) -> TemporaryWrites {
     let mut log = TemporaryWrites::Empty;
     for w in writes.iter().filter(|w| w.table == table && w.company == *company) {
-        let own = !w.through_recordref && w.by.as_ref().is_some_and(|b| b.writer == writer);
+        let own = !w.through_recordref && w.by.as_ref().is_some_and(|b| writer.is_none_or(|h| b.writer == h));
         log = match (log, w.kind) {
             (TemporaryWrites::Empty, TxWriteKind::DeleteAll | TxWriteKind::Delete) => TemporaryWrites::Empty,
             (_, TxWriteKind::Insert) if own => log.then(TemporaryWrite::Insert),

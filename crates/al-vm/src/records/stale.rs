@@ -79,6 +79,7 @@ impl Session {
             by,
             changed,
             writer_ref: None,
+            related_rows: false,
         });
     }
 

@@ -485,6 +485,9 @@ pub(crate) struct TxWrite {
     /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
     /// (`extra_coded_other_row_modified`). `None` for other writes.
     pub(crate) writer_ref: Option<InsertBuffer>,
+    /// A Rename that propagated its key to the rows of other tables that relate to it: those store writes follow it unnoted
+    /// (`Session::note_related_rows_rewritten`).
+    pub(crate) related_rows: bool,
 }
 
 /// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).

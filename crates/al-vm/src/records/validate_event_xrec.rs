@@ -339,7 +339,9 @@ impl Session {
             Some(1) if !holds_rec => (None, false),
             Some(1) if pinned => (Some(None), false),
             Some(1) => {
-                let state = self.measured_validate_state(&rc.borrow(), Rc::as_ptr(rc) as usize);
+                // The record a RecordRef hands the event is a copy of the variable that wrote: the writer is any variable.
+                let writer = (caller != Some(ValidateCaller::FieldRef)).then(|| Rc::as_ptr(rc) as usize);
+                let state = self.measured_validate_state(&rc.borrow(), writer);
                 let row = (|| {
                     let shape = MeasuredShape {
                         kind: (*field)?,

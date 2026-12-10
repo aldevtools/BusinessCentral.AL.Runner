@@ -1272,7 +1272,7 @@ impl Session {
     /// PR 2020 measured `r` (the buffer of the record variable at `handle`) is, by equality on its origin facts and, for the
     /// states after a write, on the exact log of writes (`TemporaryWrites`: the temporary table's own, `own_write_log` of the
     /// open transaction for a database record); `None` for any other buffer. Read by `validate_event_xrec`.
-    pub(super) fn measured_validate_state(&self, r: &RecordState, handle: usize) -> Option<ValidateState> {
+    pub(super) fn measured_validate_state(&self, r: &RecordState, writer: Option<usize>) -> Option<ValidateState> {
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
         use al_builtins::value::TemporaryWrites::{InsertOnly, Modified, Renamed, RenamedTwice};
         // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
@@ -1298,8 +1298,8 @@ impl Session {
         let log = || {
             let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref())?;
             let pk = t.primary_key(&r.fields);
-            self.stale_writes_noted()
-                .then(|| super::write_notes::own_write_log(&self.tx.open.writes, t.object, &r.company, &pk, handle))
+            self.writes_noted_past_related_rows()
+                .then(|| super::write_notes::own_write_log(&self.tx.open.writes, t.object, &r.company, &pk, writer))
         };
         if Self::buffer_of_own_insert(r) {
             use al_builtins::value::VersionHow::{OwnInsert, OwnRename};
