@@ -193,6 +193,7 @@ impl Session {
                 Some(PageType::List | PageType::Card | PageType::Document | PageType::ListPlus)
             )
             && self.measured_part_controls(object)
+            && self.has_source(st)
             && self.source_table_runs_no_code(st)
     }
 

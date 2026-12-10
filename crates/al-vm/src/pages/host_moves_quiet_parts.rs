@@ -230,8 +230,10 @@ impl Session {
         let open = h.host.is_none() && h.test_open_view() && !h.lookup && !h.mode_switched_since_open;
         let calls = super::pinned_shape::test_moves(&h)?;
         let page_type = self.engine.object_facts[h.object as usize].page_type.clone();
-        let sorted =
-            sorted_by_primary_key(&self.page_rec(host).borrow()) && !h.editable_off && h.editable_set_later.is_none();
+        let sorted = self.has_source(host)
+            && sorted_by_primary_key(&self.page_rec(host).borrow())
+            && !h.editable_off
+            && h.editable_set_later.is_none();
         use PageMethod::{First, Last, Next};
         use TestCall::Page;
         let backward = match (page_type, &calls[..]) {
@@ -321,6 +323,7 @@ impl Session {
         };
         opened
             && self.engine.object_facts[object].page_type == Some(PageType::Worksheet)
+            && self.has_source(st)
             && !self.page_rec(st).borrow().temporary
             && self.cells_host_code(st, false)
             && self.measured_part_controls(object)
@@ -445,7 +448,8 @@ impl Session {
         if !matches!(
             self.engine.object_facts[object].page_type,
             Some(PageType::List | PageType::Card)
-        ) || !sorted_by_primary_key(&self.page_rec(st).borrow())
+        ) || !self.has_source(st)
+            || !sorted_by_primary_key(&self.page_rec(st).borrow())
             || !self.cells_host_code(st, false)
             || !self.measured_part_controls(object)
             || !self.parts_waiting_refresh(st).is_empty()
