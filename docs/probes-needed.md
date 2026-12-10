@@ -1552,7 +1552,7 @@ FindSet and Count over the rows, run as usual. Writing the field replaces the un
 | Table | Column left unknown | Probe wanted | Where |
 |---|---|---|---|
 | Report Layout List (BC 29) | "Layout Subtype" (19), HeaderFooterPart (20) and ThemePart (21) of a layout that declares no `Subtype` (corpus:"LT Y Report Parts Tests" pins only layouts that declare one) | Read the three columns through a RecordRef for a layout with no Subtype, for a report with and without DefaultHeaderFooterPart | `platform/reports.rs` `layout_row` |
-| Feature Key | Description (3), "Learn More Link" (4) and "Description In English" (10) of a key other than the five corpus:"LT BA Feature Key Texts" pins | The three columns of the other keys on 27.5, 28.5 and 29.0 | `platform/host_tables.rs` `feature_key_rows` |
+| Feature Key (lists 27.0, 28.0 and 29.1) | Description (3), "Learn More Link" (4) and "Description In English" (10) of a key other than the five corpus:"LT BA Feature Key Texts" pins (29.1: Description pinned for all 14 keys by an assumption) | The three columns of every key on 27.0, 28.0 and 29.1 (27.5, 28.5 and 29.0 are pinned by FeatureKeyTexts275.al, FeatureKeyTexts285.al, FeatureKeyRowsReads290.al) | `platform/host_tables.rs` `feature_key_rows` |
 
 ## Outside user reports (issues 252, 253, 254, 2026-10-19)
 
