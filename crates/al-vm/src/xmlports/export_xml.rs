@@ -135,7 +135,7 @@ impl Session {
         let table_root = root_table_element(schema, top)
             || childless
             || (declares && table_root_with_content(schema, top))
-            || zero_once_table_root(schema, top)
+            || once_zero_root(schema, top)
             || plain_export_root(schema, top);
         if !table_top && !table_root && (xp.nodes[top].kind != ir::XmlNodeKind::Text || schema.children(top).is_empty())
         {
@@ -190,6 +190,7 @@ impl Session {
                 }
                 let encoding = if xp.xml_utf8 { "UTF-8" } else { "UTF-16" };
                 let text = al_builtins::xmlport::serialize_roots(&rows, encoding);
+                // The UTF-16 bytes (byte order mark, little endian): corpus:"LT NP4 XmlPort Tests"/Y9_XmlPort_Export_LineFeed_Utf16_RawStream.
                 let bytes = if xp.xml_utf8 {
                     text.into_bytes()
                 } else {

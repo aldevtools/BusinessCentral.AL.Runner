@@ -3134,6 +3134,59 @@ fn feature_key_rows_follow_the_platform_build() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+// al-runner issue 9942: `--bc-version 29.1` resolves to build 29.1.57326.59053, platform 29.0.59011, which no corpus case
+// measured. Company-Initialize reads the Feature Key table (`Feature Management Impl.`.IsEnabled, al-runner issue 8192),
+// so on main that install root stopped ("18 of 19 install roots") and every test reading the table was not run. The
+// platform build inherits the nearest measured one below it, 29.0.58337 (owner 2026-12-01, assumption
+// version-inherits-nearest-measured): the install root runs to its end and the test passes, both flagged.
+#[test]
+fn an_unmeasured_platform_build_runs_company_initialize_and_feature_key_reads_flagged() {
+    let dep = r#"table 50001 "Init Marker" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { } } }
+codeunit 2 "Company-Initialize" { trigger OnRun() var K: Record "Feature Key"; M: Record "Init Marker"; begin
+    if K.IsEmpty() then Error('no feature keys');
+    M.Code := 'DONE'; M.Insert(); end; }"#;
+    let src = r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Bar() var K: Record "Feature Key"; begin
+    if not K.Get('NewNotificationBar') then Error('no row'); end; }"#;
+    let inherits = "version-inherits-nearest-measured";
+    let roots = al_sema::check::Roots {
+        baseline: true,
+        ..Default::default()
+    };
+    let (engine, l) = engine_on_platform(
+        "main",
+        src,
+        Some(dep),
+        roots,
+        "29.1.0.0",
+        Vec::new(),
+        None,
+        "29.0.59011.0",
+    );
+    let run = al_testrun::baseline::run(&engine, &l, None, al_testrun::host::RunClock::begin()).expect("baseline");
+    assert_eq!((run.ran, run.total), (1, 1), "{:?}", run.notes);
+    let ids = al_testrun::baseline::assumption_ids(&run.notes);
+    assert!(ids.iter().any(|i| i == inherits), "{:?}", run.notes);
+    let oi = l.program.objects.iter().position(|o| o.name == "T").expect("T");
+    let mut hits = Vec::new();
+    let out = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        al_testrun::isolation::TestIsolation::Disabled,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    assert_eq!(out, vec![("Bar".to_string(), Outcome::Pass)]);
+    let marks: Vec<&str> = hits.iter().flat_map(|(_, m)| m.iter().map(|a| a.info().id)).collect();
+    assert!(marks.contains(&inherits), "{marks:?}");
+}
+
 // al-runner issue 5786: a control with `Editable = Rec."Allow Edit"`: its row and its Visible column are served, and the
 // Editable column reads `"Allow Edit"` (corpus:"LT P132 Ctl Tests"/P132_RV_RecFieldExpressions).
 #[test]
