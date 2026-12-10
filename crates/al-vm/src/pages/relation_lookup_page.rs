@@ -243,11 +243,7 @@ impl Session {
             }
             _ => return None,
         };
-        Some(LookupPage {
-            rows,
-            card_ok,
-            held_ok,
-        })
+        Some(LookupPage { rows, card_ok, held_ok })
     }
 
     /// The start of the lookup from a List: what the field held, against the related rows of the cells (`rows`: the rows of the
@@ -258,9 +254,8 @@ impl Session {
             (true, Some(row)) => rows
                 .iter()
                 .position(|r| Self::same_values(r, row))
-                .map_or(LookupStart::HeldNoRow { of: rows.len() }, |index| LookupStart::HeldRow {
-                    index,
-                    of: rows.len(),
+                .map_or(LookupStart::HeldNoRow { of: rows.len() }, |index| {
+                    LookupStart::HeldRow { index, of: rows.len() }
                 }),
             (true, None) => LookupStart::HeldNoRow { of: rows.len() },
         }
@@ -327,7 +322,12 @@ impl Session {
         if !Self::lookup_reads_deferred(st) {
             return Ok(None);
         }
-        let row = st.borrow().window.iter().find(|w| Self::same_key(&w.key, want)).cloned();
+        let row = st
+            .borrow()
+            .window
+            .iter()
+            .find(|w| Self::same_key(&w.key, want))
+            .cloned();
         let Some(row) = row else {
             return unsupported(
                 "GoToKey on a TableRelation lookup page from a List to a row it did not read at its open (not measured)",
@@ -353,7 +353,10 @@ impl Session {
         let moved_then_ok = how == Some(RelationClose::Ok)
             && matches!(
                 Self::test_calls(st).as_deref(),
-                Some([super::pinned_shape::TestCall::Page(al_builtins::page_op::PageMethod::GoToKey), ..])
+                Some([
+                    super::pinned_shape::TestCall::Page(al_builtins::page_op::PageMethod::GoToKey),
+                    ..
+                ])
             );
         if Self::pinned_origin(st).is_none()
             || (held && matches!(how, Some(RelationClose::Cancel | RelationClose::TestClose)))
@@ -365,7 +368,11 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let read_last = st.borrow().agr_row.as_ref().is_some_and(|read| Self::same_key(read, &key));
+        let read_last = st
+            .borrow()
+            .agr_row
+            .as_ref()
+            .is_some_and(|read| Self::same_key(read, &key));
         if !read_last {
             self.populate_current(st)?;
         }

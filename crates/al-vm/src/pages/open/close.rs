@@ -70,7 +70,7 @@ impl Session {
                 self.mark_closed(st);
                 // A Confirm no handler took, in a relation lookup (corpus:"CEM Lookup Tests") or a pinned Page.Run page closed in its
                 // handler (`page_run_test_close_confirm`).
-                let confirm = (e.code == "MissingUIHandler" && self.relation_errors_served(st)?)
+                let confirm = (e.code == "MissingUIHandler" && self.relation_close_errors_served(st)?)
                     || self.page_run_test_close_confirm(page_run, st, &e);
                 if e.code != "Dialog" && e.code != crate::control_add_in::NOT_CREATED && !confirm {
                     return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())));
@@ -441,7 +441,6 @@ impl Session {
         st.borrow_mut().close.query_answered(veto == Some(false));
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
-            self.refuse_relation_close_veto(st)?;
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
