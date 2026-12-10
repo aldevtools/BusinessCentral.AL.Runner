@@ -178,7 +178,12 @@ pub(super) fn select_from_attribute(
 /// naming XmlNode. Pinned for a never-assigned variable, the result used, SelectNodes with `.` and ``, SelectSingleNode
 /// with `.` (corpus:"LT P97 Attr Query"/Select_Uninitialised `nodes`, `single`, `nodes_empty`); every other state and
 /// path is the assumption's.
-pub(super) fn recv_select(c: &mut dyn Ctx, r: Option<&mut Value>, method: Method, path: &str) -> Result<Handle, Signal> {
+pub(super) fn recv_select(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    method: Method,
+    path: &str,
+) -> Result<Handle, Signal> {
     if unassigned(&r, "XmlAttribute") {
         let never_assigned = matches!(r.as_deref(), Some(Value::Library(_, h)) if emptied::emptied_of(h).is_none());
         let cell = match method {
@@ -206,7 +211,11 @@ mod tests {
             ns: String::new(),
             value: "2".into(),
         });
-        let call = Call { method: Method::Nodes, manager: false, path: ".." };
+        let call = Call {
+            method: Method::Nodes,
+            manager: false,
+            path: "..",
+        };
         let answer = select_from_attribute(&mut TestCtx::default(), "Variant", &at, call, &list_of(Vec::new()));
         assert!(matches!(answer, Some(Err(Signal::Unsupported(_)))));
     }
@@ -229,7 +238,11 @@ mod tests {
     #[test]
     fn a_node_that_is_no_attribute_keeps_the_xpath() {
         let text = new_node(XData::Text("v".into()));
-        let call = Call { method: Method::Nodes, manager: false, path: ".." };
+        let call = Call {
+            method: Method::Nodes,
+            manager: false,
+            path: "..",
+        };
         assert!(select_from_attribute(&mut TestCtx::default(), "XmlNode", &text, call, &list_of(Vec::new())).is_none());
     }
 }

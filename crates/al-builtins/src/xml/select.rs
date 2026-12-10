@@ -119,7 +119,17 @@ pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let path = arg_text(a, 0)?;
     let h = recv_select(c, r, Method::Single, &path)?;
     // An attribute selects nothing and leaves the node variable alone (`attr_context.rs`).
-    if let Some(answer) = select_from_attribute(c, &receiver, &h, Call { method: Method::Single, manager: false, path: &path }, &a[1]) {
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Single,
+            manager: false,
+            path: &path,
+        },
+        &a[1],
+    ) {
         return answer;
     }
     let found = select(c, &h, &path, None)?;
@@ -159,7 +169,17 @@ pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     let path = arg_text(a, 0)?;
     let h = recv_select(c, r, Method::Nodes, &path)?;
     // An attribute selects nothing and leaves the list alone (`attr_context.rs`).
-    if let Some(answer) = select_from_attribute(c, &receiver, &h, Call { method: Method::Nodes, manager: false, path: &path }, &a[1]) {
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Nodes,
+            manager: false,
+            path: &path,
+        },
+        &a[1],
+    ) {
         return answer;
     }
     // A document type has no nodes to select: false and an empty list (corpus:"LT P83 DocType Node"/SelectNodes_OnDocType).
@@ -189,7 +209,17 @@ pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let path = arg_text(a, 0)?;
-    if let Some(answer) = select_from_attribute(c, &receiver, &h, Call { method: Method::Nodes, manager: true, path: &path }, &a[2]) {
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Nodes,
+            manager: true,
+            path: &path,
+        },
+        &a[2],
+    ) {
         return answer;
     }
     let found = select(c, &h, &path, Some(&prefixes))?;
@@ -202,7 +232,17 @@ pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let path = arg_text(a, 0)?;
-    if let Some(answer) = select_from_attribute(c, &receiver, &h, Call { method: Method::Single, manager: true, path: &path }, &a[2]) {
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Single,
+            manager: true,
+            path: &path,
+        },
+        &a[2],
+    ) {
         return answer;
     }
     let found = select(c, &h, &path, Some(&prefixes))?;
