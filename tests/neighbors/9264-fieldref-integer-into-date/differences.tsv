@@ -2,8 +2,8 @@
 # Main refuses FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0 to 31 on a Date field (issue 9264). From BC 28
 # head gives the date-format error, flagged, by the facts at the write: X the Integer 0, 1 or 31, a local or by-value
 # parameter of type Integer or Variant (a Variant holding that Integer when written, whatever filled it; corpus PR 2088
-# measured one filled with an Option member constant, OptionMember_ rows, and open corpus PR 2097 (at 781720a7) nine
-# other sources, Reached_Variant rows), written through a FieldRef named alone that is a local or a var
+# measured one filled with an Option member constant, OptionMember_ rows, open corpus PR 2097 (at 781720a7) nine
+# other sources and open corpus PR 2099 (at 61e5cac7) five more, Reached_Variant rows), written through a FieldRef named alone that is a local or a var
 # parameter; a Normal Date field outside the key of a non-temporary record of the session's company; the write directly in
 # a used TryFunction or as the one statement of an asserterror in the routine that runs it, the one trap running (no
 # Codeunit.Run whose result is used around it). No record state and no step
@@ -195,7 +195,7 @@ FND Tests::Reached_VariantIntegerExpression_AssertError_Value	ASSUMED fieldref-v
 FND Tests::Reached_VariantIntegerField_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	28
 FND Tests::Reached_VariantRecordOptionMemberA_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	28
 FND Tests::Reached_VariantReassignedAfterOption_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	28
-FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (a source no cell wrote; the write reads the Integer the Variant holds, measured for nine sources by open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2099 at 61e5cac7, observe run 48511532335, wrote the copy with 1; 31 written typed by open corpus PR 2097 at 781720a7)	28
 FND Tests::VariantInt0_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
 FND Tests::VariantInt1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
 FND Tests::VariantInt31_AssertErrorAssign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
@@ -210,4 +210,4 @@ FND Tests::Reached_VariantIntegerExpression_AssertError_Value	ASSUMED fieldref-v
 FND Tests::Reached_VariantIntegerField_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	29
 FND Tests::Reached_VariantRecordOptionMemberA_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	29
 FND Tests::Reached_VariantReassignedAfterOption_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	29
-FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (a source no cell wrote; the write reads the Integer the Variant holds, measured for nine sources by open corpus PR 2097 at 781720a7, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (open corpus PR 2099 at 61e5cac7, observe run 48511532335, wrote the copy with 1; 31 written typed by open corpus PR 2097 at 781720a7)	29

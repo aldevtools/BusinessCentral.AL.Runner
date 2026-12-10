@@ -10,7 +10,9 @@
 // and its write gives the same answers (OptionMember_ tests). Corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al at
 // 781720a7, observe run 48495340149, assert run 48504322887) measured nine other sources of the Integer (a typed Integer,
 // an expression, a stored field, a procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or
-// inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Head gives the error on BC 28 and 29,
+// inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Corpus draft PR 2099
+// (FvcVariantIntegerSourcesIntoDate2.al at 61e5cac7, observe run 48511532335) measured five more the same way: a Variant
+// copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Head gives the error on BC 28 and 29,
 // typed and in a Variant, flagged with fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every
 // test. A Variant that holds no Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
@@ -2075,8 +2077,10 @@ codeunit 50331 "FND Tests"
 
     // Other sources of the Integer in the Variant, in the shape of corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al
     // at 781720a7): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1 after
-    // an Option. The Variant copied from another Variant is no source 2097 wrote. The write reads only the Integer the
-    // Variant holds, so head serves each.
+    // an Option, and a Variant copied from another Variant, which corpus draft PR 2099 (at 61e5cac7) wrote with the value 1
+    // (here 31, a value 2097 wrote typed). The write reads only the Integer the Variant holds, so head serves each. No
+    // Reached_ test for `Dec div 1`: BC's Variant holds a Decimal there and the runner's an Integer (al-runner issue
+    // 10643); on BC 27 main and head both answer NavInteger where BC names NavDecimal.
     [Test]
     procedure Reached_VariantTypedInteger_TryFunction_Assign()
     var
