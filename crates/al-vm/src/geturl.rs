@@ -130,6 +130,11 @@ fn record_arg(s: &crate::Session, v: Option<&Value>) -> Result<Rec, Signal> {
     }
 }
 
+/// Marks a run through assumption `geturl-page-record-five-arguments` (corpus PR 2098, GetUrlPageRecordClients.al).
+fn assume_page_record_five_arguments() {
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments);
+}
+
 /// Whether `v` is an open RecordRef (a closed one is another library value, see `record_arg`).
 fn is_open_recordref(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Library(_, l)) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)))
@@ -222,9 +227,7 @@ impl Session {
                         && member(args.get(2)).as_deref() == Some("Page")
                         && is_open_recordref(args.get(4)) =>
                 {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                    );
+                    assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
                 other => {
@@ -249,9 +252,7 @@ impl Session {
                     url.push_str(&format!("runpage?page={id}"));
                     let part = self.url_record_part(&rec, false, client)?;
                     if args.len() == 5 {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                        );
+                        assume_page_record_five_arguments();
                     }
                     if let Some(part) = part {
                         url.push('&');
@@ -284,17 +285,13 @@ impl Session {
                 // false: the empty text (corpus PR 2098, GetUrlPageRecordClients.al ObjectTypes `report 6`, `table 18`, `codeunit 80`,
                 // `query 9150`, `xmlport 1`, `report 6, false`, `table 18, false`).
                 (Some("Report" | "Table" | "Codeunit" | "Query" | "XmlPort"), 5) if is_open_recordref(args.get(4)) => {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                    );
+                    assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
                 (Some("Report" | "Table"), 6)
                     if is_open_recordref(args.get(4)) && matches!(args.get(5), Some(Value::Boolean(false))) =>
                 {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                    );
+                    assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
                 (kind, n) => {
@@ -560,9 +557,7 @@ impl Session {
                 // Codeunit and XMLport with a RecordRef and 5 arguments: the empty text (corpus PR 2098, GetUrlPageRecordClients.al
                 // Web_RecordRef_FiveArguments_ObjectTypes `codeunit 80`, `xmlport 1`, assumption `geturl-page-record-five-arguments`).
                 Some("Codeunit") | Some("XmlPort") if args.len() == 5 && is_open_recordref(args.get(4)) => {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                    );
+                    assume_page_record_five_arguments();
                     return Ok(Value::Text("".into()));
                 }
                 Some("Codeunit") if args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(false))) => {
@@ -597,9 +592,7 @@ impl Session {
                             ("report", 6, Some(Value::Boolean(_))) | ("query", 6, Some(Value::Boolean(false)))
                         );
                     if five_with_recordref {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
-                        );
+                        assume_page_record_five_arguments();
                     }
                     if !pinned {
                         return unsupported(format!(
