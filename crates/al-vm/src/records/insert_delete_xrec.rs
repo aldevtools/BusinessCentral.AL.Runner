@@ -41,11 +41,11 @@
 
 use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
-use super::xrec_operation::{OwnTriggerWrite, XREC_AFTER_OWN_TRIGGER_WRITE};
 use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
     XrecReaders,
 };
+use super::xrec_operation::{OwnTriggerWrite, XREC_AFTER_OWN_TRIGGER_WRITE};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -1267,7 +1267,12 @@ impl Session {
     /// Whether the table extension trigger runs now whose xRec has stamp `stamp` (`xrec_operation.rs` clause (3)): a Variant
     /// copy of that xRec read now reads the values that trigger's xRec has.
     pub(super) fn own_write_running(&self, stamp: u32) -> bool {
-        self.ext_xrec_triggers > 0 && self.insert_delete_calls.borrow().iter().any(|c| c.own_write_stamp.get() == Some(stamp))
+        self.ext_xrec_triggers > 0
+            && self
+                .insert_delete_calls
+                .borrow()
+                .iter()
+                .any(|c| c.own_write_stamp.get() == Some(stamp))
     }
 
     /// The fields of `xrec_operation.rs` clause (3) an extension trigger of `live` gets now: what the table's own trigger left
