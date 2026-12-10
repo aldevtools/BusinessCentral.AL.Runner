@@ -123,9 +123,11 @@ impl Session {
     /// it (and moved the record's links): those store writes follow the Rename's note unnoted (`TxWrite::related_rows`), unless
     /// a table that relates to `t` is `t` itself, whose rows the log of `t` then misses.
     pub(crate) fn note_related_rows_rewritten(&mut self, t: &TableDef, refs: &[RenameRef], writes_before: usize) {
-        let own = refs
-            .iter()
-            .any(|r| self.engine.tables[r.table].as_deref().is_some_and(|c| c.object == t.object));
+        let own = refs.iter().any(|r| {
+            self.engine.tables[r.table]
+                .as_deref()
+                .is_some_and(|c| c.object == t.object)
+        });
         if own {
             return;
         }
