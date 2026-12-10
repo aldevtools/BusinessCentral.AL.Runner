@@ -17,7 +17,8 @@
 //! form is (`by_id_as_name`, assumption `subscriber-publisher-by-id`); A subscriber that writes any
 //! other publisher as a bare id is bound only in the shapes `by_id_measured` allows (assumption
 //! `subscriber-publisher-by-id`, marked by `note_scope`, and for install subscribers through the
-//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`); every
+//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`; the codeunit shapes of corpus
+//! PR 2092 in `by_id_codeunit.rs`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
 //! Extension Triggers: registered nowhere, a refused step every test of the run runs after, flagged
