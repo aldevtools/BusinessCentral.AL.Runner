@@ -9,8 +9,55 @@
 //! store at Cancel (`relation_cancel_stores_draft`). The close action, the write-back of an existing row and the errors are
 //! `relation_lookup_close.rs`.
 
+use super::relation_lookup_cells::Cell;
 use super::relation_lookup_close::RelationClose;
+use super::relation_lookup_page::bodies_are;
 use super::*;
+
+/// The OnInsertRecord of the List a new row's lookup starts from, as the cells ran it: the Cancel stores the row inside the lookup,
+/// so its body and its table's OnInsert run there (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_*`,
+/// `ListFieldBareNewRowInsSet_*`, `ListFieldNewRowEnd_Lookup_HandlerCancel_Closed`; fixtures CemFixtures.al "CEM List", "CEM Row",
+/// CemLookupBarePageTests.al "CEM List Y", "CEM List Y E", "CEM List Y S", "CEM Row Y").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OriginInsert {
+    /// "CEM List": logs the name; its table "CEM Row" logs in OnInsert and OnModify.
+    Log,
+    /// "CEM List Y" and "CEM List Y E" (the log codeunit raises): logs name and Ref; its table has no trigger.
+    LogRef,
+    /// "CEM List Y S": logs name and Ref, then sets the field Name; its table has no trigger.
+    SetsName,
+}
+
+impl OriginInsert {
+    /// The triggers of the origin's table and their texts: "CEM Row" logs in OnInsert and OnModify (CemFixtures.al), "CEM Row Y" has
+    /// none.
+    fn table_triggers(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            OriginInsert::Log => &[
+                (
+                    "oninsert",
+                    "var «V»: Codeunit \"«L»\"; begin «V».Add(((('T-ins ' + Rec.\"Code\") + ' ') + Rec.\"Name\")); if (Rec.\"Name\" = 'FAILINS') then begin Error('CEM table insert refused'); end; end",
+                ),
+                (
+                    "onmodify",
+                    "var «V»: Codeunit \"«L»\"; begin «V».Add(((('T-mod ' + Rec.\"Code\") + ' ') + Rec.\"Name\")); if (Rec.\"Name\" = 'FAILMOD') then begin Error('CEM table modify refused'); end; end",
+                ),
+            ],
+            OriginInsert::LogRef | OriginInsert::SetsName => &[],
+        }
+    }
+
+    /// The text of the OnInsertRecord body (`routine_text`, name slots as `Names`).
+    fn text(self) -> &'static str {
+        match self {
+            OriginInsert::Log => "begin «V».InsRec('«a»', Rec.\"Name\"); exit(true); end",
+            OriginInsert::LogRef => "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); exit(true); end",
+            OriginInsert::SetsName => {
+                "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); Rec.\"Name\" := 'set-by-insert'; exit(true); end"
+            }
+        }
+    }
+}
 
 impl Session {
     /// Whether `st`, the List the lookup starts from, stands on a new row whose key was typed and that is not stored, with no
@@ -28,6 +75,36 @@ impl Session {
         Ok(self.stored_row(&rec)?.is_none())
     }
 
+    /// Whether the origin List `st`'s OnInsertRecord reads as one the row's cell measured (`Cell::insert`), and its table `table`
+    /// has the triggers that go with it, each as the fixtures write it, calling the log codeunit as theirs do.
+    pub(super) fn relation_draft_origin_code_is(&self, st: &St, table: usize, cell: &Cell) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let Some((_, r)) = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "oninsertrecord")
+        else {
+            return false;
+        };
+        cell.insert.iter().any(|kind| {
+            let table_texts = kind.table_triggers();
+            let names: Vec<&str> = table_texts.iter().map(|(n, _)| *n).collect();
+            let mut want = vec![(object, *r, kind.text().to_string())];
+            for (name, text) in table_texts {
+                let at = engine.program.objects[table]
+                    .routines
+                    .iter()
+                    .position(|x| x.name.eq_ignore_ascii_case(name));
+                match at {
+                    Some(at) => want.push((table, at, text.to_string())),
+                    None => return false,
+                }
+            }
+            self.table_code_is(table, &names) && bodies_are(&engine, &want)
+        })
+    }
+
     /// The confirmed `value` into the draft row of control `idx`, with no validation, no insert and no trigger (the control has
     /// none: `relation_origin`). `false` when the value is of another type than the control's field: the caller writes it as
     /// before (the cells have Code fields of one length).
@@ -40,19 +117,51 @@ impl Session {
             return false;
         }
         self.page_rec(st).borrow_mut().fields[pos] = value;
+        st.borrow_mut().relation_draft_picked = true;
         true
     }
 
-    /// A Cancel the handler invoked on the lookup page of a new row stores the row before the lookup returns, with the field blank
-    /// (corpus-pr2114:"CEM Lookup Bare Tests" `ListFieldBareNewRow_Lookup_Rows3HandlerCancel_NoError` `value= | I-listy  ; | Y1=start Y9= (2 rows)`).
-    pub(super) fn relation_cancel_stores_draft(&mut self, st: &St, related: &St) -> Result<(), Signal> {
-        let cancelled = {
-            let r = related.borrow();
-            r.relation_close == Some(RelationClose::Cancel) && r.relation_cell.is_some_and(|c| c.draft)
-        };
-        if cancelled && Self::pinned_origin(related).is_some() {
-            self.save_row(st)?;
+    /// Whether the close of List `st` stores a draft row a relation lookup put its value into (the mark is read once).
+    pub(super) fn relation_draft_picked_at_close(st: &St) -> bool {
+        let mut s = st.borrow_mut();
+        std::mem::take(&mut s.relation_draft_picked) && s.draft
+    }
+
+    /// An AL error out of the close that stores such a draft row (OnInsertRecord raised) comes out as TestWrapped (corpus-pr2114:"CEM
+    /// Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`).
+    pub(super) fn relation_draft_save_error(picked: bool, e: Signal) -> Signal {
+        match e {
+            Signal::Error(mut x) if picked && x.code == "Dialog" => {
+                x.code = "TestWrapped".into();
+                Signal::Error(x)
+            }
+            other => other,
         }
-        Ok(())
+    }
+
+    /// A Cancel the handler invoked on the lookup page of a new row stores the row, with the field blank, when the page is asked to
+    /// close: before OnQueryClosePage of the lookup page, inside the lookup (corpus-pr2114:"CEM Lookup Bare Tests"
+    /// `ListFieldBareNewRow_Lookup_Rows3HandlerCancel_NoError` `value= | I-listy  ; | Y1=start Y9= (2 rows)`; "CEM Lookup Bare Draft
+    /// Tests" `ListFieldNewRowEnd_Lookup_HandlerCancel_Closed` `I-list ; T-ins R9 ; Q-codes LookupOK; C-codes;`).
+    pub(super) fn relation_cancel_stores_draft(&mut self, related: &St) -> Result<(), Signal> {
+        let owner = {
+            let r = related.borrow();
+            (r.relation_close == Some(RelationClose::Cancel) && r.relation_cell.is_some_and(|c| c.draft))
+                .then(|| r.relation_draft_owner.clone())
+                .flatten()
+        };
+        match owner {
+            Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
+                // An AL error of OnInsertRecord comes out of the lookup as TestValidation, the draft not stored (corpus-pr2114:"CEM
+                // Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
+                Err(Signal::Error(mut e)) if e.code == "Dialog" => {
+                    e.code = "TestValidation".into();
+                    related.borrow_mut().relation_draft_error = Some(Signal::Error(e));
+                    Ok(())
+                }
+                other => other,
+            },
+            _ => Ok(()),
+        }
     }
 }

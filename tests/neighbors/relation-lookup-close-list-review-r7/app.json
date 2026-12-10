@@ -1,0 +1,15 @@
+{
+  "id": "7e1c3a52-9b4d-4f60-a2d8-5c0e1b7f3a94",
+  "name": "Neighbors relation lookup close from a List, review round 7",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 53000,
+      "to": 53999
+    }
+  ]
+}

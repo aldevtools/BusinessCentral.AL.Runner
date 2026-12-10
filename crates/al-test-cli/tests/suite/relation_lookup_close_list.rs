@@ -59,6 +59,13 @@ codeunit 50452 "L Cfg"
         exit((Source = What) and (Scope = Where));
     end;
 
+    procedure InsRec(Where: Text; NameValue: Text)
+    begin
+        Add('I-' + Where + ' ' + NameValue);
+        if Active(Where, 'insrec') then
+            Error('CEM page insert error');
+    end;
+
     procedure Query(Where: Text; CloseAction: Action): Boolean
     begin
         Add('Q-' + Where + ' ' + Format(CloseAction));
@@ -109,13 +116,26 @@ table 50454 "L Row"
 {
     fields
     {
-        field(1; No; Code[10]) { }
+        field(1; "Code"; Code[10]) { }
         field(2; RefP; Code[10]) { TableRelation = "L Code P"; }
         field(3; RefD; Code[10]) { TableRelation = "L Code D"; }
         field(4; RefQ; Code[10]) { TableRelation = "L Code Q"; }
         field(5; RefB; Code[10]) { TableRelation = "L Code B"; }
+        field(6; Name; Text[30]) { }
     }
-    keys { key(PK; No) { } }
+    keys { key(PK; "Code") { } }
+    trigger OnInsert()
+    var Cfg: Codeunit "L Cfg";
+    begin
+        Cfg.Add('T-ins ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'FAILINS' then Error('CEM table insert refused');
+    end;
+    trigger OnModify()
+    var Cfg: Codeunit "L Cfg";
+    begin
+        Cfg.Add('T-mod ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then Error('CEM table modify refused');
+    end;
 }
 page 50455 "L Codes P"
 {
@@ -152,12 +172,14 @@ page 50462 "L Codes B"
 page 50458 "L Rows"
 {
     PageType = List; SourceTable = "L Row"; ApplicationArea = All; UsageCategory = None;
-    layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(RefP; Rec.RefP) { } field(RefD; Rec.RefD) { } field(RefQ; Rec.RefQ) { } field(RefB; Rec.RefB) { } } } }
+    layout { area(Content) { repeater(R) { field("Code"; Rec."Code") { } field(RefP; Rec.RefP) { } field(RefD; Rec.RefD) { } field(RefQ; Rec.RefQ) { } field(RefB; Rec.RefB) { } } } }
+    var Cfg: Codeunit "L Cfg";
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin Cfg.InsRec('rows', Rec.Name); exit(true); end;
 }
 page 50459 "L Card"
 {
     PageType = Card; SourceTable = "L Row"; ApplicationArea = All; UsageCategory = None;
-    layout { area(Content) { field(No; Rec.No) { } field(RefP; Rec.RefP) { } } }
+    layout { area(Content) { field("Code"; Rec."Code") { } field(RefP; Rec.RefP) { } } }
 }
 codeunit 50460 "L Tests"
 {
@@ -173,7 +195,7 @@ codeunit 50460 "L Tests"
             Q."Code" := 'C' + Format(i); Q.Insert();
             B."Code" := 'C' + Format(i); B.Insert();
         end;
-        R.No := 'R1'; R.RefP := CopyStr(Held, 1, 10); R.RefD := CopyStr(Held, 1, 10); R.RefB := CopyStr(Held, 1, 10); R.Insert();
+        R."Code" := 'R1'; R.RefP := CopyStr(Held, 1, 10); R.RefD := CopyStr(Held, 1, 10); R.RefB := CopyStr(Held, 1, 10); R.Insert();
         Cfg.Set(Source, Scope, M);
     end;
     {TEST}
@@ -185,6 +207,7 @@ codeunit 50460 "L Tests"
             2: P.Cancel().Invoke();
             3: P.Close();
             5: begin P.OK().Invoke(); Error('L handler error'); end;
+            6: begin P.Cancel().Invoke(); Error('L handler error'); end;
             8: begin P.GoToKey('C2'); P.OK().Invoke(); end;
         end;
     end;
@@ -239,7 +262,7 @@ fn outcome(open: &str, field: &str, mode: u8, source: &str, rows: u8, held: &str
     let (page, start) = if open == "Card" {
         ("L Card", "")
     } else if new_row {
-        ("L Rows", "P.New(); P.No.SetValue('R9');")
+        ("L Rows", "P.New(); P.\"Code\".SetValue('R9');")
     } else {
         ("L Rows", "P.First();")
     };
@@ -425,7 +448,7 @@ fn new_row(mode: u8, rows: u8, source: &str, close: bool) -> Outcome {
     };
     let test = format!(
         "[Test] [HandlerFunctions('PModal')] procedure T() var P: TestPage \"L Rows\"; R: Record \"L Row\"; begin Setup({mode}, '{source}', 'codesP', {rows}, ''); \
-         P.OpenEdit(); P.New(); P.No.SetValue('R9'); P.RefP.Lookup(); {after} end;"
+         P.OpenEdit(); P.New(); P.\"Code\".SetValue('R9'); P.RefP.Lookup(); {after} end;"
     );
     let mut o = al_testkit::outcomes_in(&SRC.replace("{TEST}", &test), "L Tests");
     assert_eq!(o.len(), 1, "{o:?}");
@@ -437,10 +460,14 @@ fn a_lookup_from_a_new_row_of_a_list_assigns_the_draft_and_stores_nothing() {
     // corpus-pr2059:"CEM Lookup Tests" `ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError` `value=C1 ... (1 rows)`, `value= ... (1 rows)`;
     // the List stores the draft, with the value, when it closes (corpus-pr2114:"CEM Lookup Bare Tests"
     // `ListFieldBareNewRow_Lookup_Rows3HandlerOkFirstRow_NoError` `closed`).
+    // A Cancel stores the draft, blank, when the page is asked to close (corpus-pr2114:"CEM Lookup Bare Draft Tests"
+    // `ListFieldNewRowEnd_Lookup_HandlerCancel_Closed` `R1=start/ R9=/ (2 rows)`), a return leaves it (`..._HandlerReturns_Closed`).
     for (mode, close, want) in [
         (1, false, "OBS v=C1 n=1"),
         (3, false, "OBS v= n=1"),
         (1, true, "OBS C1"),
+        (2, false, "OBS v= n=2"),
+        (0, false, "OBS v= n=1"),
     ] {
         let got = new_row(mode, 2, "none", close);
         assert!(fails_with(&got, want), "{mode} {close}: {got:?}");
@@ -455,10 +482,20 @@ fn a_veto_from_a_new_row_of_a_list_is_refused() {
 }
 
 #[test]
+fn an_error_of_the_handler_after_a_cancel_from_a_new_row_is_refused() {
+    // The cell of the plain page from a new row has an error after OK and Close(), not after Cancel: the Cancel already stored the
+    // draft inside the lookup, so the earlier path cannot answer the error.
+    let got = new_row(6, 2, "none", false);
+    assert!(
+        not_run_with(&got, "in a handler mode or of a kind no cell has"),
+        "{got:?}"
+    );
+}
+
+#[test]
 fn a_lookup_from_a_new_row_of_a_list_in_a_mode_no_cell_measures_keeps_the_earlier_path() {
-    // The plain page over two rows has cells for OK and Close() from a new row, not for a return or Cancel (the earlier path
-    // answers: nothing is written); a related table of three rows has no cell either (the earlier path writes and stores the row).
-    for (mode, rows, want) in [(2, 2, "OBS v= n=1"), (1, 3, "OBS v=C1 n=2")] {
+    // A related table of three rows has no cell for the plain page from a new row (the earlier path writes and stores the row).
+    for (mode, rows, want) in [(1, 3, "OBS v=C1 n=2")] {
         let got = new_row(mode, rows, "none", false);
         assert!(fails_with(&got, want), "{mode} {rows}: {got:?}");
     }

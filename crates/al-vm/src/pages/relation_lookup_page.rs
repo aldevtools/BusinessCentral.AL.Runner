@@ -91,11 +91,12 @@ fn added_text(trigger: &str, slot: char, subscriber: bool) -> Option<String> {
     })
 }
 
-/// The procedures of the log codeunit the cells' triggers call (CemFixtures.al codeunit "CEM Cfg": Add, Active, Query, Closed).
-const LOG_PROCEDURES: [&str; 4] = [
+/// The procedures of the log codeunit the cells' triggers call (CemFixtures.al codeunit "CEM Cfg": Add, Active, Query, InsRec, Closed).
+const LOG_PROCEDURES: [&str; 5] = [
     "\"«L»\".Add: begin Lines := (Lines + (Line + '; ')); end",
     "\"«L»\".Active: begin exit(((Source = What) and (Scope = Where))); end",
     "\"«L»\".Query: begin Add(((('Q-' + Where) + ' ') + Format(CloseAction))); if Active(Where, 'query') then begin Error('CEM query close error'); end; if Active(Where, 'veto') then begin exit(false); end; if (Active(Where, 'vetoonce') and (not VetoUsed)) then begin VetoUsed := true; exit(false); end; exit(true); end",
+    "\"«L»\".InsRec: begin Add(((('I-' + Where) + ' ') + NameValue)); if Active(Where, 'insrec') then begin Error('CEM page insert error'); end; end",
     "\"«L»\".Closed: var Answer: Boolean; begin Add(('C-' + Where)); if Active(Where, 'close') then begin Error('CEM close page error'); end; if Active(Where, 'confirm') then begin Answer := Confirm('CEM close confirm?'); Add(((('C-' + Where) + ' confirm=') + Format(Answer))); end; end",
 ];
 
@@ -104,7 +105,7 @@ const ACTION_TEXT: &str = "begin «V».Add('«z»'); end";
 
 /// Whether the routines `want` (object, routine, text) read as their texts, with the one name binding, and the procedures they
 /// call are the log codeunit's.
-fn bodies_are(engine: &Engine, want: &[(usize, usize, String)]) -> bool {
+pub(super) fn bodies_are(engine: &Engine, want: &[(usize, usize, String)]) -> bool {
     let mut names = Names::default();
     let mut called: Callees = Vec::new();
     want.iter().all(|(o, r, text)| {

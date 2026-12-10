@@ -207,25 +207,31 @@ impl Session {
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
         let origin = self.relation_origin(st, idx, field, &related, holds_value, start.as_ref())?;
         related.borrow_mut().relation_origin = origin;
+        if related.borrow().relation_cell.is_some_and(|c| c.draft) {
+            related.borrow_mut().relation_draft_owner = Some(st.clone());
+        }
         self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
             Err(e) => {
+                let from_close = Self::relation_error_is_from_close(&related, &e);
                 let r = self.relation_lookup_error(&related, e);
                 // OK was invoked before the handler raised: the field holds the row (corpus-pr2114:"CEM Lookup Bare Tests"
                 // `ListFieldBare_Lookup_Rows3HandlerOkThenError_Error` `fieldAfter` N1).
-                if r.is_err() && Self::relation_writes_before_error(&related) {
+                if r.is_err() && !from_close && Self::relation_writes_before_error(&related) {
                     self.write_relation_pick(st, idx, &related, pos)?;
                 }
                 return r;
             }
         };
+        if let Some(stored) = related.borrow_mut().relation_draft_error.take() {
+            return Err(stored);
+        }
         let confirmed = self.relation_pick_written(&related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
         });
         if !confirmed {
-            self.relation_cancel_stores_draft(st, &related)?;
             return Ok(Value::Null);
         }
         self.write_relation_pick(st, idx, &related, pos)?;

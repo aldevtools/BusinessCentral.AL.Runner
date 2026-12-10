@@ -218,6 +218,7 @@ impl Session {
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
+        self.relation_cancel_stores_draft(st)?;
         self.relation_current_read_at_close(st)?;
         let page_run = self.page_run_close(st, action, via_action, test_close)?;
         let mapped = self.close_action(st, action);
@@ -313,7 +314,11 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let save = self.close_denied_modify(st).and_then(|()| self.close_save_row(st));
+        let picked_draft = Self::relation_draft_picked_at_close(st);
+        let save = self
+            .close_denied_modify(st)
+            .and_then(|()| self.close_save_row(st))
+            .map_err(|e| Self::relation_draft_save_error(picked_draft, e));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }

@@ -1,9 +1,8 @@
 //! The one table of the combinations a TableRelation lookup from a List (or from a Card with a lookup page that has code)
 //! serves with the paths of assumption relation-lookup-close-list: each row is a measured (lookup page shape, origin, related
 //! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus PR 2059 at c8978ca9 and of corpus
-//! PR 2114 at 20195c0215 show. A
-//! combination is served only when its row says so, by equality; every other combination takes the path the runner had before
-//! (`cell_for` at the open, `Cell::serves*` at the close, the veto and the errors).
+//! PR 2114 at bbd3c3ca3 show. A combination is served only when its row says so, by equality; every other combination takes the
+//! path the runner had before (`cell_for` at the open, `Cell::serves*` at the close, the veto and the errors).
 //! Owner of: the row data and its readers. The page shape facts are `relation_lookup_page.rs` (`relation_page_shape`), the
 //! close and its write-back `relation_lookup_close.rs`.
 //!
@@ -11,9 +10,10 @@
 //! Close(), or calls GoToKey first, to the first or the second row of the page's window, and then returns, invokes OK or calls
 //! Close(). A handler that raises an error is a column of the row (`handler_error`, `then_error`).
 //! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus PR 2059
-//! c8978ca9; CemLookupBarePageTests.al = BT and BM at corpus PR 2114 (20195c0215).
+//! c8978ca9; CemLookupBarePageTests.al = BT, BM and BD (codeunit 99737 "CEM Lookup Bare Draft Tests") at corpus PR 2114 (bbd3c3ca3).
 
 use super::pinned_shape::TestCall;
+use super::relation_lookup_draft::OriginInsert;
 use super::relation_lookup_page::LookupStart;
 use al_builtins::page_op::PageMethod;
 
@@ -77,6 +77,9 @@ pub(crate) enum CellOrigin {
     View,
     /// A field of a Card the test opened.
     Card,
+    /// A field of a List the test opened with OpenNew, on the new row it opens on (corpus-pr2114:"CEM Lookup Bare Draft Tests"
+    /// `ListFieldBareNewRowOpenNew_*`).
+    NewList,
 }
 
 /// What a GoToKey does on a lookup page of a List after the handler changed, inserted or deleted a related row.
@@ -85,7 +88,9 @@ pub(super) enum GotoAfterChange {
     /// The earlier GoToKey, which reads the table (the plain page: its open is the earlier path's).
     Earlier,
     /// The move goes to the row the window kept at the open (corpus-pr2114:"CEM Lookup Bare More Tests"
-    /// `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`).
+    /// `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`; "CEM Lookup Bare Draft Tests"
+    /// `ListField_Lookup_Rows2HandlerPicksC2Ok_Row*`, `ListFieldOpenView_Lookup_Rows{2,3}HandlerPicksC2Ok_Row*`: the same over two
+    /// and three rows, from OpenEdit and OpenView; a deleted row that was not held fails the validation of the field).
     Snapshot,
     /// No cell measures it: the move refuses when the table is no longer the window.
     Refuse,
@@ -119,6 +124,8 @@ pub(crate) struct Cell {
     pub(super) confirm_error: Modes,
     /// The modes in which the handler raises an error before it asks for any close (no call, or a GoToKey to a missing key).
     pub(super) handler_error: Modes,
+    /// For a cell with `draft`: the OnInsertRecord bodies of the origin List the cell measured (`relation_draft_origin_code_is`).
+    pub(super) insert: &'static [OriginInsert],
     /// What a GoToKey does after the handler changed a related row.
     pub(super) goto: GotoAfterChange,
     /// An error of the handler after OK leaves the row in the field (BT `*HandlerOkThenError_Error` `fieldAfter`).
@@ -142,6 +149,7 @@ const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStar
         close_error: NONE,
         confirm_error: NONE,
         handler_error: NONE,
+        insert: &[],
         goto: if matches!(page, CodePage::Plain) {
             GotoAfterChange::Earlier
         } else {
@@ -161,13 +169,16 @@ const BARE: Modes = BASIC;
 /// The errors the handler raises after OK, Cancel or Close().
 const THEN_ERROR: Modes = OK | CANCEL | CLOSE;
 
-use CellOrigin::{Card, List, View};
+use CellOrigin::{Card, List, NewList, View};
 use CodePage::{A, B, Bare, C, D, E, F, G, H, I, K, Plain};
 
 /// The table. Rows not listed keep the path the runner had. Cells of corpus PR 2059 (c8978ca9): LT = CemLookupTests.al, PT =
-/// CemLookupPageCodeTests.al, TT = CemLookupPageTriggerTests.al; of corpus PR 2114 (20195c0215): BT = CemLookupBarePageTests.al
-/// codeunit 99735 "CEM Lookup Bare Tests", BM = codeunit 99736 "CEM Lookup Bare More Tests".
+/// CemLookupPageCodeTests.al, TT = CemLookupPageTriggerTests.al; of corpus PR 2114 (bbd3c3ca3): BT = CemLookupBarePageTests.al
+/// codeunit 99735 "CEM Lookup Bare Tests", BM = codeunit 99736 "CEM Lookup Bare More Tests", BD = codeunit 99737 "CEM Lookup Bare
+/// Draft Tests".
 const CELLS: &[Cell] = &[
+    // BD ListField_Lookup_Rows2HandlerPicksC2Ok_Row{Changed,Deleted,Inserted,FirstRowDeleted}: the handler changes the code table
+    // before GoToKey and OK (`Snapshot`; a GoToKey then returns or Close() is measured with the table unchanged only).
     // LT ListField_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok,PicksC2Returns,PicksC2Close}_NoError, `_Error_NoError`,
     // `_Veto{Always,Once}` (Returns, OkFirstRow, Cancel, Close), `_{Ok,Cancel,Close}ThenError`, `_QueryCloseError` and
     // `_ClosePageError` (every mode), `_ClosePageConfirmUnhandled` (Returns, OkFirstRow, Close, PicksC2Ok).
@@ -178,6 +189,7 @@ const CELLS: &[Cell] = &[
         close_error: BASIC | GOTO_SECOND,
         confirm_error: R | OK | CLOSE | GO1,
         handler_error: R,
+        goto: GotoAfterChange::Snapshot,
         ..cell(Plain, List, 2, BLANK, BASIC | GOTO_SECOND)
     },
     // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
@@ -196,20 +208,24 @@ const CELLS: &[Cell] = &[
     // LT ListFieldHoldsNoRow_Lookup_Handler{OkFirstRow,Returns}_NoError (C9).
     cell(Plain, List, 3, NO_ROW_OF_3, R | OK),
     // LT ListFieldOpenView_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok}, `_Error`, `_{Ok,Cancel,Close}ThenError`,
-    // `_HandlerReturns_Veto{Always,Once}`.
+    // `_HandlerReturns_Veto{Always,Once}`; BD ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_Row* (the table changed first).
     Cell {
         veto: R,
         then_error: THEN_ERROR,
         handler_error: R,
+        goto: GotoAfterChange::Snapshot,
         ..cell(Plain, View, 2, BLANK, BASIC | GO1)
     },
     // BM ListFieldOpenView_Lookup_Handler{Returns,OkFirstRow}_{QueryCloseError (with and without a MessageHandler),
-    // ClosePageError,ClosePageConfirmUnhandled}: three rows (C3 added), blank.
+    // ClosePageError,ClosePageConfirmUnhandled}: three rows (C3 added), blank; BD ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_Row*
+    // (GoToKey to the second row and OK after the table changed; with the table unchanged this mode is not measured over three
+    // rows from OpenView, the cells say the result is the same over two and three rows).
     Cell {
         query_error: R | OK,
         close_error: R | OK,
         confirm_error: R | OK,
-        ..cell(Plain, View, 3, BLANK, R | OK)
+        goto: GotoAfterChange::Snapshot,
+        ..cell(Plain, View, 3, BLANK, R | OK | GO1)
     },
     // LT ListFieldOpenViewHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}.
     cell(Plain, View, 3, MIDDLE_OF_3, BASIC),
@@ -299,18 +315,36 @@ const CELLS: &[Cell] = &[
         ..cell(Bare, List, 3, MIDDLE_OF_3, BARE | GO1 | GO0)
     },
     cell(Bare, List, 3, NO_ROW_OF_3, BARE | GO1),
-    // LT ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError (the plain page over two rows, the new row's key typed): only
-    // what the lookup leaves in the draft row is measured; a mode, an error or a veto the row lacks keeps the earlier path.
+    // LT ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError and corpus-pr2114:"CEM Lookup Bare Draft Tests"
+    // ListFieldNewRowEnd_Lookup_Handler{Returns,Cancel,OkFirstRow,Close}_Closed, ListFieldNewRowErr_* (the plain page over two rows,
+    // the new row's key typed): R OK C X; an error before any call, after OK or after Close(); an AL error of OnQueryClosePage or a
+    // Confirm of OnClosePage no handler takes after OK; an AL error of OnClosePage after OK or Close(). A mode outside the row keeps
+    // the earlier path (`main_open`); a veto, or an error the row lacks, in a mode of the row refuses (`first_ask_is_the_cells`).
     Cell {
         draft: true,
         main_open: true,
-        ..cell(Plain, List, 2, BLANK, OK | CLOSE)
+        then_error: OK | CLOSE,
+        query_error: OK,
+        close_error: OK | CLOSE,
+        confirm_error: OK,
+        handler_error: R,
+        writes_before_error: true,
+        insert: &[OriginInsert::Log],
+        ..cell(Plain, List, 2, BLANK, BASIC)
     },
     // BT ListFieldBareNewRow_Lookup_Rows3Handler{Returns,OkFirstRow,Cancel,Close,PicksSecondOk}_NoError (three rows, the new row's
     // key typed). Rows0HandlerOkFirstRow_NoError is the page's own TestActionNotFound: the earlier path.
     Cell {
         draft: true,
+        insert: &[OriginInsert::LogRef, OriginInsert::SetsName],
         ..cell(Bare, List, 3, BLANK, BARE | GO1)
+    },
+    // BT ListFieldBareNewRow* from a List opened with OpenNew, no `New()` (corpus-pr2114:"CEM Lookup Bare Draft Tests"
+    // `ListFieldBareNewRowOpenNew_Lookup_Rows3Handler{OkFirstRow,Cancel}_NoError`): OK and Cancel.
+    Cell {
+        draft: true,
+        insert: &[OriginInsert::LogRef],
+        ..cell(Bare, NewList, 3, BLANK, OK | CANCEL)
     },
     // TT CardFieldActionOnOpen_Lookup_Handler{Returns,OkFirstRow,Cancel}_NoError; BM CardFieldPageA_Lookup_Handler{Returns,
     // OkFirstRow}_Veto{Always,Once} are answered as the earlier path does (`refuse_relation_close_veto`).

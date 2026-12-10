@@ -1,0 +1,809 @@
+// Round 7 of the TableRelation lookup from a List: the plain page "NB7 Codes" (corpus fixture "CEM Codes") and the page without
+// trigger "NB7 Codes N" with a CardPageID ("CEM Codes N") from the new row of an origin List whose OnInsertRecord and table read as
+// the fixtures' ("NB7 List" over "NB7 Row" = "CEM List", "CEM Row"; "NB7 List Y", "NB7 List Y S" over "NB7 Row Y" = "CEM List Y",
+// "CEM List Y S", "CEM Row Y"), and origins that differ in one fact ("NB7 List NoIns": no OnInsertRecord; "NB7 List Diff": its
+// OnInsertRecord sets a field). Handler modes: 0 returns, 1 OK, 2 Cancel, 3 Close(), 4 raises, 5 OK then raises, 6 Cancel then
+// raises, 7 Close() then raises, 8 GoToKey to the second row then OK, 20 to 23: change the code table (C2 modified, C2 deleted,
+// C15 inserted, C1 deleted), then GoToKey C2 and OK. Source: veto, query, close, confirm, insrec.
+
+codeunit 53000 "NB7 Cfg"
+{
+    SingleInstance = true;
+
+    var
+        Source: Text;
+        Scope: Text;
+        HandlerMode: Integer;
+        Lines: Text;
+        VetoUsed: Boolean;
+
+    procedure Set(NewSource: Text; NewScope: Text; NewMode: Integer)
+    begin
+        Source := NewSource;
+        Scope := NewScope;
+        HandlerMode := NewMode;
+        Lines := '';
+        VetoUsed := false;
+    end;
+
+    procedure Quiet()
+    begin
+        Source := 'none';
+    end;
+
+    procedure Mode(): Integer
+    begin
+        exit(HandlerMode);
+    end;
+
+    procedure Add(Line: Text)
+    begin
+        Lines += Line + '; ';
+    end;
+
+    procedure Peek(): Text
+    begin
+        exit(Lines);
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Lines;
+        Lines := '';
+    end;
+
+    local procedure Active(Where: Text; What: Text): Boolean
+    begin
+        exit((Source = What) and (Scope = Where));
+    end;
+
+    procedure Query(Where: Text; CloseAction: Action): Boolean
+    begin
+        Add('Q-' + Where + ' ' + Format(CloseAction));
+        if Active(Where, 'query') then
+            Error('CEM query close error');
+        if Active(Where, 'veto') then
+            exit(false);
+        if Active(Where, 'vetoonce') and not VetoUsed then begin
+            VetoUsed := true;
+            exit(false);
+        end;
+        exit(true);
+    end;
+
+    procedure Closed(Where: Text)
+    var
+        Answer: Boolean;
+    begin
+        Add('C-' + Where);
+        if Active(Where, 'close') then
+            Error('CEM close page error');
+        if Active(Where, 'confirm') then begin
+            Answer := Confirm('CEM close confirm?');
+            Add('C-' + Where + ' confirm=' + Format(Answer));
+        end;
+    end;
+
+    procedure ModRec(Where: Text; NameValue: Text)
+    begin
+        Add('M-' + Where + ' ' + NameValue);
+        if Active(Where, 'modrec') then
+            Error('CEM page modify error');
+    end;
+
+    procedure InsRec(Where: Text; NameValue: Text)
+    begin
+        Add('I-' + Where + ' ' + NameValue);
+        if Active(Where, 'insrec') then
+            Error('CEM page insert error');
+    end;
+}
+
+
+table 53100 "NB7 Code"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB7 Codes";
+    DrillDownPageId = "NB7 Codes";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 53101 "NB7 Code N"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB7 Codes N";
+    DrillDownPageId = "NB7 Codes N";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 53102 "NB7 Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+        field(4; Ref; Code[10]) { TableRelation = "NB7 Code"; }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Cfg: Codeunit "NB7 Cfg";
+    begin
+        Cfg.Add('T-ins ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'FAILINS' then
+            Error('CEM table insert refused');
+    end;
+
+    trigger OnModify()
+    var
+        Cfg: Codeunit "NB7 Cfg";
+    begin
+        Cfg.Add('T-mod ' + Rec."Code" + ' ' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then
+            Error('CEM table modify refused');
+    end;
+}
+
+table 53103 "NB7 Row Y"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Ref; Code[10]) { TableRelation = "NB7 Code N"; }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+page 53090 "NB7 Code Card"
+{
+    PageType = Card;
+    SourceTable = "NB7 Code N";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 53100 "NB7 Codes"
+{
+    PageType = List;
+    SourceTable = "NB7 Code";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codes', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codes');
+    end;
+}
+
+page 53101 "NB7 Codes N"
+{
+    PageType = List;
+    SourceTable = "NB7 Code N";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    CardPageID = "NB7 Code Card";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 53110 "NB7 List"
+{
+    PageType = List;
+    SourceTable = "NB7 Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('list', Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('list', Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('list', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('list');
+    end;
+}
+
+page 53111 "NB7 List NoIns"
+{
+    PageType = List;
+    SourceTable = "NB7 Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('list', Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('list', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('list');
+    end;
+}
+
+page 53112 "NB7 List Diff"
+{
+    PageType = List;
+    SourceTable = "NB7 Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('list', Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('list', Rec.Name);
+        Rec.Name := 'diff';
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('list', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('list');
+    end;
+}
+
+page 53113 "NB7 List Y"
+{
+    PageType = List;
+    SourceTable = "NB7 Row Y";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('listy', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('listy', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('listy', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('listy');
+    end;
+}
+
+page 53114 "NB7 List Y S"
+{
+    PageType = List;
+    SourceTable = "NB7 Row Y";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('listyS', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('listyS', Rec.Name + ' ' + Rec.Ref);
+        Rec.Name := 'set-by-insert';
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('listyS', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('listyS');
+    end;
+}
+
+codeunit 53099 "NB7 Help"
+{
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    local procedure Fill(Rows: Integer)
+    var
+        CodeP: Record "NB7 Code";
+        CodeN: Record "NB7 Code N";
+        i: Integer;
+    begin
+        CodeP.DeleteAll();
+        CodeN.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeP."Code" := 'C' + Format(i);
+            CodeP.Insert();
+            CodeN."Code" := 'C' + Format(i);
+            CodeN.Insert();
+        end;
+    end;
+
+    local procedure Setup(Kind: Text; Rows: Integer; Held: Text; Mode: Integer; Source: Text; Scope: Text)
+    var
+        Row: Record "NB7 Row";
+        RowY: Record "NB7 Row Y";
+    begin
+        Fill(Rows);
+        Row.DeleteAll();
+        RowY.DeleteAll();
+        if not (Kind in ['ynew_empty', 'ynew_opennew_empty']) then begin
+            if Kind.StartsWith('y') then begin
+                RowY."Code" := 'Y1';
+                RowY.Name := 'start';
+                RowY.Insert();
+                if Kind = 'ynew_next' then begin
+                    RowY."Code" := 'Y2';
+                    RowY.Name := 'second';
+                    RowY.Insert();
+                end;
+            end else begin
+                Row."Code" := 'R1';
+                Row.Name := 'start';
+                Row.Ref := CopyStr(Held, 1, 10);
+                Row.Insert();
+            end;
+        end;
+        Commit();
+        Cfg.Set(Source, Scope, Mode);
+    end;
+
+    local procedure RowsText(): Text
+    var
+        Row: Record "NB7 Row";
+        RowY: Record "NB7 Row Y";
+        Result: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."Code" + '=' + Row.Name + '/' + Row.Ref + ' ';
+            until Row.Next() = 0;
+        if RowY.FindSet() then
+            repeat
+                Result += RowY."Code" + '=' + RowY.Name + '/' + RowY.Ref + ' ';
+            until RowY.Next() = 0;
+        exit(Result + '(' + Format(Row.Count() + RowY.Count()) + ')');
+    end;
+
+    local procedure Observe(Value: Text; CloseList: Boolean; var Closed: Text): Text
+    begin
+        Closed := Cfg.Take();
+        exit('value=' + Value + ' | ' + Closed + '| ' + RowsText());
+    end;
+
+    /// Kind: pnew, pnew_noins, pnew_diff (plain page, new row R9 of the origin "NB7 List", "NB7 List NoIns", "NB7 List Diff"),
+    /// pedit, pview (plain page, the stored row R1, OpenEdit or OpenView), ynew, ynew_s, ynew_empty, ynew_next, ynew_opennew
+    /// (page without trigger, new row Y9 of "NB7 List Y" or "NB7 List Y S", on an empty table, after Next(), or from OpenNew).
+    procedure Run(Kind: Text; Rows: Integer; Mode: Integer; Source: Text; Scope: Text; CloseList: Boolean): Text
+    var
+        L: TestPage "NB7 List";
+        LN: TestPage "NB7 List NoIns";
+        LD: TestPage "NB7 List Diff";
+        LY: TestPage "NB7 List Y";
+        LS: TestPage "NB7 List Y S";
+        Result: Text;
+        Closed: Text;
+    begin
+        Setup(Kind, Rows, '', Mode, Source, Scope);
+        case Kind of
+            'pnew':
+                begin
+                    L.OpenEdit();
+                    L.New();
+                    L."Code".SetValue('R9');
+                    L.Ref.Lookup();
+                    Result := Observe(L.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        L.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'pnew_noins':
+                begin
+                    LN.OpenEdit();
+                    LN.New();
+                    LN."Code".SetValue('R9');
+                    LN.Ref.Lookup();
+                    Result := Observe(LN.Ref.Value(), CloseList, Closed);
+                end;
+            'pnew_diff':
+                begin
+                    LD.OpenEdit();
+                    LD.New();
+                    LD."Code".SetValue('R9');
+                    LD.Ref.Lookup();
+                    Result := Observe(LD.Ref.Value(), CloseList, Closed);
+                end;
+            'pedit':
+                begin
+                    L.OpenEdit();
+                    L.First();
+                    L.Ref.Lookup();
+                    Result := Observe(L.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        L.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'pview':
+                begin
+                    L.OpenView();
+                    L.First();
+                    L.Ref.Lookup();
+                    Result := Observe(L.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        L.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'ynew', 'ynew_empty':
+                begin
+                    LY.OpenEdit();
+                    LY.New();
+                    LY."Code".SetValue('Y9');
+                    LY.Ref.Lookup();
+                    Result := Observe(LY.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        LY.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'ynew_next':
+                begin
+                    LY.OpenEdit();
+                    LY.Next();
+                    LY.New();
+                    LY."Code".SetValue('Y9');
+                    LY.Ref.Lookup();
+                    Result := Observe(LY.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        LY.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'ynew_opennew':
+                begin
+                    LY.OpenNew();
+                    LY."Code".SetValue('Y9');
+                    LY.Ref.Lookup();
+                    Result := Observe(LY.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        LY.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'ynew_s':
+                begin
+                    LS.OpenEdit();
+                    LS.New();
+                    LS."Code".SetValue('Y9');
+                    LS.Ref.Lookup();
+                    Result := Observe(LS.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        LS.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+        end;
+        exit(Result);
+    end;
+
+    procedure ModalP(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            20:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            21:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            22:
+                begin
+                    Rl."Code" := 'C15';
+                    Rl.Insert();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            23:
+                begin
+                    Rl.Get('C1');
+                    Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalN(var P: TestPage "NB7 Codes N")
+    var
+        Rl: Record "NB7 Code N";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            20:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            21:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            22:
+                begin
+                    Rl."Code" := 'C15';
+                    Rl.Insert();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            23:
+                begin
+                    Rl.Get('C1');
+                    Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+        end;
+    end;
+}

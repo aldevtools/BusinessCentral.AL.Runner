@@ -707,6 +707,14 @@ pub struct PageState {
     pub relation_handler_error: bool,
     /// The fields of Rec before OnOpenPage ran, kept for a relation lookup page from a List until the open ends.
     pub relation_rec_before_open: Option<al_builtins::record_fields::Fields>,
+    /// For a relation lookup page of a new row of a List (`Cell::draft`): the List page the lookup started from, which stores the
+    /// draft row at a Cancel (`relation_lookup_draft.rs`).
+    pub relation_draft_owner: Option<crate::pages::St>,
+    /// The error the store of that draft raised at the Cancel: the lookup raises it when the handler has returned.
+    pub relation_draft_error: Option<crate::Signal>,
+    /// A lookup put its confirmed value into this List's draft row (`relation_pick_into_draft`): the close that stores the row
+    /// raises an error of its OnInsertRecord as TestWrapped.
+    pub relation_draft_picked: bool,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.

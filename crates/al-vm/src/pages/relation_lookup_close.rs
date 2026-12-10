@@ -102,10 +102,13 @@ impl Session {
         if modal || lookup || !plain_page(st) {
             return Ok(None);
         }
+        let opened_new = host.is_none() && opened_by_test(st, PageMode::New);
         let origin = match host {
             None => match page_type(st) {
                 Some(ir::PageType::Card) if opened_by_test(st, PageMode::Edit) => Some(RelationOrigin::Card),
-                Some(ir::PageType::List) if opened_by_test(st, PageMode::Edit) => Some(RelationOrigin::List),
+                Some(ir::PageType::List) if opened_by_test(st, PageMode::Edit) || opened_new => {
+                    Some(RelationOrigin::List)
+                }
                 Some(ir::PageType::List) if opened_by_test(st, PageMode::View) => Some(RelationOrigin::ListView),
                 _ => None,
             },
@@ -122,7 +125,7 @@ impl Session {
         };
         // The new row of a List has cells of its own (`relation_lookup_draft.rs`), for a row whose key was typed and is not stored.
         let new_row = origin == RelationOrigin::List && st.borrow().draft;
-        if new_row && !self.relation_new_row_typed(st)? {
+        if opened_new && !new_row || new_row && !self.relation_new_row_typed(st)? {
             return Ok(None);
         }
         let ctl = &page_of(&engine, st).controls[idx];
@@ -175,6 +178,7 @@ impl Session {
             RelationOrigin::Card if plain => Some(origin),
             _ => {
                 let cell_origin = match origin {
+                    RelationOrigin::List if opened_new => CellOrigin::NewList,
                     RelationOrigin::List => CellOrigin::List,
                     RelationOrigin::ListView => CellOrigin::View,
                     _ => CellOrigin::Card,
@@ -187,10 +191,12 @@ impl Session {
                         // One row more than a cell has: a larger table has no row.
                         let rows = self.view_rows(&rec, MAX_ROWS + 1)?;
                         let start = Self::lookup_start_of(holds_value, start, &rows);
-                        cell_for(page, cell_origin, rows.len(), start, new_row).map(|cell| {
+                        let cell = cell_for(page, cell_origin, rows.len(), start, new_row)
+                            .filter(|c| !c.draft || self.relation_draft_origin_code_is(st, table_object, c));
+                        cell.map(|cell| {
                             let mut r = related.borrow_mut();
                             // A Card reads the row again at the close (TT CardFieldGetRecord_*); only a List defers the reads.
-                            if cell_origin == CellOrigin::List {
+                            if matches!(cell_origin, CellOrigin::List | CellOrigin::NewList) {
                                 r.relation_reads = Self::reads_of(cell.page, start);
                             }
                             r.relation_cell = Some(cell);
@@ -390,6 +396,14 @@ impl Session {
             && s.relation_cell.is_some_and(|c| !c.main_open)
     }
 
+    /// Whether the first ask of the lookup (LookupOK, the store at Cancel) already ran the cells' way, so an error or a veto the
+    /// row lacks is refused: `open_is_the_cells`, and a lookup from a new row (`Cell::draft`) in a handler mode of its row, whose
+    /// page opens as the earlier path does (`Cell::main_open`) but whose first ask is not the earlier path's.
+    pub(super) fn first_ask_is_the_cells(st: &St) -> bool {
+        Self::open_is_the_cells(st)
+            || (st.borrow().relation_cell.is_some_and(|c| c.draft) && Self::pinned_origin(st).is_some())
+    }
+
     /// A `TestPage.Close()` in the handler of the relation's list page, from a List opened with OpenEdit, that the page's
     /// OnQueryClosePage refused: the lookup comes back without an error, asked once, and writes nothing (corpus-pr2059:"CEM Lookup Tests"
     /// `ListField_Lookup_HandlerClose_VetoAlways`, `_VetoOnce` `value= | Q-codes LookupOK;`). The page counts as
@@ -497,6 +511,14 @@ impl Session {
         s.relation_close == Some(RelationClose::Ok) && s.relation_cell.is_some_and(|c| c.writes_before_error)
     }
 
+    /// Whether `e` came out of the close of the relation's list page `related` (OnClosePage, or the message of OnQueryClosePage
+    /// nobody handled), not out of the handler.
+    pub(super) fn relation_error_is_from_close(related: &St, e: &Signal) -> bool {
+        matches!(e, Signal::Error(x)
+            if (x.code == "TestWrapped" && x.message.starts_with(CLOSING_ERRORS))
+                || (x.code == "MissingUIHandler" && related.borrow().close.error()))
+    }
+
     /// What an error out of the relation's list page does to the lookup, for a page from a pinned place; for every other page
     /// the error goes on as it was.
     /// - The platform's close after the handler returned, stopped by an OnQueryClosePage that shows an unhandled message, or
@@ -515,9 +537,7 @@ impl Session {
         let how = related.borrow().relation_close;
         // An error out of the close itself is served where the cells raise one (CemLookupPageCodeTests.al `*_QueryCloseError`,
         // `*_ClosePageError`, `*_ExtClosePageError`, `*_SubscriberClosePageError`); the handler's own error where its cells do.
-        let close_error = matches!(&e, Signal::Error(x)
-            if (x.code == "TestWrapped" && x.message.starts_with(CLOSING_ERRORS))
-                || (x.code == "MissingUIHandler" && related.borrow().close.error()));
+        let close_error = Self::relation_error_is_from_close(related, &e);
         let served = if close_error {
             // The message of an OnQueryClosePage error nobody handled, or the wrapped error of OnClosePage.
             let kind = if matches!(&e, Signal::Error(x) if x.code == "MissingUIHandler") {
@@ -539,7 +559,7 @@ impl Session {
             }
             _ => false,
         };
-        if !served && refusable && Self::open_is_the_cells(related) {
+        if !served && refusable && Self::first_ask_is_the_cells(related) {
             return unsupported(
                 "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
             );
@@ -573,7 +593,7 @@ impl Session {
     /// An error of OnQueryClosePage that a MessageHandler took, out of a close from a List or OpenView whose row has no such error:
     /// refused (an unhandled one is `relation_lookup_error`).
     pub(super) fn refuse_relation_query_error(&self, st: &St) -> Result<(), Signal> {
-        if Self::open_is_the_cells(st) && !self.relation_close_errors_served(st, CloseError::Query)? {
+        if Self::first_ask_is_the_cells(st) && !self.relation_close_errors_served(st, CloseError::Query)? {
             return unsupported(CLOSE_ERROR_NOT_MEASURED);
         }
         Ok(())
@@ -597,7 +617,7 @@ impl Session {
         };
         match self.relation_close_errors_served(st, kind) {
             Ok(true) => {}
-            Ok(false) if Self::open_is_the_cells(st) => {
+            Ok(false) if Self::first_ask_is_the_cells(st) => {
                 return unsupported::<bool>(CLOSE_ERROR_NOT_MEASURED).err();
             }
             Ok(false) => return None,
