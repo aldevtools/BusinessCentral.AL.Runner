@@ -64,6 +64,33 @@
       "signed_at": "2026-12-03T00:00:00Z",
       "received": "email to the contact address, 2026-12-03",
       "repoId": 1206772003
+    },
+    {
+      "name": "adm-kraftwerk",
+      "id": 222196550,
+      "entity": "Kraftwerk Software Holding GmbH, Blücherstr. 24, 06120 Halle",
+      "signer": "Kai Sölter, Managing Director (Geschäftsführer)",
+      "signed_at": "2026-12-10T00:00:00Z",
+      "received": "email to the contact address, 2026-12-10",
+      "repoId": 1206772003
+    },
+    {
+      "name": "KaiSoelter",
+      "id": 80787809,
+      "entity": "Kraftwerk Software Holding GmbH, Blücherstr. 24, 06120 Halle",
+      "signer": "Kai Sölter, Managing Director (Geschäftsführer)",
+      "signed_at": "2026-12-10T00:00:00Z",
+      "received": "email to the contact address, 2026-12-10",
+      "repoId": 1206772003
+    },
+    {
+      "name": "compilerbauer",
+      "id": 250683851,
+      "entity": "Kraftwerk Software Holding GmbH, Blücherstr. 24, 06120 Halle",
+      "signer": "Kai Sölter, Managing Director (Geschäftsführer)",
+      "signed_at": "2026-12-10T00:00:00Z",
+      "received": "email to the contact address, 2026-12-10 (listed by commit email bergdoktor@bergpredigten.de; owner mapped it to this account)",
+      "repoId": 1206772003
     }
   ]
 }
