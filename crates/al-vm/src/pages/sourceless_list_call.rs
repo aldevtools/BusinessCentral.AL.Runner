@@ -12,7 +12,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::builtin_id::{BuiltinId, ids};
+use al_builtins::builtin_id::BuiltinId;
 
 /// The `Editable` values of a List over no table that corpus PR 2024 measured for a static run.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,16 +60,7 @@ impl StaticRunArgs {
         args: &[ir::Arg],
         declared: impl Fn(&ir::Place) -> Option<&'t RtType>,
     ) -> Option<StaticRunArgs> {
-        const STATIC_RUNS: [BuiltinId; 7] = [
-            ids::PAGE_RUN_2,
-            ids::PAGE_RUN_3,
-            ids::PAGE_RUN_4,
-            ids::PAGE_RUNMODAL_2,
-            ids::PAGE_RUNMODAL_3,
-            ids::PAGE_RUNMODAL_4,
-            ids::PAGE_RUNMODAL_5,
-        ];
-        if !STATIC_RUNS.contains(&id) {
+        if !al_builtins::pagebuiltins::is_static_run(id.name()) {
             return None;
         }
         let variable = |a: &ir::Arg| match a {
