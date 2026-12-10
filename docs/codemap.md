@@ -91,11 +91,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
-- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
+- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid local or `var` parameter of the hex-group text .NET's `Guid.ToString("X")` writes… Entry: `read`, `NUMBERS`.
-- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: which field a condition names, and the MetadataNotFound and FieldNotFound texts. Entries: `field`, `unknown_table`, `field_not_found`.
-- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value as stored, by field type, or BC's error text. Entry: `table_filter_value`.
-- `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes: the text read (`translated_member_text`) and the da-DK probe shapes read against the translated captions (`field`).
+- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names, and its error texts. Entries: `field`, `unknown_table`, `field_not_found`.
+- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value, or BC's error text. Entry: `table_filter_value`.
+- `evaluate/translated_caption.rs`: `Evaluate` into an Option field whose OptionCaption a translation file changes (`translated_member_text`, `field`).
 - `metadata_not_found.rs`: The MetadataNotFound error text of a table number no table has. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -127,7 +127,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
-- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions; Format marks variant-of-option-field-caption. Entry: `format`, `read`.
+- `conv/option_field_variant.rs`: what a reader gets from a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
 - `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
@@ -142,6 +142,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
+- `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
@@ -214,8 +216,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-sema
 
-- `alcodes.rs`: Compile errors with the AL compiler's own codes.
-- `alcodes/` (17 files): Compile errors with the AL compiler's own codes. Entry: `not_checked_reason`. Files: `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs` (AL0926 AL0198 AL0104 AL0107: member order), `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces)
+- `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
+- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -399,7 +401,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `pages/` (119 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: see the directory.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: see the directory.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.
@@ -421,12 +423,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Engine and Session, construction…
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
-- `table_facts.rs`: Per-table facts, built once. Entry: `of_heads`.
+- `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: The CaptionML captions `Evaluate` into a TableFilter reads in the session language. Entries: `table`, `field`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
-- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`, `exec/reach.rs` (ADR-086). Entry: `ExecProgram::chunk`.
+- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `debug.rs`: Debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
@@ -454,7 +456,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (46 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
+- `records/` (50 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
@@ -485,7 +487,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_hits.rs`: An install row rests on its routine's hits. Entry: `Session::carrying_install_hits`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
@@ -506,4 +507,5 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
+- `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
 - `xmlports/linked_view.rs`: Import of a linked element whose SourceTableView has one `const`. Entry: `xp_linked_view_entry`.

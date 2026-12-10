@@ -12,7 +12,6 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
-pub mod reach;
 mod run;
 mod types;
 
@@ -83,6 +82,12 @@ pub(crate) enum Op {
         /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
+    },
+    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
+    /// `Session::store_record_of_variant`).
+    StoreRecordOfVariant {
+        p: u32,
+        a: u16,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -362,9 +367,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
+    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
     Assert {
         end: u32,
         from: u16,
+        lone: bool,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -697,33 +704,6 @@ pub(crate) struct Chunk {
     /// The slots of the report variables the routine declares (not its parameters), for `Frame::declared_reports`. Empty
     /// for almost every routine.
     pub report_locals: Vec<usize>,
-}
-
-impl Chunk {
-    /// A chunk with no code yet, for a routine with `nlocals` locals.
-    pub(crate) fn empty(nlocals: u16, report_locals: Vec<usize>) -> Chunk {
-        Chunk {
-            code: Vec::new(),
-            cap_sites: Vec::new(),
-            consts: Vec::new(),
-            places: Vec::new(),
-            types: Vec::new(),
-            calls: Vec::new(),
-            builtins: Vec::new(),
-            fors: Vec::new(),
-            appends: Vec::new(),
-            dotnets: Vec::new(),
-            aux: Vec::new(),
-            foreachs: Vec::new(),
-            specials: Vec::new(),
-            faults: Vec::new(),
-            ifaces: Vec::new(),
-            variant_copies: Vec::new(),
-            nlocals,
-            temps: 0,
-            report_locals,
-        }
-    }
 }
 
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no

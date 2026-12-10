@@ -196,7 +196,7 @@ fn isolation_decides_whether_the_database_is_rolled_back_between_the_tests_of_a_
         assert_eq!(json_of(&o)["passed"], 2);
     }
     // disabled: the passing test's row stays for the next test, as under a runner with TestIsolation = Disabled
-    // (corpus PR 735, IsolProbeWriter.Codeunit.al W3 under runner 61304).
+    // (corpus PR 735, corpus:"LT DJ Isol Writer" W3 under runner 61304).
     let o = run(&["--isolation", "disabled"]);
     assert_eq!(code(&o), 1, "{}", text(&o));
     assert_eq!(row(&json_of(&o), "Codeunit50300.B_SeesTheRow")["message"], "kept");

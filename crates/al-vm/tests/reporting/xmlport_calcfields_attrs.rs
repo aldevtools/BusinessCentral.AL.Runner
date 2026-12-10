@@ -1,5 +1,5 @@
 //! XmlPort table element `CalcFields`, `LinkTableForceInsert`, and Occurrence of the attributes of a field element
-//! (xmlports/shapes-properties/Y68XmlPortShapes.al, corpus master 0d01b0cc).
+//! (corpus:"LT Y68 XP Tests", corpus master 0d01b0cc).
 
 const SRC: &str = r#"
 table 91610 "XC Parent"
@@ -189,26 +189,26 @@ fn run(routine: &str) -> String {
 
 #[test]
 fn calcfields_calculates_the_listed_flowfields_before_onaftergetrecord() {
-    // Y68XmlPortShapes.al:567-582 Q4_CalcFields_Export_RealTable `total log`.
+    // corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable Q4_CalcFields_Export_RealTable `total log`.
     assert_eq!(run("CalcExport"), "P1 total=3.5 cnt=0;P2 total=0 cnt=0;");
 }
 
 #[test]
 fn calcfields_changes_nothing_on_import() {
-    // Y68XmlPortShapes.al:623-640 Q4_CalcFields_Import.
+    // corpus:"LT Y68 XP Tests"/Q4_CalcFields_Import Q4_CalcFields_Import.
     assert_eq!(run("CalcImport"), "bir total=0;");
 }
 
 #[test]
 fn an_optional_field_attribute_of_a_field_element_may_be_missing() {
-    // Y68XmlPortShapes.al:642-692 `lang missing`, `empty element`.
+    // corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Import `lang missing`, `empty element`.
     assert_eq!(run("LangMissing"), "x||r");
     assert_eq!(run("EmptyElement"), "|de|b");
 }
 
 #[test]
 fn a_required_field_attribute_of_a_field_element_must_be_present() {
-    // Y68XmlPortShapes.al:642-692 `req missing`.
+    // corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Import `req missing`.
     assert_eq!(
         al_testkit::error_message(al_testkit::run_in(SRC, "C", "ReqMissing")),
         "Imported XML cannot validate with the schema: The required attribute 'Req' is missing."
@@ -217,7 +217,7 @@ fn a_required_field_attribute_of_a_field_element_must_be_present() {
 
 #[test]
 fn a_blank_optional_attribute_is_left_out_of_the_export() {
-    // Y68XmlPortShapes.al:694-713 Q6_FieldElement_Attributes_Export.
+    // corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Export Q6_FieldElement_Attributes_Export.
     assert_eq!(
         run("AttrExport"),
         "<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\"?>|<Root>|<P>|<No>A</No>|<Name Lang=\"en\" Req=\"r\">filled</Name>|</P>|<P>|<No>B</No>|<Name Req=\"\">blank</Name>|</P>|</Root>|"
@@ -226,6 +226,6 @@ fn a_blank_optional_attribute_is_left_out_of_the_export() {
 
 #[test]
 fn link_table_force_insert_imports_as_without_it() {
-    // Y68XmlPortShapes.al:715-757 Q6_LinkTableForceInsert_Import.
+    // corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Import Q6_LinkTableForceInsert_Import.
     assert_eq!(run("ForceImport"), "2/2");
 }

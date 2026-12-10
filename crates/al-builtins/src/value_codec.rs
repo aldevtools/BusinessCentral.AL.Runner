@@ -3,7 +3,6 @@
 //! stored row (a RecordId of plain key values, a TableFilter) have a form: a handle (`Rc`) cannot
 //! leave its thread; a RecordId or TableFilter is read back as one of its own.
 
-use crate::assumptions::{self, HitBits, HitSet};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use std::sync::Arc;
@@ -70,27 +69,6 @@ impl<'a> Reader<'a> {
     pub fn rest(&self) -> &'a [u8] {
         self.b
     }
-    /// The marks [`put_marks`] wrote; `None` for an id this build does not know (the baseline is built again).
-    pub fn marks(&mut self) -> Option<HitSet> {
-        let mut bits = HitBits::EMPTY;
-        for _ in 0..self.u32()? {
-            bits = bits.with(assumptions::by_id(&self.str()?)?);
-        }
-        let set = HitSet::of(bits);
-        Some(if self.u8()? == 1 { set.installed() } else { set })
-    }
-}
-
-/// Appends a set of assumption marks: their count, then each id as text (the registry's order is not stable across
-/// builds, and a `HitSet` number is interned per process), then whether install code wrote the row that holds it
-/// (`HitSet::is_installed`).
-pub fn put_marks(out: &mut Vec<u8>, set: HitSet) {
-    let ids: Vec<_> = set.bits().assumptions().collect();
-    put_u32(out, ids.len() as u32);
-    for a in ids {
-        put_str(out, a.info().id);
-    }
-    put_u8(out, u8::from(set.is_installed()));
 }
 
 /// Appends `v`; false (and nothing appended) when it is not a plain value.

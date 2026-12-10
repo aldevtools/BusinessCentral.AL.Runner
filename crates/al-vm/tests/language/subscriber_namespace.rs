@@ -1,7 +1,7 @@
 //! An event subscriber names its publisher by a name two namespaces declare (al-runner issue 8171). The subscriber's file decides
 //! which object it names, as alc resolves it: the file's own namespace, then its `using`s; a qualified name names that namespace
 //! only. The reporter's repro: alc 18.1 compiles `Codeunit::"Shared Name"` through `using Repro.Copy;` to codeunit 51655. Probe:
-//! events/subscriber-namespace/ (SnUsingTests.al:28-55, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54). The pinned
+//! events/subscriber-namespace/ (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingBeta). The pinned
 //! shapes run unmarked.
 
 use al_builtins::assumptions;
@@ -157,7 +157,7 @@ fn a_plain_name_the_file_does_not_resolve_to_one_twin_refuses_the_event_of_each_
 
 /// A subscriber binds only to an object its own app sees: a dependency app's subscriber to "Twin Pub" is not bound to the codeunit
 /// of that name a dependent app declares in its own namespace (Microsoft's "Config. Validate Management" subscribes to table 8613
-/// "Config. Package Table"; the corpus app declares a table of that name too, _fixtures/ALTRelationNameCollisionTables.al:28).
+/// "Config. Package Table"; the corpus app declares a table of that name too, corpus:table:"Config. Package Table").
 #[test]
 fn a_subscriber_binds_only_to_an_object_its_app_sees() {
     let dep = "codeunit 51670 \"Twin Pub\"\n{\n    procedure Ping() begin OnPing(); end;\n    \

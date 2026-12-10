@@ -47,7 +47,7 @@ fn all_pass(tests: &str) {
 
 // Application Area Mgmt. does `FieldRef := RecRef.Field(Buffer."Field No.")`: a record field as the argument is the
 // field's VALUE for RecordRef.Field, not a reference to the field (the parameter is an Integer). Corpus
-// recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al passes Integer variables; Microsoft's test
+// corpus:"Probe RecordRef Contracts" passes Integer variables; Microsoft's test
 // Test ApplicationArea Setup.TestSetExperienceTierCurrentCompanyErrorOnInvalidValues needs the field form.
 #[test]
 fn recordref_field_takes_the_value_of_a_record_field_argument() {
@@ -66,7 +66,7 @@ fn recordref_field_takes_the_value_of_a_record_field_argument() {
 
 // Sales Price Calc. Mgt. FindSalesLineDisc: `for R."Sales Type" := R."Sales Type"::Customer to R."Sales Type"::Campaign`.
 // Each round assigns the counter to the Option field as its ordinal. No corpus test loops over an Option field
-// (docs/probes-needed.md); the loop over an Option bound with an Integer variable is pinned by PROptionInteger.al.
+// (docs/probes-needed.md); the loop over an Option bound with an Integer variable is pinned by corpus:"PR Option Integer Probe".
 #[test]
 fn a_for_loop_over_an_option_field_visits_every_member() {
     all_pass(
@@ -79,7 +79,7 @@ fn a_for_loop_over_an_option_field_visits_every_member() {
 }
 
 // A RecordId as a `%1` of an error: Gen. Jnl.-Post Line (ERM Gen. Lines for Vendor.EqualAmountToApplyOnInvoice).
-// Format(RecordId) is pinned (record/TestProbeRecordRefContracts.al:472-502, `PA Rec Row: 42`); that an error message
+// Format(RecordId) is pinned (corpus:"PA RecordRef Contracts"/RecordId_FormatForms, `PA Rec Row: 42`); that an error message
 // shows it the way Format does is assumed (docs/probes-needed.md).
 #[test]
 fn a_record_id_in_an_error_message_reads_as_format_gives_it() {
