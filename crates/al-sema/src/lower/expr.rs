@@ -1336,9 +1336,10 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The one shape of `Call()[i]` that BC is measured on (corpus:"LT Y66 CopyArray Fn Result"/
-    /// Y66_CopyArray_FnResult_SourceKinds#'element read', Y66CopyArrayFnResult.al:207, `Format(MyProvider.GetInts()[2])`;
-    /// the Guid element Y66CopyArrayFnResult.al:90, `Format(MyProvider.GetMyGuids()[1])`): the callee is a procedure of a
+    /// The one shape of `Call()[i]` that BC is measured on (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read',
+    /// Y66CopyArrayFnResult.al:207, `Format(MyProvider.GetInts()[2])`; the Guid element
+    /// corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change',
+    /// Y66CopyArrayFnResult.al:90, `Format(MyProvider.GetMyGuids()[1])`): the callee is a procedure of a
     /// codeunit variable, the result a one-dimensional array of Integer or Guid, one index. Any other call result stays refused.
     fn is_returned_array_element(&self, kids: &[SyntaxNode]) -> bool {
         let [call, _index] = kids else { return false };
