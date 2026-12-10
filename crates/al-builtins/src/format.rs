@@ -394,9 +394,8 @@ fn unnamed_member_text(members: &[String], o: i32) -> String {
 
 /// The text of a value whose declared type is IsolationLevel (`sysenum::is_declared_isolation_level`) in standard format 2 or 9 (an
 /// arm of [`option_text`]): its member name. The sources: a literal, a variable, `Record.ReadIsolation` and `RecordRef.ReadIsolation`.
-/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members,
-///   corpus:"LT PnA PlatformOptions"/IsolationLevel_Members), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format,
-///   corpus:"LT AX Format Option"/IsolationLevel_Format; corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate).
+/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format;
+///   corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate).
 /// - Format 9 with Length 0: Default and ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format); ReadCommitted, RepeatableRead and UpdLock through
 ///   the assumption `isolation-level-format-xml-names` (al-runner issue 9685).
 /// - A Length other than 0: no cell measures it. ReadUncommitted refuses, as main did; the other members keep main's answer (the name, cut
