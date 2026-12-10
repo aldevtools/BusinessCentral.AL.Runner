@@ -338,6 +338,16 @@ pub fn first_significant_green_token(node: &SyntaxNode) -> Option<GreenTok<'_>> 
     first(green_of(node), usize::from(node.text_range().start()))
 }
 
+/// The first token after `t` that is not trivia.
+pub fn next_significant_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    std::iter::successors(t.next_token(), |n| n.next_token()).find(|n| !n.kind().is_trivia())
+}
+
+/// The `{ ... }` body node of an object or a section.
+fn body_of(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+}
+
 fn children<T>(node: &SyntaxNode, cast: fn(SyntaxNode) -> Option<T>) -> impl Iterator<Item = T> {
     node.children().filter_map(cast)
 }
@@ -600,8 +610,9 @@ impl Object {
     fn header(&self) -> Vec<GreenTok<'_>> {
         significant_green_tokens(&self.0).collect()
     }
-    fn body(&self) -> Option<SyntaxNode> {
-        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+    /// The `{ ... }` of the object.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
         self.body().into_iter().flat_map(|b| b.children())
@@ -790,17 +801,23 @@ impl Property {
             .unwrap_or_default()
     }
     pub fn value_text(&self) -> String {
-        let text = self
-            .0
-            .children()
-            .find(|n| n.kind() == SyntaxKind::PropertyValue)
-            .map(|v| trimmed_code(&v))
-            .unwrap_or_default();
+        let text = self.value().map(|v| trimmed_code(&v)).unwrap_or_default();
         property_value(&self.name(), text)
+    }
+    /// Where the value's first token starts, past any trivia: where alc reports a diagnostic about the value.
+    pub fn value_start(&self) -> Option<usize> {
+        first_significant_green_token(&self.value()?).map(|t| t.start)
+    }
+    fn value(&self) -> Option<SyntaxNode> {
+        self.0.children().find(|n| n.kind() == SyntaxKind::PropertyValue)
     }
 }
 
 impl Section {
+    /// The `{ ... }` of the section, when it has one.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
+    }
     pub fn name(&self) -> String {
         significant_green_tokens(&self.0)
             .next()
@@ -898,10 +915,7 @@ impl Section {
         out.trim().to_string()
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
-        self.0
-            .children()
-            .filter(|n| n.kind() == SyntaxKind::ObjectBody)
-            .flat_map(|b| b.children())
+        self.body().into_iter().flat_map(|b| b.children())
     }
     pub fn properties(&self) -> impl Iterator<Item = Property> {
         self.members().filter_map(Property::cast)

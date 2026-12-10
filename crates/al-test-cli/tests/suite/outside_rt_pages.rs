@@ -1,6 +1,6 @@
 //! The reporters' real-BC repros of al-runner issues 5785, 5808, 5809 and 5811 (writer RT's page batch), run as al-runner runs
-//! them. Each passes on BC 29 (the issue texts); writer RT pins the same values in pages/lt-outside-worksheet-2/ (RtFillOnOpen.al,
-//! RtRowEditable.al, RtFilteredGoneRow.al, RtLinkRange.al). Shapes next to them that no test pins stay refused.
+//! them. Each passes on BC 29 (the issue texts); writer RT pins the same values in pages/lt-outside-worksheet-2/ (corpus:"LT RT Fill Tests",
+//! corpus:"LT RT Ed Tests", corpus:"LT RT Uf Tests", corpus:"LT RT Lr Tests"). Shapes next to them that no test pins stay refused.
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -588,7 +588,7 @@ fn a_key_field_filter_whose_field_validates_stays_refused() {
 
 #[test]
 fn a_read_of_xrec_s_key_field_on_the_filtered_blank_rec_stays_refused() {
-    // Whether xRec takes the filter value with Rec is not pinned (RtFilteredGoneRow.al reads only Rec).
+    // Whether xRec takes the filter value with Rec is not pinned (corpus:"LT RT Uf Tests" reads only Rec).
     let src = FILTERED_GONE_ROW.replace(
         "WorkLog.Add('N:' + Format(Rec.\"User Security ID\" = UserSecurityId()));",
         "WorkLog.Add('N:' + Format(Rec.\"User Security ID\" = UserSecurityId()) + Format(xRec.\"User Security ID\" = UserSecurityId()));",

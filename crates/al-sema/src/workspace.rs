@@ -291,10 +291,12 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// Whether every table has the four user-name system FlowFields (`members::USER_NAME_FIELDS`): the target is BC 29 or
-    /// later. The default is the corpus symbol of the gate's BC major (`BC<major>PLUS`); a compile with a target sets it from the target's runtime
-    /// ([`Workspace::set_user_name_fields_for`]).
-    user_name_fields: bool,
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`], which every compile with a
+    /// target calls), else the highest `BC<major>PLUS` of the `symbols` the load was given, else none. Only a compile
+    /// without a target reads the symbols: al-test-cli's must-not-compile check and the unit tests pass
+    /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
+    /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
+    bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
@@ -330,13 +332,18 @@ impl Workspace {
 
     /// Whether every table has the user-name system FlowFields (SystemCreatedByUserName and the others, BC 29 and later).
     pub fn user_name_fields(&self) -> bool {
-        self.user_name_fields
+        self.bc_major.is_some_and(|m| m >= USER_NAME_FIELDS_GATE.since_bc())
     }
 
-    /// Sets [`Workspace::user_name_fields`] from the run target's BC major; `None` (no target) keeps the default.
-    pub fn set_user_name_fields_for(&mut self, bc_major: Option<u16>) {
-        if let Some(m) = bc_major {
-            self.user_name_fields = m >= USER_NAME_FIELDS_GATE.since_bc();
+    /// The BC major the compile targets, if known (see the field).
+    pub fn bc_major(&self) -> Option<u16> {
+        self.bc_major
+    }
+
+    /// Sets [`Workspace::bc_major`] to the run target's; `None` (no target) keeps the one of the load's symbols.
+    pub fn set_bc_major(&mut self, bc_major: Option<u16>) {
+        if bc_major.is_some() {
+            self.bc_major = bc_major;
         }
     }
 
@@ -472,7 +479,7 @@ impl Workspace {
             loaders,
             lazy_text: Vec::new(),
             loaded_files: 0,
-            user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
+            bc_major: al_version::corpus_symbols_major(symbols),
             internals_granted: Vec::new(),
             propagate_dependencies: Vec::new(),
             implied: Default::default(),
@@ -962,6 +969,16 @@ impl Workspace {
         self.ext_target[i]
     }
 
+    /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
+    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    pub fn base_page(&self, i: usize) -> Option<usize> {
+        if self.objects[i].kind == ObjKind::PageExtension {
+            return self.extension_target(i);
+        }
+        let parts = self.object_ast(i).customizes_parts()?;
+        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+    }
+
     /// The extensions of object `i`, in object order.
     pub fn extensions_of(&self, i: usize) -> &[usize] {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
@@ -1203,12 +1220,19 @@ impl Workspace {
         self.flakes.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// The byte ranges of file `fi`'s parsed text that the compiler added (page expression routines).
+    /// The byte ranges of file `fi`'s parsed text that the workspace added: the routines of expression properties and
+    /// of report columns, which the AL compilers never see.
     pub fn synthetic(&self, fi: usize) -> &[ByteRange] {
         if self.files[fi].synthetic.get().is_none() {
             self.green(fi);
         }
         self.files[fi].synthetic.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether byte `at` of file `fi`'s parsed text lies in text the workspace added ([`Self::synthetic`]): a check
+    /// that walks the author's members passes over such a node.
+    pub fn is_synthetic_at(&self, fi: usize, at: usize) -> bool {
+        self.synthetic(fi).iter().any(|&(start, end)| start <= at && at < end)
     }
 
     /// Why the objects of file `fi` cannot be used: its source does not parse cleanly.

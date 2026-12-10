@@ -1,6 +1,6 @@
 //! `First` on a list or part with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
 //! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; open corpus PR,
-//! testpage/PnF06FindListMoves.al writer WD, measured on a local BC of the newest supported major; assumptions
+//! corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of the newest supported major; assumptions
 //! list-first-above-held-rows and list-open-full-window-rows-before). The fixture is the probe's: rows on every day 1 to N,
 //! the first read on a given day.
 //!
@@ -12,7 +12,7 @@
 use al_builtins::assumptions::{self, Assumption};
 use al_testkit::{Built, text};
 
-const SRC: &str = r##"table 50110 "Wide Day Row"
+pub(crate) const SRC: &str = r##"table 50110 "Wide Day Row"
 {
     TableType = Temporary;
 
@@ -635,7 +635,7 @@ codeunit 50120 T
 }
 "##;
 
-// The open read on day 30 of 60, as BC 29 reads it (PnF06FindListMoves.al WD_DayList_OpensOnDayThirty_StepsBackTwentyRows): 20 rows
+// The open read on day 30 of 60, as BC 29 reads it (corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirty_StepsBackTwentyRows): 20 rows
 // forward, the first row again, then 20 rows back, and no OnNextRecord(-1) after the 20th.
 const OPEN: &str = "30|F(=><)=Y:30;R30;N(1)=1:31;R31;N(1)=1:32;R32;N(1)=1:33;R33;N(1)=1:34;R34;N(1)=1:35;R35;N(1)=1:36;R36;N(1)=1:37;R37;N(1)=1:38;R38;N(1)=1:39;R39;N(1)=1:40;R40;N(1)=1:41;R41;N(1)=1:42;R42;N(1)=1:43;R43;N(1)=1:44;R44;N(1)=1:45;R45;N(1)=1:46;R46;N(1)=1:47;R47;N(1)=1:48;R48;N(1)=1:49;R49;R30;N(-1)=-1:29;R29;N(-1)=-1:28;R28;N(-1)=-1:27;R27;N(-1)=-1:26;R26;N(-1)=-1:25;R25;N(-1)=-1:24;R24;N(-1)=-1:23;R23;N(-1)=-1:22;R22;N(-1)=-1:21;R21;N(-1)=-1:20;R20;N(-1)=-1:19;R19;N(-1)=-1:18;R18;N(-1)=-1:17;R17;N(-1)=-1:16;R16;N(-1)=-1:15;R15;N(-1)=-1:14;R14;N(-1)=-1:13;R13;N(-1)=-1:12;R12;N(-1)=-1:11;R11;N(-1)=-1:10;R10;";
 
@@ -646,7 +646,7 @@ fn step_up(stands_on: u32, top_held: u32) -> String {
 }
 
 // The step-up alone from the top row held: what First reads with the cursor on that row (WD_StepUpFromTopLog).
-fn step_up_from_top(top_held: u32) -> String {
+pub(crate) fn step_up_from_top(top_held: u32) -> String {
     let mut log = String::new();
     for day in (1..top_held).rev() {
         log += &format!("N(-1)=-1:{day};R{day};");
@@ -661,7 +661,7 @@ fn moves_over_held_rows(step: char, count: u32) -> String {
         .collect()
 }
 
-// Pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
+// Pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
 #[test]
 fn the_open_read_asks_nothing_after_the_twentieth_row_above() {
     let mut b = Built::from_source(SRC);
@@ -745,7 +745,7 @@ fn a_part_of_a_list_plus_host_steps_up_the_same_way() {
 // The read-on of Next onto the last row held: the row above it and that row again, then OnNextRecord(1) and the read of each row
 // until it answers 0 or a window of 20 new rows is read (`read_on(49, 60)` over 60 days ends `N(1)=0:60;`, over 100 days it stops
 // after R69, over 69 days too: OnNextRecord(1) is asked no more after the 20th row, so `read_on(69, 69)` is `R68;R69;N(1)=0:69;`).
-fn read_on(last_held: u32, last_day: u32) -> String {
+pub(crate) fn read_on(last_held: u32, last_day: u32) -> String {
     let mut log = format!("R{};R{last_held};", last_held - 1);
     let end = last_day.min(last_held + 20);
     for day in last_held + 1..=end {
@@ -787,7 +787,7 @@ fn next_onto_the_last_row_held_reads_on() {
 }
 
 // Moves that each moved one day and read nothing, from day `from` to day `to`, as `Moves` writes them.
-fn quiet(step: char, from: u32, to: u32) -> String {
+pub(crate) fn quiet(step: char, from: u32, to: u32) -> String {
     let days: Vec<u32> = if from <= to {
         (from..=to).collect()
     } else {
@@ -804,7 +804,7 @@ fn walk(got: String) -> String {
 // Next onto the last row held reads on each time the rows held end there: over 100 days the Next onto day 69 reads on again,
 // days 70 to 89. Once a read-on reached the last day (OnNextRecord(1) answered 0), the Next onto it reads nothing and Next on it
 // answers No and reads nothing. Previous after the read-on reads nothing. The part of the host behind Trap and the list opened by
-// OpenEdit read the same (corpus PR 1911 testpage/PnF06FindListMoves.al
+// OpenEdit read the same (corpus PR 1911 corpus:"LT PnF Find List Moves"
 // WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain,
 // WD_DayList_OfSixty_NineteenNext_ThenNextToTheLastDay_ReadsNothing, WD_DayList_NineteenNext_ThenPreviousStepByStep_ReadsNothing,
 // WD_DayHost_Trap_PartNextToTheLastDay, WD_DayHost_Trap_PartNineteenNext_ThenPreviousStepByStep,

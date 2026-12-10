@@ -525,7 +525,7 @@ fn unresolved_enum_type_before_scope_is_an_external_reference() {
 
 #[test]
 fn namespace_qualified_object_after_scope() {
-    let t = "namespace A.B;\ntable 50910 \"Ship\" { }";
+    let t = "namespace A.B;\ntable 50910 \"Ship\" { fields { field(1; Id; Integer) { } } }";
     assert_eq!(
         ty_of(&[
             t,

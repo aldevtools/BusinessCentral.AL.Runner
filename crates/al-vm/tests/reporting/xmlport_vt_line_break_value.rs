@@ -1,5 +1,5 @@
 //! A VariableText import whose record separator is CR/LF while the document holds a lone LF: the line break lands inside a value
-//! (corpus xmlports/shapes-properties/Y67XpSeparators.al:Assign_Import `record sep crlf token` reads `[1|a|b 2]` on real BC).
+//! (corpus:"LT Y67 Sep Tests"/Assign_Import `record sep crlf token` reads `[1|a|b 2]` on real BC).
 //! A line feed inside a text field value reads as a space; a carriage return inside one is not pinned and refused.
 
 use al_builtins::native::Signal;
@@ -46,7 +46,7 @@ fn a_carriage_return_inside_a_variable_text_value_is_refused() {
 
 #[test]
 fn a_line_feed_inside_a_decimal_value_reads_as_a_space_in_its_error() {
-    // Y83XpMiscTests.al:VariableText_ImportValueCount_2 `vt lf only`: `7.25<LF>8` fails as `7.25 8`.
+    // corpus:"LT Y83 Misc Tests"/VariableText_ImportValueCount_2 `vt lf only`: `7.25<LF>8` fails as `7.25 8`.
     let src = SRC
         .replace("field(3; Note; Text[30])", "field(3; Note; Decimal)")
         .replace("'1,a,b' + Lf + '2,c,d'", "'1,a,7.25' + Lf + '8,c,d'");
@@ -58,7 +58,7 @@ fn a_line_feed_inside_a_decimal_value_reads_as_a_space_in_its_error() {
 
 #[test]
 fn a_field_separator_that_holds_the_record_separator_is_read_separator_by_separator() {
-    // Y83XpMiscTests.al:VariableText_NewLineSeparator `newline doc crlf`: with FieldSeparator <NewLine> and RecordSeparator <LF>,
+    // corpus:"LT Y83 Misc Tests"/VariableText_NewLineSeparator `newline doc crlf`: with FieldSeparator <NewLine> and RecordSeparator <LF>,
     // `7<CR/LF>seven<CR/LF>x<CR/LF>` is one record.
     let src = SRC
         .replace(

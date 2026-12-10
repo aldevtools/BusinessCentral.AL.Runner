@@ -1,10 +1,10 @@
 //! Rules around a Time the column of a database table holds past the day (`sqltime::is_rolled`): which read lets a Modify keep
-//! it (`RolledRead`), and the refusals of the shapes record/filters/TimeRolledPastMidnight.al does not measure: a scan that
+//! it (`RolledRead`), and the refusals of the shapes corpus:"LT TRM Time Rolled Over" does not measure: a scan that
 //! returns such a row in the order of a key that holds the field, a Modify of such a row that runs trigger code or subscribers, a
 //! Rename that writes the rollover, and a query or CalcFormula filter on the field over such a row.
 //!
 //! the rules around a Time a database column holds past the day (`sqltime::keeps_past_midnight` owns
-//! the field shape, record/filters/TimeRolledPastMidnight.al:11-25; `sqltime::read_back` what AL
+//! the field shape, corpus:table:"LT TRM Row"; `sqltime::read_back` what AL
 //! reads). It owns `RecordState::rolled_read`, the read that lets a Modify keep the stored value
 //! (`sqltime::keep_rolled`): the variable's own Get from AL code (`TxState::get_from_al`, set in
 //! `record_op_of_al`) or ModifyAll's read of the row; every other load, record method, `:=` and
@@ -44,7 +44,7 @@ impl Session {
         let row = self.scan_in_order(rec, t, ascending, after)?;
         // A scan that returns a row holding a Time the column holds past the day, in the order of a key that holds that field:
         // the record then holds 00:00:00, and the next read from it would start from the wrong place. BC orders the row after the
-        // day (record/filters/TimeRolledPastMidnight.al:179-182); not modelled.
+        // day (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_SortsAfterTheDay); not modelled.
         if let Some(r) = &row
             && let Some(key) = t.keys.get(rec.borrow().key)
             && key.iter().any(|&i| crate::sqltime::is_rolled(&r[i]))
@@ -66,7 +66,7 @@ impl Session {
     }
 
     /// The [`RolledRead`] a load of database row `row` (primary key `pk`) gives the buffer: the Get AL code called on a Record
-    /// variable (`TxState::get_from_al`) of a row that holds a Time past the day, as at TimeRolledPastMidnight.al:210, :221. Every
+    /// variable (`TxState::get_from_al`) of a row that holds a Time past the day, as at corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField. Every
     /// other load gives none.
     pub(super) fn rolled_read_of_load(
         &mut self,
@@ -81,8 +81,8 @@ impl Session {
     }
 
     /// Whether the Modify of `rec` starting now writes the row the buffer read (and uses up its [`RolledRead`]): the Modify
-    /// statement after the variable's own Get of that row (TimeRolledPastMidnight.al:210-212, :221-223), or ModifyAll's own read of
-    /// each row (:245).
+    /// statement after the variable's own Get of that row (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField), or ModifyAll's own read of
+    /// each row (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField).
     pub(super) fn modify_read_the_rolled_row(rec: &Rec, t: &TableDef, caller: ModifyCaller) -> bool {
         let mark = std::mem::take(&mut rec.borrow_mut().rolled_read).0;
         let pk = t.primary_key(&rec.borrow().fields);
@@ -94,7 +94,7 @@ impl Session {
     }
 
     /// A Modify of a row that holds a Time past the day is measured with no code around it: table 75011 declares no trigger
-    /// and no subscriber listens to it (record/filters/TimeRolledPastMidnight.al:12-25, Modify() and ModifyAll() at :203-262).
+    /// and no subscriber listens to it (corpus:table:"LT TRM Row", Modify() and ModifyAll() at corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField).
     /// Trigger code a Modify(true) runs, an extension's modify trigger, a modify event subscriber or a global Modify trigger
     /// is refused.
     pub(crate) fn refuse_rolled_modify_with_code(
@@ -123,7 +123,7 @@ impl Session {
         Ok(())
     }
 
-    /// The pin measures the rollover written by Insert, Modify and ModifyAll (TimeRolledPastMidnight.al:203-262). A Rename whose
+    /// The pin measures the rollover written by Insert, Modify and ModifyAll (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField). A Rename whose
     /// row `stored` (as the columns hold it) holds it is refused.
     pub(super) fn refuse_rename_writing_rolled(stored: &[Value]) -> Result<(), Signal> {
         if stored.iter().any(crate::sqltime::is_rolled) {
@@ -133,7 +133,7 @@ impl Session {
     }
 
     /// The pin measures a filter on a [`crate::sqltime::keeps_past_midnight`] field through the record's own filters and FieldRef
-    /// filters only (TimeRolledPastMidnight.al:99-159, :369-376). `filters` of a query's dataitem or of a CalcFormula over
+    /// filters only (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_FlowFieldAndFieldRefReadMidnight). `filters` of a query's dataitem or of a CalcFormula over
     /// database table `t` that name such a field are refused when a row of `t` holds the rollover in it, whether the filter
     /// keeps that row or not.
     pub(crate) fn refuse_filter_over_rolled(

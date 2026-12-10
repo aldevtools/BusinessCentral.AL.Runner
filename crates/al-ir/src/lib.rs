@@ -1249,6 +1249,9 @@ pub struct XmlNode {
     /// `MinOccurs = Zero`: the element may be missing from an imported document.
     #[serde(default)]
     pub min_zero: bool,
+    /// An explicit `MinOccurs = Once`: told apart from no `MinOccurs` (the default), which `min_zero = false` alone does not.
+    #[serde(default)]
+    pub min_once: bool,
     /// A declared `MaxOccurs`: `Some(true)` for `Unbounded`, `Some(false)` for `Once`; `None` when the node does not declare it.
     #[serde(default)]
     pub max_unbounded: Option<bool>,
@@ -1619,9 +1622,9 @@ pub struct Control {
     /// (corpus:"LT SC Control Field Arr Tests").
     #[serde(default)]
     pub expr_source: Option<(String, bool)>,
-    /// Set when `expr_source` comes from one of the expression shapes of pages/controls/PageControlFieldExpressionShapes.al
+    /// Set when `expr_source` comes from one of the expression shapes of corpus:"PG PcfExpr Tests"
     /// (al-runner issue 7442). BC lists a page's rows in ControlId order, an id the compiler derives, and the order of these rows
-    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, :323-332): a read in key order that chooses
+    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames): a read in key order that chooses
     /// between two controls of a page leaves the columns that tell this row apart unknown.
     #[serde(default)]
     pub expr_row_unordered: bool,

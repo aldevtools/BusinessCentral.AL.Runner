@@ -1,5 +1,5 @@
 //! The text forms of DateFormula, BigInteger, RecordId, Blob, Media and MediaSet fields of an XmlPort, on export and import.
-//! Every form is pinned by corpus xmlports/PWXmlPortFormatEvaluateMoreTypes.al (`LT AI XmlPort Types`); the cells it does not pin are refused.
+//! Every form is pinned by corpus:"LT AI XmlPort Types" (`LT AI XmlPort Types`); the cells it does not pin are refused.
 
 use super::*;
 use al_builtins::library_kind::LibraryKind;

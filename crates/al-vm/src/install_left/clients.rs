@@ -48,6 +48,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         action_tally,
         saved_values,
         saved_values_committed,
+        test_end_values,
         saved_rows,
         saved_row_pending,
         traps,
@@ -90,6 +91,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     action_tally.is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
+        && test_end_values.is_as_new()
         && saved_rows.is_empty()
         && saved_row_pending.is_empty()
         && traps.is_empty()
@@ -162,6 +164,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        login_bindings: _,
         page_held,
         pages_with_instance,
         page_var_runs,
@@ -300,7 +303,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
 }
 
 /// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`
-/// (sessionops.rs, codeunits/TestCodeCoverageStartStop.al:30-102), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
+/// (sessionops.rs, corpus:"Test Code Coverage Start Stop"), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
 /// The rest is the runner's own record of the run, which no AL code reads: the statement counts, the impact trace, the
 /// cell tap, the profiler, the mark of stopped Company Triggers (`stop_left.rs`) and the sites of
 /// watched tables (`faultsite.rs`). Stopped
@@ -414,7 +417,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && report_running.is_empty()
         && weaks.none(request_captions, |(w, ..)| reads::lives(w))
         // The stream the last `Query.SaveAsCsv` wrote: its one reader compares it with the stream of the next one
-        // (queries.rs `query_save_csv`, reports/request-page/P105QryCsv.al:290-316), which no code can name once the
+        // (queries.rs `query_save_csv`, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice), which no code can name once the
         // session holds its only reference.
         && match weaks {
             Weaks::All => csv_written.is_none(),

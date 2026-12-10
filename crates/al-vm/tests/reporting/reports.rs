@@ -749,7 +749,7 @@ fn text_after_setup(vars_and_body: &str, model: TxModel) -> String {
 }
 
 /// A body that starts as a test does, at the transaction type UpdateNoLocks, after a Setup that seeds and commits: the state
-/// the corpus transaction-world tests start in (record/TestTxModelReportRun.al, TestTxModelReportExec.al), which an AL
+/// the corpus transaction-world tests start in (corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Exec"), which an AL
 /// `Commit()` in the body would change to Update.
 fn at_test_start(vars_and_body: &str) -> String {
     text_after_setup(vars_and_body, TxModel::AutoCommit)
@@ -780,7 +780,7 @@ fn currreport_use_request_page_is_the_running_reports() {
 
 // ---------------------------------------------------------------- OnInitReport
 
-// reports/TestReportOnInitReportTiming.al:ReportVarRun_OnInitReportRunsOnceBeforeTheBody (:36-47)
+// corpus:"Test OnInitReport Timing"/ReportVarRun_OnInitReportRunsOnceBeforeTheBody (corpus:"Test OnInitReport Timing"/ReportVarRun_OnInitReportRunsOnceBeforeTheBody)
 #[test]
 fn run_runs_oninitreport_once_before_the_body() {
     assert_eq!(
@@ -796,7 +796,7 @@ fn run_runs_oninitreport_once_before_the_body() {
     );
 }
 
-// reports/TestReportOnInitReportTiming.al:ReportVarFirstUse_RunsOnInitReport_BeforeRunIsCalled (:50-60)
+// corpus:"Test OnInitReport Timing"/ReportVarFirstUse_RunsOnInitReport_BeforeRunIsCalled (corpus:"Test OnInitReport Timing"/ReportVarFirstUse_RunsOnInitReport_BeforeRunIsCalled)
 #[test]
 fn the_first_use_of_a_report_variable_runs_oninitreport() {
     assert_eq!(
@@ -812,7 +812,7 @@ fn the_first_use_of_a_report_variable_runs_oninitreport() {
     );
 }
 
-// reports/TestReportOnInitReportTiming.al:ReportVarSetterBeforeRun_SurvivesOnInitReport (:63-74)
+// corpus:"Test OnInitReport Timing"/ReportVarSetterBeforeRun_SurvivesOnInitReport (corpus:"Test OnInitReport Timing"/ReportVarSetterBeforeRun_SurvivesOnInitReport)
 #[test]
 fn a_value_set_before_run_survives_oninitreport() {
     assert_eq!(
@@ -829,7 +829,7 @@ fn a_value_set_before_run_survives_oninitreport() {
     );
 }
 
-// reports/TestReportOnInitReportTiming.al:StaticReportRun_OnInitReportRunsOnce (:77-85)
+// corpus:"Test OnInitReport Timing"/StaticReportRun_OnInitReportRunsOnce (corpus:"Test OnInitReport Timing"/StaticReportRun_OnInitReportRunsOnce)
 #[test]
 fn the_static_run_runs_oninitreport_once() {
     assert_eq!(
@@ -843,7 +843,7 @@ fn the_static_run_runs_oninitreport_once() {
     );
 }
 
-// reports/TestReportOnInitReportTiming.al:QuitInOnInitReport_StopsPreReportAndBody (:88-98)
+// corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody)
 #[test]
 fn quit_in_oninitreport_stops_the_prereport_trigger_and_the_body() {
     assert_eq!(
@@ -861,7 +861,7 @@ fn quit_in_oninitreport_stops_the_prereport_trigger_and_the_body() {
 
 // ---------------------------------------------------------------- static Run and RunModal
 
-// reports/runtime/TestReportRunExecution.al:StaticRun_ExecutesTriggersAndBody (:128-142)
+// corpus:"RRE Tests"/StaticRun_ExecutesTriggersAndBody (corpus:"RRE Tests"/StaticRun_ExecutesTriggersAndBody)
 #[test]
 fn the_static_run_executes_the_triggers_and_the_body() {
     assert_eq!(
@@ -874,7 +874,7 @@ fn the_static_run_executes_the_triggers_and_the_body() {
     );
 }
 
-// reports/runtime/TestReportRunExecution.al:StaticRunModal_ExecutesTriggersAndBody (:145-158)
+// corpus:"RRE Tests"/StaticRunModal_ExecutesTriggersAndBody (corpus:"RRE Tests"/StaticRunModal_ExecutesTriggersAndBody)
 #[test]
 fn the_static_runmodal_executes_the_triggers_and_the_body() {
     assert_eq!(
@@ -887,7 +887,7 @@ fn the_static_runmodal_executes_the_triggers_and_the_body() {
     );
 }
 
-// reports/runtime/TestReportRunExecution.al:StaticRun_ExecutesTriggersAndBody; OnPostReport after the
+// corpus:"RRE Tests"/StaticRun_ExecutesTriggersAndBody; OnPostReport after the
 // body is pinned only in its order against OnPreReport (reports/extensions/TestReportExtensionTriggers.al:244-250).
 #[test]
 fn the_report_triggers_run_in_order() {
@@ -903,7 +903,7 @@ fn the_report_triggers_run_in_order() {
 
 // ---------------------------------------------------------------- SetTableView
 
-// reports/TestReportSetTableView.al:Report_SetTableView_FiltersDataItemToTheAppliedView (:72-86)
+// corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView)
 #[test]
 fn settableview_restricts_the_data_item_to_the_view() {
     assert_eq!(
@@ -922,7 +922,7 @@ fn settableview_restricts_the_data_item_to_the_view() {
 }
 
 // The view of SetTableView and the report's own filtering DataItemTableView both apply: the rows are those that pass
-// both (reports/dataset/DataItemTableView.al pins it).
+// both (corpus:"LT DataItem View" pins it).
 #[test]
 fn settableview_and_a_filtering_dataitemtableview_both_apply() {
     assert_eq!(
@@ -940,7 +940,7 @@ fn settableview_and_a_filtering_dataitemtableview_both_apply() {
     );
 }
 
-// reports/TestReportSetTableView.al:Report_Run_WithoutSetTableView_IteratesEveryRowInTheTable (:89-104)
+// corpus:"STV Tests"/Report_Run_WithoutSetTableView_IteratesEveryRowInTheTable (corpus:"STV Tests"/Report_Run_WithoutSetTableView_IteratesEveryRowInTheTable)
 #[test]
 fn without_a_view_the_data_item_iterates_every_row() {
     assert_eq!(
@@ -956,7 +956,7 @@ fn without_a_view_the_data_item_iterates_every_row() {
 
 // ---------------------------------------------------------------- GetFilter inside triggers
 
-// reports/TestReportGetFilterInTriggers.al:Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem (:58-73)
+// corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem (corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem)
 #[test]
 fn the_view_is_visible_to_getfilter_in_onprereport_and_onpredataitem() {
     assert_eq!(
@@ -974,7 +974,7 @@ fn the_view_is_visible_to_getfilter_in_onprereport_and_onpredataitem() {
     );
 }
 
-// reports/TestReportGetFilterInTriggers.al:Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem (:76-89)
+// corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem (corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem)
 #[test]
 fn the_static_record_parameter_is_the_view() {
     assert_eq!(
@@ -989,7 +989,7 @@ fn the_static_record_parameter_is_the_view() {
     );
 }
 
-// reports/TestReportGetFilterInTriggers.al:Report_NoFilterApplied_GetFilter_ReadsEmpty_InOnPreReportAndOnPreDataItem (:92-108)
+// corpus:"RGF Tests"/Report_NoFilterApplied_GetFilter_ReadsEmpty_InOnPreReportAndOnPreDataItem (corpus:"RGF Tests"/Report_NoFilterApplied_GetFilter_ReadsEmpty_InOnPreReportAndOnPreDataItem)
 #[test]
 fn without_a_view_getfilter_reads_empty() {
     assert_eq!(
@@ -1005,8 +1005,8 @@ fn without_a_view_getfilter_reads_empty() {
 
 // ---------------------------------------------------------------- DataItemTableView, nesting
 
-// streams/TestReportMultiDataItemNested.al:5-25 (the inner item runs again for every outer row)
-// and reports/dataset/TestReportNestedLinkImplicitParent.al:113-134 (a DataItemLink without a reference
+// corpus:report:"Test Report MultiDI Nested" (the inner item runs again for every outer row)
+// and corpus:"Test Report Nested Link Parent"/NestedLink_NoReference_EachParentRowGetsOnlyItsOwnChildRows, corpus:"Test Report Nested Link Parent"/NestedLink_NoReference_ParentFilteredOut_ItsChildRowsDoNotAppear (a DataItemLink without a reference
 // joins to the enclosing item; each parent row sees only its own children).
 #[test]
 fn a_nested_item_runs_once_per_parent_row_over_the_rows_linked_to_it() {
@@ -1028,7 +1028,7 @@ fn a_nested_item_runs_once_per_parent_row_over_the_rows_linked_to_it() {
     );
 }
 
-// streams/TestReportMultiDataItemSiblings.al:5-25: sibling items run one after the other.
+// corpus:report:"Test Report MultiDI Siblings": sibling items run one after the other.
 #[test]
 fn sibling_items_run_one_after_the_other() {
     assert_eq!(
@@ -1044,7 +1044,7 @@ fn sibling_items_run_one_after_the_other() {
 
 // ---------------------------------------------------------------- transactions
 
-// record/TestTxModelReportRun.al:TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit (:94-114)
+// corpus:"Test TxModel Report Run"/TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit (corpus:"Test TxModel Report Run"/TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit)
 #[test]
 fn a_plain_report_joins_the_callers_transaction() {
     assert_eq!(
@@ -1061,7 +1061,7 @@ fn a_plain_report_joins_the_callers_transaction() {
     );
 }
 
-// record/TestTxModelReportRun.al:TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites (:177-196)
+// corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites)
 #[test]
 fn an_update_report_commits_its_own_writes() {
     assert_eq!(
@@ -1078,7 +1078,7 @@ fn an_update_report_commits_its_own_writes() {
     );
 }
 
-// record/TestTxModelReportRun.al:TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused (:199-211)
+// corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused (corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused)
 #[test]
 fn an_update_report_is_refused_while_the_caller_has_an_uncommitted_write() {
     assert_eq!(
@@ -1116,7 +1116,7 @@ fn a_request_page_report_is_refused_while_the_caller_has_an_uncommitted_write() 
     }
 }
 
-// codeunits/TestWriteTxTestBoundary.al:WriteTxBoundary_Test11_AReportMayWriteUnderNone (:259-279)
+// corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone)
 #[test]
 fn a_report_may_write_under_transactionmodel_none() {
     assert_eq!(
@@ -1166,7 +1166,7 @@ fn an_error_in_the_body_propagates() {
 
 // ---------------------------------------------------------------- Execute, Print, RunRequestPage
 
-// record/TestTxModelReportExec.al:TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit (:174-190)
+// corpus:"Test TxModel Report Exec"/TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit (corpus:"Test TxModel Report Exec"/TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit)
 #[test]
 fn execute_runs_a_plain_report_inside_the_callers_transaction() {
     assert_eq!(
@@ -1323,7 +1323,7 @@ fn currreport_skip_in_on_after_get_record_skips_the_row() {
 }
 
 // ADR-040 amendment 2026-11-11: a run of a report with an RDLC layout runs and writes no output
-// (reports/runtime/LtTkShowPrintStatus.al:960-984 Layout_T_Run; until then this test expected a refusal).
+// (corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run, corpus:"LT TK ShowPrintStatus Test"/Layout_T_RunModal, corpus:"LT TK ShowPrintStatus Test"/Layout_T_Execute Layout_T_Run; until then this test expected a refusal).
 #[test]
 fn a_report_that_renders_output_runs_without_output() {
     assert_eq!(
@@ -1336,7 +1336,7 @@ fn a_report_that_renders_output_runs_without_output() {
 
 // ---------------------------------------------------------------- reportextensions
 
-// reports/extensions/TestReportExtensionTriggers.al:ReportRun_ExtPreAndPostReport_RunAfterTheBaseTriggers (:244-250)
+// corpus:"RXT Report Extension Tests"/ReportRun_ExtPreAndPostReport_RunAfterTheBaseTriggers (corpus:"RXT Report Extension Tests"/ReportRun_ExtPreAndPostReport_RunAfterTheBaseTriggers)
 #[test]
 fn an_extensions_report_triggers_run_after_the_base_triggers() {
     assert_eq!(
@@ -1404,7 +1404,7 @@ fn added_data_items_run_where_addfirst_addbefore_addafter_and_addlast_put_them()
     );
 }
 
-// events/extension-events/TestExtensionDeclaredEvents.al:ReportExtEvent_SubscriberBoundToBaseReport_FiresOnceWithArgument (:105-117)
+// corpus:"Test Extension Declared Events"/ReportExtEvent_SubscriberBoundToBaseReport_FiresOnceWithArgument (corpus:"Test Extension Declared Events"/ReportExtEvent_SubscriberBoundToBaseReport_FiresOnceWithArgument)
 #[test]
 fn an_extension_procedure_is_called_through_the_base_report_and_raises_its_event() {
     assert_eq!(
@@ -1421,7 +1421,7 @@ fn an_extension_procedure_is_called_through_the_base_report_and_raises_its_event
 
 #[test]
 fn an_extension_with_a_procedure_and_a_global_variable_runs() {
-    // Pinned by reports/extensions/W3RpExtProcedures.al: it used to be refused.
+    // Pinned by corpus:"W3 ExtProc Probe": it used to be refused.
     assert_eq!(
         f("var R: Report \"Ext State Base\"; begin R.UseRequestPage(false); exit('x'); end;"),
         "x"
@@ -1462,8 +1462,8 @@ fn use_request_page_overrides_the_report_property_and_the_getter_reads_it() {
     );
 }
 
-// Execute takes no RecordRef (record/TestTxModelReportExec.al:138-211), and of a parameters string only the form RunRequestPage
-// writes, for a report with a request page (reports/WdReportExecuteParams.al): `<xml/>` is refused.
+// Execute takes no RecordRef (corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test08_ExecutePlainReportWithPendingWriteRunsAndIsNotACommit, corpus:"Test TxModel Report Exec"/TxReportExec_Test09_ExecuteRequestPageReportWithPendingWriteRunsAndIsNotACommit), and of a parameters string only the form RunRequestPage
+// writes, for a report with a request page (corpus:"LT WD Report Execute Params"): `<xml/>` is refused.
 #[test]
 fn execute_with_parameters_or_a_record_ref_is_refused() {
     let why = refusal("var R: Report \"TxRpt Plain Marker\"; begin R.Execute('<xml/>'); exit('ran'); end;");
@@ -1476,7 +1476,7 @@ fn execute_with_parameters_or_a_record_ref_is_refused() {
 }
 
 // "With the Run method, the variable is automatically cleared after the method is run"
-// (reports/TestReportSetTableView.al:17-22): the next Run is a new instance, whose marker is 0.
+// (the file header of corpus:"STV Tests"): the next Run is a new instance, whose marker is 0.
 #[test]
 fn a_report_variable_is_cleared_after_run() {
     assert_eq!(
@@ -1501,7 +1501,7 @@ fn quit_in_onprereport_ends_the_run() {
 }
 
 // A table view that is more than filters (marked only, re-sorted, descending, temporary) is taken as well: the marks, key and
-// direction carry over and a temporary record counts by its filters only (corpus record/P136Report.al:
+// direction carry over and a temporary record counts by its filters only (corpus:"LT P136 Report Tests":
 // P136_Report_ViewTemporaryMarkedAndSorted).
 #[test]
 fn set_table_view_takes_marks_key_and_direction() {
@@ -1531,7 +1531,7 @@ fn set_table_view_takes_marks_key_and_direction() {
 }
 
 // A report run inside a TryFunction that writes in its transaction world is not pinned (one that writes nothing runs:
-// reports/Y14ReportSubstitute.al:276, :371, corpus master).
+// corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB, corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA, corpus master).
 #[test]
 fn a_world_entering_run_inside_a_try_function_is_refused() {
     let r = run_model(
@@ -1565,7 +1565,7 @@ fn after_a_report_under_none_a_direct_write_is_refused_again() {
     );
 }
 
-// A filter on a field that a DataItemLink joins applies next to the link (reports/F3ReportTests.al:68); the report runs
+// A filter on a field that a DataItemLink joins applies next to the link (corpus:"LT F3 Report Probes"/LinkFilter_InItemView); the report runs
 // (see report_link_filter.rs for the rows).
 #[test]
 fn a_filter_on_a_field_the_data_item_link_joins_runs() {
@@ -1582,8 +1582,8 @@ fn a_filter_on_a_field_the_data_item_link_joins_runs() {
 // streams/TestReportCurrReportLanguage.al:TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack (:58-84):
 // a language set in a trigger reads back at once (1031, not the session's 1033); FormatRegion set in
 // OnPreReport reads back empty for a SaveAs-Xml run. In a report started by Run it is kept and reads back
-// (reports/PnC06ReportLanguage.al:Language_SetAndRead), except `en-US`, the session's own region, which reads
-// back empty (reports/PnH4CurrReport.al:244).
+// (corpus:"LT PnC Report Language"/Language_SetAndRead), except `en-US`, the session's own region, which reads
+// back empty (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
 #[test]
 fn curr_report_language_reads_back_and_format_region_is_kept_by_run() {
     assert_eq!(
@@ -1596,14 +1596,14 @@ fn curr_report_language_reads_back_and_format_region_is_kept_by_run() {
         end;"
         ),
         // `en-US` set in OnPreReport, before the language changes, reads back empty
-        // (reports/PnH4CurrReport.al:244 `region=[]`).
+        // (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat `region=[]`).
         "1|1031|[]"
     );
 }
 
-// After `CurrReport.Language := 1031` the region `de-DE` is kept and reads back (reports/PnC06ReportLanguage.al:
+// After `CurrReport.Language := 1031` the region `de-DE` is kept and reads back (corpus:"LT PnC Report Language":
 // 58-65 `region1:de-DE`). `en-US` after 1031, 1036 and 1033 is accepted, reads back empty and keeps the language
-// (reports/runtime/BdRegionTests.al:942, :1036, :1065 `language=N region=[]`). Any other pair is not pinned, so it is
+// (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run, corpus:"BD Region Tests"/BdSetterLanguage_1033_EnUS_Run `language=N region=[]`). Any other pair is not pinned, so it is
 // refused.
 #[test]
 fn format_region_after_a_language_change_is_pinned_for_the_measured_pairs() {

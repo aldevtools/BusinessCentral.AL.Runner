@@ -11,7 +11,7 @@
 //!
 //! The code the SaveRecord and Update(true) cells of `code_inserted_new_line.rs` run, line for line
 //! (`pinned_body.rs`): the pages, table, FactBox part and log procedures of
-//! pages/currpage/ListNewLineSaveRecordUpdate.al (pinned), and the reporter's repro of al-runner
+//! corpus:"LT NS Tests" (pinned), and the reporter's repro of al-runner
 //! issue 8285 (assumption `list-new-line-save-record-repro`, corpus pull request 1481). Entry points:
 //! `code_inserted_code` (by `code_inserted_cell`); any other code refuses the cell. Also the page
 //! with code of al-runner issue 8434: pages 97492/97493 of ListNewLineFactboxesCode.al, or the
@@ -26,7 +26,7 @@ use super::pinned_body::{
 use super::state::CodedObjects;
 use super::*;
 
-/// Table 97470 "LT NS Line" (ListNewLineSaveRecordUpdate.al:18-61).
+/// Table 97470 "LT NS Line" (corpus:table:"LT NS Line").
 const PROBE_TABLE: &[&str] = &[
     "DataClassification = SystemMetadata",
     "field 1 \"Group Code\": Code[10]",

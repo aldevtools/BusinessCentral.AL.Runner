@@ -14,12 +14,19 @@ pub const CARRIED_TEXT_MARK: char = '\u{FDD1}';
 /// it (`Txt::has_marker`); it moves between Text slots, into collections and into telemetry (al-runner issue 6924).
 pub const SQL_COUNT_TEXT_MARK: char = '\u{FDD3}';
 
+/// The text `StrSubstNo` gives for the byte size of a placeholder report output (`placeholder_output::size_text`, al-runner
+/// issue 10446): the digits are not BC's. It is a mark of its own, not the SQL counter's, so its refusals name their source and
+/// `placeholder_output::size_guard` can refuse it as the value of any builtin but `Session.LogMessage`. It goes only into an
+/// unbounded Text (`ops::convert`, `Interp::write_as_general`).
+pub const SIZE_TEXT_MARK: char = '\u{FDD5}';
+
 /// Every mark a text can hold for characters this runtime does not know (`Txt::has_marker`). The one list: the marker cache of
 /// `Txt` and the comparison of marked texts read it.
-pub const TEXT_MARKS: [char; 4] = [
+pub const TEXT_MARKS: [char; 5] = [
     CALL_STACK_MARK,
     CARRIED_TEXT_MARK,
     SQL_COUNT_TEXT_MARK,
+    SIZE_TEXT_MARK,
     crate::rendered_text::RENDERED_TEXT_MARK,
 ];
 

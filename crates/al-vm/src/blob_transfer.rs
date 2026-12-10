@@ -142,7 +142,7 @@ pub(crate) enum Taker {
 impl Taker {
     /// What an assignment of a record to the Variant at place `p` is, if the probes measured that place: a local, a global
     /// of the running object or an element of a one-dimensional local array (corpus PR 1387,
-    /// streams/BlobCopyNeighbors.al:665, :691, :717 stored; :1003, :1029, :1055 temporary).
+    /// corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoLocalVariant_PerState, corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoGlobalVariant_PerState, corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoArrayVariant_PerState stored; corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoLocalVariant_PerState, corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoGlobalVariant_PerState, corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoArrayVariant_PerState temporary).
     pub(crate) fn variant_at(p: &al_ir::Place) -> Option<Taker> {
         use al_ir::Place;
         match p {
@@ -170,9 +170,9 @@ const MEASURED: u8 = 2;
 const TABLE_COPY: u8 = 3;
 
 /// What a record method `method` with `args` leaves of the fact `b` of its record (0: the fact ends). The calls
-/// `Prep` and the method sequences of corpus PR 1387 (streams/BlobCopyNeighbors.al:200-:303, :3205, :3243) ran on a source
+/// `Prep` and the method sequences of corpus PR 1387 (corpus:"LT BC4 Lib"/Prep, corpus:"LT BC4 Sequences"/Sequence_StoredMethodThenByValue_Source, corpus:"LT BC4 Sequences"/Sequence_TempMethodThenByValue_Source) ran on a source
 /// variable: Init, Clear(Rec) (`RecordOp::Clear`, through the native), IsTemporary, `Insert()` (also one that answers false,
-/// state insfailedinsertwrite), `Modify()`, Get, CalcFields, `FindFirst()`. The RecordRef calls :2446 ran between GetTable
+/// state insfailedinsertwrite), `Modify()`, Get, CalcFields, `FindFirst()`. The RecordRef calls corpus:"LT BC4 RecordRef"/SetTableShared_AfterRecordRefCall_Values ran between GetTable
 /// and SetTable(Rec, true): `FindFirst()`, CalcField, `Modify()`, `Insert()`, SetRange, Reset.
 fn after(b: u8, method: RecordOp, args: &[Value]) -> u8 {
     let no_args = args.is_empty();
@@ -205,7 +205,7 @@ pub(crate) enum Holder {
 impl Holder {
     /// What record state `r` is as the source of a move, with `commits` the session's commit count now. A [`MEASURED`]
     /// variable and a [`TABLE_COPY`] record ran no Commit since they were made (the probes ran none there,
-    /// [`measured_variable`]); a [`FRESH`] variable may have run one before (corpus PR 1375, streams/BlobCopyStates.al:3208
+    /// [`measured_variable`]); a [`FRESH`] variable may have run one before (corpus PR 1375, corpus:"LT BC3 Neighbors"/GlobalRecord_ByValue
     /// D5, Clear and a write on a global record of a test codeunit made before earlier tests ran).
     pub(crate) fn of(r: &RecordState, commits: u64) -> Holder {
         match r.probed_source {
@@ -248,8 +248,8 @@ fn measured_variable(r: &RecordState, commits: u64) -> bool {
 /// Marks the value a declared variable starts with as a [`FRESH`] source; `commits` is the session's commit count, `sources`
 /// the session's [`Sources`]. The callers
 /// hand in a local variable of a codeunit's procedure and a global of a codeunit, as the sources of corpus PR 1372
-/// (streams/BlobValueCopyShapes.al:590 `Src`, :847 `GRow`), PR 1375 (streams/BlobCopyStates.al:1048 `Src`, :3208 a global
-/// record) and PR 1387 (streams/BlobCopyNeighbors.al:492 `CellRecordParam`) are. A record in an array is not marked (not measured).
+/// (corpus:"LT BCP Call Forms"/Variant_ByValueParameter `Src`, corpus:"LT BCP Call Forms"/GetTable_RecordAsVariantParameter `GRow`), PR 1375 (corpus:"LT BC3 Record Moves"/ByValue `Src`, corpus:"LT BC3 Neighbors"/GlobalRecord_ByValue a global
+/// record) and PR 1387 (corpus:"LT BC4 ByValue Stored"/CellRecordParam `CellRecordParam`) are. A record in an array is not marked (not measured).
 pub(crate) fn new_variable(v: &Value, commits: u64, sources: &mut Sources) {
     if let Value::Record(rc) = v {
         rc.borrow_mut().probed_source = ProbedSource(FRESH, commits);
@@ -324,7 +324,7 @@ fn builtin_keeps_probed(id: BuiltinId) -> bool {
 }
 
 /// Whether builtin `id` on a RecordRef or FieldRef receiver with operands `operands` leaves the [`TABLE_COPY`] record it works
-/// on as it is. Only the calls corpus PR 1387 ran between GetTable and SetTable(Rec, true) (streams/BlobCopyNeighbors.al:2446
+/// on as it is. Only the calls corpus PR 1387 ran between GetTable and SetTable(Rec, true) (corpus:"LT BC4 RecordRef"/SetTableShared_AfterRecordRefCall_Values
 /// `ShareFindCalc`, `ShareFieldValue`, `ShareModify`, `ShareInsert`, `ShareSetRange`, `ShareReset`): `RecordRef.Field(No)`,
 /// `FindFirst()`, `Modify()`, `Insert()`, `Reset()`, `FieldRef.CalcField()`, `FieldRef.SetRange` with one value,
 /// `FieldRef.Value :=` (one operand), and SetTable(Rec, true) itself, which moves the Blobs ([`BlobMove::SetTableShared`]).
@@ -423,7 +423,7 @@ pub(crate) enum BlobEvent {
 
 /// Whether publisher routine `r` of an object of kind `object` raises an event whose by-value subscribers the probes
 /// measured: a procedure of a codeunit with exactly `[IntegrationEvent(false, false)]`, `[IntegrationEvent(true, false)]` or
-/// `[BusinessEvent(false)]` (corpus PR 1387, streams/BlobCopyNeighbors.al:1792-:1948; PR 1375, streams/BlobCopyStates.al:
+/// `[BusinessEvent(false)]` (corpus PR 1387, corpus:"LT BC4 Events"; PR 1375, streams/BlobCopyStates.al:
 /// 388-403), or a procedure of a table with exactly `[IntegrationEvent(false, false)]` (PR 1387 :1974, :2000). Every other
 /// publisher is not measured.
 pub(crate) fn measured_publisher(object: al_ir::ObjKind, r: &al_ir::Routine) -> Option<BlobEvent> {
@@ -481,8 +481,8 @@ pub(crate) fn publisher_copy(measured: bool, source: &Rc<RefCell<RecordState>>, 
 }
 
 /// What the target of the record assignment `Target := Source` is afterwards, from what both were and the session's commit
-/// count `commits`: [`MEASURED`] when both are measured variables (corpus PR 1387, streams/BlobCopyNeighbors.al:257, :261 state asg;
-/// :2650, :2943 `Src := Other` after an Insert, measured at :3205, :3243).
+/// count `commits`: [`MEASURED`] when both are measured variables (corpus PR 1387, corpus:"LT BC4 Lib"/Prep state asg;
+/// corpus:"LT BC4 Sequences"/SeqStoredAssignTarget, corpus:"LT BC4 Sequences"/SeqTempAssignTarget `Src := Other` after an Insert, measured at corpus:"LT BC4 Sequences"/Sequence_StoredMethodThenByValue_Source, corpus:"LT BC4 Sequences"/Sequence_TempMethodThenByValue_Source).
 pub(crate) fn assigned(target: &RecordState, source: &RecordState, commits: u64) -> ProbedSource {
     let both = measured_variable(target, commits) && measured_variable(source, commits);
     ProbedSource(if both { MEASURED } else { 0 }, commits)
@@ -490,7 +490,7 @@ pub(crate) fn assigned(target: &RecordState, source: &RecordState, commits: u64)
 
 /// What the target of `RecordRef.SetTable(Target [, share])` is afterwards, from what it was and the session's commit count
 /// `commits`: [`MEASURED`] when it was a measured variable and the call shares no table (corpus PR 1387,
-/// streams/BlobCopyNeighbors.al:2424: after GetTable of the same or another record, `SetTable(Src, false)`, Open and
+/// corpus:"LT BC4 RecordRef"/SetTable_ThenStoredByValue_Source: after GetTable of the same or another record, `SetTable(Src, false)`, Open and
 /// FindFirst, CalcField, `FieldRef.Value :=` and `RecordRef.Modify`).
 pub(crate) fn set_table_target(target: &RecordState, share: bool, commits: u64) -> ProbedSource {
     let kept = matches!((share, measured_variable(target, commits)), (false, true));
@@ -509,7 +509,7 @@ pub(crate) fn recordref_aliased(r: &Rc<RefCell<RecordState>>) {
 }
 
 /// `RecordRef.SetTable` ran on the RecordRef of record `r`, after any move of its Blobs: a [`TABLE_COPY`] record is a
-/// measured source no longer. PR 1387 (streams/BlobCopyNeighbors.al:2446) measured SetTable(Rec, true) with no SetTable on
+/// measured source no longer. PR 1387 (corpus:"LT BC4 RecordRef"/SetTableShared_AfterRecordRefCall_Values) measured SetTable(Rec, true) with no SetTable on
 /// the RecordRef since GetTable; an earlier SetTable(Rec, false) or SetTable(Rec, true) shares as before (not measured).
 pub(crate) fn recordref_set_table_ran(r: &Rc<RefCell<RecordState>>) {
     end_record_table_copy(r);
@@ -587,10 +587,10 @@ impl FieldRead {
 impl Argument {
     /// The kind of call in which a by-value parameter of `callee`, a routine of an object of kind `object`, takes its argument,
     /// if the probes measured it: a procedure of a codeunit without attributes (corpus PR 1387, streams/
-    /// BlobCopyNeighbors.al:587-:1081; PR 1375, streams/BlobCopyStates.al:3135 another codeunit, :3153 an interface method),
-    /// a procedure of a table without attributes or with exactly `[TryFunction]` (PR 1387 :2026, :2052), a codeunit's
-    /// `[TryFunction]` (PR 1375 :2200), and a codeunit's event subscriber when the call is the raise of an event to a
-    /// subscriber [`measured_subscriber`] names (`measured_event`; PR 1387 :1792-:2078). The arguments of a `var` parameter, a
+    /// BlobCopyNeighbors.al:587-:1081; PR 1375, corpus:"LT BC3 Neighbors"/OtherCodeunit_ByValue another codeunit, corpus:"LT BC3 Neighbors"/InterfaceMethod_ByValue an interface method),
+    /// a procedure of a table without attributes or with exactly `[TryFunction]` (PR 1387 corpus:"LT BC3 Temp Moves"/TempToNonTempParam_Mem, corpus:"LT BC3 Temp Moves"/TempToNonTempParam_Get), a codeunit's
+    /// `[TryFunction]` (PR 1375 corpus:"LT BC3 Calls"/TryCall), and a codeunit's event subscriber when the call is the raise of an event to a
+    /// subscriber [`measured_subscriber`] names (`measured_event`; PR 1387 corpus:"LT BC3 Temp Moves"/NonTempToTempParam, corpus:"LT BC3 Temp Moves"/TryCopy, corpus:"LT BC3 Temp Moves"/CopyStoredToTemp, corpus:"LT BC3 Temp Moves"/CopyTempToStored, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Mem, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Ins, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Calc, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Get, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Empty, corpus:"LT BC3 Temp Moves"/SetTableShare_Temp_Asg, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Mem, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Ins, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Calc, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Get, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Empty, corpus:"LT BC3 Temp Moves"/SetTableShare_Stored_Asg, corpus:"LT BC3 Temp Moves"/TempToNonTempParam_Mem, corpus:"LT BC3 Temp Moves"/TempToNonTempParam_Ins, corpus:"LT BC3 Temp Moves"/TempToNonTempParam_Get, corpus:"LT BC3 Temp Moves"/NonTempToTempParam_Mem, corpus:"LT BC3 Temp Moves"/NonTempToTempParam_Ins). The arguments of a `var` parameter, a
     /// trigger, a procedure of a page or a report, a procedure with any other attribute and every other subscriber are bound
     /// as before (an event publisher too: its by-value parameter is the copy its subscribers get, [`publisher_copy`]).
     pub(crate) fn measured_call(object: al_ir::ObjKind, callee: &al_ir::Routine, measured_event: bool) -> Option<Call> {
@@ -628,9 +628,9 @@ impl Argument {
 
 impl BlobMove {
     /// The move of `RecordRef.SetTable` with `arguments` arguments, the second one `share`: one argument (corpus PR 1369,
-    /// FieldRefValueBlobCopy.al:941, :964) and ShareTable true (PR 1372, streams/BlobValueCopyShapes.al:712 X6; PR 1375,
-    /// streams/BlobCopyStates.al:1709, between two temporary records). The caller raises the Argument error of ShareTable
-    /// true with a record that is not temporary (PR 1375 :1734), and refuses a temporary and a normal record mixed, before
+    /// corpus:"LT RecRef Blob Copy"/GetTableSetTable_Temporary, corpus:"LT RecRef Blob Copy"/GetTableSetTable_Stored) and ShareTable true (PR 1372, corpus:"LT BCP Call Forms"/SetTable_ShareTable X6; PR 1375,
+    /// corpus:"LT BC3 Temp Moves"/ShareMoveTemp, between two temporary records). The caller raises the Argument error of ShareTable
+    /// true with a record that is not temporary (PR 1375 corpus:"LT BC3 Temp Moves"/ShareMoveStored), and refuses a temporary and a normal record mixed, before
     /// it asks here, so `share` means both are temporary. With ShareTable false the Blobs come as before (`None`).
     pub(crate) fn set_table(arguments: usize, share: bool) -> Option<BlobMove> {
         match arguments {
@@ -652,7 +652,7 @@ pub(crate) enum FieldKind {
     /// A normal field a table extension declares without the `Compressed` property (PR 1372 :53). It takes what a
     /// [`FieldKind::Variation`] field takes, except in the moves only that kind was measured in ([`other_kind_move`]).
     Extension,
-    /// A normal field the table declares with `Compressed = true` (corpus PR 1375, streams/BlobCopyStates.al:52). Measured
+    /// A normal field the table declares with `Compressed = true` (corpus PR 1375, corpus:table:"LT BC3 Row"). Measured
     /// only in the moves [`other_kind_move`] names; refused as [`FieldKind::Other`] in the others.
     Compressed,
     /// Any other field: a FlowField, a FlowFilter, another value of `Compressed`, a table extension field with the property.
@@ -701,15 +701,15 @@ impl FieldKind {
 /// Blob, and the target's own buffer written back, stay as they are.
 ///
 /// `Assign` and `WriteBack` are pinned. A Blob of a record read from the database without CalcFields holds none of its content:
-/// assigned to another field it gives an empty Blob (record/flowfields/BlobCalcFieldsLength.al:404, 'target after assign'
+/// assigned to another field it gives an empty Blob (corpus:"LT BlobCalc"/RF_AssignFromUnloadedBlob_Modify, 'target after assign'
 /// has=No|len=0, and the Modify after it stores nothing). A temporary row read back (Get, FindFirst, FindSet) without CalcFields
 /// gives the same empty copy (record/temporary/TemporaryBlobAutoCalc.al:174-310, al-runner issue 6434). Any other Blob that
 /// another holder still has (the source field, a Variant) is copied: the field gets a value of its own, which a later Clear of
-/// the source or a new write to it does not change, nor the reverse (record/lt-blob-field-assign/BlobFieldAssignCopy.al:73-176,
+/// the source or a new write to it does not change, nor the reverse (corpus:"LT BFA Blob Assign Copy"/RunCase, corpus:"LT BFA Blob Assign Copy"/AssignVariant, corpus:"LT BFA Blob Assign Copy"/Importer, corpus:"LT BFA Blob Assign Copy"/ExpectAll,
 /// al-runner issue 7128). A write-back keeps the buffer.
 ///
 /// `TransferFields` of a Blob of a row read without CalcFields, and not written since, moves an empty one: the target has no
-/// value, and inserting it stores none (record/crud/RcBTransfer.al:486-493, Transfer_Blob_Field_BQ `withoutCalcFields`).
+/// value, and inserting it stores none (corpus:"LT RcB Transfer"/Transfer_Blob_Field_BQ, Transfer_Blob_Field_BQ `withoutCalcFields`).
 ///
 /// Every other copy is pinned by recordref-fieldref/fieldref/FieldRefValueBlobCopy.al, streams/BlobValueCopyShapes.al,
 /// streams/BlobCopyStates.al and streams/BlobCopyNeighbors.al, for the cells
@@ -771,7 +771,9 @@ fn moved_blob(
             from_own_record,
             target_temporary,
         } if std::sync::Arc::strong_count(b) > 1 => {
-            return Ok(assigned_copy(cur, b, &s, from_own_record, target_temporary));
+            let copy = assigned_copy(cur, b, &s, from_own_record, target_temporary);
+            readers_follow(cur, &s, from_own_record, &copy);
+            return Ok(copy);
         }
         BlobMove::Assign { .. } => return Ok(v),
         BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Value::Blob(new_blob())),
@@ -832,7 +834,7 @@ impl BlobMove {
 
 /// The copy `Target.Field := Source` stores when another holder has the source Blob `b` too (`copy_for_assignment`); `cur`
 /// is what the target holds now. The copy is marked `BlobBuf::assigned_unsaved` only in the shape
-/// tests/al-language/streams/BlobAssignThenCalcFields.al:244-256 (Assign_Ins_FromTmpIns) pins (al-runner issue 7961): the source is the Blob a temporary record's
+/// corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns) pins (al-runner issue 7961): the source is the Blob a temporary record's
 /// Insert stored while it held content, with no stream created on it and no unsaved write since (`temp_inserted`; in the
 /// repro a stream wrote the content), and the target is a loaded Blob without content and without an unsaved write.
 /// `Session::load_blobs` reads the mark. Every other copy is as before.
@@ -857,12 +859,38 @@ fn assigned_copy(
     Value::Blob(copy)
 }
 
+/// The streams on the buffer `cur` the field held read the copy `copy` that `Target.Field := Source` stored in its place, from the
+/// position they stood at (assumption `instream-live-view`, corpus pull request 2077 InStreamBeforeBlobWrite.al:511 and :765,
+/// and through "Temp Blob" `FromFieldRef`, `FromRecord` and `FromRecordRef`, :154, :183, :212, :241, :360). Only in the shape those cells run: the
+/// source a loaded Blob of another record that no row read left unloaded, in no other mark (`Source::plain_buffer`), and the
+/// target a loaded Blob of a row no read left unloaded, in no other mark either. Any other assignment keeps main's answer: a
+/// stream on the old buffer keeps reading it.
+fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, copy: &Value) {
+    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, copy) else {
+        return;
+    };
+    let target_plain = {
+        let o = old.borrow();
+        (
+            o.loaded,
+            o.db_row,
+            o.temp_row,
+            o.file,
+            o.render_pending.is_none(),
+            o.dotnet_view,
+        ) == (true, false, false, false, true, 0)
+    };
+    if (s.loaded, s.row_copy, s.plain_buffer, from_own_record, target_plain) == (true, false, true, false, true) {
+        al_builtins::stream_live_view::assigned_over(old, new);
+    }
+}
+
 /// The `BlobBuf::assigned_write` of the copy `Target.Field := Source` stores (`assigned_copy`). The pinned shape
-/// (streams/BlobCopyNeighbors.al:3102-3111, `W(Other, 'beta')` then `Src.Data := Other.Data`): the source holds content a
+/// (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, `W(Other, 'beta')` then `Src.Data := Other.Data`): the source holds content a
 /// stream wrote in memory and is no assigned copy itself, it is a Blob of another record, and the target is the loaded, empty
 /// Blob of a record with no stream write and no earlier assignment to it. In every pinned cell the stream write is one
-/// `WriteText` through one `CreateOutStream` (BlobCopyNeighbors.al:98-104, BlobAssignThenCalcFields.al:43-49) and the target
-/// record is not `temporary` (BlobCopyNeighbors.al:3104, BlobAssignThenCalcFields.al:667). Content written in memory in any
+/// `WriteText` through one `CreateOutStream` (corpus:"LT BC4 Lib"/W, corpus:"LT BACF Lib"/W) and the target
+/// record is not `temporary` (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BACF Matrix"/Assign_NotIns_FromMem). Content written in memory in any
 /// other shape (a temporary target, a source filled by CopyStream) is `Unmeasured`; a copy without such content is `Other`.
 fn assigned_write(
     cur: Option<&Value>,
@@ -893,7 +921,7 @@ fn assigned_write(
 }
 
 /// A move of a Blob that is not `Target.Field := Source`, `Record.Copy` or a record by value (the moves the pin measures:
-/// BlobCopyNeighbors.al:3102-3134) leaves no pinned mark of an assigned copy: `CalcFields` of the record never inserted then
+/// corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted) leaves no pinned mark of an assigned copy: `CalcFields` of the record never inserted then
 /// refuses (`AssignedWrite::Unmeasured`).
 fn unmeasured_after_move(how: BlobMove, v: &Value) {
     match how {
@@ -923,7 +951,7 @@ fn unmeasured_mark(v: &Value) {
 }
 
 /// `Insert`, `Modify`, `Delete` or `Rename` of `rec` starts: the pin calls none between the assignment and `CalcFields`
-/// (BlobCopyNeighbors.al:3102-3134), so a pinned mark of an assigned copy becomes `Unmeasured`. A save that succeeds clears it.
+/// (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted), so a pinned mark of an assigned copy becomes `Unmeasured`. A save that succeeds clears it.
 pub(crate) fn record_write_starts(method: RecordOp, rec: &RecordState) {
     if !matches!(
         method,
@@ -1043,7 +1071,7 @@ fn record_cell(how: BlobMove, s: &Source, holder: Holder) -> bool {
 /// - A procedure of a codeunit, or an assignment to a Variant: every taker, from either kind of record (:587-:769 not
 ///   temporary, :925-:1107 temporary).
 /// - A table procedure, a `[TryFunction]` of a table or a codeunit, an event subscriber: a record that is not temporary into
-///   a Record parameter (:1792-:2078; PR 1375, streams/BlobCopyStates.al:2200).
+///   a Record parameter (:1792-:2078; PR 1375, corpus:"LT BC3 Calls"/TryCall).
 ///
 /// Every other pair and call keeps the shared buffer, as before.
 fn by_value_measured(source_temporary: bool, taker: Taker, call: Call) -> bool {
@@ -1163,8 +1191,8 @@ impl Session {
             (self.holder(&src), measured_variable(&src, self.commits))
         };
         // The RecordRef's record is a measured source when the record is a measured variable with no Commit since it was
-        // made: SetTable(Rec, true) moves its Blobs on (corpus PR 1375, streams/BlobCopyStates.al:1709; PR 1387,
-        // streams/BlobCopyNeighbors.al:2446).
+        // made: SetTable(Rec, true) moves its Blobs on (corpus PR 1375, corpus:"LT BC3 Temp Moves"/ShareMoveTemp; PR 1387,
+        // corpus:"LT BC4 RecordRef"/SetTableShared_AfterRecordRefCall_Values).
         if from_record && measured {
             copy.probed_source = ProbedSource(TABLE_COPY, self.commits);
             self.blob_sources.table_copy_made();
@@ -1210,7 +1238,7 @@ impl Session {
 
     /// The value a Variant that is not local takes when `v`, the value of field read `read` in the frame with locals
     /// `locals`, moves into it ([`BlobMove::Variant`], [`BlobMove::GlobalVariant`]): a Blob moves as [`moved`] says, with the
-    /// record and the field kind of the read (corpus PR 1387, streams/BlobCopyNeighbors.al:1434-:1564, records `temporary`
+    /// record and the field kind of the read (corpus PR 1387, corpus:"LT BC4 Field Reads", records `temporary`
     /// or not). Anything else stays as it is.
     pub(crate) fn field_read_into_variant(&self, v: Value, read: FieldRead, locals: &[Value]) -> Result<Value, Signal> {
         let (Value::Blob(_), Some(Value::Record(rc))) = (&v, locals.get(usize::from(read.record))) else {

@@ -212,7 +212,7 @@ mod tests {
         }
     }
 
-    /// Owner decision 2026-10-18; pinned by corpus tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al.
+    /// Owner decision 2026-10-18; pinned by corpus:"LT AF MailAddress".
     #[test]
     fn mail_address_is_allowed_and_only_it_under_system_net() {
         let p = p();
@@ -361,7 +361,7 @@ mod tests {
         }
     }
 
-    /// Pinned by corpus tests/al-language/xml/xml-buffer/XmlBufferLoad.al (al-runner issue 7386).
+    /// Pinned by corpus:"XB Load Tests" (al-runner issue 7386).
     #[test]
     fn credential_cache_is_allowed_and_the_rest_of_system_net_is_not() {
         let p = p();

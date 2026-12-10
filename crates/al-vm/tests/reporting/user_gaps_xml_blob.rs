@@ -1,4 +1,4 @@
-//! An XML report dataset with a Blob column (AL Runner issue 5582), pinned by reports/layouts-saveas/BcXmlBlob.al: an empty Blob is
+//! An XML report dataset with a Blob column (AL Runner issue 5582), pinned by corpus:"BC Xml Blob": an empty Blob is
 //! an empty element, content is its Base64 text, with or without CalcFields; an empty Media or MediaSet is an empty element.
 
 const SRC: &str = r#"
@@ -121,7 +121,7 @@ fn run(routine: &str) -> Vec<String> {
         .collect()
 }
 
-/// BcXmlBlob.al:93-107 (Xml_BlobMediaColumns_EmptyAndText): the report does not calculate the Blob, and the content shows.
+/// corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText (Xml_BlobMediaColumns_EmptyAndText): the report does not calculate the Blob, and the content shows.
 #[test]
 fn blob_and_empty_media_columns() {
     assert_eq!(
@@ -141,7 +141,7 @@ fn blob_and_empty_media_columns() {
     );
 }
 
-/// BcXmlBlob.al:110-124 (Xml_BlobColumn_CalcFieldsInTrigger).
+/// corpus:"BC Xml Blob"/Xml_BlobColumn_CalcFieldsInTrigger (Xml_BlobColumn_CalcFieldsInTrigger).
 #[test]
 fn blob_column_after_calcfields() {
     assert_eq!(
@@ -155,7 +155,7 @@ fn blob_column_after_calcfields() {
     );
 }
 
-/// BcXmlBlob.al:127-154 (Xml_BlobColumn_BinaryBytes).
+/// corpus:"BC Xml Blob"/Xml_BlobColumn_BinaryBytes (Xml_BlobColumn_BinaryBytes).
 #[test]
 fn blob_column_of_binary_bytes() {
     assert_eq!(

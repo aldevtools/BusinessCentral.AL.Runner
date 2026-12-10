@@ -1,5 +1,5 @@
 //! A Variant handed to `Get` of a key of another type converts as the corpus pins it
-//! (record/Y70Probes.al RecordGet_BooleanOnTextKey, RecordGet_TextOnIntegerKey).
+//! (corpus:"LT Y70 Probes" RecordGet_BooleanOnTextKey, RecordGet_TextOnIntegerKey).
 
 use al_testkit::text;
 
