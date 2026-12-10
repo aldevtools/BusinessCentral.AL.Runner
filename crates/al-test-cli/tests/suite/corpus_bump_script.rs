@@ -381,6 +381,28 @@ fn the_install_session_artifact_of_a_leg_is_the_oracle_of_the_install_session_su
     assert!(out.contains("dry run: nothing changed"), "{out}");
 }
 
+/// Corpus run 48482457409 of 245ca3a4 has eight artifacts per leg: the files of the jobs "BC Login Session <ver>"
+/// (corpus ci.yml job test-login-session, tests/al-language-login-session) and "BC Implied App <ver>" (job
+/// test-implied-app, tests/al-language-implied-app) are the oracles of the suites login-session and implied-app.
+#[test]
+fn the_login_session_and_implied_app_artifacts_of_a_leg_are_the_oracles_of_their_suites() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
+        roles.push(("junit-al-language-login-session.xml", 700, "2026-10-19T18:45:00Z"));
+        roles.push(("junit-al-language-implied-app.xml", 650, "2026-10-19T18:46:00Z"));
+        roles
+    });
+    let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("27.5: oracle artifact 201, onprem artifact 202, onprem-dotnet artifact 203, login-session artifact 204, implied-app artifact 205"),
+        "{out}"
+    );
+    assert!(out.contains("login-session:27=204 implied-app:27=205"), "{out}");
+    assert!(out.contains("dry run: nothing changed"), "{out}");
+}
+
 /// A JUnit file no row of tools/corpus_bump_suites.py names is refused before anything changes: a new corpus CI job
 /// needs its row (and its suite) first.
 #[test]
@@ -934,6 +956,71 @@ fn a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards() {
             s[0]["artifact_id"].as_integer(),
             Some(24 + ver["major"].as_integer().unwrap())
         );
+    }
+}
+
+// A version without the suites login-session and implied-app gets them. Each names the fixture apps only its corpus CI
+// job publishes (corpus .github/workflows/ci.yml, `app_dirs` of the jobs test-login-session and test-implied-app), in
+// the job's order, as `extra_dirs`: no other pass publishes them.
+#[test]
+fn a_new_pin_adds_the_login_session_and_implied_app_suites_with_their_fixture_folders() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let legs = [
+        ["27", "1", "2", "5600", "72"],
+        ["28", "3", "4", "5598", "72"],
+        ["29", "5", "6", "5598", "72"],
+    ];
+    let ids = "login-session:27=41 login-session:28=42 login-session:29=43 implied-app:27=51 implied-app:28=52 implied-app:29=53";
+    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", ids)]);
+    let v: toml::Value = toml::from_str(&toml).unwrap();
+    let login = ["a", "b", "c", "d", "e", "f"];
+    let implied = [
+        "a", "b", "d", "e", "e4", "c", "e5", "p", "e5p", "h", "e6", "e8", "e2a", "e2b", "h4", "p4",
+    ];
+    for ver in v["version"].as_array().unwrap() {
+        let major = ver["major"].as_integer().unwrap();
+        for (name, first, fixture, dirs) in [
+            ("login-session", 14, "login", &login[..]),
+            ("implied-app", 24, "implied", &implied[..]),
+        ] {
+            let s: Vec<_> = ver["suite"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["name"].as_str() == Some(name))
+                .collect();
+            assert_eq!(s.len(), 1, "{toml}");
+            let s = s[0].as_table().unwrap();
+            assert_eq!(s["artifact_id"].as_integer(), Some(first + major), "{toml}");
+            assert_eq!(s["workflow_run"].as_integer(), Some(999), "{toml}");
+            assert_eq!(
+                s["app"].as_str().map(str::to_string),
+                Some(format!("corpus/tests/al-language-{name}"))
+            );
+            assert_eq!(
+                s["oracle"].as_str().map(str::to_string),
+                Some(format!("{major}/junit-{name}.xml"))
+            );
+            let got: Vec<&str> = s["extra_dirs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| d.as_str().unwrap())
+                .collect();
+            let want: Vec<String> = dirs
+                .iter()
+                .map(|d| format!("corpus/tests/al-language-{fixture}-{d}"))
+                .collect();
+            assert_eq!(got, want, "{toml}");
+            let mut keys: Vec<&str> = s.keys().map(String::as_str).collect();
+            keys.sort();
+            assert_eq!(
+                keys,
+                ["app", "artifact_id", "baseline", "extra_dirs", "name", "oracle", "workflow_run"],
+                "{toml}"
+            );
+            assert!(root().join(format!("metrics/{major}/not-passing-{name}.txt")).is_file());
+        }
     }
 }
 

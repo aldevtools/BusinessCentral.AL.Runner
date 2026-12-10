@@ -26,6 +26,15 @@ oracle = "{major}/{oracle}"
 baseline = "metrics/{major}/not-passing-{name}.txt"
 '''
 
+
+def _with_fixtures(job, why, fixture, names):
+    """A plain suite whose corpus CI job alone publishes the fixture apps tests/al-language-<fixture>-<name>, in the
+    job's `app_dirs` order: the suite names them in `extra_dirs`, so no other pass publishes them."""
+    dirs = "".join(f'  "corpus/tests/al-language-{fixture}-{n}",\n' for n in names.split())
+    return (_PLAIN + f'# The corpus job "{job}" (corpus .github/workflows/ci.yml, `app_dirs`): {why}\n'
+            + "extra_dirs = [\n" + dirs + "]\n")
+
+
 ROLES = [
     Role("junit-al-language.xml", "tests/al-language", "junit.xml", None, None),
     Role("junit-al-language-onprem.xml", "tests/al-language-onprem", "junit-onprem.xml", "onprem", None),
@@ -49,6 +58,17 @@ ROLES = [
     # app and XApp A). No runner, extra app or server setting: a plain suite of the main environment, like onprem.
     Role("junit-al-language-install-session.xml", "tests/al-language-install-session", "junit-install-session.xml",
          "install-session", _PLAIN),
+    # The Login Session job (corpus ci.yml job test-login-session, "BC Login Session <ver>", corpus PR 1869). Its
+    # fixture apps hold global OnAfterLogin and GetDatabaseTableTriggerSetup subscribers that change every session of
+    # the job, so the suite runs in a pass of its own with them.
+    Role("junit-al-language-login-session.xml", "tests/al-language-login-session", "junit-login-session.xml",
+         "login-session", _with_fixtures("BC Login Session", "it alone publishes the login-matrix fixture apps.",
+                                         "login", "a b c d e f")),
+    # The Implied App job (corpus ci.yml job test-implied-app, "BC Implied App <ver>", corpus PR 1947). Its fixture
+    # apps set `platform` and `application` in shapes no other app has.
+    Role("junit-al-language-implied-app.xml", "tests/al-language-implied-app", "junit-implied-app.xml",
+         "implied-app", _with_fixtures("BC Implied App", "it alone publishes the implied-dependency fixture apps.",
+                                       "implied", "a b d e e4 c e5 p e5p h e6 e8 e2a e2b h4 p4")),
 ]
 BY_XML = {r.xml: r for r in ROLES}
 BY_SUITE = {r.suite: r for r in ROLES if r.suite}
