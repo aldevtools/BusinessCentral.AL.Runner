@@ -2579,6 +2579,14 @@ impl Session {
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
+        if matches!(
+            self.tx.open.locks.failed_insert_hook_get,
+            Some(crate::stale_own_modify::HookGet::FilteredStock(_))
+        ) && Self::is_read_call(method)
+            && !rec.borrow().temporary
+        {
+            self.note_filtered_stock_read(method, &rec.borrow(), args, &r);
+        }
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
         if !counted

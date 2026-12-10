@@ -411,7 +411,7 @@ impl Session {
             && e.log == self.tx.open.writes.len()
             && e.commits == self.commits
             && e.rollbacks == self.rollbacks;
-        use DatabaseHookEffect::{OneReadOrFilter, Unchanged};
+        use DatabaseHookEffect::{FilteredStockReads, OneReadOrFilter, Unchanged};
         let hooks = (held.failed_insert_hook, modify_hook_effect);
         let unchanged_hooks = hooks == (Unchanged, Unchanged);
         if ret_used
@@ -427,7 +427,8 @@ impl Session {
             return Ok(None);
         }
         if e.how == FilteredBatchFindSet {
-            return Ok((unchanged_hooks
+            let measured_hooks = unchanged_hooks || hooks == (FilteredStockReads, FilteredStockReads);
+            return Ok((measured_hooks
                 && self.filtered_batch_write_history(t, e, target_key)
                 && self.filtered_batch_has_five_rows(t, rec, e)?)
             .then_some(Assumption::FilteredFindSetBatchAfterFailedInsert));

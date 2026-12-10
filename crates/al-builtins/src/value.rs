@@ -996,6 +996,7 @@ pub enum DatabaseHookEffect {
     Unmeasured,
     Unchanged,
     OneReadOrFilter,
+    FilteredStockReads,
 }
 
 /// The shared version source and the facts that belong to this particular copy.
